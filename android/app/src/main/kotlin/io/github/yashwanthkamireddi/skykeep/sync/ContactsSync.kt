@@ -212,7 +212,13 @@ object ContactsSync {
         is SendState.Waiting, null -> later++
         // Kept by the engine for Try Again or Discard (Settings, Not Sent); here the row is let
         // go of, and the next read shows iCloud's own.
-        is SendState.Refused -> { reason = s.reason; failed++; settled(cr, account, c.rawId, kept = s.reason) }
+        // Kept on the row only for a card iCloud has never had (made here): that card is on this
+        // phone alone. An edit refused to a card iCloud has leaves it in iCloud; the engine keeps
+        // the edit (Settings, Not Sent), and the row is not "only on this phone" (#310).
+        is SendState.Refused -> {
+          reason = s.reason; failed++
+          settled(cr, account, c.rawId, kept = s.reason.takeIf { c.change.kind == ChangeKind.CREATE })
+        }
       }
     }
     return Sent(sent, failed, later, reason, 0)
@@ -268,13 +274,18 @@ object ContactsSync {
     )
   }
 
-  /** Cards iCloud couldn't take that stay on this phone alone, and the first one's reason. */
+  /**
+   * Cards made on this phone that iCloud couldn't take, so on this phone alone, and the first
+   * one's reason where it reads as words. A card iCloud has is never counted, whatever an edit to
+   * it met: counted before, every card an edit was refused for read as "only on this phone" with
+   * the reason as Apple gave it, unreadable (#310).
+   */
   fun onlyHere(cr: ContentResolver, account: Account): Pair<Int, String?> =
     cr.query(
       RawContacts.CONTENT_URI.asAdapter(account), arrayOf(RawContacts.SYNC4),
-      "${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.DELETED}=0 AND ${RawContacts.SYNC4} IS NOT NULL",
-      arrayOf(account.type, account.name), null,
-    )?.use { c -> c.count to (if (c.moveToFirst()) c.getString(0) else null) } ?: (0 to null)
+      "${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.DELETED}=0 AND ${RawContacts.SYNC4} IS NOT NULL AND ${RawContacts.SYNC2}=?",
+      arrayOf(account.type, account.name, MADE_HERE), null,
+    )?.use { c -> c.count to (if (c.moveToFirst()) Outcome.readable(c.getString(0)) else null) } ?: (0 to null)
 
   private fun removeRow(cr: ContentResolver, account: Account, rawId: Long) {
     cr.delete(RawContacts.CONTENT_URI.asAdapter(account), "${RawContacts._ID}=?", arrayOf(rawId.toString()))

@@ -245,13 +245,16 @@ object CalendarSync {
     )
   }
 
-  /** Events iCloud couldn't take that stay on this phone alone, and the first one's reason. */
+  /**
+   * Events made on this phone that iCloud couldn't take, so on this phone alone, and the first
+   * one's reason where it reads as words; an event iCloud has is never counted (#310).
+   */
   fun onlyHere(cr: ContentResolver, account: Account): Pair<Int, String?> =
     cr.query(
       Events.CONTENT_URI.asAdapter(account), arrayOf(Events.SYNC_DATA4),
-      "${Events.ACCOUNT_TYPE}=? AND ${Events.ACCOUNT_NAME}=? AND ${Events.DELETED}=0 AND ${Events.SYNC_DATA4} IS NOT NULL",
-      arrayOf(account.type, account.name), null,
-    )?.use { c -> c.count to (if (c.moveToFirst()) c.getString(0) else null) } ?: (0 to null)
+      "${Events.ACCOUNT_TYPE}=? AND ${Events.ACCOUNT_NAME}=? AND ${Events.DELETED}=0 AND ${Events.SYNC_DATA4} IS NOT NULL AND ${Events.SYNC_DATA5}=?",
+      arrayOf(account.type, account.name, MADE_HERE), null,
+    )?.use { c -> c.count to (if (c.moveToFirst()) Outcome.readable(c.getString(0)) else null) } ?: (0 to null)
 
   private fun restore(cr: ContentResolver, account: Account, rowId: Long) {
     cr.update(

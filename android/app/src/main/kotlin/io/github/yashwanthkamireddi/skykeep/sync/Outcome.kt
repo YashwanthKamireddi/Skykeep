@@ -75,4 +75,15 @@ object Outcome {
     p.registerOnSharedPreferenceChangeListener(listener)
     return { p.unregisterOnSharedPreferenceChangeListener(listener) }
   }
+
+  /**
+   * A reason fit to show a person: words, not a token. A run of 24 letters, digits or base64
+   * signs with no space is an identifier or encoded data (Apple's answers carry both), which
+   * says nothing to anyone reading it (#310): such a reason is not shown.
+   */
+  fun readable(reason: String?): String? {
+    val text = reason?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (Regex("[A-Za-z0-9+/=_-]{24,}").containsMatchIn(text)) return null
+    return text.takeIf { ' ' in it }
+  }
 }
