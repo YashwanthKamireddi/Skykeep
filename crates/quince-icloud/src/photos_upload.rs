@@ -484,6 +484,19 @@ pub async fn send(
             .pointer("/response/errorMessage")
             .and_then(Value::as_str)
             .unwrap_or("no photo was made");
+        // Apple has these very bytes already: said in words at this step, not as the upload's
+        // `isDuplicate` (measured live 29 Nov: the same new JPEG sent again once the first was
+        // made). Taken for a file Apple can't convert, a phone's backup counted every photo
+        // already in iCloud as refused, and said to save it as an MP4.
+        let words = said.to_ascii_lowercase();
+        if words.contains("duplicate") {
+            return Ok(Sending::Refused(Refusal::Duplicate));
+        }
+        // The same bytes still being made from a send a moment ago (measured live, sent again
+        // at once): no verdict yet, asked again later — and then a duplicate, or made.
+        if words.contains("upload in progress") {
+            return Err(Error::Busy(Some(Duration::from_secs(30))));
+        }
         // A verdict on the file is final: tried again, the whole file went three times over
         // for the same answer (D#262).
         if first.get("response").is_some_and(settled) {
@@ -554,6 +567,16 @@ mod tests {
             ),
             (json!({"status": 503, "errorMessage": "try later"}), false),
             (json!({"status": 429, "errorMessage": "slow down"}), false),
+            // Apple's words, measured live 29 Nov: already there; and the same bytes still
+            // being made, which is no verdict.
+            (
+                json!({"status": 400, "isRetryable": false, "errorMessage": "duplicate photo found"}),
+                true,
+            ),
+            (
+                json!({"status": 400, "isRetryable": false, "errorMessage": "upload in progress"}),
+                false,
+            ),
         ] {
             let server = MockServer::start().await;
             let base = server.uri();
@@ -616,6 +639,10 @@ mod tests {
                 let Ok(Sending::Refused(r)) = got else {
                     panic!("a final refusal: {got:?}");
                 };
+                if response["errorMessage"] == "duplicate photo found" {
+                    assert_eq!(r, Refusal::Duplicate, "already in iCloud, not refused");
+                    continue;
+                }
                 assert_eq!(
                     r,
                     Refusal::Rejected("uploaded media is unsupported for transcoding".into())
@@ -623,7 +650,7 @@ mod tests {
                 assert!(r.words().contains("MP4"), "says what to do: {}", r.words());
             } else {
                 assert!(
-                    matches!(got, Err(Error::Refused(_))),
+                    matches!(got, Err(Error::Refused(_) | Error::Busy(_))),
                     "about the moment, tried again: {got:?}"
                 );
             }
