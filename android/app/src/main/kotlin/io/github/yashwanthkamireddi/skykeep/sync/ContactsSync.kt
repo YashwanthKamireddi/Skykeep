@@ -148,6 +148,8 @@ object ContactsSync {
     // (left so by the one-way sync, whose own writes marked every card): never sent. Read again
     // whole from iCloud instead; a deletion of one is undone the same way.
     val unknown = ArrayList<Long>()
+    // Marked changed, and the same as when last synced: nothing to send (below).
+    val unchanged = ArrayList<Long>()
     cr.query(
       RawContacts.CONTENT_URI.asAdapter(account),
       arrayOf(RawContacts._ID, RawContacts.SOURCE_ID, RawContacts.SYNC2, RawContacts.DELETED),
@@ -184,14 +186,24 @@ object ContactsSync {
             )
             changes += Change(rawId, PhoneCard(ChangeKind.CREATE, guid, readPerson(cr, rawId, guid, null, listIds), null, photoEdit(cr, rawId, null)))
           }
-          else -> changes += Change(
-            rawId, PhoneCard(ChangeKind.UPDATE, source, readPerson(cr, rawId, source, base, listIds), base, photoEdit(cr, rawId, base)),
-          )
+          else -> {
+            val person = readPerson(cr, rawId, source, base, listIds)
+            val photo = photoEdit(cr, rawId, base)
+            // Marked changed with nothing changed: Android marks a card edited for what isn't on
+            // it — starred, a ringtone, linked or merged by a contacts app, any app's write —
+            // and every such card went to iCloud as an edit; a contacts app touching the whole
+            // book sent all of it, which iCloud turned down (#310). As DAVx5 does where Android
+            // marks cards for nothing (its dirty verifier), the card is compared with the one
+            // last synced, and only a real change is sent.
+            if (photo == null && person == base) unchanged += rawId
+            else changes += Change(rawId, PhoneCard(ChangeKind.UPDATE, source, person, base, photo))
+          }
         }
       }
     }
     for (id in dropped) removeRow(cr, account, id)
     for (id in unknown) restore(cr, account, id)
+    for (id in unchanged) settled(cr, account, id)
     if (changes.isEmpty() && lists.isEmpty()) return Sent(0, 0, 0, null, 0)
     // The circuit breaker, sending: more than MASS_REMOVAL changes and more than a tenth of the
     // book at once is held until the person confirms — a fault must never rewrite a whole book.
