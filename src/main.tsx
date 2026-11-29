@@ -10,6 +10,7 @@ import "./styles/photos.css";
 import "./styles/a11y.css";
 import { applyTheme, dressWindows, followContrast, followTheme, storedTheme } from "./lib/theme";
 import { activeLanguage, applyLanguage, followLanguage } from "./lib/i18n";
+import { applyZoom, followZoom, storedZoom } from "./lib/zoom";
 import { keepTinted } from "./lib/tint";
 import { fadeSheetsIn } from "./lib/fade";
 import { followClick } from "./lib/follow";
@@ -25,6 +26,9 @@ dressWindows();
 followTheme();
 applyLanguage(activeLanguage());
 followLanguage();
+// The size chosen, before the window is first shown (it is shown once it has drawn).
+if (storedZoom() !== 1) applyZoom();
+followZoom();
 followContrast();
 keepTinted();
 fadeSheetsIn();

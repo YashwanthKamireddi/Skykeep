@@ -174,6 +174,22 @@ async fn gtk_dark(app: &tauri::AppHandle) -> bool {
         .await
 }
 
+/// The calling window drawn at `scale` (zoom.ts): the engine's own page zoom, so the page keeps
+/// one coordinate space. Each window says its own as it starts and when the size changes.
+/// Only the sizes zoom.ts steps through are taken: a page can't make a window unreadable.
+#[tauri::command]
+pub fn window_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+    if !zoom_allowed(scale) {
+        return Err(format!("{scale} isn't a zoom Skykeep uses"));
+    }
+    window.set_zoom(scale).map_err(|e| e.to_string())
+}
+
+/// From half size to double, as Settings and the keys step it.
+fn zoom_allowed(scale: f64) -> bool {
+    scale.is_finite() && (0.5..=2.0).contains(&scale)
+}
+
 /// Every window, now and made later, drawn in the appearance chosen: "auto", "light" or
 /// "dark", as theme.ts stores it. Each page says it as it starts and again when it changes.
 #[tauri::command]
@@ -227,6 +243,17 @@ fn tag(posix: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    /// The sizes zoom.ts steps through are taken; nothing outside half to double is.
+    #[test]
+    fn only_a_readable_zoom_is_taken() {
+        for z in [0.5, 0.67, 1.0, 1.25, 2.0] {
+            assert!(super::zoom_allowed(z), "{z}");
+        }
+        for z in [0.0, 0.25, 2.5, f64::NAN, f64::INFINITY, -1.0] {
+            assert!(!super::zoom_allowed(z), "{z}");
+        }
+    }
     #[test]
     fn a_posix_locale_reads_as_a_language_tag() {
         assert_eq!(super::tag("en_GB.UTF-8").as_deref(), Some("en-GB"));

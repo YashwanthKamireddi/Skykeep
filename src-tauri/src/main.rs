@@ -7855,6 +7855,7 @@ fn main() {
             outbox::outbox_wake,
             appearance::system_contrast,
             appearance::window_theme,
+            appearance::window_zoom,
             network_reach,
             updates::update_status,
             updates::update_check,

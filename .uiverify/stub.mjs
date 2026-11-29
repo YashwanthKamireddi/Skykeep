@@ -181,6 +181,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "window_float": (window.__floatAsks ??= []).push(args.on); return args.on;
         // The windows' own title bars (appearance.rs): each appearance asked for, recorded.
         case "window_theme": (window.__themeAsks ??= []).push(args.theme); return null;
+        case "window_zoom": (window.__zoomAsks ??= []).push(args.scale); return null;
         case "calendar_events": {
           window.__eventReads = (window.__eventReads ?? 0) + 1;
           // A heavy account, for measuring: `window.__manyEvents = n` adds n events spread over

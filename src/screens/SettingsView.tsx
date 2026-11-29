@@ -35,6 +35,7 @@ import {
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
 import { setTheme, storedTheme, type Theme } from "../lib/theme";
+import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import remindersIcon from "../assets/apps/reminders.svg";
 import driveIcon from "../assets/apps/drive.svg";
 import photosIcon from "../assets/apps/photos.svg";
@@ -979,6 +980,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   ))}
                 </div>
               </div>
+              <ZoomRow />
               <LanguageRow />
               <WeekStartRow />
             </div>
@@ -1186,6 +1188,33 @@ function Pane({
 }
 
 /** Interface language: the system's preferred language, or one chosen here. */
+/** How large everything is drawn, in every window (lib/zoom.ts). */
+function ZoomRow() {
+  const { t } = useI18n();
+  const [zoom, setShown] = useState(storedZoom);
+  useEffect(() => onZoom(setShown), []);
+  const at = ZOOM_STEPS.indexOf(zoom as (typeof ZOOM_STEPS)[number]);
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("settings.zoom")}
+        <span className="settings-hint">{t("settings.zoomHint")}</span>
+      </span>
+      <div className="segmented" role="group" aria-label={t("settings.zoom")}>
+        <button className="segment" aria-label={t("settings.zoomOut")} disabled={at <= 0} onClick={() => stepZoom(-1)}>
+          −
+        </button>
+        <button className="segment" aria-label={t("settings.actualSize")} aria-pressed={zoom === 1} onClick={() => stepZoom(0)}>
+          {Math.round(zoom * 100)}%
+        </button>
+        <button className="segment" aria-label={t("settings.zoomIn")} disabled={at >= ZOOM_STEPS.length - 1} onClick={() => stepZoom(1)}>
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function LanguageRow() {
   const { choice, setLanguage, t } = useI18n();
   const sysLang = systemLanguage();
