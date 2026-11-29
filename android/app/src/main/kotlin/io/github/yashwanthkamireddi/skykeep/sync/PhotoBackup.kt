@@ -82,6 +82,36 @@ object PhotoBackup {
     if (on) Work.scope.launch { now(context) }
   }
 
+  /** Whether backup takes every photo and film on the phone, not only those since it was turned on. */
+  fun all(context: Context) = prefs(context).getLong("since", Long.MAX_VALUE) == 0L
+
+  /**
+   * The photos and films already on this phone backed up too, oldest first, a run at a time
+   * under the same conditions (#312). The place reached starts over so every one is looked at;
+   * none goes twice — each sent is marked done by its key, and one iCloud has already (sent from
+   * another device, or by hand) Apple answers as a duplicate and it is marked done unsent (#316).
+   */
+  fun backUpAll(context: Context) {
+    prefs(context).edit().putLong("since", 0).commit()
+    Work.scope.launch {
+      // Under the run's lock: a run under way moves the place reached as it goes, and would carry
+      // it on past the start again; once it is done, the place starts over.
+      lane.withLock { prefs(context).edit().putLong("generation", 0).putLong("added", 0).commit() }
+      now(context)
+    }
+  }
+
+  /**
+   * About how many photos and films are still to look at: those past the place reached, read from
+   * MediaStore (no network). A few of them may be done already, from a run cut short; none is
+   * left out. Off the main thread.
+   */
+  fun left(context: Context): Int {
+    if (!on(context)) return 0
+    val p = prefs(context)
+    return changed(context, p, p.getLong("since", Long.MAX_VALUE)).size + (p.getStringSet("retry", emptySet())?.size ?: 0)
+  }
+
   /** The signed-in account's tag, from its phone account: what backup's work is named for. */
   private fun tag(context: Context): String? = currentAccount(context)?.let { Work.tagOf(context, it) }
 
