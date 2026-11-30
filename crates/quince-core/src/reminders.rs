@@ -291,11 +291,7 @@ impl Reminder {
         // twenty-four hours, so on the two days a year a clock moves, stepping there carried a
         // nine o'clock reminder to ten and six months later back to nine. In a real zone a day
         // is whatever that day is, and the hour holds.
-        let zone = self
-            .timezone
-            .as_deref()
-            .and_then(|name| jiff::tz::TimeZone::get(name).ok())
-            .unwrap_or_else(jiff::tz::TimeZone::system);
+        let zone = self.stepping_zone();
         let anchor = jiff::Timestamp::from_second(self.series_anchor(due))
             .ok()?
             .to_zoned(zone);
@@ -316,6 +312,20 @@ impl Reminder {
             }
         }
         next
+    }
+
+    /// The clock a repeat steps on: the zone the reminder names, else this computer's. An
+    /// all-day reminder's date is that day's midnight in UTC, as Apple keeps it, so it steps
+    /// in UTC: on a clock that moves, the day after the change came out an hour off midnight
+    /// and read as the day before.
+    fn stepping_zone(&self) -> jiff::tz::TimeZone {
+        if self.all_day {
+            return jiff::tz::TimeZone::UTC;
+        }
+        self.timezone
+            .as_deref()
+            .and_then(|name| jiff::tz::TimeZone::get(name).ok())
+            .unwrap_or_else(jiff::tz::TimeZone::system)
     }
 
     /// Where a monthly or yearly series counts its dates from: the date Apple's own copy of
@@ -371,12 +381,9 @@ impl Reminder {
         }
         let due = self.due_at?;
         let interval = self.recur_interval.unwrap_or(1).clamp(1, 1_000);
-        let zone = self
-            .timezone
-            .as_deref()
-            .and_then(|name| jiff::tz::TimeZone::get(name).ok())
-            .unwrap_or_else(jiff::tz::TimeZone::system);
-        let start = jiff::Timestamp::from_second(due).ok()?.to_zoned(zone);
+        let start = jiff::Timestamp::from_second(due)
+            .ok()?
+            .to_zoned(self.stepping_zone());
         // Sunday of the week it was due in, as a day count.
         let sunday = |d: jiff::civil::Date| {
             let back = i64::from(d.weekday().to_sunday_zero_offset());
@@ -2286,6 +2293,37 @@ mod recurrence_daylight_tests {
         let next = r.next_occurrence_after(1_789_000_000).unwrap();
         assert!(next > 1_789_000_000);
         assert!((next - 1_789_000_000 - 86_400).abs() <= 3_600);
+    }
+
+    /// An all-day reminder is due on a day: Apple keeps its date at that day's midnight in
+    /// UTC, and the screens read it as that day. Stepped on a clock that moves (the zone it
+    /// names, or this computer's when it names none), the day after the clocks went forward
+    /// came out an hour short of midnight, the day before in UTC: ticked, it showed the same
+    /// day again until Apple's answer came, and each tick laid offline after it stayed a day
+    /// behind. (No zone is this computer's; it shows the fault only where that clock moves.)
+    #[test]
+    fn an_all_day_repeat_stays_on_its_days_across_the_clocks_changing() {
+        let midnight = |d: i8| at("UTC", 2026, 3, d, 0, 0);
+        for zone in [Some("America/Chicago"), Some("Europe/Berlin"), None] {
+            let mut r = daily("UTC", midnight(7));
+            r.timezone = zone.map(Into::into);
+            r.all_day = true;
+            let mut days = Vec::new();
+            for _ in 0..24 {
+                let next = r.next_occurrence_after(r.due_at.unwrap()).unwrap();
+                r.due_at = Some(next);
+                days.push(wall("UTC", next));
+            }
+            let want: Vec<String> = (8..=31).map(|d| format!("2026-03-{d:02} 00:00")).collect();
+            assert_eq!(days, want, "{zone:?}");
+            // Chosen weekdays step the same way: Friday 27 March to Monday the 30th, past
+            // Europe's change on the 29th.
+            let mut w = r.clone();
+            w.due_at = Some(midnight(27));
+            w.recur_frequency = Some(1);
+            let next = w.next_occurrence_on(&[2, 6], midnight(27)).unwrap();
+            assert_eq!(wall("UTC", next), "2026-03-30 00:00", "{zone:?}");
+        }
     }
 }
 
