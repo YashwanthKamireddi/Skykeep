@@ -650,6 +650,9 @@ pub struct Client {
     pcs: pcs::Pcs,
     /// What the passes' session checks remember between them (see [`keep`]).
     keeping: keep::Keeping,
+    /// Why Apple last turned down the kept sign-in, when it said more than "sign in again": a
+    /// locked account, a step to finish at account.apple.com (see [`Client::ended_because`]).
+    ended_because: Option<String>,
 }
 
 /// What became of the cookies kept on disk when the client started.
@@ -876,6 +879,7 @@ impl Client {
             phones: Vec::new(),
             pcs: pcs::Pcs::default(),
             keeping: keep::Keeping::default(),
+            ended_because: None,
         })
     }
 
@@ -919,6 +923,16 @@ impl Client {
 
     pub fn session(&self) -> &Session {
         &self.session
+    }
+
+    /// Why Apple ended the session, in words the person can act on, when signing back in with
+    /// the kept password met more than a lapse: the account locked, or a step Apple wants
+    /// finished on it first. Said where the person is asked to sign in again: told only "Apple
+    /// signed you out", they typed their password into an account Apple had locked. `None`
+    /// once a session is open again, after a sign-out, and for an ordinary lapse.
+    #[must_use]
+    pub fn ended_because(&self) -> Option<&str> {
+        self.ended_because.as_deref()
     }
 
     /// True when a stored session exists and is worth trying.
@@ -1050,6 +1064,7 @@ impl Client {
     /// Forget this account entirely.
     pub fn sign_out(&mut self) -> Result<()> {
         self.session = Session::default();
+        self.ended_because = None;
         // The next account starts at iCloud.com, and the regional domains close again. Its
         // trouble is told after the store is cleared, never instead of clearing it.
         let switched = self.switch_servers(None);
@@ -1248,16 +1263,20 @@ impl Client {
             match self.sign_in_as(&apple_id, &password, Code::Wait).await {
                 Ok(SignInOutcome::Complete) => return Ok(true),
                 Ok(SignInOutcome::NeedsTwoFactor) => {
+                    self.ended_because = None;
                     self.sign.wants_code(true);
                     return Ok(false);
                 }
-                // The password was changed elsewhere: the kept one is worthless now.
+                // The password was changed elsewhere: the kept one is worthless now, and there
+                // is nothing to add to "signed out".
                 Err(Error::BadCredentials) => {
+                    self.ended_because = None;
                     self.session.password = None;
                     self.keep();
                 }
-                // The account locked, or a step Apple wants finished on it: the session ends.
-                Err(e) if e.ends_session() => {}
+                // The account locked, or a step Apple wants finished on it: the session ends,
+                // and why is kept to be said where the person signs in again.
+                Err(e) if e.ends_session() => self.ended_because = Some(e.to_string()),
                 // Lost the network part way, Apple busy, down or asking to wait, or an answer
                 // not understood (signin/init's sporadic 400 with -900007, see
                 // `Error::ends_session`): not a refusal. What was kept is put back as it was
@@ -2122,6 +2141,8 @@ impl Client {
     }
 
     fn absorb(&mut self, data: &Value) {
+        // Apple opened the session: whatever ended the last one is over.
+        self.ended_because = None;
         // A completed sign-in — with or without a code — is when a password has proved
         // itself, so that is when it is kept.
         if let Some((apple_id, password)) = self.sign.finish() {

@@ -378,6 +378,62 @@ async fn a_locked_account_still_ends_the_session() {
     let kept = client.ensure_session().await;
     assert_eq!(kept, Kept::SignIn);
     assert!(kept.ended());
+    // Said to the running window as what it is.
+    assert!(client
+        .ended_because()
+        .is_some_and(|why| why.contains("locked")));
+}
+
+/// Why a lapse could not be mended is kept to be said: an account Apple has locked reads as
+/// locked where the person signs in again, at launch and in a running window, never as "Apple
+/// signed you out", which had them type the password into the locked account.
+#[tokio::test]
+async fn a_locked_account_is_said_as_locked_not_signed_out() {
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+
+    let server = MockServer::start().await;
+    turned_away(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/appleauth/auth/signin/init"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({
+            "serviceErrors": [{ "code": "-20209", "message": "locked" }]
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+
+    let mut client = client_for(&server, dir.path());
+    assert_eq!(client.reopen().await.unwrap(), quince_auth::Reopen::SignIn);
+    let why = client
+        .ended_because()
+        .expect("why the session ended is kept");
+    assert!(why.contains("locked"), "{why}");
+    assert!(why.contains("iforgot.apple.com"), "{why}");
+    // The next look waits out the sign-in's cooldown (away): the reason stays.
+    assert_eq!(client.ensure_session().await, Kept::Away);
+    assert!(client.ended_because().is_some());
+
+    // Signed out: nothing of it is left for whoever signs in next.
+    client.sign_out().unwrap();
+    assert_eq!(client.ended_because(), None);
+}
+
+/// An ordinary lapse with the kept password out of date (changed on the phone) has nothing to
+/// add to "Apple signed you out": no reason is kept for it.
+#[tokio::test]
+async fn a_changed_password_keeps_no_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+
+    let server = MockServer::start().await;
+    turned_away(&server).await;
+    mount_init(&server).await;
+    mount_complete(&server, 401).await;
+
+    let mut client = client_for(&server, dir.path());
+    assert_eq!(client.reopen().await.unwrap(), quince_auth::Reopen::SignIn);
+    assert_eq!(client.ended_because(), None);
 }
 
 const CK: &str = "https://p00-ckdatabasews.test.invalid:443";

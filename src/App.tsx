@@ -108,10 +108,14 @@ export default function App() {
   }, []);
 
   // Apple signed the session out: the library stays — still readable — with one line over it
-  // saying so, and the sign-in a click away rather than forced in its place.
+  // saying so, and the sign-in a click away rather than forced in its place. Apple's reason,
+  // when it gave one (the account locked, say), is that line.
   const [lapsed, setLapsed] = useState(false);
   useEffect(() => {
-    const stop = listen(NEEDS_SIGNIN, () => setLapsed(true));
+    const stop = listen<string | null>(NEEDS_SIGNIN, (e) => {
+      if (e.payload) setWhy(messageOf(e.payload));
+      setLapsed(true);
+    });
     return () => {
       void stop.then((unlisten) => unlisten()).catch(() => {});
     };

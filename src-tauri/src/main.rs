@@ -1228,7 +1228,12 @@ async fn resume_session(client: &mut Client) -> UiResult<&'static str> {
     Ok(match client.reopen().await.map_err(|e| e.to_string())? {
         quince_auth::Reopen::Library => "library",
         quince_auth::Reopen::Code => "code",
-        quince_auth::Reopen::SignIn => "signin",
+        // Apple saying why (the account locked, say) is said in the window's sign-in notice,
+        // never "Apple signed you out".
+        quince_auth::Reopen::SignIn => match client.ended_because() {
+            Some(why) => return Err(why.to_string()),
+            None => "signin",
+        },
     })
 }
 
@@ -1280,13 +1285,15 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
         // for someone with only the tray running.
         Kept::SignIn => {
             LIVE.store(false, Ordering::SeqCst);
-            app.emit(NEEDS_SIGNIN, ()).ok();
+            // With why, when Apple said more than "sign in again" (the account locked, say).
+            let why = guard.ended_because().map(str::to_string);
+            app.emit(NEEDS_SIGNIN, why.as_deref()).ok();
             if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                alerts::tell(
-                    app,
-                    "Sign in to keep iCloud up to date",
-                    "Apple signed Skykeep out. Your copy on this computer is still here.",
+                let body = why.map_or_else(
+                    || "Apple signed Skykeep out. Your copy on this computer is still here.".into(),
+                    |why| format!("{why} Your copy on this computer is still here."),
                 );
+                alerts::tell(app, "Sign in to keep iCloud up to date", &body);
             }
         }
         Kept::Alive => {
