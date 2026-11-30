@@ -75,6 +75,9 @@ mod send;
 mod search_provider;
 mod settings;
 mod startup_guard;
+// Calendar and Reminders for the desktop's widgets, on the session bus (docs/dbus.md).
+#[cfg(target_os = "linux")]
+mod today_bus;
 // Each app its own taskbar button on Windows, and the jump list's tasks.
 #[cfg(windows)]
 mod taskbar;
@@ -7805,6 +7808,8 @@ fn main() {
                 if login::search_only() {
                     search_provider::end_when_idle(app.handle().clone());
                 }
+                // Calendar and Reminders for the desktop's widgets: served in the background.
+                today_bus::serve(app.handle().clone());
             }
             alerts::spawn(app.handle().clone());
             alerts::spawn_events(app.handle().clone());

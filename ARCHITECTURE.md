@@ -197,7 +197,8 @@ same commands. A screen once opened stays mounted while another is in front.
   (`quince_icloud::ical_edit`) and sent with `If-Match`, so nothing Skykeep has no field for
   is lost.
 - **System integration:** reminder alerts (`alerts.rs`, `notices.rs`), GNOME and KRunner search
-  (`search_provider.rs`), open at login (`login.rs`), Windows taskbar and jump list
+  (`search_provider.rs`), Calendar and Reminders for desktop widgets over D-Bus
+  (`today_bus.rs`, docs/dbus.md), open at login (`login.rs`), Windows taskbar and jump list
   (`taskbar.rs`), Send to iPhone (`send.rs`), backup (`backup.rs`), export (`export.rs`) and
   self-update for the AppImage, .exe and .msi (`updates.rs`).
 

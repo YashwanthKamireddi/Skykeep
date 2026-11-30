@@ -518,7 +518,7 @@ fn search_library(app: &AppHandle, query: &str) -> Option<Everything> {
 
 /// A result opened in its app's own window, showing it: the one hand-off every window uses
 /// (apps::reveal).
-fn open_app(app: &AppHandle, reveal: Reveal) {
+pub(crate) fn open_app(app: &AppHandle, reveal: Reveal) {
     match serde_json::to_value(&reveal) {
         Ok(asked) => crate::apps::reveal(app, &reveal.screen, &asked),
         Err(_) => crate::apps::open(app, &reveal.screen),

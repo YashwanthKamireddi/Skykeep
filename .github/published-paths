@@ -14,6 +14,7 @@ snap/.*
 docs/media/.*
 # How other programs use Skykeep, linked from the README.
 docs/cli\.md
+docs/dbus\.md
 (\.gitignore|\.gitleaks\.toml|\.gitleaksignore)
 (ARCHITECTURE|README|SECURITY|PRIVACY)\.md
 LICENSE

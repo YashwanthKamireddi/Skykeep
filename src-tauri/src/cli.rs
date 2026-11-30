@@ -85,55 +85,25 @@ fn is_read(arg: &str) -> bool {
 }
 
 /// One command's answer as JSON, from `library` at `now`.
-fn read(library: &Library, asked: &str, args: &[String], now: i64) -> Result<String, String> {
+pub(crate) fn read(
+    library: &Library,
+    asked: &str,
+    args: &[String],
+    now: i64,
+) -> Result<String, String> {
     let command = asked.split('=').next().unwrap_or(asked);
     let json = match command {
-        "--reminder-lists" => to_json(
-            library
-                .reminder_lists()
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .filter(|l| l.enabled)
-                .map(|l| ListOut {
-                    id: l.guid,
-                    title: l.title,
-                })
-                .collect::<Vec<_>>(),
-        ),
-        "--reminders-today" => {
-            let until = end_of_day(now).ok_or("This computer's clock can't be read.")?;
-            reminders_out(
-                library
-                    .reminders_smart(quince_core::reminders::SmartList::Today, until)
-                    .map_err(|e| e.to_string())?,
-            )
-        }
+        "--reminder-lists" => return reminder_lists(library),
+        "--reminders-today" => return reminders_today(library, now),
         "--reminders" => {
             let list = value(args, "--reminders")
                 .ok_or("--reminders takes a list id (see --reminder-lists).")?;
-            let lists = library.reminder_lists().map_err(|e| e.to_string())?;
-            if !lists.iter().any(|l| l.enabled && l.guid == list) {
+            if !list_in_use(library, &list)? {
                 return Err(format!("No list in use has the id {list}."));
             }
-            reminders_out(
-                library
-                    .reminders_in(&list, false)
-                    .map_err(|e| e.to_string())?,
-            )
+            return reminders_in(library, &list);
         }
-        "--calendars" => to_json(
-            library
-                .calendars()
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .map(|c| CalendarOut {
-                    id: c.guid,
-                    title: c.title,
-                    writable: c.writable,
-                    default: c.is_default,
-                })
-                .collect::<Vec<_>>(),
-        ),
+        "--calendars" => return calendars(library),
         "--note-folders" => to_json(
             library
                 .note_folders()
@@ -153,28 +123,12 @@ fn read(library: &Library, asked: &str, args: &[String], now: i64) -> Result<Str
                 Some(d) => d
                     .parse::<i64>()
                     .ok()
-                    .filter(|d| (1..=366).contains(d))
+                    .filter(|d| DAYS.contains(d))
                     .ok_or_else(|| {
                         format!("--days takes a number of days from 1 to 366, not \"{d}\".")
                     })?,
             };
-            to_json(
-                library
-                    .events_between(now, now + days * 86_400)
-                    .map_err(|e| e.to_string())?
-                    .into_iter()
-                    .map(|e| EventOut {
-                        id: e.guid,
-                        calendar: e.calendar_guid,
-                        title: e.title,
-                        location: e.location.filter(|l| !l.trim().is_empty()),
-                        start: e.starts_at,
-                        end: e.ends_at,
-                        all_day: e.all_day,
-                        timezone: e.timezone,
-                    })
-                    .collect::<Vec<_>>(),
-            )
+            return events(library, now, days);
         }
         "--search-notes" => {
             let query =
@@ -230,6 +184,101 @@ fn read(library: &Library, asked: &str, args: &[String], now: i64) -> Result<Str
         other => return Err(format!("{other} isn't a read command.")),
     };
     json.map_err(|e| e.to_string())
+}
+
+/// How many days of events may be asked for at once (`--events --days`, the bus's `Events`).
+pub(crate) const DAYS: std::ops::RangeInclusive<i64> = 1..=366;
+
+// The answers other programs read, one function each, so every way of asking (this command
+// line, the session bus in today_bus.rs) writes the very same JSON and never a second shape.
+
+/// `--reminder-lists`: the lists in use.
+pub(crate) fn reminder_lists(library: &Library) -> Result<String, String> {
+    to_json(
+        library
+            .reminder_lists()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|l| l.enabled)
+            .map(|l| ListOut {
+                id: l.guid,
+                title: l.title,
+            })
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Whether `list` is one of the lists in use: the only lists `--reminders` answers for.
+pub(crate) fn list_in_use(library: &Library, list: &str) -> Result<bool, String> {
+    Ok(library
+        .reminder_lists()
+        .map_err(|e| e.to_string())?
+        .iter()
+        .any(|l| l.enabled && l.guid == list))
+}
+
+/// `--reminders-today`: due today or overdue, as Reminders' Today list holds them.
+pub(crate) fn reminders_today(library: &Library, now: i64) -> Result<String, String> {
+    let until = end_of_day(now).ok_or("This computer's clock can't be read.")?;
+    reminders_out(
+        library
+            .reminders_smart(quince_core::reminders::SmartList::Today, until)
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// `--reminders <list>`: the list's reminders not done, dated or not. The caller has checked
+/// the list is in use ([`list_in_use`]).
+pub(crate) fn reminders_in(library: &Library, list: &str) -> Result<String, String> {
+    reminders_out(
+        library
+            .reminders_in(list, false)
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// `--calendars`.
+pub(crate) fn calendars(library: &Library) -> Result<String, String> {
+    to_json(
+        library
+            .calendars()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|c| CalendarOut {
+                id: c.guid,
+                title: c.title,
+                writable: c.writable,
+                default: c.is_default,
+            })
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// `--events --days <days>`: from `now` for `days` days, the one still running included. The
+/// caller has checked `days` is in [`DAYS`].
+pub(crate) fn events(library: &Library, now: i64, days: i64) -> Result<String, String> {
+    to_json(
+        library
+            .events_between(now, now + days * 86_400)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|e| EventOut {
+                id: e.guid,
+                calendar: e.calendar_guid,
+                title: e.title,
+                location: e.location.filter(|l| !l.trim().is_empty()),
+                start: e.starts_at,
+                end: e.ends_at,
+                all_day: e.all_day,
+                timezone: e.timezone,
+            })
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn to_json<T: Serialize>(value: T) -> serde_json::Result<String> {

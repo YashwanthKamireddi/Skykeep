@@ -115,3 +115,8 @@ webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 tempfile = "3"
 # A stand-in for Apple's contacts service, for sending a merge twice (contacts_merge.rs).
 wiremock = "0.6"
+
+# The widgets' bus object called over a socket pair, with no bus and no Skykeep running
+# (today_bus.rs). Adds no crate: zbus already depends on uuid.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", features = ["p2p"] }
