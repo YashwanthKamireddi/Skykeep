@@ -290,3 +290,63 @@ fn clear_takes_only_the_completed_older_than_the_choice() {
     assert_eq!(record_clear_completed(&mut l, "List/A", None).unwrap(), 1);
     assert_eq!(left(&l), ["Reminder/Open"]);
 }
+
+/// Sort By chosen here orders the list at once, holds over a pass from Apple that still has
+/// the old order, and reaches Apple as the list's own `SortingStyle` with its token raised, so
+/// the phone sorts the list the same way. Only the last of several quick choices is sent.
+#[tokio::test]
+async fn a_lists_sort_shows_at_once_survives_a_pass_and_reaches_apple() {
+    let mut l = library_with_list();
+    let titled = |guid: &str, title: &str| Reminder {
+        title: title.into(),
+        ..reminder(guid, None)
+    };
+    l.put_reminders(&[titled("Reminder/B", "Bravo"), titled("Reminder/A", "Alpha")])
+        .unwrap();
+    let order = |l: &Library| -> Vec<String> {
+        l.reminders_in("List/A", false)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.title)
+            .collect()
+    };
+
+    record_list_sort(&mut l, "List/A", "title_asc").unwrap();
+    record_list_sort(&mut l, "List/A", "title_desc").unwrap();
+    assert_eq!(order(&l), ["Bravo", "Alpha"], "shown at once");
+
+    // A pass from Apple that has not had the change yet: the choice is laid back over it.
+    l.put_reminder_lists(&[ReminderList {
+        guid: "List/A".into(),
+        title: "Errands".into(),
+        enabled: true,
+        sorting: Some("manual".into()),
+        ..Default::default()
+    }])
+    .unwrap();
+    replay(&mut l).unwrap();
+    assert_eq!(order(&l), ["Bravo", "Alpha"], "kept over a pass");
+
+    let lib = LibraryLock::new(l, None);
+    let server = apple(200, true).await;
+    assert!(send_all(&lib, &server).await.is_clear());
+    let sent: Vec<Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().ends_with("/records/modify"))
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .collect();
+    assert_eq!(sent.len(), 1, "one write: the last choice");
+    let record = &sent[0]["operations"][0]["record"];
+    assert_eq!(record["recordName"], "List/A");
+    assert_eq!(record["fields"]["SortingStyle"]["value"], "title_desc");
+    let tokens: Value = serde_json::from_str(
+        record["fields"]["ResolutionTokenMap"]["value"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(tokens["map"]["sortingStyle"]["counter"], 1);
+}

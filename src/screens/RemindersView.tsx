@@ -43,7 +43,7 @@ import {
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useShownRevision } from "../lib/sync";
 import { Picker } from "../components/Picker";
-import { RowMenu } from "../components/RowMenu";
+import { RowMenu, type MenuEntry } from "../components/RowMenu";
 import { Glyph, ListEmblem, type GlyphName } from "../components/Glyph";
 import { parseReminder, understood, type QuickReminder } from "./reminderQuick.ts";
 import { useReveal } from "../lib/reveal";
@@ -492,6 +492,8 @@ export function RemindersView() {
 
   const inList = selection.type === "list";
   const listGuid = inList ? selection.guid : null;
+  /** Sort By's menu, open under its button. */
+  const [sortMenu, setSortMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
   /** Clear's menu, open under its button. */
   const [clearMenu, setClearMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
   /** The built-in view open, if one is. */
@@ -1367,6 +1369,24 @@ export function RemindersView() {
   );
 
   /**
+   * Sort By, as on the Mac and the iPhone: kept on the list in iCloud, so the phone sorts it
+   * the same way. Shown at once — the library takes the choice before Apple has it, and the
+   * rows are read back in the new order — and put back, with the reason, if it is refused.
+   */
+  const sortList = async (list: ReminderList, sorting: string) => {
+    if ((list.sorting ?? "manual") === sorting) return;
+    const was = list.sorting ?? null;
+    setLists((ls) => ls.map((l) => (l.guid === list.guid ? { ...l, sorting } : l)));
+    try {
+      await api.reminderListSort(list.guid, sorting);
+      await readItemsRef.current();
+    } catch (e) {
+      setLists((ls) => ls.map((l) => (l.guid === list.guid ? { ...l, sorting: was } : l)));
+      setError(messageOf(e));
+    }
+  };
+
+  /**
    * The first list on an account that has none.
    *
    * Named the way Apple names the one it makes for a new account, so the two accounts end up
@@ -2165,6 +2185,19 @@ export function RemindersView() {
           >
             {searching ? t("reminders.resultsFor", { query: query.trim() }) : heading}
           </PaneTitle>
+          {inList && openList && !searching && (
+            <button
+              className="link rx-sort"
+              aria-haspopup="menu"
+              aria-expanded={sortMenu !== null}
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                setSortMenu({ x: box.right, y: box.bottom + 4, alignRight: true });
+              }}
+            >
+              {t("reminders.sort.sortBy")}
+            </button>
+          )}
           {inList && showDone && !searching && items.some((r) => r.completedAt) && (
             <button
               className="link rx-clear"
@@ -2184,6 +2217,13 @@ export function RemindersView() {
             </button>
           )}
         </header>
+        {sortMenu && openList && (
+          <RowMenu
+            at={sortMenu}
+            onClose={() => setSortMenu(null)}
+            entries={sortEntries(openList, (sorting) => void sortList(openList, sorting))}
+          />
+        )}
         {clearMenu && listGuid && (
           <RowMenu
             at={clearMenu}
@@ -2411,6 +2451,10 @@ export function RemindersView() {
           entries={[
             { label: t("reminders.listDetails"), run: () => setInfoFor(listMenu.list) },
             { label: t("reminders.renameList"), run: () => setRenaming(listMenu.list.guid) },
+            {
+              label: t("reminders.sort.sortBy"),
+              submenu: sortEntries(listMenu.list, (sorting) => void sortList(listMenu.list, sorting)),
+            },
             null,
             {
               label: t("reminders.deleteList"),
@@ -3165,6 +3209,47 @@ const LIST_COLOURS = [
   { key: "indigo", hex: "#5856D6" }, { key: "pink", hex: "#EA426A" }, { key: "purple", hex: "#C077DB" },
   { key: "brown", hex: "#A2845E" }, { key: "gray", hex: "#5B6770" }, { key: "rose", hex: "#D9A69F" },
 ] as const;
+
+/**
+ * Sort By's choices, as the Mac and the iPhone offer them, keyed as Apple keeps them on the
+ * list (`SortingStyle`, Due Date as `displayDate`): the key, the direction a fresh pick starts in,
+ * and the words each direction goes by.
+ */
+const SORT_KEYS = [
+  { key: "displayDate", label: "reminders.sort.dueDate", first: "asc", asc: "reminders.sort.earliestFirst", desc: "reminders.sort.latestFirst" },
+  { key: "creationDate", label: "reminders.sort.creationDate", first: "asc", asc: "reminders.sort.oldestFirst", desc: "reminders.sort.newestFirst" },
+  { key: "priority", label: "reminders.sort.priority", first: "desc", asc: "reminders.sort.lowestFirst", desc: "reminders.sort.highestFirst" },
+  { key: "title", label: "reminders.sort.title", first: "asc", asc: "reminders.sort.ascending", desc: "reminders.sort.descending" },
+] as const;
+
+/** A list's sorting read as its key and direction. Due Date is `displayDate` on the account's own lists. */
+function sortParts(sorting: string | null | undefined): { key: string; dir: "asc" | "desc" } {
+  const at = sorting?.lastIndexOf("_") ?? -1;
+  if (!sorting || at < 0) return { key: "manual", dir: "asc" };
+  const key = sorting.slice(0, at);
+  return { key: key === "dueDate" ? "displayDate" : key, dir: sorting.slice(at + 1) === "desc" ? "desc" : "asc" };
+}
+
+/** Sort By's menu for a list: Manual and the four keys, then the chosen key's two directions. */
+function sortEntries(list: ReminderList, pick: (sorting: string) => void): MenuEntry[] {
+  const now = sortParts(list.sorting);
+  const chosen = SORT_KEYS.find((k) => k.key === now.key);
+  return [
+    { label: t("reminders.sort.manual"), checked: !chosen, run: () => pick("manual") },
+    ...SORT_KEYS.map((k) => ({
+      label: t(k.label),
+      checked: chosen?.key === k.key,
+      run: () => pick(`${k.key}_${chosen?.key === k.key ? now.dir : k.first}`),
+    })),
+    ...(chosen
+      ? [
+          null,
+          { label: t(chosen.asc), checked: now.dir === "asc", run: () => pick(`${chosen.key}_asc`) },
+          { label: t(chosen.desc), checked: now.dir === "desc", run: () => pick(`${chosen.key}_desc`) },
+        ]
+      : []),
+  ];
+}
 
 /** List Details: the list's mark, its name, and the twelve colours iCloud keeps for lists. */
 function ListInfo({ list, onClose, onDone }: {

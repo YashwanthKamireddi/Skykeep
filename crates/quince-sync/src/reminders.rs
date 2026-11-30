@@ -186,6 +186,12 @@ pub struct Advance {
     pub at: i64,
 }
 
+/// How a list orders its reminders, chosen here with Sort By (`manual`, `dueDate_asc`, …).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Sort {
+    pub sorting: String,
+}
+
 // --- Recording: each change recorded and laid over the library as one transaction, so a crash
 // leaves both or neither.
 
@@ -378,6 +384,22 @@ pub fn record_reminder_tick(
     })
 }
 
+/// A list's Sort By chosen here: shown in every view of the list at once, sent behind. Only the
+/// last choice still waiting goes: one not yet tried is the same field, overwritten.
+pub fn record_list_sort(
+    library: &mut Library,
+    list_guid: &str,
+    sorting: &str,
+) -> quince_core::Result<()> {
+    let payload = json(&Sort {
+        sorting: sorting.to_string(),
+    })?;
+    library.atomically(|l| {
+        l.outbox_push(REMINDERS, list_guid, "sort", &payload)?;
+        l.set_reminder_list_sorting(list_guid, sorting)
+    })
+}
+
 /// One waiting Reminders change laid over the library.
 pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
     match p.kind.as_str() {
@@ -404,6 +426,11 @@ pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
         "advance" => {
             if let Ok(a) = serde_json::from_str::<Advance>(&p.payload) {
                 lay_advance(l, &p.record, &a)?;
+            }
+        }
+        "sort" => {
+            if let Ok(s) = serde_json::from_str::<Sort>(&p.payload) {
+                l.set_reminder_list_sorting(&p.record, &s.sorting)?;
             }
         }
         _ => {}
@@ -567,6 +594,14 @@ pub async fn send(
                 }
             }
             Ok(())
+        }
+        "sort" => {
+            let s: Sort = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            match r::set_list_sorting_cloudkit(http, root, params, &p.record, &s.sorting).await {
+                // The list deleted elsewhere since: there is nothing left to sort.
+                Err(Error::NotFound) => known_gone(library, REMINDERS).await,
+                other => other,
+            }
         }
         other => Err(Error::Refused(format!(
             "Skykeep does not know how to send “{other}”."

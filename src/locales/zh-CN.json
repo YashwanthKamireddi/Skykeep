@@ -963,6 +963,22 @@
     "repeatInterval": "重复间隔",
     "endRepeatFor": "“{title}”的结束重复",
     "endRepeatDateFor": "“{title}”的结束重复日期",
+    "sort": {
+      "sortBy": "排序方式",
+      "manual": "手动",
+      "dueDate": "截止日期",
+      "creationDate": "创建日期",
+      "priority": "优先级",
+      "title": "标题",
+      "earliestFirst": "最早的优先",
+      "latestFirst": "最晚的优先",
+      "oldestFirst": "最旧的优先",
+      "newestFirst": "最新的优先",
+      "lowestFirst": "最低的优先",
+      "highestFirst": "最高的优先",
+      "ascending": "升序",
+      "descending": "降序"
+    },
     "clear": {
       "clear": "清除",
       "olderThanMonth": "超过一个月",

@@ -562,6 +562,16 @@ impl Library {
             .collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// How a list orders its reminders, as Sort By sets it: `manual`, or a key and a direction
+    /// such as `dueDate_asc`. Every view of the list reads it ([`sort_as_the_list_does`]).
+    pub fn set_reminder_list_sorting(&mut self, list_guid: &str, sorting: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE reminder_lists SET sorting = ?2 WHERE guid = ?1",
+            params![list_guid, sorting],
+        )?;
+        Ok(())
+    }
+
     /// Remove reminders and lists the server reports as gone.
     pub fn forget_reminders(
         &mut self,

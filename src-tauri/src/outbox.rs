@@ -81,8 +81,8 @@ use quince_sync::queue::{drain_as, Outcome, Report};
 /// Reminders' changes: recorded, laid, sent and refreshed by the code the phone's engine runs
 /// too (crates/quince-sync).
 pub use quince_sync::reminders::{
-    record_clear_completed, record_reminder_create, record_reminder_delete, record_reminder_edit,
-    record_reminder_tick, Create, REMINDERS,
+    record_clear_completed, record_list_sort, record_reminder_create, record_reminder_delete,
+    record_reminder_edit, record_reminder_tick, Create, REMINDERS,
 };
 #[cfg(test)]
 use quince_sync::reminders::{

@@ -963,6 +963,22 @@
     "repeatInterval": "Repeat interval",
     "endRepeatFor": "End repeat for {title}",
     "endRepeatDateFor": "End repeat date for {title}",
+    "sort": {
+      "sortBy": "Sort By",
+      "manual": "Manual",
+      "dueDate": "Due Date",
+      "creationDate": "Creation Date",
+      "priority": "Priority",
+      "title": "Title",
+      "earliestFirst": "Earliest First",
+      "latestFirst": "Latest First",
+      "oldestFirst": "Oldest First",
+      "newestFirst": "Newest First",
+      "lowestFirst": "Lowest First",
+      "highestFirst": "Highest First",
+      "ascending": "Ascending",
+      "descending": "Descending"
+    },
     "clear": {
       "clear": "Clear",
       "olderThanMonth": "Older Than a Month",
