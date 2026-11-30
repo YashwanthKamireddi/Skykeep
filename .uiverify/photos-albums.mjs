@@ -27,6 +27,9 @@ ok((await page.locator(".px-albums-head h1").innerText()) === "Albums" && (await
   "Albums opens the Albums page");
 ok((await page.locator(".px-card").count()) === 1 && /Trips[\s\S]*2 items/.test(await page.locator(".px-card").innerText()),
   `each album a card with its name and count  ${JSON.stringify(await page.locator(".px-card").innerText())}`);
+// A button to assistive technology too: given the role of a list item, a screen reader
+// announced the card as text, never as something to press.
+ok((await page.locator(".px-albums-page").getByRole("button", { name: /Trips/ }).count()) === 1, "the card is announced as a button");
 // The grid stays built underneath (back is instant) but none of it shows.
 ok((await page.locator(".px-tile").evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0).length)) === 0, "and the photos give way to it");
 await page.getByRole("button", { name: "Hide Albums" }).click();

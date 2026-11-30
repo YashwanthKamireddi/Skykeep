@@ -54,12 +54,14 @@ export function SharedAlbums({ onError, onOpen }: { onError: (message: string) =
           {t("photos.sharedAlbumsEmpty")}
         </EmptyState>
       ) : (
-        <div className="px-cards" role="list" aria-busy={albums === null}>
+        <div className="px-cards" aria-busy={albums === null}>
+          {/* Buttons, announced as buttons: given the role of a list item, a card was read out
+              as text, never as something to press. */}
           {(albums ?? []).map((a) => {
             const name = a.title ?? t("photos.sharedAlbum");
             const ends = expiry(a.expiresAt);
             return (
-              <button key={a.zone} type="button" role="listitem" className="px-card" aria-label={name} onClick={() => onOpen(a)}>
+              <button key={a.zone} type="button" className="px-card" aria-label={name} onClick={() => onOpen(a)}>
                 <span className="px-card-pic">
                   <Cover key={a.cover ?? ""} id={a.cover} />
                 </span>

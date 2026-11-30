@@ -3712,11 +3712,12 @@ export function PhotosView() {
                       {folder ? "Make an album in this folder with +." : "Make an album with +, then drag photos onto it."}
                     </EmptyState>
                   ) : (
-                    <div className="px-cards" role="list">
+                    <div className="px-cards">
+                      {/* A grid of buttons, announced as buttons: given the role of a list item,
+                          a card was read out as text, never as something to press. */}
                       {here.map(([a, n, cover]) => (
                         <button
                           key={a.id}
-                          role="listitem"
                           className={`px-card${a.folder ? " is-folder" : ""}`}
                           onClick={() => {
                             if (a.folder) return openFolder(a.id);

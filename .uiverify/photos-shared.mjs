@@ -37,6 +37,10 @@ ok((await page.locator(".px-albums-head .px-span").innerText()) === "2 Shared Al
 const [w, f] = await cards();
 ok(/Wallpapers[\s\S]*Created by You[\s\S]*Expires November 19/.test(w ?? ""), `one of yours: its name, made by you, when it ends  ${JSON.stringify(w)}`);
 ok(/Family[\s\S]*Shared with You/.test(f ?? "") && !/Expires/.test(f ?? ""), `one shared with you says so  ${JSON.stringify(f)}`);
+// Each card is a button to assistive technology too: given the role of a list item, a screen
+// reader announced it as text, never as something to press.
+ok((await page.locator(".px-albums-page").getByRole("button", { name: "Wallpapers" }).count()) === 1
+  && (await page.locator(".px-albums-page").getByRole("button", { name: "Family" }).count()) === 1, "each card is announced as a button");
 ok(await page.evaluate(() => [...(window.__coverSrcs ?? [])].some((src) => src.includes("s2")) && [...window.__coverSrcs].some((src) => src.includes("s3"))), "each card shows its newest photo");
 // The test's server sends no pictures: each cover fails to load, as offline, and the album's
 // glyph takes its place rather than a broken image.
