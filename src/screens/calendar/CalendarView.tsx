@@ -1374,6 +1374,20 @@ export function CalendarView() {
     setGoingTo(false);
   };
 
+  /** The events drawn in the view now, soonest first (all-day before timed on the same start):
+   *  the order Tab picks them in. One a full month cell has no room for is not drawn, so not
+   *  picked. */
+  const drawnInOrder = () => {
+    const days = view === "month" ? month : view === "year" ? [] : gridDays;
+    if (days.length === 0) return [];
+    const from = seconds(days[0]);
+    const to = seconds(addDays(days[days.length - 1], 1));
+    return shown
+      .filter((x) => x.startsAt < to && Math.max(x.endsAt, x.startsAt + 1) > from &&
+        document.querySelector(`[data-event="${CSS.escape(x.guid)}"]`))
+      .sort((a, b) => a.startsAt - b.startsAt || Number(b.allDay) - Number(a.allDay) || a.title.localeCompare(b.title));
+  };
+
   // Keyboard, as in Calendar on a Mac (Ctrl here): arrows page, T today, 1–4 the views, N an event.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1393,9 +1407,32 @@ export function CalendarView() {
       const event = picked ? events.find((x) => x.guid === picked) ?? null : null;
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       const inMenuNow = document.querySelector('[role="menu"], [role="alertdialog"], .modal-veil');
+      // Tab and Shift-Tab pick the next or previous event, as in Calendar on a Mac: soonest
+      // first, from the calendar itself only, so the toolbar and sidebar Tab as they always
+      // did. Past the last event (or before the first) the focus moves on as usual, so the
+      // keys never get stuck in the calendar.
+      if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey && !inMenuNow) {
+        const from = e.target as HTMLElement | null;
+        if (!from || from === document.body || from.closest(".cx-month, .cal-hours, [data-event]")) {
+          const order = drawnInOrder();
+          const at = picked ? order.findIndex((x) => x.guid === picked) : -1;
+          const to = order[e.shiftKey ? (at === -1 ? order.length - 1 : at - 1) : at + 1];
+          if (to) {
+            e.preventDefault();
+            setPicked(to.guid);
+            const block = document.querySelector<HTMLElement>(`[data-event="${CSS.escape(to.guid)}"]`);
+            block?.focus({ preventScroll: true });
+            block?.scrollIntoView({ block: "nearest" });
+            return;
+          }
+        }
+      }
       if (event && !inMenuNow) {
         const textSelected = (window.getSelection()?.toString() ?? "") !== "";
         if (plain && e.key === "Enter") { e.preventDefault(); openPicked(event); return; }
+        // ⌘E Edit Event and ⌘I Get Info, as in Calendar's Edit and File menus: both open the
+        // picked event, read-only where its calendar is.
+        if (command && (k === "e" || k === "i")) { e.preventDefault(); openPicked(event); return; }
         if (plain && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); void deleteAsking(event); return; }
         if (command && k === "d") { e.preventDefault(); void duplicate(event); return; }
         if (command && k === "c" && !textSelected) { e.preventDefault(); setClip(event); toast(t("calendar.copiedEvent", { title: event.title })); return; }
