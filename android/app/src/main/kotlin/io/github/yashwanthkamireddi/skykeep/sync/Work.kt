@@ -74,18 +74,18 @@ object Work {
    */
   fun foreground(context: Context, id: Int, title: String, channel: String = CHANNEL, progress: Pair<Int, Int>? = null): ForegroundInfo {
     val manager = context.getSystemService(NotificationManager::class.java)
-    if (manager.getNotificationChannel(channel) == null) {
-      manager.createNotificationChannel(
-        when (channel) {
-          CHANNEL -> NotificationChannel(CHANNEL, "Syncing", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Shown while Skykeep syncs with iCloud, only when Android asks for it"
-          }
-          else -> NotificationChannel(channel, "Uploads and downloads", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Files sent to your iPhone, and how it went"
-          }
-        },
-      )
-    }
+    // Made every time: Android keeps the person's settings for a channel that exists and takes
+    // only its name and description, so they follow a change of Skykeep's language.
+    manager.createNotificationChannel(
+      when (channel) {
+        CHANNEL -> NotificationChannel(CHANNEL, context.getString(R.string.sync_channel_syncing), NotificationManager.IMPORTANCE_MIN).apply {
+          description = context.getString(R.string.sync_channel_syncing_description)
+        }
+        else -> NotificationChannel(channel, context.getString(R.string.sync_channel_transfers), NotificationManager.IMPORTANCE_LOW).apply {
+          description = context.getString(R.string.sync_channel_transfers_description)
+        }
+      },
+    )
     val note = NotificationCompat.Builder(context, channel)
       .setSmallIcon(R.drawable.ic_upload)
       .setContentTitle(title)

@@ -72,7 +72,7 @@ class QuickAddWidget : GlanceAppWidget() {
       viewKind = SmartPlace.ALL.key,
       listGuid = null,
       defaultTargetListGuid = null,
-      title = "All",
+      title = context.getString(R.string.widget_list_all),
       accentColor = Color(SmartPlace.ALL.accentArgb),
       counts = uniffi.quince_mobile.RCounts(today = 3u, scheduled = 5u, flagged = 1u, all = 8u, completed = 12u),
       lists = emptyList(),
@@ -104,7 +104,7 @@ private fun QuickAddContent(snapshot: RemindersSnapshot, isPreview: Boolean = fa
   }
 
   val openAllAction = actionStartActivity(
-    WidgetIntents.openReminders(context, viewKind = SmartPlace.ALL.key, listTitle = SmartPlace.ALL.title),
+    WidgetIntents.openReminders(context, viewKind = SmartPlace.ALL.key, listTitle = context.getString(SmartPlace.ALL.title)),
   )
 
   Box(
@@ -135,7 +135,7 @@ private fun QuickAddContent(snapshot: RemindersSnapshot, isPreview: Boolean = fa
         ) {
           Image(
             provider = ImageProvider(R.drawable.ic_reminders),
-            contentDescription = "Reminders",
+            contentDescription = context.getString(R.string.app_reminders),
             colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
             modifier = GlanceModifier.size(18.dp),
           )
@@ -144,7 +144,7 @@ private fun QuickAddContent(snapshot: RemindersSnapshot, isPreview: Boolean = fa
           Spacer(GlanceModifier.width(12.dp))
           Column(GlanceModifier.defaultWeight()) {
             Text(
-              text = if (snapshot.signedIn) "New reminder" else "Open Skykeep",
+              text = context.getString(if (snapshot.signedIn) R.string.widget_new_reminder else R.string.widget_open_skykeep),
               maxLines = 1,
               style = TextStyle(
                 color = GlanceTheme.colors.onSurface,
@@ -154,8 +154,8 @@ private fun QuickAddContent(snapshot: RemindersSnapshot, isPreview: Boolean = fa
             )
             if (snapshot.signedIn) {
               val summary = buildString {
-                append("$allCount open")
-                if (todayCount > 0) append(" · $todayCount today")
+                append(context.resources.getQuantityString(R.plurals.widget_open_count, allCount, allCount))
+                if (todayCount > 0) append(" · ").append(context.resources.getQuantityString(R.plurals.widget_today_count, todayCount, todayCount))
               }
               Text(
                 text = summary,
@@ -164,7 +164,7 @@ private fun QuickAddContent(snapshot: RemindersSnapshot, isPreview: Boolean = fa
               )
             } else {
               Text(
-                text = "Sign in for reminders",
+                text = context.getString(R.string.widget_sign_in_for_reminders),
                 maxLines = 1,
                 style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
               )
@@ -184,7 +184,7 @@ private fun QuickAddContent(snapshot: RemindersSnapshot, isPreview: Boolean = fa
       ) {
         Image(
           provider = ImageProvider(R.drawable.ic_add),
-          contentDescription = "Add reminder",
+          contentDescription = context.getString(R.string.widget_add_reminder),
           colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
           modifier = GlanceModifier.size(18.dp),
         )

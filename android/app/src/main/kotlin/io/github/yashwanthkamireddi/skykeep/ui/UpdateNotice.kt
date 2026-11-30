@@ -20,9 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.update.Release
 import io.github.yashwanthkamireddi.skykeep.update.Updates
 import io.github.yashwanthkamireddi.skykeep.update.Updates.State
@@ -73,7 +75,7 @@ fun UpdateRow() {
 @Composable
 private fun CheckButton(enabled: Boolean) {
   val context = LocalContext.current
-  TextButton(onClick = { Updates.checkNow(context) }, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text("Check for Updates") }
+  TextButton(onClick = { Updates.checkNow(context) }, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.update_check)) }
 }
 
 /**
@@ -92,10 +94,10 @@ private fun UpdateWatch() {
   val ask = state as? State.AskMobileData ?: return
   AlertDialog(
     onDismissRequest = { Updates.cancelAsk(ask.release) },
-    title = { Text("Download on mobile data?") },
-    text = { Text("Skykeep ${ask.release.version} is ${Formatter.formatShortFileSize(context, ask.release.apk.size)}. You're not on Wi-Fi, so this may use your data plan.") },
-    confirmButton = { TextButton(onClick = { Updates.update(context, ask.release, mobileDataOk = true) }) { Text("Download") } },
-    dismissButton = { TextButton(onClick = { Updates.cancelAsk(ask.release) }) { Text("Not Now") } },
+    title = { Text(stringResource(R.string.update_mobile_data_title)) },
+    text = { Text(stringResource(R.string.update_mobile_data_text, ask.release.version.toString(), Formatter.formatShortFileSize(context, ask.release.apk.size))) },
+    confirmButton = { TextButton(onClick = { Updates.update(context, ask.release, mobileDataOk = true) }) { Text(stringResource(R.string.update_download)) } },
+    dismissButton = { TextButton(onClick = { Updates.cancelAsk(ask.release) }) { Text(stringResource(R.string.action_not_now)) } },
   )
 }
 
@@ -103,22 +105,22 @@ private fun UpdateWatch() {
 @Composable
 private fun textFor(s: State, inSettings: Boolean): String? {
   val context = LocalContext.current
-  val have = Updates.installed?.toString() ?: "an older version"
+  val have = Updates.installed?.toString()
   fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
   return when (s) {
     State.Idle -> null
-    State.Checking -> if (inSettings) "Checking for updates…" else null
-    State.UpToDate -> if (inSettings) "Skykeep is up to date." else null
+    State.Checking -> if (inSettings) stringResource(R.string.update_checking) else null
+    State.UpToDate -> if (inSettings) stringResource(R.string.update_up_to_date) else null
     is State.Available, is State.AskMobileData -> {
       val r = (s as? State.Available)?.release ?: (s as State.AskMobileData).release
-      "Skykeep ${r.version} is available. You have $have."
+      if (have != null) stringResource(R.string.update_available, r.version.toString(), have)
+      else stringResource(R.string.update_available_older, r.version.toString())
     }
-    is State.NeedsPermission ->
-      "To update, allow Skykeep to install apps in Android's settings. Android still asks you before each install."
-    is State.Downloading -> "Downloading Skykeep ${s.release.version}: ${size(s.done)} of ${size(s.release.apk.size)}."
-    is State.Installing -> "Confirm in Android's dialog. Skykeep then opens as ${s.release.version}, with everything as you left it."
-    is State.Confirm -> "Skykeep ${s.release.version} is downloaded and checked, ready to install."
-    is State.Failed -> s.message
+    is State.NeedsPermission -> stringResource(R.string.update_needs_permission)
+    is State.Downloading -> stringResource(R.string.update_downloading, s.release.version.toString(), size(s.done), size(s.release.apk.size))
+    is State.Installing -> stringResource(R.string.update_installing, s.release.version.toString())
+    is State.Confirm -> stringResource(R.string.update_confirm, s.release.version.toString())
+    is State.Failed -> stringResource(s.message).let { m -> s.detail?.let { stringResource(R.string.update_failed_detail, m, it) } ?: m }
   }
 }
 
@@ -128,21 +130,21 @@ private fun UpdateActions(s: State, onNotNow: ((Release) -> Unit)?) {
   val context = LocalContext.current
   when (s) {
     is State.Available -> {
-      Button(onClick = { Updates.update(context, s.release) }) { Text("Update") }
-      onNotNow?.let { TextButton(onClick = { it(s.release) }) { Text("Not Now") } }
+      Button(onClick = { Updates.update(context, s.release) }) { Text(stringResource(R.string.update_update)) }
+      onNotNow?.let { TextButton(onClick = { it(s.release) }) { Text(stringResource(R.string.action_not_now)) } }
     }
     is State.NeedsPermission -> {
-      Button(onClick = { context.startActivity(Updates.permissionSettings(context)) }) { Text("Open Settings") }
-      TextButton(onClick = { Updates.cancelAsk(s.release); onNotNow?.invoke(s.release) }) { Text("Not Now") }
+      Button(onClick = { context.startActivity(Updates.permissionSettings(context)) }) { Text(stringResource(R.string.update_open_settings)) }
+      TextButton(onClick = { Updates.cancelAsk(s.release); onNotNow?.invoke(s.release) }) { Text(stringResource(R.string.action_not_now)) }
     }
     is State.Downloading -> LinearProgressIndicator(
       progress = { if (s.release.apk.size > 0) s.done.toFloat() / s.release.apk.size else 0f },
       modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     )
-    is State.Confirm -> Button(onClick = { Updates.showConfirm(context, s) }) { Text("Install") }
+    is State.Confirm -> Button(onClick = { Updates.showConfirm(context, s) }) { Text(stringResource(R.string.update_install)) }
     is State.Failed -> {
-      s.release?.let { r -> Button(onClick = { Updates.update(context, r) }) { Text("Try Again") } }
-      TextButton(onClick = { Updates.dismiss(s.release) }) { Text("OK") }
+      s.release?.let { r -> Button(onClick = { Updates.update(context, r) }) { Text(stringResource(R.string.action_try_again)) } }
+      TextButton(onClick = { Updates.dismiss(s.release) }) { Text(stringResource(R.string.action_ok)) }
     }
     else -> {}
   }

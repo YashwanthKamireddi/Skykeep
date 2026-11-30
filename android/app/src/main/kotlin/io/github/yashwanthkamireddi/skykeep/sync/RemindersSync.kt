@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import io.github.yashwanthkamireddi.skykeep.R
 
 /**
  * Reminders' place in Android's sync: the account syncs Contacts, Calendar and Reminders, on the
@@ -31,16 +32,16 @@ class RemindersProvider : ContentProvider() {
 internal fun remindersPass(context: Context, engine: uniffi.quince_mobile.AccountInterface, authority: String): Pass = try {
   val done = engine.remindersSync()
   val said = buildList {
-    add("${done.reminders} open in ${done.lists} lists")
-    if (done.waiting > 0u) add("${done.waiting} changes to send again")
-    if (done.refused.isNotEmpty()) add("${done.refused.size} not taken by iCloud: ${done.refused.first()}")
-  }.joinToString(" · ")
+    add(context.countIn(R.plurals.sync_reminders_open, done.reminders.toInt(), R.plurals.sync_in_lists, done.lists.toInt()))
+    if (done.waiting > 0u) add(context.count(R.plurals.sync_changes_to_send_again, done.waiting.toInt()))
+    if (done.refused.isNotEmpty()) add(context.count(R.plurals.sync_refused, done.refused.size, done.refused.first()))
+  }.joinToString(SAID_JOIN)
   Outcome.record(context, authority, true, said, paused = done.paused)
   // Waiting on an approval is not tried again on a timer: it goes once the person approves.
   if (done.waiting > 0u && !done.paused) Pass.Again else Pass.Done
 } catch (x: Exception) {
   if (!x.fromEngine()) throw x
-  Outcome.record(context, authority, false, x.reason("Reminders couldn't be read."))
+  Outcome.record(context, authority, false, x.reason(context.getString(R.string.sync_reminders_unreadable)))
   Pass.Again
 } finally {
   ReminderAlerts.schedule(context)

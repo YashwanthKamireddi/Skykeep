@@ -5,6 +5,7 @@ import android.accounts.AccountManager
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.Context
+import android.content.res.Resources
 import android.database.Cursor
 import android.net.Uri
 import android.provider.CalendarContract
@@ -13,6 +14,7 @@ import android.provider.CalendarContract.Events
 import android.provider.ContactsContract
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
+import io.github.yashwanthkamireddi.skykeep.R
 
 /**
  * Signing out on this phone, as Android's own account apps do it: the person chooses whether
@@ -42,7 +44,7 @@ object SignOut {
    * a calendar of the phone's own ("Work (copy)") with its events: kept when the account goes.
    * Copied whole, every field Android holds, as one batch per card so none is half-copied.
    */
-  fun keepCopy(cr: ContentResolver, account: Account): Copied {
+  fun keepCopy(cr: ContentResolver, account: Account, words: Resources): Copied {
     var contacts = 0
     cr.query(
       RawContacts.CONTENT_URI, arrayOf(RawContacts._ID),
@@ -82,7 +84,7 @@ object SignOut {
             put(Calendars.ACCOUNT_NAME, local.name)
             put(Calendars.ACCOUNT_TYPE, local.type)
             put(Calendars.NAME, "copy-${cals.getLong(0)}")
-            put(Calendars.CALENDAR_DISPLAY_NAME, "${cals.getString(1)} (copy)")
+            put(Calendars.CALENDAR_DISPLAY_NAME, words.getString(R.string.signout_calendar_copy, cals.getString(1)))
             put(Calendars.CALENDAR_COLOR, cals.getInt(2))
             put(Calendars.CALENDAR_ACCESS_LEVEL, Calendars.CAL_ACCESS_OWNER)
             put(Calendars.OWNER_ACCOUNT, local.name)

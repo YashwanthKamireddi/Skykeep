@@ -17,6 +17,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import io.github.yashwanthkamireddi.skykeep.Engine
+import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.ACCOUNT_TYPE
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.ReminderAlerts
@@ -25,6 +26,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +69,22 @@ data class AgendaSnapshot(
   val todayCount: Int,
 )
 
+/**
+ * The widgets' date words in the language Skykeep is shown in: Android's own skeleton gives the
+ * short weekday-and-date in that language's order ("Sat, May 16", "Sa., 16. Mai", "5月16日周六").
+ */
+fun DayWords.Companion.of(context: Context): DayWords {
+  val locale = context.resources.configuration.locales[0]
+  return DayWords(
+    today = context.getString(R.string.day_today),
+    tomorrow = context.getString(R.string.day_tomorrow),
+    yesterday = context.getString(R.string.day_yesterday),
+    allDay = context.getString(R.string.all_day),
+    dayAndTime = context.getString(R.string.widget_day_and_time),
+    weekdayDate = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale),
+  )
+}
+
 object WidgetData {
   fun loadReminders(context: Context, prefs: Preferences? = null): RemindersSnapshot {
     val engine = Engine.account(context)
@@ -76,7 +94,7 @@ object WidgetData {
         viewKind = SmartPlace.ALL.key,
         listGuid = null,
         defaultTargetListGuid = null,
-        title = SmartPlace.ALL.title,
+        title = context.getString(SmartPlace.ALL.title),
         accentColor = Color(SmartPlace.ALL.accentArgb),
         counts = null,
         lists = emptyList(),
@@ -108,7 +126,7 @@ object WidgetData {
     } else {
       val smart = SmartPlace.fromKey(requestedKind) ?: SmartPlace.ALL
       effectiveKind = smart.key
-      title = smart.title
+      title = context.getString(smart.title)
       accent = Color(smart.accentArgb)
       rView = when (smart) {
         SmartPlace.ALL -> RView.All
@@ -247,7 +265,7 @@ object WidgetData {
         val calId = c.getLong(0)
         val calInfo = visibleCalendars[calId] ?: continue
         val eventId = c.getLong(1)
-        val title = c.getString(2)?.takeIf { it.isNotBlank() } ?: "(No title)"
+        val title = c.getString(2)?.takeIf { it.isNotBlank() } ?: context.getString(R.string.widget_event_no_title)
         val startMs = c.getLong(3)
         val endMs = c.getLong(4)
         val allDay = c.getInt(5) != 0
@@ -277,7 +295,7 @@ object WidgetData {
       }
     }
 
-    val days = groupAgendaByDay(events, today)
+    val days = groupAgendaByDay(DayWords.of(context), events, today)
     val todayCount = days.firstOrNull { it.day == today }?.events?.size ?: 0
     return AgendaSnapshot(signedIn = true, hasPermission = true, days = days, todayCount = todayCount)
   }
