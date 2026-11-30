@@ -60,7 +60,9 @@ import {
   startOfWeek,
   wallIn,
   weekNumber,
+  weekShown,
   weekSpans,
+  workingDay,
   zoneName,
   meetingOf,
 } from "./model";
@@ -673,6 +675,10 @@ export function CalendarView() {
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
   }, [selected, weekStart]);
   const month = useMemo(() => monthDays(selected), [selected, weekStart]);
+  // Days per week, from Settings: seven, or Monday to Friday, as Calendar on the Mac shows.
+  const workWeek = useMemo(() => weekShown(week), [week, weekStart]);
+  // The working day, from Settings: Week and Day open on it and shade the hours outside it.
+  const workday = useMemo(() => workingDay(), [weekStart]);
 
   // What each view reads from the library. Day and Week read the month around them and a
   // month either side: asked for one day at a time, stepping to the next day showed the last
@@ -1316,7 +1322,7 @@ export function CalendarView() {
     setView("day");
   }, [setView]);
   const canWrite = useCallback((guid: string) => byGuid.get(guid)?.writable ?? false, [byGuid]);
-  const gridDays = useMemo(() => (view === "week" ? week : [selected]), [view, week, selected]);
+  const gridDays = useMemo(() => (view === "week" ? workWeek : [selected]), [view, workWeek, selected]);
   const pendingFrom = draft && !draft.guid ? draft.startsAt : null;
   const pendingTo = draft && !draft.guid ? draft.endsAt : null;
   const pendingTitle = draft && !draft.guid ? draft.title : "";
@@ -1450,27 +1456,30 @@ export function CalendarView() {
     const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(dateLocale(), o);
     let parts: { text: string; bold: boolean }[];
     let brief: string;
+    // The days the week shows: Monday to Friday named alone when only those are shown.
+    const first = workWeek[0];
+    const last = workWeek[workWeek.length - 1];
     if (view === "year") {
       parts = pieces(fmt({ year: "numeric" }).formatToParts(selected)).map((p) => ({ ...p, bold: true }));
       brief = parts.map((p) => p.text).join("");
     } else if (view === "day") {
       parts = pieces(fmt({ day: "numeric", month: "long", year: "numeric" }).formatToParts(selected));
       brief = dateText(selected, { day: "numeric", month: "short" });
-    } else if (view === "week" && week[0].getMonth() !== week[6].getMonth()) {
+    } else if (view === "week" && first.getMonth() !== last.getMonth()) {
       // A week across two months is named for both, as Calendar does: "Sep – Oct 2026".
       const range = fmt({ month: "short", year: "numeric" });
-      parts = range.formatRangeToParts(week[0], week[6]).map((p, i, all) => ({
+      parts = range.formatRangeToParts(first, last).map((p, i, all) => ({
         text: p.value,
         bold: !(p.type === "year" || (p.type === "literal" && all[i - 1]?.type === "year")),
       }));
-      brief = range.formatRange(week[0], week[6]);
+      brief = range.formatRange(first, last);
     } else {
-      const base = view === "week" ? week[6] : selected;
+      const base = view === "week" ? last : selected;
       parts = pieces(fmt({ month: "long", year: "numeric" }).formatToParts(base));
       brief = dateText(base, { month: "short", year: "numeric" });
     }
     return { parts, brief, label: parts.map((p) => p.text).join("") };
-  }, [view, selected, week]);
+  }, [view, selected, workWeek]);
 
   /**
    * Every day's items, worked out once for what is shown: a month cell's reminders and timed
@@ -1963,6 +1972,7 @@ export function CalendarView() {
             onMenu={menuFor}
             picked={picked}
             weekNumbers={weekNumbers}
+            workday={workday}
           />
           {view === "day" && (
             <DayPane
@@ -2516,6 +2526,7 @@ const TimeGrid = memo(function TimeGrid({
   onMenu,
   picked,
   weekNumbers,
+  workday,
 }: {
   days: Date[];
   today: Date;
@@ -2534,6 +2545,8 @@ const TimeGrid = memo(function TimeGrid({
   onMenu: (e: CalendarEvent, at: { x: number; y: number }) => void;
   picked: string | null;
   weekNumbers: boolean;
+  /** The working day, in hours: shaded outside it, and opened at its start. */
+  workday: { starts: number; ends: number };
 }) {
   const listColour = useListColour();
   const showReminder = useShowReminder();
@@ -2577,14 +2590,15 @@ const TimeGrid = memo(function TimeGrid({
   const carriedDown = drag?.kind === "days" && drag.into ? drag : null;
   const alldayEl = useRef<HTMLDivElement | null>(null);
 
-  // Opened, it shows the working day rather than midnight — as Calendar does. Only when it
+  // Opened, it shows the working day rather than midnight — as Calendar does, from the hour
+  // before the day starts (Settings › Day Starts At). Only when it
   // opens: stepping to the next week or day keeps the hours scrolled to, as Calendar keeps
   // them — set again on every step, an evening being looked at jumped back to the morning.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const showsToday = days.some((d) => sameDay(d, new Date()));
-    const hour = showsToday ? Math.max(0, new Date().getHours() - 2) : 7;
+    const hour = showsToday ? Math.max(0, new Date().getHours() - 2) : Math.max(0, workday.starts - 1);
     // A little above the hour, so its label — centred on the line — shows whole.
     el.scrollTop = Math.max(0, hour * HOUR - 12);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3017,7 +3031,11 @@ const TimeGrid = memo(function TimeGrid({
           <div
             className="cx-columns"
             ref={columnsEl}
-            style={{ "--cols": days.length } as React.CSSProperties}
+            style={{
+              "--cols": days.length,
+              "--day-starts": `${workday.starts * HOUR}px`,
+              "--day-ends": `${workday.ends * HOUR}px`,
+            } as React.CSSProperties}
             onPointerDown={onColumnDown}
             // A press on the grid starts making an event, never a text selection or a native
             // drag: in WebKitGTK either would take the pointer and the events that end the
@@ -3110,7 +3128,7 @@ const TimeGrid = memo(function TimeGrid({
                     <span
                       key={r.guid}
                       {...showReminder(r)}
-                      className={`cx-reminder${r.completedAt ? " is-done" : ""}`}
+                      className={`cx-reminder${r.completedAt ? " is-done" : ""}${m.top < workday.starts * 60 || m.top >= workday.ends * 60 ? " is-off-hours" : ""}`}
                       style={{
                         ...listColour(r),
                         top: `${(m.top / 60) * HOUR}px`,

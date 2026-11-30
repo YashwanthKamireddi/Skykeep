@@ -408,7 +408,20 @@
   touch-action: none;
 }
 .cx-column { position: relative; border-left: var(--hairline) solid var(--separator); }
-.cx-column.is-weekend { background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.cx-column.is-weekend { background-color: color-mix(in srgb, var(--text) 2.5%, transparent); }
+/* The hours outside the working day (Settings › Day Starts At / Ends At), shaded as Calendar
+   shades them, over the weekend's tint where both apply. */
+.cx-column::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom,
+    var(--off-hours) 0 var(--day-starts, 0px),
+    transparent var(--day-starts, 0px) var(--day-ends, 100%),
+    var(--off-hours) var(--day-ends, 100%) 100%);
+}
+.cx-columns { --off-hours: color-mix(in srgb, var(--text) 3%, transparent); }
 
 /* A timed event: a tinted block with a stripe of its calendar's colour down the left. */
 .cx-block {
@@ -512,6 +525,9 @@
   background: var(--backing); box-shadow: -4px 0 0 var(--backing), 4px 0 0 var(--backing);
 }
 .cx-column.is-weekend .cx-reminder { --backing: color-mix(in srgb, var(--text) 2.5%, var(--bg)); }
+/* Its backing matches the shade of the hours outside the working day, the weekend's too. */
+.cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 3%, var(--bg)); }
+.cx-column.is-weekend .cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 5.4%, var(--bg)); }
 
 /* Now: a red line across today with a dot at its start — the dot a vector disc on whole
    pixels, centred on the 2px line (its top set in whole pixels by the view). */
