@@ -514,15 +514,21 @@ async fn run(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str])
                             quince_core::drive::ROOT,
                         )
                         .await;
-                        pass::store("drive", data, &ctx.shared, fetched, |library, items| {
-                            let n = quince_icloud::drive::store_folder(
-                                library,
-                                quince_core::drive::ROOT,
-                                &items,
-                            )?;
-                            Ok(format!("{n} item{} at the top of iCloud Drive", plural(n)))
-                        })
-                        .await
+                        let report =
+                            pass::store("drive", data, &ctx.shared, fetched, |library, items| {
+                                let n = quince_icloud::drive::store_folder(
+                                    library,
+                                    quince_core::drive::ROOT,
+                                    &items,
+                                )?;
+                                Ok(format!("{n} item{} at the top of iCloud Drive", plural(n)))
+                            })
+                            .await;
+                        // Stored: File Explorer's top of iCloud Drive follows (#319).
+                        if report.outcome == Outcome::Ok {
+                            crate::mount::drive_stored(vec![quince_core::drive::ROOT.to_string()]);
+                        }
+                        report
                     })
                     .await,
                 )

@@ -708,6 +708,19 @@ fn forget_folder(_app: &AppHandle, which: Which) {
     stop(which);
 }
 
+/// Drive folders this computer's library has just stored afresh, however they were read — the
+/// regular pass's top of iCloud Drive, a folder the window opened or listed again: File
+/// Explorer's copies follow (Windows), off the async threads. Only the change feed's folders
+/// reached Explorer before, and an app's new folder (Obsidian's, #319) is a zone of its own the
+/// feed never names under the top: the window showed it from the library, Explorer never did.
+/// A folder whose contents are as Explorer last drew them costs one comparison.
+pub fn drive_stored(folders: Vec<String>) {
+    #[cfg(windows)]
+    tauri::async_runtime::spawn_blocking(move || drive_changed(&folders));
+    #[cfg(not(windows))]
+    let _ = folders;
+}
+
 /// Drive folders Apple changed (the change feed's): brought up to date in File Explorer. On
 /// Linux the mount reads the library afresh by itself.
 pub fn drive_changed(folders: &[String]) {

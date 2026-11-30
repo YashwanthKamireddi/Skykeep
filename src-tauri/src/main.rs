@@ -4642,7 +4642,11 @@ async fn drive_sync_folder(
         Err(e) => return Err(e.to_string()),
     };
     let mut library = data.0.lock().await;
-    quince_icloud::drive::store_folder(&mut library, &folder_id, &items).map_err(|e| e.to_string())
+    let stored = quince_icloud::drive::store_folder(&mut library, &folder_id, &items)
+        .map_err(|e| e.to_string())?;
+    // File Explorer's copy of the folder follows what the window was just shown (#319).
+    mount::drive_stored(vec![folder_id]);
+    Ok(stored)
 }
 
 #[tauri::command]
@@ -4708,8 +4712,10 @@ async fn resync_drive_folder(
     let mut library = data.0.lock().await;
     owned_by(&library, asked_for.as_deref())?;
     quince_icloud::drive::store_folder(&mut library, folder_id, &items)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // File Explorer's copy follows (#319).
+    mount::drive_stored(vec![folder_id.to_string()]);
+    Ok(())
 }
 
 /// Save a file's bytes to the user's Downloads folder.
