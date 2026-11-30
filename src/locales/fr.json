@@ -278,6 +278,9 @@
     "privacy": "Confidentialité",
     "sections": "Rubriques des réglages",
     "sortChecked": "Trier les éléments cochés",
+    "contactsSortBy": "Trier par",
+    "firstName": "Prénom",
+    "lastName": "Nom",
     "manually": "Manuellement",
     "automatically": "Automatiquement"
   },

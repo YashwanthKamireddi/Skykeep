@@ -41,7 +41,7 @@ import { DuplicatesBanner, DuplicatesView } from "./contacts/Duplicates";
 import { keepSame } from "../lib/same";
 import { usePending } from "../lib/pending";
 import { composing } from "../lib/keys";
-import { firstContact, letterOf, search as searchBook, sortedContacts } from "./contacts/search";
+import { firstContact, letterOf, onSortByChange, search as searchBook, sortBy, sortedContacts } from "./contacts/search";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
 import { useArrivals } from "../lib/arrival";
 import { copyText } from "../lib/clipboard";
@@ -892,7 +892,11 @@ export function ContactsView() {
    * Sorted once per change to who is shown, not on every render: typing in the card's form
    * re-sorted the whole address book with each key, and redrew every row with it.
    */
-  const sorted = useMemo(() => sortedContacts(shown), [shown]);
+  // Sort By, changed in Settings: the list is sorted again, and each name bolds the part it is
+  // sorted by.
+  const [byFirst, setByFirst] = useState(() => sortBy() === "first");
+  useEffect(() => onSortByChange(() => setByFirst(sortBy() === "first")), []);
+  const sorted = useMemo(() => sortedContacts(shown), [shown, byFirst]);
   /** Each person's letter, worked out once per list rather than twice per row per render. */
   const lettered = useMemo(() => sorted.map((c, i, all) => {
     const letter = letterOf(c);
@@ -1840,8 +1844,10 @@ type RowActions = {
  * arrow press in an address book of thousands draws the two rows it moved between, without
  * making every row anew to find them.
  */
-const ContactRows = memo(function ContactRows({ lettered, chosen, me, draggable, waiting, actions }: {
+const ContactRows = memo(function ContactRows({ lettered, chosen, me, draggable, waiting, actions, byFirst }: {
   lettered: { contact: Contact; letter: string; starts: boolean }[];
+  /** Sort By First Name: each name bolds its first name. */
+  byFirst: boolean;
   chosen: Chosen;
   me: string | null;
   draggable: boolean;
@@ -1862,6 +1868,7 @@ const ContactRows = memo(function ContactRows({ lettered, chosen, me, draggable,
             draggable={draggable}
             waiting={waiting.has(contact.guid)}
             actions={actions}
+            byFirst={byFirst}
           />
         </Fragment>
       ))}
@@ -1874,8 +1881,9 @@ const ContactRows = memo(function ContactRows({ lettered, chosen, me, draggable,
  * whether it is selected — so a click or a key in a long address book touches two rows, not
  * every one. The layout of a row off screen is skipped too (content-visibility, in the CSS).
  */
-const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, waiting, actions }: {
+const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, waiting, actions, byFirst }: {
   contact: Contact;
+  byFirst: boolean;
   chosen: Chosen;
   mine: boolean;
   draggable: boolean;
@@ -1901,7 +1909,7 @@ const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, 
         onClick={(e) => actions.click(contact, e)}
       >
         <Avatar contact={contact} />
-        <span className="contact-row-name"><RowName contact={contact} /></span>
+        <span className="contact-row-name"><RowName contact={contact} byFirst={byFirst} /></span>
         {mine && <span className="contact-me" title={t("contacts.myCard")}>{t("contacts.me")}</span>}
         <Waiting shown={waiting} />
       </button>
@@ -1911,19 +1919,36 @@ const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, 
 
 /**
  * A name in the list as Contacts on the Mac sets it: the part it is sorted by in bold — the
- * last name, or a company's name — the rest of it plain, so the order reads at a glance.
+ * last name (the first name under Sort By First Name), or a company's name — the rest of it
+ * plain, so the order reads at a glance.
  */
-function RowName({ contact: c }: { contact: Contact }) {
+function RowName({ contact: c, byFirst }: { contact: Contact; byFirst: boolean }) {
   const company = c.company?.trim();
   const last = c.lastName?.trim();
   if (!(c.isCompany && company) && last) {
     // 王小明: the family name first and in bold, nothing between, as Chinese, Japanese and
     // Korean write it (lib/names).
     if (familyFirst(c.firstName, c.middleName, c.lastName)) {
-      return (
+      const given = [c.middleName, c.firstName].map((p) => p?.trim() ?? "").join("");
+      return byFirst && given ? (
+        <>
+          {last}
+          <b>{given}</b>
+        </>
+      ) : (
         <>
           <b>{last}</b>
-          {[c.middleName, c.firstName].map((p) => p?.trim() ?? "").join("")}
+          {given}
+        </>
+      );
+    }
+    const first = c.firstName?.trim();
+    if (byFirst && first) {
+      const rest = [c.middleName, c.lastName].filter((p) => p?.trim()).join(" ");
+      return (
+        <>
+          <b>{first}</b>
+          {rest && ` ${rest}`}
         </>
       );
     }

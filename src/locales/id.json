@@ -278,6 +278,9 @@
     "privacy": "Privasi",
     "sections": "Bagian pengaturan",
     "sortChecked": "Urutkan Item yang Dicentang",
+    "contactsSortBy": "Urutkan Menurut",
+    "firstName": "Nama Depan",
+    "lastName": "Nama Belakang",
     "manually": "Secara Manual",
     "automatically": "Secara Otomatis"
   },

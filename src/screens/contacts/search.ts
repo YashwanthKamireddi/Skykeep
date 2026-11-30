@@ -67,19 +67,57 @@ export function search(list: Contact[], query: string): Contact[] {
 }
 
 /**
- * The order Contacts keeps: by last name, then first (a company by its name), letters before
- * anything else, accents and case aside, and a card with no name at all ("#") last.
+ * Sort By, as Contacts on the Mac has it (Settings > General): by last name, Apple's default,
+ * or by first name. Kept on this computer, as each Mac and iPhone keeps its own.
+ */
+export type SortBy = "last" | "first";
+const SORT_KEY = "contacts.sortBy";
+const SORT_CHANGED = "quince:contacts-sort";
+export function sortBy(): SortBy {
+  try {
+    return window.localStorage.getItem(SORT_KEY) === "first" ? "first" : "last";
+  } catch {
+    return "last";
+  }
+}
+export function setSortBy(by: SortBy) {
+  try {
+    if (by === "last") window.localStorage.removeItem(SORT_KEY);
+    else window.localStorage.setItem(SORT_KEY, by);
+  } catch {
+    // Applies for now; Apple's default again on the next launch.
+  }
+  window.dispatchEvent(new Event(SORT_CHANGED));
+}
+// Chosen in Settings, in Skykeep's own window, it reaches Contacts' window too.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === SORT_KEY || e.key === null) window.dispatchEvent(new Event(SORT_CHANGED));
+  });
+}
+/** Calls `run` whenever Sort By changes; answers the way to stop. */
+export function onSortByChange(run: () => void): () => void {
+  window.addEventListener(SORT_CHANGED, run);
+  return () => window.removeEventListener(SORT_CHANGED, run);
+}
+
+/**
+ * The order Contacts keeps: by last name, then first — or first, then last, when Sort By says
+ * so — a company by its name, letters before anything else, accents and case aside, and a
+ * card with no name at all ("#") last.
  */
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 type Order = { key: string; letter: string };
-const orders = new WeakMap<Contact, Order>();
+const orders = { last: new WeakMap<Contact, Order>(), first: new WeakMap<Contact, Order>() };
 function order(c: Contact): Order {
-  let o = orders.get(c);
+  const by = sortBy();
+  let o = orders[by].get(c);
   if (!o) {
-    const key = c.isCompany && c.company ? c.company : [c.lastName, c.firstName, c.middleName].filter(Boolean).join(" ") || c.company || "";
+    const parts = by === "first" ? [c.firstName, c.middleName, c.lastName] : [c.lastName, c.firstName, c.middleName];
+    const key = c.isCompany && c.company ? c.company : parts.filter(Boolean).join(" ") || c.company || "";
     const first = key.trim().charAt(0).toLocaleUpperCase();
     o = { key, letter: /\p{L}/u.test(first) ? first.normalize("NFD").charAt(0) : "#" };
-    orders.set(c, o);
+    orders[by].set(c, o);
   }
   return o;
 }

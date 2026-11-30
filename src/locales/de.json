@@ -278,6 +278,9 @@
     "privacy": "Datenschutz",
     "sections": "Einstellungsbereiche",
     "sortChecked": "Abgehakte Objekte sortieren",
+    "contactsSortBy": "Sortieren nach",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
     "manually": "Manuell",
     "automatically": "Automatisch"
   },

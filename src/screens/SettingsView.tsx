@@ -1,5 +1,6 @@
 import { dateLocale } from "../lib/when";
 import { MOVE_CHECKED_KEY } from "./notes/model";
+import { setSortBy, sortBy, type SortBy } from "./contacts/search";
 import { onWindows } from "../lib/platform";
 import { ConfirmSheet } from "../components/Confirm";
 import { toast, toastSaved, useErrorToast } from "../components/Toast";
@@ -1068,6 +1069,11 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             <div className="settings-group">
               <MoveCheckedRow />
             </div>
+          {/* Contacts' own setting, as Apple keeps it in Contacts' settings on the Mac. */}
+            <h2 className="settings-heading">{t("sidebar.contacts")}</h2>
+            <div className="settings-group">
+              <ContactsSortRow />
+            </div>
           </Pane>
         {/* What Skykeep talks to, in plain sight: a statement of trust is not hidden behind a link. */}
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
@@ -1456,6 +1462,29 @@ function UpdatesGroup() {
         )}
       </section>
     </>
+  );
+}
+
+/** Contacts' Sort By, first or last name: on this computer, as each Mac keeps its own. */
+function ContactsSortRow() {
+  const { t } = useI18n();
+  const [by, setBy] = useState<SortBy>(sortBy);
+  const choose = (next: SortBy) => {
+    setBy(next);
+    setSortBy(next);
+  };
+  return (
+    <div className="settings-row">
+      <span className="settings-label">{t("settings.contactsSortBy")}</span>
+      <div className="segmented" role="group" aria-label={t("settings.contactsSortBy")}>
+        <button className="segment" aria-pressed={by === "first"} onClick={() => choose("first")}>
+          {t("settings.firstName")}
+        </button>
+        <button className="segment" aria-pressed={by === "last"} onClick={() => choose("last")}>
+          {t("settings.lastName")}
+        </button>
+      </div>
+    </div>
   );
 }
 

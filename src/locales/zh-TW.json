@@ -278,6 +278,9 @@
     "privacy": "隱私權",
     "sections": "設定區塊",
     "sortChecked": "排序已勾選的項目",
+    "contactsSortBy": "排序方式",
+    "firstName": "名字",
+    "lastName": "姓氏",
     "manually": "手動",
     "automatically": "自動"
   },

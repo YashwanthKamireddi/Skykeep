@@ -278,6 +278,9 @@
     "privacy": "隐私",
     "sections": "设置分区",
     "sortChecked": "勾选项目排序",
+    "contactsSortBy": "排序方式",
+    "firstName": "名字",
+    "lastName": "姓氏",
     "manually": "手动",
     "automatically": "自动"
   },

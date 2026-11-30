@@ -278,6 +278,9 @@
     "privacy": "Privacy",
     "sections": "Settings sections",
     "sortChecked": "Sort Checked Items",
+    "contactsSortBy": "Sort By",
+    "firstName": "First Name",
+    "lastName": "Last Name",
     "manually": "Manually",
     "automatically": "Automatically"
   },
