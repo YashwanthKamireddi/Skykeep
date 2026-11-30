@@ -2019,6 +2019,48 @@ pub async fn set_list_colour_cloudkit(
     Ok(())
 }
 
+/// Whether `sorting` is one of the orders Sort By offers on the Mac and the iPhone, in the
+/// words Apple keeps them in on the list's `SortingStyle`: `manual`, or one of its keys and a
+/// direction (`displayDate_asc` for Due Date, `priority_desc`, …). Anything else is refused before it is queued,
+/// so a phone never reads a value it does not know.
+pub fn is_list_sorting(sorting: &str) -> bool {
+    sorting == "manual"
+        || sorting.rsplit_once('_').is_some_and(|(key, direction)| {
+            LIST_SORT_KEYS.contains(&key) && (direction == "asc" || direction == "desc")
+        })
+}
+
+/// The keys Sort By offers besides Manual: Due Date (`displayDate`, as read on the account's
+/// own lists), Creation Date, Priority, Title.
+pub const LIST_SORT_KEYS: [&str; 4] = ["displayDate", "creationDate", "priority", "title"];
+
+/// Change how a list orders its reminders, as Sort By does on the phone: `SortingStyle` only,
+/// with its token advanced so every device takes the change.
+pub async fn set_list_sorting_cloudkit(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    list_guid: &str,
+    sorting: &str,
+) -> Result<()> {
+    if !is_list_sorting(sorting) {
+        return Err(Error::Refused(format!(
+            "\u{201c}{sorting}\u{201d} isn't one of the ways a list can be sorted."
+        )));
+    }
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    client
+        .update_record_signed(
+            ZONE,
+            list_guid,
+            "List",
+            None,
+            serde_json::json!({ "SortingStyle": { "type": "STRING", "value": sorting } }),
+        )
+        .await?;
+    Ok(())
+}
+
 /// Remove a list.
 ///
 /// Marks it deleted rather than destroying it, matching how Apple's own clients work and
@@ -4684,6 +4726,32 @@ mod list_shape_tests {
         // When, so the tiles stand in the order they were pinned (his To-Do before Daily).
         assert_eq!(l.pinned_at, Some(1_781_974_802_494));
         assert_eq!(l.sorting.as_deref(), Some("displayDate_asc"));
+    }
+
+    /// Sort By writes only the orders Apple keeps on a list — Due Date as `displayDate`, the
+    /// name read on the account's own lists — and nothing a phone would not know.
+    #[test]
+    fn only_apples_sort_orders_are_written() {
+        for ok in [
+            "manual",
+            "displayDate_asc",
+            "displayDate_desc",
+            "creationDate_desc",
+            "priority_desc",
+            "title_asc",
+        ] {
+            assert!(is_list_sorting(ok), "{ok}");
+        }
+        for no in [
+            "",
+            "dueDate_asc",
+            "title",
+            "title_up",
+            "manual_asc",
+            "colour_asc",
+        ] {
+            assert!(!is_list_sorting(no), "{no}");
+        }
     }
 
     #[test]

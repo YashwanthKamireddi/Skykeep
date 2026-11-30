@@ -384,6 +384,10 @@ export const api = {
     invoke<void>("reminder_reorder", { listGuid, guid, before }),
   reminderListColour: (listGuid: string, colour: string) =>
     invoke<void>("reminder_list_colour", { listGuid, colour }),
+  /** How a list orders its reminders, as Sort By sets it: "manual", or a key and a direction
+   *  ("dueDate_asc", "priority_desc", …). Kept on the list in iCloud, so the phone agrees. */
+  reminderListSort: (listGuid: string, sorting: string) =>
+    invoke<void>("reminder_list_sort", { listGuid, sorting }),
   reminderListDelete: (listGuid: string) =>
     invoke<void>("reminder_list_delete", { listGuid }),
   /** Reminders still to do holding every word typed, across every list. */

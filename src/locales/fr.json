@@ -957,7 +957,23 @@
     "frequencyFor": "Fréquence de {title}",
     "repeatInterval": "Intervalle de répétition",
     "endRepeatFor": "Fin de la répétition de {title}",
-    "endRepeatDateFor": "Date de fin de la répétition de {title}"
+    "endRepeatDateFor": "Date de fin de la répétition de {title}",
+    "sort": {
+      "sortBy": "Trier par",
+      "manual": "Manuel",
+      "dueDate": "Date d’échéance",
+      "creationDate": "Date de création",
+      "priority": "Priorité",
+      "title": "Titre",
+      "earliestFirst": "Les plus proches en premier",
+      "latestFirst": "Les plus lointaines en premier",
+      "oldestFirst": "Les plus anciennes en premier",
+      "newestFirst": "Les plus récentes en premier",
+      "lowestFirst": "La plus basse en premier",
+      "highestFirst": "La plus haute en premier",
+      "ascending": "Croissant",
+      "descending": "Décroissant"
+    }
   },
   "calendar": {
     "newEvent": "Nouvel événement",

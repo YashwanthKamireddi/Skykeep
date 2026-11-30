@@ -957,7 +957,23 @@
     "frequencyFor": "Häufigkeit für „{title}“",
     "repeatInterval": "Wiederholungsintervall",
     "endRepeatFor": "Wiederholung beenden für „{title}“",
-    "endRepeatDateFor": "Enddatum der Wiederholung für „{title}“"
+    "endRepeatDateFor": "Enddatum der Wiederholung für „{title}“",
+    "sort": {
+      "sortBy": "Sortieren nach",
+      "manual": "Manuell",
+      "dueDate": "Fälligkeitsdatum",
+      "creationDate": "Erstellungsdatum",
+      "priority": "Priorität",
+      "title": "Titel",
+      "earliestFirst": "Früheste zuerst",
+      "latestFirst": "Späteste zuerst",
+      "oldestFirst": "Älteste zuerst",
+      "newestFirst": "Neueste zuerst",
+      "lowestFirst": "Niedrigste zuerst",
+      "highestFirst": "Höchste zuerst",
+      "ascending": "Aufsteigend",
+      "descending": "Absteigend"
+    }
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

@@ -3742,6 +3742,35 @@ async fn reminder_list_colour(
     settle(resync_reminders(&http, &root, params, &data).await)
 }
 
+/// How a list orders its reminders, as Sort By sets it on the Mac and the iPhone: kept on the
+/// list in iCloud, so the phone sorts the list the same way. Shown at once, sent behind.
+#[tauri::command]
+async fn reminder_list_sort(
+    list_guid: String,
+    sorting: String,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    if !quince_icloud::reminders::is_list_sorting(&sorting) {
+        return Err(format!(
+            "“{sorting}” isn't one of the ways a list can be sorted."
+        ));
+    }
+    {
+        let mut library = data.0.lock().await;
+        if !library
+            .reminder_lists()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|l| l.guid == list_guid)
+        {
+            return Err("That list is no longer in iCloud.".into());
+        }
+        outbox::record_list_sort(&mut library, &list_guid, &sorting).map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    Ok(())
+}
+
 #[tauri::command]
 async fn reminder_list_delete(
     list_guid: String,
@@ -7953,6 +7982,7 @@ fn main() {
             reminder_list_rename,
             reminder_list_delete,
             reminder_list_colour,
+            reminder_list_sort,
             reminder_reorder,
             note_folders,
             note_folder_create,
