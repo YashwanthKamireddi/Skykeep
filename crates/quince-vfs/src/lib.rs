@@ -391,11 +391,21 @@ impl Inodes {
     pub fn local(&mut self, folder: &str, name: &str) -> u64 {
         let ino = self.next;
         self.next += 1;
+        let item = Self::local_item(ino, folder, name);
+        self.by_id.insert(item.drivewsid.clone(), ino);
+        self.by_ino.insert(ino, item);
+        self.generation += 1;
+        ino
+    }
+
+    /// What a file of this computer's own, not at Apple, is known as: "LOCAL::<inode>".
+    #[must_use]
+    pub fn local_item(ino: u64, folder: &str, name: &str) -> DriveItem {
         let (stem, ext) = match name.rsplit_once('.') {
             Some((s, e)) if !s.is_empty() => (s.to_string(), Some(e.to_string())),
             _ => (name.to_string(), None),
         };
-        let item = DriveItem {
+        DriveItem {
             drivewsid: format!("LOCAL::{ino}"),
             parent_id: Some(folder.to_string()),
             name: stem,
@@ -407,11 +417,7 @@ impl Inodes {
             modified_at: None,
             etag: None,
             share: None,
-        };
-        self.by_id.insert(item.drivewsid.clone(), ino);
-        self.by_ino.insert(ino, item);
-        self.generation += 1;
-        ino
+        }
     }
 
     /// An inode given to the item Apple filed for it (a local file sent, or a file replaced):

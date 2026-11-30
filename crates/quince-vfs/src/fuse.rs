@@ -1194,6 +1194,12 @@ impl Inner {
                 return Err(Errno::EEXIST);
             }
         }
+        // An editor's backup of Apple's file, kept on this computer only (see `set_aside`).
+        let aside = me.writes.is_some()
+            && !me.add_only
+            && !item.is_container()
+            && from.drivewsid == to.drivewsid
+            && writes::stays_local(newname);
         let pending = me.pending(ino);
         // Added and not yet sent, under another name or among other new files — a copy's
         // temporary name made its own — is all that can be renamed where only adding is.
@@ -1255,12 +1261,44 @@ impl Inner {
                     }
                     None => me.change(me.remote.delete(&titem), &[&to])?,
                 }
-                me.move_and_rename(&item, &from, &to, name, newname)?;
+                if aside {
+                    me.set_aside(ino, &item, newname)?;
+                } else {
+                    me.move_and_rename(&item, &from, &to, name, newname)?;
+                }
             }
             // A file written here, to a free name: Apple's copy (if any) is moved and renamed
             // there, and what is waiting follows it.
             (Some(p), None) => {
-                if let Some(old) = &p.replaces {
+                // Set aside and given its own name back, unchanged (Vim does this when its write
+                // fails): Apple's file is simply there again, as it is.
+                let home = p.replaces.as_ref().is_some_and(|o| {
+                    from.drivewsid == to.drivewsid
+                        && crate::shown_name(&o.display_name(), crate::Names::HERE) == newname
+                });
+                // Untouched since it was set aside: no write has moved its generation.
+                let untouched = writes::stays_local(&p.name) && p.generation == 0;
+                if home && untouched && !p.sending && p.open == 0 {
+                    if let Some(w) = &me.writes {
+                        w.items
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .remove(&ino);
+                        w.drop_staging(ino);
+                        w.save();
+                    }
+                    return Ok(());
+                }
+                // A new file given the name of one set aside takes its place at Apple.
+                let taken = if p.replaces.is_none() {
+                    me.take_over(&to.drivewsid, newname)
+                } else {
+                    None
+                };
+                if taken.is_some() {
+                    me.with_pending(ino, |w| w.replaces.clone_from(&taken));
+                }
+                if let Some(old) = p.replaces.as_ref().filter(|_| !aside && !home) {
                     me.move_and_rename(old, &from, &to, name, newname)?;
                     let now = me
                         .store
@@ -1286,6 +1324,7 @@ impl Inner {
                     }
                 });
             }
+            (None, None) if aside => me.set_aside(ino, &item, newname)?,
             (None, None) => me.move_and_rename(&item, &from, &to, name, newname)?,
         }
         if let Some(w) = &me.writes {
@@ -1295,6 +1334,55 @@ impl Inner {
             Self::schedule(me, ino, writes::SETTLE);
         }
         Ok(())
+    }
+
+    /// Apple's file renamed to a scratch name in its own folder: Vim and Emacs, saving, move the
+    /// file to "Notes.txt~" and write "Notes.txt" anew. Made at Apple, the rename showed the
+    /// backup on every device, and the new file went up as another file — its id, shares and
+    /// version history gone, and an edit made on another device meanwhile went with the backup
+    /// into Recently Deleted. Here the file is set aside on this computer only, under its
+    /// scratch name, until a new file takes its name and its place at Apple (`take_over`).
+    fn set_aside(&self, ino: u64, item: &DriveItem, newname: &str) -> Result<(), Errno> {
+        if self.pending(ino).is_none() {
+            self.begin_writing(ino, item, true)?;
+        }
+        let p = self.pending(ino).ok_or(Errno::EIO)?;
+        self.restage(ino, &p.name, newname)?;
+        // Held, not let go of when a program that read it closes it (`release`): a scratch name
+        // is never sent nor written down, so held is all it is.
+        self.with_pending(ino, |now| {
+            now.name = newname.to_string();
+            now.dirty = true;
+        });
+        Ok(())
+    }
+
+    /// The Apple file set aside under a scratch name in `folder` (`set_aside`) whose name a new
+    /// file `name` takes: that file is what the new one is sent into, and the scratch copy is
+    /// this computer's own from now on — deleted, as the editor deletes its backup, nothing goes
+    /// at Apple.
+    fn take_over(&self, folder: &str, name: &str) -> Option<DriveItem> {
+        let writes = self.writes.as_ref()?;
+        let (ino, scratch, taken) = {
+            let mut items = writes
+                .items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let (ino, p) = items.iter_mut().find(|(_, p)| {
+                p.folder == folder
+                    && !p.sending
+                    && writes::stays_local(&p.name)
+                    && p.replaces.as_ref().is_some_and(|r| {
+                        crate::shown_name(&r.display_name(), crate::Names::HERE) == name
+                    })
+            })?;
+            (*ino, p.name.clone(), p.replaces.take()?)
+        };
+        self.inodes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .bind(ino, &Inodes::local_item(ino, folder, &scratch));
+        Some(taken)
     }
 
     fn restage(&self, ino: u64, from: &str, to: &str) -> Result<(), Errno> {
@@ -1618,6 +1706,8 @@ impl Filesystem for DriveFs {
             if let Err(e) = made {
                 return reply.error(disk(e));
             }
+            // Written anew under the name of a file an editor set aside: sent into that file.
+            let replaces = inner.take_over(&folder.drivewsid, name);
             writes
                 .items
                 .lock()
@@ -1627,7 +1717,7 @@ impl Filesystem for DriveFs {
                     Pending {
                         folder: folder.drivewsid.clone(),
                         name: name.to_string(),
-                        replaces: None,
+                        replaces,
                         open: 1,
                         dirty: true,
                         generation: 1,

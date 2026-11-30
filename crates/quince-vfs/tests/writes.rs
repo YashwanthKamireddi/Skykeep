@@ -756,3 +756,105 @@ fn a_folder_with_files_waiting_mounts_and_sends_them() {
     );
     drop(again);
 }
+
+/// Vim and Emacs save by moving the file to a backup ("Notes.txt~") and writing it anew. The
+/// backup never reaches Apple, and the save goes into the same file there: its id kept, nothing
+/// into Recently Deleted. Before the fix the rename was made at Apple — the backup showed on
+/// every device — and the save went up as another file, the original deleted with the backup.
+#[test]
+fn an_editors_backup_stays_here_and_the_save_keeps_the_file() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let notes = world.file(ROOT, "Notes.txt", b"first\n");
+    let todo = world.file(ROOT, "Todo.txt", b"milk\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let root = at.path();
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    let id_of = |name: &str| {
+        world.folders.lock().unwrap()[ROOT]
+            .iter()
+            .find(|i| i.display_name() == name)
+            .map(|i| i.drivewsid.clone())
+    };
+
+    // Vim (writebackup, backupcopy=auto): backup by rename, written anew, backup deleted.
+    assert_eq!(std::fs::read(root.join("Notes.txt")).unwrap(), b"first\n");
+    std::fs::rename(root.join("Notes.txt"), root.join("Notes.txt~")).unwrap();
+    assert_eq!(
+        world.names(ROOT),
+        ["Notes.txt", "Todo.txt"],
+        "the backup is not made at Apple"
+    );
+    std::fs::write(root.join("Notes.txt"), b"second\n").unwrap();
+    std::fs::remove_file(root.join("Notes.txt~")).unwrap();
+    assert!(
+        settled(&world, "Notes.txt", b"second\n"),
+        "saved at Apple: {:?}",
+        world.names(ROOT)
+    );
+    assert_eq!(
+        id_of("Notes.txt"),
+        Some(notes.drivewsid.clone()),
+        "the same file"
+    );
+
+    // Emacs: backup by rename, kept beside the file it was saved from.
+    assert_eq!(std::fs::read(root.join("Todo.txt")).unwrap(), b"milk\n");
+    std::fs::rename(root.join("Todo.txt"), root.join("Todo.txt~")).unwrap();
+    std::fs::write(root.join("Todo.txt"), b"milk\neggs\n").unwrap();
+    assert!(
+        settled(&world, "Todo.txt", b"milk\neggs\n"),
+        "saved at Apple: {:?}",
+        world.names(ROOT)
+    );
+    assert_eq!(
+        id_of("Todo.txt"),
+        Some(todo.drivewsid.clone()),
+        "the same file"
+    );
+    assert_eq!(
+        std::fs::read(root.join("Todo.txt~")).unwrap(),
+        b"milk\n",
+        "the backup is here, as it was"
+    );
+    std::thread::sleep(Duration::from_millis(2600));
+    assert_eq!(
+        world.names(ROOT),
+        ["Notes.txt", "Todo.txt"],
+        "no backup at Apple"
+    );
+    assert!(
+        world.deleted.lock().unwrap().is_empty(),
+        "nothing into Recently Deleted"
+    );
+    assert!(
+        world.uploads.lock().unwrap().is_empty(),
+        "nothing sent anew"
+    );
+
+    // The backup deleted: nothing goes at Apple.
+    std::fs::remove_file(root.join("Todo.txt~")).unwrap();
+    assert_eq!(world.names(ROOT), ["Notes.txt", "Todo.txt"]);
+
+    // Vim's write failing: the backup renamed back. Apple's file is there as it was.
+    std::fs::rename(root.join("Notes.txt"), root.join("Notes.txt~")).unwrap();
+    std::fs::rename(root.join("Notes.txt~"), root.join("Notes.txt")).unwrap();
+    assert_eq!(std::fs::read(root.join("Notes.txt")).unwrap(), b"second\n");
+    std::thread::sleep(Duration::from_millis(2600));
+    assert_eq!(world.names(ROOT), ["Notes.txt", "Todo.txt"]);
+    assert!(world.deleted.lock().unwrap().is_empty());
+    assert!(world.uploads.lock().unwrap().is_empty());
+    drop(session);
+}
