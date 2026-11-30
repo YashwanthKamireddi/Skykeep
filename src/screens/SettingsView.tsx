@@ -42,6 +42,7 @@ import driveIcon from "../assets/apps/drive.svg";
 import photosIcon from "../assets/apps/photos.svg";
 import calendarIcon from "../assets/apps/calendar.svg";
 import { Launcher } from "../components/Launcher";
+import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
 import { localeFirstDay, setWeekStart, weekStartChoice, type WeekStartChoice } from "./calendar/model";
@@ -831,46 +832,48 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
       <div className="prefs-main" ref={mainRef}>
         <div className="prefs-column">
         <Pane id="home" shown={pane === "home"} title={t("settings.home")} hideTitle>
-            <div className="prefs-hero">
-              <AccountAvatar account={account} large />
-              <div className="prefs-hero-text">
-                <strong>{account?.name ?? t("settings.yourAppleAccount")}</strong>
-                <span className="prefs-hero-mail">{account?.email ?? ""}</span>
-                {notKept && <span className="settings-account-note">{t("account.notKeptNotice")}</span>}
-                <div className="prefs-storage">
-                  <div className="settings-row-line">
-                    <span>
-                      {storage
-                        ? t("settings.storageUsed", { used: icloudSize(storage.usedBytes), total: icloudSize(storage.totalBytes) })
-                        : t(storageUnread ? "settings.storageUnread" : "settings.readingStorage")}
-                    </span>
-                    {storage && (
-                      <span className="settings-value">
-                        {t("settings.storageAvailable", { available: icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) })}
+            <HomeSearch onSummon={() => choose("home")}>
+              <div className="prefs-hero">
+                <AccountAvatar account={account} large />
+                <div className="prefs-hero-text">
+                  <strong>{account?.name ?? t("settings.yourAppleAccount")}</strong>
+                  <span className="prefs-hero-mail">{account?.email ?? ""}</span>
+                  {notKept && <span className="settings-account-note">{t("account.notKeptNotice")}</span>}
+                  <div className="prefs-storage">
+                    <div className="settings-row-line">
+                      <span>
+                        {storage
+                          ? t("settings.storageUsed", { used: icloudSize(storage.usedBytes), total: icloudSize(storage.totalBytes) })
+                          : t(storageUnread ? "settings.storageUnread" : "settings.readingStorage")}
                       </span>
-                    )}
+                      {storage && (
+                        <span className="settings-value">
+                          {t("settings.storageAvailable", { available: icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) })}
+                        </span>
+                      )}
+                    </div>
+                    <StorageBar storage={storage} used={used} />
+                    <FreeUpEntry storage={storage} onFreed={() => void api.storageInfo().then(setStorage, () => {})} />
                   </div>
-                  <StorageBar storage={storage} used={used} />
-                  <FreeUpEntry storage={storage} onFreed={() => void api.storageInfo().then(setStorage, () => {})} />
+                </div>
+                <div className="prefs-hero-actions">
+                  <button className="quiet" onClick={() => void refresh(true)} disabled={syncing}>
+                    {syncing ? t("sync.syncing") : t("launcher.syncNow")}
+                  </button>
+                  <button
+                    className="quiet"
+                    onClick={() => api.unsent().then(setSigningOut, () => setSigningOut({ changes: 0, files: 0, photos: 0 }))}
+                  >
+                    {t("settings.signOut")}
+                  </button>
                 </div>
               </div>
-              <div className="prefs-hero-actions">
-                <button className="quiet" onClick={() => void refresh(true)} disabled={syncing}>
-                  {syncing ? t("sync.syncing") : t("launcher.syncNow")}
-                </button>
-                <button
-                  className="quiet"
-                  onClick={() => api.unsent().then(setSigningOut, () => setSigningOut({ changes: 0, files: 0, photos: 0 }))}
-                >
-                  {t("settings.signOut")}
-                </button>
-              </div>
-            </div>
-            <Launcher
-              services={report?.services ?? []}
-              syncing={syncing}
-              driveFree={storage ? icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) : null}
-            />
+              <Launcher
+                services={report?.services ?? []}
+                syncing={syncing}
+                driveFree={storage ? icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) : null}
+              />
+            </HomeSearch>
           </Pane>
         <Pane id="backup" shown={pane === "backup"} title={t("settings.backupTitle")}>
             <div className="settings-group">

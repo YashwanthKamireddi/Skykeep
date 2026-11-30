@@ -32,7 +32,7 @@ type Summary = {
 
 /** The apps, as their windows and the tray name them: the service a pass reports, the key
  *  their window opens by, and the icon their launcher shows. */
-const APPS = [
+export const APPS = [
   { service: "notes", key: "notes", name: "Notes", icon: notesIcon },
   { service: "reminders", key: "reminders", name: "Reminders", icon: remindersIcon },
   { service: "calendar", key: "calendar", name: "Calendar", icon: calendarIcon },

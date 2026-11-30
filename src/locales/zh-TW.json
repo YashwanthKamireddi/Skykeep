@@ -362,7 +362,12 @@
     "didntUpdate": "未更新",
     "syncsWhenApproved": "{when}。你核准後就會同步",
     "preparing": "Apple 仍在準備中",
-    "appsGridAria": "App"
+    "appsGridAria": "App",
+    "searchAria": "搜尋所有 App",
+    "searchNoResults": "沒有符合「{query}」的結果",
+    "searchResults": "{count} 個結果",
+    "searchResultsOne": "1 個結果",
+    "searchResultsAria": "結果"
   },
   "library": {
     "firstSyncHint": "你的 iCloud 已經在這裡了。在 iPhone 上編輯提醒事項或備忘錄，數秒內就會在這裡看到變化。",

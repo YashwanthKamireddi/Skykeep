@@ -1096,6 +1096,16 @@ pub const MIGRATIONS: &[&str] = &[
          WHERE rowid = new.rowid;
     END;
     "#,
+    // 62 — how each album's photos are sorted, as Apple keeps it on the album (`sortType`,
+    // `sortAscending`): every album was shown in the order its photos were added, where Photos
+    // and icloud.com show one kept by date or by title in that order. An album already stored
+    // has no sort yet (NULL) and shows as before until its own record is looked up again — the
+    // albums alone, a lookup or two (`quince_sync::pass::album_sorts`), never the library read
+    // again for them.
+    r#"
+    ALTER TABLE photo_albums ADD COLUMN sort_type INTEGER;
+    ALTER TABLE photo_albums ADD COLUMN sort_ascending INTEGER NOT NULL DEFAULT 1;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

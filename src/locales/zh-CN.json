@@ -362,7 +362,12 @@
     "didntUpdate": "未更新",
     "syncsWhenApproved": "{when}。经您批准后同步",
     "preparing": "Apple 仍在准备中",
-    "appsGridAria": "应用"
+    "appsGridAria": "应用",
+    "searchAria": "搜索所有应用",
+    "searchNoResults": "没有与“{query}”匹配的结果",
+    "searchResults": "{count} 个结果",
+    "searchResultsOne": "1 个结果",
+    "searchResultsAria": "结果"
   },
   "library": {
     "firstSyncHint": "您的 iCloud 已连接。在 iPhone 上编辑提醒事项或备忘录，数秒内即可同步至此。",

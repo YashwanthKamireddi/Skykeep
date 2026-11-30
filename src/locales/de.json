@@ -362,7 +362,12 @@
     "didntUpdate": "Nicht aktualisiert",
     "syncsWhenApproved": "{when}. Synchronisiert nach deiner Freigabe",
     "preparing": "Apple bereitet es noch vor",
-    "appsGridAria": "Apps"
+    "appsGridAria": "Apps",
+    "searchAria": "Alle Apps durchsuchen",
+    "searchNoResults": "Keine Ergebnisse für „{query}“",
+    "searchResults": "{count} Ergebnisse",
+    "searchResultsOne": "1 Ergebnis",
+    "searchResultsAria": "Ergebnisse"
   },
   "library": {
     "firstSyncHint": "Dein iCloud ist da. Bearbeite eine Erinnerung oder Notiz auf deinem iPhone und sieh zu, wie sie sich hier in Sekunden ändert.",

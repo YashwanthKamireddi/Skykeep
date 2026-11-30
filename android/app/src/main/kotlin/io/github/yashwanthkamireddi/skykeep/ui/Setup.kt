@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import io.github.yashwanthkamireddi.skykeep.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -72,22 +73,22 @@ private fun Fact(icon: Int, text: String) {
 @Composable
 fun Welcome(onContinue: () -> Unit) {
   Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp).padding(top = 40.dp, bottom = 20.dp)) {
-    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Skykeep", modifier = Modifier.size(112.dp).offset(x = (-20).dp))
+    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(112.dp).offset(x = (-20).dp))
     Spacer(Modifier.height(12.dp))
-    Text("Your iCloud, on Android", style = MaterialTheme.typography.headlineLarge)
+    Text(stringResource(R.string.setup_welcome_title), style = MaterialTheme.typography.headlineLarge)
     Spacer(Modifier.height(12.dp))
     Text(
-      "Reminders, Notes, Photos and iCloud Drive in Skykeep; your contacts and calendars in this phone's own apps. All kept in sync with your iPhone, iPad and Mac, both ways.",
+      stringResource(R.string.setup_welcome_lede),
       style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(28.dp))
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Fact(R.drawable.ic_cloud_off, "Works offline. Everything opens from this phone, and changes send when you're back online.")
-      Fact(R.drawable.ic_lock, "Your data goes only to Apple. No Skykeep account, no ads, no tracking.")
-      Fact(R.drawable.ic_check_circle, "Free and open source, made by an independent developer. Not made by or affiliated with Apple.")
+      Fact(R.drawable.ic_cloud_off, stringResource(R.string.setup_fact_offline))
+      Fact(R.drawable.ic_lock, stringResource(R.string.setup_fact_private))
+      Fact(R.drawable.ic_check_circle, stringResource(R.string.setup_fact_free))
     }
     Spacer(Modifier.weight(1f))
-    Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Get Started") }
+    Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.setup_get_started)) }
   }
 }
 
@@ -111,18 +112,18 @@ fun Setup(onDone: () -> Unit) {
           Image(painterResource(R.drawable.app_contacts), contentDescription = null, modifier = Modifier.size(56.dp))
           Image(painterResource(R.drawable.app_calendar), contentDescription = null, modifier = Modifier.size(56.dp))
         }
-        Text("Contacts and Calendar", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.setup_access_title), style = MaterialTheme.typography.headlineMedium)
         Text(
-          "Skykeep puts your iCloud contacts and calendars into this phone's own Contacts and Calendar apps, and sends back what you change there. Android asks you to allow that.",
+          stringResource(R.string.setup_access_lede),
           style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
         Text(
-          "Not now: Reminders, Notes, Photos and Drive still work, and you can allow it later from Home.",
+          stringResource(R.string.setup_access_not_now),
           style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(onClick = { ask.launch(NEEDED) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Allow") }
-        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Not Now") }
+        Button(onClick = { ask.launch(NEEDED) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.action_allow)) }
+        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_not_now)) }
       }
       else -> {
         var account by remember { mutableStateOf<android.accounts.Account?>(null) }
@@ -141,17 +142,17 @@ fun Setup(onDone: () -> Unit) {
         val sync = rememberSyncView(account, asked)
         val done = AUTHORITIES.count { (sync.last[it]?.at ?: 0) >= asked && asked > 0 }
         val arrived = done == AUTHORITIES.size
-        Text(if (arrived) "All set" else "Bringing in your iCloud", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(if (arrived) R.string.setup_all_set else R.string.setup_bringing_in), style = MaterialTheme.typography.headlineMedium)
         if (!arrived) {
           LinearProgressIndicator(progress = { done / AUTHORITIES.size.toFloat() }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
         }
         // Each service as it lands, with what it brought.
         val names = mapOf(
-          ContactsContract.AUTHORITY to ("Contacts" to R.drawable.app_contacts),
-          CalendarContract.AUTHORITY to ("Calendar" to R.drawable.app_calendar),
-          io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY to ("Reminders" to R.drawable.app_reminders),
-          io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY to ("Notes" to R.drawable.app_notes),
-          io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY to ("Photos" to R.drawable.app_photos),
+          ContactsContract.AUTHORITY to (R.string.app_contacts to R.drawable.app_contacts),
+          CalendarContract.AUTHORITY to (R.string.app_calendar to R.drawable.app_calendar),
+          io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY to (R.string.app_reminders to R.drawable.app_reminders),
+          io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY to (R.string.app_notes to R.drawable.app_notes),
+          io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY to (R.string.app_photos to R.drawable.app_photos),
         )
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           for (authority in AUTHORITIES) {
@@ -160,12 +161,12 @@ fun Setup(onDone: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
               Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(36.dp))
               Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
                 Text(
                   when {
-                    last == null -> "Waiting"
+                    last == null -> stringResource(R.string.setup_waiting)
                     last.ok -> last.said.substringBefore(" · ")
-                    else -> "Will try again"
+                    else -> stringResource(R.string.main_will_try_again)
                   },
                   style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -177,11 +178,10 @@ fun Setup(onDone: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Text(
-          if (arrived) "From now on Skykeep syncs about every hour, and right after any change you make. Reminders due soon alert you here."
-          else "You can use your phone while this finishes.",
+          stringResource(if (arrived) R.string.setup_from_now_on else R.string.setup_use_phone),
           style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (arrived) "Open Skykeep" else "Continue in the Background") }
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(if (arrived) R.string.setup_open_skykeep else R.string.setup_continue_background)) }
       }
     }
   }

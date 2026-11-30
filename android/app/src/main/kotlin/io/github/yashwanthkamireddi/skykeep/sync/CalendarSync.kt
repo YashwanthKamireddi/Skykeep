@@ -4,11 +4,13 @@ import android.accounts.Account
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.res.Resources
 import android.graphics.Color
 import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
+import io.github.yashwanthkamireddi.skykeep.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -85,14 +87,14 @@ object CalendarSync {
    * does: by id, against the version each was made from). Each row is let go of once the engine
    * says it went or was refused; one still waiting stays marked changed.
    */
-  fun send(cr: ContentResolver, account: Account, confirmed: Boolean, send: (List<PhoneEvent>) -> CalendarSent): Pair<Sent, List<Ev>> =
-    synchronized(this) { upload(cr, account, confirmed, send) }
+  fun send(cr: ContentResolver, account: Account, confirmed: Boolean, words: Resources, send: (List<PhoneEvent>) -> CalendarSent): Pair<Sent, List<Ev>> =
+    synchronized(this) { upload(cr, account, confirmed, words, send) }
 
   // --- Sending ---------------------------------------------------------------------------------
 
   private data class Change(val rowId: Long, val change: PhoneEvent)
 
-  private fun upload(cr: ContentResolver, account: Account, confirmed: Boolean, send: (List<PhoneEvent>) -> CalendarSent): Pair<Sent, List<Ev>> {
+  private fun upload(cr: ContentResolver, account: Account, confirmed: Boolean, words: Resources, send: (List<PhoneEvent>) -> CalendarSent): Pair<Sent, List<Ev>> {
     // Android's calendar row id → Apple's calendar id.
     val guidOf = HashMap<Long, String>()
     cr.query(
@@ -140,7 +142,7 @@ object CalendarSync {
             readRepeat(rule, e.startsAt, e.allDay, e.timezone, ZoneId.systemDefault().id)
           }
           if (read is RepeatRead.Refused) {
-            refused += rowId to "${read.reason} Change its repeat to one iCloud can keep, and it will be sent."
+            refused += rowId to words.getString(R.string.sync_event_repeat_refused, read.reason)
           } else {
             changes += change(ChangeKind.CREATE, guid, ev(guid), null, (read as? RepeatRead.Repeats)?.repeat)
           }
@@ -156,7 +158,7 @@ object CalendarSync {
           // Changed with no base (an event written before bases were kept): never sent; read again.
           base == null && sync != null -> unknown += rowId
           deleted -> changes += change(ChangeKind.DELETE, sync!!, null, base)
-          calendar == null -> refused += rowId to "This event's calendar isn't an iCloud calendar."
+          calendar == null -> refused += rowId to words.getString(R.string.sync_event_not_icloud)
           sync == null -> {
             // New here: its id chosen now and kept, and marked as made here until iCloud has it,
             // so a send repeated after a lost answer finds the event made rather than making a

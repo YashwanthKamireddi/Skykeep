@@ -12,7 +12,9 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.StringRes
 import io.github.yashwanthkamireddi.skykeep.BuildConfig
+import io.github.yashwanthkamireddi.skykeep.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,10 +66,11 @@ object Updates {
     /** Android's confirmation, which it couldn't show by itself: shown when the person presses Install. */
     data class Confirm(val release: Release, val dialog: Intent) : State
     /**
-     * Something went wrong, said in words; [release] is what can be tried again, if anything.
-     * [check] marks Check for Updates failing, which only Settings says.
+     * Something went wrong, said in words (a string resource, so in the person's language);
+     * [release] is what can be tried again, if anything. [check] marks Check for Updates
+     * failing, which only Settings says. [detail] is Android's own reason, when it gave one.
      */
-    data class Failed(val message: String, val release: Release?, val check: Boolean = false) : State
+    data class Failed(@StringRes val message: Int, val release: Release?, val check: Boolean = false, val detail: String? = null) : State
   }
 
   private val mutable = MutableStateFlow<State>(State.Idle)
@@ -132,7 +135,7 @@ object Updates {
         prefs.edit().putLong(CHECKED_AT, System.currentTimeMillis()).remove(FAILED_AT)
           .putString(LATEST, release?.let(::encode)).apply()
         mutable.value = when {
-          release == null && asked -> State.Failed("The latest release has no Android app yet. Try again later.", null, check = true)
+          release == null && asked -> State.Failed(R.string.update_failed_no_apk, null, check = true)
           release != null && newer(release) -> State.Available(release)
           asked || before is State.Available -> State.UpToDate
           else -> before
@@ -140,7 +143,7 @@ object Updates {
       }
       .onFailure {
         prefs.edit().putLong(FAILED_AT, System.currentTimeMillis()).apply()
-        mutable.value = if (asked) State.Failed("Couldn't reach GitHub to check for updates. Check your connection and try again.", null, check = true) else before
+        mutable.value = if (asked) State.Failed(R.string.update_failed_unreachable, null, check = true) else before
       }
   }
 
@@ -179,7 +182,7 @@ object Updates {
       busy.withLock {
         runCatching { fetchAndInstall(app, release) }
           .onSuccess { failed -> if (failed != null) mutable.value = failed }
-          .onFailure { mutable.value = State.Failed("The download didn't finish. Check your connection and try again.", release) }
+          .onFailure { mutable.value = State.Failed(R.string.update_failed_download, release) }
       }
     }
   }
@@ -228,7 +231,7 @@ object Updates {
   private fun fetchAndInstall(context: Context, release: Release): State? {
     val sums = get(release.sums.url).use { it.readBytes().decodeToString() }
     val sha = checksumOf(sums, release.apk.name, release.apk.digest)
-      ?: return State.Failed("This release's checksums don't match, so Skykeep won't install it. Try again later.", release)
+      ?: return State.Failed(R.string.update_failed_checksums, release)
     val file = fileFor(context, release)
     file.parentFile?.mkdirs()
     // A copy kept from before is used only if it is still exactly the release's file.
@@ -248,16 +251,16 @@ object Updates {
       }
       if (check != Check.Matches) {
         partial.delete()
-        return State.Failed("The download was damaged on the way, so it wasn't installed. Try again.", release)
+        return State.Failed(R.string.update_failed_damaged, release)
       }
-      if (!partial.renameTo(file)) return State.Failed("Couldn't save the update on this phone. Free some space and try again.", release)
+      if (!partial.renameTo(file)) return State.Failed(R.string.update_failed_save, release)
     }
     sameApp(context, file, release)?.let { file.delete(); return State.Failed(it, null) }
     // Said before the session is committed: Android's answer can arrive before commit returns.
     mutable.value = State.Installing(release)
     return runCatching { install(context, file) }.fold(
       onSuccess = { null },
-      onFailure = { State.Failed("Android couldn't start installing the update. Try again.", release) },
+      onFailure = { State.Failed(R.string.update_failed_start, release) },
     )
   }
 
@@ -267,18 +270,19 @@ object Updates {
    * Android itself refuses a different key; said here first, in words, rather than its "App not
    * installed". A development or verify build (debug key, or another id) ends here.
    */
-  private fun sameApp(context: Context, file: File, release: Release): String? {
+  @StringRes
+  private fun sameApp(context: Context, file: File, release: Release): Int? {
     val pm = context.packageManager
     // GET_SIGNATURES as well: Android 10 and early Android 13 read an archive's certificates
     // only with it, and leave signingInfo empty otherwise.
     @Suppress("DEPRECATION")
     val flags = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
     val apk = pm.getPackageArchiveInfo(file.path, flags)
-      ?: return "The download isn't an app Android can read, so it wasn't installed."
+      ?: return R.string.update_failed_unreadable
     val mine = pm.getPackageInfo(context.packageName, flags)
-    val testBuild = "This copy of Skykeep is a test build. Install the update from GitHub instead."
+    val testBuild = R.string.update_failed_test_build
     if (apk.packageName != context.packageName) return testBuild
-    if (Version.parse(apk.versionName)?.compareTo(release.version) != 0) return "The download isn't the version the release names, so it wasn't installed."
+    if (Version.parse(apk.versionName)?.compareTo(release.version) != 0) return R.string.update_failed_version
     val theirs = signers(apk)
     val ours = signers(mine)
     // Unreadable on this phone: Android's own check, at install, still refuses another key.
@@ -339,10 +343,10 @@ object Updates {
       PackageInstaller.STATUS_SUCCESS -> State.UpToDate
       // Cancelled in Android's dialog: the download is kept, so Update again needs no data.
       PackageInstaller.STATUS_FAILURE_ABORTED -> release?.let { State.Available(it) } ?: State.Idle
-      PackageInstaller.STATUS_FAILURE_STORAGE -> State.Failed("There isn't enough space on this phone for the update. Free some space and try again.", release)
+      PackageInstaller.STATUS_FAILURE_STORAGE -> State.Failed(R.string.update_failed_space, release)
       PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-        State.Failed("Android couldn't install the update over this copy of Skykeep.${message?.let { " ($it)" } ?: ""}", null)
-      else -> State.Failed("Android didn't install the update.${message?.let { " ($it)" } ?: ""}", release)
+        State.Failed(R.string.update_failed_conflict, null, detail = message)
+      else -> State.Failed(R.string.update_failed_install, release, detail = message)
     }
   }
 

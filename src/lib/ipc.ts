@@ -1073,8 +1073,20 @@ export type SearchHit = {
   picture: boolean;
   locked: boolean;
 };
-type SearchGroup = { app: string; count: number; hits: SearchHit[] };
+export type SearchGroup = { app: string; count: number; hits: SearchHit[] };
 type SearchFound = { seq: number; groups: SearchGroup[] };
+
+/**
+ * The next search's number. The backend answers nothing to a number lower than the last it was
+ * asked (`search_everything`), from any window, so the number is the time in microseconds and
+ * never lower than this window's last. A count kept per window starved the window opened first:
+ * Home's search went unanswered once a Drive window opened after it had searched.
+ */
+let lastSearchSeq = 0;
+export function nextSearchSeq(): number {
+  lastSearchSeq = Math.max(lastSearchSeq + 1, Date.now() * 1000);
+  return lastSearchSeq;
+}
 
 export function displayName(c: Contact): string {
   // A company's card goes by the company, as Contacts shows it, whoever is named on it.

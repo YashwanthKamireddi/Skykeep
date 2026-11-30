@@ -96,14 +96,14 @@ class RemindersWidget : GlanceAppWidget() {
       viewKind = SmartPlace.ALL.key,
       listGuid = null,
       defaultTargetListGuid = null,
-      title = "All",
+      title = context.getString(R.string.widget_list_all),
       accentColor = Color(Palette.Smart.ALL),
       counts = null,
       lists = emptyList(),
       items = listOf(
-        RItem("preview-1", "list", "Pick up groceries", null, null, false, false, 0L, null, null, false),
-        RItem("preview-2", "list", "Review project notes", "Check shared folder", null, false, true, 5L, null, null, false),
-        RItem("preview-3", "list", "Call dentist", null, null, false, false, 0L, null, null, false),
+        RItem("preview-1", "list", context.getString(R.string.widget_preview_groceries), null, null, false, false, 0L, null, null, false),
+        RItem("preview-2", "list", context.getString(R.string.widget_preview_project), context.getString(R.string.widget_preview_project_note), null, false, true, 5L, null, null, false),
+        RItem("preview-3", "list", context.getString(R.string.widget_preview_dentist), null, null, false, false, 0L, null, null, false),
       ),
       subItemGuids = emptySet(),
     )
@@ -212,7 +212,7 @@ private fun RemindersWidgetContent(
           ) {
             Image(
               provider = ImageProvider(R.drawable.ic_add),
-              contentDescription = "New reminder",
+              contentDescription = context.getString(R.string.widget_new_reminder),
               colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
               modifier = GlanceModifier.size(18.dp),
             )
@@ -235,14 +235,14 @@ private fun RemindersWidgetContent(
         when {
           !snapshot.signedIn -> {
             SignedOutBody(
-              message = "Sign in to Skykeep to view your iCloud reminders.",
+              message = context.getString(R.string.widget_reminders_signed_out),
               onOpen = actionStartActivity(WidgetIntents.openApp(context)),
             )
           }
           snapshot.items.isEmpty() -> {
             EmptyRemindersBody(
-              title = if (snapshot.viewKind == SmartPlace.TODAY.key) "Nothing due today" else "No reminders",
-              subtitle = "Tap + to add one.",
+              title = context.getString(if (snapshot.viewKind == SmartPlace.TODAY.key) R.string.widget_nothing_due_today else R.string.widget_no_reminders),
+              subtitle = context.getString(R.string.widget_tap_plus),
               onAdd = actionStartActivity(quickAddIntent),
             )
           }
@@ -269,7 +269,7 @@ private fun RemindersWidgetContent(
               if (snapshot.more > 0) {
                 item(itemId = Long.MIN_VALUE) {
                   Text(
-                    text = "${snapshot.more} more",
+                    text = context.resources.getQuantityString(R.plurals.widget_more, snapshot.more, snapshot.more),
                     modifier = GlanceModifier
                       .fillMaxWidth()
                       .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -308,7 +308,7 @@ private fun FilterChipStrip(activeKind: String, compact: Boolean, isPreview: Boo
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = place.title,
+          text = LocalContext.current.getString(place.title),
           maxLines = 1,
           style = TextStyle(
             color = if (selected) GlanceTheme.colors.onSecondaryContainer else GlanceTheme.colors.onSurfaceVariant,
@@ -330,7 +330,8 @@ private fun ReminderWidgetRow(
   isPreview: Boolean,
   onRowClick: Action,
 ) {
-  val due = WidgetFormat.reminderDue(item.dueAt, item.allDay, item.completedAt)
+  val context = LocalContext.current
+  val due = WidgetFormat.reminderDue(DayWords.of(context), item.dueAt, item.allDay, item.completedAt)
   val marks = WidgetFormat.priorityMarks(item.priority)
   Row(
     modifier = GlanceModifier
@@ -350,7 +351,7 @@ private fun ReminderWidgetRow(
     ) {
       Image(
         provider = ImageProvider(R.drawable.widget_checkbox_ring),
-        contentDescription = "Complete ${item.title}",
+        contentDescription = context.getString(R.string.widget_complete_reminder, item.title),
         colorFilter = ColorFilter.tint(ColorProvider(accent)),
         modifier = GlanceModifier.size(18.dp),
       )
@@ -363,7 +364,7 @@ private fun ReminderWidgetRow(
         .padding(vertical = 3.dp),
     ) {
       Text(
-        text = "$marks${item.title.ifBlank { "New Reminder" }}",
+        text = marks + item.title.ifBlank { context.getString(R.string.widget_untitled_reminder) },
         maxLines = 2,
         style = TextStyle(
           color = GlanceTheme.colors.onSurface,
@@ -375,7 +376,7 @@ private fun ReminderWidgetRow(
       if (subtitle != null) {
         Spacer(GlanceModifier.height(1.dp))
         Text(
-          text = if (due != null && item.repeats) "$subtitle · Repeats" else subtitle,
+          text = if (due != null && item.repeats) context.getString(R.string.widget_due_repeats, subtitle) else subtitle,
           maxLines = 1,
           style = TextStyle(
             color = if (due?.overdue == true) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant,
@@ -388,7 +389,7 @@ private fun ReminderWidgetRow(
       Spacer(GlanceModifier.width(6.dp))
       Image(
         provider = ImageProvider(R.drawable.ic_flag),
-        contentDescription = "Flagged",
+        contentDescription = context.getString(R.string.widget_list_flagged),
         colorFilter = ColorFilter.tint(ColorProvider(Color(Palette.Smart.FLAGGED))),
         modifier = GlanceModifier.size(14.dp),
       )
@@ -425,7 +426,7 @@ private fun EmptyRemindersBody(
     )
     Spacer(GlanceModifier.height(12.dp))
     FilledButton(
-      text = "New reminder",
+      text = LocalContext.current.getString(R.string.widget_new_reminder),
       icon = ImageProvider(R.drawable.ic_add),
       onClick = onAdd,
     )
@@ -451,7 +452,7 @@ private fun SignedOutBody(message: String, onOpen: Action) {
       style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center),
     )
     Spacer(GlanceModifier.height(12.dp))
-    FilledButton(text = "Open Skykeep", onClick = onOpen)
+    FilledButton(text = LocalContext.current.getString(R.string.widget_open_skykeep), onClick = onOpen)
   }
 }
 

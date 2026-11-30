@@ -781,6 +781,7 @@ fn apply_whole(
                         (field::record_name(r), decoded(r, "albumNameEnc"))
                     {
                         if !id.starts_with("----") {
+                            let (sort, sort_ascending) = sort_of(r);
                             albums.push(Album {
                                 id,
                                 name,
@@ -792,6 +793,8 @@ fn apply_whole(
                                 folder: kind == 3,
                                 parent: field::string(r, "parentId")
                                     .filter(|p| !p.is_empty() && !p.starts_with("----")),
+                                sort: Some(sort),
+                                sort_ascending,
                             });
                         }
                     }
@@ -1257,7 +1260,44 @@ pub async fn create_album(
             .map(str::to_string),
         folder,
         parent: parent.map(str::to_string),
+        sort: Some(1),
+        sort_ascending: true,
     })
+}
+
+/// How an album's photos are sorted, as its `CPLAlbum` record holds it: `(sortType,
+/// sortAscending)`. A record without a sort is by date taken, oldest first, as icloud.com
+/// reads one (`sortType` defaults to CreationDate) and makes one.
+#[must_use]
+pub fn sort_of(album: &Value) -> (i64, bool) {
+    (
+        field::int(album, "sortType").unwrap_or(1),
+        field::int(album, "sortAscending").is_none_or(|a| a != 0),
+    )
+}
+
+/// The sorts of the albums named, from their own records: looked up by name (a lookup takes
+/// 200), never the library read again for them. An album Apple no longer has is answered as
+/// arranged (Manual), so it is not asked for again; the change feed takes it away.
+///
+/// # Errors
+/// When Apple cannot be reached or refuses the lookup.
+pub async fn album_sorts(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    albums: &[String],
+) -> Result<Vec<(String, i64, bool)>> {
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let zone = library_zone(&client).await;
+    let found = client.lookup_records(&zone, albums).await?;
+    Ok(albums
+        .iter()
+        .map(|id| {
+            let (sort, ascending) = found.get(id).map_or((0, true), sort_of);
+            (id.clone(), sort, ascending)
+        })
+        .collect())
 }
 
 /// An album renamed, against its change tag. Answers the new change tag.
@@ -1879,6 +1919,41 @@ mod tests {
     /// An album deleted on another device arrives marked deleted; it leaves the list, and
     /// its photos leave it with it (Apple leaves the relations standing), while a rename
     /// elsewhere is taken as it comes.
+    /// An album's sort is taken from its record, and a change of it elsewhere with it; a
+    /// record with none is by date taken, oldest first, as icloud.com reads it.
+    #[test]
+    fn an_albums_sort_comes_with_it() {
+        let mut lib = quince_core::Library::in_memory().unwrap();
+        let album = |sort: Option<(i64, i64)>| {
+            let mut fields = json!({
+                "albumNameEnc": {"value": base64::engine::general_purpose::STANDARD.encode("Trip")},
+                "albumType": {"value": 0}, "position": {"value": 5}, "isDeleted": {"value": 0}});
+            if let Some((kind, ascending)) = sort {
+                fields["sortType"] = json!({ "value": kind });
+                fields["sortAscending"] = json!({ "value": ascending });
+            }
+            json!({"recordName": "AL", "recordType": "CPLAlbum", "fields": fields})
+        };
+        let pass = |records| PhotosFetch {
+            records,
+            token: Some("T".into()),
+            from: None,
+            incremental: true,
+            complete: true,
+            zone: None,
+        };
+        let sort = |lib: &quince_core::Library| {
+            let a = lib.albums().unwrap().remove(0);
+            (a.sort, a.sort_ascending)
+        };
+        apply(&mut lib, pass(vec![album(Some((0, 1)))])).unwrap();
+        assert_eq!(sort(&lib), (Some(0), true), "Manual");
+        apply(&mut lib, pass(vec![album(Some((5, 0)))])).unwrap();
+        assert_eq!(sort(&lib), (Some(5), false), "changed elsewhere");
+        apply(&mut lib, pass(vec![album(None)])).unwrap();
+        assert_eq!(sort(&lib), (Some(1), true), "none said");
+    }
+
     #[test]
     fn an_album_deleted_elsewhere_goes() {
         let mut lib = quince_core::Library::in_memory().unwrap();
