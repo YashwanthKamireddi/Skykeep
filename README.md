@@ -118,7 +118,7 @@ The Snap's second command lets it keep you signed in through your keyring. On Ub
 
 ## Official downloads
 
-Skykeep comes only from the links above. The AUR packages are community-maintained builds of these releases. The Android APK is signed with this certificate (SHA-256):
+Skykeep comes only from the links above. The AUR packages are community-maintained builds of these releases. The Windows programs and installers are signed as the [Code signing policy](CODE_SIGNING_POLICY.md) describes. The Android APK is signed with this certificate (SHA-256):
 
 ```
 61:0A:64:50:6D:95:DA:6C:CE:75:FF:0E:40:B8:59:02:FA:41:E4:0D:00:1B:BA:87:BF:40:70:FE:CB:F2:3A:FB
