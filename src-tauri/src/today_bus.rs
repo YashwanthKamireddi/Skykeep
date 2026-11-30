@@ -31,8 +31,6 @@ use zbus::object_server::SignalEmitter;
 pub const BUS_NAME: &str = "io.github.yashwanthkamireddi.Skykeep.Today";
 /// The one object.
 pub const PATH: &str = "/io/github/yashwanthkamireddi/Skykeep/Today";
-/// Its interface, versioned: a change that is not an addition is a `Today2` beside it.
-pub const INTERFACE: &str = "io.github.yashwanthkamireddi.Skykeep.Today1";
 /// The services `Changed` names, in this order.
 const SERVICES: [&str; 2] = ["calendar", "reminders"];
 /// The apps `OpenApp` opens.
@@ -177,7 +175,7 @@ pub fn judge(library: &Library, act: &Act) -> Result<Deed, Refusal> {
                 query: String::new(),
             })
         }
-        Act::OpenApp(app) => Deed::Open(*app),
+        Act::OpenApp(app) => Deed::Open(app),
     })
 }
 
@@ -203,6 +201,7 @@ impl Today {
     }
 }
 
+/// Versioned: a change that is not an addition is a `Today2` beside it.
 #[zbus::interface(name = "io.github.yashwanthkamireddi.Skykeep.Today1")]
 impl Today {
     /// `skykeep --events --days <days>`: events from now for 1 to 366 days.
@@ -434,6 +433,9 @@ mod tests {
     use std::sync::Mutex;
 
     const NOW: i64 = 1_795_000_000;
+    /// The interface as `#[zbus::interface]` above names it and docs/dbus.md documents it.
+    /// Versioned: a change that is not an addition is a `Today2` beside it.
+    const INTERFACE: &str = "io.github.yashwanthkamireddi.Skykeep.Today1";
 
     fn library() -> Library {
         let mut library = Library::in_memory().unwrap();
@@ -636,11 +638,13 @@ mod tests {
         let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
         tauri::async_runtime::block_on(async move {
             let guid = zbus::Guid::generate();
-            let server = zbus::connection::Builder::unix_stream(ours)
+            let server = zbus::connection::Builder::async_io_unix_stream(ours)
                 .server(guid)
                 .unwrap()
                 .p2p();
-            let client = zbus::connection::Builder::unix_stream(theirs).p2p().build();
+            let client = zbus::connection::Builder::async_io_unix_stream(theirs)
+                .p2p()
+                .build();
             let (served, client) =
                 futures_util::future::join(serve_on(server, None, host), client).await;
             let (served, client) = (served.unwrap(), client.unwrap());
