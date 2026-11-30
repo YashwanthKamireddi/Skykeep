@@ -30,9 +30,14 @@ for (const scheme of ["light", "dark"]) {
   const menu = page.locator(".row-menu").first();
 
   // A right-click on a note that isn't open: it opens, and its menu shows.
+  const closed = page.locator(".note-row", { hasText: "These sources" });
+  ok(await closed.getAttribute("aria-selected") !== "true", `${scheme}: (another note is open to begin with)`, `${scheme}: the note to right-click was open already`);
+  await closed.click({ button: "right" });
+  await menu.waitFor({ timeout: 3000 }).catch(() => {});
+  ok(await closed.getAttribute("aria-selected") === "true", `${scheme}: the right-clicked note opens`, `${scheme}: the right-clicked note did not open`);
+  await page.keyboard.press("Escape");
   await row.click({ button: "right" });
   await menu.waitFor({ timeout: 3000 }).catch(() => {});
-  ok(await row.getAttribute("aria-selected") === "true", `${scheme}: the right-clicked note opens`, `${scheme}: the right-clicked note did not open`);
   const items = await menu.getByRole("menuitem").allTextContents().catch(() => []);
   const want = ["Pin Note", "Move to Folder", "Delete"];
   ok(want.every((w) => items.some((i) => i.includes(w))), `${scheme}: its menu offers ${want.join(", ")}`, `${scheme}: the menu offered ${JSON.stringify(items)}`);
@@ -50,9 +55,8 @@ for (const scheme of ["light", "dark"]) {
     await menu.waitFor();
     ok(await menu.getByRole("menuitem", { name: "Unpin Note" }).count() === 1, "a pinned note's menu offers Unpin Note", "a pinned note's menu has no Unpin Note");
     await menu.getByRole("menuitem", { name: "Move to Folder" }).hover();
-    const sub = page.locator(".row-menu").nth(1);
-    await sub.waitFor({ timeout: 3000 }).catch(() => {});
-    await sub.getByRole("menuitem", { name: "Ideas" }).click();
+    // The folders are choices, the one it is in ticked (menuitemcheckbox).
+    await page.getByRole("menuitemcheckbox", { name: "Ideas" }).click();
     await page.waitForTimeout(400);
     const where = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("notes_in", { folderGuid: null }).then((l) => l.find((n) => n.guid === "n1")?.folderGuid).catch(() => null));
     const picker = await page.getByRole("button", { name: /Folder for Curtains/ }).textContent().catch(() => "");
