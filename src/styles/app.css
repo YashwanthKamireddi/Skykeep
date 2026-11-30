@@ -1912,6 +1912,14 @@
   .launch-tile.is-working .launch-dot { animation: none; border-color: var(--accent); }
 }
 
+/* Drive's search: last in its toolbar, as Finder's and icloud.com's; narrower as the window
+   narrows. While it shows results, they take the folder's place under the bar. */
+.drive-search { width: 180px; }
+@media (max-width: 1000px) { .drive-search { width: 130px; } }
+.drive.is-searching > :is(.drive-head, .drive-rows, .empty-state) { display: none; }
+.drive-results { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.drive-found { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
+
 /* Drive's own window: its sidebar (iCloud Drive, Recents, Recently Deleted, the account at its
    foot) beside the folder, as every app's is. Folded away in a narrow window, as Photos'. */
 .dx { display: grid; grid-template-columns: var(--source-w) minmax(0, 1fr); height: 100%; min-height: 0; }

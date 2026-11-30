@@ -1248,7 +1248,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           for (const [k, list] of Object.entries(window.__driveIn ?? {})) window.__driveIn[k] = list.filter((i) => i.drivewsid !== args.drivewsid);
           return { kind: "done" };
         }
-        case "drive_item": return null;
+        // The library's row for an item: none, unless a suite asks for the fixture's (`__driveItems`)
+        // — a missing row is how a folder gone on another device is told.
+        case "drive_item": return window.__driveItems ? driveItems.find((i) => i.drivewsid === args.drivewsid) ?? null : null;
         case "auth_two_factor_options": return twoFactor;
         case "auth_resend_code":    return null;
         // Counted, so a suite can tell a code was asked for only when the person was there.

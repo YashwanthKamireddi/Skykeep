@@ -24,6 +24,7 @@ import {
   type DriveItem,
   type FolderNow,
   type RecentItem,
+  type SearchHit,
   type TrashItem,
   type UploadEvent,
 } from "../lib/ipc";
@@ -36,7 +37,8 @@ import { Picker } from "../components/Picker";
 import { RowMenu } from "../components/RowMenu";
 import { dateLocale, dateText, timeText } from "../lib/when";
 import { Clock, Cloud, Trash2 } from "lucide-react";
-import { useReveal } from "../lib/reveal";
+import { reveal, useReveal } from "../lib/reveal";
+import { SearchField } from "../components/SearchField";
 import { keepSame } from "../lib/same";
 import { composing } from "../lib/keys";
 import { carryLabel } from "../lib/dragPicture";
@@ -216,6 +218,160 @@ function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** A name with the searched-for words marked, as Notes and Calendar mark theirs. */
+function Marked({ text, marks }: { text: string; marks: [number, number][] }) {
+  if (!marks.length) return <>{text}</>;
+  const out: React.ReactNode[] = [];
+  let from = 0;
+  marks.forEach(([a, b], i) => {
+    if (a > from) out.push(text.slice(from, a));
+    out.push(<mark key={i} className="drive-found">{text.slice(a, b)}</mark>);
+    from = b;
+  });
+  if (from < text.length) out.push(text.slice(from));
+  return <>{out}</>;
+}
+
+type Found = { hit: SearchHit; item: DriveItem | null; where: string };
+
+/**
+ * Each search's number, rising for the life of the process and not only of this window: the
+ * backend answers nothing to a number lower than the last it was asked (`search_everything`),
+ * so a count that began at 1 again in a window opened later went unanswered.
+ */
+let searchSeq = Date.now() * 1000;
+
+/**
+ * Search, as icloud.com's iCloud Drive and Finder have it: every file and folder whose name
+ * holds the words, from every folder this computer has listed, newest first — read from the
+ * library, so it answers offline and at once. Each says the folder it is in. A double-click
+ * opens a folder and saves a copy of a file, as Recents does; its menu shows it in its folder.
+ */
+function DriveSearch({ query, onShow, onCount }: {
+  query: string;
+  /** Show it where it lives: a file selected in its folder, a folder opened. */
+  onShow: (id: string, within: string | null) => void;
+  /** How many were found, for the bar's count; null while it looks. */
+  onCount: (count: number | null) => void;
+}) {
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useErrorToast(error, () => setError(null));
+  const [menu, setMenu] = useState<{ found: Found; x: number; y: number; alignRight: boolean } | null>(null);
+  const asked = useRef(0);
+  useEffect(() => {
+    const ask = ++asked.current;
+    // A moment after the last key, so a word typed fast asks once.
+    const timer = window.setTimeout(() => {
+      void api.searchEverything(query, { seq: ++searchSeq, only: "drivews", each: 200 }).then(
+        async (answer) => {
+          // Null: a newer search was asked meanwhile, and its answer is the one shown.
+          if (ask !== asked.current || !answer) return;
+          const group = answer.groups.find((g) => g.app === "drivews");
+          const hits = group?.hits ?? [];
+          // Each hit's own row and its folder's name, from the library on this computer.
+          const folders = new Map<string, Promise<string>>();
+          const folderName = (id: string | null) => {
+            if (!id || id === DRIVE_ROOT) return Promise.resolve(t("drive.icloudDrive"));
+            let name = folders.get(id);
+            if (!name) {
+              name = api.driveItem(id).then((f) => (f ? driveName(f) : t("drive.icloudDrive")), () => t("drive.icloudDrive"));
+              folders.set(id, name);
+            }
+            return name;
+          };
+          const rows = await Promise.all(
+            hits.map(async (hit) => ({
+              hit,
+              item: await api.driveItem(hit.id).catch(() => null),
+              where: await folderName(hit.within),
+            })),
+          );
+          if (ask === asked.current) {
+            setFound(rows);
+            onCount(group?.count ?? 0);
+          }
+        },
+        (e) => {
+          if (ask !== asked.current) return;
+          setError(messageOf(e));
+          setFound([]);
+          onCount(0);
+        },
+      );
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const folder = (f: Found) => (f.item ? isContainer(f.item) : false);
+  const open = async (f: Found) => {
+    if (folder(f)) return onShow(f.hit.id, f.hit.id);
+    if (!f.item) return onShow(f.hit.id, f.hit.within);
+    setBusy(f.hit.id);
+    try {
+      toastSaved(await api.driveDownload(f.hit.id));
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="drive-results">
+      {found === null && <EmptyState busy>{t("drive.loading")}</EmptyState>}
+      {found && found.length === 0 && !error && <EmptyState>{t("drive.noResults", { query: query.trim() })}</EmptyState>}
+      {found && found.length > 0 && (
+        <ul className="drive-rows" aria-label={t("drive.resultsFor", { query: query.trim() })}>
+          {found.map((f) => (
+            <li key={f.hit.id} data-id={f.hit.id}>
+              <div
+                className={`drive-row${selected === f.hit.id ? " is-selected" : ""}${busy === f.hit.id ? " is-busy" : ""}`}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setSelected(f.hit.id);
+                  setMenu({ found: f, x: e.clientX, y: e.clientY, alignRight: false });
+                }}
+              >
+                <button
+                  className="drive-row-hit"
+                  aria-pressed={selected === f.hit.id}
+                  onClick={() => setSelected(f.hit.id)}
+                  onDoubleClick={() => void open(f)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void open(f);
+                    }
+                  }}
+                >
+                  <span className="drive-badge" aria-hidden="true">
+                    {busy === f.hit.id ? <Spinner small /> : <FileGlyph kind={f.item?.kind ?? "FILE"} extension={f.item?.extension ?? null} />}
+                  </span>
+                  <span className="drive-name"><Marked text={f.hit.title} marks={f.hit.titleMarks} /></span>
+                  <span className="drive-meta drive-kind">{f.where}</span>
+                  <span className="drive-meta">{f.item && !isContainer(f.item) ? fileSize(f.item.size) : ""}</span>
+                  <span className="drive-meta">{openedText(f.hit.when)}</span>
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {menu && (
+        <RowMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          entries={[
+            { label: folder(menu.found) ? t("drive.open") : t("drive.downloadCopy"), run: () => void open(menu.found) },
+            { label: t("drive.showInFolder"), run: () => onShow(menu.found.hit.id, menu.found.hit.within) },
+          ]}
+        />
       )}
     </div>
   );
@@ -496,6 +652,11 @@ export function DriveView() {
   const [items, setItems] = useState<DriveItem[]>([]);
   const [inTrash, setInTrash] = useState(false);
   const [inRecents, setInRecents] = useState(false);
+  /** Search, by name, across every folder this computer has listed. */
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const [foundCount, setFoundCount] = useState<number | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   /** Apple's own pictures of this folder's files, where it has them; the rest keep icons. */
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   /** The folder whose pictures have been asked for and answered since it was opened. */
@@ -1609,6 +1770,15 @@ export function DriveView() {
   keys.current = (e: KeyboardEvent) => {
     if (!live.current || e.defaultPrevented || inTrash || inRecents) return;
     if (renaming || creatingFolder || moving || info) return;
+    // Ctrl-F, as Finder's Command-F: to the search field, from anywhere in the folder.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !overlayOpen()) {
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+      return;
+    }
+    // The results are their own rows; the folder's keys would act on rows not shown.
+    if (searching) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest?.("input, textarea, select, [contenteditable], .drive-bar, .upload-menu")) return;
     if (!peeking && overlayOpen()) return;
@@ -1801,7 +1971,7 @@ export function DriveView() {
 
   return frame(
     <div
-      className={`drive${dropping ? " is-dropping" : ""}`}
+      className={`drive${dropping ? " is-dropping" : ""}${searching ? " is-searching" : ""}`}
       // A click on nothing — between or below the rows — selects nothing, as in Finder.
       onClick={(e) => {
         const t = e.target as HTMLElement;
@@ -1828,7 +1998,7 @@ export function DriveView() {
         <PaneTitle
           className="drive-title"
           before={
-            trail.length > 1 && (
+            !searching && trail.length > 1 && (
               <nav className="crumbs" aria-label={t("drive.folderPath")}>
                 {trail.slice(0, -1).map((crumb, i) => (
                   <span key={crumb.id}>
@@ -1842,7 +2012,11 @@ export function DriveView() {
           count={
             // How much is in it; its line is kept while it loads, so nothing moves when it comes.
             <span className="drive-count" aria-live="polite">
-              {loaded
+              {searching
+                ? foundCount === null
+                  ? "\u00a0"
+                  : t(foundCount === 1 ? "drive.itemOne" : "drive.itemMany", { count: foundCount })
+                : loaded
                 ? (() => {
                     const n = rows.length;
                     const items = t(n === 1 ? "drive.itemOne" : "drive.itemMany", { count: n });
@@ -1852,7 +2026,11 @@ export function DriveView() {
             </span>
           }
         >
-          {crumbButton(trail[trail.length - 1], trail.length - 1)}
+          {searching ? (
+            <span className="crumb" aria-current>{t("drive.resultsFor", { query: query.trim() })}</span>
+          ) : (
+            crumbButton(trail[trail.length - 1], trail.length - 1)
+          )}
         </PaneTitle>
         <div className="drive-tools">
           <span className="toolbar-group">
@@ -1920,8 +2098,39 @@ export function DriveView() {
               </span>
             )}
           </span>
+          <SearchField
+            ref={searchRef}
+            inToolbar
+            className="drive-search"
+            placeholder={t("common.search")}
+            aria-label={t("drive.searchAria")}
+            value={query}
+            onChange={(v) => {
+              setQuery(v);
+              if (!v.trim()) setFoundCount(null);
+            }}
+            onClear={() => {
+              setQuery("");
+              setFoundCount(null);
+            }}
+            onKeyDown={(e) => {
+              if (composing(e)) return;
+              if (e.key === "Escape") setQuery("");
+            }}
+          />
         </div>
       </header>
+      {searching && (
+        <DriveSearch
+          query={query}
+          onCount={setFoundCount}
+          onShow={(id, within) => {
+            setQuery("");
+            setFoundCount(null);
+            reveal({ screen: "drivews", id, within });
+          }}
+        />
+      )}
 
 
       {!grid && (

@@ -1057,7 +1057,7 @@ function textHash(text: string): string {
 
 /** One thing the search across everything found (search.rs `Hit`): marks are [start, end)
  * in UTF-16 units, where the typed words fall. */
-type SearchHit = {
+export type SearchHit = {
   id: string;
   within: string | null;
   title: string;
