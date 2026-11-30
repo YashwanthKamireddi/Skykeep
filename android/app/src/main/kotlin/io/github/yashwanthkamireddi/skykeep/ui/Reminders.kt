@@ -88,6 +88,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -117,8 +119,16 @@ import uniffi.quince_mobile.RItem
 import uniffi.quince_mobile.RList
 import uniffi.quince_mobile.RView
 
-/** One of the overview's places: its title, its colour (Apple's), and how it is asked for. */
-private data class Place(val title: String, val colour: Color, val view: RView, val listGuid: String? = null, val icon: Int = R.drawable.ic_list)
+/**
+ * One of the overview's places: its title, its colour (Apple's), and how it is asked for. A smart
+ * list (Today, Scheduled …) is named by `name`, a string of Skykeep's, so it reads in the phone's
+ * language, even after the language changes; a person's list by its own `title`.
+ */
+private data class Place(val title: String, val colour: Color, val view: RView, val listGuid: String? = null, val icon: Int = R.drawable.ic_list, val name: Int = 0)
+
+/** What a place is called on screen. */
+@Composable
+private fun Place.label(): String = if (name != 0) stringResource(name) else title
 
 /** A place kept through a rotation: what it shows, as plain values. */
 private val PlaceSaver = listSaver<Place?, Any>(
@@ -128,7 +138,7 @@ private val PlaceSaver = listSaver<Place?, Any>(
       listOf(p.title, p.colour.toArgb(), p.icon, p.listGuid ?: "", when (v) {
         is RView.Today -> "today"; is RView.Scheduled -> "scheduled"; is RView.Flagged -> "flagged"
         is RView.All -> "all"; is RView.Completed -> "completed"; is RView.List -> "list"
-      })
+      }, p.name)
     }
   },
   restore = { s ->
@@ -138,7 +148,7 @@ private val PlaceSaver = listSaver<Place?, Any>(
         "today" -> RView.Today; "scheduled" -> RView.Scheduled; "flagged" -> RView.Flagged
         "completed" -> RView.Completed; "list" -> RView.List(guid ?: "", false); else -> RView.All
       }
-      Place(s[0] as String, Color(s[1] as Int), view, guid, s[2] as Int)
+      Place(s[0] as String, Color(s[1] as Int), view, guid, s[2] as Int, s.getOrNull(5) as? Int ?: 0)
     }
   },
 )
@@ -209,7 +219,7 @@ fun RemindersPage(
           pendingEditGuid = null
         }
       }
-    }.onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: "Reminders couldn't be read." }
+    }.onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: context.getString(R.string.reminders_unreadable) }
   }
 
   /** A change made here: written to the library, shown, then sent and the alerts set again. */
@@ -224,10 +234,10 @@ fun RemindersPage(
     syncReminders(context)
   }
 
-  /** A list made, renamed, recoloured or deleted at Apple, then everything read again. */
-  fun listChange(what: String, write: () -> Unit) = scope.launch {
+  /** A list made, renamed, recoloured or deleted at Apple, then everything read again; `failed` says which, if it didn't reach iCloud. */
+  fun listChange(failed: String, write: () -> Unit) = scope.launch {
     runCatching { withContext(Dispatchers.IO) { write() } }
-      .onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: "$what didn't reach iCloud." }
+      .onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed }
     reload()
     withContext(Dispatchers.IO) { WidgetUpdates.reminders(context) }
   }
@@ -246,20 +256,20 @@ fun RemindersPage(
       target.viewKind == "list" && target.listGuid != null -> {
         val matched = lists.firstOrNull { it.guid == target.listGuid }
         Place(
-          title = matched?.title ?: target.listTitle ?: "Reminders",
+          title = matched?.title ?: target.listTitle ?: context.getString(R.string.app_reminders),
           colour = colourOf(matched?.colour),
           view = RView.List(target.listGuid, false),
           listGuid = target.listGuid,
         )
       }
       target.viewKind == SmartPlace.SCHEDULED.key ->
-        Place("Scheduled", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar)
+        Place("", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar, name = R.string.reminders_scheduled)
       target.viewKind == SmartPlace.FLAGGED.key ->
-        Place("Flagged", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag)
+        Place("", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag, name = R.string.reminders_flagged)
       target.viewKind == SmartPlace.ALL.key ->
-        Place("All", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox)
+        Place("", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox, name = R.string.reminders_all)
       else ->
-        Place("Today", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today)
+        Place("", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today, name = R.string.day_today)
     }
     pendingEditGuid = target.reminderGuid
     place = nextPlace
@@ -290,18 +300,18 @@ fun RemindersPage(
       // The desktop's list header: back, Show Completed; the list's name large in its colour,
       // and how many reminders it has.
       Row(Modifier.padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { place = null }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+        IconButton(onClick = { place = null }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.action_back)) }
         Spacer(Modifier.weight(1f))
         if (here.listGuid != null) {
-          TextButton(onClick = { showDone = !showDone }) { Text(if (showDone) "Hide Completed" else "Show Completed") }
+          TextButton(onClick = { showDone = !showDone }) { Text(stringResource(if (showDone) R.string.reminders_hide_completed else R.string.reminders_show_completed)) }
           val list = lists.firstOrNull { it.guid == here.listGuid }
           if (list != null) {
             var menu by remember { mutableStateOf(false) }
             Box {
-              IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = "List options") }
+              IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.reminders_list_options)) }
               DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Show List Info") }, onClick = { menu = false; listInfo = list })
-                DropdownMenuItem(text = { Text("Delete List", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = list })
+                DropdownMenuItem(text = { Text(stringResource(R.string.reminders_show_list_info)) }, onClick = { menu = false; listInfo = list })
+                DropdownMenuItem(text = { Text(stringResource(R.string.reminders_delete_list), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = list })
               }
             }
           }
@@ -315,14 +325,14 @@ fun RemindersPage(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           if (!readable) Glyph(here.icon, here.colour, 32)
           Text(
-            here.title, style = MaterialTheme.typography.headlineLarge,
+            here.label(), style = MaterialTheme.typography.headlineLarge,
             color = if (readable) here.colour else MaterialTheme.colorScheme.onSurface,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
           )
         }
         val open = items.count { it.completedAt == null }
         Text(
-          if (open == 1) "1 reminder" else "$open reminders",
+          pluralStringResource(R.plurals.reminders_count, open, open),
           style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -330,7 +340,7 @@ fun RemindersPage(
         if (items.isEmpty()) {
           item {
             Text(
-              if (here.listGuid != null) "No reminders" else "Nothing here",
+              stringResource(if (here.listGuid != null) R.string.reminders_none else R.string.reminders_nothing_here),
               style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.padding(vertical = 32.dp),
             )
@@ -360,12 +370,12 @@ fun RemindersPage(
 
   if (newList) ListInfo(null, onDismiss = { newList = false }) { title, _ ->
     newList = false
-    if (title.isNotEmpty()) listChange("Making $title") { engine.reminderListCreate(title) }
+    if (title.isNotEmpty()) listChange(context.getString(R.string.reminders_list_make_failed, title)) { engine.reminderListCreate(title) }
   }
   listInfo?.let { l ->
     ListInfo(l, onDismiss = { listInfo = null }) { title, colour ->
       listInfo = null
-      listChange("Changing ${l.title}") {
+      listChange(context.getString(R.string.reminders_list_change_failed, l.title)) {
         if (title.isNotEmpty() && title != l.title) engine.reminderListRename(l.guid, title)
         if (colour != null) engine.reminderListColour(l.guid, colour)
       }
@@ -376,16 +386,16 @@ fun RemindersPage(
   deleting?.let { l ->
     AlertDialog(
       onDismissRequest = { deleting = null },
-      title = { Text("Delete “${l.title}”?") },
-      text = { Text("The list and its reminders are deleted on all your devices.") },
+      title = { Text(stringResource(R.string.reminders_delete_named, l.title)) },
+      text = { Text(stringResource(R.string.reminders_delete_list_body)) },
       confirmButton = {
         TextButton(onClick = {
           deleting = null; place = null
           vanishing = vanishing + l.guid
-          listChange("Deleting ${l.title}") { engine.reminderListDelete(l.guid) }.invokeOnCompletion { vanishing = vanishing - l.guid }
-        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+          listChange(context.getString(R.string.reminders_list_delete_failed, l.title)) { engine.reminderListDelete(l.guid) }.invokeOnCompletion { vanishing = vanishing - l.guid }
+        }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
       },
-      dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+      dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
     )
   }
 
@@ -404,13 +414,13 @@ fun RemindersPage(
 @Composable
 private fun Overview(counts: RCounts?, lists: List<RList>, onAddList: () -> Unit, open: (Place) -> Unit) {
   LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    item { Text("Reminders", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) }
+    item { Text(stringResource(R.string.app_reminders), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) }
     item {
       val smart = listOf(
-        Place("Today", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today) to counts?.today,
-        Place("Scheduled", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar) to counts?.scheduled,
-        Place("All", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox) to counts?.all,
-        Place("Flagged", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag) to counts?.flagged,
+        Place("", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today, name = R.string.day_today) to counts?.today,
+        Place("", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar, name = R.string.reminders_scheduled) to counts?.scheduled,
+        Place("", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox, name = R.string.reminders_all) to counts?.all,
+        Place("", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag, name = R.string.reminders_flagged) to counts?.flagged,
       )
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (pair in smart.chunked(2)) {
@@ -418,7 +428,7 @@ private fun Overview(counts: RCounts?, lists: List<RList>, onAddList: () -> Unit
             for ((p, n) in pair) SmartTile(p, n?.toInt(), Modifier.weight(1f)) { open(p) }
           }
         }
-        val done = Place("Completed", Color(Palette.Smart.COMPLETED), RView.Completed, icon = R.drawable.ic_check)
+        val done = Place("", Color(Palette.Smart.COMPLETED), RView.Completed, icon = R.drawable.ic_check, name = R.string.reminders_completed)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SmartTile(done, counts?.completed?.toInt(), Modifier.weight(1f)) { open(done) }
           Spacer(Modifier.weight(1f))
@@ -427,7 +437,7 @@ private fun Overview(counts: RCounts?, lists: List<RList>, onAddList: () -> Unit
     }
     if (lists.isNotEmpty()) {
       item {
-        Text("My Lists", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+        Text(stringResource(R.string.reminders_my_lists), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
       }
       item {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
@@ -454,7 +464,7 @@ private fun Overview(counts: RCounts?, lists: List<RList>, onAddList: () -> Unit
       TextButton(onClick = onAddList) {
         Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Add List")
+        Text(stringResource(R.string.reminders_add_list))
       }
     }
   }
@@ -482,7 +492,7 @@ private fun SmartTile(p: Place, n: Int?, modifier: Modifier, onClick: () -> Unit
         Text(n?.toString() ?: "", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold))
       }
       Spacer(Modifier.height(6.dp))
-      Text(p.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(p.label(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
@@ -493,6 +503,14 @@ private val LIST_COLOURS = listOf(
   "green" to Color(0xFF34C759), "lightBlue" to Color(0xFF51AAF2), "blue" to Color(0xFF007AFF),
   "indigo" to Color(0xFF5856D6), "pink" to Color(0xFFEA426A), "purple" to Color(0xFFC077DB),
   "brown" to Color(0xFFA2845E), "gray" to Color(0xFF5B6770), "rose" to Color(0xFFD9A69F),
+)
+
+/** Each colour's name as TalkBack says it, in the phone's language (Apple stores the English id). */
+private val COLOUR_NAMES = mapOf(
+  "red" to R.string.reminders_colour_red, "orange" to R.string.reminders_colour_orange, "yellow" to R.string.reminders_colour_yellow,
+  "green" to R.string.reminders_colour_green, "lightBlue" to R.string.reminders_colour_light_blue, "blue" to R.string.reminders_colour_blue,
+  "indigo" to R.string.reminders_colour_indigo, "pink" to R.string.reminders_colour_pink, "purple" to R.string.reminders_colour_purple,
+  "brown" to R.string.reminders_colour_brown, "gray" to R.string.reminders_colour_gray, "rose" to R.string.reminders_colour_rose,
 )
 
 /**
@@ -508,20 +526,22 @@ private fun ListInfo(list: RList?, onDismiss: () -> Unit, onDone: (String, Strin
   val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
   AlertDialog(
     onDismissRequest = { keyboard?.hide(); onDismiss() },
-    title = { Text(if (list == null) "New List" else "List Info") },
+    title = { Text(stringResource(if (list == null) R.string.reminders_new_list else R.string.reminders_list_info)) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        OutlinedTextField(title, { title = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(stringResource(R.string.reminders_name)) }, modifier = Modifier.fillMaxWidth())
         if (list != null) {
           for (row in LIST_COLOURS.chunked(6)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               for ((name, c) in row) {
                 val picked = colour == name || (colour == null && current == c)
+                val said = stringResource(COLOUR_NAMES.getValue(name))
+                val described = if (picked) stringResource(R.string.reminders_colour_chosen, said) else said
                 Box(
                   Modifier.size(32.dp).clip(CircleShape).background(c)
                     .border(if (picked) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                     .clickable { colour = name }
-                    .semantics { contentDescription = name + if (picked) ", chosen" else "" },
+                    .semantics { contentDescription = described },
                 )
               }
             }
@@ -529,8 +549,8 @@ private fun ListInfo(list: RList?, onDismiss: () -> Unit, onDone: (String, Strin
         }
       }
     },
-    confirmButton = { TextButton(onClick = { keyboard?.hide(); onDone(title.trim(), colour) }, enabled = title.isNotBlank()) { Text("Done") } },
-    dismissButton = { TextButton(onClick = { keyboard?.hide(); onDismiss() }) { Text("Cancel") } },
+    confirmButton = { TextButton(onClick = { keyboard?.hide(); onDone(title.trim(), colour) }, enabled = title.isNotBlank()) { Text(stringResource(R.string.action_done)) } },
+    dismissButton = { TextButton(onClick = { keyboard?.hide(); onDismiss() }) { Text(stringResource(R.string.action_cancel)) } },
   )
 }
 
@@ -538,17 +558,17 @@ private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(For
 private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 /** A due date as Reminders says it: Today, Tomorrow, or the date; with the time unless all day. */
-private fun dueText(r: RItem): String? {
+private fun dueText(res: android.content.res.Resources, r: RItem): String? {
   val at = r.dueAt ?: return null
   val zone = ZoneId.systemDefault()
   val moment = Instant.ofEpochSecond(at).atZone(zone)
   val day = when (moment.toLocalDate()) {
-    LocalDate.now(zone) -> "Today"
-    LocalDate.now(zone).plusDays(1) -> "Tomorrow"
-    LocalDate.now(zone).minusDays(1) -> "Yesterday"
+    LocalDate.now(zone) -> res.getString(R.string.day_today)
+    LocalDate.now(zone).plusDays(1) -> res.getString(R.string.day_tomorrow)
+    LocalDate.now(zone).minusDays(1) -> res.getString(R.string.day_yesterday)
     else -> moment.toLocalDate().format(dayFormat)
   }
-  return if (r.allDay) day else "$day, ${moment.toLocalTime().format(timeFormat)}"
+  return if (r.allDay) day else res.getString(R.string.reminders_due_at, day, moment.toLocalTime().format(timeFormat))
 }
 
 @Composable
@@ -568,7 +588,7 @@ private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Uni
       Text(
         buildAnnotatedString {
           if (marks.isNotEmpty()) withStyle(SpanStyle(color = colour, fontWeight = FontWeight.SemiBold)) { append(marks) }
-          append(r.title.ifBlank { "New Reminder" })
+          append(r.title.ifBlank { stringResource(R.string.reminders_new_reminder) })
         },
         style = MaterialTheme.typography.bodyLarge,
         color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -576,14 +596,14 @@ private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Uni
       r.notes?.takeIf { it.isNotBlank() }?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
-      dueText(r)?.let {
+      dueText(LocalContext.current.resources, r)?.let {
         Text(
-          if (r.repeats) "$it · Repeats" else it, style = MaterialTheme.typography.bodyMedium,
+          if (r.repeats) stringResource(R.string.reminders_due_repeats, it) else it, style = MaterialTheme.typography.bodyMedium,
           color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
     }
-    if (r.flagged) Icon(painterResource(R.drawable.ic_flag), contentDescription = "Flagged", tint = Color(Palette.Smart.FLAGGED), modifier = Modifier.padding(start = 8.dp, top = 2.dp).size(18.dp))
+    if (r.flagged) Icon(painterResource(R.drawable.ic_flag), contentDescription = stringResource(R.string.reminders_flagged), tint = Color(Palette.Smart.FLAGGED), modifier = Modifier.padding(start = 8.dp, top = 2.dp).size(18.dp))
   }
 }
 
@@ -595,9 +615,10 @@ private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Uni
 @Composable
 private fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
   val fill by animateFloatAsState(if (done) 1f else 0f, motion(Motion.tick()), label = "tick")
+  val said = stringResource(if (done) R.string.reminders_completed else R.string.reminders_not_completed)
   Box(
     Modifier.size(24.dp).toggleable(done, role = Role.Checkbox, onValueChange = { onTick() })
-      .semantics { contentDescription = if (done) "Completed" else "Not completed" },
+      .semantics { contentDescription = said },
     contentAlignment = Alignment.Center,
   ) {
     Box(Modifier.size(24.dp).border(1.75.dp, if (done) colour else MaterialTheme.colorScheme.outline, CircleShape))
@@ -611,6 +632,7 @@ private fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
 @Composable
 private fun QuickAdd(colour: Color, add: (String) -> Unit) {
   var text by remember { mutableStateOf("") }
+  val hint = stringResource(R.string.reminders_new_reminder)
   Row(
     Modifier.fillMaxWidth().imePadding().background(MaterialTheme.colorScheme.surface).padding(horizontal = 20.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -624,9 +646,9 @@ private fun QuickAdd(colour: Color, add: (String) -> Unit) {
       cursorBrush = SolidColor(colour),
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
       keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) { add(text.trim()); text = "" } }),
-      modifier = Modifier.weight(1f).semantics { contentDescription = "New Reminder" },
+      modifier = Modifier.weight(1f).semantics { contentDescription = hint },
       decorationBox = { field ->
-        if (text.isEmpty()) Text("New Reminder", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         field()
       },
     )
@@ -675,10 +697,10 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
 
   ModalBottomSheet(onDismissRequest = ::close) {
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-      OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.reminders_title)) }, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(notes, { notes = it }, label = { Text(stringResource(R.string.app_notes)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Date", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.reminders_date), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(hasDate, { hasDate = it })
       }
       if (hasDate) {
@@ -686,27 +708,27 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
           TextButton(onClick = { pickDay = true }) { Text(day.format(dayFormat)) }
           if (!allDay) TextButton(onClick = { pickTime = true }) { Text(time.format(timeFormat)) }
           Spacer(Modifier.weight(1f))
-          Text("All Day", style = MaterialTheme.typography.bodyMedium)
+          Text(stringResource(R.string.reminders_all_day), style = MaterialTheme.typography.bodyMedium)
           Spacer(Modifier.width(8.dp))
           Switch(allDay, { allDay = it })
         }
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Flag", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.reminders_flag), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(flagged, { flagged = it })
       }
-      Text("Priority", style = MaterialTheme.typography.bodyLarge)
-      val levels = listOf("None" to 0L, "Low" to 9L, "Medium" to 5L, "High" to 1L)
+      Text(stringResource(R.string.reminders_priority), style = MaterialTheme.typography.bodyLarge)
+      val levels = listOf(R.string.reminders_priority_none to 0L, R.string.reminders_priority_low to 9L, R.string.reminders_priority_medium to 5L, R.string.reminders_priority_high to 1L)
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         levels.forEachIndexed { i, (label, value) ->
           SegmentedButton(
             selected = priority == value, onClick = { priority = value },
             shape = SegmentedButtonDefaults.itemShape(i, levels.size),
-          ) { Text(label) }
+          ) { Text(stringResource(label)) }
         }
       }
       if (lists.size > 1) {
-        Text("List", style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.reminders_list), style = MaterialTheme.typography.bodyLarge)
         Column {
           for (l in lists) {
             Row(
@@ -721,7 +743,7 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
           }
         }
       }
-      TextButton(onClick = onDelete) { Text("Delete Reminder", color = MaterialTheme.colorScheme.error) }
+      TextButton(onClick = onDelete) { Text(stringResource(R.string.reminders_delete_reminder), color = MaterialTheme.colorScheme.error) }
     }
   }
 
@@ -733,17 +755,17 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
         TextButton(onClick = {
           state.selectedDateMillis?.let { day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
           pickDay = false
-        }) { Text("Done") }
+        }) { Text(stringResource(R.string.action_done)) }
       },
-      dismissButton = { TextButton(onClick = { pickDay = false }) { Text("Cancel") } },
+      dismissButton = { TextButton(onClick = { pickDay = false }) { Text(stringResource(R.string.action_cancel)) } },
     ) { DatePicker(state) }
   }
   if (pickTime) {
     val state = rememberTimePickerState(time.hour, time.minute)
     DatePickerDialog(
       onDismissRequest = { pickTime = false },
-      confirmButton = { TextButton(onClick = { time = LocalTime.of(state.hour, state.minute); pickTime = false }) { Text("Done") } },
-      dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Cancel") } },
+      confirmButton = { TextButton(onClick = { time = LocalTime.of(state.hour, state.minute); pickTime = false }) { Text(stringResource(R.string.action_done)) } },
+      dismissButton = { TextButton(onClick = { pickTime = false }) { Text(stringResource(R.string.action_cancel)) } },
     ) { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { TimePicker(state) } }
   }
 }

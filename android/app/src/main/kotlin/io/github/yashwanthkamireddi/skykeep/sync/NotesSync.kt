@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import io.github.yashwanthkamireddi.skykeep.R
 
 /**
  * Notes' place in Android's sync, as Reminders' is (RemindersSync.kt): the notes live in the
@@ -26,15 +27,15 @@ class NotesProvider : ContentProvider() {
 internal fun notesPass(context: Context, engine: uniffi.quince_mobile.AccountInterface, authority: String): Pass = try {
   val done = engine.notesSync()
   val said = buildList {
-    add("${done.notes} notes in ${done.folders} folders")
-    if (done.waiting > 0u) add("${done.waiting} changes to send again")
-    if (done.refused.isNotEmpty()) add("${done.refused.size} not taken by iCloud: ${done.refused.first()}")
-  }.joinToString(" · ")
+    add(context.countIn(R.plurals.sync_notes, done.notes.toInt(), R.plurals.sync_in_folders, done.folders.toInt()))
+    if (done.waiting > 0u) add(context.count(R.plurals.sync_changes_to_send_again, done.waiting.toInt()))
+    if (done.refused.isNotEmpty()) add(context.count(R.plurals.sync_refused, done.refused.size, done.refused.first()))
+  }.joinToString(SAID_JOIN)
   Outcome.record(context, authority, true, said, paused = done.paused)
   // Waiting on an approval is not tried again on a timer: it goes once the person approves.
   if (done.waiting > 0u && !done.paused) Pass.Again else Pass.Done
 } catch (x: Exception) {
   if (!x.fromEngine()) throw x
-  Outcome.record(context, authority, false, x.reason("Notes couldn't be read."))
+  Outcome.record(context, authority, false, x.reason(context.getString(R.string.sync_notes_unreadable)))
   Pass.Again
 }

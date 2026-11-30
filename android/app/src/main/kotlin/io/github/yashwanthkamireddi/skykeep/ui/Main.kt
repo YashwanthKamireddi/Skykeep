@@ -75,6 +75,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -91,12 +94,12 @@ import kotlinx.coroutines.withContext
  * The bottom bar: five places, as Material's navigation bar holds (three to five). Contacts and
  * Calendar live in the phone's own apps; their settings open from their cards on Home.
  */
-private enum class Tab(val label: String, val icon: Int, val app: Palette.App?) {
-  Home("Home", R.drawable.ic_home, null),
-  Reminders("Reminders", R.drawable.ic_reminders, Palette.App.Reminders),
-  Notes("Notes", R.drawable.ic_notes, Palette.App.Notes),
-  Photos("Photos", R.drawable.ic_photos, Palette.App.Photos),
-  Drive("Drive", R.drawable.ic_drive, Palette.App.Drive),
+private enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: Int, val app: Palette.App?) {
+  Home(R.string.home, R.drawable.ic_home, null),
+  Reminders(R.string.app_reminders, R.drawable.ic_reminders, Palette.App.Reminders),
+  Notes(R.string.app_notes, R.drawable.ic_notes, Palette.App.Notes),
+  Photos(R.string.app_photos, R.drawable.ic_photos, Palette.App.Photos),
+  Drive(R.string.app_drive, R.drawable.ic_drive, Palette.App.Drive),
 }
 
 /** A page opened from Home rather than the bar: Contacts' or Calendar's settings. */
@@ -145,7 +148,7 @@ fun MainScreens(
             selected = tab == t,
             onClick = { tab = t; page = null },
             icon = { Icon(painterResource(t.icon), contentDescription = null) },
-            label = { Text(t.label) },
+            label = { Text(stringResource(t.label)) },
             colors = NavigationBarItemDefaults.colors(
               selectedIconColor = t.app?.let { mark(it) } ?: MaterialTheme.colorScheme.onSurface,
               unselectedIconColor = tint,
@@ -184,7 +187,7 @@ fun MainScreens(
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
           Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (page != null) IconButton(onClick = { page = null }, modifier = Modifier.padding(start = 0.dp)) {
-              Icon(painterResource(R.drawable.ic_back), contentDescription = "Home")
+              Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.home))
             }
             when {
               page == Page.Contacts -> ContactsPage(account)
@@ -201,14 +204,14 @@ fun MainScreens(
 }
 
 /** One service as Home lists it: its sync authority, name, mark and colour. */
-private data class Service(val authority: String, val name: String, val icon: Int)
+private data class Service(val authority: String, @androidx.annotation.StringRes val name: Int, val icon: Int)
 
 private val SERVICES = listOf(
-  Service(io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY, "Reminders", R.drawable.app_reminders),
-  Service(io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY, "Notes", R.drawable.app_notes),
-  Service(io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY, "Photos", R.drawable.app_photos),
-  Service(ContactsContract.AUTHORITY, "Contacts", R.drawable.app_contacts),
-  Service(CalendarContract.AUTHORITY, "Calendar", R.drawable.app_calendar),
+  Service(io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY, R.string.app_reminders, R.drawable.app_reminders),
+  Service(io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY, R.string.app_notes, R.drawable.app_notes),
+  Service(io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY, R.string.app_photos, R.drawable.app_photos),
+  Service(ContactsContract.AUTHORITY, R.string.app_contacts, R.drawable.app_contacts),
+  Service(CalendarContract.AUTHORITY, R.string.app_calendar, R.drawable.app_calendar),
 )
 
 /** Something on a card the person should act on or know: a failed sync, or items only here. */
@@ -234,17 +237,17 @@ private fun Home(
   // brings the person's own card and its picture.
   AccountRow(engine, account, key = sync.last.values.maxOfOrNull { it?.at ?: 0L }) {
     IconButton(onClick = onSync, enabled = account != null && !sync.busy && online) {
-      Icon(painterResource(R.drawable.ic_sync), contentDescription = "Sync now")
+      Icon(painterResource(R.drawable.ic_sync), contentDescription = stringResource(R.string.action_sync_now))
     }
     IconButton(onClick = { onOpen(Page.Settings) }) {
-      Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+      Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
     }
   }
   if (!online) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       Icon(painterResource(R.drawable.ic_cloud_off), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
       Text(
-        "Offline. Everything here is on this phone, and changes you make will send when you're back online.",
+        stringResource(R.string.main_offline),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
@@ -253,16 +256,16 @@ private fun Home(
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
       androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted -> if (granted.values.all { it }) onSync() }
-    Notice("Allow Contacts and Calendar so Skykeep can add your iCloud contacts and calendars to this phone.") {
-      Button(onClick = { ask.launch(NEEDED) }) { Text("Allow") }
+    Notice(stringResource(R.string.main_allow_access)) {
+      Button(onClick = { ask.launch(NEEDED) }) { Text(stringResource(R.string.action_allow)) }
     }
   }
   if (sync.held > 0 && !sync.busy) {
-    Notice("${sync.held} changes are waiting for you. More than usual changed at once, so Skykeep held them to be safe.") {
+    Notice(pluralStringResource(R.plurals.main_held, sync.held, sync.held)) {
       Button(onClick = {
         AUTHORITIES.forEach { Outcome.confirmMassRemoval(context, it) }
         onSync()
-      }) { Text("Apply Them") }
+      }) { Text(stringResource(R.string.main_apply_them)) }
     }
   }
   DataProtection(engine, sync.last, onApproved = onSync)
@@ -271,10 +274,9 @@ private fun Home(
   val notSent = rememberNotSent(engine, sync.last.values.maxOfOrNull { it?.at ?: 0L })
   if (notSent.isNotEmpty()) {
     Notice(
-      if (notSent.size == 1) "1 change wasn't accepted by iCloud. It's kept for you in Settings."
-      else "${notSent.size} changes weren't accepted by iCloud. They're kept for you in Settings.",
+      pluralStringResource(R.plurals.main_not_sent, notSent.size, notSent.size),
     ) {
-      TextButton(onClick = { onOpen(Page.Settings) }) { Text("Review") }
+      TextButton(onClick = { onOpen(Page.Settings) }) { Text(stringResource(R.string.main_review)) }
     }
   }
   UpdateNotice()
@@ -285,26 +287,26 @@ private fun Home(
   if (lastGood != null && System.currentTimeMillis() - lastGood > 48 * 3_600_000L) {
     val brand = android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
     Notice(
-      "Skykeep hasn't synced for two days. $brand phones can pause apps that aren't opened often. Allow Skykeep to run in the background so everything stays up to date.",
+      stringResource(R.string.main_battery_notice, brand),
       warning = true,
     ) {
       Button(onClick = {
         runCatching {
           context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-      }) { Text("Battery Settings") }
+      }) { Text(stringResource(R.string.main_battery_settings)) }
       TextButton(onClick = {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/${android.os.Build.MANUFACTURER.lowercase()}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      }) { Text("How on $brand") }
+      }) { Text(stringResource(R.string.main_how_on, brand)) }
     }
   }
   // Problems float up; otherwise the order people use them in.
   for (s in SERVICES.sortedBy { if (sync.last[it.authority].needsYou()) 0 else 1 }) {
-    val open: () -> Unit = when (s.name) {
-      "Contacts" -> { { onOpen(Page.Contacts) } }
-      "Calendar" -> { { onOpen(Page.Calendar) } }
-      "Reminders" -> { { onTab(Tab.Reminders) } }
-      "Notes" -> { { onTab(Tab.Notes) } }
+    val open: () -> Unit = when (s.authority) {
+      ContactsContract.AUTHORITY -> { { onOpen(Page.Contacts) } }
+      CalendarContract.AUTHORITY -> { { onOpen(Page.Calendar) } }
+      io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY -> { { onTab(Tab.Reminders) } }
+      io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY -> { { onTab(Tab.Notes) } }
       else -> { { onTab(Tab.Photos) } }
     }
     Health(s, sync.last[s.authority], syncing = s.authority in sync.active, firstRun = sync.busy, now = now, onClick = open)
@@ -330,14 +332,18 @@ private fun DriveCard(engine: uniffi.quince_mobile.AccountInterface, online: Boo
     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
       Image(painterResource(R.drawable.app_drive), contentDescription = null, modifier = Modifier.size(48.dp))
       Column(Modifier.weight(1f)) {
-        Text("Drive", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.app_drive), style = MaterialTheme.typography.titleMedium)
         Text(
           space?.let { (used, total) ->
-            "${android.text.format.Formatter.formatShortFileSize(context, used.toLong())} of ${android.text.format.Formatter.formatShortFileSize(context, total.toLong())} used"
-          } ?: "Files open as you need them",
+            stringResource(
+              R.string.main_drive_used,
+              android.text.format.Formatter.formatShortFileSize(context, used.toLong()),
+              android.text.format.Formatter.formatShortFileSize(context, total.toLong()),
+            )
+          } ?: stringResource(R.string.main_drive_files_open),
           style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text("Also in the Files app", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.main_drive_files_app), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -345,11 +351,17 @@ private fun DriveCard(engine: uniffi.quince_mobile.AccountInterface, online: Boo
 }
 
 /** The app's names for the services Advanced Data Protection holds, by the engine's. */
-private val PROTECTED = mapOf("notes" to "Notes", "reminders" to "Reminders", "photos" to "Photos", "drive" to "Drive")
+private val PROTECTED = mapOf("notes" to R.string.app_notes, "reminders" to R.string.app_reminders, "photos" to R.string.app_photos, "drive" to R.string.app_drive)
 
-/** "Notes", "Notes and Photos", "Notes, Reminders and Photos". */
-private fun spoken(names: List<String>): String =
-  if (names.size <= 1) names.firstOrNull() ?: "Your data" else names.dropLast(1).joinToString(", ") + " and " + names.last()
+/**
+ * "Notes", "Notes and Photos", "Notes, Reminders and Photos": joined the way the language joins a
+ * list (ICU's, as the desktop's Intl.ListFormat), never an English "and" in another language.
+ */
+@Composable
+private fun spoken(names: List<String>): String {
+  if (names.size <= 1) return names.firstOrNull() ?: stringResource(R.string.main_your_data)
+  return android.icu.text.ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(names)
+}
 
 /**
  * Advanced Data Protection, as the desktop asks for it (data_access.rs): with it on, Apple lets
@@ -368,16 +380,15 @@ private fun DataProtection(engine: uniffi.quince_mobile.AccountInterface, last: 
   LaunchedEffect(last) { now = withContext(Dispatchers.IO) { runCatching { engine.dataAccessStanding() }.getOrNull() } }
   val n = now ?: return
   if (n.state == uniffi.quince_mobile.DataState.OPEN && !asking) return
-  val what = spoken(n.services.mapNotNull { PROTECTED[it] })
-  val text = when {
-    asking || n.state == uniffi.quince_mobile.DataState.WAITING ->
-      "Check your iPhone, iPad or Mac and allow Skykeep. $what will sync as soon as you do."
-    n.state == uniffi.quince_mobile.DataState.WEB_ACCESS_OFF ->
-      "Advanced Data Protection is on, and Access iCloud Data on the Web is off. Turn it on in iCloud settings on your iPhone to sync here."
-    n.state == uniffi.quince_mobile.DataState.NOT_SENT ->
-      "Apple couldn't show the request on your devices. Make sure your iPhone is signed in to iCloud, then try again."
-    else -> "Advanced Data Protection keeps $what until you approve Skykeep on one of your devices. Everything on this phone stays."
-  } + (n.problem?.let { " $it" } ?: "")
+  val what = spoken(n.services.mapNotNull { PROTECTED[it] }.map { stringResource(it) })
+  val said = when {
+    asking || n.state == uniffi.quince_mobile.DataState.WAITING -> stringResource(R.string.main_adp_waiting, what)
+    n.state == uniffi.quince_mobile.DataState.WEB_ACCESS_OFF -> stringResource(R.string.main_adp_web_off)
+    n.state == uniffi.quince_mobile.DataState.NOT_SENT -> stringResource(R.string.main_adp_not_sent)
+    else -> stringResource(R.string.main_adp_held, what)
+  }
+  // Apple's own reason, when it gave one, follows as its own sentence.
+  val text = n.problem?.let { stringResource(R.string.main_sentences, said, it) } ?: said
   Notice(text) {
     if (n.state != uniffi.quince_mobile.DataState.WEB_ACCESS_OFF) {
       Button(enabled = !asking, onClick = {
@@ -393,7 +404,7 @@ private fun DataProtection(engine: uniffi.quince_mobile.AccountInterface, last: 
           asking = false
           if (step.state == uniffi.quince_mobile.DataState.OPEN) onApproved()
         }
-      }) { Text(if (asking) "Waiting for Approval" else "Approve on your iPhone") }
+      }) { Text(stringResource(if (asking) R.string.main_waiting_for_approval else R.string.main_approve_on_iphone)) }
     }
   }
 }
@@ -402,26 +413,30 @@ private fun DataProtection(engine: uniffi.quince_mobile.AccountInterface, last: 
 @Composable
 private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: Boolean, now: Long, onClick: () -> Unit) {
   val colours = MaterialTheme.colorScheme
+  val context = LocalContext.current
   val signIn = last != null && !last.ok &&
     (last.said.contains("session", ignoreCase = true) || last.said.contains("sign in", ignoreCase = true))
   val (status, trouble) = when {
-    syncing -> "Syncing" to false
-    last == null && firstRun -> "Setting up" to false
-    last == null -> "Not synced yet" to false
+    syncing -> stringResource(R.string.main_syncing) to false
+    last == null && firstRun -> stringResource(R.string.main_setting_up) to false
+    last == null -> stringResource(R.string.main_not_synced_yet) to false
     // Advanced Data Protection: waiting on the person, not failing (the approval is above).
-    last.paused -> "Waiting for your approval" to false
-    last.ok -> "Up to date · ${ago(last.at, now)}" to false
-    signIn -> "Sign in again" to true
-    else -> "Will try again" to true
+    last.paused -> stringResource(R.string.main_waiting_for_your_approval) to false
+    last.ok -> stringResource(R.string.main_up_to_date, ago(context, last.at, now)) to false
+    signIn -> stringResource(R.string.main_sign_in_again) to true
+    else -> stringResource(R.string.main_will_try_again) to true
   }
   val detail = when {
-    last == null && firstRun -> "The first sync can take a little while. You can keep using your phone."
+    last == null && firstRun -> stringResource(R.string.main_first_sync)
     last == null -> null
-    last.paused -> "What's on this phone stays, and changes you make here wait to be sent." +
-      (if (last.okAt > 0) " Last synced ${ago(last.okAt, now)}." else "")
+    last.paused ->
+      if (last.okAt > 0) stringResource(R.string.main_paused_detail_last, ago(context, last.okAt, now))
+      else stringResource(R.string.main_paused_detail)
     last.ok -> null
-    signIn -> "Your Apple sign-in has expired. Nothing is lost, and changes waiting to send are kept."
-    else -> "Apple didn't answer. Skykeep will try again on its own." + (if (last.okAt > 0) " Last synced ${ago(last.okAt, now)}." else "")
+    signIn -> stringResource(R.string.main_sign_in_expired)
+    else ->
+      if (last.okAt > 0) stringResource(R.string.main_no_answer_last, ago(context, last.okAt, now))
+      else stringResource(R.string.main_no_answer)
   }
   // What the adapter counted ("124 contacts"), without its per-sync change tally.
   val counts = last?.takeIf { it.ok && !it.paused }?.said?.substringBefore(" · ")
@@ -435,7 +450,7 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Image(painterResource(s.icon), contentDescription = null, modifier = Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
-          Text(s.name, style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(s.name), style = MaterialTheme.typography.titleMedium)
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (trouble) Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = colours.error, modifier = Modifier.size(16.dp))
             Text(
@@ -449,12 +464,14 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
       }
       detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant) }
       if (last != null && last.onlyHere > 0) {
-        val what = if (s.name == "Contacts") "contact" else "event"
+        val only = pluralStringResource(
+          if (s.authority == ContactsContract.AUTHORITY) R.plurals.main_only_here_contacts else R.plurals.main_only_here_events,
+          last.onlyHere, last.onlyHere,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = colours.error, modifier = Modifier.size(18.dp))
           Text(
-            (if (last.onlyHere == 1) "1 $what is only on this phone." else "${last.onlyHere} ${what}s are only on this phone.") +
-              (last.why?.let { " $it" } ?: ""),
+            last.why?.let { stringResource(R.string.main_sentences, only, it) } ?: only,
             style = MaterialTheme.typography.bodyMedium, color = colours.error,
           )
         }
@@ -466,9 +483,9 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
 @Composable
 private fun ContactsPage(account: Account?) {
   val context = LocalContext.current
-  Text("Contacts", style = MaterialTheme.typography.headlineSmall)
+  Text(stringResource(R.string.app_contacts), style = MaterialTheme.typography.headlineSmall)
   Text(
-    "Your iCloud contacts are in this phone's Contacts app, under Skykeep. Change them there, and the change reaches iCloud and your other devices.",
+    stringResource(R.string.main_contacts_lede),
     style = MaterialTheme.typography.bodyMedium,
   )
   val count = remember {
@@ -480,14 +497,14 @@ private fun ContactsPage(account: Account?) {
       )?.use { c -> c.count }
     } ?: 0
   }
-  SyncSwitch(account, ContactsContract.AUTHORITY, "Sync contacts", "$count contacts on this phone")
+  SyncSwitch(account, ContactsContract.AUTHORITY, stringResource(R.string.main_sync_contacts), pluralStringResource(R.plurals.main_contacts_on_phone, count, count))
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
     Text(
-      "New contacts you create may go to a different account. In your contacts app, choose Skykeep as where new contacts are saved, so they reach iCloud.",
+      stringResource(R.string.main_contacts_new_account),
       style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp),
     )
   }
-  FilledTonalButton(onClick = { openApp(context, contacts = true) }) { Text("Open Contacts") }
+  FilledTonalButton(onClick = { openApp(context, contacts = true) }) { Text(stringResource(R.string.main_open_contacts)) }
 }
 
 private data class PhoneCalendar(val id: Long, val name: String, val colour: Int, val visible: Boolean, val readOnly: Boolean)
@@ -495,23 +512,23 @@ private data class PhoneCalendar(val id: Long, val name: String, val colour: Int
 @Composable
 private fun CalendarPage(account: Account?) {
   val context = LocalContext.current
-  Text("Calendar", style = MaterialTheme.typography.headlineSmall)
+  Text(stringResource(R.string.app_calendar), style = MaterialTheme.typography.headlineSmall)
   Text(
-    "Your iCloud calendars are in this phone's Calendar app. Events you add or change there reach iCloud and your other devices.",
+    stringResource(R.string.main_calendar_lede),
     style = MaterialTheme.typography.bodyMedium,
   )
-  SyncSwitch(account, CalendarContract.AUTHORITY, "Sync calendars", "A month back and a year ahead")
+  SyncSwitch(account, CalendarContract.AUTHORITY, stringResource(R.string.main_sync_calendars), stringResource(R.string.main_calendar_range))
   val calendars = remember { mutableStateListOf<PhoneCalendar>() }
   LaunchedEffect(account) {
     calendars.clear()
     calendars += withContext(Dispatchers.IO) { account?.let { phoneCalendars(context, it) } ?: emptyList() }
   }
   if (calendars.isNotEmpty()) {
-    Text("Shown on this phone", style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.main_shown_on_phone), style = MaterialTheme.typography.titleSmall)
     for ((i, k) in calendars.withIndex()) {
       ListItem(
         headlineContent = { Text(k.name) },
-        supportingContent = if (k.readOnly) ({ Text("Read only") }) else null,
+        supportingContent = if (k.readOnly) ({ Text(stringResource(R.string.main_read_only)) }) else null,
         leadingContent = { Box(Modifier.size(14.dp).background(Color(k.colour), CircleShape)) },
         trailingContent = {
           Switch(checked = k.visible, onCheckedChange = { on ->
@@ -523,11 +540,11 @@ private fun CalendarPage(account: Account?) {
       )
     }
     Text(
-      "Which calendars show is set here for this phone. Colours come from iCloud.",
+      stringResource(R.string.main_calendar_footer),
       style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
-  FilledTonalButton(onClick = { openApp(context, contacts = false) }) { Text("Open Calendar") }
+  FilledTonalButton(onClick = { openApp(context, contacts = false) }) { Text(stringResource(R.string.main_open_calendar)) }
 }
 
 /** Whether Android syncs this authority on its own (and on a change made on the phone). */
@@ -550,7 +567,7 @@ private fun SyncSwitch(account: Account?, authority: String, title: String, deta
 private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account: Account?, onSignedOut: () -> Unit, onLicences: () -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  Text("Settings", style = MaterialTheme.typography.headlineLarge)
+  Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge)
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Box(Modifier.fillMaxWidth().padding(16.dp)) { AccountRow(engine, account) }
   }
@@ -581,13 +598,12 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
   }
   var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
   var charging by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.whileCharging(context)) }
-  SectionLabel("Photos")
+  SectionLabel(stringResource(R.string.app_photos))
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Column {
       SwitchRow(
-        "Back up photos",
-        if (all) "Every photo and video on this phone goes to iCloud Photos, and each new one as you take it."
-        else "Photos and videos you take on this phone from now on go to iCloud Photos.",
+        stringResource(R.string.main_back_up_photos),
+        stringResource(if (all) R.string.main_back_up_all_detail else R.string.main_back_up_new_detail),
         backup,
       ) { on ->
         if (on) askMedia.launch(media) else { backup = false; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, false) }
@@ -595,7 +611,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
       if (backup) {
         left?.takeIf { it > 0 }?.let { n ->
           Text(
-            if (n == 1) "1 photo or video left to back up." else "About $n photos and videos left to back up.",
+            pluralStringResource(R.plurals.main_left_to_back_up, n, n),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
           )
@@ -603,35 +619,35 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         if (!all) {
           HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
           TextButton(onClick = { askAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) {
-            Text("Back Up Photos Already on This Phone")
+            Text(stringResource(R.string.main_back_up_existing))
           }
         }
         HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        SwitchRow("Use mobile data", "Off: photos wait for Wi-Fi.", cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) }
+        SwitchRow(stringResource(R.string.main_mobile_data), stringResource(R.string.main_mobile_data_detail), cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) }
         HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        SwitchRow("Only while charging", "Photos wait until this phone is charging.", charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
+        SwitchRow(stringResource(R.string.main_while_charging), stringResource(R.string.main_while_charging_detail), charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
       }
     }
   }
   if (askAll) {
     AlertDialog(
       onDismissRequest = { askAll = false },
-      title = { Text("Back up the photos already on this phone?") },
+      title = { Text(stringResource(R.string.main_back_up_existing_title)) },
       text = {
-        Text(
-          "They go to iCloud Photos a few at a time, oldest first, on Wi-Fi unless you allow mobile data. " +
-            "Photos iCloud already has aren't uploaded again.",
-        )
+        Text(stringResource(R.string.main_back_up_existing_body))
       },
       confirmButton = {
-        TextButton(onClick = { askAll = false; all = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.backUpAll(context) }) { Text("Back Up All") }
+        TextButton(onClick = { askAll = false; all = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.backUpAll(context) }) { Text(stringResource(R.string.main_back_up_all)) }
       },
-      dismissButton = { TextButton(onClick = { askAll = false }) { Text("New Photos Only") } },
+      dismissButton = { TextButton(onClick = { askAll = false }) { Text(stringResource(R.string.main_new_photos_only)) } },
     )
   }
-  SectionLabel("Sync")
+  SectionLabel(stringResource(R.string.main_section_sync))
   var every by remember { mutableLongStateOf(syncEvery(context)) }
-  val choices = listOf(3_600L to "About every hour", 3 * 3_600L to "About every 3 hours", 6 * 3_600L to "About every 6 hours", 12 * 3_600L to "About every 12 hours", 86_400L to "About once a day")
+  val choices = listOf(
+    3_600L to R.string.main_every_hour, 3 * 3_600L to R.string.main_every_3_hours, 6 * 3_600L to R.string.main_every_6_hours,
+    12 * 3_600L to R.string.main_every_12_hours, 86_400L to R.string.main_once_a_day,
+  )
   GroupCard(choices, inset = 16) { (seconds, label) ->
     Row(
       Modifier.fillMaxWidth().selectable(selected = every == seconds, role = Role.RadioButton, onClick = {
@@ -640,33 +656,33 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
       }).padding(horizontal = 16.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+      Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
       RadioButton(selected = every == seconds, onClick = null)
     }
   }
   Text(
-    "Android picks the exact moment, to save battery. A change made on this phone is sent at once, whatever this is set to.",
+    stringResource(R.string.main_sync_footer),
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
   )
   NotSentSection(engine, account)
-  SectionLabel("Privacy")
+  SectionLabel(stringResource(R.string.main_section_privacy))
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Text(
-      "Skykeep talks only to Apple, and to GitHub about once a day to see whether a newer Skykeep is out (nothing about you is sent). No Skykeep account, no ads, no analytics, no crash reports. It signs in the way Apple's own sign-in does (SRP), proving your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone's Android Keystore, left out of backups, and erases them when you sign out. Your library is stored in this app's own storage on this phone.",
+      stringResource(R.string.main_privacy_body),
       style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp),
     )
   }
-  SectionLabel("About")
+  SectionLabel(stringResource(R.string.main_section_about))
   val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Text("Skykeep${version?.let { " $it" } ?: ""}", style = MaterialTheme.typography.titleMedium)
       UpdateRow()
-      Text("Free and open source (GPL-3.0), made by an independent developer. Not made by or affiliated with Apple. iCloud, iPhone and Apple are trademarks of Apple Inc.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(R.string.main_about_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       TextButton(onClick = {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YashwanthKamireddi/Skykeep")))
-      }, contentPadding = PaddingValues(0.dp)) { Text("Source code on GitHub") }
-      TextButton(onClick = onLicences, contentPadding = PaddingValues(0.dp)) { Text("Open-source licences") }
+      }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.main_source_code)) }
+      TextButton(onClick = onLicences, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.licences_title)) }
     }
   }
   Spacer(Modifier.height(8.dp))
@@ -689,23 +705,21 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         leaving = true
       }
     },
-  ) { Text("Sign Out") }
+  ) { Text(stringResource(R.string.main_sign_out)) }
   trouble?.let { Text(it, color = MaterialTheme.colorScheme.error) }
   if (leaving) {
     AlertDialog(
       onDismissRequest = { leaving = false },
-      title = { Text("Sign out of iCloud on this phone?") },
+      title = { Text(stringResource(R.string.main_sign_out_title)) },
       text = {
-        Text(
-          (if (unsent > 0) "$unsent changes made on this phone haven't reached iCloud yet and won't be sent.\n\n" else "") +
-            "Keep a copy and your contacts and calendars stay on this phone as its own, no longer synced. iCloud itself isn't changed either way.",
-        )
+        val body = stringResource(R.string.main_sign_out_body)
+        Text(if (unsent > 0) pluralStringResource(R.plurals.main_unsent_changes, unsent, unsent) + "\n\n" + body else body)
       },
       // Three choices, stacked as Material lays out more than two: the safe one first, the one
       // that removes in the error colour, Cancel last.
       confirmButton = {
         Column(horizontalAlignment = Alignment.End) {
-          for ((label, keep) in listOf("Keep a Copy" to true, "Remove from Phone" to false)) {
+          for ((label, keep) in listOf(R.string.main_keep_copy to true, R.string.main_remove_from_phone to false)) {
             TextButton(
               onClick = {
                 leaving = false
@@ -714,7 +728,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
                   val done = withContext(Dispatchers.IO) {
                     runCatching {
                       account?.let { a ->
-                        if (keep) SignOut.keepCopy(context.contentResolver, a)
+                        if (keep) SignOut.keepCopy(context.contentResolver, a, context.resources)
                         SignOut.removeAccount(context, a)
                       }
                       // Remove from Phone: the account's library and Skykeep's own copies go too,
@@ -725,13 +739,13 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
                     }
                   }
                   working = false
-                  done.onSuccess { onSignedOut() }.onFailure { trouble = "Couldn't sign out: ${it.message}" }
+                  done.onSuccess { onSignedOut() }.onFailure { trouble = context.getString(R.string.main_sign_out_failed, it.message ?: "") }
                 }
               },
               colors = if (keep) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(label) }
+            ) { Text(stringResource(label)) }
           }
-          TextButton(onClick = { leaving = false }) { Text("Cancel") }
+          TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.action_cancel)) }
         }
       },
     )
@@ -779,8 +793,13 @@ private fun showCalendar(context: Context, account: Account, id: Long, visible: 
   context.contentResolver.update(uri, ContentValues().apply { put(Calendars.VISIBLE, if (visible) 1 else 0) }, "${Calendars._ID}=?", arrayOf(id.toString()))
 }
 
-/** "5 minutes ago", in the phone's language. */
-/** "just now" under a minute (Android's own words would be "0 minutes ago"), then "5 minutes ago". */
-private fun ago(ms: Long, now: Long = System.currentTimeMillis()): String =
-  if (now - ms < DateUtils.MINUTE_IN_MILLIS) "just now"
-  else DateUtils.getRelativeTimeSpanString(ms, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase()
+/**
+ * "just now" under a minute (Android's own words would be "0 minutes ago"), then "5 minutes ago"
+ * in the app's language. Lowercased in English only, where it sits mid-sentence: German nouns
+ * ("vor 5 Minuten") keep their capital.
+ */
+private fun ago(context: Context, ms: Long, now: Long = System.currentTimeMillis()): String =
+  if (now - ms < DateUtils.MINUTE_IN_MILLIS) context.getString(R.string.main_just_now)
+  else DateUtils.getRelativeTimeSpanString(ms, now, DateUtils.MINUTE_IN_MILLIS).toString().let {
+    if (context.resources.configuration.locales[0].language == "en") it.lowercase() else it
+  }

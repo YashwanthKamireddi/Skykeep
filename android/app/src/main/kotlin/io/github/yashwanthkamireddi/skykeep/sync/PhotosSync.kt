@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import io.github.yashwanthkamireddi.skykeep.R
 
 /**
  * Photos' place in Android's sync, as Notes' is (NotesSync.kt): the library is read from Apple a
@@ -32,13 +33,13 @@ internal fun photosPass(context: Context, engine: uniffi.quince_mobile.AccountIn
   val done = engine.photosSync()
   val said = buildList {
     add(when {
-      done.preparing -> "Apple is still preparing your library"
-      done.more -> "${done.photos} photos so far, more on the next sync"
-      else -> "${done.photos} photos"
+      done.preparing -> context.getString(R.string.sync_photos_preparing)
+      done.more -> context.count(R.plurals.sync_photos_so_far, done.photos.toInt())
+      else -> context.count(R.plurals.sync_photos, done.photos.toInt())
     })
-    if (done.waiting > 0u) add("${done.waiting} changes to send again")
-    if (done.refused.isNotEmpty()) add("${done.refused.size} not taken by iCloud: ${done.refused.first()}")
-  }.joinToString(" · ")
+    if (done.waiting > 0u) add(context.count(R.plurals.sync_changes_to_send_again, done.waiting.toInt()))
+    if (done.refused.isNotEmpty()) add(context.count(R.plurals.sync_refused, done.refused.size, done.refused.first()))
+  }.joinToString(SAID_JOIN)
   Outcome.record(context, authority, true, said, paused = done.paused)
   if (!done.paused) kotlinx.coroutines.runBlocking { PhotoBackup.now(context) }
   when {
@@ -49,6 +50,6 @@ internal fun photosPass(context: Context, engine: uniffi.quince_mobile.AccountIn
   }
 } catch (x: Exception) {
   if (!x.fromEngine()) throw x
-  Outcome.record(context, authority, false, x.reason("Photos couldn't be read."))
+  Outcome.record(context, authority, false, x.reason(context.getString(R.string.sync_photos_unreadable)))
   Pass.Again
 }

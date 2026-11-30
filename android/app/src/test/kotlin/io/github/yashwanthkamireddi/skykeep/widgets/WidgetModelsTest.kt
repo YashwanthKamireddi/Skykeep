@@ -3,6 +3,7 @@ package io.github.yashwanthkamireddi.skykeep.widgets
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +16,8 @@ class WidgetModelsTest {
   private val locale = Locale.US
   private val today = LocalDate.of(2026, 5, 14)
   private val now = today.atTime(14, 0).atZone(zone).toInstant()
+  // The English words, as values/strings.xml has them: the logic is checked, the words are the app's.
+  private val words = DayWords("Today", "Tomorrow", "Yesterday", "All day", "%1\$s, %2\$s", DateTimeFormatter.ofPattern("EEE, MMM d", locale))
 
   @Test
   fun smart_place_round_trips_keys() {
@@ -35,10 +38,11 @@ class WidgetModelsTest {
 
   @Test
   fun reminder_due_handles_relative_days_and_overdue() {
-    assertNull(WidgetFormat.reminderDue(null, allDay = false, completedAt = null, now = now, zone = zone, locale = locale))
+    assertNull(WidgetFormat.reminderDue(words, null, allDay = false, completedAt = null, now = now, zone = zone, locale = locale))
 
     // All-day today stays not overdue throughout the day.
     val todayAllDay = WidgetFormat.reminderDue(
+      words,
       dueAtSeconds = today.atStartOfDay(zone).toEpochSecond(),
       allDay = true,
       completedAt = null,
@@ -51,15 +55,16 @@ class WidgetModelsTest {
 
     // Timed reminder earlier today is overdue while open, not overdue once completed.
     val earlierToday = today.atTime(9, 30).atZone(zone).toEpochSecond()
-    val timedOverdue = WidgetFormat.reminderDue(earlierToday, allDay = false, completedAt = null, now = now, zone = zone, locale = locale)!!
+    val timedOverdue = WidgetFormat.reminderDue(words, earlierToday, allDay = false, completedAt = null, now = now, zone = zone, locale = locale)!!
     assertTrue(timedOverdue.text.startsWith("Today, "))
     assertTrue(timedOverdue.overdue)
 
-    val timedDone = WidgetFormat.reminderDue(earlierToday, allDay = false, completedAt = now.epochSecond, now = now, zone = zone, locale = locale)!!
+    val timedDone = WidgetFormat.reminderDue(words, earlierToday, allDay = false, completedAt = now.epochSecond, now = now, zone = zone, locale = locale)!!
     assertFalse(timedDone.overdue)
 
     // Tomorrow & Yesterday labels.
     val tomorrow = WidgetFormat.reminderDue(
+      words,
       dueAtSeconds = today.plusDays(1).atStartOfDay(zone).toEpochSecond(),
       allDay = true,
       completedAt = null,
@@ -71,6 +76,7 @@ class WidgetModelsTest {
     assertFalse(tomorrow.overdue)
 
     val yesterday = WidgetFormat.reminderDue(
+      words,
       dueAtSeconds = today.minusDays(1).atStartOfDay(zone).toEpochSecond(),
       allDay = true,
       completedAt = null,
@@ -83,6 +89,7 @@ class WidgetModelsTest {
 
     // Later date uses localized medium format.
     val nextWeek = WidgetFormat.reminderDue(
+      words,
       dueAtSeconds = today.plusDays(5).atStartOfDay(zone).toEpochSecond(),
       allDay = true,
       completedAt = null,
@@ -96,22 +103,22 @@ class WidgetModelsTest {
 
   @Test
   fun event_time_range_formats_all_day_and_timed_events() {
-    assertEquals("All day", WidgetFormat.eventTimeRange(0L, 0L, allDay = true, zone = zone, locale = locale))
+    assertEquals("All day", WidgetFormat.eventTimeRange(words, 0L, 0L, allDay = true, zone = zone, locale = locale))
 
     val start = today.atTime(9, 30).atZone(zone).toInstant().toEpochMilli()
     val end = today.atTime(10, 15).atZone(zone).toInstant().toEpochMilli()
-    val range = WidgetFormat.eventTimeRange(start, end, allDay = false, zone = zone, locale = locale)
+    val range = WidgetFormat.eventTimeRange(words, start, end, allDay = false, zone = zone, locale = locale)
     assertTrue("Expected range with en-dash, got: $range", range.contains("–"))
 
-    val instant = WidgetFormat.eventTimeRange(start, start, allDay = false, zone = zone, locale = locale)
+    val instant = WidgetFormat.eventTimeRange(words, start, start, allDay = false, zone = zone, locale = locale)
     assertFalse("Zero-length event should not include range separator: $instant", instant.contains("–"))
   }
 
   @Test
   fun agenda_day_labels_and_grouping_put_all_day_first_chronologically() {
-    assertEquals("Today", WidgetFormat.agendaDayLabel(today, today, locale))
-    assertEquals("Tomorrow", WidgetFormat.agendaDayLabel(today.plusDays(1), today, locale))
-    assertEquals("Sat, May 16", WidgetFormat.agendaDayLabel(today.plusDays(2), today, locale))
+    assertEquals("Today", WidgetFormat.agendaDayLabel(words, today, today))
+    assertEquals("Tomorrow", WidgetFormat.agendaDayLabel(words, today.plusDays(1), today))
+    assertEquals("Sat, May 16", WidgetFormat.agendaDayLabel(words, today.plusDays(2), today))
 
     val afternoon = today.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
     val morning = today.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
@@ -125,7 +132,7 @@ class WidgetModelsTest {
       AgendaEventItem(4L, "Morning standup", morning, morning + 1_800_000L, false, null, 0, "Work", today),
     )
 
-    val groups = groupAgendaByDay(events, today, locale)
+    val groups = groupAgendaByDay(words, events, today)
     assertEquals(2, groups.size)
     assertEquals(today, groups[0].day)
     assertEquals("Today", groups[0].label)

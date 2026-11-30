@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.yashwanthkamireddi.skykeep.Engine
+import io.github.yashwanthkamireddi.skykeep.R
 import uniffi.quince_mobile.SessionState
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -171,5 +172,5 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
   override suspend fun doWork(): Result = SyncWork.run(applicationContext, inputData, runAttemptCount)
 
   /** Before Android 12 an expedited job runs as a foreground service, which needs a notification. */
-  override suspend fun getForegroundInfo() = Work.foreground(applicationContext, 7102, "Syncing with iCloud")
+  override suspend fun getForegroundInfo() = Work.foreground(applicationContext, 7102, applicationContext.getString(R.string.sync_foreground))
 }

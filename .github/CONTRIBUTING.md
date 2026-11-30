@@ -359,7 +359,9 @@ Skykeep follows the look and keys of Apple's own apps.
   whole language: open an issue first, then one `src/locales/<code>.json` with every key of
   `en.json` (the same placeholders and bold parts), checked on every screen in Chromium and
   WebKit, light and dark, as `.uiverify/german.mjs` checks German. Its translator keeps it in
-  step when `en.json` changes.
+  step when `en.json` changes. The Android app speaks the same languages from
+  `android/app/src/main/res/values*/strings.xml`, in the desktop's wording where the text is the
+  same; `StringsParityTest` fails on a key or placeholder missing in any of them.
 
 ## Where to start
 

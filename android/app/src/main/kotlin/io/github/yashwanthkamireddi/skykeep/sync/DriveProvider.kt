@@ -69,7 +69,7 @@ class DriveProvider : DocumentsProvider() {
       c.newRow().apply {
         add(Root.COLUMN_ROOT_ID, "icloud-drive")
         add(Root.COLUMN_DOCUMENT_ID, rootId())
-        add(Root.COLUMN_TITLE, "iCloud Drive")
+        add(Root.COLUMN_TITLE, context!!.getString(io.github.yashwanthkamireddi.skykeep.R.string.icloud_drive))
         add(Root.COLUMN_ICON, io.github.yashwanthkamireddi.skykeep.R.mipmap.ic_launcher)
         add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_SUPPORTS_SEARCH)
         add(Root.COLUMN_MIME_TYPES, "*/*")
@@ -124,7 +124,7 @@ class DriveProvider : DocumentsProvider() {
     val c = MatrixCursor(projection ?: docColumns)
     val id = inner(documentId)
     if (id == engine.driveRoot()) {
-      c.add(DItem(id, null, "iCloud Drive", true, null, null, null, null))
+      c.add(DItem(id, null, context!!.getString(io.github.yashwanthkamireddi.skykeep.R.string.icloud_drive), true, null, null, null, null))
     } else {
       engine.driveItem(id)?.let { c.add(it) }
     }
