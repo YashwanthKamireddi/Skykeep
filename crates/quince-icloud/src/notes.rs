@@ -934,6 +934,12 @@ pub fn merge_edits(base: &str, mine: &str, theirs: &str) -> Option<String> {
             out.extend(other);
         } else if their_hunks.is_empty() || ours == other {
             out.extend(ours);
+        } else if let Some(both) = render_apart(&b, mine_hunks, their_hunks, from, to)
+            .or_else(|| render_apart(&b, their_hunks, mine_hunks, from, to))
+        {
+            // Only touching: a word deleted on one side, typed beside on the other. Taken as
+            // one side written over the other, the deleted word came back on every device.
+            out.extend(both);
         } else if extends(&ours, &other) {
             // One is the other written further: most often Apple holding an earlier save of
             // this very text, read back late. Both kept, every save wrote the note once more
@@ -1034,6 +1040,43 @@ fn render(base: &[char], changes: &[Hunk], from: usize, to: usize) -> Vec<char> 
     }
     out.extend(&base[at..to]);
     out
+}
+
+/// `base[from..to]` with both sides' changes, when they only touch: one side only removed
+/// characters (`removals`), the other only added between them (`additions`), and never
+/// strictly inside a stretch removed. Both then hold, each where it was made. `None` for
+/// anything else — an addition inside what the other removed keeps the typing, as before.
+fn render_apart(
+    base: &[char],
+    removals: &[Hunk],
+    additions: &[Hunk],
+    from: usize,
+    to: usize,
+) -> Option<Vec<char>> {
+    if !removals.iter().all(|h| h.text.is_empty())
+        || !additions.iter().all(|h| h.start == h.end)
+        || additions.iter().any(|a| {
+            removals
+                .iter()
+                .any(|r| r.start < a.start && a.start < r.end)
+        })
+    {
+        return None;
+    }
+    let mut out = Vec::new();
+    let added_at = |gap: usize, out: &mut Vec<char>| {
+        for a in additions.iter().filter(|a| a.start == gap) {
+            out.extend(&a.text);
+        }
+    };
+    for (gap, &c) in base.iter().enumerate().take(to).skip(from) {
+        added_at(gap, &mut out);
+        if !removals.iter().any(|r| r.start <= gap && gap < r.end) {
+            out.push(c);
+        }
+    }
+    added_at(to, &mut out);
+    Some(out)
 }
 
 /// Whether `longer` is `shorter` with more written before or after it.
@@ -3484,6 +3527,32 @@ mod merge_tests {
         assert_eq!(
             merge_edits(base, mine, theirs).as_deref(),
             Some("milk!\neggs\nbutter\njam?")
+        );
+    }
+
+    /// A word deleted on the phone stays deleted when this side typed right beside it — at
+    /// its end or its start. Both edits hold; the phone's deletion is not undone.
+    #[test]
+    fn a_deletion_beside_typing_stays_deleted() {
+        // Deleted on the phone; typed here right after the deleted word.
+        assert_eq!(
+            merge_edits("Buy milk\n", "Buy milk and eggs\n", "Buy\n").as_deref(),
+            Some("Buy and eggs\n")
+        );
+        // The same, sides swapped.
+        assert_eq!(
+            merge_edits("Buy milk\n", "Buy\n", "Buy milk and eggs\n").as_deref(),
+            Some("Buy and eggs\n")
+        );
+        // Typed right before the deleted word.
+        assert_eq!(
+            merge_edits("Buy milk\n", "Buy fresh milk\n", "Buy \n").as_deref(),
+            Some("Buy fresh \n")
+        );
+        // Typed inside the deleted word is never lost.
+        assert_eq!(
+            merge_edits("Buy milk\n", "Buy mi!lk\n", "Buy\n").as_deref(),
+            Some("Buy mi!lk\n")
         );
     }
 
