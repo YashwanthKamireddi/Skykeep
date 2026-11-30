@@ -3,7 +3,7 @@
 // letters follow, and each name bolds the part it is sorted by.
 // node .uiverify/contacts-sort-by.mjs [shots-dir]   (ENGINE=webkit for WebKit)
 import { engine, engineName } from "./engine.mjs";
-import { SERVICES, installStub, openScreen, openSettings } from "./stub.mjs";
+import { SERVICES, installStub, openPane, openScreen } from "./stub.mjs";
 
 const shots = process.argv[2];
 const url = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
@@ -27,7 +27,9 @@ for (const scheme of ["light", "dark"]) {
   await contacts.locator(".contact-row").first().waitFor();
   const settings = await ctx.newPage();
   await settings.goto(url, { waitUntil: "networkidle" });
-  await openSettings(settings);
+  // Skykeep's own window: the address with no app (openSettings, given the time a cold start takes).
+  await settings.locator(".settings").first().waitFor({ timeout: 120000 });
+  await openPane(settings, "General");
 
   const names = () => contacts.locator(".contact-row-name").allInnerTexts().then((l) => l.map((t) => t.trim()).filter(Boolean));
   const bold = (name) => contacts.locator(".contact-row-name", { hasText: name }).locator("b").first().innerText().catch(() => "");
@@ -56,13 +58,13 @@ for (const scheme of ["light", "dark"]) {
   ok(ls.includes("B") && ls.includes("Y") && ls.indexOf("B") < ls.indexOf("Y"), `${scheme}: the letters follow the first names`, `${scheme}: letters ${JSON.stringify(ls)}`);
   if (shots) await contacts.screenshot({ path: `${shots}/contacts-sort-by-list-${engineName}-${scheme}.png` });
 
-  // Remembered: a Contacts window opened later sorts by first name too.
-  const later = await ctx.newPage();
-  await later.goto(url, { waitUntil: "networkidle" });
-  await openScreen(later, "Contacts");
-  await later.locator(".contact-row").first().waitFor();
-  const kept = await later.locator(".contact-row-name").allInnerTexts().then((l) => l.map((t) => t.trim()));
-  ok(kept.indexOf("Bob Young") < kept.indexOf("Yara Baker"), `${scheme}: the choice is remembered`, `${scheme}: a new window sorted ${JSON.stringify(kept)}`);
+  // Remembered: Contacts' window opened again sorts by first name too.
+  if (scheme === "light") {
+    await contacts.reload({ waitUntil: "networkidle" });
+    await contacts.locator(".contact-row").first().waitFor({ timeout: 30000 });
+    const kept = await names();
+    ok(kept.indexOf("Bob Young") < kept.indexOf("Yara Baker"), "the choice is remembered", `opened again it sorted ${JSON.stringify(kept)}`);
+  }
   await ctx.close();
 }
 

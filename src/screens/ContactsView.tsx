@@ -1257,6 +1257,7 @@ export function ContactsView() {
         >
           <ContactRows
             lettered={lettered}
+            byFirst={byFirst}
             chosen={chosen}
             me={me}
             draggable={lists.length > 0}
