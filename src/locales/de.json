@@ -477,6 +477,7 @@
     "moreNotAddedMany": "{reason} {count} weitere wurden ebenfalls nicht hinzugefügt.",
     "makeChecklist": "Checkliste erstellen",
     "exportMarkdown": "Als Markdown exportieren",
+    "moveToFolder": "In Ordner bewegen",
     "pin": "Notiz fixieren",
     "unpin": "Fixierung aufheben",
     "recover": "Wiederherstellen",

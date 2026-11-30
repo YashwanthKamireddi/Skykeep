@@ -477,6 +477,7 @@
     "moreNotAddedMany": "{reason} {count} file lainnya juga tidak berhasil ditambahkan.",
     "makeChecklist": "Buat daftar centang",
     "exportMarkdown": "Ekspor sebagai Markdown",
+    "moveToFolder": "Pindahkan ke Folder",
     "pin": "Sematkan Catatan",
     "unpin": "Lepas Sematan",
     "recover": "Pulihkan",

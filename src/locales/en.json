@@ -477,6 +477,7 @@
     "moreNotAddedMany": "{reason} {count} more weren’t added either.",
     "makeChecklist": "Make a checklist",
     "exportMarkdown": "Export as Markdown",
+    "moveToFolder": "Move to Folder",
     "pin": "Pin Note",
     "unpin": "Unpin Note",
     "recover": "Recover",

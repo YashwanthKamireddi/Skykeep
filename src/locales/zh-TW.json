@@ -477,6 +477,7 @@
     "moreNotAddedMany": "{reason} 另有 {count} 個檔案也未加入。",
     "makeChecklist": "製作檢查清單",
     "exportMarkdown": "匯出為 Markdown",
+    "moveToFolder": "搬移到檔案夾",
     "pin": "釘選備忘錄",
     "unpin": "取消釘選備忘錄",
     "recover": "復原",

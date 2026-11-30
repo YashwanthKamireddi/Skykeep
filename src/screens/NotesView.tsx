@@ -113,6 +113,7 @@ const NoteRows = memo(function NoteRows({
   chosen,
   rowsRef,
   onPick,
+  onMenu,
   found,
   pictures,
 }: {
@@ -121,6 +122,8 @@ const NoteRows = memo(function NoteRows({
   chosen: Chosen;
   rowsRef: React.MutableRefObject<HTMLDivElement | null>;
   onPick: (note: Note, e: React.MouseEvent) => void;
+  /** A row's own menu asked for — a right-click, the menu key or Shift-F10 — and where it opens. */
+  onMenu: (note: Note, at: { x: number; y: number }) => void;
   /** The words being searched for, marked where they fall in each row. */
   found: string[];
   /** Each note's first picture kept on this computer, by note (`api.notePictures`). */
@@ -140,6 +143,7 @@ const NoteRows = memo(function NoteRows({
               chosen={chosen}
               picture={pictures[note.guid] ?? null}
               onPick={onPick}
+              onMenu={onMenu}
               found={found}
             />
           ))}
@@ -163,12 +167,14 @@ const NoteRow = memo(function NoteRow({
   chosen,
   picture,
   onPick,
+  onMenu,
   found,
 }: {
   note: Note;
   chosen: Chosen;
   picture: string | null;
   onPick: (note: Note, e: React.MouseEvent) => void;
+  onMenu: (note: Note, at: { x: number; y: number }) => void;
   found: string[];
 }) {
   const selected = useIsChosen(chosen, note.guid);
@@ -180,6 +186,18 @@ const NoteRow = memo(function NoteRow({
       data-guid={note.guid}
       aria-selected={selected}
       onClick={(e) => onPick(note, e)}
+      // Its menu where the pointer is; from the keys, which have no pointer, under the row, as
+      // every other list's menu opens here.
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(note, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : under(e.currentTarget));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+          e.preventDefault();
+          onMenu(note, under(e.currentTarget));
+        }
+      }}
     >
       <span className="note-row-title">
         {note.locked && (
@@ -221,6 +239,12 @@ function NoteThumb({ id }: { id: string }) {
       onError={() => setState("gone")}
     />
   );
+}
+
+/** Where a row's menu opens when the keys ask for it: just under the row's start. */
+function under(el: Element) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + 24, y: r.bottom };
 }
 
 /** `text` with the searched-for words marked, as Notes marks them in its results. */
@@ -275,6 +299,8 @@ export function NotesView() {
     }
   };
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
+  /** A note's own menu, from its row in the list: Pin, Move to Folder and Delete, as the bar has them. */
+  const [noteMenu, setNoteMenu] = useState<{ guid: string; x: number; y: number; alignRight: boolean } | null>(null);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   /** Where Notes was left (lib/place): that folder, and that note open in it, once both are
    *  known to still be there. Read once; null once settled, either way. */
@@ -1451,6 +1477,16 @@ export function NotesView() {
   const foundWords = useMemo(() => (seeking ? queryWords(sought) : []), [seeking, sought]);
   /** The folders as nested, worked out when they change rather than on every key typed. */
   const nested = useMemo(() => nestFolders(folders), [folders]);
+  /** The folders a note can move to, for the bar's folder menu and the row's Move to Folder. */
+  const moveOptions = useMemo(
+    () => [
+      // "No folder" only for an account without Apple's default "Notes" folder;
+      // with one, it was a second "Notes" that meant something else.
+      ...(folders.some((f) => f.guid === DEFAULT_FOLDER) ? [] : [{ value: ALL, label: t("sidebar.notes") }]),
+      ...folders.filter((f) => f.guid !== TRASH_FOLDER).map((f) => ({ value: f.guid, label: f.title })),
+    ],
+    [folders, lang],
+  );
 
   /** A row clicked: the one function for every row, so the list is not drawn again for it. */
   const pick = (note: Note, e: React.MouseEvent) => {
@@ -1463,6 +1499,17 @@ export function NotesView() {
   const pickRef = useRef(pick);
   pickRef.current = pick;
   const pickRow = useCallback((note: Note, e: React.MouseEvent) => pickRef.current(note, e), []);
+  /**
+   * A row right-clicked, or its menu key pressed: the note opens, as a click opens it, and its
+   * menu shows. A locked note has only its password to offer, so it opens with no menu.
+   */
+  const menuFor = (note: Note, at: { x: number; y: number }) => {
+    if (note.guid !== openGuid) void selectNote(note.guid);
+    if (!note.locked) setNoteMenu({ guid: note.guid, ...at, alignRight: false });
+  };
+  const menuRef = useRef(menuFor);
+  menuRef.current = menuFor;
+  const menuRow = useCallback((note: Note, at: { x: number; y: number }) => menuRef.current(note, at), []);
   /** The open note, told to the rows of the list one by one (lib/chosen). */
   const chosenNote = useChosen(openGuid ? [openGuid] : []);
 
@@ -1749,7 +1796,36 @@ export function NotesView() {
 
         {/* One list box of notes, a group per heading: the open note is its selected option.
             The heading is drawn for the eye; the group's name says it to a screen reader. */}
-        <NoteRows sections={sections} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} found={foundWords} pictures={pictures} />
+        <NoteRows sections={sections} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
+        {noteMenu && open?.guid === noteMenu.guid && !open.locked && (
+          <RowMenu
+            at={noteMenu}
+            onClose={() => setNoteMenu(null)}
+            entries={
+              open.folderGuid === TRASH_FOLDER
+                ? [
+                    { label: t("notes.recover"), run: () => void recover() },
+                    null,
+                    { label: t("notes.deleteNow"), danger: true, run: () => void remove() },
+                  ]
+                : [
+                    { label: open.pinned ? t("notes.unpin") : t("notes.pin"), run: () => void pin() },
+                    {
+                      label: t("notes.moveToFolder"),
+                      submenu: moveOptions.map((o) => ({
+                        label: o.label,
+                        checked: (open.folderGuid ?? ALL) === o.value,
+                        run: () => {
+                          if ((open.folderGuid ?? ALL) !== o.value) void moveTo(o.value);
+                        },
+                      })),
+                    },
+                    null,
+                    { label: t("common.delete"), danger: true, run: () => void remove() },
+                  ]
+            }
+          />
+        )}
 
         {loaded && notes.length === 0 && !error && !(arriving && !searching) && (
           searching ? (
@@ -1865,16 +1941,7 @@ export function NotesView() {
                   value={open.folderGuid ?? ALL}
                   disabled={busy}
                   onChange={(guid) => void moveTo(guid)}
-                  options={[
-                    // "No folder" only for an account without Apple's default "Notes" folder;
-                    // with one, it was a second "Notes" that meant something else.
-                    ...(folders.some((f) => f.guid === DEFAULT_FOLDER)
-                      ? []
-                      : [{ value: ALL, label: t("sidebar.notes") }]),
-                    ...folders
-                      .filter((f) => f.guid !== TRASH_FOLDER)
-                      .map((f) => ({ value: f.guid, label: f.title })),
-                  ]}
+                  options={moveOptions}
                 />}
                 {!inTrash && !open.locked && (
                   <button

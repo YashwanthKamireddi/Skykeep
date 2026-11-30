@@ -477,6 +477,7 @@
     "moreNotAddedMany": "{reason} {count} autres fichiers n’ont pas pu être ajoutés non plus.",
     "makeChecklist": "Créer une liste à cocher",
     "exportMarkdown": "Exporter au format Markdown",
+    "moveToFolder": "Déplacer vers un dossier",
     "pin": "Épingler la note",
     "unpin": "Désépingler la note",
     "recover": "Récupérer",

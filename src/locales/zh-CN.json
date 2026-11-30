@@ -477,6 +477,7 @@
     "moreNotAddedMany": "{reason} 另有 {count} 个文件也未能添加。",
     "makeChecklist": "创建清单",
     "exportMarkdown": "导出为 Markdown",
+    "moveToFolder": "移到文件夹",
     "pin": "置顶备忘录",
     "unpin": "取消置顶备忘录",
     "recover": "恢复",
