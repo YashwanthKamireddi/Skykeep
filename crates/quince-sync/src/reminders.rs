@@ -274,6 +274,15 @@ pub fn record_reminder_delete(
     library: &mut Library,
     reminder: &Reminder,
 ) -> quince_core::Result<()> {
+    record_reminder_delete_kept(library, reminder).map(|_| ())
+}
+
+/// [`record_reminder_delete`], answering what went — the reminder and its subtasks as they
+/// were — for Undo to bring back ([`record_reminder_restore`]).
+pub fn record_reminder_delete_kept(
+    library: &mut Library,
+    reminder: &Reminder,
+) -> quince_core::Result<Delete> {
     library.atomically(|l| {
         let children = l.subtasks_of(&reminder.guid)?;
         let delete = Delete {
@@ -281,8 +290,46 @@ pub fn record_reminder_delete(
             children,
         };
         l.outbox_append(REMINDERS, &reminder.guid, "delete", &json(&delete)?)?;
-        lay_delete(l, &delete)
+        lay_delete(l, &delete)?;
+        Ok(delete)
     })
+}
+
+/// A reminder deleted here brought back with Undo, with the subtasks that went with it, as
+/// they were. A delete not yet sent is taken off the queue, and Apple never hears of it. One
+/// already sent left the record at Apple, marked `Deleted` (Recently Deleted, as Apple's own
+/// delete leaves it), and a restore is queued that marks it not deleted again. Shown at once
+/// either way.
+pub fn record_reminder_restore(library: &mut Library, deleted: &Delete) -> quince_core::Result<()> {
+    library.atomically(|l| {
+        let guid = &deleted.reminder.guid;
+        let waiting = l
+            .outbox_waiting(REMINDERS, guid, "delete")?
+            .into_iter()
+            .last();
+        let withdrawn = match waiting {
+            Some(p) => l.outbox_withdraw(p.id)?,
+            None => false,
+        };
+        if !withdrawn {
+            l.outbox_append(REMINDERS, guid, "restore", &json(deleted)?)?;
+        }
+        lay_restore(l, deleted)
+    })
+}
+
+fn lay_restore(l: &mut Library, d: &Delete) -> quince_core::Result<()> {
+    // Its list deleted since: there is nowhere to bring it back to.
+    if !l
+        .reminder_lists()?
+        .iter()
+        .any(|x| x.guid == d.reminder.list_guid)
+    {
+        return Ok(());
+    }
+    let mut back = vec![d.reminder.clone()];
+    back.extend(d.children.iter().cloned());
+    l.put_reminders(&back)
 }
 
 fn lay_delete(l: &mut Library, d: &Delete) -> quince_core::Result<()> {
@@ -397,6 +444,11 @@ pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
         "delete" => {
             if let Ok(d) = serde_json::from_str::<Delete>(&p.payload) {
                 lay_delete(l, &d)?;
+            }
+        }
+        "restore" => {
+            if let Ok(d) = serde_json::from_str::<Delete>(&p.payload) {
+                lay_restore(l, &d)?;
             }
         }
         "advance" => {
@@ -578,6 +630,16 @@ pub async fn send(
                 Err(Error::NotFound) => known_gone(library, REMINDERS).await,
                 other => other,
             }
+        }
+        "restore" => {
+            let d: Delete = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            // The reminder first, then each subtask; one not taken keeps the change queued, and
+            // sent again each write marks Apple's version as it then stands.
+            r::restore_cloudkit(http, root, params.clone(), &d.reminder).await?;
+            for child in &d.children {
+                r::restore_cloudkit(http, root, params.clone(), child).await?;
+            }
+            Ok(())
         }
         other => Err(Error::Refused(format!(
             "Skykeep does not know how to send “{other}”."

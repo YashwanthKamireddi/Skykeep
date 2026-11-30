@@ -305,3 +305,88 @@ async fn a_lists_sort_shows_at_once_survives_a_pass_and_reaches_apple() {
     .unwrap();
     assert_eq!(tokens["map"]["sortingStyle"]["counter"], 1);
 }
+
+/// Undo a delete not sent yet: the reminder and its subtask are back at once, and the delete
+/// is taken off the queue, so Apple never hears of it.
+#[test]
+fn undo_before_the_delete_is_sent_takes_it_back() {
+    let mut l = library_with_list();
+    l.put_reminders(&[
+        reminder("Reminder/P", None),
+        reminder("Reminder/C", Some("Reminder/P")),
+    ])
+    .unwrap();
+    let parent = l.reminder("Reminder/P").unwrap().unwrap();
+    let gone = record_reminder_delete_kept(&mut l, &parent).unwrap();
+    assert!(l.reminder("Reminder/C").unwrap().is_none(), "gone at once");
+
+    record_reminder_restore(&mut l, &gone).unwrap();
+    assert!(l.reminder("Reminder/P").unwrap().is_some(), "back at once");
+    assert_eq!(
+        l.reminder("Reminder/C")
+            .unwrap()
+            .unwrap()
+            .parent_guid
+            .as_deref(),
+        Some("Reminder/P"),
+        "with its subtask, still under it"
+    );
+    assert!(
+        l.outbox_pending(REMINDERS).unwrap().is_empty(),
+        "nothing left to send"
+    );
+}
+
+/// Undo a delete Apple has already had: a restore is queued, holds the reminder in its list
+/// over a pass that still has it deleted, and marks Apple's record not deleted again — the
+/// reminder and its subtask both.
+#[tokio::test]
+async fn undo_after_the_delete_is_sent_brings_it_back_at_apple() {
+    let mut l = library_with_list();
+    l.put_reminders(&[
+        reminder("Reminder/P", None),
+        reminder("Reminder/C", Some("Reminder/P")),
+    ])
+    .unwrap();
+    let parent = l.reminder("Reminder/P").unwrap().unwrap();
+    let gone = record_reminder_delete_kept(&mut l, &parent).unwrap();
+    let lib = LibraryLock::new(l, None);
+    let deleting = apple(200, true).await;
+    assert!(
+        send_all(&lib, &deleting).await.is_clear(),
+        "the delete sent"
+    );
+
+    record_reminder_restore(&mut *lib.lock().await, &gone).unwrap();
+    {
+        let mut l = lib.lock().await;
+        // A pass from Apple, which has it deleted still.
+        l.forget_reminders(&["Reminder/P".into(), "Reminder/C".into()], &[])
+            .unwrap();
+        replay(&mut l).unwrap();
+        assert!(
+            l.reminder("Reminder/P").unwrap().is_some(),
+            "kept over a pass"
+        );
+        assert!(l.reminder("Reminder/C").unwrap().is_some());
+    }
+
+    let restoring = apple(200, true).await;
+    assert!(send_all(&lib, &restoring).await.is_clear());
+    let sent: Vec<Value> = restoring
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().ends_with("/records/modify"))
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .collect();
+    let named: Vec<&str> = sent
+        .iter()
+        .map(|b| b["operations"][0]["record"]["recordName"].as_str().unwrap())
+        .collect();
+    assert_eq!(named, ["Reminder/P", "Reminder/C"]);
+    assert!(sent
+        .iter()
+        .all(|b| b["operations"][0]["record"]["fields"]["Deleted"]["value"] == 0));
+}

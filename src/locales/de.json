@@ -978,6 +978,10 @@
       "highestFirst": "Höchste zuerst",
       "ascending": "Aufsteigend",
       "descending": "Absteigend"
+    },
+    "undo": {
+      "deleted": "„{title}“ gelöscht",
+      "undo": "Widerrufen"
     }
   },
   "calendar": {
@@ -1612,7 +1616,8 @@
       "resetZoom": "Zoom zurücksetzen",
       "playAVideoOrLivePhoto": "Video oder Live Photo abspielen",
       "closeTheViewer": "Ansicht schließen",
-      "floatOnTop": "Fenster immer im Vordergrund"
+      "floatOnTop": "Fenster immer im Vordergrund",
+      "undoTheLastDeletion": "Letzte Löschung widerrufen"
     }
   },
   "downloads": {

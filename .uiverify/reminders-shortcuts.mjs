@@ -132,6 +132,33 @@ await page.waitForTimeout(300);
 ok(!(await page.locator(".rx-row .rx-title").evaluateAll((els, h) => els.some((e) => e.value === h), heir)), "Delete, confirmed, removes it at once");
 ok(JSON.stringify(await page.evaluate(() => window.__deletes)) === JSON.stringify([heirGuid]), `and asks Apple  ${JSON.stringify(await page.evaluate(() => window.__deletes))}`);
 ok((await active()).row !== null, `the focus moves on to a neighbouring row  ${JSON.stringify(await active())}`);
+// Undo: said in a toast with Undo; Ctrl+Z, as Edit ▸ Undo on the Mac, brings it back at once and
+// asks Apple to take the delete back; the toast's Undo does the same.
+const shownNow = () => page.locator(".rx-row .rx-title").evaluateAll((els, h) => els.some((e) => e.value === h), heir);
+ok((await page.locator(".toast-host").innerText()).includes(`Deleted “${heir}”`), "the delete is said, with Undo");
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+ok(await shownNow(), "Ctrl+Z brings it back at once");
+await page.waitForFunction(() => (window.__undeletes ?? []).length === 1, null, { timeout: 5000 }).catch(() => {});
+ok(JSON.stringify(await page.evaluate(() => window.__undeletes)) === JSON.stringify([heirGuid]), `and asks Apple to take the delete back  ${JSON.stringify(await page.evaluate(() => window.__undeletes))}`);
+await page.waitForTimeout(1500);
+ok(await shownNow(), "and it stays once Apple has answered");
+await page.locator(".rx-row", { has: page.getByLabel(`Rename ${heir}`) }).focus();
+await page.keyboard.press("Delete");
+await page.waitForTimeout(200);
+await page.locator('[role="alertdialog"] .confirm-answer').click();
+await page.waitForTimeout(300);
+ok(!(await shownNow()), "deleted again");
+await page.locator(".toast-host").getByRole("button", { name: "Undo" }).click();
+await page.waitForTimeout(300);
+ok(await shownNow(), "the toast's Undo brings it back too");
+await page.waitForFunction(() => (window.__undeletes ?? []).length === 2, null, { timeout: 5000 }).catch(() => {});
+ok((await page.evaluate(() => window.__undeletes.length)) === 2, "and asks Apple again");
+// Ctrl+Z with nothing deleted since does nothing more.
+await page.locator(".rx-row", { has: page.getByLabel(`Rename ${heir}`) }).focus();
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+ok((await page.evaluate(() => window.__undeletes.length)) === 2, "Ctrl+Z with nothing left to undo sends nothing");
 // Backspace in a title still deletes text, not the reminder.
 await page.getByLabel("Rename Plan tomorrow").click();
 await page.keyboard.press("End");

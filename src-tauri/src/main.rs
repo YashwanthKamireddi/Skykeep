@@ -3615,10 +3615,47 @@ async fn reminder_delete(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     // Gone from the library at once, its subtasks with it, as on the phone; queued for Apple.
-    {
+    let gone = {
         let mut library = data.0.lock().await;
         let reminder = reminder_to_write(&library, &guid)?;
-        outbox::record_reminder_delete(&mut library, &reminder).map_err(|e| e.to_string())?;
+        outbox::record_reminder_delete_kept(&mut library, &reminder).map_err(|e| e.to_string())?
+    };
+    // Kept for Undo, as it was, while this window is open: the last few deletes only.
+    {
+        let mut kept = DELETED_REMINDERS.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|d| d.reminder.guid != guid);
+        kept.push(gone);
+        let over = kept.len().saturating_sub(DELETES_KEPT);
+        kept.drain(..over);
+    }
+    outbox::kick();
+    alerts::changed();
+    Ok(())
+}
+
+/// How many deleted reminders Undo can bring back, the latest first.
+const DELETES_KEPT: usize = 20;
+
+/// The reminders deleted here, as they were, for Undo. In memory only: Undo is for the
+/// moment after a delete, as on the Mac; later, the reminder is in Recently Deleted.
+static DELETED_REMINDERS: std::sync::Mutex<Vec<quince_sync::reminders::Delete>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Undo a delete: the reminder back in its list at once, its subtasks with it, as they were.
+/// Not sent yet, the delete is taken off the queue; sent, a restore follows it to Apple.
+#[tauri::command]
+async fn reminder_undelete(guid: String, data: State<'_, Data>) -> UiResult<()> {
+    let deleted = {
+        let mut kept = DELETED_REMINDERS.lock().unwrap_or_else(|e| e.into_inner());
+        let at = kept
+            .iter()
+            .rposition(|d| d.reminder.guid == guid)
+            .ok_or("That reminder can’t be brought back from here any more.")?;
+        kept.remove(at)
+    };
+    {
+        let mut library = data.0.lock().await;
+        outbox::record_reminder_restore(&mut library, &deleted).map_err(|e| e.to_string())?;
     }
     outbox::kick();
     alerts::changed();
@@ -7976,6 +8013,7 @@ fn main() {
             reminders_due_between,
             reminder_create,
             reminder_delete,
+            reminder_undelete,
             reminder_edit,
             reminders_smart,
             reminder_list_create,

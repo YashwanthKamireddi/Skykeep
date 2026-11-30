@@ -978,6 +978,10 @@
       "highestFirst": "最高的優先",
       "ascending": "遞增",
       "descending": "遞減"
+    },
+    "undo": {
+      "deleted": "已刪除「{title}」",
+      "undo": "還原"
     }
   },
   "calendar": {
@@ -1612,7 +1616,8 @@
       "resetZoom": "重設縮放",
       "playAVideoOrLivePhoto": "播放影片或原況照片",
       "closeTheViewer": "關閉檢視器",
-      "floatOnTop": "讓視窗浮在最上層"
+      "floatOnTop": "讓視窗浮在最上層",
+      "undoTheLastDeletion": "還原上一次的刪除"
     }
   },
   "downloads": {

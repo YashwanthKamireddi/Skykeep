@@ -401,6 +401,8 @@ export const api = {
   ) => invoke<string>("reminder_create", { listGuid, title, ...implied }),
   reminderDelete: (guid: string, listGuid: string) =>
     invoke<void>("reminder_delete", { guid, listGuid }),
+  /** Undo a delete made here: the reminder back in its list, its subtasks with it. */
+  reminderUndelete: (guid: string) => invoke<void>("reminder_undelete", { guid }),
 
   noteFolders: () => invoke<NoteFolder[]>("note_folders"),
   noteParagraph: (guid: string, start: number, change: { style?: number; checked?: boolean; expect?: string }) =>

@@ -58,6 +58,7 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
       [[["Ctrl", "E"]], "shortcuts.actions.showAllSubtasks"],
       [[["Ctrl", "Shift", "E"]], "shortcuts.actions.hideAllSubtasks"],
       [[["Ctrl", "F"]], "shortcuts.actions.search"],
+      [[["Ctrl", "Z"]], "shortcuts.actions.undoTheLastDeletion"],
     ],
   },
   {

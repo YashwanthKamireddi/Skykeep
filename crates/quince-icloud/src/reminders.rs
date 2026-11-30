@@ -1615,6 +1615,31 @@ pub async fn delete_cloudkit(
     Ok(())
 }
 
+/// Bring back a reminder [`delete_cloudkit`] marked deleted: Apple keeps the record whole
+/// (Recently Deleted), so marking it not deleted again puts it back in its list, as Recover
+/// does on the phone.
+pub async fn restore_cloudkit(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    reminder: &Reminder,
+) -> Result<()> {
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    client
+        .update_record_signed(
+            ZONE,
+            &reminder.guid,
+            "Reminder",
+            None,
+            serde_json::json!({
+                "Deleted": { "type": "NUMBER_INT64", "value": 0 },
+                "LastModifiedDate": { "type": "TIMESTAMP", "value": now_millis() },
+            }),
+        )
+        .await?;
+    Ok(())
+}
+
 /// What to change about a reminder. Anything left `None` is untouched.
 ///
 /// Written as one request so a title and a due date set together cannot half-apply.

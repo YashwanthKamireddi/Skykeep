@@ -978,6 +978,10 @@
       "highestFirst": "Tertinggi Dahulu",
       "ascending": "Naik",
       "descending": "Turun"
+    },
+    "undo": {
+      "deleted": "“{title}” dihapus",
+      "undo": "Urungkan"
     }
   },
   "calendar": {
@@ -1612,7 +1616,8 @@
       "resetZoom": "Atur ulang zoom",
       "playAVideoOrLivePhoto": "Putar video atau Live Photo",
       "closeTheViewer": "Tutup penampil",
-      "floatOnTop": "Selalu tampilkan jendela di atas"
+      "floatOnTop": "Selalu tampilkan jendela di atas",
+      "undoTheLastDeletion": "Urungkan penghapusan terakhir"
     }
   },
   "downloads": {

@@ -978,6 +978,10 @@
       "highestFirst": "La plus haute en premier",
       "ascending": "Croissant",
       "descending": "Décroissant"
+    },
+    "undo": {
+      "deleted": "« {title} » supprimé",
+      "undo": "Annuler"
     }
   },
   "calendar": {
@@ -1612,7 +1616,8 @@
       "resetZoom": "Réinitialiser le zoom",
       "playAVideoOrLivePhoto": "Lire une vidéo ou une Live Photo",
       "closeTheViewer": "Fermer la visionneuse",
-      "floatOnTop": "Garder la fenêtre au premier plan"
+      "floatOnTop": "Garder la fenêtre au premier plan",
+      "undoTheLastDeletion": "Annuler la dernière suppression"
     }
   },
   "downloads": {

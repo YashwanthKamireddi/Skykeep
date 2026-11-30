@@ -11,7 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { usePending } from "../lib/pending";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { useErrorToast } from "../components/Toast";
+import { dismissToast, toast, useErrorToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
 import { EmptyState } from "../components/EmptyState";
 import { SearchField } from "../components/SearchField";
@@ -492,6 +492,8 @@ export function RemindersView() {
 
   const inList = selection.type === "list";
   const listGuid = inList ? selection.guid : null;
+  /** The last reminder deleted here, with the rows that went with it, for Undo (Ctrl+Z). */
+  const [undoable, setUndoable] = useState<{ reminder: Reminder; rows: Reminder[]; at: number } | null>(null);
   /** Sort By's menu, open under its button. */
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
   /** The built-in view open, if one is. */
@@ -895,6 +897,34 @@ export function RemindersView() {
       // A subtask goes with its parent, as on the phone.
       (rows) => rows.filter((x) => x.guid !== r.guid && x.parentGuid !== r.guid),
     );
+  /**
+   * Undo for the last reminder deleted here, as Edit ▸ Undo has it on the Mac: back in its list
+   * at once, its subtasks with it, and the delete taken back at Apple through the outbox (taken
+   * off the queue if it had not gone yet, a restore after it if it had). Rows held in a list
+   * that is not the one open come back when that list is read.
+   */
+  const undoDelete = (u: { reminder: Reminder; rows: Reminder[] }) => {
+    setUndoable((was) => (was?.reminder.guid === u.reminder.guid ? null : was));
+    const here = selection.type === "list" && selection.guid === u.reminder.listGuid;
+    return write(
+      u.reminder,
+      () => api.reminderUndelete(u.reminder.guid),
+      here ? (rows) => [...rows.filter((x) => !u.rows.some((y) => y.guid === x.guid)), ...u.rows] : undefined,
+    );
+  };
+  const undoRef = useRef(undoDelete);
+  undoRef.current = undoDelete;
+  // Deleted, said in a toast with Undo, as Calendar says it; Ctrl+Z does the same after.
+  useEffect(() => {
+    if (!undoable) return undefined;
+    const u = undoable;
+    const id = toast({
+      message: t("reminders.undo.deleted", { title: u.reminder.title || t("reminders.newReminder") }),
+      action: { label: t("reminders.undo.undo"), run: () => void undoRef.current(u) },
+      duration: 8000,
+    });
+    return () => dismissToast(id);
+  }, [undoable?.at]);
   const rename = (r: Reminder, title: string) =>
     title.trim() && title.trim() !== r.title
       ? write(
@@ -1103,7 +1133,7 @@ export function RemindersView() {
     await readItemsRef.current().catch(() => {});
   };
 
-  /** Deleting asks first: there is no bringing a reminder back from here. */
+  /** Deleting asks first, as it takes the reminder from every device; Undo can bring it back. */
   const askRemove = async (r: Reminder) => {
     const subtasks = items.filter((x) => x.parentGuid === r.guid).length;
     const sure = await confirm({
@@ -1123,7 +1153,9 @@ export function RemindersView() {
     const neighbour = rowsNow[at + 1] ?? rowsNow[at - 1];
     const next = neighbour?.dataset.guid ?? null;
     // The row goes at once (remove shows it before Apple answers), and the keys with it.
+    const rows = items.filter((x) => x.guid === r.guid || x.parentGuid === r.guid);
     void remove(r);
+    setUndoable({ reminder: r, rows, at: Date.now() });
     if (next) {
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(next)}"]`)?.focus(),
@@ -1181,6 +1213,13 @@ export function RemindersView() {
       e.preventDefault();
       searchRef.current?.focus();
       searchRef.current?.select();
+      return;
+    }
+    // Ctrl+Z, Edit ▸ Undo: the last delete taken back. A field being typed in keeps its own undo.
+    if (command && !e.shiftKey && k === "z" && !typing && undoable) {
+      e.preventDefault();
+      if (e.repeat) return;
+      void undoDelete(undoable);
       return;
     }
     // The reminder the keys act on: the row the focus is in, or the one whose details are open.

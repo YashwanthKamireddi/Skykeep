@@ -348,7 +348,26 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             // Its new id, as the app's command answers.
             return guid;
           }
-        case "reminder_delete": return null;
+        // A delete takes the reminder and its subtasks out, as the library does; Undo
+        // (`reminder_undelete`, kept in `__undeletes`) puts them back as they were.
+        case "reminder_delete": {
+          const binned = (window.__binned ??= {});
+          for (const from of [reminderItems, window.__extraReminders ?? []]) {
+            for (let i = from.length - 1; i >= 0; i--) {
+              if (from[i].guid === args.guid || from[i].parentGuid === args.guid) {
+                (binned[args.guid] ??= []).push([from, from[i]]);
+                from.splice(i, 1);
+              }
+            }
+          }
+          return null;
+        }
+        case "reminder_undelete": {
+          (window.__undeletes ??= []).push(args.guid);
+          for (const [from, r] of window.__binned?.[args.guid] ?? []) from.push(r);
+          if (window.__binned) delete window.__binned[args.guid];
+          return null;
+        }
         case "reminder_set_done":
           (window.__done ??= []).push(args);
           // A slow network, when a test asks for one.

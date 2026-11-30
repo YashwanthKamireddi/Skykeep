@@ -978,6 +978,10 @@
       "highestFirst": "最高的优先",
       "ascending": "升序",
       "descending": "降序"
+    },
+    "undo": {
+      "deleted": "已删除“{title}”",
+      "undo": "撤销"
     }
   },
   "calendar": {
@@ -1612,7 +1616,8 @@
       "resetZoom": "重置缩放",
       "playAVideoOrLivePhoto": "播放视频或实况照片",
       "closeTheViewer": "关闭查看器",
-      "floatOnTop": "窗口置顶"
+      "floatOnTop": "窗口置顶",
+      "undoTheLastDeletion": "撤销上一次删除"
     }
   },
   "downloads": {
