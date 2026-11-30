@@ -226,7 +226,7 @@ object PhotoBackup {
    * removes a photo's GPS from what an app reads unless it holds ACCESS_MEDIA_LOCATION and asks
    * for the original), so a backed-up photo still knows where it was taken.
    */
-  private fun original(context: Context, uri: android.net.Uri): android.net.Uri =
+  internal fun original(context: Context, uri: android.net.Uri): android.net.Uri =
     if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_MEDIA_LOCATION) ==
       android.content.pm.PackageManager.PERMISSION_GRANTED
     ) MediaStore.setRequireOriginal(uri) else uri

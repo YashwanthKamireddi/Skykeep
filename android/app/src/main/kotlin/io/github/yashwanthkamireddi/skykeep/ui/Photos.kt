@@ -366,14 +366,30 @@ fun PhotosPage(engine: AccountInterface) {
       delay(if (uploads.any { !it.ended }) 1_000 else 4_000)
     }
   }
-  // Android's photo picker: the person chooses what goes, and Skykeep needs no access to the
-  // rest of the phone's photos for it.
+  // Photo access, as Photo Backup asks for it: with it, what is picked goes with its own name and
+  // where it was taken (PickedMedia); without it, as the picker hands it over.
+  val access = (if (Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+  else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)) + android.Manifest.permission.ACCESS_MEDIA_LOCATION
+  val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+  // Android's photo picker: the person chooses what goes, and it works with no photo access too.
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
     if (uris.isEmpty()) return@rememberLauncherForActivityResult
     scope.launch {
-      val started = withContext(Dispatchers.IO) { SendToIphone.upload(context, uris) }
-      if (started) uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
-      else snackbar.showSnackbar("These couldn't be read to upload.")
+      val staged = withContext(Dispatchers.IO) { SendToIphone.upload(context, uris) }
+      if (staged == null) {
+        snackbar.showSnackbar("These couldn't be read to upload.")
+        return@launch
+      }
+      uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
+      // Said once, calmly, when the picker's copies had to go as they are; Allow is for next time.
+      val without = when {
+        staged.unnamed > 0 -> "Uploading without their original names and places."
+        staged.unlocated > 0 -> "Uploading without the places they were taken."
+        else -> null
+      } ?: return@launch
+      if (snackbar.showSnackbar(without, actionLabel = "Allow", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+        allow.launch(access)
+      }
     }
   }
 

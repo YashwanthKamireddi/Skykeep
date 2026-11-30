@@ -83,7 +83,7 @@ class ShareActivity : ComponentActivity() {
           stage = "copying"
           stage = withContext(Dispatchers.IO) {
             val tag = Engine.account(applicationContext).accountTag() ?: return@withContext "signedOut"
-            val batch = SendToIphone.stage(applicationContext, uris, upload = false, type = intent.type) ?: return@withContext "nothing"
+            val batch = SendToIphone.stage(applicationContext, uris, upload = false, type = intent.type)?.batch ?: return@withContext "nothing"
             n = SendToIphone.items(batch).size
             SendToIphone.start(applicationContext, batch, tag)
             "sending"

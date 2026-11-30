@@ -85,18 +85,35 @@ object SendToIphone {
   }
 
   /**
-   * The items copied under their own names into a new batch, each in a folder of its own numbered
-   * in the order given (two of one name never clash), where they wait until they have gone. Only
-   * content addresses are taken, as Android hands them to apps: a plain file path could point
-   * into Skykeep's own storage and have it upload its private files. Null when none could be read.
+   * A batch made ready to go: how many of its items had to be taken as the picker gives them
+   * (named after their number, location removed), and how many came without their location.
    */
-  fun stage(context: Context, uris: List<Uri>, upload: Boolean, type: String? = null): File? {
+  data class Staged(val batch: File, val unnamed: Int, val unlocated: Int)
+
+  /**
+   * The items copied under their own names into a new batch, each in a folder of its own numbered
+   * in the order given (two of one name never clash), where they wait until they have gone. A
+   * photo or video the phone keeps is read from MediaStore when Skykeep may ([PickedMedia]), so
+   * it goes with its own name and where it was taken. Only content addresses are taken, as
+   * Android hands them to apps: a plain file path could point into Skykeep's own storage and have
+   * it upload its private files. Null when none could be read.
+   */
+  fun stage(context: Context, uris: List<Uri>, upload: Boolean, type: String? = null): Staged? {
     val batch = File(batches(context), (if (upload) UPLOAD else "") + UUID.randomUUID())
+    var unnamed = 0
+    var unlocated = 0
     val copied = uris.withIndex().count { (n, uri) ->
       runCatching {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@runCatching false
-        val file = File(batch, "$n/${nameOf(context, uri, type)}").also { it.parentFile?.mkdirs() }
-        context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        val original = PickedMedia.original(context, uri)
+        val name = original?.name?.let { DriveFiles.safeName(it) } ?: nameOf(context, uri, type)
+        val file = File(batch, "$n/$name").also { it.parentFile?.mkdirs() }
+        // The original refused after all (its permission withdrawn just now): the copy Android
+        // offers goes instead, under the item's own name still.
+        val read = original?.let { o -> runCatching { context.contentResolver.openInputStream(o.read) }.getOrNull() }
+        (read ?: context.contentResolver.openInputStream(uri)!!).use { input -> file.outputStream().use { input.copyTo(it) } }
+        if (original == null) unnamed++
+        if (read == null || original?.located != true) unlocated++
         true
       }.getOrDefault(false)
     }
@@ -104,20 +121,20 @@ object SendToIphone {
       batch.deleteRecursively()
       return null
     }
-    return batch
+    return Staged(batch, unnamed, unlocated)
   }
 
   /**
    * Photos and videos picked in Photos uploaded to iCloud Photos, as Send to iPhone sends them
    * (the engine's photo backup, so a photo iCloud already has is taken as done, never a second
-   * copy). Called while Skykeep is on screen, as a user-initiated job must be. False when none
+   * copy). Called while Skykeep is on screen, as a user-initiated job must be. Null when none
    * could be read, or no one is signed in.
    */
-  fun upload(context: Context, uris: List<Uri>): Boolean {
-    val tag = Engine.account(context).accountTag() ?: return false
-    val batch = stage(context, uris, upload = true) ?: return false
-    start(context, batch, tag)
-    return true
+  fun upload(context: Context, uris: List<Uri>): Staged? {
+    val tag = Engine.account(context).accountTag() ?: return null
+    val staged = stage(context, uris, upload = true) ?: return null
+    start(context, staged.batch, tag)
+    return staged
   }
 
   /** An upload as Photos shows it: how far it has come, and whether it is through. */
@@ -202,8 +219,18 @@ object SendToIphone {
    * Every file still waiting in `batch` sent, each deleted once it has gone, then one
    * notification says how it ended. `tag` is the Apple Account it was shared to: signed out or
    * another account signed in since, nothing goes to it. `progress` is told after each file.
+   *
+   * One run per batch at a time. Android stops the job when the network drops and starts it
+   * again when it is back, but the file being uploaded then can't be stopped mid-way, so the
+   * new run waits for it: otherwise both take the same file, and the one that finds it already
+   * gone said "couldn't be uploaded" about a photo that went (seen on a Wi-Fi blip).
    */
-  fun send(context: Context, batch: File, tag: String?, progress: (Int, Int) -> Unit = { _, _ -> }) {
+  fun send(context: Context, batch: File, tag: String?, progress: (Int, Int) -> Unit = { _, _ -> }) =
+    synchronized(running.computeIfAbsent(batch.name) { Any() }) { sendNow(context, batch, tag, progress) }
+
+  private val running = ConcurrentHashMap<String, Any>()
+
+  private fun sendNow(context: Context, batch: File, tag: String?, progress: (Int, Int) -> Unit) {
     val engine = Engine.account(context)
     val upload = isUpload(batch)
     val log = outcome(batch)
@@ -222,11 +249,19 @@ object SendToIphone {
       batch.deleteRecursively()
       return
     }
-    // Those kept from an earlier try go now: their failure is let go of.
-    if (upload) log.writeText(Tally.forAnotherTry(lines(batch)).joinToString("") { "$it\n" })
+    // Let go of already (OK on its card): nothing is left to send or tell.
+    if (!batch.isDirectory) return
+    if (upload) {
+      // Going again (Try Again, or Android restarting the job once the network is back): no
+      // longer ended, so Photos shows it uploading and never lets it go while it goes.
+      ended(batch).delete()
+      // Those kept from an earlier try go now: their failure is let go of.
+      log.writeText(Tally.forAnotherTry(lines(batch)).joinToString("") { "$it\n" })
+    }
     val todo = items(batch)
     var folder: String? = null
     todo.forEachIndexed { i, file ->
+      if (!batch.isDirectory) return
       progress(i, todo.size)
       val name = file.name
       // A key of its own per batch and place: sent again after a restart, Photos takes it as
@@ -254,7 +289,8 @@ object SendToIphone {
         // try is found then, never sent twice); a share has no one there to try again.
         if (upload) "R\t$name: ${e.reason("it couldn't be uploaded")}" else "F\t$name: ${e.reason("it couldn't be sent")}"
       }
-      log.appendText(line + "\n")
+      // Let go of while this file went: nothing is left to tell.
+      if (runCatching { log.appendText(line + "\n") }.isFailure) return
       if (!line.startsWith("R\t")) file.parentFile?.deleteRecursively()
     }
     val lines = lines(batch)
