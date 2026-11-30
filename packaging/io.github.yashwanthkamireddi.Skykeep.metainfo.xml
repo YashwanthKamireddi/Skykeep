@@ -103,6 +103,11 @@
     <color type="primary" scheme_preference="dark">#0B2A4A</color>
   </branding>
   <releases>
+    <release version="0.1.47" date="2026-11-30">
+      <description>
+        <p>Zoom in every window: Ctrl + and Ctrl − make everything larger or smaller, Ctrl 0 goes back to actual size, and Settings › General remembers it. Calendar can make custom repeats (every few weeks on chosen days, a date or "the second Tuesday" of each month) and end them after a number of times or on a date. Drive has search, Notes has a menu on each note in the list, and Contacts can be sorted by first or last name. On Android, Skykeep tells you when a new version is out and installs it when you ask, can back up the photos already on your phone, and has an Upload button in Photos. Photos syncs for accounts whose library Apple moved, no longer counts a photo already in iCloud as a failed upload, and stops downloading shared-album thumbnails again and again. Fixed: Android warning that contacts were only on the phone, a repeating all-day reminder moving a day early around a clock change, unusual repeat rules that could stop Calendar from syncing, and English item counts in other languages. Reminder lists and the Notes list open faster, and right after launch Photos reads the pictures you are looking at first. On Linux, other programs and desktop shells can show your calendar and reminders through D-Bus (see docs/dbus.md).</p>
+      </description>
+    </release>
     <release version="0.1.46" date="2026-11-27">
       <description>
         <p>Free up iCloud space: Settings shows what fills your iCloud, and photos, videos and iCloud Drive files that are already in your backup can leave iCloud, each one checked byte for byte against Apple's own copy first, to Recently Deleted so you can undo for 30 days. Favourites, Hidden, edited photos and the Shared Library stay. Skykeep now notices when iCloud's services stop taking its session and renews it by itself, instead of every app quietly saying "Didn't update". Notes tables no longer show some of their cells empty (#289). On Windows, saving a file again while it is still uploading no longer leaves a conflicted copy. The Backup card keeps Shared Albums under Photos, its switches no longer ask you to choose the folder again, Settings fits a narrow window, and storage or a folder whose status can't be read says so.</p>
