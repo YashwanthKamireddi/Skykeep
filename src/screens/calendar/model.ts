@@ -119,8 +119,65 @@ export function setWeekStart(choice: WeekStartChoice) {
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key === WEEK_KEY || e.key === null) refreshWeek();
+    if (e.key === null || e.key === DAYS_KEY || e.key === DAY_STARTS_KEY || e.key === DAY_ENDS_KEY) {
+      window.dispatchEvent(new Event(WEEK_CHANGED));
+    }
   });
 }
+
+/*
+ * Calendar on the Mac, Settings › General: "Days per week" (7, or 5 for Monday to Friday) and
+ * "Day starts at" / "Day ends at", the working day Week and Day shade around and open on.
+ * Apple keeps these on each Mac, not in iCloud, so they are this computer's too. Apple's
+ * defaults: 7 days, 8 AM to 6 PM.
+ */
+const DAYS_KEY = "quince.calendar.daysPerWeek";
+const DAY_STARTS_KEY = "quince.calendar.dayStarts";
+const DAY_ENDS_KEY = "quince.calendar.dayEnds";
+export type DaysPerWeek = 5 | 7;
+function storedHour(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const v = Number(window.localStorage.getItem(key));
+    return window.localStorage.getItem(key) !== null && Number.isInteger(v) && v >= min && v <= max ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+export function daysPerWeek(): DaysPerWeek {
+  try {
+    return window.localStorage.getItem(DAYS_KEY) === "5" ? 5 : 7;
+  } catch {
+    return 7;
+  }
+}
+/** The working day, in whole hours from midnight: it starts at `starts` and ends at `ends`. */
+export function workingDay(): { starts: number; ends: number } {
+  const starts = storedHour(DAY_STARTS_KEY, 8, 0, 23);
+  const ends = storedHour(DAY_ENDS_KEY, 18, 1, 24);
+  return ends > starts ? { starts, ends } : { starts: 8, ends: 18 };
+}
+function store(key: string, value: string | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    // Applies for now; Apple's default on the next launch.
+  }
+  window.dispatchEvent(new Event(WEEK_CHANGED));
+}
+export const setDaysPerWeek = (n: DaysPerWeek) => store(DAYS_KEY, n === 7 ? null : "5");
+/** A day that would end before it starts is moved along with it, as Calendar's pickers do. */
+export function setWorkingDay(starts: number, ends: number) {
+  try {
+    window.localStorage.setItem(DAY_STARTS_KEY, String(starts));
+  } catch {
+    // As above.
+  }
+  store(DAY_ENDS_KEY, String(ends));
+}
+/** The days a week shows: all seven, or Monday to Friday. */
+export const weekShown = (week: Date[]) =>
+  daysPerWeek() === 5 ? week.filter((d) => d.getDay() !== 0 && d.getDay() !== 6) : week;
 export function onWeekChange(run: () => void): () => void {
   window.addEventListener(WEEK_CHANGED, run);
   return () => window.removeEventListener(WEEK_CHANGED, run);

@@ -47,7 +47,7 @@ import { Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
-import { localeFirstDay, setWeekStart, weekStartChoice, type WeekStartChoice } from "./calendar/model";
+import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
 import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName } from "../lib/i18n";
@@ -989,6 +989,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <ZoomRow />
               <LanguageRow />
               <WeekStartRow />
+              <WorkWeekRows />
               <DefaultCalendarRow />
             </div>
             <div className="settings-group">
@@ -1320,6 +1321,64 @@ function DefaultCalendarRow() {
         options={calendars.map((c) => ({ value: c.guid, label: c.title }))}
       />
     </div>
+  );
+}
+
+/** Calendar's days per week and working day, as Calendar on a Mac has them in Settings ›
+ *  General: Week shows seven days or Monday to Friday, and Day and Week open at the day's start
+ *  and shade the hours outside it. Kept on this computer, as the Mac keeps them. */
+function WorkWeekRows() {
+  const { t } = useI18n();
+  const [days, setDays] = useState<DaysPerWeek>(daysPerWeek);
+  const [day, setDay] = useState(workingDay);
+  const hours = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i).map((h) => ({
+      value: String(h),
+      label: h === 0 || h === 24 ? t("settings.midnight") : hourLabel(h),
+    }));
+  const choose = (starts: number, ends: number) => {
+    // A day that would end before it starts moves its end along, as Calendar's pickers do.
+    const next = { starts, ends: ends > starts ? ends : Math.min(24, starts + 1) };
+    setDay(next);
+    setWorkingDay(next.starts, next.ends);
+  };
+  return (
+    <>
+      <div className="settings-row">
+        <span className="settings-label">{t("settings.daysPerWeek")}</span>
+        <Picker
+          label={t("settings.daysPerWeek")}
+          value={String(days)}
+          onChange={(v) => {
+            const next: DaysPerWeek = v === "5" ? 5 : 7;
+            setDays(next);
+            setDaysPerWeek(next);
+          }}
+          options={[
+            { value: "5", label: new Intl.NumberFormat(dateLocale()).format(5) },
+            { value: "7", label: new Intl.NumberFormat(dateLocale()).format(7) },
+          ]}
+        />
+      </div>
+      <div className="settings-row">
+        <span className="settings-label">{t("settings.dayStartsAt")}</span>
+        <Picker
+          label={t("settings.dayStartsAt")}
+          value={String(day.starts)}
+          onChange={(v) => choose(Number(v), day.ends)}
+          options={hours(0, 23)}
+        />
+      </div>
+      <div className="settings-row">
+        <span className="settings-label">{t("settings.dayEndsAt")}</span>
+        <Picker
+          label={t("settings.dayEndsAt")}
+          value={String(day.ends)}
+          onChange={(v) => choose(day.starts, Number(v))}
+          options={hours(day.starts + 1, 24)}
+        />
+      </div>
+    </>
   );
 }
 
