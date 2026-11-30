@@ -137,7 +137,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
           Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("How your password is handled", style = MaterialTheme.typography.titleSmall)
             Text(
-              "Skykeep signs in the way Apple's own sign-in does (SRP): it proves your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone's Android Keystore, left out of backups, and erases them when you sign out. It talks only to Apple.",
+              "Skykeep signs in the way Apple's own sign-in does (SRP): it proves your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone's Android Keystore, left out of backups, and erases them when you sign out. Your password and data go only to Apple.",
               style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }

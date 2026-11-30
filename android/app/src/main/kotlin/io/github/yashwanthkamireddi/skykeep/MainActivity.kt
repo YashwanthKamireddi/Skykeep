@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     widgetLaunch = WidgetIntents.parseLaunchTarget(intent)
+    // Skykeep's own updates: at most one look at GitHub a day, on opening (update/Updates.kt).
+    if (savedInstanceState == null) io.github.yashwanthkamireddi.skykeep.update.Updates.onAppOpened(this)
     enableEdgeToEdge()
     setContent {
       SkykeepTheme {

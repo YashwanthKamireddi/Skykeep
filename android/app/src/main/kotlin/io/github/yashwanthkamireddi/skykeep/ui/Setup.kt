@@ -83,7 +83,7 @@ fun Welcome(onContinue: () -> Unit) {
     Spacer(Modifier.height(28.dp))
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
       Fact(R.drawable.ic_cloud_off, "Works offline. Everything opens from this phone, and changes send when you're back online.")
-      Fact(R.drawable.ic_lock, "Talks only to Apple. No Skykeep account, no ads, no tracking.")
+      Fact(R.drawable.ic_lock, "Your data goes only to Apple. No Skykeep account, no ads, no tracking.")
       Fact(R.drawable.ic_check_circle, "Free and open source, made by an independent developer. Not made by or affiliated with Apple.")
     }
     Spacer(Modifier.weight(1f))

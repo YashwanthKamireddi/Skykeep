@@ -33,6 +33,10 @@
          notification showing. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Skykeep's own updates (update/Updates.kt): a new release handed to Android's installer
+         when the person presses Update. Android also asks them to allow it, once, in its
+         "Install unknown apps" setting, and confirms each install itself. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -148,6 +152,9 @@
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+        <!-- Android's answer to an update's install session (Updates.kt); only Android's
+             installer, through the session's own PendingIntent, sends it. -->
+        <receiver android:name=".update.InstallResult" android:exported="false" />
         <receiver android:name=".sync.ReminderAlertReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

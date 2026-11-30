@@ -277,6 +277,7 @@ private fun Home(
       TextButton(onClick = { onOpen(Page.Settings) }) { Text("Review") }
     }
   }
+  UpdateNotice()
   // Phone makers' battery savers pause apps that aren't opened often, and a sync with them. Said
   // only when it has happened: nothing synced cleanly for two days, though Skykeep has synced
   // before.
@@ -604,7 +605,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
   SectionLabel("Privacy")
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Text(
-      "Skykeep talks only to Apple: no Skykeep account, no ads, no analytics, no crash reports. It signs in the way Apple's own sign-in does (SRP), proving your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone's Android Keystore, left out of backups, and erases them when you sign out. Your library is stored in this app's own storage on this phone.",
+      "Skykeep talks only to Apple, and to GitHub about once a day to see whether a newer Skykeep is out (nothing about you is sent). No Skykeep account, no ads, no analytics, no crash reports. It signs in the way Apple's own sign-in does (SRP), proving your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone's Android Keystore, left out of backups, and erases them when you sign out. Your library is stored in this app's own storage on this phone.",
       style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp),
     )
   }
@@ -613,6 +614,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Text("Skykeep${version?.let { " $it" } ?: ""}", style = MaterialTheme.typography.titleMedium)
+      UpdateRow()
       Text("Free and open source (GPL-3.0), made by an independent developer. Not made by or affiliated with Apple. iCloud, iPhone and Apple are trademarks of Apple Inc.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       TextButton(onClick = {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YashwanthKamireddi/Skykeep")))
