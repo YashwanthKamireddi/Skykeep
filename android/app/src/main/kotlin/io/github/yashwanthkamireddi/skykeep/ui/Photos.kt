@@ -12,6 +12,9 @@ import android.os.CancellationSignal
 import android.util.LruCache
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +58,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -102,6 +106,7 @@ import androidx.core.content.FileProvider
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY
+import io.github.yashwanthkamireddi.skykeep.sync.SendToIphone
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.mark
 import java.io.File
@@ -114,6 +119,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -340,6 +346,37 @@ fun PhotosPage(engine: AccountInterface) {
   }
   LaunchedEffect(key) { if (key != "hidden") hiddenOpen = false; selected = emptySet() }
 
+  // Uploads from the Upload button, read from their own folders (so they are right after the
+  // app was closed mid-way): each second while one goes, every few seconds otherwise. One that
+  // ended with everything gone is said once and let go of; one with failures stays until OK.
+  var uploads by remember { mutableStateOf<List<SendToIphone.Upload>>(emptyList()) }
+  LaunchedEffect(Unit) {
+    var ended = emptySet<String>()
+    while (true) {
+      val now = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
+      val through = now.filter { it.ended && it.tally.failed.isEmpty() }
+      // Just ended with photos in iCloud: the library read again, so they appear.
+      if (now.any { it.ended && it.batch.name !in ended && it.tally.uploaded > 0 }) syncPhotos(context)
+      ended = now.filter { it.ended }.map { it.batch.name }.toSet()
+      through.forEach { withContext(Dispatchers.IO) { SendToIphone.dismiss(it.batch) } }
+      uploads = now - through.toSet()
+      through.sumOf { it.tally.uploaded }.takeIf { it > 0 }?.let { n ->
+        launch { snackbar.showSnackbar(if (n == 1) "1 item uploaded" else "$n items uploaded") }
+      }
+      delay(if (uploads.any { !it.ended }) 1_000 else 4_000)
+    }
+  }
+  // Android's photo picker: the person chooses what goes, and Skykeep needs no access to the
+  // rest of the phone's photos for it.
+  val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    scope.launch {
+      val started = withContext(Dispatchers.IO) { SendToIphone.upload(context, uris) }
+      if (started) uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
+      else snackbar.showSnackbar("These couldn't be read to upload.")
+    }
+  }
+
   fun go(to: String) {
     collections = false
     if (to == "hidden") unlock(context) { hiddenOpen = true; key = "hidden" } else key = to
@@ -403,6 +440,12 @@ fun PhotosPage(engine: AccountInterface) {
           IconButton(onClick = { key = "library" }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Library") }
         }
         Spacer(Modifier.weight(1f))
+        // Upload, in the library only: what is picked goes to the library (not to an album).
+        if (selected.isEmpty() && key == "library") {
+          IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = "Upload", tint = mark(Palette.App.Photos))
+          }
+        }
         if (selected.isEmpty()) {
           IconButton(onClick = { collections = true }) {
             Icon(painterResource(R.drawable.ic_albums), contentDescription = "Collections", tint = mark(Palette.App.Photos))
@@ -416,6 +459,23 @@ fun PhotosPage(engine: AccountInterface) {
           Text(
             listOfNotNull(span(idx), if (n == 1) "1 item" else "$n items").joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      if (selected.isEmpty() && key == "library") uploads.forEach { up ->
+        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+          UploadPanel(
+            up,
+            onTryAgain = {
+              scope.launch {
+                withContext(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) }
+                uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
+              }
+            },
+            onDismiss = {
+              uploads = uploads - up
+              scope.launch(Dispatchers.IO) { SendToIphone.dismiss(up.batch) }
+            },
           )
         }
       }
@@ -449,6 +509,47 @@ fun PhotosPage(engine: AccountInterface) {
       )
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (selected.isNotEmpty()) 72.dp else 8.dp))
+  }
+}
+
+/**
+ * An upload from the Upload button as it stands: "Uploading 2 of 5" with a bar while it goes;
+ * once through with some that couldn't go, which and why, with Try Again for those that may go
+ * yet, until the person says OK.
+ */
+@Composable
+private fun UploadPanel(up: SendToIphone.Upload, onTryAgain: () -> Unit, onDismiss: () -> Unit) {
+  val t = up.tally
+  Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (!up.ended) {
+        Text(
+          if (t.total <= 1) "Uploading 1 item" else "Uploading ${minOf(t.through + 1, t.total)} of ${t.total}",
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        LinearProgressIndicator(
+          progress = { if (t.total == 0) 0f else t.through / t.total.toFloat() }, modifier = Modifier.fillMaxWidth(),
+          color = mark(Palette.App.Photos), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+        )
+      } else {
+        val n = t.failed.size
+        Text(
+          listOfNotNull(
+            if (t.uploaded > 0) "${t.uploaded} uploaded." else null,
+            if (n == 1) "1 couldn't be uploaded." else "$n couldn't be uploaded.",
+          ).joinToString(" "),
+          style = MaterialTheme.typography.bodyLarge,
+        )
+        for (why in t.failed.take(3)) {
+          Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (n > 3) Text("And ${n - 3} more.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.align(Alignment.End)) {
+          TextButton(onClick = onDismiss) { Text("OK") }
+          if (t.again > 0) TextButton(onClick = onTryAgain) { Text("Try Again") }
+        }
+      }
+    }
   }
 }
 
