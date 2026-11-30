@@ -3,6 +3,7 @@ package io.github.yashwanthkamireddi.skykeep
 import io.github.yashwanthkamireddi.skykeep.R
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.verticalScroll
@@ -93,12 +94,12 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
       .padding(horizontal = 28.dp).padding(top = 32.dp, bottom = 24.dp).widthIn(max = 460.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Skykeep", modifier = Modifier.size(88.dp).offset(x = (-16).dp))
+    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(88.dp).offset(x = (-16).dp))
     when (step) {
       Step.Credentials -> {
-        Text("Sign in with your Apple Account", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
-          value = appleId, onValueChange = { appleId = it }, label = { Text("Email or phone number") },
+          value = appleId, onValueChange = { appleId = it }, label = { Text(stringResource(R.string.signin_apple_id)) },
           singleLine = true, enabled = !busy,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
           modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
@@ -114,11 +115,11 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         }
         var shown by remember { mutableStateOf(false) }
         OutlinedTextField(
-          value = password, onValueChange = { password = it }, label = { Text("Password") },
+          value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.signin_password)) },
           singleLine = true, enabled = !busy,
           visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
           trailingIcon = {
-            TextButton(onClick = { shown = !shown }) { Text(if (shown) "Hide" else "Show") }
+            TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.signin_hide else R.string.signin_show)) }
           },
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
           keyboardActions = KeyboardActions(onGo = { submit() }),
@@ -127,22 +128,22 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         Button(
           onClick = { submit() }, enabled = !busy && appleId.isNotBlank() && password.isNotEmpty(),
           modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Sign In") }
+        ) { if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(stringResource(R.string.signin_sign_in)) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         TextButton(onClick = {
           runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://iforgot.apple.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }) { Text("Forgot password? (opens Apple's page)") }
+        }) { Text(stringResource(R.string.signin_forgot)) }
         // What happens to the password, each part literally true of this build.
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
           Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("How your password is handled", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.titleSmall)
             Text(
-              "Skykeep signs in the way Apple's own sign-in does (SRP): it proves your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone's Android Keystore, left out of backups, and erases them when you sign out. Your password and data go only to Apple.",
+              stringResource(R.string.signin_how_body),
               style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
-        Text("Skykeep is not made by or affiliated with Apple.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.signin_not_apple), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       Step.Code -> {
         // Where Apple can send a code: its devices, or a trusted phone number by text. Someone
@@ -155,14 +156,14 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         }
         val o = options
         val devices = o == null || o.trustedDevices > 0u
-        Text("Enter the code", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.signin_code_title), style = MaterialTheme.typography.headlineMedium)
         Text(
           when {
-            o?.securityKey == true -> "This Apple Account signs in with a security key, which Skykeep can't use yet. Sign in at icloud.com in a browser with your key instead."
-            o?.tooManyCodesSent == true -> "Apple has sent too many codes for now. Wait a while, then try again."
-            texted != null -> "Apple sent a six-digit code by text to ${texted!!.maskedNumber}. Type it here."
-            devices -> "Apple sent a six-digit code to your iPhone, iPad or Mac. Allow the sign-in there, then type the code here."
-            else -> "Apple can't send a code to an Apple device for this account. Get one by text message instead."
+            o?.securityKey == true -> stringResource(R.string.signin_security_key)
+            o?.tooManyCodesSent == true -> stringResource(R.string.signin_too_many_codes)
+            texted != null -> stringResource(R.string.signin_code_texted, texted!!.maskedNumber)
+            devices -> stringResource(R.string.signin_code_devices)
+            else -> stringResource(R.string.signin_no_devices)
           },
           style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -175,7 +176,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         }
         OutlinedTextField(
           value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6); if (code.length == 6) submit() },
-          label = { Text("Code") }, singleLine = true, enabled = !busy,
+          label = { Text(stringResource(R.string.signin_code)) }, singleLine = true, enabled = !busy,
           textStyle = MaterialTheme.typography.headlineSmall.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.3f, androidx.compose.ui.unit.TextUnitType.Em)),
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
           modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
@@ -185,15 +186,15 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         TextButton(
           onClick = { run { texted?.let { account.sendSms(it.id) } ?: account.resendToDevices() } },
           enabled = !busy && o?.securityKey != true,
-        ) { Text("Send a new code") }
+        ) { Text(stringResource(R.string.signin_send_new_code)) }
         // Each trusted number Apple will text, the way icloud.com offers them.
         if (o != null && !o.securityKey) for (phone in o.phones) {
           if (texted?.id == phone.id) continue
           TextButton(onClick = { run { account.sendSms(phone.id); texted = phone; code = "" } }, enabled = !busy) {
-            Text("Text a code to ${phone.maskedNumber}")
+            Text(stringResource(R.string.signin_text_code_to, phone.maskedNumber))
           }
         }
-        TextButton(onClick = { step = Step.Credentials; code = ""; error = null }, enabled = !busy) { Text("Use a different account") }
+        TextButton(onClick = { step = Step.Credentials; code = ""; error = null }, enabled = !busy) { Text(stringResource(R.string.signin_different_account)) }
       }
     }
   }

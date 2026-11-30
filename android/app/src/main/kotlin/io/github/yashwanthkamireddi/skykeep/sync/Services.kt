@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.SyncResult
 import android.os.Bundle
 import android.os.IBinder
+import io.github.yashwanthkamireddi.skykeep.R
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 
@@ -91,17 +92,15 @@ internal fun calendarPass(context: Context, engine: uniffi.quince_mobile.Account
   val (from, to) = CalendarSync.span()
   val tz = java.util.TimeZone.getDefault().id
   val confirmed = Outcome.massRemovalConfirmed(context, authority)
-  val (sent, kept) = CalendarSync.send(context.contentResolver, a, confirmed) { engine.calendarSend(it) }
+  val (sent, kept) = CalendarSync.send(context.contentResolver, a, confirmed, context.resources) { engine.calendarSend(it) }
   val window = engine.calendarWindow(from, to, tz)
   val done = CalendarSync.sync(context.contentResolver, a, window, from, to, confirmed, kept)
   val said = buildList {
-    add("${done.calendars} calendars, ${window.events.size} events · ${done.added} added, ${done.updated} updated, ${done.removed} removed")
-    if (sent.sent > 0) add("${sent.sent} sent to iCloud")
-    if (sent.later > 0) add("${sent.later} to send again")
-    if (sent.failed > 0) add("${sent.failed} not taken by iCloud: ${sent.reason}")
-    if (sent.held > 0) add("${sent.held} changes on this phone held until you confirm")
-    if (done.held > 0) add("${done.held} no longer in iCloud, kept on this phone until you confirm")
-  }.joinToString(" · ")
+    add(context.getString(R.string.sync_calendars_events, context.count(R.plurals.sync_calendars, done.calendars), context.count(R.plurals.sync_events, window.events.size)))
+    add(context.getString(R.string.sync_changes, done.added, done.updated, done.removed))
+    addAll(context.sentParts(sent.sent, sent.later, sent.failed, sent.reason, sent.held))
+    if (done.held > 0) add(context.count(R.plurals.sync_held_gone, done.held))
+  }.joinToString(SAID_JOIN)
   // The sync worked: Apple answered. What it refused stays on this phone, said separately.
   val (here, why) = CalendarSync.onlyHere(context.contentResolver, a)
   Outcome.record(context, authority, true, said, held = done.held + sent.held, onlyHere = here, why = why)
@@ -110,7 +109,7 @@ internal fun calendarPass(context: Context, engine: uniffi.quince_mobile.Account
 } catch (x: Exception) {
   if (!x.fromEngine()) throw x
   // Apple busy or unreachable, or the session gone: tried again later, backing off.
-  Outcome.record(context, authority, false, x.reason("Calendar couldn't be read."))
+  Outcome.record(context, authority, false, x.reason(context.getString(R.string.sync_calendar_unreadable)))
   Pass.Again
 }
 
@@ -147,19 +146,17 @@ internal fun contactsPass(context: Context, engine: uniffi.quince_mobile.Account
   }
   val said = buildList {
     val people = ContactsSync.cards(context.contentResolver, a)
-    add(if (done == null) "$people contacts · unchanged" else "$people contacts · ${done.added} added, ${done.updated} updated, ${done.removed} removed")
-    if (sent.sent > 0) add("${sent.sent} sent to iCloud")
-    if (sent.later > 0) add("${sent.later} to send again")
-    if (sent.failed > 0) add("${sent.failed} not taken by iCloud: ${sent.reason}")
-    if (sent.held > 0) add("${sent.held} changes on this phone held until you confirm")
-    if ((done?.held ?: 0) > 0) add("${done?.held} no longer in iCloud, kept on this phone until you confirm")
-  }.joinToString(" · ")
+    add(context.count(R.plurals.sync_contacts, people))
+    add(if (done == null) context.getString(R.string.sync_unchanged) else context.getString(R.string.sync_changes, done.added, done.updated, done.removed))
+    addAll(context.sentParts(sent.sent, sent.later, sent.failed, sent.reason, sent.held))
+    if ((done?.held ?: 0) > 0) add(context.count(R.plurals.sync_held_gone, done!!.held))
+  }.joinToString(SAID_JOIN)
   // The sync worked: Apple answered. What it refused stays on this phone, said separately.
   val (here, why) = ContactsSync.onlyHere(context.contentResolver, a)
   Outcome.record(context, authority, true, said, held = (done?.held ?: 0) + sent.held, onlyHere = here, why = why)
   if (sent.later > 0) Pass.Again else Pass.Done
 } catch (x: Exception) {
   if (!x.fromEngine()) throw x
-  Outcome.record(context, authority, false, x.reason("Contacts couldn't be read."))
+  Outcome.record(context, authority, false, x.reason(context.getString(R.string.sync_contacts_unreadable)))
   Pass.Again
 }

@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.Engine
 import io.github.yashwanthkamireddi.skykeep.R
@@ -103,37 +105,38 @@ class ShareActivity : ComponentActivity() {
             Column(Modifier.navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Image(painterResource(R.drawable.app_drive), contentDescription = null, modifier = Modifier.size(44.dp))
-                Text("Send to iPhone", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.send_to_iphone), style = MaterialTheme.typography.titleLarge)
               }
               when (stage) {
                 "ask" -> {
                   val more = uris.size - names.size
+                  val listed = names.joinToString(stringResource(R.string.share_list_separator))
                   Text(
-                    names.joinToString(", ") + (if (more > 0) " and $more more" else ""),
+                    if (more > 0) pluralStringResource(R.plurals.share_names_and_more, more, listed, more) else listed,
                     style = MaterialTheme.typography.bodyLarge, maxLines = 3,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                   )
                   Text(
-                    "Photos and videos go to your iPhone's Photos; other files to Files, in iCloud Drive › “${SendToIphone.folderName()}”.",
+                    stringResource(R.string.share_where, SendToIphone.folderName()),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                   Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.TextButton(onClick = { finish() }) { Text("Cancel") }
-                    Button(onClick = { go = true }) { Text(if (uris.size == 1) "Send" else "Send ${uris.size} Items") }
+                    androidx.compose.material3.TextButton(onClick = { finish() }) { Text(stringResource(R.string.action_cancel)) }
+                    Button(onClick = { go = true }) { Text(if (uris.size == 1) stringResource(R.string.share_send) else pluralStringResource(R.plurals.share_send_items, uris.size, uris.size)) }
                   }
                 }
                 "checking", "copying" -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                   CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                  Text("Getting ready", style = MaterialTheme.typography.bodyLarge)
+                  Text(stringResource(R.string.share_getting_ready), style = MaterialTheme.typography.bodyLarge)
                 }
                 "sending" -> Text(
-                  "Sending ${if (n == 1) "1 item" else "$n items"}. Photos and videos appear in your iPhone's Photos; other files in Files, in iCloud Drive › “${SendToIphone.folderName()}”. You can close this: a notification says when it's done.",
+                  pluralStringResource(R.plurals.share_sending, n, n, SendToIphone.folderName()),
                   style = MaterialTheme.typography.bodyLarge,
                 )
-                "signedOut" -> Text("Open Skykeep and sign in first, then share again.", style = MaterialTheme.typography.bodyLarge)
-                else -> Text("Nothing here could be read to send.", style = MaterialTheme.typography.bodyLarge)
+                "signedOut" -> Text(stringResource(R.string.share_signed_out), style = MaterialTheme.typography.bodyLarge)
+                else -> Text(stringResource(R.string.share_nothing), style = MaterialTheme.typography.bodyLarge)
               }
-              if (stage !in setOf("checking", "ask", "copying")) Button(onClick = { finish() }, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+              if (stage !in setOf("checking", "ask", "copying")) Button(onClick = { finish() }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.action_done)) }
             }
           }
         }

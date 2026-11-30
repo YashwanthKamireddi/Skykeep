@@ -29,14 +29,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.quince_mobile.AccountInterface
 import uniffi.quince_mobile.NotSent
+import androidx.compose.ui.res.stringResource
+import io.github.yashwanthkamireddi.skykeep.R
 
 /** A service as the person knows it, from the engine's name for its queue. */
+@Composable
 private fun serviceName(service: String) = when (service) {
-  "contacts" -> "Contacts"
-  "calendar" -> "Calendar"
-  "reminders" -> "Reminders"
-  "notes" -> "Notes"
-  "photos" -> "Photos"
+  "contacts" -> stringResource(R.string.app_contacts)
+  "calendar" -> stringResource(R.string.app_calendar)
+  "reminders" -> stringResource(R.string.app_reminders)
+  "notes" -> stringResource(R.string.app_notes)
+  "photos" -> stringResource(R.string.app_photos)
   else -> service.replaceFirstChar { it.uppercase() }
 }
 
@@ -81,25 +84,25 @@ fun NotSentSection(engine: AccountInterface, account: Account?) {
       asked++
     }
   }
-  SectionLabel("Not Sent")
+  SectionLabel(stringResource(R.string.notsent_title))
   GroupCard(items, inset = 16) { n ->
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(
-        n.what.ifBlank { "A change in ${serviceName(n.service)}" }, style = MaterialTheme.typography.bodyLarge,
+        n.what.ifBlank { stringResource(R.string.notsent_a_change_in, serviceName(n.service)) }, style = MaterialTheme.typography.bodyLarge,
         maxLines = 2, overflow = TextOverflow.Ellipsis,
       )
       Text(
-        "${serviceName(n.service)} · ${n.reason}", style = MaterialTheme.typography.bodyMedium,
+        stringResource(R.string.notsent_service_reason, serviceName(n.service), n.reason), style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
       )
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { act(n, again = true) }) { Text("Try Again") }
-        TextButton(onClick = { act(n, again = false) }) { Text("Discard") }
+        TextButton(onClick = { act(n, again = true) }) { Text(stringResource(R.string.action_try_again)) }
+        TextButton(onClick = { act(n, again = false) }) { Text(stringResource(R.string.action_discard)) }
       }
     }
   }
   Text(
-    "iCloud didn't accept these. Try Again sends one as you made it; Discard keeps what's in iCloud.",
+    stringResource(R.string.notsent_footer),
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(horizontal = 4.dp),
   )

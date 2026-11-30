@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -138,10 +139,10 @@ private fun RemindersConfigScreen(
   Scaffold(
     topBar = {
       TopAppBar(
-        title = { Text("Choose Reminders List") },
+        title = { Text(stringResource(R.string.widget_choose_list)) },
         navigationIcon = {
           IconButton(onClick = onCancel) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = "Close")
+            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close))
           }
         },
       )
@@ -152,7 +153,7 @@ private fun RemindersConfigScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      item { SectionLabel("Smart Lists") }
+      item { SectionLabel(stringResource(R.string.widget_smart_lists)) }
       item {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
           Column {
@@ -186,7 +187,7 @@ private fun RemindersConfigScreen(
                   Icon(painterResource(icon), contentDescription = null, tint = glyphOn(colour), modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(14.dp))
-                Text(place.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(stringResource(place.title), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 if (smartCount != null) {
                   Text("$smartCount", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
@@ -202,7 +203,7 @@ private fun RemindersConfigScreen(
       }
 
       if (signedIn && lists.isNotEmpty()) {
-        item { SectionLabel("My Lists") }
+        item { SectionLabel(stringResource(R.string.widget_my_lists)) }
         item {
           Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
             Column {

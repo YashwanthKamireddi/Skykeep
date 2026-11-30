@@ -9,6 +9,8 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.text.format.DateFormat
+import androidx.annotation.StringRes
 import android.util.LruCache
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -96,6 +98,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,7 +119,6 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -178,32 +181,39 @@ private suspend fun thumbnail(context: Context, engine: AccountInterface, id: St
   }?.also { thumbs.put(id, it) }
 }
 
-/** The places Photos has besides the library, as the desktop's sidebar lists them. */
-private data class PhotoPlace(val key: String, val title: String, val icon: Int, val view: PView)
+/**
+ * The places Photos has besides the library, as the desktop's sidebar lists them. A view is named
+ * by Apple's word in the person's language ([res]); an album by its own [name], or [res] when it
+ * has none.
+ */
+private data class PhotoPlace(val key: String, @StringRes val res: Int, val icon: Int, val view: PView, val name: String? = null)
+
+@Composable
+private fun PhotoPlace.title(): String = name ?: stringResource(res)
 
 private val PLACES = listOf(
-  PhotoPlace("library", "Library", R.drawable.ic_photos, PView.Library),
-  PhotoPlace("favorites", "Favorites", R.drawable.ic_heart, PView.Favorites),
-  PhotoPlace("recents", "Recents", R.drawable.ic_clock, PView.Recents),
-  PhotoPlace("videos", "Videos", R.drawable.ic_video, PView.Videos),
-  PhotoPlace("screenshots", "Screenshots", R.drawable.ic_screenshot, PView.Screenshots),
-  PhotoPlace("panoramas", "Panoramas", R.drawable.ic_panorama, PView.Panoramas),
-  PhotoPlace("portrait", "Portrait", R.drawable.ic_portrait, PView.Portrait),
-  PhotoPlace("hidden", "Hidden", R.drawable.ic_eye_off, PView.Hidden),
-  PhotoPlace("deleted", "Recently Deleted", R.drawable.ic_trash, PView.RecentlyDeleted),
+  PhotoPlace("library", R.string.photos_library, R.drawable.ic_photos, PView.Library),
+  PhotoPlace("favorites", R.string.photos_favorites, R.drawable.ic_heart, PView.Favorites),
+  PhotoPlace("recents", R.string.photos_recents, R.drawable.ic_clock, PView.Recents),
+  PhotoPlace("videos", R.string.photos_videos, R.drawable.ic_video, PView.Videos),
+  PhotoPlace("screenshots", R.string.photos_screenshots, R.drawable.ic_screenshot, PView.Screenshots),
+  PhotoPlace("panoramas", R.string.photos_panoramas, R.drawable.ic_panorama, PView.Panoramas),
+  PhotoPlace("portrait", R.string.photos_portrait, R.drawable.ic_portrait, PView.Portrait),
+  PhotoPlace("hidden", R.string.photos_hidden, R.drawable.ic_eye_off, PView.Hidden),
+  PhotoPlace("deleted", R.string.recently_deleted, R.drawable.ic_trash, PView.RecentlyDeleted),
 )
 
 private fun placeOf(key: String, albums: List<PAlbum>, shared: List<PSharedAlbum>): PhotoPlace =
   PLACES.firstOrNull { it.key == key }
     ?: if (key.startsWith(SHARED)) key.removePrefix(SHARED).let { zone ->
-      PhotoPlace(key, shared.firstOrNull { it.zone == zone }?.title ?: "Shared Album", R.drawable.ic_albums, PView.Shared(zone))
-    } else key.removePrefix("album:").let { id -> PhotoPlace(key, albums.firstOrNull { it.id == id }?.name ?: "Album", R.drawable.ic_albums, PView.Album(id)) }
+      PhotoPlace(key, R.string.photos_shared_album, R.drawable.ic_albums, PView.Shared(zone), shared.firstOrNull { it.zone == zone }?.title)
+    } else key.removePrefix("album:").let { id -> PhotoPlace(key, R.string.photos_album, R.drawable.ic_albums, PView.Album(id), albums.firstOrNull { it.id == id }?.name) }
 
 /** A shared album's key: other people's photos too, looked at and shared from here, never changed. */
 private const val SHARED = "shared:"
 
 /** The library switcher's choices, in the desktop's words. */
-private val LIBRARIES = listOf(PLibrary.BOTH to "Both Libraries", PLibrary.PERSONAL to "Personal Library", PLibrary.SHARED to "Shared Library")
+private val LIBRARIES = listOf(PLibrary.BOTH to R.string.photos_both_libraries, PLibrary.PERSONAL to R.string.photos_personal_library, PLibrary.SHARED to R.string.photos_shared_library)
 
 /** One row of the grid: a month's heading, or a photo by its place in the index. */
 private sealed interface Cell {
@@ -211,39 +221,48 @@ private sealed interface Cell {
   data class Photo(val at: Int) : Cell
 }
 
+/** A month as the person's language writes it with its year: "October 2026", "Oktober 2026", "2026年10月". */
+private fun monthYear(): DateTimeFormatter =
+  DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "MMMMy"), Locale.getDefault())
+
 /** The grid's rows: each month's heading before its photos, in the index's order. */
 private fun cells(idx: PIndex): List<Cell> {
   val zone = ZoneId.systemDefault()
+  val format = monthYear()
   val out = ArrayList<Cell>(idx.ids.size + idx.ids.size / 20 + 1)
   var month: YearMonth? = null
   for (i in idx.ids.indices) {
     val m = YearMonth.from(Instant.ofEpochSecond(idx.taken[i]).atZone(zone))
     if (m != month) {
       month = m
-      out += Cell.Month("${m.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${m.year}", i)
+      out += Cell.Month(m.format(format), i)
     }
     out += Cell.Photo(i)
   }
   return out
 }
 
-/** "July – October 2026", the span a grid covers, as the desktop's header says it. */
-private fun span(idx: PIndex): String? {
+/**
+ * "July – October 2026", the span a grid covers, as the desktop's header says it, in the
+ * person's language; `range` is R.string.photos_span ("%1$s – %2$s").
+ */
+private fun span(idx: PIndex, range: String): String? {
   if (idx.taken.isEmpty()) return null
   val zone = ZoneId.systemDefault()
   val a = YearMonth.from(Instant.ofEpochSecond(idx.taken.min()).atZone(zone))
   val b = YearMonth.from(Instant.ofEpochSecond(idx.taken.max()).atZone(zone))
-  fun name(m: YearMonth) = m.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
+  val withYear = monthYear()
+  val month = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "LLLL"), Locale.getDefault())
   return when {
-    a == b -> "${name(a)} ${a.year}"
-    a.year == b.year -> "${name(a)} – ${name(b)} ${b.year}"
-    else -> "${name(a)} ${a.year} – ${name(b)} ${b.year}"
+    a == b -> a.format(withYear)
+    a.year == b.year -> String.format(range, a.format(month), b.format(withYear))
+    else -> String.format(range, a.format(withYear), b.format(withYear))
   }
 }
 
 /** The person proves it is them (fingerprint, face, or the phone's screen lock) before Hidden opens. */
 private fun unlock(context: Context, onOk: () -> Unit) {
-  val prompt = BiometricPrompt.Builder(context).setTitle("Show Hidden").setSubtitle("Hidden photos stay hidden until you unlock them.")
+  val prompt = BiometricPrompt.Builder(context).setTitle(context.getString(R.string.photos_show_hidden)).setSubtitle(context.getString(R.string.photos_show_hidden_detail))
   if (Build.VERSION.SDK_INT >= 30) {
     prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
   } else {
@@ -361,7 +380,7 @@ fun PhotosPage(engine: AccountInterface) {
       through.forEach { withContext(Dispatchers.IO) { SendToIphone.dismiss(it.batch) } }
       uploads = now - through.toSet()
       through.sumOf { it.tally.uploaded }.takeIf { it > 0 }?.let { n ->
-        launch { snackbar.showSnackbar(if (n == 1) "1 item uploaded" else "$n items uploaded") }
+        launch { snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.photos_items_uploaded, n, n)) }
       }
       delay(if (uploads.any { !it.ended }) 1_000 else 4_000)
     }
@@ -373,7 +392,7 @@ fun PhotosPage(engine: AccountInterface) {
     scope.launch {
       val started = withContext(Dispatchers.IO) { SendToIphone.upload(context, uris) }
       if (started) uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
-      else snackbar.showSnackbar("These couldn't be read to upload.")
+      else snackbar.showSnackbar(context.getString(R.string.photos_upload_unreadable))
     }
   }
 
@@ -387,13 +406,13 @@ fun PhotosPage(engine: AccountInterface) {
    * Photos sync, which sends what waits before it reads. Asked for once the Undo has had its
    * moment: a change undone before it went is taken off the queue, and Apple hears nothing.
    */
-  fun flag(ids: List<String>, f: PFlag, on: Boolean, undo: String? = null) = scope.launch {
+  fun flag(ids: List<String>, f: PFlag, on: Boolean, @StringRes undo: Int? = null) = scope.launch {
     selected = emptySet()
     val result = runCatching { withContext(Dispatchers.IO) { engine.photosSetFlag(ids, f, on) } }
     generation++
-    result.exceptionOrNull()?.let { snackbar.showSnackbar((it as? EngineException.Failed)?.reason ?: "Photos couldn't be changed.") }
+    result.exceptionOrNull()?.let { snackbar.showSnackbar((it as? EngineException.Failed)?.reason ?: context.getString(R.string.photos_not_changed)) }
     if (result.isSuccess && undo != null) {
-      val back = snackbar.showSnackbar(undo, actionLabel = "Undo", duration = SnackbarDuration.Short)
+      val back = snackbar.showSnackbar(context.getString(undo), actionLabel = context.getString(R.string.action_undo), duration = SnackbarDuration.Short)
       if (back == SnackbarResult.ActionPerformed) {
         runCatching { withContext(Dispatchers.IO) { engine.photosSetFlag(ids, f, !on) } }
         generation++
@@ -434,30 +453,30 @@ fun PhotosPage(engine: AccountInterface) {
     Column(Modifier.fillMaxSize()) {
       Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (selected.isNotEmpty()) {
-          IconButton(onClick = { selected = emptySet() }) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel selection") }
-          Text("${selected.size} selected", style = MaterialTheme.typography.titleMedium)
+          IconButton(onClick = { selected = emptySet() }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.photos_cancel_selection)) }
+          Text(pluralStringResource(R.plurals.photos_selected, selected.size, selected.size), style = MaterialTheme.typography.titleMedium)
         } else if (key != "library") {
-          IconButton(onClick = { key = "library" }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Library") }
+          IconButton(onClick = { key = "library" }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.photos_library)) }
         }
         Spacer(Modifier.weight(1f))
         // Upload, in the library only: what is picked goes to the library (not to an album).
         if (selected.isEmpty() && key == "library") {
           IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = "Upload", tint = mark(Palette.App.Photos))
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.photos_upload), tint = mark(Palette.App.Photos))
           }
         }
         if (selected.isEmpty()) {
           IconButton(onClick = { collections = true }) {
-            Icon(painterResource(R.drawable.ic_albums), contentDescription = "Collections", tint = mark(Palette.App.Photos))
+            Icon(painterResource(R.drawable.ic_albums), contentDescription = stringResource(R.string.photos_collections), tint = mark(Palette.App.Photos))
           }
         }
       }
       if (selected.isEmpty()) Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
-        Text(place.title, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(place.title(), style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (idx != null) {
           val n = idx.ids.size
           Text(
-            listOfNotNull(span(idx), if (n == 1) "1 item" else "$n items").joinToString(" · "),
+            listOfNotNull(span(idx, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
@@ -482,7 +501,7 @@ fun PhotosPage(engine: AccountInterface) {
       when {
         idx == null -> {}
         idx.ids.isEmpty() -> Text(
-          when (key) { "deleted" -> "Nothing deleted in the last 30 days"; "favorites" -> "No favorites yet"; else -> "No photos" },
+          stringResource(when (key) { "deleted" -> R.string.photos_empty_deleted; "favorites" -> R.string.photos_empty_favorites; else -> R.string.photos_empty }),
           style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp),
         )
         else -> Grid(
@@ -500,10 +519,10 @@ fun PhotosPage(engine: AccountInterface) {
         key, selected.size, readOnly,
         onShare = { val ids = selected.toList(); selected = emptySet(); scope.launch { share(context, engine, ids) } },
         onFavorite = { flag(selected.toList(), PFlag.FAVORITE, true) },
-        onHide = { flag(selected.toList(), PFlag.HIDDEN, key != "hidden", if (key != "hidden") "Hidden" else "Shown again") },
+        onHide = { flag(selected.toList(), PFlag.HIDDEN, key != "hidden", if (key != "hidden") R.string.photos_hidden else R.string.photos_shown_again) },
         onDelete = {
           if (key == "deleted") flag(selected.toList(), PFlag.EXPUNGED, true)
-          else flag(selected.toList(), PFlag.DELETED, true, "Moved to Recently Deleted")
+          else flag(selected.toList(), PFlag.DELETED, true, R.string.photos_moved_to_deleted)
         },
         onRecover = { flag(selected.toList(), PFlag.DELETED, false) },
       )
@@ -524,7 +543,7 @@ private fun UploadPanel(up: SendToIphone.Upload, onTryAgain: () -> Unit, onDismi
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       if (!up.ended) {
         Text(
-          if (t.total <= 1) "Uploading 1 item" else "Uploading ${minOf(t.through + 1, t.total)} of ${t.total}",
+          if (t.total <= 1) stringResource(R.string.photos_uploading_one) else stringResource(R.string.photos_uploading_progress, minOf(t.through + 1, t.total), t.total),
           style = MaterialTheme.typography.bodyLarge,
         )
         LinearProgressIndicator(
@@ -533,20 +552,19 @@ private fun UploadPanel(up: SendToIphone.Upload, onTryAgain: () -> Unit, onDismi
         )
       } else {
         val n = t.failed.size
+        val notUploaded = pluralStringResource(R.plurals.photos_not_uploaded, n, n)
         Text(
-          listOfNotNull(
-            if (t.uploaded > 0) "${t.uploaded} uploaded." else null,
-            if (n == 1) "1 couldn't be uploaded." else "$n couldn't be uploaded.",
-          ).joinToString(" "),
+          if (t.uploaded > 0) stringResource(R.string.photos_upload_result, pluralStringResource(R.plurals.photos_uploaded, t.uploaded, t.uploaded), notUploaded)
+          else notUploaded,
           style = MaterialTheme.typography.bodyLarge,
         )
         for (why in t.failed.take(3)) {
           Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (n > 3) Text("And ${n - 3} more.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (n > 3) Text(pluralStringResource(R.plurals.photos_and_more, n - 3, n - 3), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.align(Alignment.End)) {
-          TextButton(onClick = onDismiss) { Text("OK") }
-          if (t.again > 0) TextButton(onClick = onTryAgain) { Text("Try Again") }
+          TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) }
+          if (t.again > 0) TextButton(onClick = onTryAgain) { Text(stringResource(R.string.action_try_again)) }
         }
       }
     }
@@ -570,6 +588,7 @@ private fun Grid(
   var scrubbing by remember { mutableStateOf<String?>(null) }
   var scrubY by remember { mutableFloatStateOf(0f) }
   val density = LocalDensity.current
+  val scrollLabel = stringResource(R.string.photos_scroll_by_date)
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val px = with(density) { (maxWidth / columns).roundToPx() }
     LazyVerticalGrid(
@@ -621,7 +640,7 @@ private fun Grid(
       // The scrubber: drag the right edge to move through the years; the month shows beside it.
       Box(
         Modifier.align(Alignment.CenterEnd).width(36.dp).fillMaxHeight()
-          .semantics { contentDescription = "Scroll by date" }
+          .semantics { contentDescription = scrollLabel }
           .pointerInput(rows) {
             detectVerticalDragGestures(
               onDragStart = { scrubY = it.y },
@@ -653,17 +672,17 @@ private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean,
   val picture by produceState(thumbs.get(id), id) { if (value == null) value = thumbnail(context, engine, id, px) }
   Box(
     Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-      .combinedClickable(onClick = onTap, onLongClick = onHold, onLongClickLabel = "Select"),
+      .combinedClickable(onClick = onTap, onLongClick = onHold, onLongClickLabel = stringResource(R.string.photos_select)),
   ) {
-    picture?.let { Image(it, contentDescription = if (video) "Video" else "Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-    if (favorite) Icon(painterResource(R.drawable.ic_heart_fill), contentDescription = "Favorite", tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp))
+    picture?.let { Image(it, contentDescription = stringResource(if (video) R.string.photos_video else R.string.photos_photo), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    if (favorite) Icon(painterResource(R.drawable.ic_heart_fill), contentDescription = stringResource(R.string.photos_favorite), tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(5.dp).size(14.dp))
     if (video) Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).size(14.dp))
     if (picked) {
       Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
       Box(
         Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp).background(MaterialTheme.colorScheme.primary, CircleShape).border(1.5.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center,
-      ) { Icon(painterResource(R.drawable.ic_check), contentDescription = "Selected", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
+      ) { Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.photos_selected_mark), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
     }
   }
 }
@@ -675,15 +694,17 @@ private fun SelectionBar(key: String, n: Int, readOnly: Boolean, onShare: () -> 
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
       if (readOnly) {
         // A shared album's photos are shared from here, never changed.
-        IconButton(onClick = onShare) { Icon(painterResource(R.drawable.ic_share), contentDescription = "Share") }
+        IconButton(onClick = onShare) { Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.action_share)) }
       } else if (key == "deleted") {
-        TextButton(onClick = onRecover) { Text("Recover") }
-        TextButton(onClick = onDelete) { Text(if (n == 1) "Delete Now" else "Delete $n Now", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = onRecover) { Text(stringResource(R.string.photos_recover)) }
+        TextButton(onClick = onDelete) {
+          Text(if (n == 1) stringResource(R.string.photos_delete_now) else pluralStringResource(R.plurals.photos_delete_n_now, n, n), color = MaterialTheme.colorScheme.error)
+        }
       } else {
-        IconButton(onClick = onShare) { Icon(painterResource(R.drawable.ic_share), contentDescription = "Share") }
-        IconButton(onClick = onFavorite) { Icon(painterResource(R.drawable.ic_heart), contentDescription = "Favorite") }
-        IconButton(onClick = onHide) { Icon(painterResource(R.drawable.ic_eye_off), contentDescription = if (key == "hidden") "Show" else "Hide") }
-        IconButton(onClick = onDelete) { Icon(painterResource(R.drawable.ic_trash), contentDescription = "Delete", tint = MaterialTheme.colorScheme.error) }
+        IconButton(onClick = onShare) { Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.action_share)) }
+        IconButton(onClick = onFavorite) { Icon(painterResource(R.drawable.ic_heart), contentDescription = stringResource(R.string.photos_favorite)) }
+        IconButton(onClick = onHide) { Icon(painterResource(R.drawable.ic_eye_off), contentDescription = stringResource(if (key == "hidden") R.string.photos_show else R.string.photos_hide)) }
+        IconButton(onClick = onDelete) { Icon(painterResource(R.drawable.ic_trash), contentDescription = stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.error) }
       }
     }
   }
@@ -704,8 +725,8 @@ private fun Collections(
   val sharedPairs = shared.chunked(2)
   LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
     item {
-      IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Library") }
-      Text("Collections", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
+      IconButton(onClick = onBack, modifier = Modifier.offset(x = (-12).dp)) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.photos_library)) }
+      Text(stringResource(R.string.photos_collections), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
     }
     if (library?.hasShared == true) item {
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -713,7 +734,7 @@ private fun Collections(
           SegmentedButton(
             selected = library.showing == which, onClick = { onLibrary(which) },
             shape = SegmentedButtonDefaults.itemShape(i, LIBRARIES.size),
-          ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+          ) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
       }
     }
@@ -722,14 +743,14 @@ private fun Collections(
         Row(Modifier.fillMaxWidth().clickable { onOpen(p.key) }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
           Icon(painterResource(p.icon), contentDescription = null, tint = mark(Palette.App.Photos), modifier = Modifier.size(22.dp))
           Spacer(Modifier.width(18.dp))
-          Text(p.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-          if (p.key == "hidden") Icon(painterResource(R.drawable.ic_lock), contentDescription = "Locked", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+          Text(p.title(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+          if (p.key == "hidden") Icon(painterResource(R.drawable.ic_lock), contentDescription = stringResource(R.string.photos_locked), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
           Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
       }
     }
     if (albums.isNotEmpty()) {
-      item { SectionLabel("Albums") }
+      item { SectionLabel(stringResource(R.string.photos_albums)) }
       items(pairs.size) { r ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
           for (a in pairs[r]) AlbumTile(engine, a, Modifier.weight(1f)) { onOpen("album:${a.id}") }
@@ -738,7 +759,7 @@ private fun Collections(
       }
     }
     if (shared.isNotEmpty()) {
-      item { SectionLabel("Shared Albums") }
+      item { SectionLabel(stringResource(R.string.photos_shared_albums)) }
       items(sharedPairs.size) { r ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
           for (a in sharedPairs[r]) SharedAlbumTile(engine, a, Modifier.weight(1f)) { onOpen("$SHARED${a.zone}") }
@@ -758,9 +779,9 @@ private fun SharedAlbumTile(engine: AccountInterface, a: PSharedAlbum, modifier:
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
       cover?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
-    Text(a.title ?: "Shared Album", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    Text(a.title ?: stringResource(R.string.photos_shared_album), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     Text(
-      if (a.count == 1u) "1 item" else "${a.count} items",
+      pluralStringResource(R.plurals.photos_items, a.count.toInt(), a.count.toInt()),
       style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
@@ -787,7 +808,7 @@ private fun AlbumTile(engine: AccountInterface, a: PAlbum, modifier: Modifier, o
  * bars; Share, Favorite and Delete (with Undo) at the bottom; a film plays where it is.
  */
 @Composable
-private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: Boolean, onClose: () -> Unit, onFlag: (String, PFlag, Boolean, String?) -> Unit) {
+private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: Boolean, onClose: () -> Unit, onFlag: (String, PFlag, Boolean, Int?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   BackHandler(onBack = onClose)
@@ -803,7 +824,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
     val favorite = (idx.marks[at].toInt() and 4) != 0
     AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart)) {
       Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back", tint = Color.White) }
+        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.action_back), tint = Color.White) }
         Text(
           Instant.ofEpochSecond(idx.taken[at]).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)),
           style = MaterialTheme.typography.titleSmall, color = Color.White,
@@ -815,14 +836,14 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
         Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).navigationBarsPadding().padding(horizontal = 24.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        IconButton(onClick = { scope.launch { share(context, engine, listOf(id)) } }) { Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = Color.White) }
+        IconButton(onClick = { scope.launch { share(context, engine, listOf(id)) } }) { Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.action_share), tint = Color.White) }
         // A shared album's photo is looked at and shared, never changed from here.
         if (!readOnly) {
           IconButton(onClick = { onFlag(id, PFlag.FAVORITE, !favorite, null) }) {
-            Icon(painterResource(if (favorite) R.drawable.ic_heart_fill else R.drawable.ic_heart), contentDescription = if (favorite) "Unfavorite" else "Favorite", tint = Color.White)
+            Icon(painterResource(if (favorite) R.drawable.ic_heart_fill else R.drawable.ic_heart), contentDescription = stringResource(if (favorite) R.string.photos_unfavorite else R.string.photos_favorite), tint = Color.White)
           }
-          IconButton(onClick = { onFlag(id, PFlag.DELETED, true, "Moved to Recently Deleted"); if (idx.ids.size <= 1) onClose() }) {
-            Icon(painterResource(R.drawable.ic_trash), contentDescription = "Delete", tint = Color.White)
+          IconButton(onClick = { onFlag(id, PFlag.DELETED, true, R.string.photos_moved_to_deleted); if (idx.ids.size <= 1) onClose() }) {
+            Icon(painterResource(R.drawable.ic_trash), contentDescription = stringResource(R.string.action_delete), tint = Color.White)
           }
         }
       }
@@ -859,7 +880,7 @@ private fun Page(engine: AccountInterface, id: String, video: Boolean, current: 
     } else {
       picture?.let {
         Image(
-          it, contentDescription = if (video) "Video" else "Photo", contentScale = ContentScale.Fit,
+          it, contentDescription = stringResource(if (video) R.string.photos_video else R.string.photos_photo), contentScale = ContentScale.Fit,
           modifier = Modifier.fillMaxSize()
             .pointerInput(id) {
               detectTapGestures(
@@ -890,7 +911,7 @@ private fun Page(engine: AccountInterface, id: String, video: Boolean, current: 
         )
       }
       if (video) IconButton(onClick = { playing = true }, modifier = Modifier.size(72.dp).background(Color.Black.copy(alpha = 0.4f), CircleShape)) {
-        Icon(painterResource(R.drawable.ic_play), contentDescription = "Play", tint = Color.White, modifier = Modifier.size(36.dp))
+        Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.photos_play), tint = Color.White, modifier = Modifier.size(36.dp))
       }
     }
   }

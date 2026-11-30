@@ -50,14 +50,14 @@ object SessionEnded {
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
     val system = context.getSystemService(NotificationManager::class.java)
-    if (system.getNotificationChannel(CHANNEL) == null) {
-      system.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Your account", NotificationManager.IMPORTANCE_DEFAULT).apply {
-          description = "When Skykeep needs you to sign in again to keep syncing"
-          setSound(null, null)
-        },
-      )
-    }
+    // Made every time: an existing channel keeps the person's settings and takes only its name
+    // and description, so they follow a change of Skykeep's language.
+    system.createNotificationChannel(
+      NotificationChannel(CHANNEL, context.getString(R.string.sync_channel_account), NotificationManager.IMPORTANCE_DEFAULT).apply {
+        description = context.getString(R.string.sync_channel_account_description)
+        setSound(null, null)
+      },
+    )
     val open = PendingIntent.getActivity(
       context, NOTICE,
       Intent(context, MainActivity::class.java).putExtra(SIGN_IN, true)
@@ -66,8 +66,8 @@ object SessionEnded {
     )
     val note = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_sync)
-      .setContentTitle("Sign in to Skykeep again to keep syncing")
-      .setContentText("Everything on this phone is still here.")
+      .setContentTitle(context.getString(R.string.sync_signed_out_title))
+      .setContentText(context.getString(R.string.sync_signed_out_text))
       .setCategory(NotificationCompat.CATEGORY_STATUS)
       .setContentIntent(open)
       .setAutoCancel(true)

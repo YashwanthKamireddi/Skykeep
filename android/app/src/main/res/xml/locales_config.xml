@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages Skykeep speaks, the desktop's six. Android 13 and later list them under
+     Settings > Apps > Skykeep > Language, so a person can pick Skykeep's language apart from the
+     phone's. Each one here has a res/values-<code>/strings.xml (StringsParityTest). -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="de" />
+    <locale android:name="fr" />
+    <locale android:name="id" />
+    <locale android:name="zh-CN" />
+    <locale android:name="zh-TW" />
+</locale-config>
