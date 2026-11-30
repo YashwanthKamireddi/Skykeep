@@ -332,6 +332,30 @@ fn lay_restore(l: &mut Library, d: &Delete) -> quince_core::Result<()> {
     l.put_reminders(&back)
 }
 
+/// Clear, as a list's Completed line has it on the Mac and the iPhone: every reminder in the
+/// list ticked off before `before` (seconds; `None` for All Completed) deleted, each as a
+/// delete made here is — gone from the list at once, its subtasks with it, and queued for
+/// Apple, which keeps a deleted reminder in Recently Deleted as its own delete does. One
+/// transaction: all of them or none. Answers how many completed reminders went.
+pub fn record_clear_completed(
+    library: &mut Library,
+    list_guid: &str,
+    before: Option<i64>,
+) -> quince_core::Result<usize> {
+    library.atomically(|l| {
+        let done = l.completed_in(list_guid, before)?;
+        let going: std::collections::HashSet<&str> = done.iter().map(|r| r.guid.as_str()).collect();
+        for r in &done {
+            // A subtask whose parent goes too goes in the parent's delete, with it.
+            if r.parent_guid.as_deref().is_some_and(|p| going.contains(p)) {
+                continue;
+            }
+            record_reminder_delete(l, r)?;
+        }
+        Ok(done.len())
+    })
+}
+
 fn lay_delete(l: &mut Library, d: &Delete) -> quince_core::Result<()> {
     let mut gone: Vec<String> = d.children.iter().map(|c| c.guid.clone()).collect();
     gone.push(d.reminder.guid.clone());

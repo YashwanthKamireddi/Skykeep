@@ -496,6 +496,8 @@ export function RemindersView() {
   const [undoable, setUndoable] = useState<{ reminder: Reminder; rows: Reminder[]; at: number } | null>(null);
   /** Sort By's menu, open under its button. */
   const [sortMenu, setSortMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
+  /** Clear's menu, open under its button. */
+  const [clearMenu, setClearMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
   /** The built-in view open, if one is. */
   const smartKind = selection.type === "smart" ? selection.kind : null;
   /** A tag or a hand-made smart list: views gathered from every list, with nowhere to add. */
@@ -1127,6 +1129,41 @@ export function RemindersView() {
     setListSections((was) => was.map((x) => (x.guid === section.guid ? { ...x, title: title.trim() } : x)));
     try {
       await remindersApi.sectionRename(section.guid, title.trim());
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    await readItemsRef.current().catch(() => {});
+  };
+
+  /**
+   * Clear, as on the Mac and the iPhone: the list's reminders ticked off longer ago than the
+   * choice (`months`; null for All Completed) deleted, after a confirmation that says how many.
+   * They leave the list at once; the library queues each delete for Apple, which keeps them in
+   * Recently Deleted as its own delete does. Refused, the list is read back as it stands.
+   */
+  const clearCompleted = async (list: string, months: number | null) => {
+    let before: number | null = null;
+    if (months !== null) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - months);
+      before = Math.floor(d.getTime() / 1000);
+    }
+    try {
+      const count = await api.remindersCompletedCount(list, before);
+      if (count === 0) {
+        toast(t("reminders.clear.none"));
+        return;
+      }
+      const sure = await confirm({
+        title: count === 1 ? t("reminders.clear.titleOne") : t("reminders.clear.titleMany", { count }),
+        body: t("reminders.clear.body"),
+        action: t("reminders.delete"),
+        danger: true,
+        symbol: "trash",
+      });
+      if (!sure) return;
+      setItems((rows) => rows.filter((r) => r.completedAt === null || (before !== null && r.completedAt >= before)));
+      await api.reminderClearCompleted(list, before);
     } catch (e) {
       setError(messageOf(e));
     }
@@ -2200,6 +2237,19 @@ export function RemindersView() {
               {t("reminders.sort.sortBy")}
             </button>
           )}
+          {inList && showDone && !searching && items.some((r) => r.completedAt) && (
+            <button
+              className="link rx-clear"
+              aria-haspopup="menu"
+              aria-expanded={clearMenu !== null}
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                setClearMenu({ x: box.right, y: box.bottom + 4, alignRight: true });
+              }}
+            >
+              {t("reminders.clear.clear")}
+            </button>
+          )}
           {inList && (
             <button className="link rx-show-done" onClick={() => setShowDone((v) => !v)}>
               {showDone ? t("reminders.hideCompleted") : t("reminders.showCompleted")}
@@ -2211,6 +2261,13 @@ export function RemindersView() {
             at={sortMenu}
             onClose={() => setSortMenu(null)}
             entries={sortEntries(openList, (sorting) => void sortList(openList, sorting))}
+          />
+        )}
+        {clearMenu && listGuid && (
+          <RowMenu
+            at={clearMenu}
+            onClose={() => setClearMenu(null)}
+            entries={CLEAR_CHOICES.map((c) => ({ label: t(c.label), run: () => void clearCompleted(listGuid, c.months) }))}
           />
         )}
         <Unsent refused={outbox.refused} what="a change to a reminder" onResend={(r) => void outbox.resend(r)} onDiscard={(r) => void outbox.discard(r)} />
@@ -3177,6 +3234,14 @@ function NextReminder({ subtask, onAdd, onCancel }: { subtask: boolean; onAdd: (
 }
 
 /** Apple's twelve list colours, in its picker's order, keyed as CloudKit names them. */
+/** Clear's choices, in the Mac's order: completed longer ago than each, or all of them. */
+const CLEAR_CHOICES = [
+  { label: "reminders.clear.olderThanMonth", months: 1 },
+  { label: "reminders.clear.olderThan6Months", months: 6 },
+  { label: "reminders.clear.olderThanYear", months: 12 },
+  { label: "reminders.clear.allCompleted", months: null },
+] as const;
+
 const LIST_COLOURS = [
   { key: "red", hex: "#FF3B30" }, { key: "orange", hex: "#FF9500" }, { key: "yellow", hex: "#FFCC00" },
   { key: "green", hex: "#34C759" }, { key: "lightBlue", hex: "#51AAF2" }, { key: "blue", hex: "#007AFF" },

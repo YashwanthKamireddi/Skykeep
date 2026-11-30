@@ -76,6 +76,52 @@ await page.keyboard.press("Control+Shift+h");
 ok(await until(page, (b4) => document.querySelector(".rx-head .rx-show-done")?.textContent === b4, before), "and again puts it back");
 
 await ctx.close();
+
+// Clear, as on the Mac: in a list showing its completed reminders, Older Than a Month, 6
+// Months, a Year or All Completed; a confirmation that counts them and says where they go;
+// those cleared leave the list at once and the rest stay. Nothing that old: said, not asked.
+{
+  const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
+  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, remindersFixture: true });
+  await ctx.addInitScript(() => {
+    window.__filterLists = true;
+    const now = Math.floor(Date.now() / 1000);
+    const r = (guid, title, completedAt) => ({ guid, listGuid: "l1", title, notes: null, dueAt: null, completedAt,
+      priority: 0, flagged: false, parentGuid: null, recurFrequency: null, recurInterval: null, etag: null });
+    window.__extraReminders = [r("c1", "Ticked this week", now - 2 * 86400), r("c2", "Ticked long ago", now - 400 * 86400)];
+  });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => ok(false, `page error: ${e.message}`));
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await openScreen(page, "Reminders");
+  await page.locator(".rx-list", { hasText: "Daily" }).click();
+  ok(await page.locator(".rx-head .rx-clear").count() === 0, "Clear waits until the completed are shown");
+  await page.locator(".rx-head .rx-show-done").click();
+  const shown = (guid) => page.locator(`.rx-row[data-guid="${guid}"]`).count();
+  ok(await until(page, () => document.querySelector('.rx-row[data-guid="c2"]') !== null), "the list shows its completed reminders");
+  await page.locator(".rx-head .rx-clear").click();
+  const choices = await page.locator(".row-menu [role^=menuitem]").allTextContents();
+  ok(JSON.stringify(choices) === JSON.stringify(["Older Than a Month", "Older Than 6 Months", "Older Than a Year", "All Completed"]), `Clear offers the Mac's four choices  ${JSON.stringify(choices)}`);
+  await page.locator(".row-menu [role^=menuitem]", { hasText: "Older Than a Year" }).click();
+  const sheet = page.getByRole("alertdialog");
+  ok(await until(page, () => document.querySelector(".confirm h2")?.textContent === "Delete 1 Completed Reminder?"), "the confirmation counts them");
+  ok((await sheet.innerText()).includes("Recently Deleted"), "and says where they go");
+  await sheet.getByRole("button", { name: "Delete" }).click();
+  ok(await until(page, () => document.querySelector('.rx-row[data-guid="c2"]') === null), "the one older than a year leaves the list");
+  ok(await shown("c1") === 1, "the one ticked this week stays");
+  const cleared = await page.evaluate(() => window.__cleared ?? []);
+  const yearAgo = Date.now() / 1000 - 365 * 86400;
+  ok(cleared.length === 1 && cleared[0][0] === "l1" && Math.abs(cleared[0][1] - yearAgo) < 2 * 86400, `sent for the list, before a year ago  ${JSON.stringify(cleared)}`);
+  await page.locator(".rx-head .rx-clear").click();
+  await page.locator(".row-menu [role^=menuitem]", { hasText: "Older Than a Year" }).click();
+  ok(await until(page, () => (document.querySelector(".toast-host")?.textContent ?? "").includes("No completed reminders are that old.")), "nothing that old is said, not asked");
+  ok(await page.getByRole("alertdialog").count() === 0, "with no confirmation");
+  await page.locator(".rx-head .rx-clear").click();
+  await page.locator(".row-menu [role^=menuitem]", { hasText: "All Completed" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  ok(await shown("c1") === 1 && (await page.evaluate(() => (window.__cleared ?? []).length)) === 1, "Cancel clears nothing");
+  await ctx.close();
+}
 await b.close();
 console.log(failures ? `\n${failures} FAILED` : "\nall passed");
 process.exit(failures ? 1 : 0);

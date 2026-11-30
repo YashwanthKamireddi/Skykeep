@@ -979,6 +979,17 @@
       "ascending": "Naik",
       "descending": "Turun"
     },
+    "clear": {
+      "clear": "Hapus",
+      "olderThanMonth": "Lebih dari Sebulan",
+      "olderThan6Months": "Lebih dari 6 Bulan",
+      "olderThanYear": "Lebih dari Setahun",
+      "allCompleted": "Semua yang Selesai",
+      "titleOne": "Hapus 1 Pengingat Selesai?",
+      "titleMany": "Hapus {count} Pengingat Selesai?",
+      "body": "Pengingat dipindahkan ke Baru Dihapus di iPhone, iPad, dan Mac Anda, dan disimpan di sana selama 30 hari.",
+      "none": "Tidak ada pengingat selesai yang selama itu."
+    },
     "undo": {
       "deleted": "“{title}” dihapus",
       "undo": "Urungkan"

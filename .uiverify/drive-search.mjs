@@ -57,7 +57,8 @@ for (const scheme of ["light", "dark"]) {
 
     // Nothing found: said so, in Apple's words; Escape gives the folder back.
     await field.fill("zzzz");
-    await page.locator(".drive-results .empty-state").waitFor({ timeout: 5000 }).catch(() => {});
+    // Waited for by its words: the loading line is an empty-state too, and was read instead.
+    await page.locator(".drive-results .empty-state", { hasText: "Nothing matches" }).waitFor({ timeout: 5000 }).catch(() => {});
     ok(/Nothing matches “zzzz”/.test(await page.locator(".drive-results").innerText().catch(() => "")), "nothing found is said plainly", "no word for nothing found");
     await field.press("Escape");
     await page.waitForTimeout(200);

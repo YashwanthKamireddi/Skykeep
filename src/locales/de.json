@@ -979,6 +979,17 @@
       "ascending": "Aufsteigend",
       "descending": "Absteigend"
     },
+    "clear": {
+      "clear": "Löschen",
+      "olderThanMonth": "Älter als ein Monat",
+      "olderThan6Months": "Älter als 6 Monate",
+      "olderThanYear": "Älter als ein Jahr",
+      "allCompleted": "Alle erledigten",
+      "titleOne": "1 erledigte Erinnerung löschen?",
+      "titleMany": "{count} erledigte Erinnerungen löschen?",
+      "body": "Sie kommen auf deinem iPhone, iPad und Mac in „Zuletzt gelöscht“ und bleiben dort 30 Tage.",
+      "none": "Keine erledigte Erinnerung ist so alt."
+    },
     "undo": {
       "deleted": "„{title}“ gelöscht",
       "undo": "Widerrufen"

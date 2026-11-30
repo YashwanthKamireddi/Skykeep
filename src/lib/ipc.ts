@@ -403,6 +403,13 @@ export const api = {
     invoke<void>("reminder_delete", { guid, listGuid }),
   /** Undo a delete made here: the reminder back in its list, its subtasks with it. */
   reminderUndelete: (guid: string) => invoke<void>("reminder_undelete", { guid }),
+  /** How many of a list's reminders were ticked off before `before` (seconds; null for any time). */
+  remindersCompletedCount: (listGuid: string, before: number | null) =>
+    invoke<number>("reminders_completed_count", { listGuid, before }),
+  /** Clear: a list's reminders ticked off before `before` (null for All Completed) deleted, as
+   *  each delete is: gone at once, sent behind. Answers how many went. */
+  reminderClearCompleted: (listGuid: string, before: number | null) =>
+    invoke<number>("reminder_clear_completed", { listGuid, before }),
 
   noteFolders: () => invoke<NoteFolder[]>("note_folders"),
   noteParagraph: (guid: string, start: number, change: { style?: number; checked?: boolean; expect?: string }) =>

@@ -246,6 +246,51 @@ async fn a_subtask_left_behind_keeps_the_change_queued() {
     assert!(writes(&server).await.iter().all(|w| w == "update"));
 }
 
+/// Clear deletes the list's completed reminders older than the choice, each as a delete made
+/// here — gone at once, one queued delete each, a completed subtask going inside its parent's —
+/// and leaves what is still to do and what was ticked off more recently.
+#[test]
+fn clear_takes_only_the_completed_older_than_the_choice() {
+    let mut l = library_with_list();
+    let done = |guid: &str, at: Option<i64>, parent: Option<&str>| Reminder {
+        completed_at: at,
+        ..reminder(guid, parent)
+    };
+    l.put_reminders(&[
+        done("Reminder/Old", Some(1_000), None),
+        done("Reminder/OldChild", Some(1_000), Some("Reminder/Old")),
+        done("Reminder/Recent", Some(5_000), None),
+        done("Reminder/Open", None, None),
+    ])
+    .unwrap();
+    let left = |l: &Library| -> Vec<String> {
+        let mut g: Vec<String> = l
+            .reminders_in("List/A", true)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.guid)
+            .collect();
+        g.sort();
+        g
+    };
+
+    assert_eq!(
+        record_clear_completed(&mut l, "List/A", Some(2_000)).unwrap(),
+        2
+    );
+    assert_eq!(left(&l), ["Reminder/Open", "Reminder/Recent"]);
+    let queued: Vec<(String, String)> = l
+        .outbox_pending(REMINDERS)
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.record, p.kind))
+        .collect();
+    assert_eq!(queued, [("Reminder/Old".to_string(), "delete".to_string())]);
+
+    assert_eq!(record_clear_completed(&mut l, "List/A", None).unwrap(), 1);
+    assert_eq!(left(&l), ["Reminder/Open"]);
+}
+
 /// Sort By chosen here orders the list at once, holds over a pass from Apple that still has
 /// the old order, and reaches Apple as the list's own `SortingStyle` with its token raised, so
 /// the phone sorts the list the same way. Only the last of several quick choices is sent.

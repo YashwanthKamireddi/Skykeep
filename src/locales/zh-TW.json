@@ -979,6 +979,17 @@
       "ascending": "遞增",
       "descending": "遞減"
     },
+    "clear": {
+      "clear": "清除",
+      "olderThanMonth": "超過一個月",
+      "olderThan6Months": "超過 6 個月",
+      "olderThanYear": "超過一年",
+      "allCompleted": "所有已完成",
+      "titleOne": "刪除 1 個已完成的提醒事項？",
+      "titleMany": "刪除 {count} 個已完成的提醒事項？",
+      "body": "它們會移到你 iPhone、iPad 和 Mac 上的「最近刪除」，並在那裡保留 30 天。",
+      "none": "沒有完成這麼久的提醒事項。"
+    },
     "undo": {
       "deleted": "已刪除「{title}」",
       "undo": "還原"
