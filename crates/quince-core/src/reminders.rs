@@ -547,6 +547,21 @@ impl Library {
         self.forget_reminders(&guids, &[list_guid.to_string()])
     }
 
+    /// Every reminder in a list ticked off before `before` (seconds; `None` for any time), for
+    /// Clear. Uncapped, unlike [`Self::reminders_in`]: a list with years of completed reminders
+    /// is cleared whole, not its first thousand.
+    pub fn completed_in(&self, list_guid: &str, before: Option<i64>) -> Result<Vec<Reminder>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {REMINDER_COLUMNS} FROM reminders
+             WHERE list_guid = ?1 AND completed_at IS NOT NULL
+               AND (?2 IS NULL OR completed_at < ?2)"
+        ))?;
+        let rows = stmt.query_map(params![list_guid, before], reminder_row)?;
+        Ok(rows
+            .map(|r| r.map(|(r, _)| r))
+            .collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     /// Remove reminders and lists the server reports as gone.
     pub fn forget_reminders(
         &mut self,

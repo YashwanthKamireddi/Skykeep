@@ -185,6 +185,8 @@
 /* The view's name in its own colour (the kit's pane head). */
 .rx-head { padding: 0 14px 10px 0; }
 .rx-head h1 { color: var(--accent-strong); }
+/* Clear sits with Show Completed at the trailing edge, not midway along the head. */
+.rx-head .rx-clear { margin-left: auto; }
 
 .rx-capped {
   margin: 0 14px 8px 0;

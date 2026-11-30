@@ -344,6 +344,21 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             return guid;
           }
         case "reminder_delete": return null;
+        // Clear: a list's reminders ticked off before `before` (null for any time), counted, and
+        // taken out as the library takes them (`__cleared` holds each call).
+        case "reminders_completed_count": case "reminder_clear_completed": {
+          const every = [...reminderItems, ...(window.__extraReminders ?? [])];
+          const going = every.filter((r) => r.listGuid === args.listGuid && r.completedAt && (args.before === null || r.completedAt < args.before));
+          if (cmd === "reminders_completed_count") return going.length;
+          (window.__cleared ??= []).push([args.listGuid, args.before]);
+          for (const r of going) {
+            for (const from of [reminderItems, window.__extraReminders ?? []]) {
+              const at = from.indexOf(r);
+              if (at >= 0) from.splice(at, 1);
+            }
+          }
+          return going.length;
+        }
         case "reminder_set_done":
           (window.__done ??= []).push(args);
           // A slow network, when a test asks for one.

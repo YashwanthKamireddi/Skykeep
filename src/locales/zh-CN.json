@@ -962,7 +962,18 @@
     "frequencyFor": "“{title}”的频率",
     "repeatInterval": "重复间隔",
     "endRepeatFor": "“{title}”的结束重复",
-    "endRepeatDateFor": "“{title}”的结束重复日期"
+    "endRepeatDateFor": "“{title}”的结束重复日期",
+    "clear": {
+      "clear": "清除",
+      "olderThanMonth": "超过一个月",
+      "olderThan6Months": "超过 6 个月",
+      "olderThanYear": "超过一年",
+      "allCompleted": "所有已完成",
+      "titleOne": "删除 1 个已完成的提醒事项？",
+      "titleMany": "删除 {count} 个已完成的提醒事项？",
+      "body": "它们会移到你 iPhone、iPad 和 Mac 上的“最近删除”，并在那里保留 30 天。",
+      "none": "没有完成这么久的提醒事项。"
+    }
   },
   "calendar": {
     "newEvent": "新日程",

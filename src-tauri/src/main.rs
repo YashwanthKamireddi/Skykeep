@@ -3625,6 +3625,39 @@ async fn reminder_delete(
     Ok(())
 }
 
+/// How many reminders in a list were ticked off before `before` (seconds; none for any
+/// time): what Clear's confirmation counts.
+#[tauri::command]
+async fn reminders_completed_count(
+    list_guid: String,
+    before: Option<i64>,
+    data: State<'_, Data>,
+) -> UiResult<usize> {
+    data.0
+        .read(|library| library.completed_in(&list_guid, before).map(|r| r.len()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Clear, as a list's Completed line has it on the Mac and the iPhone: the list's reminders
+/// ticked off before `before` (none for All Completed) gone at once and queued for Apple, each
+/// as a delete made here is. Answers how many went.
+#[tauri::command]
+async fn reminder_clear_completed(
+    list_guid: String,
+    before: Option<i64>,
+    data: State<'_, Data>,
+) -> UiResult<usize> {
+    let gone = {
+        let mut library = data.0.lock().await;
+        outbox::record_clear_completed(&mut library, &list_guid, before)
+            .map_err(|e| e.to_string())?
+    };
+    outbox::kick();
+    alerts::changed();
+    Ok(gone)
+}
+
 /// Apply an edit — title, notes, due date, flag, completion — in one write.
 #[tauri::command]
 async fn reminder_edit(
@@ -7947,6 +7980,8 @@ fn main() {
             reminders_due_between,
             reminder_create,
             reminder_delete,
+            reminders_completed_count,
+            reminder_clear_completed,
             reminder_edit,
             reminders_smart,
             reminder_list_create,

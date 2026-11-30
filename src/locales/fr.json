@@ -962,7 +962,18 @@
     "frequencyFor": "Fréquence de {title}",
     "repeatInterval": "Intervalle de répétition",
     "endRepeatFor": "Fin de la répétition de {title}",
-    "endRepeatDateFor": "Date de fin de la répétition de {title}"
+    "endRepeatDateFor": "Date de fin de la répétition de {title}",
+    "clear": {
+      "clear": "Effacer",
+      "olderThanMonth": "Plus d’un mois",
+      "olderThan6Months": "Plus de 6 mois",
+      "olderThanYear": "Plus d’un an",
+      "allCompleted": "Tous les rappels terminés",
+      "titleOne": "Supprimer 1 rappel terminé ?",
+      "titleMany": "Supprimer {count} rappels terminés ?",
+      "body": "Ils sont placés dans Suppressions récentes sur votre iPhone, iPad et Mac, et y restent 30 jours.",
+      "none": "Aucun rappel terminé n’est aussi ancien."
+    }
   },
   "calendar": {
     "newEvent": "Nouvel événement",
