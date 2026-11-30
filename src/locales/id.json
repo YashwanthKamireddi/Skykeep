@@ -362,7 +362,12 @@
     "didntUpdate": "Tidak diperbarui",
     "syncsWhenApproved": "{when}. Akan disinkronkan setelah Anda menyetujuinya.",
     "preparing": "Apple masih menyiapkannya",
-    "appsGridAria": "Aplikasi"
+    "appsGridAria": "Aplikasi",
+    "searchAria": "Cari di semua aplikasi",
+    "searchNoResults": "Tidak Ada Hasil untuk “{query}”",
+    "searchResults": "{count} hasil",
+    "searchResultsOne": "1 hasil",
+    "searchResultsAria": "Hasil"
   },
   "library": {
     "firstSyncHint": "Data iCloud Anda sudah tersedia di sini. Edit pengingat atau catatan di iPhone, lalu lihat perubahannya di sini dalam hitungan detik.",
@@ -957,7 +962,23 @@
     "frequencyFor": "Frekuensi untuk {title}",
     "repeatInterval": "Interval pengulangan",
     "endRepeatFor": "Akhiri pengulangan untuk {title}",
-    "endRepeatDateFor": "Tanggal akhir pengulangan untuk {title}"
+    "endRepeatDateFor": "Tanggal akhir pengulangan untuk {title}",
+    "sort": {
+      "sortBy": "Urutkan Menurut",
+      "manual": "Manual",
+      "dueDate": "Tanggal Jatuh Tempo",
+      "creationDate": "Tanggal Dibuat",
+      "priority": "Prioritas",
+      "title": "Judul",
+      "earliestFirst": "Paling Awal Dahulu",
+      "latestFirst": "Paling Akhir Dahulu",
+      "oldestFirst": "Terlama Dahulu",
+      "newestFirst": "Terbaru Dahulu",
+      "lowestFirst": "Terendah Dahulu",
+      "highestFirst": "Tertinggi Dahulu",
+      "ascending": "Naik",
+      "descending": "Turun"
+    }
   },
   "calendar": {
     "newEvent": "Acara Baru",

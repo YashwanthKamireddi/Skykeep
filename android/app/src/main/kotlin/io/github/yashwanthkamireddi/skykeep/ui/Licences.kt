@@ -29,6 +29,7 @@ import io.github.yashwanthkamireddi.skykeep.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import androidx.compose.ui.res.stringResource
 
 /** One licence and what in Skykeep is under it. */
 private class Notice(val title: String, val users: String, val text: String)
@@ -51,7 +52,7 @@ private fun notices(context: Context): List<Notice> {
       val used = l.getJSONArray("used_by")
       val crates = (0 until used.length()).map { used.getJSONObject(it).getJSONObject("crate").let { c -> "${c.getString("name")} ${c.getString("version")}" } }
       texts.putIfAbsent(l.getString("id"), l.getString("text"))
-      out += Notice(l.getString("name"), "Engine: " + crates.joinToString(", "), l.getString("text"))
+      out += Notice(l.getString("name"), context.getString(R.string.licences_engine, crates.joinToString(", ")), l.getString("text"))
     }
   }
   raw("aboutlibraries")?.let { json ->
@@ -65,10 +66,10 @@ private fun notices(context: Context): List<Notice> {
       byLicence.getOrPut(key) { mutableListOf() } += "${lib.getString("name")} ${lib.optString("artifactVersion")}"
     }
     for ((licence, names) in byLicence) {
-      out += Notice(licence, "Android: " + names.joinToString(", "), texts[licence] ?: "See https://spdx.org/licenses/$licence.html")
+      out += Notice(licence, context.getString(R.string.licences_android, names.joinToString(", ")), texts[licence] ?: context.getString(R.string.licences_see, "https://spdx.org/licenses/$licence.html"))
     }
   }
-  raw("lucide_license")?.let { out += Notice("ISC License", "Icons: Lucide", it) }
+  raw("lucide_license")?.let { out += Notice("ISC License", context.getString(R.string.licences_icons, "Lucide"), it) }
   return out
 }
 
@@ -82,7 +83,7 @@ fun LicencesPage(onBack: () -> Unit) {
   open?.let { n ->
     BackHandler { open = null }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-      item { IconButton(onClick = { open = null }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Licences") } }
+      item { IconButton(onClick = { open = null }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.licences_short)) } }
       item { Text(n.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 8.dp)) }
       item { Text(n.users, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp)) }
       // Long texts in pieces, so a 30 kB licence scrolls without one huge text block.
@@ -93,11 +94,11 @@ fun LicencesPage(onBack: () -> Unit) {
     return
   }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-    item { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Settings") } }
+    item { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.settings)) } }
     item {
-      Text("Open-source licences", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+      Text(stringResource(R.string.licences_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
       Text(
-        "Skykeep is free software under the GPL-3.0. It is built on the work below, each under its own licence.",
+        stringResource(R.string.licences_lede),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, bottom = 16.dp),
       )

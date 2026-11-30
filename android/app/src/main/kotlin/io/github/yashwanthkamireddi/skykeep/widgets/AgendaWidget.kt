@@ -54,8 +54,6 @@ import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.TextStyle as JavaTextStyle
-import java.util.Locale
 
 /**
  * Minimalist Material Design 3 Agenda widget for Android 15: shows today's and the next week's
@@ -88,17 +86,17 @@ class AgendaWidget : GlanceAppWidget() {
       days = listOf(
         AgendaDayGroup(
           day = today,
-          label = "Today",
+          label = context.getString(R.string.day_today),
           events = listOf(
-            AgendaEventItem(1L, "Morning standup", baseMs, baseMs + 1_800_000L, false, "Conference Room", 0xFFE0313F.toInt(), "Work", today),
-            AgendaEventItem(2L, "Lunch break", baseMs + 12_600_000L, baseMs + 16_200_000L, false, null, 0xFF2A82E0.toInt(), "Personal", today),
+            AgendaEventItem(1L, context.getString(R.string.widget_preview_standup), baseMs, baseMs + 1_800_000L, false, context.getString(R.string.widget_preview_room), 0xFFE0313F.toInt(), context.getString(R.string.widget_preview_work), today),
+            AgendaEventItem(2L, context.getString(R.string.widget_preview_lunch), baseMs + 12_600_000L, baseMs + 16_200_000L, false, null, 0xFF2A82E0.toInt(), context.getString(R.string.widget_preview_personal), today),
           ),
         ),
         AgendaDayGroup(
           day = today.plusDays(1),
-          label = "Tomorrow",
+          label = context.getString(R.string.day_tomorrow),
           events = listOf(
-            AgendaEventItem(3L, "Project milestone", 0L, 0L, true, null, 0xFF34C759.toInt(), "Work", today.plusDays(1)),
+            AgendaEventItem(3L, context.getString(R.string.widget_preview_milestone), 0L, 0L, true, null, 0xFF34C759.toInt(), context.getString(R.string.widget_preview_work), today.plusDays(1)),
           ),
         ),
       ),
@@ -121,8 +119,8 @@ private sealed interface AgendaRow {
 private fun AgendaWidgetContent(snapshot: AgendaSnapshot, isPreview: Boolean = false) {
   val context = LocalContext.current
   val today = LocalDate.now()
-  val locale = Locale.getDefault()
-  val dateTitle = "${today.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, locale)}, ${today.month.getDisplayName(JavaTextStyle.SHORT, locale)} ${today.dayOfMonth}"
+  val words = DayWords.of(context)
+  val dateTitle = today.format(words.weekdayDate)
 
   Box(
     modifier = GlanceModifier
@@ -192,7 +190,7 @@ private fun AgendaWidgetContent(snapshot: AgendaSnapshot, isPreview: Boolean = f
           ) {
             Image(
               provider = ImageProvider(R.drawable.ic_add),
-              contentDescription = "New event",
+              contentDescription = context.getString(R.string.widget_new_event),
               colorFilter = ColorFilter.tint(GlanceTheme.colors.onPrimaryContainer),
               modifier = GlanceModifier.size(18.dp),
             )
@@ -210,27 +208,27 @@ private fun AgendaWidgetContent(snapshot: AgendaSnapshot, isPreview: Boolean = f
           !snapshot.signedIn -> {
             AgendaEmptyState(
               icon = R.drawable.ic_calendar,
-              title = "Sign in to Skykeep",
-              subtitle = "Your synced iCloud events will appear here.",
-              buttonText = "Open Skykeep",
+              title = context.getString(R.string.widget_sign_in_title),
+              subtitle = context.getString(R.string.widget_agenda_signed_out),
+              buttonText = context.getString(R.string.widget_open_skykeep),
               onAction = actionStartActivity(WidgetIntents.openApp(context)),
             )
           }
           !snapshot.hasPermission -> {
             AgendaEmptyState(
               icon = R.drawable.ic_calendar,
-              title = "Calendar access needed",
-              subtitle = "Allow Calendar in Skykeep so your events show here.",
-              buttonText = "Open Skykeep",
+              title = context.getString(R.string.widget_calendar_access_title),
+              subtitle = context.getString(R.string.widget_calendar_access_text),
+              buttonText = context.getString(R.string.widget_open_skykeep),
               onAction = actionStartActivity(WidgetIntents.openApp(context)),
             )
           }
           snapshot.days.isEmpty() -> {
             AgendaEmptyState(
               icon = R.drawable.ic_check_circle,
-              title = "No upcoming events",
-              subtitle = "Nothing scheduled in the next 7 days.",
-              buttonText = "New event",
+              title = context.getString(R.string.widget_no_upcoming),
+              subtitle = context.getString(R.string.widget_nothing_scheduled),
+              buttonText = context.getString(R.string.widget_new_event),
               onAction = actionStartActivity(WidgetIntents.newCalendarEvent()),
             )
           }
@@ -274,7 +272,7 @@ private fun AgendaWidgetContent(snapshot: AgendaSnapshot, isPreview: Boolean = f
 
 @Composable
 private fun AgendaEventRow(event: AgendaEventItem, isPreview: Boolean) {
-  val timeText = WidgetFormat.eventTimeRange(event.startMs, event.endMs, event.allDay)
+  val timeText = WidgetFormat.eventTimeRange(DayWords.of(LocalContext.current), event.startMs, event.endMs, event.allDay)
   Row(
     modifier = GlanceModifier
       .fillMaxWidth()

@@ -25,7 +25,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="All"
+            android:text="@string/widget_list_all"
             android:textColor="@color/widget_on_surface"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -74,14 +74,14 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pick up groceries"
+                    android:text="@string/widget_preview_groceries"
                     android:textColor="@color/widget_on_surface"
                     android:textSize="14sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Today, 5:30 PM"
+                    android:text="@string/widget_preview_due"
                     android:textColor="@color/widget_on_surface_variant"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -104,7 +104,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
-                android:text="Review project notes"
+                android:text="@string/widget_preview_project"
                 android:textColor="@color/widget_on_surface"
                 android:textSize="14sp" />
         </LinearLayout>
@@ -126,7 +126,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
-                android:text="Call dentist"
+                android:text="@string/widget_preview_dentist"
                 android:textColor="@color/widget_on_surface"
                 android:textSize="14sp" />
         </LinearLayout>

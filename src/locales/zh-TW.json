@@ -362,7 +362,12 @@
     "didntUpdate": "未更新",
     "syncsWhenApproved": "{when}。你核准後就會同步",
     "preparing": "Apple 仍在準備中",
-    "appsGridAria": "App"
+    "appsGridAria": "App",
+    "searchAria": "搜尋所有 App",
+    "searchNoResults": "沒有符合「{query}」的結果",
+    "searchResults": "{count} 個結果",
+    "searchResultsOne": "1 個結果",
+    "searchResultsAria": "結果"
   },
   "library": {
     "firstSyncHint": "你的 iCloud 已經在這裡了。在 iPhone 上編輯提醒事項或備忘錄，數秒內就會在這裡看到變化。",
@@ -957,7 +962,23 @@
     "frequencyFor": "「{title}」的頻率",
     "repeatInterval": "重複間隔",
     "endRepeatFor": "「{title}」的結束重複",
-    "endRepeatDateFor": "「{title}」的結束重複日期"
+    "endRepeatDateFor": "「{title}」的結束重複日期",
+    "sort": {
+      "sortBy": "排序方式",
+      "manual": "手動",
+      "dueDate": "到期日",
+      "creationDate": "建立日期",
+      "priority": "優先順序",
+      "title": "標題",
+      "earliestFirst": "最早的優先",
+      "latestFirst": "最晚的優先",
+      "oldestFirst": "最舊的優先",
+      "newestFirst": "最新的優先",
+      "lowestFirst": "最低的優先",
+      "highestFirst": "最高的優先",
+      "ascending": "遞增",
+      "descending": "遞減"
+    }
   },
   "calendar": {
     "newEvent": "新增行程",

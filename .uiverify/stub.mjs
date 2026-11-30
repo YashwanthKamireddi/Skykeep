@@ -318,6 +318,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__slowItems) await new Promise((r) => setTimeout(r, window.__slowItems));
           // A test's own extra reminders (__extraReminders), kept as Apple keeps them.
           const every = [...reminderItems, ...(window.__extraReminders ?? [])];
+          // A list sorted by title comes back in that order, as the library sorts it.
+          const sorting = reminderLists.find((l) => l.guid === args.listGuid)?.sorting ?? "";
+          if (sorting.startsWith("title_")) {
+            every.sort((a, b) => a.title.localeCompare(b.title) * (sorting.endsWith("_desc") ? -1 : 1));
+          }
           return window.__filterLists ? every.filter((r) => r.listGuid === args.listGuid) : every;
         }
         case "reminders_due_between":
@@ -411,6 +416,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const hex = { purple: "#C077DB", red: "#FF3B30", blue: "#007AFF" }[args.colour];
           const list = reminderLists.find((l) => l.guid === args.listGuid);
           if (list && hex) list.colour = hex;
+          return null;
+        }
+        // Sort By: kept on the list, as the library keeps it; `__sortRefused` turns it down.
+        case "reminder_list_sort": {
+          (window.__listSorts ??= []).push([args.listGuid, args.sorting]);
+          if (window.__sortRefused) throw "Apple didn’t take the change. Try again in a moment.";
+          const list = reminderLists.find((l) => l.guid === args.listGuid);
+          if (list) list.sorting = args.sorting;
           return null;
         }
         case "reminder_list_create": case "reminder_list_rename": case "reminder_list_delete":
@@ -1277,6 +1290,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const all = {
             notes: noteList.filter((n) => has(`${n.title} ${n.body ?? ""}`))
               .map((n) => hit(n.guid, n.title, { detail: (n.snippet ?? "").replace(/…$/, ""), when: n.modifiedAt ?? null })),
+            reminders: reminderItems.filter((r) => has(`${r.title} ${r.notes ?? ""}`))
+              .map((r) => hit(r.guid, r.title, { within: r.listGuid, detail: r.notes, when: r.dueAt })),
             calendar: events.filter((e) => has(`${e.title} ${e.location ?? ""}`))
               .map((e) => hit(e.guid, e.title, { within: e.calendarGuid, detail: e.location, when: e.startsAt, allDay: e.allDay })),
             contacts: people.filter((c) => has(`${c.firstName ?? ""} ${c.lastName ?? ""} ${c.company ?? ""} ${(c.methods ?? []).map((m) => m.value).join(" ")}`))

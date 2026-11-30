@@ -384,6 +384,10 @@ export const api = {
     invoke<void>("reminder_reorder", { listGuid, guid, before }),
   reminderListColour: (listGuid: string, colour: string) =>
     invoke<void>("reminder_list_colour", { listGuid, colour }),
+  /** How a list orders its reminders, as Sort By sets it: "manual", or a key and a direction
+   *  ("dueDate_asc", "priority_desc", …). Kept on the list in iCloud, so the phone agrees. */
+  reminderListSort: (listGuid: string, sorting: string) =>
+    invoke<void>("reminder_list_sort", { listGuid, sorting }),
   reminderListDelete: (listGuid: string) =>
     invoke<void>("reminder_list_delete", { listGuid }),
   /** Reminders still to do holding every word typed, across every list. */
@@ -1069,8 +1073,20 @@ export type SearchHit = {
   picture: boolean;
   locked: boolean;
 };
-type SearchGroup = { app: string; count: number; hits: SearchHit[] };
+export type SearchGroup = { app: string; count: number; hits: SearchHit[] };
 type SearchFound = { seq: number; groups: SearchGroup[] };
+
+/**
+ * The next search's number. The backend answers nothing to a number lower than the last it was
+ * asked (`search_everything`), from any window, so the number is the time in microseconds and
+ * never lower than this window's last. A count kept per window starved the window opened first:
+ * Home's search went unanswered once a Drive window opened after it had searched.
+ */
+let lastSearchSeq = 0;
+export function nextSearchSeq(): number {
+  lastSearchSeq = Math.max(lastSearchSeq + 1, Date.now() * 1000);
+  return lastSearchSeq;
+}
 
 export function displayName(c: Contact): string {
   // A company's card goes by the company, as Contacts shows it, whoever is named on it.

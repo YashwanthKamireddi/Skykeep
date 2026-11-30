@@ -310,6 +310,8 @@ mod tests {
             change_tag: None,
             folder,
             parent: parent.map(Into::into),
+            sort: Some(0),
+            sort_ascending: true,
         }
     }
 

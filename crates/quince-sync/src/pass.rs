@@ -540,6 +540,12 @@ pub async fn photos(ctx: &Ctx<'_>, root: &str, data: &LibraryLock) -> Report {
             report.changed = changed;
             report.items = if changed { items } else { None };
             report.more = report.outcome == Outcome::Ok && more;
+            // Albums stored before their sort was kept get it from their own records, on a
+            // pass that went well; what changes redraws Photos whole, as the albums' do.
+            if report.outcome == Outcome::Ok && album_sorts(ctx, root, data).await {
+                report.changed = true;
+                report.items = None;
+            }
             // Shared Albums after the library, on a pass that went well: what changed there
             // redraws Photos whole (it has no rows of its own in the library's change
             // tracking).
@@ -589,6 +595,44 @@ pub fn joined(mut all: Items, round: Items) -> Option<Items> {
         }
     }
     (all.len() <= MOST_ITEMS).then_some(all)
+}
+
+/// The sort of every album stored before Skykeep kept it (schema 62), read from the albums'
+/// own records — a lookup of those few by name, never the library's change feed from the
+/// start, which at a hundred thousand photos is minutes of reading for a few numbers. Once
+/// each is stored this asks nothing. Answers whether anything was stored; quiet on failure,
+/// which leaves those albums as arranged until the next pass asks again.
+pub async fn album_sorts(ctx: &Ctx<'_>, root: &str, data: &LibraryLock) -> bool {
+    let wanted = match data.read(|l| l.albums_without_sort()).await {
+        Ok(w) if !w.is_empty() => w,
+        _ => return false,
+    };
+    let sorts = match quince_icloud::photos::album_sorts(
+        &ctx.http,
+        root,
+        ctx.params.clone(),
+        &wanted,
+    )
+    .await
+    {
+        Ok(s) => s,
+        Err(e) => {
+            crate::quiet!("photos: couldn't look up the albums' sorts ({e})");
+            return false;
+        }
+    };
+    let mut library = data.lock_for_pass().await;
+    // Read for an account that is no longer the library's: dropped, as `store` drops it.
+    if !owned(&library, ctx.account.as_deref()) {
+        return false;
+    }
+    match in_place(|| library.set_album_sorts(&sorts)) {
+        Ok(()) => true,
+        Err(e) => {
+            crate::quiet!("photos: couldn't store the albums' sorts ({e})");
+            false
+        }
+    }
 }
 
 /// Shared Albums (iOS 27's shared collections): every album found, each read whole when its

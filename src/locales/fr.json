@@ -362,7 +362,12 @@
     "didntUpdate": "Échec de la mise à jour",
     "syncsWhenApproved": "{when}. Synchronisation après votre autorisation",
     "preparing": "Apple poursuit la préparation",
-    "appsGridAria": "Applications"
+    "appsGridAria": "Applications",
+    "searchAria": "Rechercher dans toutes les apps",
+    "searchNoResults": "Aucun résultat pour « {query} »",
+    "searchResults": "{count} résultats",
+    "searchResultsOne": "1 résultat",
+    "searchResultsAria": "Résultats"
   },
   "library": {
     "firstSyncHint": "Votre iCloud est ici. Modifiez un rappel ou une note sur votre iPhone : la modification apparaîtra ici en quelques secondes.",
@@ -957,7 +962,23 @@
     "frequencyFor": "Fréquence de {title}",
     "repeatInterval": "Intervalle de répétition",
     "endRepeatFor": "Fin de la répétition de {title}",
-    "endRepeatDateFor": "Date de fin de la répétition de {title}"
+    "endRepeatDateFor": "Date de fin de la répétition de {title}",
+    "sort": {
+      "sortBy": "Trier par",
+      "manual": "Manuel",
+      "dueDate": "Date d’échéance",
+      "creationDate": "Date de création",
+      "priority": "Priorité",
+      "title": "Titre",
+      "earliestFirst": "Les plus proches en premier",
+      "latestFirst": "Les plus lointaines en premier",
+      "oldestFirst": "Les plus anciennes en premier",
+      "newestFirst": "Les plus récentes en premier",
+      "lowestFirst": "La plus basse en premier",
+      "highestFirst": "La plus haute en premier",
+      "ascending": "Croissant",
+      "descending": "Décroissant"
+    }
   },
   "calendar": {
     "newEvent": "Nouvel événement",

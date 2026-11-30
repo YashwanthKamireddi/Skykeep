@@ -1,0 +1,596 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="send_to_iphone">发送到 iPhone</string>
+    <string name="widget_reminders_name">提醒事项</string>
+    <string name="widget_reminders_description">在主屏幕上查看、完成和添加 iCloud 提醒事项</string>
+    <string name="widget_quick_add_name">快速提醒</string>
+    <string name="widget_quick_add_description">轻点一下添加 iCloud 提醒事项，并查看未完成数量</string>
+    <string name="widget_agenda_name">日程</string>
+    <string name="widget_agenda_description">已同步的 iCloud 日历中即将到来的日程</string>
+
+    <string name="app_notes">备忘录</string>
+    <string name="app_reminders">提醒事项</string>
+    <string name="app_photos">照片</string>
+    <string name="app_drive">云盘</string>
+    <string name="app_calendar">日历</string>
+    <string name="app_contacts">通讯录</string>
+    <string name="icloud_drive">iCloud 云盘</string>
+    <string name="recently_deleted">最近删除</string>
+    <string name="home">概览</string>
+
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_done">完成</string>
+    <string name="action_try_again">重试</string>
+    <string name="action_discard">放弃</string>
+    <string name="action_open">打开</string>
+    <string name="action_save">存储</string>
+    <string name="action_add">添加</string>
+    <string name="action_remove">移除</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_search">搜索</string>
+    <string name="action_back">返回</string>
+    <string name="action_close">关闭</string>
+    <string name="action_continue">继续</string>
+    <string name="action_not_now">以后</string>
+    <string name="action_ok">好</string>
+    <string name="action_allow">允许</string>
+    <string name="action_share">共享</string>
+    <string name="action_rename">重新命名</string>
+    <string name="action_sync_now">立即同步</string>
+    <string name="settings">设置</string>
+    <string name="new_folder">新建文件夹</string>
+
+    <string name="day_today">今天</string>
+    <string name="day_tomorrow">明天</string>
+    <string name="day_yesterday">昨天</string>
+    <string name="all_day">全天</string>
+
+    <!-- Home, setup, sign-in and settings -->
+    <string name="main_sentences">%1$s%2$s</string>
+
+    <string name="setup_welcome_title">您的 iCloud，在 Android 上</string>
+    <string name="setup_welcome_lede">提醒事项、备忘录、照片和 iCloud 云盘在 Skykeep 中；通讯录和日历在这部手机自带的 App 中。全部与您的 iPhone、iPad 和 Mac 双向同步。</string>
+    <string name="setup_fact_offline">离线也能使用。所有内容都从这部手机打开，更改会在恢复联网后发送。</string>
+    <string name="setup_fact_private">您的数据只发送给 Apple。无需 Skykeep 账户，无广告，无跟踪。</string>
+    <string name="setup_fact_free">免费开源，由独立开发者制作。并非由 Apple 制作，与 Apple 无关。</string>
+    <string name="setup_get_started">开始使用</string>
+    <string name="setup_access_title">通讯录和日历</string>
+    <string name="setup_access_lede">Skykeep 会把您的 iCloud 通讯录和日历放进这部手机自带的“通讯录”和“日历”App，并把您在那里做的更改发送回去。Android 会请您允许。</string>
+    <string name="setup_access_not_now">以后再说：提醒事项、备忘录、照片和云盘仍可使用，您也可以稍后在概览中允许。</string>
+    <string name="setup_all_set">一切就绪</string>
+    <string name="setup_bringing_in">正在载入您的 iCloud</string>
+    <string name="setup_waiting">等待中</string>
+    <string name="setup_from_now_on">从现在起，Skykeep 大约每小时同步一次，并在您做出任何更改后立即同步。即将到期的提醒事项会在这里提醒您。</string>
+    <string name="setup_use_phone">完成期间您可以照常使用手机。</string>
+    <string name="setup_open_skykeep">打开 Skykeep</string>
+    <string name="setup_continue_background">在后台继续</string>
+
+    <string name="signin_title">使用您的 Apple 账户登录</string>
+    <string name="signin_apple_id">电子邮件或电话号码</string>
+    <string name="signin_password">密码</string>
+    <string name="signin_hide">隐藏</string>
+    <string name="signin_show">显示</string>
+    <string name="signin_sign_in">登录</string>
+    <string name="signin_forgot">忘记密码？（打开 Apple 的页面）</string>
+    <string name="signin_how_title">您的密码如何处理</string>
+    <string name="signin_how_body">Skykeep 采用与 Apple 自己的登录相同的方式（SRP）登录：向 Apple 证明您的密码，而不发送密码本身。为保持登录，它用这部手机 Android Keystore 中的密钥密封保存您的密码和会话，不纳入备份，并在您退出登录时将其清除。您的密码和数据只发送给 Apple。</string>
+    <string name="signin_not_apple">Skykeep 并非由 Apple 制作，与 Apple 无关。</string>
+    <string name="signin_code_title">输入验证码</string>
+    <string name="signin_security_key">此 Apple 账户使用安全密钥登录，Skykeep 暂时无法使用。请改用浏览器在 icloud.com 上用您的密钥登录。</string>
+    <string name="signin_too_many_codes">Apple 暂时发送了过多验证码。请稍等片刻，然后重试。</string>
+    <string name="signin_code_texted">Apple 已通过短信向 %1$s 发送六位验证码。请在此输入。</string>
+    <string name="signin_code_devices">Apple 已向您的 iPhone、iPad 或 Mac 发送六位验证码。请在设备上允许登录，然后在此输入验证码。</string>
+    <string name="signin_no_devices">Apple 无法为此账户向 Apple 设备发送验证码。请改为通过短信获取。</string>
+    <string name="signin_code">验证码</string>
+    <string name="signin_send_new_code">发送新验证码</string>
+    <string name="signin_text_code_to">通过短信发送验证码到 %1$s</string>
+    <string name="signin_different_account">使用其他账户</string>
+
+    <string name="main_offline">已离线。这里的所有内容都在这部手机上，您做的更改会在恢复联网后发送。</string>
+    <string name="main_allow_access">允许访问通讯录和日历，Skykeep 才能把您的 iCloud 通讯录和日历添加到这部手机。</string>
+    <plurals name="main_held">
+    <item quantity="other">有 %1$d 项更改等待您确认。一次更改的内容比平时多，为安全起见 Skykeep 暂时保留了它们。</item>
+    </plurals>
+    <string name="main_apply_them">应用</string>
+    <plurals name="main_not_sent">
+    <item quantity="other">有 %1$d 项更改未被 iCloud 接受。它们已为您保存在“设置”中。</item>
+    </plurals>
+    <string name="main_review">查看</string>
+    <string name="main_battery_notice">Skykeep 已有两天未同步。%1$s 手机可能会暂停不常打开的 App。请允许 Skykeep 在后台运行，以保持一切最新。</string>
+    <string name="main_battery_settings">电池设置</string>
+    <string name="main_how_on">%1$s 手机上的设置方法</string>
+    <string name="main_drive_used">已使用 %1$s，共 %2$s</string>
+    <string name="main_drive_files_open">文件在需要时打开</string>
+    <string name="main_drive_files_app">也可在“文件”App 中查看</string>
+    <string name="main_your_data">您的数据</string>
+    <string name="main_adp_waiting">请在您的 iPhone、iPad 或 Mac 上允许 Skykeep。允许后，%1$s将立即同步。</string>
+    <string name="main_adp_web_off">“高级数据保护”已打开，且“在网页端访问 iCloud 数据”已关闭。请在 iPhone 的 iCloud 设置中将其打开，以便在此同步。</string>
+    <string name="main_adp_not_sent">Apple 无法在您的设备上显示请求。请确认您的 iPhone 已登录 iCloud，然后重试。</string>
+    <string name="main_adp_held">在您于某台设备上批准 Skykeep 之前，“高级数据保护”会暂不提供%1$s。这部手机上的所有内容都会保留。</string>
+    <string name="main_waiting_for_approval">正在等待批准</string>
+    <string name="main_approve_on_iphone">在 iPhone 上批准</string>
+    <string name="main_syncing">正在同步</string>
+    <string name="main_setting_up">正在设置</string>
+    <string name="main_not_synced_yet">尚未同步</string>
+    <string name="main_waiting_for_your_approval">等待您的批准</string>
+    <string name="main_up_to_date">已是最新 · %1$s</string>
+    <string name="main_sign_in_again">请重新登录</string>
+    <string name="main_will_try_again">稍后将重试</string>
+    <string name="main_just_now">刚刚</string>
+    <string name="main_first_sync">首次同步可能需要一些时间。您可以继续使用手机。</string>
+    <string name="main_paused_detail">这部手机上的内容会保留，您在这里做的更改会等待发送。</string>
+    <string name="main_paused_detail_last">这部手机上的内容会保留，您在这里做的更改会等待发送。上次同步：%1$s。</string>
+    <string name="main_sign_in_expired">您的 Apple 登录已过期。不会丢失任何内容，等待发送的更改都会保留。</string>
+    <string name="main_no_answer">Apple 没有响应。Skykeep 会自动重试。</string>
+    <string name="main_no_answer_last">Apple 没有响应。Skykeep 会自动重试。上次同步：%1$s。</string>
+    <plurals name="main_only_here_contacts">
+    <item quantity="other">有 %1$d 位联系人仅在这部手机上。</item>
+    </plurals>
+    <plurals name="main_only_here_events">
+    <item quantity="other">有 %1$d 个日程仅在这部手机上。</item>
+    </plurals>
+    <string name="main_contacts_lede">您的 iCloud 通讯录在这部手机的“通讯录”App 中，位于 Skykeep 下。在那里更改，更改会同步到 iCloud 和您的其他设备。</string>
+    <string name="main_sync_contacts">同步通讯录</string>
+    <plurals name="main_contacts_on_phone">
+    <item quantity="other">这部手机上有 %1$d 位联系人</item>
+    </plurals>
+    <string name="main_contacts_new_account">新建的联系人可能会存到其他账户。请在通讯录 App 中将 Skykeep 设为新联系人的保存位置，这样它们才会同步到 iCloud。</string>
+    <string name="main_open_contacts">打开通讯录</string>
+    <string name="main_calendar_lede">您的 iCloud 日历在这部手机的“日历”App 中。您在那里添加或更改的日程会同步到 iCloud 和您的其他设备。</string>
+    <string name="main_sync_calendars">同步日历</string>
+    <string name="main_calendar_range">过去一个月和未来一年</string>
+    <string name="main_shown_on_phone">在这部手机上显示</string>
+    <string name="main_read_only">只读</string>
+    <string name="main_calendar_footer">在这里设置这部手机上显示哪些日历。颜色来自 iCloud。</string>
+    <string name="main_open_calendar">打开日历</string>
+    <string name="main_back_up_photos">备份照片</string>
+    <string name="main_back_up_all_detail">这部手机上的每张照片和每个视频都会存入 iCloud 照片，新拍的也会随拍随存。</string>
+    <string name="main_back_up_new_detail">从现在起用这部手机拍摄的照片和视频会存入 iCloud 照片。</string>
+    <plurals name="main_left_to_back_up">
+    <item quantity="other">还有约 %1$d 张照片和视频待备份。</item>
+    </plurals>
+    <string name="main_back_up_existing">备份这部手机上已有的照片</string>
+    <string name="main_mobile_data">使用移动数据</string>
+    <string name="main_mobile_data_detail">关闭时：照片等待 Wi-Fi。</string>
+    <string name="main_while_charging">仅在充电时</string>
+    <string name="main_while_charging_detail">照片会等到这部手机充电时再备份。</string>
+    <string name="main_back_up_existing_title">要备份这部手机上已有的照片吗？</string>
+    <string name="main_back_up_existing_body">照片会分批存入 iCloud 照片，最早的优先，使用 Wi-Fi，除非您允许使用移动数据。iCloud 中已有的照片不会重复上传。</string>
+    <string name="main_back_up_all">全部备份</string>
+    <string name="main_new_photos_only">仅新照片</string>
+    <string name="main_section_sync">同步</string>
+    <string name="main_every_hour">大约每小时</string>
+    <string name="main_every_3_hours">大约每 3 小时</string>
+    <string name="main_every_6_hours">大约每 6 小时</string>
+    <string name="main_every_12_hours">大约每 12 小时</string>
+    <string name="main_once_a_day">大约每天一次</string>
+    <string name="main_sync_footer">为节省电量，具体时间由 Android 决定。无论这里如何设置，在这部手机上做的更改都会立即发送。</string>
+    <string name="main_section_privacy">隐私</string>
+    <string name="main_privacy_body">Skykeep 只与 Apple 通信，另外大约每天一次联系 GitHub，查看是否有更新版本的 Skykeep（不会发送任何关于您的信息）。无需 Skykeep 账户，无广告，无分析，无崩溃报告。它采用与 Apple 自己的登录相同的方式（SRP）登录，向 Apple 证明您的密码而不发送密码本身。为保持登录，它用这部手机 Android Keystore 中的密钥密封保存您的密码和会话，不纳入备份，并在您退出登录时将其清除。您的资料库存储在这部手机上此 App 自己的存储空间中。</string>
+    <string name="main_section_about">关于</string>
+    <string name="main_about_body">免费开源（GPL-3.0），由独立开发者制作。并非由 Apple 制作，与 Apple 无关。iCloud、iPhone 和 Apple 是 Apple Inc. 的商标。</string>
+    <string name="main_source_code">GitHub 上的源代码</string>
+    <string name="main_sign_out">退出登录</string>
+    <string name="main_sign_out_title">要在这部手机上退出 iCloud 吗？</string>
+    <plurals name="main_unsent_changes">
+    <item quantity="other">在这部手机上做的 %1$d 项更改尚未同步到 iCloud，将不会发送。</item>
+    </plurals>
+    <string name="main_sign_out_body">选择“保留副本”，您的通讯录和日历会作为本机数据留在这部手机上，不再同步。无论哪种选择，iCloud 本身都不会更改。</string>
+    <string name="main_keep_copy">保留副本</string>
+    <string name="main_remove_from_phone">从手机中移除</string>
+    <string name="main_sign_out_failed">无法退出登录：%1$s</string>
+
+    <string name="notsent_title">未发送</string>
+    <string name="notsent_a_change_in">%1$s中的一项更改</string>
+    <string name="notsent_service_reason">%1$s · %2$s</string>
+    <string name="notsent_footer">iCloud 未接受这些更改。“重试”会按您做出时的样子再次发送；“放弃”则保留 iCloud 中的内容。</string>
+
+    <string name="licences_title">开源许可</string>
+    <string name="licences_short">许可证</string>
+    <string name="licences_lede">Skykeep 是基于 GPL-3.0 的自由软件。它建立在以下作品之上，每个作品都有自己的许可证。</string>
+    <string name="licences_engine">引擎：%1$s</string>
+    <string name="licences_android">Android：%1$s</string>
+    <string name="licences_icons">图标：%1$s</string>
+    <string name="licences_see">参见 %1$s</string>
+
+    <!-- Notes, Reminders and Drive -->
+    <!-- Notes -->
+    <string name="notes_unreadable">无法读取备忘录。</string>
+    <string name="notes_not_saved">无法存储这条备忘录。</string>
+    <string name="notes_folders">文件夹</string>
+    <string name="notes_new_note">新建备忘录</string>
+    <string name="notes_folder_options">文件夹选项</string>
+    <string name="notes_rename_folder">重新命名文件夹</string>
+    <string name="notes_delete_folder">删除文件夹</string>
+    <string name="notes_all_icloud">所有 iCloud</string>
+    <plurals name="notes_count">
+    <item quantity="other">%1$d 条备忘录</item>
+    </plurals>
+    <string name="notes_folder_make_failed">无法在 iCloud 中创建“%1$s”。</string>
+    <string name="notes_folder_rename_failed">无法在 iCloud 中重新命名“%1$s”。</string>
+    <string name="notes_folder_delete_failed">无法在 iCloud 中删除“%1$s”。</string>
+    <string name="notes_delete_named">删除“%1$s”？</string>
+    <string name="notes_delete_folder_body">其中的备忘录将在您的所有设备上移到“最近删除”，并在那里保留 30 天。</string>
+    <string name="notes_pinned">置顶</string>
+    <string name="notes_earlier">更早</string>
+    <string name="notes_previous_7_days">前 7 天</string>
+    <string name="notes_previous_30_days">前 30 天</string>
+    <string name="notes_none">没有备忘录</string>
+    <string name="notes_locked">已锁定</string>
+    <string name="notes_no_additional_text">无附加文本</string>
+    <string name="notes_recover">恢复</string>
+    <string name="notes_pin">置顶</string>
+    <string name="notes_unpin">取消置顶</string>
+    <string name="notes_move_to_folder">移到文件夹</string>
+    <string name="notes_delete_now">立即删除</string>
+    <string name="notes_locked_body">这条备忘录已锁定。请在 Apple 设备上用其密码打开。</string>
+    <string name="notes_here_now">当前所在文件夹</string>
+    <string name="notes_attachment_unreadable">无法从 iCloud 读取此附件。</string>
+    <string name="notes_attachment_not_downloaded">无法从 iCloud 下载此附件。</string>
+    <string name="notes_no_app_ext">这部手机上没有能打开 %1$s 文件的应用。</string>
+    <string name="notes_no_app_kind">这部手机上没有能打开此类文件的应用。</string>
+    <string name="notes_table">表格</string>
+    <string name="notes_table_opens_elsewhere">请在 iPhone、iPad 或 Mac 上的备忘录中打开</string>
+
+    <!-- Reminders -->
+    <string name="reminders_unreadable">无法读取提醒事项。</string>
+    <string name="reminders_all">全部</string>
+    <string name="reminders_scheduled">计划</string>
+    <string name="reminders_flagged">旗标</string>
+    <string name="reminders_completed">完成</string>
+    <string name="reminders_not_completed">未完成</string>
+    <string name="reminders_hide_completed">隐藏已完成</string>
+    <string name="reminders_show_completed">显示已完成</string>
+    <string name="reminders_list_options">列表选项</string>
+    <string name="reminders_show_list_info">显示列表简介</string>
+    <string name="reminders_delete_list">删除列表</string>
+    <plurals name="reminders_count">
+    <item quantity="other">%1$d 个提醒事项</item>
+    </plurals>
+    <string name="reminders_none">没有提醒事项</string>
+    <string name="reminders_nothing_here">这里什么都没有</string>
+    <string name="reminders_list_make_failed">无法在 iCloud 中创建“%1$s”。</string>
+    <string name="reminders_list_change_failed">对“%1$s”的更改未能同步到 iCloud。</string>
+    <string name="reminders_list_delete_failed">无法在 iCloud 中删除“%1$s”。</string>
+    <string name="reminders_delete_named">删除“%1$s”？</string>
+    <string name="reminders_delete_list_body">此列表及其提醒事项将从您的所有设备上删除。</string>
+    <string name="reminders_my_lists">我的列表</string>
+    <string name="reminders_add_list">添加列表</string>
+    <string name="reminders_new_list">新建列表</string>
+    <string name="reminders_list_info">列表简介</string>
+    <string name="reminders_name">名称</string>
+    <string name="reminders_colour_red">红色</string>
+    <string name="reminders_colour_orange">橙色</string>
+    <string name="reminders_colour_yellow">黄色</string>
+    <string name="reminders_colour_green">绿色</string>
+    <string name="reminders_colour_light_blue">浅蓝色</string>
+    <string name="reminders_colour_blue">蓝色</string>
+    <string name="reminders_colour_indigo">靛蓝色</string>
+    <string name="reminders_colour_pink">粉色</string>
+    <string name="reminders_colour_purple">紫色</string>
+    <string name="reminders_colour_brown">棕色</string>
+    <string name="reminders_colour_gray">灰色</string>
+    <string name="reminders_colour_rose">玫瑰色</string>
+    <string name="reminders_colour_chosen">%1$s，已选择</string>
+    <string name="reminders_due_at">%1$s %2$s</string>
+    <string name="reminders_due_repeats">%1$s · 重复</string>
+    <string name="reminders_new_reminder">新提醒事项</string>
+    <string name="reminders_title">标题</string>
+    <string name="reminders_date">日期</string>
+    <string name="reminders_all_day">全天</string>
+    <string name="reminders_flag">旗标</string>
+    <string name="reminders_priority">优先级</string>
+    <string name="reminders_priority_none">无</string>
+    <string name="reminders_priority_low">低</string>
+    <string name="reminders_priority_medium">中</string>
+    <string name="reminders_priority_high">高</string>
+    <string name="reminders_list">列表</string>
+    <string name="reminders_delete_reminder">删除提醒事项</string>
+
+    <!-- Drive -->
+    <string name="drive_unreadable">无法读取 iCloud 云盘。</string>
+    <string name="drive_no_app_ext">这部手机上没有能打开 %1$s 文件的应用。</string>
+    <string name="drive_no_app_kind">这部手机上没有能打开此类文件的应用。</string>
+    <string name="drive_untitled">未命名</string>
+    <string name="drive_upload_failed">无法上传“%1$s”。</string>
+    <string name="drive_upload">上传</string>
+    <string name="drive_uploading">正在上传</string>
+    <plurals name="drive_items">
+    <item quantity="other">%1$d 个项目</item>
+    </plurals>
+    <string name="drive_no_results">没有“%1$s”的结果</string>
+    <string name="drive_empty_folder">此文件夹为空</string>
+    <string name="drive_delete_failed">无法在 iCloud 中删除“%1$s”。</string>
+    <string name="drive_rename_failed">无法在 iCloud 中重新命名“%1$s”。</string>
+    <string name="drive_make_failed">无法在 iCloud 中创建“%1$s”。</string>
+    <string name="drive_storage_used">已使用 %1$s，共 %2$s</string>
+    <string name="drive_more_for">“%1$s”的更多选项</string>
+    <string name="drive_name">名称</string>
+
+    <!-- Photos, Send to iPhone and updates -->
+    <string name="photos_library">图库</string>
+    <string name="photos_favorites">个人收藏</string>
+    <string name="photos_recents">最近项目</string>
+    <string name="photos_videos">视频</string>
+    <string name="photos_screenshots">截屏</string>
+    <string name="photos_panoramas">全景照片</string>
+    <string name="photos_portrait">人像</string>
+    <string name="photos_hidden">已隐藏</string>
+    <string name="photos_shared_album">共享相簿</string>
+    <string name="photos_album">相簿</string>
+    <string name="photos_both_libraries">两个图库</string>
+    <string name="photos_personal_library">个人图库</string>
+    <string name="photos_shared_library">共享图库</string>
+    <string name="photos_span">%1$s – %2$s</string>
+    <string name="photos_show_hidden">显示已隐藏项目</string>
+    <string name="photos_show_hidden_detail">已隐藏的照片在您解锁前会保持隐藏。</string>
+    <string name="photos_upload_unreadable">无法读取这些项目以进行上传。</string>
+    <string name="photos_upload_without_names">正在上传，不含原始名称和拍摄地点。</string>
+    <string name="photos_upload_without_places">正在上传，不含拍摄地点。</string>
+    <string name="photos_not_changed">无法更改照片。</string>
+    <string name="photos_cancel_selection">取消选择</string>
+    <string name="photos_upload">上传</string>
+    <string name="photos_collections">精选集</string>
+    <string name="photos_empty_deleted">过去 30 天内没有删除任何项目</string>
+    <string name="photos_empty_favorites">尚无个人收藏</string>
+    <string name="photos_empty">没有照片</string>
+    <string name="photos_shown_again">已重新显示</string>
+    <string name="photos_moved_to_deleted">已移到“最近删除”</string>
+    <string name="photos_uploading_one">正在上传 1 个项目</string>
+    <string name="photos_uploading_progress">正在上传第 %1$d 个，共 %2$d 个</string>
+    <string name="photos_upload_result">%1$s%2$s</string>
+    <string name="photos_scroll_by_date">按日期滚动</string>
+    <string name="photos_select">选择</string>
+    <string name="photos_video">视频</string>
+    <string name="photos_photo">照片</string>
+    <string name="photos_favorite">个人收藏</string>
+    <string name="photos_unfavorite">取消收藏</string>
+    <string name="photos_selected_mark">已选择</string>
+    <string name="photos_recover">恢复</string>
+    <string name="photos_delete_now">立即删除</string>
+    <string name="photos_show">显示</string>
+    <string name="photos_hide">隐藏</string>
+    <string name="photos_locked">已锁定</string>
+    <string name="photos_albums">相簿</string>
+    <string name="photos_shared_albums">共享相簿</string>
+    <string name="photos_play">播放</string>
+    <plurals name="photos_items">
+    <item quantity="other">%1$d 项</item>
+    </plurals>
+    <plurals name="photos_items_uploaded">
+    <item quantity="other">已上传 %1$d 项</item>
+    </plurals>
+    <plurals name="photos_selected">
+    <item quantity="other">已选择 %1$d 项</item>
+    </plurals>
+    <plurals name="photos_uploaded">
+    <item quantity="other">已上传 %1$d 项。</item>
+    </plurals>
+    <plurals name="photos_not_uploaded">
+    <item quantity="other">%1$d 项无法上传。</item>
+    </plurals>
+    <plurals name="photos_and_more">
+    <item quantity="other">另有 %1$d 项。</item>
+    </plurals>
+    <plurals name="photos_delete_n_now">
+    <item quantity="other">立即删除 %1$d 项</item>
+    </plurals>
+
+    <string name="share_list_separator">、</string>
+    <string name="share_where">照片和视频会存入您 iPhone 上的“照片”；其他文件存入“文件”中的 iCloud 云盘 ›“%1$s”。</string>
+    <string name="share_send">发送</string>
+    <string name="share_getting_ready">正在准备</string>
+    <string name="share_signed_out">请先打开 Skykeep 并登录，然后再次共享。</string>
+    <string name="share_nothing">无法读取任何可发送的内容。</string>
+    <string name="share_reason_sign_in">请登录 Skykeep，然后重试。</string>
+    <string name="share_reason_not_uploaded">无法上传</string>
+    <string name="share_reason_not_sent">无法发送</string>
+    <string name="share_nothing_uploaded">未上传任何内容</string>
+    <string name="share_nothing_uploaded_detail">请登录 Skykeep，然后在“照片”中重试。</string>
+    <string name="share_nothing_sent">未发送任何内容</string>
+    <string name="share_nothing_sent_detail">请重新登录 Skykeep，然后再次共享。</string>
+    <string name="share_uploaded">已上传到 iCloud 照片</string>
+    <string name="share_some_not_uploaded_detail">在 Skykeep 中打开“照片”查看原因或重试。</string>
+    <string name="share_sent">已发送到您的 iPhone</string>
+    <string name="share_nothing_could_be_sent">无法发送任何内容</string>
+    <string name="share_where_then_reason">%1$s。%2$s</string>
+    <string name="share_channel">上传和下载</string>
+    <string name="share_channel_description">发送到您 iPhone 的文件及其结果</string>
+    <string name="share_uploading_one">正在上传到 iCloud 照片</string>
+    <string name="share_uploading_progress">正在上传第 %1$d 个（共 %2$d 个）到 iCloud 照片</string>
+    <string name="share_sending_one">正在发送到您的 iPhone</string>
+    <string name="share_sending_progress">正在发送第 %1$d 个（共 %2$d 个）到您的 iPhone</string>
+    <plurals name="share_names_and_more">
+    <item quantity="other">%1$s 等 %2$d 项</item>
+    </plurals>
+    <plurals name="share_send_items">
+    <item quantity="other">发送 %1$d 项</item>
+    </plurals>
+    <plurals name="share_sending">
+    <item quantity="other">正在发送 %1$d 项。照片和视频会出现在您 iPhone 上的“照片”中；其他文件出现在“文件”中的 iCloud 云盘 ›“%2$s”。您可以关闭此页面：完成后会有通知告诉您。</item>
+    </plurals>
+    <plurals name="share_where_photos">
+    <item quantity="other">%1$d 项在“照片”中</item>
+    </plurals>
+    <plurals name="share_where_drive">
+    <item quantity="other">%1$d 项在 iCloud 云盘的“%2$s”中</item>
+    </plurals>
+    <plurals name="share_some_not_uploaded">
+    <item quantity="other">%2$d 项中有 %1$d 项无法上传</item>
+    </plurals>
+    <plurals name="share_some_not_sent">
+    <item quantity="other">%2$d 项中有 %1$d 项无法发送</item>
+    </plurals>
+
+    <string name="update_check">检查更新</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_up_to_date">Skykeep 已是最新版本。</string>
+    <string name="update_available">Skykeep %1$s 现已可用。您的版本是 %2$s。</string>
+    <string name="update_available_older">Skykeep %1$s 现已可用。您的版本较旧。</string>
+    <string name="update_mobile_data_title">使用蜂窝数据下载？</string>
+    <string name="update_mobile_data_text">Skykeep %1$s 的大小为 %2$s。您未连接 Wi-Fi，下载可能会消耗您的数据流量。</string>
+    <string name="update_download">下载</string>
+    <string name="update_needs_permission">如要更新，请在 Android 设置中允许 Skykeep 安装应用。每次安装前 Android 仍会征求您的同意。</string>
+    <string name="update_downloading">正在下载 Skykeep %1$s：%2$s / %3$s。</string>
+    <string name="update_installing">请在 Android 对话框中确认。随后 Skykeep 将以 %1$s 版本打开，一切保持原样。</string>
+    <string name="update_confirm">Skykeep %1$s 已下载并通过检查，可以安装。</string>
+    <string name="update_update">更新</string>
+    <string name="update_open_settings">打开设置</string>
+    <string name="update_install">安装</string>
+    <string name="update_failed_detail">%1$s（%2$s）</string>
+    <string name="update_failed_no_apk">最新版本尚未提供 Android 应用，请稍后重试。</string>
+    <string name="update_failed_unreachable">无法连接 GitHub 检查更新。请检查网络连接后重试。</string>
+    <string name="update_failed_download">下载未完成。请检查网络连接后重试。</string>
+    <string name="update_failed_checksums">此版本的校验和不匹配，Skykeep 不会安装它。请稍后重试。</string>
+    <string name="update_failed_damaged">下载内容在传输中损坏，因此未安装。请重试。</string>
+    <string name="update_failed_save">无法在此手机上存储更新。请释放一些空间后重试。</string>
+    <string name="update_failed_start">Android 无法开始安装更新。请重试。</string>
+    <string name="update_failed_space">此手机上的空间不足以安装更新。请释放一些空间后重试。</string>
+    <string name="update_failed_conflict">Android 无法在此 Skykeep 副本上安装更新。</string>
+    <string name="update_failed_install">Android 未安装更新。</string>
+    <string name="update_failed_unreadable">下载内容不是 Android 可识别的应用，因此未安装。</string>
+    <string name="update_failed_test_build">此 Skykeep 副本是测试版本。请改为从 GitHub 安装更新。</string>
+    <string name="update_failed_version">下载内容与发布说明的版本不符，因此未安装。</string>
+
+    <!-- Widgets, sync, alerts and backup -->
+    <string name="widget_list_all">全部</string>
+    <string name="widget_list_scheduled">计划</string>
+    <string name="widget_list_flagged">旗标</string>
+    <string name="widget_day_and_time">%1$s %2$s</string>
+    <string name="widget_event_no_title">（无标题）</string>
+    <string name="widget_new_reminder">新提醒事项</string>
+    <string name="widget_untitled_reminder">新提醒事项</string>
+    <string name="widget_new_reminder_title">新提醒事项</string>
+    <string name="widget_add_reminder">添加提醒事项</string>
+    <string name="widget_reminders_signed_out">登录 Skykeep 以查看您的 iCloud 提醒事项。</string>
+    <string name="widget_nothing_due_today">今天没有到期事项</string>
+    <string name="widget_no_reminders">没有提醒事项</string>
+    <string name="widget_tap_plus">轻点 + 即可添加。</string>
+    <plurals name="widget_more">
+    <item quantity="other">还有 %1$d 项</item>
+    </plurals>
+    <string name="widget_complete_reminder">完成“%1$s”</string>
+    <string name="widget_due_repeats">%1$s · 重复</string>
+    <string name="widget_open_skykeep">打开 Skykeep</string>
+    <string name="widget_sign_in_title">登录 Skykeep</string>
+    <string name="widget_sign_in_for_reminders">登录以查看提醒事项</string>
+    <plurals name="widget_open_count">
+    <item quantity="other">%1$d 项未完成</item>
+    </plurals>
+    <plurals name="widget_today_count">
+    <item quantity="other">今天 %1$d 项</item>
+    </plurals>
+    <string name="widget_new_event">新日程</string>
+    <string name="widget_agenda_signed_out">已同步的 iCloud 日程将显示在这里。</string>
+    <string name="widget_calendar_access_title">需要日历访问权限</string>
+    <string name="widget_calendar_access_text">在 Skykeep 中允许访问日历，日程才会显示在这里。</string>
+    <string name="widget_no_upcoming">没有即将到来的日程</string>
+    <string name="widget_nothing_scheduled">未来 7 天没有安排。</string>
+    <string name="widget_choose_list">选择提醒事项列表</string>
+    <string name="widget_smart_lists">智能列表</string>
+    <string name="widget_my_lists">我的列表</string>
+    <string name="widget_save_failed">无法存储提醒事项。</string>
+    <string name="widget_loading_lists">正在载入列表…</string>
+    <string name="widget_quick_signed_out">从小组件添加提醒事项前，请先打开 Skykeep 并登录您的 iCloud 账户。</string>
+    <string name="widget_no_lists">还没有提醒事项列表</string>
+    <string name="widget_no_lists_text">打开一次 Skykeep，完成 iCloud 提醒事项列表的同步。</string>
+    <string name="widget_hide_notes">隐藏备注</string>
+    <string name="widget_add_notes">添加备注</string>
+    <string name="widget_title_placeholder">想记住什么？</string>
+    <string name="widget_reminder_notes">备注</string>
+    <string name="widget_date_and_time">日期和时间</string>
+    <string name="widget_flag">添加旗标</string>
+    <string name="widget_set_time">设定时间</string>
+    <string name="widget_clear">清除</string>
+    <string name="widget_all_day_button">全天</string>
+    <string name="widget_no_time">无时间</string>
+    <string name="widget_preview_groceries">买菜</string>
+    <string name="widget_preview_project">查看项目笔记</string>
+    <string name="widget_preview_project_note">检查共享文件夹</string>
+    <string name="widget_preview_dentist">给牙医打电话</string>
+    <string name="widget_preview_due">今天 17:30</string>
+    <string name="widget_preview_standup">晨会</string>
+    <string name="widget_preview_room">会议室</string>
+    <string name="widget_preview_work">工作</string>
+    <string name="widget_preview_lunch">午休</string>
+    <string name="widget_preview_personal">个人</string>
+    <string name="widget_preview_milestone">项目里程碑</string>
+    <string name="widget_preview_agenda_title">今日日程</string>
+    <string name="widget_preview_standup_time">9:30 – 10:00</string>
+    <string name="widget_preview_lunch_time">13:00 – 14:00</string>
+    <string name="widget_preview_open_summary">全部 · 8 项未完成</string>
+
+    <string name="sync_channel_syncing">同步</string>
+    <string name="sync_channel_syncing_description">Skykeep 与 iCloud 同步时显示，仅在 Android 要求时出现</string>
+    <string name="sync_channel_transfers">上传和下载</string>
+    <string name="sync_channel_transfers_description">发送到您 iPhone 的文件及其结果</string>
+    <string name="sync_channel_account">您的账户</string>
+    <string name="sync_channel_account_description">Skykeep 需要您重新登录才能继续同步时</string>
+    <string name="sync_signed_out_title">重新登录 Skykeep 以继续同步</string>
+    <string name="sync_signed_out_text">此手机上的所有内容仍然保留。</string>
+    <string name="sync_foreground">正在与 iCloud 同步</string>
+    <string name="alert_channel_description">您的 iCloud 提醒事项，在到期时提醒</string>
+    <string name="alert_untitled">提醒事项</string>
+    <string name="alert_completed">完成</string>
+
+    <string name="sync_count_in">%2$s中的 %1$s</string>
+    <plurals name="sync_notes">
+    <item quantity="other">%1$d 条备忘录</item>
+    </plurals>
+    <plurals name="sync_in_folders">
+    <item quantity="other">%1$d 个文件夹</item>
+    </plurals>
+    <plurals name="sync_reminders_open">
+    <item quantity="other">%1$d 个未完成提醒事项</item>
+    </plurals>
+    <plurals name="sync_in_lists">
+    <item quantity="other">%1$d 个列表</item>
+    </plurals>
+    <plurals name="sync_photos">
+    <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <plurals name="sync_photos_so_far">
+    <item quantity="other">目前已有 %1$d 张照片，其余将在下次同步时获取</item>
+    </plurals>
+    <string name="sync_photos_preparing">Apple 仍在准备您的图库</string>
+    <string name="sync_calendars_events">%1$s，%2$s</string>
+    <plurals name="sync_calendars">
+    <item quantity="other">%1$d 个日历</item>
+    </plurals>
+    <plurals name="sync_events">
+    <item quantity="other">%1$d 个日程</item>
+    </plurals>
+    <plurals name="sync_contacts">
+    <item quantity="other">%1$d 位联系人</item>
+    </plurals>
+    <string name="sync_changes">新增 %1$d，更新 %2$d，移除 %3$d</string>
+    <string name="sync_unchanged">无更改</string>
+    <plurals name="sync_sent">
+    <item quantity="other">已发送 %1$d 项到 iCloud</item>
+    </plurals>
+    <plurals name="sync_to_send_again">
+    <item quantity="other">%1$d 项将重新发送</item>
+    </plurals>
+    <plurals name="sync_changes_to_send_again">
+    <item quantity="other">%1$d 项更改将重新发送</item>
+    </plurals>
+    <plurals name="sync_refused">
+    <item quantity="other">%1$d 项未被 iCloud 接受：%2$s</item>
+    </plurals>
+    <plurals name="sync_held_here">
+    <item quantity="other">此手机上的 %1$d 项更改将保留，直到您确认</item>
+    </plurals>
+    <plurals name="sync_held_gone">
+    <item quantity="other">%1$d 项已不在 iCloud 中，在您确认前保留在此手机上</item>
+    </plurals>
+    <string name="sync_notes_unreadable">无法读取备忘录。</string>
+    <string name="sync_reminders_unreadable">无法读取提醒事项。</string>
+    <string name="sync_photos_unreadable">无法读取照片。</string>
+    <string name="sync_calendar_unreadable">无法读取日历。</string>
+    <string name="sync_contacts_unreadable">无法读取通讯录。</string>
+    <string name="sync_event_repeat_refused">%1$s 将其重复方式改为 iCloud 支持的方式后即会发送。</string>
+    <string name="sync_event_not_icloud">此日程所在的日历不是 iCloud 日历。</string>
+    <string name="signout_calendar_copy">%1$s（副本）</string>
+</resources>

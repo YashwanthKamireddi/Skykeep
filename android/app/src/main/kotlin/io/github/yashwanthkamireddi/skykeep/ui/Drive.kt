@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,8 +68,12 @@ import uniffi.quince_mobile.AccountInterface
 import uniffi.quince_mobile.DItem
 import uniffi.quince_mobile.EngineException
 
-/** A folder on the way down from the top: its id and name. */
+/** A folder on the way down from the top: its id and name (none for the top, iCloud Drive itself). */
 private data class Crumb(val id: String, val name: String)
+
+/** A folder's name on screen: the top is iCloud Drive, by Apple's name for it in the phone's language. */
+@Composable
+private fun Crumb.label(): String = name.ifEmpty { stringResource(R.string.icloud_drive) }
 
 /** The mark for a file, by its kind. */
 private fun iconOf(item: DItem): Int {
@@ -101,7 +107,7 @@ fun DrivePage(engine: AccountInterface) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val root = remember { engine.driveRoot() }
-  val path = remember { mutableStateListOf(Crumb(root, "iCloud Drive")) }
+  val path = remember { mutableStateListOf(Crumb(root, "")) }
   val here = path.last()
   var items by remember { mutableStateOf<List<DItem>>(emptyList()) }
   var loaded by remember { mutableStateOf(false) }
@@ -120,7 +126,7 @@ fun DrivePage(engine: AccountInterface) {
     val folder = here.id
     runCatching { withContext(Dispatchers.IO) { engine.driveChildren(folder, fresh) } }
       .onSuccess { if (path.last().id == folder) { items = it; problem = null } }
-      .onFailure { problem = reason(it, "iCloud Drive couldn't be read.") }
+      .onFailure { problem = reason(it, context.getString(R.string.drive_unreadable)) }
     loaded = true
   }
 
@@ -139,9 +145,9 @@ fun DrivePage(engine: AccountInterface) {
   }
   BackHandler(enabled = path.size > 1 || query.isNotEmpty()) { if (query.isNotEmpty()) query = "" else path.removeAt(path.lastIndex) }
 
-  /** A change sent to Apple; the folder is read again either way, and a refusal is said. */
-  fun change(what: String, write: () -> Unit) = scope.launch {
-    runCatching { withContext(Dispatchers.IO) { write() } }.onFailure { problem = reason(it, "$what didn't reach iCloud.") }
+  /** A change sent to Apple; the folder is read again either way, and a refusal (`failed` if Apple gave no reason) is said. */
+  fun change(failed: String, write: () -> Unit) = scope.launch {
+    runCatching { withContext(Dispatchers.IO) { write() } }.onFailure { problem = reason(it, failed) }
     load(false)
   }
 
@@ -156,7 +162,8 @@ fun DrivePage(engine: AccountInterface) {
       try {
         context.startActivity(Intent.createChooser(view, item.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       } catch (_: ActivityNotFoundException) {
-        problem = "No app on this phone opens ${item.name.substringAfterLast('.', "this kind of file")} files."
+        val ext = item.name.substringAfterLast('.', "")
+        problem = if (ext.isEmpty()) context.getString(R.string.drive_no_app_kind) else context.getString(R.string.drive_no_app_ext, ext)
       }
     }
   }
@@ -165,7 +172,7 @@ fun DrivePage(engine: AccountInterface) {
     val folder = here.id
     for (uri in uris) {
       val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "Untitled"
+        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: context.getString(R.string.drive_untitled)
       uploading += folder to name
       scope.launch {
         runCatching {
@@ -175,7 +182,7 @@ fun DrivePage(engine: AccountInterface) {
             context.contentResolver.openInputStream(uri)!!.use { input -> staged.outputStream().use { input.copyTo(it) } }
             try { engine.driveWriteBack(folder, staged.path) } finally { staged.parentFile?.deleteRecursively() }
           }
-        }.onFailure { problem = reason(it, "$name couldn't be uploaded.") }
+        }.onFailure { problem = reason(it, context.getString(R.string.drive_upload_failed, name)) }
         uploading -= folder to name
         if (path.last().id == folder) load(false)
       }
@@ -185,22 +192,22 @@ fun DrivePage(engine: AccountInterface) {
   Column(Modifier.fillMaxSize()) {
     Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       if (path.size > 1) IconButton(onClick = { path.removeAt(path.lastIndex) }) {
-        Icon(painterResource(R.drawable.ic_back), contentDescription = path[path.lastIndex - 1].name)
+        Icon(painterResource(R.drawable.ic_back), contentDescription = path[path.lastIndex - 1].label())
       }
       Spacer(Modifier.weight(1f))
-      IconButton(onClick = { newFolder = true }) { Icon(painterResource(R.drawable.ic_folder_plus), contentDescription = "New Folder", tint = MaterialTheme.colorScheme.primary) }
-      IconButton(onClick = { pick.launch(arrayOf("*/*")) }) { Icon(painterResource(R.drawable.ic_upload), contentDescription = "Upload", tint = MaterialTheme.colorScheme.primary) }
+      IconButton(onClick = { newFolder = true }) { Icon(painterResource(R.drawable.ic_folder_plus), contentDescription = stringResource(R.string.new_folder), tint = MaterialTheme.colorScheme.primary) }
+      IconButton(onClick = { pick.launch(arrayOf("*/*")) }) { Icon(painterResource(R.drawable.ic_upload), contentDescription = stringResource(R.string.drive_upload), tint = MaterialTheme.colorScheme.primary) }
     }
     Column(Modifier.padding(horizontal = 20.dp)) {
-      Text(here.name, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(here.label(), style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (query.isBlank() && loaded) {
         val n = items.size
-        Text(if (n == 1) "1 item" else "$n items", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(pluralStringResource(R.plurals.drive_items, n, n), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
     SearchPill(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
     problem?.let {
-      Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Notice(it, warning = true) { TextButton(onClick = { problem = null }) { Text("OK") } } }
+      Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Notice(it, warning = true) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } } }
     }
     PullToRefreshBox(
       isRefreshing = refreshing,
@@ -216,7 +223,7 @@ fun DrivePage(engine: AccountInterface) {
         val pending = if (query.isBlank()) uploading.filter { it.first == here.id }.map { it.second } else emptyList()
         if (shown.isEmpty() && pending.isEmpty() && (loaded || query.isNotBlank())) item {
           Text(
-            if (query.isNotBlank()) "No results for “$query”" else "This folder is empty",
+            if (query.isNotBlank()) stringResource(R.string.drive_no_results, query) else stringResource(R.string.drive_empty_folder),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp),
           )
@@ -230,7 +237,7 @@ fun DrivePage(engine: AccountInterface) {
               onRename = { naming = item },
               onDelete = {
                 items = items.filter { it.id != item.id }
-                change("Deleting ${item.name}") { engine.driveDelete(item.id) }
+                change(context.getString(R.string.drive_delete_failed, item.name)) { engine.driveDelete(item.id) }
               },
             )
           }
@@ -240,18 +247,18 @@ fun DrivePage(engine: AccountInterface) {
   }
 
   naming?.let { item ->
-    NameDialog("Rename", item.name, onDismiss = { naming = null }) { name ->
+    NameDialog(stringResource(R.string.action_rename), item.name, onDismiss = { naming = null }) { name ->
       naming = null
       if (name != item.name) {
         items = items.map { if (it.id == item.id) it.copy(name = name) else it }
-        change("Renaming ${item.name}") { engine.driveRename(item.id, name) }
+        change(context.getString(R.string.drive_rename_failed, item.name)) { engine.driveRename(item.id, name) }
       }
     }
   }
-  if (newFolder) NameDialog("New Folder", "", onDismiss = { newFolder = false }) { name ->
+  if (newFolder) NameDialog(stringResource(R.string.new_folder), "", onDismiss = { newFolder = false }) { name ->
     newFolder = false
     val folder = here.id
-    change("Making $name") { engine.driveMkdir(folder, name) }
+    change(context.getString(R.string.drive_make_failed, name)) { engine.driveMkdir(folder, name) }
   }
 }
 
@@ -263,7 +270,7 @@ private fun Storage(used: ULong, total: ULong) {
   androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Column(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(
-        "${Formatter.formatShortFileSize(context, used.toLong())} of ${Formatter.formatShortFileSize(context, total.toLong())} used",
+        stringResource(R.string.drive_storage_used, Formatter.formatShortFileSize(context, used.toLong()), Formatter.formatShortFileSize(context, total.toLong())),
         style = MaterialTheme.typography.bodyMedium,
       )
       LinearProgressIndicator(
@@ -291,7 +298,7 @@ private fun DriveRow(item: DItem, onOpen: () -> Unit, onRename: () -> Unit, onDe
     Spacer(Modifier.width(16.dp))
     Column(Modifier.weight(1f)) {
       Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      val detail = if (item.folder) item.children?.let { if (it == 1L) "1 item" else "$it items" }
+      val detail = if (item.folder) item.children?.let { context.resources.getQuantityString(R.plurals.drive_items, it.toInt(), it.toInt()) }
       else listOfNotNull(
         item.modifiedAt?.let { DateUtils.getRelativeTimeSpanString(it * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() },
         item.size?.let { Formatter.formatShortFileSize(context, it) },
@@ -299,10 +306,10 @@ private fun DriveRow(item: DItem, onOpen: () -> Unit, onRename: () -> Unit, onDe
       detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     Box {
-      IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = "More for ${item.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+      IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.drive_more_for, item.name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
       DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-        DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
-        DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { menu = false; onRename() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
       }
     }
   }
@@ -315,7 +322,7 @@ private fun UploadingRow(name: String) {
     Spacer(Modifier.width(16.dp))
     Column(Modifier.weight(1f)) {
       Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text("Uploading", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(R.string.drive_uploading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
   }
@@ -333,8 +340,8 @@ internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, o
   AlertDialog(
     onDismissRequest = close,
     title = { Text(title) },
-    text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }, isError = name.isNotEmpty() && !ok) },
-    confirmButton = { TextButton(onClick = { keyboard?.hide(); onDone(clean) }, enabled = ok) { Text("Done") } },
-    dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.drive_name)) }, isError = name.isNotEmpty() && !ok) },
+    confirmButton = { TextButton(onClick = { keyboard?.hide(); onDone(clean) }, enabled = ok) { Text(stringResource(R.string.action_done)) } },
+    dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_cancel)) } },
   )
 }

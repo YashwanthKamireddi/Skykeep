@@ -93,13 +93,13 @@ object ReminderAlerts {
       )
       val note = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_reminders)
-        .setContentTitle(r.title.ifBlank { "Reminder" })
+        .setContentTitle(r.title.ifBlank { context.getString(R.string.alert_untitled) })
         .apply { r.notes?.takeIf { it.isNotBlank() }?.let { setContentText(it) } }
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setContentIntent(open)
         .setAutoCancel(true)
-        .addAction(0, "Completed", done)
+        .addAction(0, context.getString(R.string.alert_completed), done)
         .build()
       runCatching { manager.notify(id, note) }
       edit.putBoolean(key, true)
@@ -109,13 +109,13 @@ object ReminderAlerts {
 
   private fun channel(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java)
-    if (manager.getNotificationChannel(CHANNEL) == null) {
-      manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-          description = "Your iCloud reminders, at the time they're due"
-        },
-      )
-    }
+    // Made every time: an existing channel keeps the person's settings and takes only its name
+    // and description, so they follow a change of Skykeep's language.
+    manager.createNotificationChannel(
+      NotificationChannel(CHANNEL, context.getString(R.string.app_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
+        description = context.getString(R.string.alert_channel_description)
+      },
+    )
   }
 
   internal fun onFire(context: Context) {

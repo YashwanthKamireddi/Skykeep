@@ -25,7 +25,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="New reminder"
+            android:text="@string/widget_new_reminder"
             android:textColor="@color/widget_on_surface"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -33,7 +33,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="All · 8 open"
+            android:text="@string/widget_preview_open_summary"
             android:textColor="@color/widget_on_surface_variant"
             android:textSize="12sp" />
     </LinearLayout>

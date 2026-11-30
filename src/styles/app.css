@@ -1965,7 +1965,7 @@
   gap: 16px; align-items: start;
 }
 .prefs-pane[hidden] { display: none; }
-.prefs-pane > :is(.prefs-title, .settings-heading, .visually-hidden, .prefs-hero, .launcher) { grid-column: 1 / -1; }
+.prefs-pane > :is(.prefs-title, .settings-heading, .visually-hidden, .prefs-hero, .launcher, .home-search, .home-results, .home-results-none) { grid-column: 1 / -1; }
 .prefs-title { margin: 0 0 4px; font-size: var(--t-22); font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
 .prefs-pane > .settings-heading { margin: 0 0 -8px; }
 .prefs-pane .settings-group { border-radius: var(--r-plateau); }
@@ -1993,6 +1993,46 @@
 /* A row's button: one width for all of them, so a column of Save, Show, Clear lines up. */
 .prefs-pane .settings-row > :is(button, a).quiet { min-width: 84px; justify-content: center; }
 .prefs-app-icon { width: 24px; height: 24px; flex: none; }
+
+/* Search across every app (components/HomeSearch), at the top of Home: the shared search field,
+   a size up as Spotlight's is, and its results in place of the account and the apps — each
+   app's few in a grouped list under its icon and name, as System Settings groups its rows. */
+.home-search, .home-results, .home-results-none { max-width: 760px; }
+.home-search .search-field { height: 36px; padding: 0 12px; gap: 8px; }
+.home-search .search-field input { font-size: var(--t-15); }
+.home-results { display: flex; flex-direction: column; gap: 18px; padding-bottom: 8px; }
+.home-group-head {
+  display: flex; align-items: center; gap: 8px; margin: 0 12px 6px;
+  font-size: var(--t-13); font-weight: 600; color: var(--text-2);
+}
+.home-group-head img { width: 18px; height: 18px; flex: none; -webkit-user-drag: none; }
+.home-group-count { margin-left: auto; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.home-group-rows {
+  border-radius: var(--r-plateau);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border: var(--hairline) solid color-mix(in srgb, var(--text) 8%, transparent);
+  overflow: hidden;
+}
+.home-hit {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px;
+  font-size: var(--t-13); cursor: default; user-select: none;
+}
+.home-hit + .home-hit { border-top: var(--hairline) solid var(--separator); }
+/* Selected, as Spotlight and Finder mark it: the accent behind the row, its text in white; the
+   hairlines either side step back so the fill reads as one shape. */
+.home-hit.is-at { background: var(--accent-fill); color: var(--on-accent); border-top-color: transparent; }
+.home-hit.is-at + .home-hit { border-top-color: transparent; }
+.home-hit-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.home-hit-title, .home-hit-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.home-hit-title { font-weight: 510; }
+.home-hit-detail { font-size: var(--t-12); color: var(--text-2); }
+.home-hit-when { flex: none; font-size: var(--t-12); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.home-hit.is-at :is(.home-hit-detail, .home-hit-when) { color: var(--on-accent-2); }
+.home-hit mark { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
+.home-hit.is-at mark { background: color-mix(in srgb, var(--on-accent) 24%, transparent); }
+.home-hit-face { flex: none; width: 28px; height: 28px; }
+.home-hit-picture { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--fill); }
+.home-results-none { margin: 40px 0; text-align: center; font-size: var(--t-15); color: var(--text-2); }
 
 /* Narrow: the sections in one row along the top. Each is its symbol, the one open is its symbol
    and its name, so all seven fit a window a third of a screen wide with nothing cut off at the

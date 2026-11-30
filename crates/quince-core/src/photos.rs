@@ -119,6 +119,40 @@ pub struct Album {
     /// The folder it sits in; none at the top.
     #[serde(default)]
     pub parent: Option<String>,
+    /// How its photos are sorted, Apple's `sortType` on the album: 0 as arranged (Manual), 1
+    /// by date taken, 3 by date added, 5 or 101 by title (see [`album_order`]). None for an
+    /// album stored before Skykeep kept it, until its record is looked up again; shown as
+    /// arranged meanwhile, as every album was.
+    #[serde(default)]
+    pub sort: Option<i64>,
+    /// Oldest (or A) first, Apple's `sortAscending`; turns round any sort but Manual.
+    #[serde(default = "ascending")]
+    pub sort_ascending: bool,
+}
+
+fn ascending() -> bool {
+    true
+}
+
+/// The order an album's photos are listed in, as SQL over its items (`i`) and their photos
+/// (`p`): as Apple keeps it on the album, in Photos' terms. Manual is the order they were
+/// arranged in (each item's position), as every album was shown before the sort was kept; an
+/// album whose sort isn't known yet keeps that too. Apple's other sorts with no order of their
+/// own here (LastModifiedDate, Custom) are by date taken, as icloud.com lists every album that
+/// is not Manual (`main.js`: `e===Manual ? …LiveByPosition : …LiveByAssetDate`). Ties keep
+/// the photo's id, so the index and its pages never differ.
+#[must_use]
+pub fn album_order(sort: Option<i64>, ascending: bool) -> String {
+    let dir = if ascending { "ASC" } else { "DESC" };
+    match sort {
+        None | Some(0) => "i.position, p.taken_at DESC, p.id".into(),
+        Some(3) => format!("COALESCE(p.added_at, p.taken_at) {dir}, p.id"),
+        // A photo with no title is known by its file's name, as Photos shows it.
+        Some(5 | 101) => format!(
+            "COALESCE(NULLIF(p.title, ''), p.filename) COLLATE NOCASE {dir}, p.taken_at {dir}, p.id"
+        ),
+        Some(_) => format!("p.taken_at {dir}, p.id"),
+    }
 }
 
 /// A file on its way into Photos: waiting, sending, verifying (Apple making the photo), done,
@@ -905,15 +939,18 @@ impl Library {
         tx.execute("DELETE FROM photo_albums", [])?;
         for a in albums {
             tx.execute(
-                "INSERT INTO photo_albums (id, name, position, change_tag, folder, parent)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO photo_albums
+                    (id, name, position, change_tag, folder, parent, sort_type, sort_ascending)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     a.id,
                     a.name,
                     a.position,
                     a.change_tag,
                     i64::from(a.folder),
-                    a.parent
+                    a.parent,
+                    a.sort,
+                    i64::from(a.sort_ascending)
                 ],
             )?;
         }
@@ -955,31 +992,73 @@ impl Library {
             .map(|c| format!("p.{}", c.trim()))
             .collect::<Vec<_>>()
             .join(", ");
+        let order = self.album_order_of(album)?;
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {columns} FROM photo_album_items i JOIN photos p ON p.id = i.asset
              WHERE i.album = ?1 AND p.deleted = 0 AND p.hidden = 0
-             ORDER BY i.position, p.taken_at DESC, p.id"
+             ORDER BY {order}"
         ))?;
         let rows = stmt.query_map(params![album], row_to_photo)?;
         self.with_bursts(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// The order an album's photos are listed in ([`album_order`]), from its sort as kept.
+    fn album_order_of(&self, album: &str) -> Result<String> {
+        let (sort, ascending) = self
+            .conn
+            .query_row(
+                "SELECT sort_type, sort_ascending FROM photo_albums WHERE id = ?1",
+                params![album],
+                |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, i64>(1)? != 0)),
+            )
+            .optional()?
+            .unwrap_or((None, true));
+        Ok(album_order(sort, ascending))
+    }
+
     /// One album added or changed, as Apple answered a write.
     pub fn put_album(&mut self, a: &Album) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO photo_albums (id, name, position, change_tag, folder, parent)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO photo_albums
+                (id, name, position, change_tag, folder, parent, sort_type, sort_ascending)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position,
-             change_tag = excluded.change_tag, folder = excluded.folder, parent = excluded.parent",
+             change_tag = excluded.change_tag, folder = excluded.folder, parent = excluded.parent,
+             sort_type = excluded.sort_type, sort_ascending = excluded.sort_ascending",
             params![
                 a.id,
                 a.name,
                 a.position,
                 a.change_tag,
                 i64::from(a.folder),
-                a.parent
+                a.parent,
+                a.sort,
+                i64::from(a.sort_ascending)
             ],
         )?;
+        Ok(())
+    }
+
+    /// The albums stored before their sort was kept: those whose records are to be looked up
+    /// again for it (folders hold albums, not photos, and have none to show).
+    pub fn albums_without_sort(&self) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM photo_albums WHERE sort_type IS NULL AND folder = 0")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Albums' sorts as their records hold them: `(album, sortType, sortAscending)`.
+    pub fn set_album_sorts(&mut self, sorts: &[(String, i64, bool)]) -> Result<()> {
+        let tx = self.conn.savepoint()?;
+        for (album, sort, ascending) in sorts {
+            tx.execute(
+                "UPDATE photo_albums SET sort_type = ?2, sort_ascending = ?3 WHERE id = ?1",
+                params![album, sort, i64::from(*ascending)],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -1002,6 +1081,7 @@ impl Library {
     pub fn albums_counted(&self) -> Result<Vec<(Album, i64, Option<String>)>> {
         let mut stmt = self.conn.prepare(
             "SELECT a.id, a.name, a.position, a.change_tag, a.folder, a.parent,
+                    a.sort_type, a.sort_ascending,
                     (SELECT COUNT(*) FROM photo_album_items i JOIN photos p ON p.id = i.asset
                       WHERE i.album = a.id AND p.deleted = 0 AND p.hidden = 0),
                     (SELECT i.asset FROM photo_album_items i JOIN photos p ON p.id = i.asset
@@ -1018,9 +1098,11 @@ impl Library {
                     change_tag: r.get(3)?,
                     folder: r.get::<_, i64>(4)? != 0,
                     parent: r.get(5)?,
+                    sort: r.get(6)?,
+                    sort_ascending: r.get::<_, i64>(7)? != 0,
                 },
-                r.get(6)?,
-                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
             ))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -1058,8 +1140,8 @@ impl Library {
 
     pub fn albums(&self) -> Result<Vec<Album>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, position, change_tag, folder, parent FROM photo_albums
-             ORDER BY position, name",
+            "SELECT id, name, position, change_tag, folder, parent, sort_type, sort_ascending
+             FROM photo_albums ORDER BY position, name",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(Album {
@@ -1069,6 +1151,8 @@ impl Library {
                 change_tag: r.get(3)?,
                 folder: r.get::<_, i64>(4)? != 0,
                 parent: r.get(5)?,
+                sort: r.get(6)?,
+                sort_ascending: r.get::<_, i64>(7)? != 0,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -1199,7 +1283,7 @@ impl Library {
                 from: "photo_album_items i JOIN photos p ON p.id = i.asset",
                 pre: "p.",
                 filter: "i.album = ?1 AND p.deleted = 0 AND p.hidden = 0".into(),
-                order: "i.position, p.taken_at DESC, p.id".into(),
+                order: self.album_order_of(album)?,
                 key: "p.taken_at",
                 params: vec![album.clone()],
                 keyset: None,
@@ -2387,6 +2471,8 @@ pub(crate) mod tests {
             change_tag: None,
             folder: false,
             parent: None,
+            sort: Some(0),
+            sort_ascending: true,
         }])
         .unwrap();
         assert_eq!(
@@ -2739,6 +2825,133 @@ pub(crate) mod tests {
         println!("index:           {:>10} bytes {:?}", index.1, index.0);
         println!("first page:      {:>10} bytes {:?}", first.1, first.0);
         println!("page by id (mid):{:>10} bytes {:?}", deep.1, deep.0);
+    }
+
+    /// An album's photos in the album's own sort, the same in its list, its index and its
+    /// pages: Manual (and a sort not yet known) as arranged, exactly as every album was;
+    /// by date taken, by date added and by title, each either way round.
+    #[test]
+    fn an_album_shows_in_its_own_sort() {
+        let mut lib = crate::Library::in_memory().unwrap();
+        // Arranged b, c, a; taken a, b, c; added c, a, b; titled "beta", none (file "a.jpg"
+        // by name, so "a…"), "Gamma".
+        let mut a = photo("a", 100);
+        a.added_at = Some(20);
+        let mut b = photo("b", 200);
+        b.added_at = Some(30);
+        b.title = Some("beta".into());
+        let mut c = photo("c", 300);
+        c.added_at = Some(10);
+        c.title = Some("Gamma".into());
+        lib.put_photos(&[a, b, c]).unwrap();
+        lib.put_album_items(&[
+            ("AL".into(), "b".into(), 1024),
+            ("AL".into(), "c".into(), 2048),
+            ("AL".into(), "a".into(), 3072),
+        ])
+        .unwrap();
+        let mut check = |sort: Option<i64>, ascending: bool, want: [&str; 3]| {
+            lib.put_album(&Album {
+                id: "AL".into(),
+                name: "Trip".into(),
+                position: 0,
+                change_tag: None,
+                folder: false,
+                parent: None,
+                sort,
+                sort_ascending: ascending,
+            })
+            .unwrap();
+            let source = Source::Album("AL".into());
+            let listed: Vec<String> = lib
+                .album_photos("AL")
+                .unwrap()
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+            let indexed = lib.photo_index(&source, None).unwrap().ids;
+            let first = lib.photo_page(&source, None, None, 1).unwrap();
+            let after = After {
+                key: first[0].taken_at,
+                id: first[0].id.clone(),
+            };
+            let paged: Vec<String> = first
+                .into_iter()
+                .chain(lib.photo_page(&source, None, Some(&after), 10).unwrap())
+                .map(|p| p.id)
+                .collect();
+            let what = format!("sort {sort:?} ascending {ascending}");
+            assert_eq!(listed, want, "{what}: the album's list");
+            assert_eq!(indexed, want, "{what}: its index");
+            assert_eq!(paged, want, "{what}: its pages");
+        };
+        check(None, true, ["b", "c", "a"]);
+        check(Some(0), true, ["b", "c", "a"]);
+        check(Some(0), false, ["b", "c", "a"]);
+        check(Some(1), true, ["a", "b", "c"]);
+        check(Some(1), false, ["c", "b", "a"]);
+        check(Some(3), true, ["c", "a", "b"]);
+        check(Some(3), false, ["b", "a", "c"]);
+        check(Some(5), true, ["a", "b", "c"]);
+        check(Some(101), false, ["c", "b", "a"]);
+        check(Some(100), false, ["c", "b", "a"]);
+    }
+
+    /// A library from before the sort was kept (schema 61) keeps its albums, each shown as
+    /// arranged and named for a lookup of its record, with the Photos sync left where it was —
+    /// no read of the library from the start for it. Its sort, once stored, is kept through the
+    /// change feed's rewrite of the albums and through a rename.
+    #[test]
+    fn albums_from_before_the_sort_get_it_without_a_whole_read() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::migrate_with(
+            &mut conn,
+            &crate::schema::MIGRATIONS[..61],
+            crate::schema::FIXUPS,
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO photos (id, master, taken_at, kind, width, height, favorite, hidden, deleted)
+             VALUES ('a', 'ma', 10, 'image', 1, 1, 0, 0, 0), ('b', 'mb', 20, 'image', 1, 1, 0, 0, 0);
+             INSERT INTO photo_albums (id, name, position, folder) VALUES ('AL', 'Trip', 0, 0),
+                    ('FO', 'Folder', 1, 1);
+             INSERT INTO photo_album_items (album, asset, position) VALUES ('AL', 'b', 1), ('AL', 'a', 2);
+             INSERT INTO sync_state (service, token) VALUES ('photos', 'kept');",
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let mut lib = crate::Library::from_connection(conn).unwrap();
+        assert_eq!(
+            lib.sync_token("photos").unwrap().as_deref(),
+            Some("kept"),
+            "Photos is not read again from the start"
+        );
+        let ids = |lib: &crate::Library| -> Vec<String> {
+            lib.album_photos("AL")
+                .unwrap()
+                .into_iter()
+                .map(|p| p.id)
+                .collect()
+        };
+        assert_eq!(lib.albums().unwrap()[0].sort, None);
+        assert_eq!(ids(&lib), ["b", "a"], "as arranged until its sort is known");
+        assert_eq!(
+            lib.albums_without_sort().unwrap(),
+            ["AL"],
+            "the album, not the folder"
+        );
+        lib.set_album_sorts(&[("AL".into(), 1, true)]).unwrap();
+        assert!(lib.albums_without_sort().unwrap().is_empty());
+        assert_eq!(ids(&lib), ["a", "b"], "by date taken, oldest first");
+        // The change feed rewrites the albums from what is stored, and a rename puts one back.
+        let all = lib.albums().unwrap();
+        lib.replace_albums(&all).unwrap();
+        let mut album = lib.albums().unwrap().remove(0);
+        album.name = "Trip 2".into();
+        lib.put_album(&album).unwrap();
+        let kept = lib.albums().unwrap().remove(0);
+        assert_eq!((kept.sort, kept.sort_ascending), (Some(1), true));
+        assert_eq!(ids(&lib), ["a", "b"]);
     }
 }
 

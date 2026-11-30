@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -186,7 +187,7 @@ private fun QuickReminderSheet(
       }
       saving = false
       result.onSuccess { onDone() }.onFailure {
-        error = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: "Couldn’t save reminder."
+        error = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: context.getString(R.string.widget_save_failed)
       }
     }
   }
@@ -224,31 +225,31 @@ private fun QuickReminderSheet(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-              Text("Loading lists…", style = MaterialTheme.typography.bodyLarge)
+              Text(stringResource(R.string.widget_loading_lists), style = MaterialTheme.typography.bodyLarge)
             }
           }
           !signedIn -> {
-            Text("Sign in to Skykeep", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.widget_sign_in_title), style = MaterialTheme.typography.titleLarge)
             Text(
-              "Open Skykeep and sign in to your iCloud account before adding reminders from a widget.",
+              stringResource(R.string.widget_quick_signed_out),
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              TextButton(onClick = onDone) { Text("Cancel") }
-              Button(onClick = onOpenApp) { Text("Open Skykeep") }
+              TextButton(onClick = onDone) { Text(stringResource(R.string.action_cancel)) }
+              Button(onClick = onOpenApp) { Text(stringResource(R.string.widget_open_skykeep)) }
             }
           }
           selectedList == null -> {
-            Text("No reminder lists yet", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.widget_no_lists), style = MaterialTheme.typography.titleLarge)
             Text(
-              "Open Skykeep once to finish syncing your iCloud reminder lists.",
+              stringResource(R.string.widget_no_lists_text),
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              TextButton(onClick = onDone) { Text("Cancel") }
-              Button(onClick = onOpenApp) { Text("Open Skykeep") }
+              TextButton(onClick = onDone) { Text(stringResource(R.string.action_cancel)) }
+              Button(onClick = onOpenApp) { Text(stringResource(R.string.widget_open_skykeep)) }
             }
           }
           else -> {
@@ -256,11 +257,11 @@ private fun QuickReminderSheet(
             LaunchedEffect(Unit) { focus.requestFocus() }
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-              Text("New Reminder", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+              Text(stringResource(R.string.widget_new_reminder_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
               IconButton(onClick = { showNotes = !showNotes }) {
                 Icon(
                   painterResource(R.drawable.ic_notes),
-                  contentDescription = if (showNotes) "Hide notes" else "Add notes",
+                  contentDescription = stringResource(if (showNotes) R.string.widget_hide_notes else R.string.widget_add_notes),
                   tint = if (showNotes) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
@@ -269,7 +270,7 @@ private fun QuickReminderSheet(
             OutlinedTextField(
               value = title,
               onValueChange = { title = it },
-              placeholder = { Text("What do you want to remember?") },
+              placeholder = { Text(stringResource(R.string.widget_title_placeholder)) },
               singleLine = true,
               shape = RoundedCornerShape(16.dp),
               keyboardOptions = KeyboardOptions(
@@ -284,7 +285,7 @@ private fun QuickReminderSheet(
               OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Notes") },
+                label = { Text(stringResource(R.string.widget_reminder_notes)) },
                 minLines = 2,
                 maxLines = 4,
                 shape = RoundedCornerShape(16.dp),
@@ -330,7 +331,7 @@ private fun QuickReminderSheet(
                     dueTime = null
                   }
                 },
-                label = { Text("Today") },
+                label = { Text(stringResource(R.string.day_today)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_today), contentDescription = null, modifier = Modifier.size(16.dp)) },
               )
 
@@ -344,7 +345,7 @@ private fun QuickReminderSheet(
                     dueTime = null
                   }
                 },
-                label = { Text("Tomorrow") },
+                label = { Text(stringResource(R.string.day_tomorrow)) },
               )
 
               val customDateSelected = dueDate != null && (dueTime != null || (dueDate != today && dueDate != today.plusDays(1)))
@@ -352,25 +353,25 @@ private fun QuickReminderSheet(
                 val dayFmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
                 val timeFmt = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
                 val d = when (dueDate) {
-                  today -> "Today"
-                  today.plusDays(1) -> "Tomorrow"
+                  today -> stringResource(R.string.day_today)
+                  today.plusDays(1) -> stringResource(R.string.day_tomorrow)
                   else -> dueDate!!.format(dayFmt)
                 }
-                if (dueTime != null) "$d, ${dueTime!!.format(timeFmt)}" else d
+                if (dueTime != null) stringResource(R.string.widget_day_and_time, d, dueTime!!.format(timeFmt)) else d
               } else {
-                "Date & time"
+                stringResource(R.string.widget_date_and_time)
               }
               FilterChip(
                 selected = customDateSelected,
                 onClick = { pickDate = true },
-                label = { Text(if (customDateSelected) dateLabel else "Date & time") },
+                label = { Text(if (customDateSelected) dateLabel else stringResource(R.string.widget_date_and_time)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_clock), contentDescription = null, modifier = Modifier.size(16.dp)) },
               )
 
               FilterChip(
                 selected = flagged,
                 onClick = { flagged = !flagged },
-                label = { Text("Flag") },
+                label = { Text(stringResource(R.string.widget_flag)) },
                 leadingIcon = {
                   Icon(
                     painterResource(R.drawable.ic_flag),
@@ -387,13 +388,13 @@ private fun QuickReminderSheet(
             }
 
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              TextButton(onClick = onDone, enabled = !saving) { Text("Cancel") }
+              TextButton(onClick = onDone, enabled = !saving) { Text(stringResource(R.string.action_cancel)) }
               Button(onClick = ::save, enabled = title.isNotBlank() && !saving) {
                 if (saving) {
                   CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                   Spacer(Modifier.width(8.dp))
                 }
-                Text("Save")
+                Text(stringResource(R.string.action_save))
               }
             }
           }
@@ -414,12 +415,12 @@ private fun QuickReminderSheet(
           }
           pickDate = false
           pickTime = true
-        }) { Text("Set Time") }
+        }) { Text(stringResource(R.string.widget_set_time)) }
       },
       dismissButton = {
         Row {
           if (dueDate != null) {
-            TextButton(onClick = { dueDate = null; dueTime = null; pickDate = false }) { Text("Clear") }
+            TextButton(onClick = { dueDate = null; dueTime = null; pickDate = false }) { Text(stringResource(R.string.widget_clear)) }
           }
           TextButton(onClick = {
             state.selectedDateMillis?.let {
@@ -427,7 +428,7 @@ private fun QuickReminderSheet(
             }
             dueTime = null
             pickDate = false
-          }) { Text("All Day") }
+          }) { Text(stringResource(R.string.widget_all_day_button)) }
         }
       },
     ) { DatePicker(state) }
@@ -442,10 +443,10 @@ private fun QuickReminderSheet(
         TextButton(onClick = {
           dueTime = LocalTime.of(state.hour, state.minute)
           pickTime = false
-        }) { Text("Done") }
+        }) { Text(stringResource(R.string.action_done)) }
       },
       dismissButton = {
-        TextButton(onClick = { dueTime = null; pickTime = false }) { Text("No Time") }
+        TextButton(onClick = { dueTime = null; pickTime = false }) { Text(stringResource(R.string.widget_no_time)) }
       },
     ) {
       Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

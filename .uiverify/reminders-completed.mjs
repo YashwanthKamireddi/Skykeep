@@ -67,13 +67,13 @@ await page.keyboard.press("Control+Shift+c");
 ok(await until(page, () => (window.__done ?? []).some((d) => d.guid === "r1" && d.done === true)), "Ctrl+Shift+C completes it");
 
 // Show and hide the list's completed reminders.
-const link = page.locator(".rx-head .link");
+const link = page.locator(".rx-head .rx-show-done");
 const before = await link.innerText();
 await page.mouse.click(900, 760);
 await page.keyboard.press("Control+Shift+h");
-ok(await until(page, (b4) => document.querySelector(".rx-head .link")?.textContent !== b4, before), "Ctrl+Shift+H shows or hides completed");
+ok(await until(page, (b4) => document.querySelector(".rx-head .rx-show-done")?.textContent !== b4, before), "Ctrl+Shift+H shows or hides completed");
 await page.keyboard.press("Control+Shift+h");
-ok(await until(page, (b4) => document.querySelector(".rx-head .link")?.textContent === b4, before), "and again puts it back");
+ok(await until(page, (b4) => document.querySelector(".rx-head .rx-show-done")?.textContent === b4, before), "and again puts it back");
 
 await ctx.close();
 await b.close();

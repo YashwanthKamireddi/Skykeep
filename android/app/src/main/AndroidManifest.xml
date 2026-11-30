@@ -44,6 +44,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
@@ -95,7 +96,7 @@
                 android:resource="@xml/contacts" />
         </service>
         <!-- Reminders, synced with the account like Contacts and Calendar (RemindersSync.kt). -->
-        <provider android:name=".sync.RemindersProvider"
+        <provider android:name=".sync.RemindersProvider" android:label="@string/app_reminders"
             android:authorities="${applicationId}.reminders"
             android:exported="false" android:syncable="true" />
         <service android:name=".sync.RemindersSyncService" android:exported="true">
@@ -106,7 +107,7 @@
                 android:resource="@xml/sync_reminders" />
         </service>
         <!-- Notes, synced with the account the same way (NotesSync.kt). -->
-        <provider android:name=".sync.NotesProvider"
+        <provider android:name=".sync.NotesProvider" android:label="@string/app_notes"
             android:authorities="${applicationId}.notes"
             android:exported="false" android:syncable="true" />
         <service android:name=".sync.NotesSyncService" android:exported="true">
@@ -117,7 +118,7 @@
                 android:resource="@xml/sync_notes" />
         </service>
         <!-- Photos, synced with the account the same way (PhotosSync.kt). -->
-        <provider android:name=".sync.PhotosProvider"
+        <provider android:name=".sync.PhotosProvider" android:label="@string/app_photos"
             android:authorities="${applicationId}.photos"
             android:exported="false" android:syncable="true" />
         <service android:name=".sync.PhotosSyncService" android:exported="true">

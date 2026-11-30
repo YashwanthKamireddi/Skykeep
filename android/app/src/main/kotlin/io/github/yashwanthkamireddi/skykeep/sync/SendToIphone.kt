@@ -78,6 +78,7 @@ object SendToIphone {
       context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
+    // The file's name in iCloud, not a word on screen: one name whatever the phone's language.
     val name = given?.let { DriveFiles.safeName(it) }?.takeIf { it != "file" } ?: "Shared file"
     if ('.' in name.substringAfterLast('/').drop(1)) return name
     val ext = (context.contentResolver.getType(uri) ?: type)?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
@@ -161,7 +162,11 @@ object SendToIphone {
   private fun lines(batch: File) =
     runCatching { outcome(batch).readLines() }.getOrDefault(emptyList()).filter { it.isNotEmpty() }
 
-  /** The iCloud Drive folder sent files land in: "From" and this phone's name. */
+  /**
+   * The iCloud Drive folder sent files land in: "From" and this phone's name. Kept in English
+   * whatever language Skykeep is in: it is a folder's name in iCloud, found again by that name,
+   * so a phone switched to German keeps filling the same folder rather than starting another.
+   */
   fun folderName(): String = "From ${Build.MODEL.ifBlank { "Android phone" }}"
 
   /**
@@ -239,13 +244,13 @@ object SendToIphone {
         // Kept for Try Again once signed in: these were picked to go.
         log.writeText(
           Tally.forAnotherTry(lines(batch)).joinToString("") { "$it\n" } +
-            items(batch).joinToString("") { "R\t${it.name}: Sign in to Skykeep, then try again.\n" },
+            items(batch).joinToString("") { "R\t${it.name}: ${context.getString(R.string.share_reason_sign_in)}\n" },
         )
         ended(batch).createNewFile()
-        tell(context, "Nothing was uploaded", detail = "Sign in to Skykeep, then try again in Photos.")
+        tell(context, context.getString(R.string.share_nothing_uploaded), detail = context.getString(R.string.share_nothing_uploaded_detail))
         return
       }
-      tell(context, "Nothing was sent", detail = "Sign in to Skykeep again, then share again.")
+      tell(context, context.getString(R.string.share_nothing_sent), detail = context.getString(R.string.share_nothing_sent_detail))
       batch.deleteRecursively()
       return
     }
@@ -287,7 +292,7 @@ object SendToIphone {
         if (!e.fromEngine()) throw e
         // An upload keeps the file to try again, under the same key (a photo Apple named on this
         // try is found then, never sent twice); a share has no one there to try again.
-        if (upload) "R\t$name: ${e.reason("it couldn't be uploaded")}" else "F\t$name: ${e.reason("it couldn't be sent")}"
+        if (upload) "R\t$name: ${e.reason(context.getString(R.string.share_reason_not_uploaded))}" else "F\t$name: ${e.reason(context.getString(R.string.share_reason_not_sent))}"
       }
       // Let go of while this file went: nothing is left to tell.
       if (runCatching { log.appendText(line + "\n") }.isFailure) return
@@ -299,28 +304,33 @@ object SendToIphone {
     val photos = lines.count { it.startsWith("P") }
     val drive = lines.count { it.startsWith("D") }
     val failed = lines.filter { it.startsWith("F\t") || it.startsWith("R\t") }.map { it.substring(2) }
+    val res = context.resources
     val where = listOfNotNull(
-      if (photos > 0) "${count(photos)} in Photos" else null,
-      if (drive > 0) "${count(drive)} in iCloud Drive, in “${folderName()}”" else null,
-    ).joinToString(", ")
+      if (photos > 0) res.getQuantityString(R.plurals.share_where_photos, photos, photos) else null,
+      if (drive > 0) res.getQuantityString(R.plurals.share_where_drive, drive, drive, folderName()) else null,
+    ).joinToString(context.getString(R.string.share_list_separator))
     when {
       lines.isEmpty() -> Unit
-      upload && failed.isEmpty() -> tell(context, "Uploaded to iCloud Photos", detail = where)
-      upload -> tell(context, "${failed.size} of ${lines.size} couldn't be uploaded", detail = "Open Photos in Skykeep to see why, or to try again.")
-      failed.isEmpty() -> tell(context, "Sent to your iPhone", detail = where)
-      photos + drive == 0 -> tell(context, "Nothing could be sent", detail = failed.first())
-      else -> tell(context, "${failed.size} of ${lines.size} couldn't be sent", detail = "$where. ${failed.first()}")
+      upload && failed.isEmpty() -> tell(context, context.getString(R.string.share_uploaded), detail = where)
+      upload -> tell(
+        context, res.getQuantityString(R.plurals.share_some_not_uploaded, failed.size, failed.size, lines.size),
+        detail = context.getString(R.string.share_some_not_uploaded_detail),
+      )
+      failed.isEmpty() -> tell(context, context.getString(R.string.share_sent), detail = where)
+      photos + drive == 0 -> tell(context, context.getString(R.string.share_nothing_could_be_sent), detail = failed.first())
+      else -> tell(
+        context, res.getQuantityString(R.plurals.share_some_not_sent, failed.size, failed.size, lines.size),
+        detail = context.getString(R.string.share_where_then_reason, where, failed.first()),
+      )
     }
   }
-
-  private fun count(n: Int) = if (n == 1) "1 item" else "$n items"
 
   private fun channel(context: Context): NotificationManager {
     val manager = context.getSystemService(NotificationManager::class.java)
     if (manager.getNotificationChannel(CHANNEL) == null) {
       manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, "Uploads and downloads", NotificationManager.IMPORTANCE_LOW).apply {
-          description = "Files sent to your iPhone, and how it went"
+        NotificationChannel(CHANNEL, context.getString(R.string.share_channel), NotificationManager.IMPORTANCE_LOW).apply {
+          description = context.getString(R.string.share_channel_description)
         },
       )
     }
@@ -331,10 +341,10 @@ object SendToIphone {
   internal fun sending(context: Context, done: Int, total: Int, upload: Boolean = false): android.app.Notification {
     channel(context)
     val title = when {
-      upload && total <= 1 -> "Uploading to iCloud Photos"
-      upload -> "Uploading ${done + 1} of $total to iCloud Photos"
-      total <= 1 -> "Sending to your iPhone"
-      else -> "Sending ${done + 1} of $total to your iPhone"
+      upload && total <= 1 -> context.getString(R.string.share_uploading_one)
+      upload -> context.getString(R.string.share_uploading_progress, done + 1, total)
+      total <= 1 -> context.getString(R.string.share_sending_one)
+      else -> context.getString(R.string.share_sending_progress, done + 1, total)
     }
     return NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_upload)

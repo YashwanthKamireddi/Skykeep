@@ -362,7 +362,12 @@
     "didntUpdate": "Nicht aktualisiert",
     "syncsWhenApproved": "{when}. Synchronisiert nach deiner Freigabe",
     "preparing": "Apple bereitet es noch vor",
-    "appsGridAria": "Apps"
+    "appsGridAria": "Apps",
+    "searchAria": "Alle Apps durchsuchen",
+    "searchNoResults": "Keine Ergebnisse für „{query}“",
+    "searchResults": "{count} Ergebnisse",
+    "searchResultsOne": "1 Ergebnis",
+    "searchResultsAria": "Ergebnisse"
   },
   "library": {
     "firstSyncHint": "Dein iCloud ist da. Bearbeite eine Erinnerung oder Notiz auf deinem iPhone und sieh zu, wie sie sich hier in Sekunden ändert.",
@@ -957,7 +962,23 @@
     "frequencyFor": "Häufigkeit für „{title}“",
     "repeatInterval": "Wiederholungsintervall",
     "endRepeatFor": "Wiederholung beenden für „{title}“",
-    "endRepeatDateFor": "Enddatum der Wiederholung für „{title}“"
+    "endRepeatDateFor": "Enddatum der Wiederholung für „{title}“",
+    "sort": {
+      "sortBy": "Sortieren nach",
+      "manual": "Manuell",
+      "dueDate": "Fälligkeitsdatum",
+      "creationDate": "Erstellungsdatum",
+      "priority": "Priorität",
+      "title": "Titel",
+      "earliestFirst": "Früheste zuerst",
+      "latestFirst": "Späteste zuerst",
+      "oldestFirst": "Älteste zuerst",
+      "newestFirst": "Neueste zuerst",
+      "lowestFirst": "Niedrigste zuerst",
+      "highestFirst": "Höchste zuerst",
+      "ascending": "Aufsteigend",
+      "descending": "Absteigend"
+    }
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

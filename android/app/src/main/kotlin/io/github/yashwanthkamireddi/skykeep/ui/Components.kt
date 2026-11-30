@@ -95,6 +95,7 @@ fun rememberOnline(): Boolean {
 /** The desktop's search field: a quiet filled pill with the search mark, no outline. */
 @Composable
 fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, cursor: Color = MaterialTheme.colorScheme.primary) {
+  val searchLabel = androidx.compose.ui.res.stringResource(io.github.yashwanthkamireddi.skykeep.R.string.action_search)
   Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(painterResource(io.github.yashwanthkamireddi.skykeep.R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -103,9 +104,9 @@ fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = M
         value = value, onValueChange = onChange, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(cursor),
-        modifier = Modifier.weight(1f).androidx_semanticsSearch(),
+        modifier = Modifier.weight(1f).androidx_semanticsSearch(searchLabel),
         decorationBox = { field ->
-          if (value.isEmpty()) Text("Search", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (value.isEmpty()) Text(searchLabel, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
           field()
         },
       )
@@ -113,7 +114,7 @@ fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = M
   }
 }
 
-private fun Modifier.androidx_semanticsSearch() = this.then(Modifier.semantics { contentDescription = "Search" })
+private fun Modifier.androidx_semanticsSearch(label: String) = this.then(Modifier.semantics { contentDescription = label })
 
 /** Rows in one rounded card, divided by hairlines set in past their leading mark, as the desktop groups them. */
 @Composable

@@ -2,6 +2,8 @@ package io.github.yashwanthkamireddi.skykeep.sync
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.PluralsRes
+import io.github.yashwanthkamireddi.skykeep.R
 
 /**
  * What the last sync of Contacts and of Calendar did, kept for the app's screen: Android runs
@@ -86,4 +88,26 @@ object Outcome {
     if (Regex("[A-Za-z0-9+/=_-]{24,}").containsMatchIn(text)) return null
     return text.takeIf { ' ' in it }
   }
+}
+
+/**
+ * A sync's summary is kept as words and shown as they are: written in the person's language
+ * (the screen shows its first part, before " · "), so the parts are joined with " · " in code.
+ */
+internal const val SAID_JOIN = " · "
+
+/** "3 notes", "1 Notiz": a count in the person's language, for a sync's summary. */
+internal fun Context.count(@PluralsRes id: Int, n: Number, vararg more: Any): String =
+  resources.getQuantityString(id, n.toInt(), n.toInt(), *more)
+
+/** "12 notes in 3 folders": what was read, then where, in the order each language puts them. */
+internal fun Context.countIn(@PluralsRes what: Int, n: Number, @PluralsRes where: Int, m: Number): String =
+  getString(R.string.sync_count_in, count(what, n), count(where, m))
+
+/** What the changes made on this phone did: sent, left to send again, refused, held. */
+internal fun Context.sentParts(sent: Int, later: Int, failed: Int, reason: String?, held: Int): List<String> = buildList {
+  if (sent > 0) add(count(R.plurals.sync_sent, sent))
+  if (later > 0) add(count(R.plurals.sync_to_send_again, later))
+  if (failed > 0) add(count(R.plurals.sync_refused, failed, reason ?: ""))
+  if (held > 0) add(count(R.plurals.sync_held_here, held))
 }
