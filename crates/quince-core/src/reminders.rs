@@ -291,11 +291,7 @@ impl Reminder {
         // twenty-four hours, so on the two days a year a clock moves, stepping there carried a
         // nine o'clock reminder to ten and six months later back to nine. In a real zone a day
         // is whatever that day is, and the hour holds.
-        let zone = self
-            .timezone
-            .as_deref()
-            .and_then(|name| jiff::tz::TimeZone::get(name).ok())
-            .unwrap_or_else(jiff::tz::TimeZone::system);
+        let zone = self.stepping_zone();
         let anchor = jiff::Timestamp::from_second(self.series_anchor(due))
             .ok()?
             .to_zoned(zone);
@@ -316,6 +312,20 @@ impl Reminder {
             }
         }
         next
+    }
+
+    /// The clock a repeat steps on: the zone the reminder names, else this computer's. An
+    /// all-day reminder's date is that day's midnight in UTC, as Apple keeps it, so it steps
+    /// in UTC: on a clock that moves, the day after the change came out an hour off midnight
+    /// and read as the day before.
+    fn stepping_zone(&self) -> jiff::tz::TimeZone {
+        if self.all_day {
+            return jiff::tz::TimeZone::UTC;
+        }
+        self.timezone
+            .as_deref()
+            .and_then(|name| jiff::tz::TimeZone::get(name).ok())
+            .unwrap_or_else(jiff::tz::TimeZone::system)
     }
 
     /// Where a monthly or yearly series counts its dates from: the date Apple's own copy of
@@ -371,12 +381,9 @@ impl Reminder {
         }
         let due = self.due_at?;
         let interval = self.recur_interval.unwrap_or(1).clamp(1, 1_000);
-        let zone = self
-            .timezone
-            .as_deref()
-            .and_then(|name| jiff::tz::TimeZone::get(name).ok())
-            .unwrap_or_else(jiff::tz::TimeZone::system);
-        let start = jiff::Timestamp::from_second(due).ok()?.to_zoned(zone);
+        let start = jiff::Timestamp::from_second(due)
+            .ok()?
+            .to_zoned(self.stepping_zone());
         // Sunday of the week it was due in, as a day count.
         let sunday = |d: jiff::civil::Date| {
             let back = i64::from(d.weekday().to_sunday_zero_offset());
@@ -1230,11 +1237,13 @@ impl Library {
     }
 }
 
-/// The columns a reminder is read from, in the order [`reminder_row`] takes them.
+/// The columns a reminder is read from, in the order [`reminder_row`] takes them. When it was
+/// made is `created_ms`, which triggers keep from the record (migration 60): read out of each
+/// record's JSON instead, it was most of the cost of showing a long list.
 const REMINDER_COLUMNS: &str =
     "guid, list_guid, title, notes, due_at, completed_at, priority, flagged,
     parent_guid, recur_frequency, recur_interval, etag, timezone, section_guid, all_day,
-    CASE WHEN json_valid(raw) THEN json_extract(raw, '$.fields.CreationDate.value') END";
+    created_ms";
 
 /// A reminder, and when it was made, from a row of [`REMINDER_COLUMNS`].
 fn reminder_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(Reminder, Option<i64>)> {
@@ -1505,6 +1514,76 @@ mod tests {
         let all = lib.reminders_in("l1", true).unwrap();
         assert_eq!(all.len(), 1);
         assert!(all[0].is_done());
+    }
+
+    /// When a reminder was made is kept from its record however the record is written — new,
+    /// stored again as it was, changed, unreadable, or never sent by Apple — and a library from
+    /// before the column has it filled from what it holds: always what reading the record's
+    /// JSON gives.
+    #[test]
+    fn when_a_reminder_was_made_is_kept_from_its_record() {
+        let expected = |conn: &rusqlite::Connection| -> Vec<(String, Option<i64>, Option<i64>)> {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT guid, created_ms,
+                            CASE WHEN json_valid(raw)
+                                 THEN json_extract(raw, '$.fields.CreationDate.value') END
+                     FROM reminders ORDER BY guid",
+                )
+                .unwrap();
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let made = |guid: &str, at: i64| Reminder {
+            raw: Some(format!(
+                r#"{{"recordName":"{guid}","fields":{{"CreationDate":{{"value":{at}}}}}}}"#
+            )),
+            ..reminder(guid, None, None)
+        };
+
+        // A library from before migration 60, holding a reminder, opens with it filled.
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        let before = &crate::schema::MIGRATIONS[..59];
+        crate::migrate_with(&mut conn, before, crate::schema::FIXUPS).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO reminder_lists (guid, title, sort_order, enabled, updated_at)
+               VALUES ('l1', 'L', 0, 1, 0);
+               INSERT INTO reminders (guid, list_guid, title, raw, updated_at)
+               VALUES ('old', 'l1', 'old', '{"fields":{"CreationDate":{"value":5}}}', 0),
+                      ('bad', 'l1', 'bad', 'not json', 0),
+                      ('none', 'l1', 'none', NULL, 0);"#,
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let rows = expected(&conn);
+        assert!(rows.iter().all(|(_, kept, read)| kept == read), "{rows:?}");
+        assert_eq!(rows.iter().find(|r| r.0 == "old").unwrap().1, Some(5));
+
+        let mut lib = Library::in_memory().unwrap();
+        lib.put_reminder_lists(&[list("l1")]).unwrap();
+        lib.put_reminders(&[made("a", 100), made("b", 200)])
+            .unwrap();
+        // Stored again as it was, then with one record changed and one made unreadable.
+        lib.put_reminders(&[made("a", 100), made("b", 200)])
+            .unwrap();
+        lib.put_reminders(&[
+            made("a", 150),
+            Reminder {
+                raw: Some("{".into()),
+                ..made("b", 0)
+            },
+        ])
+        .unwrap();
+        // Made here, before Apple has it: no record, so no date.
+        lib.put_reminder_local(&reminder("c", None, None)).unwrap();
+        let rows = expected(lib.conn());
+        assert!(rows.iter().all(|(_, kept, read)| kept == read), "{rows:?}");
+        assert_eq!(
+            rows.iter().map(|r| r.1).collect::<Vec<_>>(),
+            vec![Some(150), None, None]
+        );
     }
 
     #[test]
@@ -2286,6 +2365,37 @@ mod recurrence_daylight_tests {
         let next = r.next_occurrence_after(1_789_000_000).unwrap();
         assert!(next > 1_789_000_000);
         assert!((next - 1_789_000_000 - 86_400).abs() <= 3_600);
+    }
+
+    /// An all-day reminder is due on a day: Apple keeps its date at that day's midnight in
+    /// UTC, and the screens read it as that day. Stepped on a clock that moves (the zone it
+    /// names, or this computer's when it names none), the day after the clocks went forward
+    /// came out an hour short of midnight, the day before in UTC: ticked, it showed the same
+    /// day again until Apple's answer came, and each tick laid offline after it stayed a day
+    /// behind. (No zone is this computer's; it shows the fault only where that clock moves.)
+    #[test]
+    fn an_all_day_repeat_stays_on_its_days_across_the_clocks_changing() {
+        let midnight = |d: i8| at("UTC", 2026, 3, d, 0, 0);
+        for zone in [Some("America/Chicago"), Some("Europe/Berlin"), None] {
+            let mut r = daily("UTC", midnight(7));
+            r.timezone = zone.map(Into::into);
+            r.all_day = true;
+            let mut days = Vec::new();
+            for _ in 0..24 {
+                let next = r.next_occurrence_after(r.due_at.unwrap()).unwrap();
+                r.due_at = Some(next);
+                days.push(wall("UTC", next));
+            }
+            let want: Vec<String> = (8..=31).map(|d| format!("2026-03-{d:02} 00:00")).collect();
+            assert_eq!(days, want, "{zone:?}");
+            // Chosen weekdays step the same way: Friday 27 March to Monday the 30th, past
+            // Europe's change on the 29th.
+            let mut w = r.clone();
+            w.due_at = Some(midnight(27));
+            w.recur_frequency = Some(1);
+            let next = w.next_occurrence_on(&[2, 6], midnight(27)).unwrap();
+            assert_eq!(wall("UTC", next), "2026-03-30 00:00", "{zone:?}");
+        }
     }
 }
 
@@ -3759,8 +3869,7 @@ impl Library {
 fn prefixed_columns() -> String {
     "r.guid, r.list_guid, r.title, r.notes, r.due_at, r.completed_at, r.priority, r.flagged,
      r.parent_guid, r.recur_frequency, r.recur_interval, r.etag, r.timezone, r.section_guid,
-     r.all_day,
-     CASE WHEN json_valid(r.raw) THEN json_extract(r.raw, '$.fields.CreationDate.value') END"
+     r.all_day, r.created_ms"
         .to_string()
 }
 

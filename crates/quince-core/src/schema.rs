@@ -1053,6 +1053,49 @@ pub const MIGRATIONS: &[&str] = &[
         freed_at INTEGER NOT NULL
     );
     "#,
+    // 60 — each reminder's creation date, as Apple's record holds it (`CreationDate`), in a
+    // column of its own. Every list read took it out of the record's JSON (about four kilobytes
+    // a reminder): a list of 3,000 shown with its completed ones spent 70 of its 86 ms parsing
+    // records. `ANY` keeps the value exactly as the JSON gave it, so what the list sorts by is
+    // unchanged. Kept by triggers, so every write of a record — now and later — keeps it true,
+    // and only a record that really changed is read again: a pass storing every reminder as it
+    // was parses none.
+    r#"
+    ALTER TABLE reminders ADD COLUMN created_ms ANY;
+    UPDATE reminders
+       SET created_ms = CASE WHEN json_valid(raw) THEN json_extract(raw, '$.fields.CreationDate.value') END
+     WHERE raw IS NOT NULL;
+    CREATE TRIGGER reminders_created_insert AFTER INSERT ON reminders WHEN new.raw IS NOT NULL BEGIN
+        UPDATE reminders
+           SET created_ms = CASE WHEN json_valid(new.raw) THEN json_extract(new.raw, '$.fields.CreationDate.value') END
+         WHERE rowid = new.rowid;
+    END;
+    CREATE TRIGGER reminders_created_update AFTER UPDATE OF raw ON reminders
+        WHEN old.raw IS NOT new.raw BEGIN
+        UPDATE reminders
+           SET created_ms = CASE WHEN json_valid(new.raw) THEN json_extract(new.raw, '$.fields.CreationDate.value') END
+         WHERE rowid = new.rowid;
+    END;
+    "#,
+    // 61 — whether a note's formatting places an attachment at all, kept beside it, so the
+    // list's small pictures (`note_first_pictures`) look only at notes that have one. Asked on
+    // every change to Notes, it searched every note's formatting (the last column, behind the
+    // body) for the word: 5,000 notes, one in 25 with a picture, took 90–150 ms, now 23–36 ms.
+    // Kept by triggers, so every write of a note's formatting keeps it true.
+    r#"
+    ALTER TABLE notes ADD COLUMN attached INTEGER NOT NULL DEFAULT 0;
+    UPDATE notes SET attached = 1 WHERE runs LIKE '%"attachment"%';
+    CREATE INDEX notes_attached ON notes (guid) WHERE attached = 1;
+    CREATE TRIGGER notes_attached_insert AFTER INSERT ON notes
+        WHEN new.runs LIKE '%"attachment"%' BEGIN
+        UPDATE notes SET attached = 1 WHERE rowid = new.rowid;
+    END;
+    CREATE TRIGGER notes_attached_update AFTER UPDATE OF runs ON notes
+        WHEN old.runs IS NOT new.runs BEGIN
+        UPDATE notes SET attached = (new.runs IS NOT NULL AND new.runs LIKE '%"attachment"%')
+         WHERE rowid = new.rowid;
+    END;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

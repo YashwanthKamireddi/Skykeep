@@ -453,6 +453,21 @@ mod tests {
         );
     }
 
+    /// A shared album's photos are among the photos a grid picture on disk is still drawn for:
+    /// their pictures are made ahead with the library's, and the cache's six-hourly sweep let
+    /// them go as a deleted photo's once a month unseen, and the next pass fetched them again.
+    #[test]
+    fn a_shared_albums_photos_keep_their_grid_pictures() {
+        let mut lib = Library::in_memory().unwrap();
+        lib.put_photos(&[photo("mine", 10)]).unwrap();
+        lib.put_shared_album(&album("SC-a", "A"), &[photo("s1", 20)], None)
+            .unwrap();
+        let ids = lib.photo_ids().unwrap();
+        assert!(ids.contains("mine"), "the library's own");
+        assert!(ids.contains("s1"), "a shared album's: {ids:?}");
+        assert_eq!(ids.len(), 2);
+    }
+
     /// Every shared photo, from every album, newest first, laid out as the grid lays it out:
     /// what their pictures are made ahead from.
     #[test]

@@ -95,7 +95,7 @@ Reminders, Notes, Photos and iCloud Drive as apps, and your iCloud contacts and 
 
 | Platform | Installation |
 |---|---|
-| **Windows** | [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54), or the [installer](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe). Also `choco install skykeep` and [Scoop](https://github.com/YashwanthKamireddi/scoop-bucket) |
+| **Windows** | [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54), signed by Microsoft and kept up to date by the Store. Or the [installer](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe). Also `choco install skykeep` and [Scoop](https://github.com/YashwanthKamireddi/scoop-bucket) |
 | **Linux stores** | [Snap Store](https://snapcraft.io/skykeep)<br>Fedora and Fedora Asahi: `sudo dnf copr enable yashonfed/skykeep && sudo dnf install skykeep`<br>Arch: `yay -S skykeep` |
 | **Linux files** | [`.deb`](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) ([ARM](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb)), [`.rpm`](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) ([ARM](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm)), or the [AppImage](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) for any other Linux |
 | **Android** | The [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) from GitHub Releases |
@@ -136,6 +136,18 @@ Using Advanced Data Protection? Turn on **Access iCloud Data on the Web** first 
 <summary>How do I use iCloud and Apple Notes on Linux?</summary>
 
 Install Skykeep (see [Install](#install)) and sign in with your Apple Account. Apple makes no iCloud app for Linux; Skykeep gives you Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as native apps there, kept on your computer and in sync with your iPhone. iCloud Drive and Photos also appear as folders in your file manager.
+</details>
+
+<details>
+<summary>Can I use iCloud Drive on Linux?</summary>
+
+Yes. Skykeep Drive browses, previews, uploads and downloads your iCloud Drive, and iCloud Drive is also a real folder in your file manager: everything shows at once, a file downloads when you open it, and what you save there goes to iCloud Drive.
+</details>
+
+<details>
+<summary>How do I get iCloud Photos on Windows?</summary>
+
+Install Skykeep from the [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54) and open Skykeep Photos: your library by month, albums, the Shared Library, Live Photos and videos. Pictures from your PC can be added to iCloud Photos too. Photos is also a folder in File Explorer, with thumbnails before anything downloads, and Back up iCloud copies every original to a folder or drive you choose. It works the same on Linux.
 </details>
 
 <details>
