@@ -647,6 +647,32 @@ fn name_of(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// No launcher entry of Skykeep's but the main one claims a file type on Linux: a claim
+    /// makes the entry the app that OPENS every type nothing else claims, and Send to iPhone,
+    /// claiming ~40, sent a double-clicked .mov to the phone (30 Nov). Send to iPhone is a
+    /// right-click action (packaging/file-managers); the apps open as apps, never files.
+    #[test]
+    fn no_app_entry_but_the_main_one_claims_a_file_type() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/apps");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("desktop") {
+                continue;
+            }
+            seen += 1;
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(
+                !text
+                    .lines()
+                    .any(|l| l.trim_start().starts_with("MimeType=")),
+                "{} claims file types",
+                path.display()
+            );
+        }
+        assert!(seen >= 7, "the app entries were read ({seen})");
+    }
     use super::*;
 
     #[test]
