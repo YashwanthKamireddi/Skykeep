@@ -6944,8 +6944,24 @@ pub(crate) fn restore_window_state(window: &tauri::WebviewWindow) {
 /// What is kept of a window between runs: its size, place and maximised state — never whether
 /// it shows.
 fn window_state_kept() -> tauri_plugin_window_state::StateFlags {
+    window_state_kept_on(tiling_compositor())
+}
+
+/// [`window_state_kept`] for a session that tiles its windows or one that floats them.
+///
+/// Never the title bar: Skykeep takes it off under a tiling compositor (`make_main`, apps.rs)
+/// and the plugin kept that as the window's own. Opened in a GNOME or Plasma session on the
+/// same account after a Hyprland one, every window came back with no title bar, so it could
+/// not be moved or closed with the mouse; and maximised, as Hyprland reports every tiled
+/// window. Under a tiling compositor nothing is kept or put back: the compositor places and
+/// sizes every window itself, so what it reports is not the person's choice, and what a
+/// floating session left stays for the next one.
+fn window_state_kept_on(tiling: bool) -> tauri_plugin_window_state::StateFlags {
     use tauri_plugin_window_state::StateFlags;
-    StateFlags::all() - StateFlags::VISIBLE
+    if tiling {
+        return StateFlags::empty();
+    }
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
 }
 
 fn show_when_ready(app: &tauri::AppHandle) {
@@ -8293,6 +8309,22 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+
+    /// A window's title bar is never carried from one session to the next: taken off under
+    /// Hyprland, it stayed off in GNOME and Plasma. Under a tiling compositor nothing it sizes
+    /// or places is kept; on a floating desktop the size, place and maximised state are.
+    #[test]
+    fn a_window_keeps_no_title_bar_and_no_tiled_layout() {
+        use tauri_plugin_window_state::StateFlags;
+        let floating = super::window_state_kept_on(false);
+        assert!(!floating.contains(StateFlags::DECORATIONS), "{floating:?}");
+        assert!(!floating.contains(StateFlags::VISIBLE), "{floating:?}");
+        assert!(
+            floating.contains(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED),
+            "{floating:?}"
+        );
+        assert!(super::window_state_kept_on(true).is_empty());
+    }
 
     /// #49: a reminder asked for with no list goes where the last one went; a list that has gone
     /// or is out of use is never chosen; a list named must be one in use.
