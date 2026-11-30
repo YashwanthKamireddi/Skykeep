@@ -1,5 +1,5 @@
 //! Send to iPhone: files chosen in File Explorer (Send to → iPhone) or a Linux file manager
-//! (Open With → Send to iPhone) delivered through iCloud itself. A photo or video goes into
+//! (its right-click Send to iPhone: Nautilus, Dolphin, Nemo) delivered through iCloud itself. A photo or video goes into
 //! Photos, where the iPhone shows it in Recents; anything else into iCloud Drive, in a folder
 //! named for this computer, so it is in the Files app.
 //!
