@@ -205,6 +205,7 @@
     "dark": "Gelap",
     "language": "Bahasa",
     "firstDayOfWeek": "Hari Pertama dalam Seminggu",
+    "defaultCalendar": "Kalender Default",
     "openAtLogin": "Jalankan saat Masuk ke Komputer",
     "openAtLoginDesc": "Berjalan di latar belakang agar peringatan berbunyi dan perubahan disinkronkan.",
     "openAtLoginUnsupported": "Lingkungan desktop ini tidak menjalankan aplikasi secara otomatis saat Anda masuk. Tambahkan Skykeep ke daftar aplikasi startup:",

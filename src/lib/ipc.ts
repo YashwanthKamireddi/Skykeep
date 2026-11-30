@@ -247,6 +247,8 @@ export const api = {
   calendarEvents: (from: number, to: number) =>
     invoke<CalendarEvent[]>("calendar_events", { from, to }),
   calendarList: () => invoke<Calendar[]>("calendar_list"),
+  /** Make an iCloud calendar the one new events go in (Calendar's Settings › Default Calendar). */
+  calendarSetDefault: (guid: string) => invoke<void>("calendar_set_default", { guid }),
   photosList: (view: PhotoView) => invoke<Photo[]>("photos_list", { view }),
   /** Every photo a grid shows, as it lays them out: ids, grouping dates and marks, no photos. */
   photosIndex: (source: PhotoSource, order: PhotoOrder | null) => invoke<PhotoIndex>("photos_index", { source, order }),

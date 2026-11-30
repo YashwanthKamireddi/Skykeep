@@ -205,6 +205,7 @@
     "dark": "Dark",
     "language": "Language",
     "firstDayOfWeek": "First Day of Week",
+    "defaultCalendar": "Default Calendar",
     "openAtLogin": "Open at Login",
     "openAtLoginDesc": "Starts in the background, so alerts ring and changes sync",
     "openAtLoginUnsupported": "This desktop doesn't open apps at login by itself. Add this to its startup:",

@@ -148,6 +148,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
     { guid: "quince:holidays", title: "India Holidays", colour: "#34c759", ctag: null, sortOrder: 901,
       enabled: true, writable: false, isDefault: false },
   ];
+  // A default chosen in Settings is Apple's, so it is still the default in the next window.
+  const chosenDefault = sessionStorage.getItem("stub.defaultCalendar");
+  if (chosenDefault) for (const c of calendars) c.isDefault = c.guid === chosenDefault;
   // Opt-in: the README's demo library (readme-fixture.mjs, installed first as window.__demo)
   // takes the place of the rows above, and answers the commands it knows before the switch.
   const demo = demoFixture ? window.__demo : null;
@@ -211,6 +214,16 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const words = String(args?.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
           return events.filter((e) => words.every((w) => `${e.title} ${e.location ?? ""}`.toLowerCase().includes(w)))
             .sort((a, b) => a.startsAt - b.startsAt);
+        }
+        // Default Calendar: a test sets __defaultRefused to have Apple turn it down.
+        case "calendar_set_default": {
+          (window.__defaultSets ??= []).push(args.guid);
+          if (window.__defaultRefused) throw "iCloud did not keep that change.";
+          sessionStorage.setItem("stub.defaultCalendar", args.guid);
+          for (const c of (window.__cals ??= calendars.map((c) => ({ ...c })))) c.isDefault = c.guid === args.guid;
+          // As the app does: every window told the calendars changed.
+          setTimeout(() => window.__emit?.("quince://synced", { services: [], asOf: Math.floor(Date.now() / 1000), tookMs: 5, changed: ["calendar"] }), 0);
+          return null;
         }
         case "calendar_list": {
           const subCals = (window.__subs ?? []).map((x, i) => ({ guid: `quince:sub:${x.id}`, title: x.title, colour: x.colour, ctag: null, sortOrder: 800 + i, enabled: true, writable: false, isDefault: false }));

@@ -32,6 +32,8 @@ import {
   type RecordDay,
   type PhotoCache,
   settingsApi,
+  SYNCED,
+  type Calendar,
 } from "../lib/ipc";
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
@@ -987,6 +989,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <ZoomRow />
               <LanguageRow />
               <WeekStartRow />
+              <DefaultCalendarRow />
             </div>
             <div className="settings-group">
               {login?.available === false ? (
@@ -1270,6 +1273,51 @@ function WeekStartRow() {
           { value: "1", label: day(1) },
           { value: "6", label: day(6) },
         ]}
+      />
+    </div>
+  );
+}
+
+/** The calendar new events go in, as Calendar on a Mac has it in Settings › General. It is
+ *  Apple's, kept in iCloud for every device: chosen here it shows at once and is set at Apple
+ *  behind; turned down, it goes back to the one Apple still has. Only iCloud's own calendars
+ *  that new events can go in are offered. */
+function DefaultCalendarRow() {
+  const { t } = useI18n();
+  const [calendars, setCalendars] = useState<Calendar[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      api.calendarList().then((all) => {
+        if (!live) return;
+        setCalendars(all.filter((c) => c.writable && !c.guid.startsWith("quince:")));
+        setChosen(null);
+      }, () => {});
+    read();
+    const stop = listen(SYNCED, read);
+    return () => {
+      live = false;
+      void stop.then((f) => f());
+    };
+  }, []);
+  if (calendars.length < 2) return null;
+  const apple = calendars.find((c) => c.isDefault)?.guid ?? calendars[0].guid;
+  return (
+    <div className="settings-row">
+      <span className="settings-label">{t("settings.defaultCalendar")}</span>
+      <Picker
+        label={t("settings.defaultCalendar")}
+        value={chosen ?? apple}
+        onChange={(guid) => {
+          if (guid === (chosen ?? apple)) return;
+          setChosen(guid);
+          api.calendarSetDefault(guid).catch((e) => {
+            setChosen(null);
+            toast({ message: messageOf(e), tone: "error" });
+          });
+        }}
+        options={calendars.map((c) => ({ value: c.guid, label: c.title }))}
       />
     </div>
   );

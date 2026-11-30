@@ -3121,6 +3121,37 @@ async fn calendar_update(
     calendars_from_apple(&client, &data).await
 }
 
+/// The calendar new events go in, chosen as in Calendar's Settings › General: set at Apple,
+/// read back, and every window told — a new event anywhere goes in it from now on. Calendars
+/// of other accounts have no default at Apple to set.
+#[tauri::command]
+async fn calendar_set_default(
+    guid: String,
+    app: tauri::AppHandle,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    if quince_core::dav::is_dav(&guid) {
+        return Err("Only an iCloud calendar can be the default.".into());
+    }
+    {
+        let _one = CALENDAR_PASS.lock().await;
+        let (http, root, params) = calendar_context(&auth).await?;
+        let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
+        client
+            .set_default_calendar(&guid)
+            .await
+            .map_err(|e| e.to_string())?;
+        calendars_from_apple(&client, &data).await?;
+    }
+    app.emit(
+        SYNCED,
+        refresh::status_changed(&data.0, &["calendar"]).await,
+    )
+    .ok();
+    Ok(())
+}
+
 /// Delete a calendar and its events, once the person has confirmed it in the window.
 #[tauri::command]
 async fn calendar_delete(
@@ -8052,6 +8083,7 @@ fn main() {
             event_alerts,
             event_guests,
             event_repeat,
+            calendar_set_default,
             event_free,
             event_delete,
             calendar_create,

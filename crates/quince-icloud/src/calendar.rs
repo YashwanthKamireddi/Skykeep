@@ -1438,12 +1438,66 @@ impl<'a> CalendarClient<'a> {
         }
     }
 
+    /// Make `guid` the calendar new events go in, as icloud.com's Settings does it: one
+    /// `ca/collectionsetting` PUT of `{order, visible, DefaultCalendar}`, the first two maps of
+    /// every calendar's guid to its order and visibility as Apple holds them now — sent back
+    /// unchanged, so nothing but the default moves. Read back afterwards: a default Apple did
+    /// not keep is said, not assumed.
+    pub async fn set_default_calendar(&self, guid: &str) -> Result<()> {
+        let today = day_of(now_seconds(), None);
+        let collections = self.collections_now(&today).await?;
+        let target = collections
+            .iter()
+            .find(|c| c.get("guid").and_then(Value::as_str) == Some(guid))
+            .ok_or(Error::NotFound)?;
+        if target.get("readOnly").and_then(Value::as_bool) == Some(true)
+            || target
+                .get("supportedType")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t != "Event")
+        {
+            return Err(Error::Refused(
+                "New events can't go in that calendar, so it can't be the default.".into(),
+            ));
+        }
+        let body = default_setting(&collections, guid);
+        self.post(
+            "/ca/collectionsetting",
+            &body,
+            &today,
+            &today,
+            None,
+            Some("PUT"),
+        )
+        .await?;
+        let after = self.collections_now(&today).await?;
+        let kept = after.iter().any(|c| {
+            c.get("guid").and_then(Value::as_str) == Some(guid)
+                && c.get("isDefault").and_then(Value::as_bool) == Some(true)
+        });
+        if kept {
+            Ok(())
+        } else {
+            Err(Error::Refused("iCloud did not keep that change.".into()))
+        }
+    }
+
+    /// Every calendar as Apple holds it now, its whole record. Public for the probes.
+    pub async fn collections_now(&self, day: &str) -> Result<Vec<Value>> {
+        let body = self.get("/ca/startup", day, day, "UTC").await?;
+        Ok(body
+            .get("Collection")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default())
+    }
+
     /// Delete a calendar and every event in it, as icloud.com does. The default calendar and
     /// one shared to this account are refused here; Apple would refuse them in any case.
     pub async fn delete_calendar(&self, calendar: &Calendar) -> Result<()> {
         if calendar.is_default {
             return Err(Error::Refused(
-                "This is the calendar new events go in. Choose another default on an Apple device first.".into(),
+                "This is the calendar new events go in. Choose another Default Calendar in Settings first.".into(),
             ));
         }
         if !calendar.writable {
@@ -1606,6 +1660,27 @@ impl<'a> CalendarClient<'a> {
         serde_json::from_str(&text)
             .map_err(|e| Error::Protocol(format!("{path} returned invalid JSON: {e}")))
     }
+}
+
+/// The `ca/collectionsetting` body that makes `default` the default calendar: every calendar's
+/// order and visibility exactly as given (Apple's own, read just before), so only the default
+/// changes. icloud.com builds the same three keys from its own list.
+#[must_use]
+pub fn default_setting(collections: &[Value], default: &str) -> Value {
+    let mut order = serde_json::Map::new();
+    let mut visible = serde_json::Map::new();
+    for c in collections {
+        let Some(guid) = c.get("guid").and_then(Value::as_str) else {
+            continue;
+        };
+        if let Some(o) = c.get("order").filter(|o| !o.is_null()) {
+            order.insert(guid.to_string(), o.clone());
+        }
+        if let Some(v) = c.get("visible").filter(|v| !v.is_null()) {
+            visible.insert(guid.to_string(), v.clone());
+        }
+    }
+    serde_json::json!({ "order": order, "visible": visible, "DefaultCalendar": default })
 }
 
 /// The calendars an `/ca/idle` answer says changed: guid and new ctag, `None` when gone.
@@ -2047,6 +2122,66 @@ mod write_tests {
     use super::*;
     use wiremock::matchers::{method, path_regex};
     use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    /// Choosing the default sends icloud.com's `{order, visible, DefaultCalendar}` with every
+    /// calendar's order and visibility as Apple holds them, and is read back; a calendar new
+    /// events can't go in is refused before anything is sent.
+    #[tokio::test]
+    async fn the_default_calendar_is_set_as_icloud_sets_it() {
+        let server = MockServer::start().await;
+        let list = |default: &str| {
+            serde_json::json!({ "Collection": [
+                { "guid": "home", "order": 1, "visible": true, "isDefault": default == "home" },
+                { "guid": "work", "order": 2, "visible": false, "isDefault": default == "work" },
+                { "guid": "feed", "order": 3, "visible": true, "readOnly": true, "isDefault": false },
+            ]})
+        };
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/startup"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(list("home")))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/startup"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(list("work")))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/collectionsetting"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let client = CalendarClient::new(&http, &server.uri(), vec![]);
+        client.set_default_calendar("work").await.unwrap();
+        let sent = request(&server).await;
+        assert_eq!(
+            sent.url
+                .query_pairs()
+                .find(|(k, _)| k == "methodOverride")
+                .map(|(_, v)| v.into_owned()),
+            Some("PUT".into())
+        );
+        let body: Value = serde_json::from_slice(&sent.body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "order": { "home": 1, "work": 2, "feed": 3 },
+                "visible": { "home": true, "work": false, "feed": true },
+                "DefaultCalendar": "work",
+            })
+        );
+        assert!(matches!(
+            client.set_default_calendar("feed").await,
+            Err(Error::Refused(_))
+        ));
+        // Read back as still the old one: said, not assumed.
+        assert!(matches!(
+            client.set_default_calendar("home").await,
+            Err(Error::Refused(_))
+        ));
+    }
 
     fn event() -> Event {
         Event {

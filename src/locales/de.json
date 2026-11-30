@@ -205,6 +205,7 @@
     "dark": "Dunkel",
     "language": "Sprache",
     "firstDayOfWeek": "Erster Wochentag",
+    "defaultCalendar": "Standardkalender",
     "openAtLogin": "Beim Anmelden öffnen",
     "openAtLoginDesc": "Startet im Hintergrund, damit Hinweise erscheinen und Änderungen synchronisiert werden",
     "openAtLoginUnsupported": "Diese Arbeitsumgebung öffnet Apps beim Anmelden nicht von selbst. Füge das hier zu ihrem Autostart hinzu:",

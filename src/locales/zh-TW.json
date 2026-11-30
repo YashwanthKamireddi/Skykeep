@@ -205,6 +205,7 @@
     "dark": "深色",
     "language": "語言",
     "firstDayOfWeek": "每週起始日",
+    "defaultCalendar": "預設行事曆",
     "openAtLogin": "登入時打開",
     "openAtLoginDesc": "在背景啟動，讓提示準時響起、變更保持同步",
     "openAtLoginUnsupported": "這個桌面環境不會自行在登入時打開 App。請將以下內容加入其啟動項目：",
