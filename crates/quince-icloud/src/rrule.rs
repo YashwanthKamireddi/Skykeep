@@ -11,7 +11,7 @@
 use crate::calendar::EventRepeat;
 use jiff::civil::{Date, DateTime, Weekday};
 use jiff::tz::TimeZone;
-use jiff::ToSpan;
+use jiff::{Span, ToSpan};
 
 const DAYS: [(&str, Weekday); 7] = [
     ("MO", Weekday::Monday),
@@ -38,8 +38,10 @@ fn code_of(day: Weekday) -> &'static str {
 /// A `BYDAY` entry: its ordinal (`2` in `2TU`, `-1` in `-1FR`), if any, and its weekday code.
 fn by_day_entry(s: &str) -> Option<(Option<i8>, &'static str)> {
     let s = s.trim();
+    // The day is the last two letters. Cut by bytes, a rule from anyone's file with a
+    // character of more than one byte there (`éa`) was cut through it, and that panicked.
     let at = s.len().checked_sub(2)?;
-    let (n, code) = s.split_at(at);
+    let (n, code) = (s.get(..at)?, s.get(at..)?);
     let code = DAYS.iter().find(|(c, _)| c.eq_ignore_ascii_case(code))?.0;
     let n = if n.is_empty() {
         None
@@ -265,19 +267,20 @@ pub fn from_rrule(
         // An end before its second time: it happens once, a one-off. (A repeat on several days
         // with one time left is kept as it is; Apple shows it once all the same.)
         let last: Date = last.parse().map_err(|_| UNREADABLE)?;
+        // `INTERVAL` is whoever wrote the file's number: jiff's own `.years()` panics past
+        // its range. A step the calendar can't take, or one landing past its last day, puts
+        // the second time after any end there is, so that too is once.
         let step = match freq {
-            "daily" => interval.days(),
-            "weekly" => interval.weeks(),
-            "monthly" => interval.months(),
-            _ => interval.years(),
+            "daily" => Span::new().try_days(interval),
+            "weekly" => Span::new().try_weeks(interval),
+            "monthly" => Span::new().try_months(interval),
+            _ => Span::new().try_years(interval),
         };
+        let second = step.ok().and_then(|step| day.checked_add(step).ok());
         let several = !repeat.week_days.is_empty() && repeat.position.is_none()
             || !repeat.month_days.is_empty()
             || !repeat.months.is_empty();
-        if !several
-            && repeat.position.is_none()
-            && last < day.checked_add(step).map_err(|_| UNREADABLE)?
-        {
+        if !several && repeat.position.is_none() && second.is_none_or(|second| last < second) {
             return Ok(None);
         }
     }
@@ -526,6 +529,25 @@ mod tests {
             all_day.unwrap().unwrap().until.as_deref(),
             Some("2026-12-14")
         );
+    }
+
+    /// A rule's `INTERVAL` is whoever wrote the file's number: one too large for the calendar
+    /// to step by — or stepping past its last year — puts the second time after any end, so
+    /// the event happens once. Stepped with jiff's own `.years()`, it panicked the import, the
+    /// phone's pass or the event form that read it.
+    #[test]
+    fn an_interval_past_the_calendars_range_is_a_one_off() {
+        for rule in [
+            "FREQ=YEARLY;INTERVAL=20000;UNTIL=20301231",
+            "FREQ=MONTHLY;INTERVAL=300000;UNTIL=20301231",
+            "FREQ=WEEKLY;INTERVAL=2000000;UNTIL=20301231",
+            "FREQ=DAILY;INTERVAL=9223372036854775807;UNTIL=20301231",
+            "FREQ=YEARLY;INTERVAL=9000;UNTIL=20301231",
+        ] {
+            assert_eq!(read(rule, MON), Ok(None), "{rule}");
+        }
+        // Nor does a weekday with a character of more than one byte in it panic: it is no day.
+        assert_eq!(read("FREQ=WEEKLY;BYDAY=éa", MON), Err(UNREADABLE.into()));
     }
 
     /// What Apple's repeat can't hold is refused, saying why, never taken as another repeat;

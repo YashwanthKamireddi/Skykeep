@@ -182,13 +182,15 @@ impl Library {
     /// stored formatting says where its attachments sit, and an attachment's kind is known
     /// once it has been drawn (`notes.attachment.<id>`, kept by `note_attachment_info`). One
     /// whose kind is not known yet is passed over, never asked of Apple from here. Locked
-    /// notes show none: their pictures are not shown either.
+    /// notes show none: their pictures are not shown either. Only notes marked as placing an
+    /// attachment (`attached`, migration 61) are searched, by their own index.
     pub fn note_first_pictures(&self) -> Result<Vec<(String, String)>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT n.guid, j.value ->> '$.attachment'
              FROM notes n, json_each(n.runs) j
              JOIN app_state s ON s.key = 'notes.attachment.' || (j.value ->> '$.attachment')
-             WHERE n.locked = 0
+             WHERE n.attached = 1
+               AND n.locked = 0
                AND n.runs LIKE '%\"attachment\"%'
                AND json_valid(n.runs)
                AND json_valid(s.value)
@@ -1044,6 +1046,77 @@ mod count_tests {
         assert_eq!(of("DefaultFolder-CloudKit"), Some(2));
         assert_eq!(of("Folder/work"), Some(1));
         assert_eq!(of(TRASH_FOLDER), Some(1));
+    }
+
+    /// Whether a note places an attachment is kept from its formatting however the note is
+    /// written — new, changed, the attachment taken out, locked (its formatting goes) — and a
+    /// library from before the column has it filled: always what searching the formatting says.
+    #[test]
+    fn whether_a_note_places_an_attachment_is_kept_from_its_formatting() {
+        let flags = |conn: &rusqlite::Connection| -> Vec<(String, i64, i64)> {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT guid, attached, coalesce(runs LIKE '%\"attachment\"%', 0)
+                     FROM notes ORDER BY guid",
+                )
+                .unwrap();
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let with = r#"[{"length":5},{"length":1,"attachment":"PIC"}]"#;
+        let without = r#"[{"length":5}]"#;
+
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        let before = &crate::schema::MIGRATIONS[..60];
+        crate::migrate_with(&mut conn, before, crate::schema::FIXUPS).unwrap();
+        conn.execute(
+            "INSERT INTO notes (guid, title, body, runs, updated_at)
+             VALUES ('a', 'a', 'x', ?1, 0), ('b', 'b', 'x', ?2, 0), ('c', 'c', 'x', NULL, 0)",
+            [with, without],
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let rows = flags(&conn);
+        assert!(
+            rows.iter().all(|(_, kept, found)| kept == found),
+            "{rows:?}"
+        );
+        assert_eq!(rows.iter().map(|r| r.1).collect::<Vec<_>>(), [1, 0, 0]);
+
+        let note = |guid: &str, runs: &str, locked: bool| Note {
+            guid: guid.into(),
+            folder_guid: None,
+            title: guid.into(),
+            snippet: None,
+            body: Some("x".into()),
+            locked,
+            pinned: false,
+            created_at: None,
+            modified_at: Some(1),
+            editable: true,
+            etag: None,
+            runs: Some(runs.into()),
+        };
+        let kept = |lib: &Library| flags(lib.conn()).iter().map(|r| r.1).collect::<Vec<_>>();
+        let mut lib = Library::in_memory().unwrap();
+        lib.put_notes(&[note("a", with, false), note("b", without, false)])
+            .unwrap();
+        assert_eq!(kept(&lib), [1, 0]);
+        // The attachment taken out of one and put in the other; then the second locked, and the
+        // first given its attachment back by an edit made here.
+        lib.put_notes(&[note("a", without, false), note("b", with, false)])
+            .unwrap();
+        assert_eq!(kept(&lib), [0, 1]);
+        lib.put_notes(&[note("b", with, true)]).unwrap();
+        lib.set_note_runs("a", with).unwrap();
+        let rows = flags(lib.conn());
+        assert!(
+            rows.iter().all(|(_, kept, found)| kept == found),
+            "{rows:?}"
+        );
+        assert_eq!(kept(&lib), [1, 0]);
     }
 
     /// The list's picture for a note is its first picture whose kind is known here — a file

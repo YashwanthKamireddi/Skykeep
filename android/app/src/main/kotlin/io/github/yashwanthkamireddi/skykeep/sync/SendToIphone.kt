@@ -7,9 +7,13 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -24,6 +28,7 @@ import androidx.work.workDataOf
 import io.github.yashwanthkamireddi.skykeep.Engine
 import io.github.yashwanthkamireddi.skykeep.R
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -42,6 +47,10 @@ import uniffi.quince_mobile.PBackup
  * outlives the Share sheet and the process: the shared files wait in cache/send/<batch>/, one
  * folder each ("<n>/<name>"), each deleted once it has gone, so work started again after the
  * process was killed sends only what had not gone yet.
+ *
+ * Photos' Upload button sends the same way, in batches named [UPLOAD]…: told as an upload to
+ * iCloud Photos, a file that couldn't go for now kept to be tried again, and the batch kept
+ * until Photos has shown how it ended ([uploads]).
  */
 object SendToIphone {
   private const val CHANNEL = "transfers"
@@ -50,6 +59,90 @@ object SendToIphone {
 
   /** Where a batch's shared copies wait until they have gone. */
   fun batches(context: Context) = File(context.cacheDir, "send")
+
+  /** The start of an upload's batch name: one from Photos' Upload button, not the Share sheet. */
+  const val UPLOAD = "photos-"
+
+  private fun isUpload(batch: File) = batch.name.startsWith(UPLOAD)
+
+  /** Marks an upload's batch as through: what is left in it waits for Try Again. */
+  private fun ended(batch: File) = File(batch, ".ended")
+
+  /**
+   * What an item is called: its own name when the app it came from gives one, else the last part
+   * of its address; with the extension its type has when the name lacks one (a photo nameless as
+   * "image/jpeg" is a .jpg, so it goes to Photos as a photo, not to Drive).
+   */
+  fun nameOf(context: Context, uri: Uri, type: String? = null): String {
+    val given = runCatching {
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
+    val name = given?.let { DriveFiles.safeName(it) }?.takeIf { it != "file" } ?: "Shared file"
+    if ('.' in name.substringAfterLast('/').drop(1)) return name
+    val ext = (context.contentResolver.getType(uri) ?: type)?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+    return if (ext != null) "$name.$ext" else name
+  }
+
+  /**
+   * The items copied under their own names into a new batch, each in a folder of its own numbered
+   * in the order given (two of one name never clash), where they wait until they have gone. Only
+   * content addresses are taken, as Android hands them to apps: a plain file path could point
+   * into Skykeep's own storage and have it upload its private files. Null when none could be read.
+   */
+  fun stage(context: Context, uris: List<Uri>, upload: Boolean, type: String? = null): File? {
+    val batch = File(batches(context), (if (upload) UPLOAD else "") + UUID.randomUUID())
+    val copied = uris.withIndex().count { (n, uri) ->
+      runCatching {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@runCatching false
+        val file = File(batch, "$n/${nameOf(context, uri, type)}").also { it.parentFile?.mkdirs() }
+        context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        true
+      }.getOrDefault(false)
+    }
+    if (copied == 0) {
+      batch.deleteRecursively()
+      return null
+    }
+    return batch
+  }
+
+  /**
+   * Photos and videos picked in Photos uploaded to iCloud Photos, as Send to iPhone sends them
+   * (the engine's photo backup, so a photo iCloud already has is taken as done, never a second
+   * copy). Called while Skykeep is on screen, as a user-initiated job must be. False when none
+   * could be read, or no one is signed in.
+   */
+  fun upload(context: Context, uris: List<Uri>): Boolean {
+    val tag = Engine.account(context).accountTag() ?: return false
+    val batch = stage(context, uris, upload = true) ?: return false
+    start(context, batch, tag)
+    return true
+  }
+
+  /** An upload as Photos shows it: how far it has come, and whether it is through. */
+  data class Upload(val batch: File, val tally: Tally, val ended: Boolean)
+
+  /** Every upload from Photos not yet let go of, oldest first, read from their folders. */
+  fun uploads(context: Context): List<Upload> =
+    (batches(context).listFiles { f -> f.isDirectory && isUpload(f) } ?: emptyArray())
+      .sortedBy { it.lastModified() }
+      .map { b -> Upload(b, Tally.of(lines(b), items(b).size), ended(b).exists()) }
+
+  /** Those of an ended upload that couldn't go for now, sent again under the same keys. */
+  fun tryAgain(context: Context, batch: File) {
+    val tag = Engine.account(context).accountTag() ?: return
+    ended(batch).delete()
+    start(context, batch, tag)
+  }
+
+  /** An ended upload let go of, with any files still waiting in it. */
+  fun dismiss(batch: File) {
+    batch.deleteRecursively()
+  }
+
+  private fun lines(batch: File) =
+    runCatching { outcome(batch).readLines() }.getOrDefault(emptyList()).filter { it.isNotEmpty() }
 
   /** The iCloud Drive folder sent files land in: "From" and this phone's name. */
   fun folderName(): String = "From ${Build.MODEL.ifBlank { "Android phone" }}"
@@ -100,7 +193,8 @@ object SendToIphone {
 
   /**
    * What has gone so far, kept beside the files so the notification at the end counts what went
-   * before a restart too: one line per file, "P" (Photos), "D" (Drive) or "F<tab>reason".
+   * before a restart too: one line per file, "P<tab>name" (Photos), "D<tab>name" (Drive),
+   * "F<tab>name: reason" (refused) or, in an upload, "R<tab>name: reason" (to try again).
    */
   private fun outcome(batch: File) = File(batch, ".outcome")
 
@@ -111,13 +205,26 @@ object SendToIphone {
    */
   fun send(context: Context, batch: File, tag: String?, progress: (Int, Int) -> Unit = { _, _ -> }) {
     val engine = Engine.account(context)
+    val upload = isUpload(batch)
+    val log = outcome(batch)
     if (tag == null || engine.accountTag() != tag) {
+      if (upload) {
+        // Kept for Try Again once signed in: these were picked to go.
+        log.writeText(
+          Tally.forAnotherTry(lines(batch)).joinToString("") { "$it\n" } +
+            items(batch).joinToString("") { "R\t${it.name}: Sign in to Skykeep, then try again.\n" },
+        )
+        ended(batch).createNewFile()
+        tell(context, "Nothing was uploaded", detail = "Sign in to Skykeep, then try again in Photos.")
+        return
+      }
       tell(context, "Nothing was sent", detail = "Sign in to Skykeep again, then share again.")
       batch.deleteRecursively()
       return
     }
+    // Those kept from an earlier try go now: their failure is let go of.
+    if (upload) log.writeText(Tally.forAnotherTry(lines(batch)).joinToString("") { "$it\n" })
     val todo = items(batch)
-    val log = outcome(batch)
     var folder: String? = null
     todo.forEachIndexed { i, file ->
       progress(i, todo.size)
@@ -128,7 +235,7 @@ object SendToIphone {
       val line = try {
         if (engine.photoAccepts(name, file.length().toULong())) {
           when (val r = engine.photoBackup(key, file.path, name)) {
-            is PBackup.Sent, is PBackup.Duplicate -> "P"
+            is PBackup.Sent, is PBackup.Duplicate -> "P\t$name"
             is PBackup.Refused -> "F\t$name: ${r.reason}"
           }
         } else {
@@ -139,26 +246,31 @@ object SendToIphone {
               ?: engine.driveMkdir(root, want).id).also { folder = it }
           }
           engine.driveWriteBack(into, file.path)
-          "D"
+          "D\t$name"
         }
       } catch (e: Exception) {
         if (!e.fromEngine()) throw e
-        "F\t$name: ${e.reason("it couldn't be sent")}"
+        // An upload keeps the file to try again, under the same key (a photo Apple named on this
+        // try is found then, never sent twice); a share has no one there to try again.
+        if (upload) "R\t$name: ${e.reason("it couldn't be uploaded")}" else "F\t$name: ${e.reason("it couldn't be sent")}"
       }
       log.appendText(line + "\n")
-      file.parentFile?.deleteRecursively()
+      if (!line.startsWith("R\t")) file.parentFile?.deleteRecursively()
     }
-    val lines = runCatching { log.readLines() }.getOrDefault(emptyList()).filter { it.isNotEmpty() }
-    batch.deleteRecursively()
-    val photos = lines.count { it == "P" }
-    val drive = lines.count { it == "D" }
-    val failed = lines.filter { it.startsWith("F\t") }.map { it.removePrefix("F\t") }
+    val lines = lines(batch)
+    // An upload is kept until Photos has shown how it ended; a share is through.
+    if (upload) ended(batch).createNewFile() else batch.deleteRecursively()
+    val photos = lines.count { it.startsWith("P") }
+    val drive = lines.count { it.startsWith("D") }
+    val failed = lines.filter { it.startsWith("F\t") || it.startsWith("R\t") }.map { it.substring(2) }
     val where = listOfNotNull(
       if (photos > 0) "${count(photos)} in Photos" else null,
       if (drive > 0) "${count(drive)} in iCloud Drive, in “${folderName()}”" else null,
     ).joinToString(", ")
     when {
       lines.isEmpty() -> Unit
+      upload && failed.isEmpty() -> tell(context, "Uploaded to iCloud Photos", detail = where)
+      upload -> tell(context, "${failed.size} of ${lines.size} couldn't be uploaded", detail = "Open Photos in Skykeep to see why, or to try again.")
       failed.isEmpty() -> tell(context, "Sent to your iPhone", detail = where)
       photos + drive == 0 -> tell(context, "Nothing could be sent", detail = failed.first())
       else -> tell(context, "${failed.size} of ${lines.size} couldn't be sent", detail = "$where. ${failed.first()}")
@@ -180,11 +292,17 @@ object SendToIphone {
   }
 
   /** The notification while it sends: how many have gone of how many. */
-  internal fun sending(context: Context, done: Int, total: Int): android.app.Notification {
+  internal fun sending(context: Context, done: Int, total: Int, upload: Boolean = false): android.app.Notification {
     channel(context)
+    val title = when {
+      upload && total <= 1 -> "Uploading to iCloud Photos"
+      upload -> "Uploading ${done + 1} of $total to iCloud Photos"
+      total <= 1 -> "Sending to your iPhone"
+      else -> "Sending ${done + 1} of $total to your iPhone"
+    }
     return NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_upload)
-      .setContentTitle(if (total <= 1) "Sending to your iPhone" else "Sending ${done + 1} of $total to your iPhone")
+      .setContentTitle(title)
       .setOngoing(true)
       .setSilent(true)
       .setProgress(total, done, total <= 1)
@@ -218,11 +336,12 @@ class SendJob : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
     val name = params.extras.getString("batch") ?: return false
     val batch = File(SendToIphone.batches(this), name)
-    setNotification(params, SendToIphone.SENDING_ID, SendToIphone.sending(this, 0, 0), JOB_END_NOTIFICATION_POLICY_REMOVE)
+    val upload = name.startsWith(SendToIphone.UPLOAD)
+    setNotification(params, SendToIphone.SENDING_ID, SendToIphone.sending(this, 0, 0, upload), JOB_END_NOTIFICATION_POLICY_REMOVE)
     running[params.jobId] = Work.scope.launch {
       try {
         SendToIphone.send(applicationContext, batch, params.extras.getString("tag")) { done, total ->
-          runCatching { setNotification(params, SendToIphone.SENDING_ID, SendToIphone.sending(this@SendJob, done, total), JOB_END_NOTIFICATION_POLICY_REMOVE) }
+          runCatching { setNotification(params, SendToIphone.SENDING_ID, SendToIphone.sending(this@SendJob, done, total, upload), JOB_END_NOTIFICATION_POLICY_REMOVE) }
         }
       } finally {
         running.remove(params.jobId)
@@ -254,9 +373,36 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
   private fun info(done: Int, total: Int) =
     androidx.work.ForegroundInfo(
-      SendToIphone.SENDING_ID, SendToIphone.sending(applicationContext, done, total),
+      SendToIphone.SENDING_ID,
+      SendToIphone.sending(applicationContext, done, total, inputData.getString("batch")?.startsWith(SendToIphone.UPLOAD) == true),
       android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
     )
 
   override suspend fun getForegroundInfo() = info(0, 0)
+}
+
+/**
+ * What an upload has come to, from its outcome lines ("P"/"D" went, "F" refused for good, "R"
+ * couldn't go for now and waits to be tried again) and how many files still wait in its folder.
+ */
+data class Tally(val uploaded: Int, val failed: List<String>, val again: Int, val through: Int, val total: Int) {
+  companion object {
+    fun of(lines: List<String>, waiting: Int): Tally {
+      val kept = lines.filter { it.isNotEmpty() }
+      val went = kept.count { it.startsWith("P") || it.startsWith("D") }
+      val refused = kept.filter { it.startsWith("F\t") }
+      val again = kept.filter { it.startsWith("R\t") }
+      return Tally(
+        uploaded = went,
+        failed = (refused + again).map { it.substring(2) },
+        again = again.size,
+        through = kept.size,
+        // A file waiting to be tried again is both a line and a file: counted once, as a file.
+        total = went + refused.size + waiting,
+      )
+    }
+
+    /** The lines before another try: those waiting are tried again, so their failure is let go of. */
+    fun forAnotherTry(lines: List<String>): List<String> = lines.filterNot { it.startsWith("R\t") }
+  }
 }

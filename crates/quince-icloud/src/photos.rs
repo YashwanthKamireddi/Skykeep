@@ -250,6 +250,26 @@ pub async fn fetch_in(
         let Some(moved) = moved_zone(&client, &zone).await else {
             return Err(no_library());
         };
+        // The token held is the moved zone's own when an earlier run read the library there:
+        // each run finds the zone afresh, the old one first while Apple still lists it, so the
+        // token was taken to the old zone, refused, and every launch read the whole library
+        // again. Carried on from where it is, there; read whole only when that zone refuses it.
+        if let Some(from) = since.map(str::trim).filter(|t| !t.is_empty()) {
+            match walk(&client, &moved, Some(from)).await {
+                Ok((records, token, complete)) => {
+                    return Ok(PhotosFetch {
+                        records,
+                        token,
+                        from: Some(from.to_string()),
+                        incremental: true,
+                        complete,
+                        zone: shared,
+                    })
+                }
+                Err(e) if refused_token(&e) => {}
+                Err(e) => return Err(e),
+            }
+        }
         (records, token, complete) = walk(&client, &moved, None).await?;
         if token.is_none() && records.is_empty() {
             return Err(no_library());
@@ -2532,6 +2552,73 @@ mod tests {
             "said: {:?}",
             said.as_ref().map(|f| f.token.clone())
         );
+    }
+
+    /// A library Apple moved, with its old zone still listed, carries on from the token the last
+    /// run kept. Each run finds its zone afresh, `PrimarySync` first while Apple lists it, so the
+    /// first pass of every launch took the moved zone's token to the old zone, found it "not
+    /// there", and read the whole library again from the start.
+    #[tokio::test]
+    async fn a_moved_library_carries_on_from_its_token_after_a_restart() {
+        use wiremock::matchers::{body_string_contains, method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/zones/list$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "zones": [
+                { "zoneID": { "zoneName": "PrimarySync" } },
+                { "zoneID": { "zoneName": "PrimarySync1" } },
+            ] })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .and(body_string_contains("\"PrimarySync1\""))
+            .and(body_string_contains("kept-token"))
+            .respond_with(zone_reply(json!({
+                "records": [master_named("M2"), asset_named("A2", "M2")],
+                "syncToken": "after",
+                "moreComing": false
+            })))
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .and(body_string_contains("\"PrimarySync1\""))
+            .respond_with(zone_reply(json!({
+                "records": [master_named("M1"), asset_named("A1", "M1"),
+                            master_named("M2"), asset_named("A2", "M2")],
+                "syncToken": "whole",
+                "moreComing": false
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .and(body_string_contains("\"PrimarySync\""))
+            .respond_with(zone_reply(json!({
+                "serverErrorCode": "ZONE_NOT_FOUND", "reason": "Zone does not exist"
+            })))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        // An account of its own: this run has not found its zone yet, as after a restart.
+        let fetched = fetch(
+            &http,
+            &server.uri(),
+            vec![("dsid".to_string(), "305restart".to_string())],
+            Some("kept-token"),
+        )
+        .await
+        .unwrap();
+        assert!(
+            fetched.incremental,
+            "a pass over what changed, not a whole read"
+        );
+        assert_eq!(fetched.from.as_deref(), Some("kept-token"));
+        assert_eq!(fetched.token.as_deref(), Some("after"));
+        assert_eq!(fetched.records.len(), 2, "only what changed");
     }
 
     /// A change token Apple will no longer read (expired, or refused as a bad request) is

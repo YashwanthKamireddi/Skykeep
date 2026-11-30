@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -40,8 +39,6 @@ import io.github.yashwanthkamireddi.skykeep.Engine
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.SendToIphone
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
-import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -64,36 +61,6 @@ class ShareActivity : ComponentActivity() {
     else -> emptyList()
   }
 
-  /**
-   * What a shared item is called: its own name when the sharing app gives one, else the last
-   * part of its address; with the extension its type has when the name lacks one (a photo
-   * shared nameless as "image/jpeg" is a .jpg, so it goes to Photos as a photo, not to Drive).
-   */
-  private fun nameOf(uri: Uri): String {
-    val given = runCatching {
-      contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
-    val name = given?.let { io.github.yashwanthkamireddi.skykeep.sync.DriveFiles.safeName(it) }?.takeIf { it != "file" } ?: "Shared file"
-    if ('.' in name.substringAfterLast('/').drop(1)) return name
-    val type = contentResolver.getType(uri) ?: intent.type
-    val ext = type?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-    return if (ext != null) "$name.$ext" else name
-  }
-
-  /**
-   * A shared item copied under its own name into this share's batch, in a folder of its own
-   * numbered in the order shared (two items of one name never clash), where it waits until it
-   * has gone (SendToIphone). Only content addresses are taken, as Android has apps share: a
-   * plain file path could point into Skykeep's own storage and have it upload its private files.
-   */
-  private fun copy(batch: File, n: Int, uri: Uri): File? = runCatching {
-    if (uri.scheme != android.content.ContentResolver.SCHEME_CONTENT) return null
-    val file = File(batch, "$n/${nameOf(uri)}").also { it.parentFile?.mkdirs() }
-    contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-    file
-  }.getOrNull()
-
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val uris = shared(intent).filter { it.scheme == android.content.ContentResolver.SCHEME_CONTENT }
@@ -107,7 +74,7 @@ class ShareActivity : ComponentActivity() {
           stage = withContext(Dispatchers.IO) {
             if (!Engine.account(applicationContext).hasSession()) return@withContext "signedOut"
             if (uris.isEmpty()) return@withContext "nothing"
-            names = uris.take(3).map { nameOf(it) }
+            names = uris.take(3).map { SendToIphone.nameOf(applicationContext, it, intent.type) }
             "ask"
           }
         }
@@ -116,10 +83,8 @@ class ShareActivity : ComponentActivity() {
           stage = "copying"
           stage = withContext(Dispatchers.IO) {
             val tag = Engine.account(applicationContext).accountTag() ?: return@withContext "signedOut"
-            val batch = File(SendToIphone.batches(applicationContext), UUID.randomUUID().toString())
-            val files = uris.mapIndexedNotNull { i, uri -> copy(batch, i, uri) }
-            n = files.size
-            if (files.isEmpty()) { batch.deleteRecursively(); return@withContext "nothing" }
+            val batch = SendToIphone.stage(applicationContext, uris, upload = false, type = intent.type) ?: return@withContext "nothing"
+            n = SendToIphone.items(batch).size
             SendToIphone.start(applicationContext, batch, tag)
             "sending"
           }
