@@ -640,6 +640,14 @@
 .cx-pop-row > span:first-child { color: var(--text-2); text-align: right; }
 /* A row's value said in full under it, aligned with the values (the label column and its gap). */
 .cx-pop-row-note { margin: -2px 0 0 72px; font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+/* Custom repeat, set under the Repeat row as Calendar's editor opens it: its rows share the
+   popover's label column, and its day toggles are Reminders' own (reminders.css .rx-day). */
+.cx-repeat-custom { display: flex; flex-direction: column; gap: 6px; }
+.cx-repeat-custom .rx-days { margin-left: 0; grid-template-columns: repeat(7, 28px); }
+.cx-repeat-custom .rx-days.is-year { grid-template-columns: repeat(4, 52px); }
+.cx-repeat-pair, .cx-repeat-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.cx-popover .cx-repeat-count { width: 4.5ch; min-height: 24px; padding: 2px 4px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.cx-popover .cx-repeat-count:focus-visible { box-shadow: 0 0 0 3px var(--accent-ring); }
 .cx-when { display: flex; gap: 6px; min-width: 0; }
 .cx-when input[type="date"] { flex: 1 1 auto; min-width: 0; }
 .cx-when input[type="time"] { flex: 0 0 auto; }

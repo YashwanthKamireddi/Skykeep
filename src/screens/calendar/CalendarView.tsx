@@ -77,10 +77,12 @@ const REPEATS = [
   { value: "monthly", label: "calendar.repeatSimple.monthly" as Key },
   { value: "yearly", label: "calendar.repeatSimple.yearly" as Key },
 ];
+/** The Repeat menu's entry for a rule: a simple one, or "custom". How it ends is a row of its
+ *  own (End Repeat), as in Calendar, so an end never makes a weekly event "custom". */
 function repeatKey(r: EventRepeat | null): string {
   if (!r) return "never";
-  const plain = !r.weekDays?.length && !r.position && !r.monthDays?.length && !r.months?.length && !r.until;
-  return r.interval === 1 && r.count === null && plain ? r.freq : "custom";
+  const plain = !r.weekDays?.length && !r.position && !r.monthDays?.length && !r.months?.length;
+  return r.interval === 1 && plain ? r.freq : "custom";
 }
 /** A weekday code's name in the person's language: 5 Jan 2026 was a Monday. */
 const DAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
@@ -104,7 +106,7 @@ function which(position: string, weekday: string): string {
 /** The repeat in words, as Apple's own Calendar says it: "Every 2 weeks on Tue and Thu",
  *  "Every month on the 2nd Tuesday", "Every year on the 4th Thursday of November" — whole
  *  phrases from the locale files, so each language orders them its own way. */
-function repeatText(r: EventRepeat | null): string {
+function repeatText(r: EventRepeat | null, withEnd = true): string {
   if (!r) return t("calendar.repeatNever");
   const unit = ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[r.freq];
   const every = t(`calendar.every.${unit}${r.interval === 1 ? "One" : "Many"}`, { count: r.interval });
@@ -113,7 +115,7 @@ function repeatText(r: EventRepeat | null): string {
   if (r.position && days.length) {
     const w = which(r.position, dayName(days[0], "long"));
     text = r.freq === "yearly" && r.months?.length
-      ? t("calendar.repeatOnPositionOf", { every, which: w, month: monthName(r.months[0]) })
+      ? t("calendar.repeatOnPositionOf", { every, which: w, month: listed(r.months.map(monthName)) })
       : t("calendar.repeatOnPosition", { every, which: w });
   } else if (r.freq === "weekly" && days.length) {
     text = t("calendar.repeatOnDays", { every, days: listed(days.map((d) => dayName(d, "short"))) });
@@ -122,11 +124,12 @@ function repeatText(r: EventRepeat | null): string {
   } else if (r.freq === "yearly" && r.months?.length) {
     text = t("calendar.repeatInMonths", { every, months: listed(r.months.map(monthName)) });
   }
+  if (!withEnd) return text;
   if (r.until) {
     const [y, m, d] = r.until.split("-").map(Number);
     text = t("calendar.until", { repeat: text, date: dateText(new Date(y, m - 1, d), { day: "numeric", month: "short", year: "numeric" }) });
   } else if (r.count) {
-    text = t("calendar.times", { repeat: text, count: r.count });
+    text = t(r.count === 1 ? "calendar.timesOne" : "calendar.timesMany", { repeat: text, count: r.count });
   }
   return text;
 }
@@ -3549,6 +3552,353 @@ function ReminderCard({ reminder, at, list, onClose }: {
   );
 }
 
+/** Apple's positions of a weekday in its month, in its order (calendar.md §5 `zy`). */
+const POSITIONS = ["1st", "2nd", "3rd", "4th", "last"] as const;
+const FREQS = ["daily", "weekly", "monthly", "yearly"] as const;
+/** JavaScript's weekday (0 is Sunday) as Apple's code. */
+const codeOf = (jsDay: number) => DAY_CODES[(jsDay + 6) % 7];
+
+type StartDay = { y: number; m: number; d: number; code: string; position: string };
+/** The day an event starts on its own clock — what a rule's days are counted from — and which
+ *  of its weekday in the month it is: a 29th, 30th or 31st is always the month's last. */
+function startDayOf(d: Draft): StartDay {
+  const w = wallIn(zoneOf(d), d.startsAt);
+  const code = codeOf(new Date(Date.UTC(w.y, w.m - 1, w.d)).getUTCDay());
+  return { y: w.y, m: w.m, d: w.d, code, position: w.d > 28 ? "last" : POSITIONS[Math.ceil(w.d / 7) - 1] };
+}
+
+/**
+ * A rule as Apple keeps it: a list only where it says more than the start does (a weekly event
+ * on its start's weekday alone is plain "Every Week"), every list in order, one end at most,
+ * and only what the frequency uses — `weekDays` on a weekly rule or beside a position,
+ * `monthDays` on a monthly one, `months` on a yearly one (calendar.md §5, each proven live).
+ */
+function tidyRepeat(r: EventRepeat, s: StartDay): EventRepeat {
+  const out: EventRepeat = {
+    freq: r.freq,
+    interval: Math.max(1, Math.min(999, Math.round(r.interval) || 1)),
+    count: r.until ? null : r.count ?? null,
+    ...(r.until ? { until: r.until } : {}),
+  };
+  const nums = (l: number[] | undefined) => [...new Set(l ?? [])].sort((a, b) => a - b);
+  const alone = (l: unknown[], own: unknown) => l.length === 0 || (l.length === 1 && l[0] === own);
+  if (r.freq === "weekly") {
+    const days = [...new Set(r.weekDays ?? [])].sort((a, b) => DAY_CODES.indexOf(a) - DAY_CODES.indexOf(b));
+    if (!alone(days, s.code)) out.weekDays = days;
+  } else if ((r.freq === "monthly" || r.freq === "yearly") && r.position && r.weekDays?.length) {
+    out.position = r.position;
+    out.weekDays = [r.weekDays[0]];
+  }
+  if (r.freq === "monthly" && !out.position) {
+    const days = nums(r.monthDays);
+    if (!alone(days, s.d)) out.monthDays = days;
+  }
+  if (r.freq === "yearly") {
+    const months = nums(r.months);
+    // Beside a position the month is part of the phrase ("of November"), so it is kept.
+    if (months.length && (out.position || !alone(months, s.m))) out.months = months;
+  }
+  return out;
+}
+
+/**
+ * Repeat and End Repeat, as Calendar's event editor has them: the simple choices, Custom for
+ * anything else — every N days, weeks, months or years; a week's days; a month's dates or its
+ * "second Tuesday"; a year's months — and when it stops: never, after a number of times, or
+ * on a date. The start's own day stays chosen: Apple moves an event whose rule leaves its
+ * start out to the next day the rule names, which would move it without being asked.
+ */
+function RepeatRows({ draft, editable, onChange }: {
+  draft: Draft;
+  editable: boolean;
+  onChange: (patch: Partial<Draft>) => void;
+}) {
+  const [customOpen, setCustomOpen] = useState(false);
+  useEffect(() => setCustomOpen(false), [draft.guid]);
+  const rule = draft.repeat;
+  const loading = rule === undefined;
+  const start = startDayOf(draft);
+  const put = (next: EventRepeat | null) => onChange({ repeat: next && tidyRepeat(next, start), repeatChanged: true });
+  const key = loading ? "loading" : repeatKey(rule);
+  const custom = !loading && rule !== null && (customOpen || key === "custom");
+
+  const [typed, setTyped] = useState("");
+  useEffect(() => setTyped(String(rule?.interval ?? 1)), [rule?.interval, draft.guid]);
+  const every = (raw: string) => {
+    if (!rule) return;
+    const n = Math.max(1, Math.min(999, Math.round(Number(raw)) || 1));
+    setTyped(String(n));
+    if (n !== rule.interval) put({ ...rule, interval: n });
+  };
+  const [typedCount, setTypedCount] = useState("");
+  useEffect(() => setTypedCount(String(rule?.count ?? "")), [rule?.count, draft.guid]);
+
+  // The week as the calendar lays it out, from its first day.
+  const firstDay = startOfWeek(new Date()).getDay();
+  const week = Array.from({ length: 7 }, (_, i) => codeOf((firstDay + i) % 7));
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  const startIso = `${start.y}-${pad2(start.m)}-${pad2(start.d)}`;
+  const unit = rule ? ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[rule.freq] : "day";
+  const toggle = <T,>(list: T[], value: T, own: T) =>
+    value === own ? list : list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+  const positionPickers = (r: EventRepeat) => (
+    <span className="cx-repeat-pair">
+      <Picker
+        label={t("calendar.repeatPosition")}
+        value={r.position ?? start.position}
+        disabled={!editable}
+        onChange={(p) => put({ ...r, position: p })}
+        options={POSITIONS.map((p) => ({ value: p, label: t(`calendar.positions.${p}`) }))}
+      />
+      <Picker
+        label={t("calendar.repeatWeekday")}
+        value={r.weekDays?.[0] ?? start.code}
+        disabled={!editable}
+        onChange={(code) => put({ ...r, weekDays: [code] })}
+        options={week.map((code) => ({ value: code, label: dayName(code, "long") }))}
+      />
+    </span>
+  );
+
+  return (
+    <>
+      {/* Repeat, icloud.com's simple choices, and Custom for any other schedule. */}
+      <div className="cx-pop-row cal-field">
+        <span>repeat</span>
+        <Picker
+          label={t("calendar.repeat")}
+          value={custom ? "custom" : key}
+          disabled={!editable || loading}
+          onChange={(v) => {
+            if (v === "custom") {
+              setCustomOpen(true);
+              // Custom starts from the rule there is, or from Daily, as Calendar's does.
+              if (!rule) put({ freq: "daily", interval: 1, count: null });
+              return;
+            }
+            setCustomOpen(false);
+            // A new frequency keeps how the repeat ends: that is the End Repeat row's to change.
+            put(v === "never" ? null : { freq: v as EventRepeat["freq"], interval: 1, count: rule?.count ?? null, until: rule?.until ?? null });
+          }}
+          options={
+            loading
+              ? [{ value: "loading", label: t("calendar.loading") }]
+              : [
+                  ...REPEATS.map((r) => ({ ...r, label: t(r.label) })),
+                  { value: "custom", label: t("calendar.repeatCustom"), divider: true },
+                ]
+          }
+        />
+      </div>
+      {custom && rule && (
+        <div className="cx-repeat-custom" role="group" aria-label={t("calendar.customRepeat")}>
+          <div className="cx-pop-row cal-field">
+            <span>{t("calendar.frequencyRow")}</span>
+            <Picker
+              label={t("calendar.frequency")}
+              value={rule.freq}
+              disabled={!editable}
+              // Another frequency starts from its start's own day, as Calendar resets the days.
+              onChange={(f) => f !== rule.freq && put({ freq: f as EventRepeat["freq"], interval: rule.interval, count: rule.count, until: rule.until ?? null })}
+              options={FREQS.map((f) => ({ value: f, label: t(`calendar.freq.${f}`) }))}
+            />
+          </div>
+          <div className="cx-pop-row">
+            <span>{t("calendar.everyRow")}</span>
+            <span className="rx-every">
+              <button type="button" className="rx-step" aria-label={t("reminders.fewer")} disabled={!editable || rule.interval <= 1} onClick={() => every(String(rule.interval - 1))}>−</button>
+              <input
+                className="field rx-every-count cx-repeat-count"
+                inputMode="numeric"
+                aria-label={t("calendar.repeatInterval")}
+                value={typed}
+                readOnly={!editable}
+                onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                onBlur={(e) => every(e.target.value)}
+                onKeyDown={(e) => {
+                  // Return keeps the number, and is not the form's Save.
+                  if (!composing(e) && e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                }}
+              />
+              <button type="button" className="rx-step" aria-label={t("ui.more")} disabled={!editable || rule.interval >= 999} onClick={() => every(String(rule.interval + 1))}>+</button>
+              <span className="rx-every-unit">{t(`calendar.unit.${unit}${rule.interval === 1 ? "One" : "Many"}`)}</span>
+            </span>
+          </div>
+          {rule.freq === "weekly" && (
+            <div className="cx-pop-row">
+              <span />
+              <div className="rx-days cx-repeat-days" role="group" aria-label={t("calendar.daysOfWeek")}>
+                {week.map((code) => {
+                  const chosen = rule.weekDays?.length ? rule.weekDays : [start.code];
+                  const own = code === start.code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      className={`rx-day is-pick${chosen.includes(code) ? " is-on" : ""}`}
+                      aria-label={dayName(code, "long")}
+                      aria-pressed={chosen.includes(code)}
+                      aria-disabled={own || !editable || undefined}
+                      onClick={() => editable && put({ ...rule, weekDays: toggle(chosen, code, start.code) })}
+                    >
+                      {weekdayNarrow(new Date(2026, 0, 5 + DAY_CODES.indexOf(code)))}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {rule.freq === "monthly" && (
+            <>
+              <div className="cx-pop-row cal-field">
+                <span />
+                <Picker
+                  label={t("calendar.monthlyMode")}
+                  value={rule.position ? "onThe" : "each"}
+                  disabled={!editable}
+                  onChange={(m) => {
+                    if (m === "onThe" && !rule.position) put({ ...rule, position: start.position, weekDays: [start.code], monthDays: [] });
+                    if (m === "each" && rule.position) put({ ...rule, position: null, weekDays: [], monthDays: [] });
+                  }}
+                  options={[
+                    { value: "each", label: t("calendar.monthlyEach") },
+                    { value: "onThe", label: t("calendar.monthlyOnThe") },
+                  ]}
+                />
+              </div>
+              <div className="cx-pop-row">
+                <span />
+                {rule.position ? positionPickers(rule) : (
+                  <div className="rx-days cx-repeat-days" role="group" aria-label={t("calendar.daysOfMonth")}>
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map((n) => {
+                      const chosen = rule.monthDays?.length ? rule.monthDays : [start.d];
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`rx-day is-pick${chosen.includes(n) ? " is-on" : ""}`}
+                          aria-label={ordinal(n)}
+                          aria-pressed={chosen.includes(n)}
+                          aria-disabled={n === start.d || !editable || undefined}
+                          onClick={() => editable && put({ ...rule, monthDays: toggle(chosen, n, start.d) })}
+                        >
+                          {n}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          {rule.freq === "yearly" && (
+            <>
+              <div className="cx-pop-row">
+                <span />
+                <div className="rx-days cx-repeat-days is-year" role="group" aria-label={t("calendar.monthsOfYear")}>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+                    const chosen = rule.months?.length ? rule.months : [start.m];
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`rx-day is-pick${chosen.includes(m) ? " is-on" : ""}`}
+                        aria-label={monthName(m)}
+                        aria-pressed={chosen.includes(m)}
+                        aria-disabled={m === start.m || !editable || undefined}
+                        onClick={() => editable && put({ ...rule, months: toggle(chosen, m, start.m) })}
+                      >
+                        {dateText(new Date(2026, m - 1, 1), { month: "short" })}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="cx-pop-row">
+                <span>{t("calendar.yearlyOnTheRow")}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(rule.position)}
+                  disabled={!editable}
+                  onChange={(e) => put(e.target.checked
+                    ? { ...rule, position: start.position, weekDays: [start.code], months: rule.months?.length ? rule.months : [start.m] }
+                    : { ...rule, position: null, weekDays: [] })}
+                />
+              </label>
+              {rule.position && (
+                <div className="cx-pop-row">
+                  <span />
+                  {positionPickers(rule)}
+                </div>
+              )}
+            </>
+          )}
+          <p className="cx-pop-row-note">{repeatText(rule, false)}</p>
+        </div>
+      )}
+      {rule && (
+        <div className="cx-pop-row cal-field">
+          <span>{t("calendar.endRepeatRow")}</span>
+          <span className="cx-repeat-end">
+            <Picker
+              label={t("calendar.endRepeat")}
+              value={rule.until ? "date" : rule.count ? "after" : "never"}
+              disabled={!editable}
+              onChange={(v) => {
+                if (v === "never") put({ ...rule, count: null, until: null });
+                // After: ten times to start from; On Date: a month on from the start.
+                if (v === "after" && !rule.count) put({ ...rule, count: 10, until: null });
+                if (v === "date" && !rule.until) {
+                  const on = new Date(Date.UTC(start.y, start.m, start.d));
+                  put({ ...rule, count: null, until: `${on.getUTCFullYear()}-${pad2(on.getUTCMonth() + 1)}-${pad2(on.getUTCDate())}` });
+                }
+              }}
+              options={[
+                { value: "never", label: t("calendar.endNever") },
+                { value: "after", label: t("calendar.endAfter") },
+                { value: "date", label: t("calendar.endOnDate") },
+              ]}
+            />
+            {rule.count && !rule.until ? (
+              <span className="rx-every">
+                <input
+                  className="field rx-every-count cx-repeat-count"
+                  inputMode="numeric"
+                  aria-label={t("calendar.endAfterCount")}
+                  value={typedCount}
+                  readOnly={!editable}
+                  onChange={(e) => setTypedCount(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                  onBlur={(e) => {
+                    const n = Math.max(1, Math.min(999, Math.round(Number(e.target.value)) || 1));
+                    setTypedCount(String(n));
+                    if (n !== rule.count) put({ ...rule, count: n });
+                  }}
+                  onKeyDown={(e) => {
+                    if (!composing(e) && e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                  }}
+                />
+                <span className="rx-every-unit">{t(rule.count === 1 ? "calendar.timeUnitOne" : "calendar.timeUnitMany")}</span>
+              </span>
+            ) : null}
+            {rule.until ? (
+              <input
+                type="date"
+                className="cx-repeat-until"
+                aria-label={t("calendar.endDate")}
+                value={rule.until}
+                min={startIso}
+                readOnly={!editable}
+                // A day before the start would end the series before it begins: the start's day.
+                onChange={(e) => e.target.value && put({ ...rule, until: e.target.value < startIso ? startIso : e.target.value })}
+              />
+            ) : null}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
 function EventPopover({
   draft,
   at,
@@ -3831,29 +4181,7 @@ function EventPopover({
             </div>
           );
         })}
-        {/* Repeat, icloud.com's simple choices; any other schedule is "Custom", said in full below. */}
-        <div className="cx-pop-row cal-field">
-          <span>repeat</span>
-          <Picker
-            label={t("calendar.repeat")}
-            value={draft.repeat === undefined ? "loading" : repeatKey(draft.repeat)}
-            disabled={!editable || draft.repeat === undefined}
-            onChange={(v) => set({ repeat: v === "never" ? null : { freq: v as EventRepeat["freq"], interval: 1, count: null }, repeatChanged: true })}
-            options={
-              draft.repeat === undefined
-                ? [{ value: "loading", label: t("calendar.loading") }]
-                : [
-                    ...REPEATS.map((r) => ({ ...r, label: t(r.label) })),
-                    // Apple's word for a schedule the menu has no entry for; the schedule itself
-                    // is said in full on its own line below, where it has room.
-                    ...(repeatKey(draft.repeat) === "custom" ? [{ value: "custom", label: t("calendar.repeatCustom") }] : []),
-                  ]
-            }
-          />
-        </div>
-        {draft.repeat && repeatKey(draft.repeat) === "custom" && (
-          <p className="cx-pop-row-note">{repeatText(draft.repeat)}</p>
-        )}
+        <RepeatRows draft={draft} editable={editable} onChange={set} />
       </div>
       <span className="cx-pop-place">
         <input

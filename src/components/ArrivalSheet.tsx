@@ -91,7 +91,7 @@ function repeatPhrase(e: ImportEvent): string | null {
   if (!r) return null;
   const unit = ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[r.freq];
   const every = t(`calendar.every.${unit}${r.interval === 1 ? "One" : "Many"}`, { count: r.interval });
-  return r.count ? t("calendar.times", { repeat: every, count: r.count }) : every;
+  return r.count ? t(r.count === 1 ? "calendar.timesOne" : "calendar.timesMany", { repeat: every, count: r.count }) : every;
 }
 
 function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "events" }>; onDone: () => void }) {
