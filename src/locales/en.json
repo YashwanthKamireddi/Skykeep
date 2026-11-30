@@ -362,7 +362,12 @@
     "didntUpdate": "Didn’t update",
     "syncsWhenApproved": "{when}. Syncs when you approve",
     "preparing": "Apple is still preparing it",
-    "appsGridAria": "Apps"
+    "appsGridAria": "Apps",
+    "searchAria": "Search all apps",
+    "searchNoResults": "No Results for “{query}”",
+    "searchResults": "{count} results",
+    "searchResultsOne": "1 result",
+    "searchResultsAria": "Results"
   },
   "library": {
     "firstSyncHint": "Your iCloud is here. Edit a reminder or note on your iPhone and watch it change here in seconds.",

@@ -18,6 +18,7 @@ import {
   driveName,
   isContainer,
   messageOf,
+  nextSearchSeq,
   DRIVE_ROOT,
   SHARED_CANT_OPEN,
   UPLOAD,
@@ -240,13 +241,6 @@ function Marked({ text, marks }: { text: string; marks: [number, number][] }) {
 type Found = { hit: SearchHit; item: DriveItem | null; where: string };
 
 /**
- * Each search's number, rising for the life of the process and not only of this window: the
- * backend answers nothing to a number lower than the last it was asked (`search_everything`),
- * so a count that began at 1 again in a window opened later went unanswered.
- */
-let searchSeq = Date.now() * 1000;
-
-/**
  * Search, as icloud.com's iCloud Drive and Finder have it: every file and folder whose name
  * holds the words, from every folder this computer has listed, newest first — read from the
  * library, so it answers offline and at once. Each says the folder it is in. A double-click
@@ -270,7 +264,7 @@ function DriveSearch({ query, onShow, onCount }: {
     const ask = ++asked.current;
     // A moment after the last key, so a word typed fast asks once.
     const timer = window.setTimeout(() => {
-      void api.searchEverything(query, { seq: ++searchSeq, only: "drivews", each: 200 }).then(
+      void api.searchEverything(query, { seq: nextSearchSeq(), only: "drivews", each: 200 }).then(
         async (answer) => {
           // Null: a newer search was asked meanwhile, and its answer is the one shown.
           if (ask !== asked.current || !answer) return;

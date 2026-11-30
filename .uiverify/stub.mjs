@@ -1277,6 +1277,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const all = {
             notes: noteList.filter((n) => has(`${n.title} ${n.body ?? ""}`))
               .map((n) => hit(n.guid, n.title, { detail: (n.snippet ?? "").replace(/…$/, ""), when: n.modifiedAt ?? null })),
+            reminders: reminderItems.filter((r) => has(`${r.title} ${r.notes ?? ""}`))
+              .map((r) => hit(r.guid, r.title, { within: r.listGuid, detail: r.notes, when: r.dueAt })),
             calendar: events.filter((e) => has(`${e.title} ${e.location ?? ""}`))
               .map((e) => hit(e.guid, e.title, { within: e.calendarGuid, detail: e.location, when: e.startsAt, allDay: e.allDay })),
             contacts: people.filter((c) => has(`${c.firstName ?? ""} ${c.lastName ?? ""} ${c.company ?? ""} ${(c.methods ?? []).map((m) => m.value).join(" ")}`))

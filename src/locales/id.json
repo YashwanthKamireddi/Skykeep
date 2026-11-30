@@ -362,7 +362,12 @@
     "didntUpdate": "Tidak diperbarui",
     "syncsWhenApproved": "{when}. Akan disinkronkan setelah Anda menyetujuinya.",
     "preparing": "Apple masih menyiapkannya",
-    "appsGridAria": "Aplikasi"
+    "appsGridAria": "Aplikasi",
+    "searchAria": "Cari di semua aplikasi",
+    "searchNoResults": "Tidak Ada Hasil untuk “{query}”",
+    "searchResults": "{count} hasil",
+    "searchResultsOne": "1 hasil",
+    "searchResultsAria": "Hasil"
   },
   "library": {
     "firstSyncHint": "Data iCloud Anda sudah tersedia di sini. Edit pengingat atau catatan di iPhone, lalu lihat perubahannya di sini dalam hitungan detik.",

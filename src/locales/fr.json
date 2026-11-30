@@ -362,7 +362,12 @@
     "didntUpdate": "Échec de la mise à jour",
     "syncsWhenApproved": "{when}. Synchronisation après votre autorisation",
     "preparing": "Apple poursuit la préparation",
-    "appsGridAria": "Applications"
+    "appsGridAria": "Applications",
+    "searchAria": "Rechercher dans toutes les apps",
+    "searchNoResults": "Aucun résultat pour « {query} »",
+    "searchResults": "{count} résultats",
+    "searchResultsOne": "1 résultat",
+    "searchResultsAria": "Résultats"
   },
   "library": {
     "firstSyncHint": "Votre iCloud est ici. Modifiez un rappel ou une note sur votre iPhone : la modification apparaîtra ici en quelques secondes.",
