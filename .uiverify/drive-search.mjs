@@ -66,5 +66,21 @@ for (const scheme of ["light", "dark"]) {
   await ctx.close();
 }
 
+// The smallest window Skykeep is made for: the field still fits in the bar, whole and usable.
+{
+  const ctx = await b.newContext({ viewport: { width: 800, height: 600 } });
+  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, driveFixture: true });
+  const page = await ctx.newPage();
+  await page.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
+  await openScreen(page, "Drive");
+  await page.locator(".drive-rows [data-id]").first().waitFor();
+  const box = await page.locator(".drive-search").boundingBox();
+  const upload = await page.getByRole("button", { name: "Upload" }).boundingBox();
+  ok(Boolean(box && box.x + box.width <= 800 && box.width >= 100 && upload && box.y < upload.y + upload.height),
+    "at 800×600 the field fits in the bar, beside Upload", `at 800×600 the field is at ${JSON.stringify(box)}, Upload at ${JSON.stringify(upload)}`);
+  if (shots) await page.screenshot({ path: `${shots}/drive-search-${engineName}-narrow.png` });
+  await ctx.close();
+}
+
 await b.close();
 process.exitCode = failures === 0 ? 0 : 1;

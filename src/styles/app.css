@@ -1912,10 +1912,10 @@
   .launch-tile.is-working .launch-dot { animation: none; border-color: var(--accent); }
 }
 
-/* Drive's search: last in its toolbar, as Finder's and icloud.com's; narrower as the window
-   narrows. While it shows results, they take the folder's place under the bar. */
+/* Drive's search: last in its toolbar, as Finder's and icloud.com's; narrower as Drive
+   narrows (by Drive's own width, as its other controls are). While it shows results, they take the folder's place under the bar. */
 .drive-search { width: 180px; }
-@media (max-width: 1000px) { .drive-search { width: 130px; } }
+@container (max-width: 880px) { .drive-search { width: 140px; } }
 .drive.is-searching > :is(.drive-head, .drive-rows, .empty-state) { display: none; }
 .drive-results { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .drive-found { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }

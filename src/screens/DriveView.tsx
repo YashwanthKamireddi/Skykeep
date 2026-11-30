@@ -2056,7 +2056,8 @@ export function DriveView() {
             className="tool has-label with-glyph"
             title={t("drive.newFolder")}
             onClick={() => setCreatingFolder(true)}
-            disabled={creatingFolder}
+            // While results show, the folder it would go in is out of sight.
+            disabled={creatingFolder || searching}
           >
             <ActionGlyph name="newFolder" />
             {t("drive.newFolder")}
@@ -2067,7 +2068,7 @@ export function DriveView() {
             className="tool has-label with-glyph"
             title={pickedItems.length ? t("drive.downloadSelected") : t("drive.selectToDownload")}
             onClick={() => downloadItems(pickedItems)}
-            disabled={pickedItems.length === 0}
+            disabled={pickedItems.length === 0 || searching}
           >
             <ActionGlyph name="download" />
             {t("drive.download")}
