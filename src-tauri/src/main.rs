@@ -2322,6 +2322,9 @@ struct EventDraft {
     /// Absent (an older window, or a create), the library's copy at save time stands in.
     #[serde(default)]
     base: Option<Event>,
+    /// Show As: free (`true`) or busy (`false`); absent, the event keeps what Apple holds.
+    #[serde(default)]
+    free: Option<bool>,
 }
 
 /// Everything an event write needs from the session, with the auth lock released first.
@@ -2386,6 +2389,29 @@ async fn event_guests(
     let (http, root, params) = calendar_context(&auth).await?;
     quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .guests(&event)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Whether an event shows as free rather than busy, as Apple holds it (Calendar's Show As).
+#[tauri::command]
+async fn event_free(guid: String, auth: State<'_, Auth>, data: State<'_, Data>) -> UiResult<bool> {
+    let (event, waiting) = data
+        .0
+        .read(|library| Ok((library.event(&guid)?, outbox::waiting_free(library, &guid)?)))
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(event) = event else { return Ok(false) };
+    // Set here and not yet sent: what was set, not Apple's older answer.
+    if let Some(free) = waiting {
+        return Ok(free);
+    }
+    if dav::is_account_event(&event) {
+        return Ok(dav::free_of(&data, &event).await);
+    }
+    let (http, root, params) = calendar_context(&auth).await?;
+    quince_icloud::calendar::CalendarClient::new(&http, &root, params)
+        .free_of(&event)
         .await
         .map_err(|e| e.to_string())
 }
@@ -2476,6 +2502,7 @@ async fn save_event(data: &Data, draft: EventDraft) -> UiResult<String> {
                 repeat_changed: draft.repeat_changed,
                 repeat: draft.repeat,
                 scope: draft.scope,
+                free: draft.free,
             },
         )
         .map_err(|e| e.to_string())?;
@@ -3563,6 +3590,7 @@ pub async fn create_event_asked(app: &tauri::AppHandle, new: &apps::NewEvent) ->
         repeat: None,
         repeat_changed: false,
         base: None,
+        free: None,
     };
     let made = save_event(&data, draft).await?;
     let report = refresh::status_changed(&data.0, &["calendar"]).await;
@@ -7919,6 +7947,7 @@ fn main() {
             event_alerts,
             event_guests,
             event_repeat,
+            event_free,
             event_delete,
             calendar_create,
             calendar_update,

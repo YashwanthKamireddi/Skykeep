@@ -51,8 +51,8 @@ use quince_icloud::ckdocument::Run;
 /// Calendar's changes: recorded, laid and sent by the code the phone's engine runs too
 /// (crates/quince-sync). Another calendar account's (CalDAV) are sent by dav.rs.
 pub use quince_sync::calendar::{
-    account_queue, record_event_delete, record_event_save, save_base, EventDelete, EventSave,
-    CALENDAR,
+    account_queue, record_event_delete, record_event_save, save_base, waiting_free, EventDelete,
+    EventSave, CALENDAR,
 };
 use quince_sync::calendar::{service_shown, ACCOUNT_QUEUE};
 /// Contacts' changes: recorded, laid and sent by the code the phone's engine runs too
@@ -1737,6 +1737,7 @@ mod tests {
                     repeat_changed: false,
                     repeat: None,
                     scope: None,
+                    free: None,
                 },
             )
             .unwrap();

@@ -323,6 +323,10 @@ type Draft = {
   /** How it repeats; `undefined` until read from Apple, `null` for never. */
   repeat?: EventRepeat | null;
   repeatChanged?: boolean;
+  /** Show As: free rather than busy; `undefined` until read from Apple, and while undefined a
+   *  save leaves it as Apple holds it. */
+  free?: boolean;
+  freeChanged?: boolean;
   /** A new event's alerts are its calendar's defaults until one is chosen, and follow a
    *  change of calendar or of all-day. */
   alertsDefault?: boolean;
@@ -921,7 +925,7 @@ export function CalendarView() {
       // Apple answered, the popover hung for a second or two on every Done.
       if (close) setDraft(null);
       const was = d.guid ? events.find((e) => e.guid === d.guid) : undefined;
-      const undoable = !undoing && !occurrence && !d.alertsChanged && !d.repeatChanged && was &&
+      const undoable = !undoing && !occurrence && !d.alertsChanged && !d.repeatChanged && !d.freeChanged && was &&
         !was.guid.startsWith("quince:") && !was.guid.startsWith("pending:") && (
           was.startsAt !== d.startsAt || was.endsAt !== endOf(d) || was.title !== (d.title.trim() || t("calendar.newEvent")) ||
           (was.location ?? "") !== d.location.trim() || (was.notes ?? "") !== d.notes.trim() ||
@@ -949,6 +953,7 @@ export function CalendarView() {
           url: d.url?.trim() || null,
           ...(d.alertsChanged && d.alerts ? { alerts: d.alerts } : {}),
           ...(d.repeatChanged ? { repeat: d.repeat ?? null, repeatChanged: true } : {}),
+          ...(d.freeChanged && d.free !== undefined ? { free: d.free } : {}),
           ...(base ? { base } : {}),
         });
       }, (rows) => {
@@ -1077,14 +1082,15 @@ export function CalendarView() {
     const draw = (rows: CalendarEvent[]) => [...rows, copy];
     setEvents(draw);
     const release = hold(draw);
-    const [alerts, repeat] = await Promise.all([
+    const [alerts, repeat, free] = await Promise.all([
       api.eventAlerts(e.guid).catch(() => [] as number[]),
       occurrence ? Promise.resolve(null) : api.eventRepeat(e.guid).catch(() => null),
+      api.eventFree(e.guid).catch(() => false),
     ]);
     // The stand-in gives way to the copy as it is saved, in the same draw.
     release();
     setEvents((rows) => rows.filter((x) => x.guid !== copy.guid));
-    await save({ ...draftOf(e), guid: null, calendarGuid: into, alerts, alertsChanged: true, repeat, repeatChanged: repeat !== null });
+    await save({ ...draftOf(e), guid: null, calendarGuid: into, alerts, alertsChanged: true, repeat, repeatChanged: repeat !== null, free, freeChanged: free });
   };
   /** ⌘V: the copied event on the selected day, at its own time of day. */
   const paste = (e: CalendarEvent) => {
@@ -1207,6 +1213,7 @@ export function CalendarView() {
       (d.url ?? "") !== (was.url ?? "") || d.calendarGuid !== was.calendarGuid ||
       d.timezone !== was.timezone || d.allDay !== was.allDay ||
       (d.alertsChanged && d.alerts !== was.alerts) || (d.repeatChanged && d.repeat !== was.repeat) ||
+      (d.freeChanged && d.free !== was.free) ||
       // A new event's times are where it was made; only an existing one's are a change.
       (d.guid !== null && (d.startsAt !== was.startsAt || d.endsAt !== was.endsAt))
     ));
@@ -1250,6 +1257,8 @@ export function CalendarView() {
       alertsDefault: d.alerts === undefined,
       repeat: d.repeat ?? null,
       repeatChanged: Boolean(d.repeat),
+      // Busy, as Calendar makes every new event; nothing is sent unless it is changed.
+      free: d.free ?? false,
     };
     openedAs.current = opened;
     setDraft(opened);
@@ -1262,6 +1271,10 @@ export function CalendarView() {
       );
       api.eventRepeat(guid).then(
         (repeat) => setDraft((cur) => (cur && cur.guid === guid && !cur.repeatChanged ? { ...cur, repeat } : cur)),
+        () => {},
+      );
+      api.eventFree(guid).then(
+        (free) => setDraft((cur) => (cur && cur.guid === guid && !cur.freeChanged ? { ...cur, free } : cur)),
         () => {},
       );
     }
@@ -4182,6 +4195,22 @@ function EventPopover({
           );
         })}
         <RepeatRows draft={draft} editable={editable} onChange={set} />
+        {/* Show As, as Calendar's inspector has it: busy unless said free. Birthdays and
+            subscribed feeds have nothing at Apple to read or write. */}
+        {!draft.guid?.startsWith("quince:") && (
+          <div className="cx-pop-row cal-field">
+            <span>{t("calendar.showAsRow")}</span>
+            <Picker
+              label={t("calendar.showAs")}
+              value={draft.free === undefined ? "loading" : draft.free ? "free" : "busy"}
+              disabled={!editable || draft.free === undefined}
+              onChange={(v) => set({ free: v === "free", freeChanged: true })}
+              options={draft.free === undefined
+                ? [{ value: "loading", label: t("calendar.loading") }]
+                : [{ value: "busy", label: t("calendar.busy") }, { value: "free", label: t("calendar.free") }]}
+            />
+          </div>
+        )}
       </div>
       <span className="cx-pop-place">
         <input

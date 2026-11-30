@@ -536,6 +536,7 @@ async fn send_save(
         alerts: s.alerts.as_deref(),
         repeat: s.repeat_changed.then_some(s.repeat.as_ref()),
         scope: s.scope,
+        free: s.free,
     };
     let now = unix_now();
     let Some(resource) = resource else {
@@ -694,6 +695,13 @@ pub async fn alerts_of(data: &Data, event: &Event) -> Vec<i64> {
         .await
         .map(|r| ical_edit::alerts_of(&r.ics, &event.guid, &here))
         .unwrap_or_default()
+}
+
+pub async fn free_of(data: &Data, event: &Event) -> bool {
+    let here = jiff::tz::TimeZone::system();
+    text_of(data, event)
+        .await
+        .is_some_and(|r| ical_edit::free_of(&r.ics, &event.guid, &here))
 }
 
 pub async fn repeat_of(data: &Data, event: &Event) -> Option<quince_icloud::calendar::EventRepeat> {
@@ -1296,6 +1304,7 @@ mod tests {
             repeat_changed: false,
             repeat: None,
             scope: None,
+            free: None,
         }
     }
 

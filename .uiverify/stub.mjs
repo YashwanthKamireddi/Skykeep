@@ -305,6 +305,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // A test sets __repeat to give the series another repeat.
         case "event_repeat": return String(args.guid).startsWith("SERIES__") ? (window.__repeat ?? { freq: "weekly", interval: 1, count: null }) : null;
         case "event_alerts": return args.guid === "e2" ? [15] : [];
+        // Dentist shows as free at Apple; every other event is busy, Apple's default.
+        case "event_free": return args.guid === "e2";
         // A test sets __guests[guid] to give an event its guests.
         case "event_guests": return (window.__guests ?? {})[args.guid] ?? [];
         case "event_save": (window.__eventSaves ??= []).push(args.draft); return "E-new";

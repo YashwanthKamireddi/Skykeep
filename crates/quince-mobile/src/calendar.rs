@@ -91,6 +91,7 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
             repeat_changed: repeat.is_some(),
             repeat,
             scope: None,
+            free: None,
         });
     }
     let base = base.map(|b| event_of(b, &c.guid, b.etag.clone()));
@@ -111,6 +112,7 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
         repeat_changed: false,
         repeat: None,
         scope: scope_of(&c.guid),
+        free: None,
     })
 }
 

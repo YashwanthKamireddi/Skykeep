@@ -196,10 +196,13 @@ pub async fn save_event(
     ctag: Option<&str>,
     event: &quince_core::calendar::Event,
 ) -> Result<Vec<quince_core::calendar::Event>> {
-    save_event_with_alerts(http, root, params, ctag, event, None, None, None, None).await
+    save_event_with_alerts(
+        http, root, params, ctag, event, None, None, None, None, None,
+    )
+    .await
 }
 
-/// [`save_event`], with the event's alerts set to `alerts` when given.
+/// [`save_event`], with the event's alerts set to `alerts` and its Show As to `free` when given.
 #[allow(clippy::too_many_arguments)]
 pub async fn save_event_with_alerts(
     http: &reqwest::Client,
@@ -211,10 +214,11 @@ pub async fn save_event_with_alerts(
     repeat: Option<Option<&crate::calendar::EventRepeat>>,
     scope: Option<crate::calendar::Scope>,
     from: Option<(&str, Option<&str>)>,
+    free: Option<bool>,
 ) -> Result<Vec<quince_core::calendar::Event>> {
     let client = CalendarClient::new(http, root, params);
     let answer = client
-        .put_event_moved(event, ctag, alerts, repeat, scope, from)
+        .put_event_moved(event, ctag, alerts, repeat, scope, from, free)
         .await?;
     // What goes into the library is what Apple holds, never what was sent. Measured: a save
     // to the account answers with an empty list, and storing the sent copy instead kept an
@@ -282,6 +286,7 @@ pub async fn save_event_merging(
     repeat: Option<Option<&crate::calendar::EventRepeat>>,
     scope: Option<crate::calendar::Scope>,
     from: Option<(&str, Option<&str>)>,
+    free: Option<bool>,
 ) -> Result<Vec<quince_core::calendar::Event>> {
     let first = save_event_with_alerts(
         http,
@@ -293,6 +298,7 @@ pub async fn save_event_merging(
         repeat,
         scope,
         from,
+        free,
     )
     .await;
     let (Err(Error::Conflict), Some(base)) = (&first, base) else {
@@ -338,6 +344,7 @@ pub async fn save_event_merging(
         scope,
         from.as_ref()
             .map(|(old, tag)| (old.as_str(), tag.as_deref())),
+        free,
     )
     .await
 }

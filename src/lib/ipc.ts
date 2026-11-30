@@ -237,6 +237,8 @@ export const api = {
   /** An event's guests and their answers, the organizer first. Read only. */
   eventGuests: (guid: string) => invoke<Guest[]>("event_guests", { guid }),
   eventRepeat: (guid: string) => invoke<EventRepeat | null>("event_repeat", { guid }),
+  /** Whether an event shows as free rather than busy (Calendar's Show As), as Apple holds it. */
+  eventFree: (guid: string) => invoke<boolean>("event_free", { guid }),
   eventDelete: (guid: string, scope?: EventScope) => invoke<void>("event_delete", { guid, scope: scope ?? null }),
   calendarSync: (from: string, to: string, timezone: string) =>
     invoke<SyncSummary>("calendar_sync", { from, to, timezone }),
@@ -611,6 +613,8 @@ type EventWrite = {
   /** Set the repeat to this (null: never) when `repeatChanged`; otherwise it is left as it is. */
   repeat?: EventRepeat | null;
   repeatChanged?: boolean;
+  /** Show As: true free, false busy; left out, the event keeps what Apple holds. */
+  free?: boolean;
   /** For one occurrence of a repeating event: whether the change is for it alone or the series. */
   scope?: EventScope;
   /** The event as the form opened it, its etag with it: what this save was made from. */

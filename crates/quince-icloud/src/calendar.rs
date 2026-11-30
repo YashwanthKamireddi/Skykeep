@@ -177,7 +177,7 @@ fn apple_tz(name: Option<&str>) -> &str {
 /// dates are written in. One rule everywhere: an all-day event saved in this machine's zone
 /// but looked up again in UTC (where Apple, keeping no zone on it, left it) was looked for on
 /// the wrong day, and a move then read as "Apple did not keep it" when Apple had.
-pub(crate) fn event_zone(event: &Event) -> Option<String> {
+pub fn event_zone(event: &Event) -> Option<String> {
     dates_zone(event.all_day, event.timezone.as_deref())
 }
 
@@ -224,7 +224,7 @@ fn event_from(v: &Value) -> Result<Option<Event>> {
 }
 
 /// `YYYY-MM-DD` for the day an instant falls on, in the event's own timezone.
-pub(crate) fn day_of(seconds: i64, timezone: Option<&str>) -> String {
+pub fn day_of(seconds: i64, timezone: Option<&str>) -> String {
     let zone = zone_named(timezone);
     jiff::Timestamp::from_second(seconds)
         .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
@@ -371,6 +371,12 @@ pub fn parse_snapshot(body: &Value) -> Snapshot {
 }
 
 /// The event in an `eventdetail` answer.
+/// Whether Apple's event object says it shows as free. Absent, or anything but `true`, is
+/// busy, as Calendar defaults every event.
+fn shows_free(event: &Value) -> bool {
+    event.get("transparent").and_then(Value::as_bool) == Some(true)
+}
+
 fn event_of(body: &Value) -> Option<Value> {
     body.pointer("/Event/0")
         .or_else(|| body.pointer("/Event"))
@@ -805,7 +811,7 @@ impl<'a> CalendarClient<'a> {
         repeat: Option<Option<&EventRepeat>>,
         scope: Option<Scope>,
     ) -> Result<Snapshot> {
-        self.put_event_moved(event, ctag, alerts, repeat, scope, None)
+        self.put_event_moved(event, ctag, alerts, repeat, scope, None, None)
             .await
     }
 
@@ -814,6 +820,10 @@ impl<'a> CalendarClient<'a> {
     /// is, named with `oldpGuid`, and both calendars go in the client state. Read under the
     /// new calendar it was not found, and was rebuilt from nothing — its alerts, guests and
     /// repeat gone — and written as a second event.
+    ///
+    /// `free`, when given, sets Show As: `true` free, `false` busy — Apple's `transparent`, as
+    /// icloud.com's inspector writes it. With `None` the event keeps what Apple holds.
+    #[allow(clippy::too_many_arguments)]
     pub async fn put_event_moved(
         &self,
         event: &Event,
@@ -822,6 +832,7 @@ impl<'a> CalendarClient<'a> {
         repeat: Option<Option<&EventRepeat>>,
         scope: Option<Scope>,
         from: Option<(&str, Option<&str>)>,
+        free: Option<bool>,
     ) -> Result<Snapshot> {
         let from = from.filter(|(old, _)| *old != event.calendar_guid);
         // One occurrence of a repeating event, sent as though it were an event of its own,
@@ -904,6 +915,9 @@ impl<'a> CalendarClient<'a> {
             _ => event,
         };
         let mut event_value = self.event_body(event, existing.as_ref());
+        if let Some(free) = free {
+            event_value["transparent"] = Value::Bool(free);
+        }
         // Whose alerts and repeat these are. For all of a series, the series' — Apple's
         // own name for an alert or repeat object carries the series id; made under one day's
         // id, a change meant for every day belonged to that day alone.
@@ -1125,6 +1139,16 @@ impl<'a> CalendarClient<'a> {
             .filter(|a| belongs_to(a, &event.guid))
             .filter_map(|a| minutes_of(a.get("measurement")?))
             .collect())
+    }
+
+    /// Whether an event shows as free (Apple's `transparent`) rather than busy. Apple leaves the
+    /// field off an event that is busy, which is every event's default.
+    pub async fn free_of(&self, event: &Event) -> Result<bool> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let Some(body) = self.event_detail_body(event, &day).await? else {
+            return Ok(false);
+        };
+        Ok(event_of(&body).is_some_and(|e| shows_free(&e)))
     }
 
     /// The whole of `eventdetail`: the event, and beside it its `Alarm`, `Invitee` and
@@ -2236,6 +2260,45 @@ mod write_tests {
         assert_eq!(sent["transparent"], true, "free/busy survives");
     }
 
+    /// Show As, set here, is written as icloud.com's inspector writes it — `transparent` on the
+    /// event — and read back from Apple's detail; an event Apple sends without it is busy.
+    #[tokio::test]
+    async fn show_as_is_written_and_read_as_transparent() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "Event": [{
+                    "guid": "E-1",
+                    "pGuid": "work",
+                    "title": "Dentist",
+                    "tz": "Asia/Kolkata",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570],
+                    "endDate": [20260914, 2026, 9, 14, 10, 30, 630],
+                    "etag": "v1"
+                }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let client = CalendarClient::new(&http, &server.uri(), vec![]);
+        assert!(!client.free_of(&event()).await.unwrap(), "absent is busy");
+
+        client
+            .put_event_moved(&event(), None, None, None, None, None, Some(true))
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&request(&server).await.body).unwrap();
+        assert_eq!(body["Event"]["transparent"], true);
+        assert!(shows_free(&body["Event"]));
+        assert!(!shows_free(&serde_json::json!({ "transparent": false })));
+    }
+
     /// A genuinely new event has no alerts or guests to keep, so saying so is accurate
     /// there in a way it never was for an edit.
     #[tokio::test]
@@ -2376,6 +2439,7 @@ mod write_tests {
             None,
             Some(Scope::This),
             None,
+            None,
         )
         .await
         .expect("merged and saved, not refused");
@@ -2468,6 +2532,7 @@ mod write_tests {
             None,
             &made,
             Some(&made),
+            None,
             None,
             None,
             None,

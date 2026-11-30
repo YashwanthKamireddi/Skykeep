@@ -37,6 +37,41 @@ fn kinds(lib: &Library, service: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Show As set here is sent with the save, kept when a later save in the same queue leaves it
+/// alone, and is what the event shows as until Apple has it.
+#[test]
+fn show_as_rides_the_save_until_apple_has_it() {
+    let mut lib = Library::in_memory().unwrap();
+    calendars(&mut lib);
+    lib.put_events(&[event("E", "Dentist", 1_000_000)]).unwrap();
+    assert_eq!(waiting_free(&lib, "E").unwrap(), None, "nothing waiting");
+    let save = |title: &str, free: Option<bool>| EventSave {
+        event: event("E", title, 1_000_000),
+        base: Some(event("E", "Dentist", 1_000_000)),
+        create: false,
+        alerts: None,
+        repeat_changed: false,
+        repeat: None,
+        scope: None,
+        free,
+    };
+    record_event_save(&mut lib, save("Dentist", Some(true))).unwrap();
+    assert_eq!(waiting_free(&lib, "E").unwrap(), Some(true));
+    record_event_save(&mut lib, save("Dentist, 10:00", None)).unwrap();
+    let p = lib.outbox_pending(CALENDAR).unwrap();
+    assert_eq!(p.len(), 1, "one save");
+    let s: EventSave = serde_json::from_str(&p[0].payload).unwrap();
+    assert_eq!(
+        s.free,
+        Some(true),
+        "a later save that left it alone keeps it"
+    );
+    // A change queued before Show As existed reads as leaving it alone.
+    let mut old = serde_json::to_value(&s).unwrap();
+    old.as_object_mut().unwrap().remove("free");
+    assert_eq!(serde_json::from_value::<EventSave>(old).unwrap().free, None);
+}
+
 /// Calendar: a new event shows at once under the id it will have; edits before it is sent
 /// stay one create, from nothing; an edit on its way is followed, from what it sends; a
 /// pass from before is laid over; deletes take the days they were asked to.
@@ -52,6 +87,7 @@ fn event_changes_show_at_once_coalesce_and_survive_a_pass() {
         repeat_changed: false,
         repeat: None,
         scope: None,
+        free: None,
     };
     let mut fresh = event("NEW", "Lunch", 2_000_000);
     fresh.etag = None;
@@ -250,6 +286,7 @@ mod apple_calendar {
             repeat_changed: false,
             repeat: None,
             scope: None,
+            free: None,
         }
     }
 

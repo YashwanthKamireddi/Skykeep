@@ -250,6 +250,8 @@ pub struct Change<'a> {
     /// `Some(None)`: no longer repeats.
     pub repeat: Option<Option<&'a EventRepeat>>,
     pub scope: Option<Scope>,
+    /// Show As: free (`TRANSP:TRANSPARENT`) or busy (`OPAQUE`); `None` leaves the file's.
+    pub free: Option<bool>,
 }
 
 /// What a change came to.
@@ -303,6 +305,17 @@ fn set_alerts(v: &mut Part, minutes: &[i64]) {
     v.drop_parts("VALARM");
     v.nodes
         .extend(minutes.iter().map(|m| Node::Part(alarm(*m))));
+}
+
+/// The alerts and Show As a change sets, where it sets them.
+fn set_details(v: &mut Part, c: &Change<'_>) {
+    if let Some(alerts) = c.alerts {
+        set_alerts(v, alerts);
+    }
+    if let Some(free) = c.free {
+        let value = if free { "TRANSPARENT" } else { "OPAQUE" };
+        v.set("TRANSP", format!("TRANSP:{value}"));
+    }
 }
 
 fn bump(v: &mut Part, now: i64) -> Result<()> {
@@ -649,9 +662,7 @@ impl<'a> Doc<'a> {
                         Error::Protocol("a changed occurrence went missing".into())
                     })?;
                 }
-                if let Some(alerts) = c.alerts {
-                    set_alerts(self.event_mut(at), alerts);
-                }
+                set_details(self.event_mut(at), c);
                 let now = self.now;
                 bump(self.event_mut(at), now)
             }
@@ -664,9 +675,7 @@ impl<'a> Doc<'a> {
                 }
                 one.set("RECURRENCE-ID", line);
                 apply_words(&mut one, None, c.event);
-                if let Some(alerts) = c.alerts {
-                    set_alerts(&mut one, alerts);
-                }
+                set_details(&mut one, c);
                 bump(&mut one, self.now)?;
                 let at = self.cal.nodes.len();
                 self.cal.nodes.push(Node::Part(one));
@@ -740,9 +749,7 @@ impl<'a> Doc<'a> {
             None => {}
         }
         let master = self.master()?;
-        if let Some(alerts) = c.alerts {
-            set_alerts(self.event_mut(master), alerts);
-        }
+        set_details(self.event_mut(master), c);
         let now = self.now;
         bump(self.event_mut(master), now)
     }
@@ -778,9 +785,7 @@ pub fn new_event(uid: &str, c: &Change<'_>, now: i64, here: &TimeZone) -> Result
     if let Some(Some(rule)) = c.repeat {
         v.add(rule_line(rule));
     }
-    if let Some(alerts) = c.alerts {
-        set_alerts(&mut v, alerts);
-    }
+    set_details(&mut v, c);
     let mut cal = Part::new("VCALENDAR");
     cal.add("VERSION:2.0".into());
     cal.add("PRODID:-//Skykeep//Calendar//EN".into());
@@ -865,9 +870,7 @@ fn split(ics: &str, mut kept: Doc<'_>, master: usize, key: i64, c: &Change<'_>) 
     }
     v.remove("RECURRENCE-ID");
     apply_words(v, None, c.event);
-    if let Some(alerts) = c.alerts {
-        set_alerts(v, alerts);
-    }
+    set_details(v, c);
     bump(v, kept.now)?;
     rest.set_when(at, c.event)?;
     Ok(Written::Split {
@@ -990,6 +993,18 @@ pub fn alerts_of(ics: &str, guid: &str, here: &TimeZone) -> Vec<i64> {
     minutes
 }
 
+/// Whether it shows as free (`TRANSP:TRANSPARENT`). Absent is busy, as RFC 5545 and Calendar
+/// both default an event.
+#[must_use]
+pub fn free_of(ics: &str, guid: &str, here: &TimeZone) -> bool {
+    let Ok(doc) = Doc::read(ics, here, 0) else {
+        return false;
+    };
+    block_for(&doc, guid)
+        .and_then(|v| v.prop("TRANSP"))
+        .is_some_and(|t| t.value.trim().eq_ignore_ascii_case("TRANSPARENT"))
+}
+
 /// Its guests and their answers, the organizer first, then by name.
 #[must_use]
 pub fn guests_of(ics: &str, guid: &str, me: &str, here: &TimeZone) -> Vec<Guest> {
@@ -1097,6 +1112,7 @@ DTEND;TZID=Europe/Berlin:20261102T093000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nE
             alerts: None,
             repeat: None,
             scope: None,
+            free: None,
         }
     }
 
@@ -1187,6 +1203,29 @@ DTEND;TZID=Europe/Berlin:20261102T093000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nE
         assert!(!out.contains("-PT15M"));
         assert_eq!(alerts_of(&out, "one", &berlin()), vec![0, 30]);
         assert_eq!(alerts_of(SINGLE, "one", &berlin()), vec![15]);
+    }
+
+    #[test]
+    fn show_as_free_writes_transp_and_reads_back() {
+        let base = event("one", "Lunch", "20261105T120000", "20261105T130000");
+        let free = Change {
+            free: Some(true),
+            ..change_of(&base, Some(&base))
+        };
+        let out = plain(&free, SINGLE);
+        assert!(out.contains("TRANSP:TRANSPARENT"));
+        assert!(free_of(&out, "one", &berlin()));
+        assert!(!free_of(SINGLE, "one", &berlin()), "absent is busy");
+        let busy = Change {
+            free: Some(false),
+            ..change_of(&base, Some(&base))
+        };
+        let back = plain(&busy, &out);
+        assert!(back.contains("TRANSP:OPAQUE") && !back.contains("TRANSPARENT"));
+        assert!(!free_of(&back, "one", &berlin()));
+        // Left alone, an edit keeps what the file says.
+        let renamed = plain(&change_of(&base, Some(&base)), &out);
+        assert!(free_of(&renamed, "one", &berlin()));
     }
 
     /// "On the day at 9 AM" is an alert after an all-day event's midnight start.

@@ -62,6 +62,10 @@ pub struct EventSave {
     pub repeat: Option<EventRepeat>,
     /// For one occurrence of a repeating event: which events the change is for.
     pub scope: Option<Scope>,
+    /// Show As set to free (`true`) or busy (`false`); `None` leaves Apple's. Absent in a
+    /// change queued before there was a Show As, which leaves it as it was.
+    #[serde(default)]
+    pub free: Option<bool>,
 }
 
 impl EventSave {
@@ -80,8 +84,24 @@ impl EventSave {
                 self.repeat
             },
             scope: later.scope,
+            free: later.free.or(self.free),
         }
     }
+}
+
+/// Show As as a save still waiting to be sent left it, if one set it: what the event shows as
+/// here until Apple has it. Read from Apple instead, an event set to Free and opened again
+/// before the save went showed Busy — and a save from that form put it back.
+pub fn waiting_free(library: &Library, guid: &str) -> quince_core::Result<Option<bool>> {
+    let Some(event) = library.event(guid)? else {
+        return Ok(None);
+    };
+    Ok(library
+        .outbox_pending(&queue_of(&event.calendar_guid))?
+        .into_iter()
+        .filter(|p| p.record == guid && p.kind == "save")
+        .filter_map(|p| serde_json::from_str::<EventSave>(&p.payload).ok()?.free)
+        .next_back())
 }
 
 /// An event deleted here — with its scope, for one of a repeating series.
@@ -373,6 +393,7 @@ pub async fn send(
                 s.scope,
                 from.as_ref()
                     .map(|(old, tag)| (old.as_str(), tag.as_deref())),
+                s.free,
             )
             .await
         }
