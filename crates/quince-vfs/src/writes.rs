@@ -458,14 +458,24 @@ pub async fn send_held(
     folder: &DriveItem,
     keep_to: Option<&Path>,
 ) -> Result<Held, String> {
+    let Some(waiting) = writes.get(key) else {
+        return Ok(Held::Nothing);
+    };
+    if waiting.open > 0 {
+        return Ok(Held::Open);
+    }
+    let lane = writes.lane(&format!("{}/{}", waiting.folder, waiting.name));
+    let _turn = lane.lock().await;
+    // Read again behind the lane: a send of the same save may have been under way (Android
+    // starts its work again when the network comes back, while the first run still uploads).
+    // That one sent it, or sent it and held what was written meanwhile against the version it
+    // made. Sent from what was read before, the save went beside itself as a conflicted copy.
     let Some(pending) = writes.get(key) else {
         return Ok(Held::Nothing);
     };
     if pending.open > 0 {
         return Ok(Held::Open);
     }
-    let lane = writes.lane(&format!("{}/{}", pending.folder, pending.name));
-    let _turn = lane.lock().await;
     let staged = writes.staging(key, &pending.name);
     let stamp = |p: &Path| {
         std::fs::metadata(p)
@@ -631,6 +641,8 @@ mod send_tests {
         /// Another device saves the file right after this computer's next look at the folder.
         changed_after_look: Mutex<Option<String>>,
         next: Mutex<u32>,
+        /// The next look at the folder lets other work run first, as a request to Apple does.
+        pause_next_look: Mutex<bool>,
     }
 
     impl Apple {
@@ -658,6 +670,13 @@ mod send_tests {
 
     impl Remote for Apple {
         fn list(&self, _folder: &str) -> Fut<Vec<DriveItem>> {
+            if std::mem::take(&mut *self.pause_next_look.lock().unwrap()) {
+                let listed = self.files.lock().unwrap().clone();
+                return Box::pin(async move {
+                    tokio::task::yield_now().await;
+                    Ok(listed)
+                });
+            }
             let listed = self.files.lock().unwrap().clone();
             if let Some(id) = self.changed_after_look.lock().unwrap().take() {
                 for f in self
@@ -964,6 +983,53 @@ mod send_tests {
             0,
             "the journal says so too"
         );
+    }
+
+    /// Two sends of one save at once (Android's work started again while the first run still
+    /// uploaded), and the app saving again while the first goes: the second sends the newer
+    /// bytes over the version the first made, in place. It sent them against the version
+    /// opened, read before it waited its turn, and the save went beside itself as a
+    /// conflicted copy.
+    #[test]
+    fn a_second_send_of_one_save_goes_over_the_firsts_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let writes = Writes::new(dir.path()).unwrap();
+        held(&writes, 7, file("db", "v1"), b"first");
+        let apple = Apple::with(vec![file("db", "v1")]);
+        *apple.pause_next_look.lock().unwrap() = true;
+        let saved_again = async {
+            writes.hold(7, |p| {
+                let p = p.unwrap();
+                Pending {
+                    generation: p.generation + 1,
+                    ..p
+                }
+            });
+            std::fs::write(writes.staging(7, "Passwords.kdbx"), b"second save").unwrap();
+        };
+        let into = folder();
+        let (first, second, ()) = run(async {
+            tokio::join!(
+                send_held(&apple, &writes, 7, &into, None),
+                send_held(&apple, &writes, 7, &into, None),
+                saved_again,
+            )
+        });
+        let (first, second) = (first.unwrap(), second.unwrap());
+        assert!(matches!(first, Held::Sent { settled: false, .. }));
+        assert!(matches!(second, Held::Sent { settled: true, .. }));
+        assert_eq!(
+            apple.log(),
+            ["replace FILE::db", "replace FILE::db"],
+            "both in place, no conflicted copy"
+        );
+        let files = apple.files.lock().unwrap();
+        assert_eq!(
+            (files.len(), files[0].size),
+            (1, Some(11)),
+            "one file, the second save"
+        );
+        assert!(writes.keys().is_empty(), "nothing waits once sent");
     }
 
     /// An app that still has the file open: nothing goes until it closes it.
