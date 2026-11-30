@@ -51,7 +51,7 @@ export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; 
             <img key={p.id} src={pictureSrc(p.id, "thumb")} alt="" />
           ))}
         </div>
-        <p className="px-dl-count">{n === 1 ? "1 Item" : `${n} Items`}</p>
+        <p className="px-dl-count">{t(n === 1 ? "photos.upItemOne" : "photos.upItemMany", { count: n.toLocaleString() })}</p>
         {row("originals", "Unmodified Originals", "Originals as captured or imported")}
         <p className="px-dl-head">{t("ui.includingEdits")}</p>
         {row("highestQuality", t("photos.highestQuality"), t("photos.highestQualityHint"))}

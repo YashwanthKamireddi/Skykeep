@@ -3689,7 +3689,7 @@ export function PhotosView() {
                         </button>
                       </div>
                     )}
-                    <PaneTitle className="px-heading" countClassName="px-span" count={here.length === 1 ? "1 Item" : `${here.length} Items`}>
+                    <PaneTitle className="px-heading" countClassName="px-span" count={t(here.length === 1 ? "photos.upItemOne" : "photos.upItemMany", { count: here.length.toLocaleString() })}>
                       {folder ? folder.name : t("photos.albums")}
                     </PaneTitle>
                     <div className="toolbar-group">

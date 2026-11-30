@@ -2364,7 +2364,7 @@ function MoveDialog({
   const here = trail[trail.length - 1];
   /** What is being moved: none of it can be gone into, which is what stops a folder going inside itself. */
   const moving = useMemo(() => new Set(items.map((i) => i.drivewsid)), [items]);
-  const what = items.length === 1 ? `\u201c${driveName(items[0])}\u201d` : `${items.length} Items`;
+  const what = items.length === 1 ? `\u201c${driveName(items[0])}\u201d` : t("photos.upItemMany", { count: items.length.toLocaleString() });
 
   useEffect(() => {
     let cancelled = false;
