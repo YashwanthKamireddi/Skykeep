@@ -574,7 +574,8 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
     if (granted.filterKeys { it != android.Manifest.permission.ACCESS_MEDIA_LOCATION }.values.all { it }) {
       backup = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, true)
       // Turned on: the photos already here are the person's to send or not, asked once (#312).
-      askAll = true
+      // Not asked again once Back Up All was chosen: "New Photos Only" would then change nothing.
+      askAll = !all
     }
   }
   var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
