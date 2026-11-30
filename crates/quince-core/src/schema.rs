@@ -1053,6 +1053,30 @@ pub const MIGRATIONS: &[&str] = &[
         freed_at INTEGER NOT NULL
     );
     "#,
+    // 60 — each reminder's creation date, as Apple's record holds it (`CreationDate`), in a
+    // column of its own. Every list read took it out of the record's JSON (about four kilobytes
+    // a reminder): a list of 3,000 shown with its completed ones spent 70 of its 86 ms parsing
+    // records. `ANY` keeps the value exactly as the JSON gave it, so what the list sorts by is
+    // unchanged. Kept by triggers, so every write of a record — now and later — keeps it true,
+    // and only a record that really changed is read again: a pass storing every reminder as it
+    // was parses none.
+    r#"
+    ALTER TABLE reminders ADD COLUMN created_ms ANY;
+    UPDATE reminders
+       SET created_ms = CASE WHEN json_valid(raw) THEN json_extract(raw, '$.fields.CreationDate.value') END
+     WHERE raw IS NOT NULL;
+    CREATE TRIGGER reminders_created_insert AFTER INSERT ON reminders WHEN new.raw IS NOT NULL BEGIN
+        UPDATE reminders
+           SET created_ms = CASE WHEN json_valid(new.raw) THEN json_extract(new.raw, '$.fields.CreationDate.value') END
+         WHERE rowid = new.rowid;
+    END;
+    CREATE TRIGGER reminders_created_update AFTER UPDATE OF raw ON reminders
+        WHEN old.raw IS NOT new.raw BEGIN
+        UPDATE reminders
+           SET created_ms = CASE WHEN json_valid(new.raw) THEN json_extract(new.raw, '$.fields.CreationDate.value') END
+         WHERE rowid = new.rowid;
+    END;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.
