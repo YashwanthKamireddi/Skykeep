@@ -298,8 +298,8 @@ fn apply_cloudkit_whole(
     // Apple names this record type outright, so locking is something we read rather than guess.
     let mut locked_notes: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    // Tables found in this pass: id and cells (None when gone or unreadable).
-    let mut tables: Vec<(String, Option<Vec<Vec<String>>>)> = Vec::new();
+    // Tables found in this pass: id and Apple's data for it (None when gone).
+    let mut tables: Vec<(String, Option<String>)> = Vec::new();
     for record in &records {
         let removed = record
             .get("deleted")
@@ -355,8 +355,9 @@ fn apply_cloudkit_whole(
                     folders.extend(folder_from_record(record));
                 }
             }
-            // A table: its cells, kept beside the library's settings under its id, which is
-            // what the note's text names it by.
+            // A table: Apple's data for it, kept beside the library's settings under its id,
+            // which is what the note's text names it by. Read when shown (see
+            // [`crate::table::stored`]).
             "Attachment" => {
                 let Some(name) = field::record_name(record) else {
                     continue;
@@ -366,15 +367,15 @@ fn apply_cloudkit_whole(
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 if uti == crate::table::UTI {
-                    let cells = (!removed)
+                    let data = (!removed)
                         .then(|| {
                             record
                                 .pointer("/fields/MergeableDataEncrypted/value")
                                 .and_then(Value::as_str)
                         })
                         .flatten()
-                        .and_then(crate::table::cells_from_base64);
-                    tables.push((name, cells));
+                        .map(str::to_owned);
+                    tables.push((name, data));
                 }
             }
             // Per-user state. The note it refers to is what matters, not this record's name.
@@ -395,12 +396,11 @@ fn apply_cloudkit_whole(
         }
     }
 
-    for (name, cells) in &tables {
-        let value = cells
-            .as_ref()
-            .and_then(|c| serde_json::to_string(c).ok())
-            .unwrap_or_default();
-        library.set_state(&crate::table::state_key(name), &value)?;
+    for (name, data) in &tables {
+        library.set_state(
+            &crate::table::state_key(name),
+            data.as_deref().unwrap_or_default(),
+        )?;
     }
     // A note the owner deleted is still present as a Note record; only the per-user record
     // says so. Without this, deleted notes would keep showing.
@@ -3643,8 +3643,7 @@ pub async fn add_table_row_cloudkit(
     add_table_line_cloudkit(http, ckdatabasews_root, params, attachment, false, at).await
 }
 
-/// A table with an empty row (`column` false) or column added at `at`, written against Apple's
-/// exact version as a cell edit is, and read back.
+/// [`add_table_line_cloudkit_raw`], answered as the cells Apple now holds.
 pub async fn add_table_line_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
@@ -3653,6 +3652,22 @@ pub async fn add_table_line_cloudkit(
     column: bool,
     at: usize,
 ) -> Result<Vec<Vec<String>>> {
+    cells_of(
+        &add_table_line_cloudkit_raw(http, ckdatabasews_root, params, attachment, column, at)
+            .await?,
+    )
+}
+
+/// A table with an empty row (`column` false) or column added at `at`, written against Apple's
+/// exact version as a cell edit is, and read back.
+pub async fn add_table_line_cloudkit_raw(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    attachment: &str,
+    column: bool,
+    at: usize,
+) -> Result<String> {
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     client
         .edit_record(ZONE, attachment, "Attachment", |record| {
@@ -3677,18 +3692,10 @@ pub async fn add_table_line_cloudkit(
             ))
         })?;
     touch_note_of(&client, attachment).await;
-    client
-        .lookup_record(ZONE, attachment)
-        .await?
-        .ok_or(Error::NotFound)?
-        .pointer("/fields/MergeableDataEncrypted/value")
-        .and_then(Value::as_str)
-        .and_then(crate::table::cells_from_base64)
-        .ok_or_else(|| Error::Protocol("Apple kept a table this cannot read back".into()))
+    read_back(&client, attachment).await
 }
 
-/// A table with the row (`column` false) or column at `at` deleted, as a phone deletes one,
-/// written against Apple's exact version and read back.
+/// [`remove_table_line_cloudkit_raw`], answered as the cells Apple now holds.
 pub async fn remove_table_line_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
@@ -3697,6 +3704,22 @@ pub async fn remove_table_line_cloudkit(
     column: bool,
     at: usize,
 ) -> Result<Vec<Vec<String>>> {
+    cells_of(
+        &remove_table_line_cloudkit_raw(http, ckdatabasews_root, params, attachment, column, at)
+            .await?,
+    )
+}
+
+/// A table with the row (`column` false) or column at `at` deleted, as a phone deletes one,
+/// written against Apple's exact version and read back.
+pub async fn remove_table_line_cloudkit_raw(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    attachment: &str,
+    column: bool,
+    at: usize,
+) -> Result<String> {
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     client
         .edit_record(ZONE, attachment, "Attachment", |record| {
@@ -3717,13 +3740,25 @@ pub async fn remove_table_line_cloudkit(
             ))
         })?;
     touch_note_of(&client, attachment).await;
+    read_back(&client, attachment).await
+}
+
+/// What Apple now holds of a table, as it sends it: its write answer does not carry the
+/// table back (measured), so it is read.
+async fn read_back(client: &ZoneClient<'_>, attachment: &str) -> Result<String> {
     client
         .lookup_record(ZONE, attachment)
         .await?
         .ok_or(Error::NotFound)?
         .pointer("/fields/MergeableDataEncrypted/value")
         .and_then(Value::as_str)
-        .and_then(crate::table::cells_from_base64)
+        .map(str::to_owned)
+        .ok_or_else(|| Error::Protocol("Apple kept a table this cannot read back".into()))
+}
+
+/// The cells of a table as Apple sends it.
+pub fn cells_of(data: &str) -> Result<Vec<Vec<String>>> {
+    crate::table::cells_from_base64(data)
         .ok_or_else(|| Error::Protocol("Apple kept a table this cannot read back".into()))
 }
 
@@ -3749,7 +3784,7 @@ async fn touch_note_of(client: &ZoneClient<'_>, attachment: &str) {
         .await;
 }
 
-/// A table cell set to `text`.
+/// [`set_table_cell_cloudkit_raw`], answered as the cells Apple now holds.
 pub async fn set_table_cell_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
@@ -3759,6 +3794,30 @@ pub async fn set_table_cell_cloudkit(
     column: usize,
     text: &str,
 ) -> Result<Vec<Vec<String>>> {
+    cells_of(
+        &set_table_cell_cloudkit_raw(
+            http,
+            ckdatabasews_root,
+            params,
+            attachment,
+            row,
+            column,
+            text,
+        )
+        .await?,
+    )
+}
+
+/// A table cell set to `text`.
+pub async fn set_table_cell_cloudkit_raw(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    attachment: &str,
+    row: usize,
+    column: usize,
+    text: &str,
+) -> Result<String> {
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     client
         .edit_record(ZONE, attachment, "Attachment", |record| {
@@ -3775,17 +3834,8 @@ pub async fn set_table_cell_cloudkit(
         .ok_or_else(|| {
             Error::Refused("That cell can’t be changed here: this table holds something Skykeep can’t rewrite exactly.".into())
         })?;
-    // Apple's answer to the write does not carry the table back (measured), so what it now
-    // holds is read from it.
     touch_note_of(&client, attachment).await;
-    client
-        .lookup_record(ZONE, attachment)
-        .await?
-        .ok_or(Error::NotFound)?
-        .pointer("/fields/MergeableDataEncrypted/value")
-        .and_then(Value::as_str)
-        .and_then(crate::table::cells_from_base64)
-        .ok_or_else(|| Error::Protocol("Apple kept a table this cannot read back".into()))
+    read_back(&client, attachment).await
 }
 
 #[cfg(test)]

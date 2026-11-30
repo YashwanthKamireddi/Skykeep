@@ -22,13 +22,17 @@ use std::collections::HashMap;
 /// The attachment type a table is.
 pub const UTI: &str = "com.apple.notes.table";
 
-/// Where a table's cells are kept in the library, by attachment id.
+/// Where a table is kept in the library, by attachment id: its `MergeableDataEncrypted` as
+/// Apple sent it, not the cells read from it, so a table kept before a fix to this reader is
+/// read by the fixed one (#289: cells stayed empty after the update until signing out).
 #[must_use]
 pub fn state_key(id: &str) -> String {
     format!("notes.table.{id}")
 }
 
-/// A table's cells as the last pass stored them; `None` when none are known.
+/// A table's cells, read now from what the last pass kept; `None` when nothing readable is
+/// kept. Cells an older Skykeep kept already read (JSON) are not base64 and so read as
+/// `None`: the table is asked of Apple again and kept as it sends it.
 #[must_use]
 pub fn stored(library: &quince_core::Library, id: &str) -> Option<Vec<Vec<String>>> {
     library
@@ -36,7 +40,7 @@ pub fn stored(library: &quince_core::Library, id: &str) -> Option<Vec<Vec<String
         .ok()
         .flatten()
         .filter(|s| !s.is_empty())
-        .and_then(|s| serde_json::from_str(&s).ok())
+        .and_then(|s| cells_from_base64(&s))
 }
 
 fn varint(b: &[u8], mut at: usize) -> Option<(u64, usize)> {
@@ -1890,6 +1894,24 @@ mod tests {
         "f3HISr/16cG6oHbx6NFPOiLrxywuq+yuZ6UXlmXssVau2HDknd2rr3iMn1tlNz8rPey/dGdfiUP19vWrpnv7Xrts",
         "ld19rLTvxo7y+ruLf9p1uX3P6/5T31tlN6EFhdQMSrYSRkMegasyaf8Hd6TLFqEPAAA=",
     ];
+
+    /// What is kept of a table is Apple's own data, read by today's reader: a table kept
+    /// before a fix to the reader reads with the fix (#289), and cells an older Skykeep kept
+    /// already read are not shown as they were read then but asked of Apple again.
+    #[test]
+    fn a_kept_table_is_read_by_the_reader_of_today() {
+        let mut library = quince_core::Library::in_memory().unwrap();
+        let raw = PHONE_TYPED.concat();
+        library.set_state(&state_key("T"), &raw).unwrap();
+        let read = stored(&library, "T");
+        assert!(read.is_some());
+        assert_eq!(read, cells_from_base64(&raw));
+
+        library
+            .set_state(&state_key("T"), r#"[["",""],["",""]]"#)
+            .unwrap();
+        assert_eq!(stored(&library, "T"), None);
+    }
 
     fn phone(parts: &[&str]) -> Vec<u8> {
         use base64::Engine;

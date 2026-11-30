@@ -4078,7 +4078,7 @@ async fn note_table_add_row(
         return Err(TABLE_WRITES_OFF.into());
     }
     let (http, root, params) = cloudkit_context(&auth).await?;
-    let cells = quince_icloud::notes::add_table_line_cloudkit(
+    let table = quince_icloud::notes::add_table_line_cloudkit_raw(
         &http,
         &root,
         params,
@@ -4088,14 +4088,7 @@ async fn note_table_add_row(
     )
     .await
     .map_err(|e| e.to_string())?;
-    if let Ok(json) = serde_json::to_string(&cells) {
-        data.0
-            .lock()
-            .await
-            .set_state(&quince_icloud::table::state_key(&id), &json)
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(cells)
+    keep_table(&data, &id, &table).await
 }
 
 /// Delete a row (or, with `column`, a column) of a Notes table, and keep the table as Apple
@@ -4112,18 +4105,11 @@ async fn note_table_remove(
         return Err(TABLE_WRITES_OFF.into());
     }
     let (http, root, params) = cloudkit_context(&auth).await?;
-    let cells =
-        quince_icloud::notes::remove_table_line_cloudkit(&http, &root, params, &id, column, at)
+    let table =
+        quince_icloud::notes::remove_table_line_cloudkit_raw(&http, &root, params, &id, column, at)
             .await
             .map_err(|e| e.to_string())?;
-    if let Ok(json) = serde_json::to_string(&cells) {
-        data.0
-            .lock()
-            .await
-            .set_state(&quince_icloud::table::state_key(&id), &json)
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(cells)
+    keep_table(&data, &id, &table).await
 }
 
 /// Change one cell of a Notes table, and keep the table as Apple now holds it.
@@ -4140,17 +4126,23 @@ async fn note_table_set_cell(
         return Err(TABLE_WRITES_OFF.into());
     }
     let (http, root, params) = cloudkit_context(&auth).await?;
-    let cells = quince_icloud::notes::set_table_cell_cloudkit(
+    let table = quince_icloud::notes::set_table_cell_cloudkit_raw(
         &http, &root, params, &id, row, column, &text,
     )
     .await
     .map_err(|e| e.to_string())?;
-    let mut library = data.0.lock().await;
-    if let Ok(json) = serde_json::to_string(&cells) {
-        library
-            .set_state(&quince_icloud::table::state_key(&id), &json)
-            .map_err(|e| e.to_string())?;
-    }
+    keep_table(&data, &id, &table).await
+}
+
+/// A table as Apple now sends it, kept as sent (see [`quince_icloud::table::stored`]) and
+/// answered as its cells.
+async fn keep_table(data: &Data, id: &str, table: &str) -> UiResult<Vec<Vec<String>>> {
+    let cells = quince_icloud::notes::cells_of(table).map_err(|e| e.to_string())?;
+    data.0
+        .lock()
+        .await
+        .set_state(&quince_icloud::table::state_key(id), table)
+        .map_err(|e| e.to_string())?;
     Ok(cells)
 }
 
@@ -4163,28 +4155,25 @@ async fn note_table(
     if let Some(cells) = quince_icloud::table::stored(&*data.0.lock().await, &id) {
         return Ok(Some(cells));
     }
-    // Not stored yet — a table made before this app read tables, which a pass of changes
-    // does not bring — so asked of Apple now, and kept.
+    // Not kept, or kept as cells by an older Skykeep — a table made before this app read
+    // tables, which a pass of changes does not bring — so asked of Apple now, and kept.
     let (http, root, params) = cloudkit_context(&auth).await?;
     let client = quince_icloud::cloudkit::ZoneClient::new(&http, &root, "com.apple.notes", params);
     let record = client
         .lookup_record("Notes", &id)
         .await
         .map_err(|e| e.to_string())?;
-    let cells = record
+    let Some(table) = record
         .as_ref()
         .and_then(|r| r.pointer("/fields/MergeableDataEncrypted/value"))
         .and_then(serde_json::Value::as_str)
-        .and_then(quince_icloud::table::cells_from_base64);
-    if let Some(cells) = &cells {
-        let mut library = data.0.lock().await;
-        if let Ok(json) = serde_json::to_string(cells) {
-            library
-                .set_state(&quince_icloud::table::state_key(&id), &json)
-                .map_err(|e| e.to_string())?;
-        }
+    else {
+        return Ok(None);
+    };
+    if quince_icloud::table::cells_from_base64(table).is_none() {
+        return Ok(None);
     }
-    Ok(cells)
+    keep_table(&data, &id, table).await.map(Some)
 }
 
 #[tauri::command]
