@@ -414,10 +414,14 @@ impl Library {
         self.put_photos(photos)
     }
 
-    /// Every photo id the library holds, in any view: what a grid picture on disk may still
-    /// be drawn for.
+    /// Every photo id the library holds, in any view, and every shared album's: what a grid
+    /// picture on disk may still be drawn for. A shared album's photos have their grid pictures
+    /// made ahead as the library's do; left out, the cache's sweep took them for a deleted
+    /// photo's, let them go after a month unseen, and the next pass downloaded them again.
     pub fn photo_ids(&self) -> Result<std::collections::HashSet<String>> {
-        let mut stmt = self.conn.prepare("SELECT id FROM photos")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM photos UNION SELECT id FROM shared_album_photos")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }

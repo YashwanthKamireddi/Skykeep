@@ -553,8 +553,18 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Box(Modifier.fillMaxWidth().padding(16.dp)) { AccountRow(engine, account) }
   }
-  // Off unless turned on; from that moment on, never the whole camera roll at once.
+  // Off unless turned on; from that moment on, never the whole camera roll at once unless asked.
   var backup by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.on(context)) }
+  var all by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.all(context)) }
+  var askAll by remember { mutableStateOf(false) }
+  // What is still to go, read from the phone's own media list every few seconds while shown.
+  val left by androidx.compose.runtime.produceState<Int?>(null, backup, all) {
+    while (backup) {
+      value = withContext(Dispatchers.IO) { runCatching { io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.left(context) }.getOrNull() }
+      kotlinx.coroutines.delay(5_000)
+    }
+    value = null
+  }
   // The photos to read, and where each was taken: without ACCESS_MEDIA_LOCATION Android hands
   // over photos with their location removed, and the backup in iCloud would be missing it.
   val media = (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
@@ -563,6 +573,9 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
     // Location is the person's choice: backup runs without it (photos then arrive without where).
     if (granted.filterKeys { it != android.Manifest.permission.ACCESS_MEDIA_LOCATION }.values.all { it }) {
       backup = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, true)
+      // Turned on: the photos already here are the person's to send or not, asked once (#312).
+      // Not asked again once Back Up All was chosen: "New Photos Only" would then change nothing.
+      askAll = !all
     }
   }
   var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
@@ -570,16 +583,50 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
   SectionLabel("Photos")
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
     Column {
-      SwitchRow("Back up new photos", "Photos and videos you take on this phone from now on go to iCloud Photos.", backup) { on ->
+      SwitchRow(
+        "Back up photos",
+        if (all) "Every photo and video on this phone goes to iCloud Photos, and each new one as you take it."
+        else "Photos and videos you take on this phone from now on go to iCloud Photos.",
+        backup,
+      ) { on ->
         if (on) askMedia.launch(media) else { backup = false; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, false) }
       }
       if (backup) {
+        left?.takeIf { it > 0 }?.let { n ->
+          Text(
+            if (n == 1) "1 photo or video left to back up." else "About $n photos and videos left to back up.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+          )
+        }
+        if (!all) {
+          HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+          TextButton(onClick = { askAll = true }, modifier = Modifier.padding(horizontal = 4.dp)) {
+            Text("Back Up Photos Already on This Phone")
+          }
+        }
         HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         SwitchRow("Use mobile data", "Off: photos wait for Wi-Fi.", cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) }
         HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
         SwitchRow("Only while charging", "Photos wait until this phone is charging.", charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
       }
     }
+  }
+  if (askAll) {
+    AlertDialog(
+      onDismissRequest = { askAll = false },
+      title = { Text("Back up the photos already on this phone?") },
+      text = {
+        Text(
+          "They go to iCloud Photos a few at a time, oldest first, on Wi-Fi unless you allow mobile data. " +
+            "Photos iCloud already has aren't uploaded again.",
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = { askAll = false; all = true; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.backUpAll(context) }) { Text("Back Up All") }
+      },
+      dismissButton = { TextButton(onClick = { askAll = false }) { Text("New Photos Only") } },
+    )
   }
   SectionLabel("Sync")
   var every by remember { mutableLongStateOf(syncEvery(context)) }

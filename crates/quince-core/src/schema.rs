@@ -1080,8 +1080,8 @@ pub const MIGRATIONS: &[&str] = &[
     // 61 — whether a note's formatting places an attachment at all, kept beside it, so the
     // list's small pictures (`note_first_pictures`) look only at notes that have one. Asked on
     // every change to Notes, it searched every note's formatting (the last column, behind the
-    // body) for the word: 5,000 notes took 170–250 ms whether or not any held a picture. Kept by
-    // triggers, so every write of a note's formatting keeps it true.
+    // body) for the word: 5,000 notes, one in 25 with a picture, took 90–150 ms, now 23–36 ms.
+    // Kept by triggers, so every write of a note's formatting keeps it true.
     r#"
     ALTER TABLE notes ADD COLUMN attached INTEGER NOT NULL DEFAULT 0;
     UPDATE notes SET attached = 1 WHERE runs LIKE '%"attachment"%';
