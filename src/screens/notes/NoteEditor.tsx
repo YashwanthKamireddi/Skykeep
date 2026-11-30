@@ -892,6 +892,14 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
           .replace(/<\/tr>/gi, "</p>")
           .replace(/<\/?(table|tbody|thead|tfoot|td|th)[^>]*>/gi, "");
       },
+      // Plain text a line per line, blank lines kept, as Notes pastes it. ProseMirror's own
+      // reading folded every run of line breaks into one, so paragraphs pasted from a text
+      // editor or a terminal (or with Ctrl+Shift+V) arrived run together.
+      clipboardTextParser(text, $context) {
+        const marks = $context.marks();
+        const lines = text.replace(/\r\n?/g, "\n").split("\n");
+        return new Slice(Fragment.from(lines.map((l) => schema.nodes.paragraph.create(null, l ? schema.text(l, marks) : null))), 0, 0);
+      },
       // Lines copied whole keep their style, tick, indent and numbering (rich.ts reads them
       // back). Into an empty line, the first copied line comes whole too, its setting with it,
       // rather than taking the empty line's; into a line with text in it, it joins that line.
