@@ -278,10 +278,18 @@ mod connect_tests {
         // Something not TLS answering in Apple's place: the handshake fails.
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = listener.local_addr().unwrap();
+        // It reads the client's hello first and keeps the connection open after answering, as a
+        // real server does: closed at once with the hello unread, Windows resets the connection
+        // (10054) before the client has read the answer, and that is a reset, not a handshake.
         tokio::spawn(async move {
-            use tokio::io::AsyncWriteExt;
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
             while let Ok((mut s, _)) = listener.accept().await {
-                let _ = s.write_all(b"HTTP/1.1 200 OK\r\n\r\nhello").await;
+                tokio::spawn(async move {
+                    let mut hello = [0u8; 512];
+                    let _ = s.read(&mut hello).await;
+                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\n\r\nhello").await;
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                });
             }
         });
         let e = reqwest::Client::new()
