@@ -383,7 +383,7 @@ jobs:
           suites="csp a11y boundary signout notes-compose notes-instant reminders-add-done
                   reminders-instant calendar-edits contacts-select drive-nav photos settings
                   app-window side-pane updates device-approval footer-refresh photos-open-on-newest photos-sort-hints
-                  photos-sweep-whole"
+                  photos-sweep-whole open-items"
           failed=()
           for t in $suites; do
             if node ".uiverify/$t.mjs" >"$shots/$t.log" 2>&1; then

@@ -8037,6 +8037,7 @@ fn main() {
             outbox::outbox_wake,
             appearance::system_contrast,
             appearance::system_accent,
+            appearance::system_single_click,
             themes::themes_read,
             themes::themes_stamp,
             themes::themes_open,

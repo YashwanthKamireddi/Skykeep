@@ -316,7 +316,16 @@
     "firstName": "名字",
     "lastName": "姓氏",
     "manually": "手動",
-    "automatically": "自動"
+    "automatically": "自動",
+    "openItems": "打開項目",
+    "singleClick": "按一下",
+    "doubleClick": "按兩下",
+    "openItemsSingle": "在雲碟和照片中，按一下即可打開。按住 Ctrl 按一下可選取。",
+    "openItemsDouble": "在雲碟和照片中，按一下選取，按兩下打開。",
+    "openItemsExplorerSingle": "依照檔案總管的設定：按一下打開。",
+    "openItemsExplorerDouble": "依照檔案總管的設定：按兩下打開。",
+    "openItemsPlasmaSingle": "依照 Plasma 的設定：按一下打開。",
+    "openItemsPlasmaDouble": "依照 Plasma 的設定：按兩下打開。"
   },
   "signin": {
     "title": "連接你的 iCloud",

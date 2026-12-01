@@ -179,6 +179,10 @@
   cursor: default;
 }
 .px-tile { display: grid; place-items: center; }
+/* Settings › Open Items › Single-Click (lib/clicks): one click opens a photo, an album or a
+   year, and the pointer over it is the hand, as File Explorer's single-click mode draws it.
+   The arrow otherwise, as Photos has it (#369). */
+:root[data-click="single"] :is(.px-tile, .px-card, .px-period) { cursor: pointer; }
 /* The picture's frame: the whole cell as a square, the photo's own shape when fitted. */
 .px-pic { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
 .px-pic img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }

@@ -180,6 +180,8 @@ pooled "photos sweep whole" node .uiverify/photos-sweep-whole.mjs
 pooled "webkit: photos sweep whole" env ENGINE=webkit node .uiverify/photos-sweep-whole.mjs
 pooled "photos sweep keys" node .uiverify/photos-sweep-keys.mjs
 pooled "webkit: photos sweep keys" env ENGINE=webkit node .uiverify/photos-sweep-keys.mjs
+pooled "open items"        node .uiverify/open-items.mjs
+pooled "webkit: open items" env ENGINE=webkit node .uiverify/open-items.mjs
 pooled "webkit: photos sort hints" env ENGINE=webkit node .uiverify/photos-sort-hints.mjs
 pooled "photos dense months" node .uiverify/photos-dense-months.mjs
 pooled "webkit: dense months" env ENGINE=webkit node .uiverify/photos-dense-months.mjs

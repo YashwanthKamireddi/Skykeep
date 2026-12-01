@@ -46,6 +46,7 @@ import { carryLabel } from "../lib/dragPicture";
 import { copyName, copyText, keepBothName } from "../lib/clipboard";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
 import { icloudSize } from "../lib/icloudSize";
+import { clickIntent, doubleClickOpens } from "../lib/clicks";
 
 /** iCloud Drive's own four orders, as its "by Name" menu offers them. */
 const SORTS = [
@@ -335,8 +336,13 @@ function DriveSearch({ query, onShow, onCount }: {
                 <button
                   className="drive-row-hit"
                   aria-pressed={selected === f.hit.id}
-                  onClick={() => setSelected(f.hit.id)}
-                  onDoubleClick={() => void open(f)}
+                  onClick={(e) => {
+                    const intent = clickIntent(e);
+                    if (intent === "none") return;
+                    setSelected(f.hit.id);
+                    if (intent === "open") void open(f);
+                  }}
+                  onDoubleClick={() => doubleClickOpens() && void open(f)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -430,8 +436,13 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
                   <button
                     className="drive-row-hit"
                     aria-pressed={selected === item.drivewsid}
-                    onClick={() => setSelected(item.drivewsid)}
-                    onDoubleClick={() => void download(item)}
+                    onClick={(e) => {
+                      const intent = clickIntent(e);
+                      if (intent === "none") return;
+                      setSelected(item.drivewsid);
+                      if (intent === "open") void download(item);
+                    }}
+                    onDoubleClick={() => doubleClickOpens() && void download(item)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
@@ -1695,9 +1706,16 @@ export function DriveView() {
   const rowActions = useMemo<DriveRowActions>(
     () => ({
       click: (item, e) => {
-        const { picked, pickedSet, run } = latest.current;
+        const { picked, pickedSet, run, openItem } = latest.current;
         const id = item.drivewsid;
-        if (e.metaKey || e.ctrlKey) {
+        // Settings › Open Items (lib/clicks): in Single-Click a plain click opens what it is on.
+        const intent = clickIntent(e);
+        if (intent === "none") return;
+        if (intent === "open") {
+          anchor.current = id;
+          setPicked([id]);
+          openItem(item);
+        } else if (e.metaKey || e.ctrlKey) {
           // Command/Ctrl-click: one more, or one fewer, keeping the rest.
           anchor.current = id;
           setPicked(pickedSet.has(id) ? picked.filter((p) => p !== id) : [...picked, id]);
@@ -2463,10 +2481,11 @@ const DriveRow = memo(function DriveRow({
           className="drive-row-hit"
           // As Finder and icloud.com: a click selects, a double-click opens — a folder goes
           // in, a file is saved to Downloads and shown there. Return opens the selected item
-          // too; a single click that opened made every misclick a download.
+          // too. One click opens only when Settings › Open Items asks for it (lib/clicks), as
+          // File Explorer's and Plasma's own setting does.
           aria-pressed={selected}
           onClick={(e) => actions.click(item, e)}
-          onDoubleClick={() => actions.open(item)}
+          onDoubleClick={() => doubleClickOpens() && actions.open(item)}
           disabled={busy}
         >
           <span className="drive-badge" aria-hidden="true">

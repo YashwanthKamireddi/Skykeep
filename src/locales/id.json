@@ -316,7 +316,16 @@
     "firstName": "Nama Depan",
     "lastName": "Nama Belakang",
     "manually": "Secara Manual",
-    "automatically": "Secara Otomatis"
+    "automatically": "Secara Otomatis",
+    "openItems": "Buka Item",
+    "singleClick": "Klik Tunggal",
+    "doubleClick": "Klik Ganda",
+    "openItemsSingle": "Di Drive dan Foto, satu klik membuka. Ctrl-klik memilih.",
+    "openItemsDouble": "Di Drive dan Foto, satu klik memilih dan klik ganda membuka.",
+    "openItemsExplorerSingle": "Mengikuti File Explorer: satu klik membuka.",
+    "openItemsExplorerDouble": "Mengikuti File Explorer: klik ganda membuka.",
+    "openItemsPlasmaSingle": "Mengikuti Plasma: satu klik membuka.",
+    "openItemsPlasmaDouble": "Mengikuti Plasma: klik ganda membuka."
   },
   "signin": {
     "title": "Hubungkan akun iCloud Anda",

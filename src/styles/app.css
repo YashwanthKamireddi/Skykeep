@@ -718,8 +718,13 @@
   font-size: var(--t-13);
   text-align: left;
   padding: 8px 10px;
-  cursor: pointer;
+  /* The arrow over an item, as Finder and File Explorer draw it: a click selects it, and the
+     hand is for what one click follows (#369). */
+  cursor: default;
 }
+/* Settings › Open Items › Single-Click (lib/clicks): one click opens, and the pointer says so,
+   as File Explorer's own single-click mode does. Never over the column headings. */
+:root[data-click="single"] .drive-row:not(.drive-head) > .drive-row-hit:not(:disabled) { cursor: pointer; }
 
 .drive-row-hit:disabled { cursor: default; }
 .drive-row-hit:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
