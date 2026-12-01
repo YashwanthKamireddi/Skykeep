@@ -109,6 +109,8 @@
     <string name="main_your_data">Deine Daten</string>
     <string name="main_adp_waiting">Sieh auf deinem iPhone, iPad oder Mac nach und erlaube Skykeep. %1$s wird synchronisiert, sobald du das tust.</string>
     <string name="main_adp_web_off">Der erweiterte Datenschutz ist aktiv und „Auf iCloud-Daten im Web zugreifen“ ist ausgeschaltet. Schalte es in den iCloud-Einstellungen auf deinem iPhone ein, um hier zu synchronisieren.</string>
+    <string name="main_icloud_terms">Apple hat die iCloud-Nutzungsbedingungen aktualisiert. Melde dich in einem Browser bei icloud.com an und stimme ihnen zu, dann synchronisiert Skykeep von selbst wieder.</string>
+    <string name="main_icloud_repair">Apple braucht noch einen Schritt in deinem Apple Account. Melde dich in einem Browser bei icloud.com an und schließe ihn ab, dann synchronisiert Skykeep von selbst wieder.</string>
     <string name="main_adp_not_sent">Apple konnte die Anfrage nicht auf deinen Geräten anzeigen. Stelle sicher, dass dein iPhone bei iCloud angemeldet ist, und versuche es dann erneut.</string>
     <string name="main_adp_held">Der erweiterte Datenschutz hält %1$s zurück, bis du Skykeep auf einem deiner Geräte bestätigst. Alles auf diesem Telefon bleibt erhalten.</string>
     <string name="main_waiting_for_approval">Warten auf Bestätigung</string>
@@ -127,6 +129,8 @@
     <string name="main_sign_in_expired">Deine Apple-Anmeldung ist abgelaufen. Nichts geht verloren, und Änderungen, die auf das Senden warten, bleiben erhalten.</string>
     <string name="main_no_answer">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut.</string>
     <string name="main_no_answer_last">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut. Zuletzt synchronisiert: %1$s.</string>
+    <string name="main_try_again_own">Skykeep versucht es von selbst erneut.</string>
+    <string name="main_try_again_own_last">Skykeep versucht es von selbst erneut. Zuletzt synchronisiert: %1$s.</string>
     <plurals name="main_only_here_contacts">
     <item quantity="one">%1$d Kontakt ist nur auf diesem Telefon.</item>
     <item quantity="other">%1$d Kontakte sind nur auf diesem Telefon.</item>

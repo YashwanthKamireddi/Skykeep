@@ -40,6 +40,41 @@ pub enum DataState {
     NotSent,
     /// "Access iCloud Data on the Web" is off: nothing opens until it is on.
     WebAccessOff,
+    /// New iCloud terms to agree to at icloud.com (`termsUpdateNeeded`): Apple opens only part
+    /// of a web session until then, and every service fails (#5, #374). Clears by itself.
+    Terms,
+    /// The Apple Account to finish at icloud.com (`isRepairNeeded`): the same, for that.
+    Repair,
+}
+
+/// Where Home's notice stands: what Apple holds back at icloud.com (`gate`) comes first, as
+/// nothing can be approved or read until it is done; then Advanced Data Protection's approval.
+fn standing_of(gate: quince_auth::state::Standing, access: DataAccess) -> DataState {
+    use quince_auth::state::Standing;
+    match gate {
+        Standing::Terms => DataState::Terms,
+        Standing::Repair => DataState::Repair,
+        Standing::WebAccessOff | Standing::Open => data_state(access),
+    }
+}
+
+/// How long the phone waits between asking Apple whether new terms (or a repair) are done:
+/// the desktop asks once a pass; the phone's passes are one service each, five at a time.
+const ICLOUD_COM_GAP: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// What a call says while Apple holds the account at icloud.com: nothing is asked of Apple
+/// meanwhile, as every service would only refuse it.
+pub(crate) fn held_words(gate: quince_auth::state::Standing) -> Option<&'static str> {
+    use quince_auth::state::Standing;
+    match gate {
+        Standing::Terms => Some(
+            "Apple has new iCloud terms waiting. Agree to them at icloud.com, and syncing carries on by itself.",
+        ),
+        Standing::Repair => Some(
+            "Apple needs one more step on your Apple Account. Finish it at icloud.com, and syncing carries on by itself.",
+        ),
+        Standing::WebAccessOff | Standing::Open => None,
+    }
 }
 
 /// Where the approval stands, and what waits on it.
@@ -71,6 +106,9 @@ pub(crate) struct Apple {
     pub cloudkit: Option<String>,
     pub account: String,
     pub waiting: Vec<&'static str>,
+    /// The renewal its cookies came from ([`quince_auth::Client::session_generation`]), read in
+    /// the same look: a refusal is counted against these cookies, not later ones.
+    pub generation: u64,
 }
 
 /// What the phone does with what a pass found beside its rows.
@@ -117,6 +155,9 @@ impl Account {
     /// [`Apple`], in one look at the session; `what` names the app for "sign in" wording.
     pub(crate) fn apple(&self, what: &str) -> Result<Apple, EngineError> {
         let c = self.client();
+        if let Some(words) = held_words(c.standing()) {
+            return Err(failed(words));
+        }
         let params = c.service_params();
         let account = quince_sync::queue::asked_as(&params)
             .ok_or_else(|| failed(format!("Sign in to see your {what}.")))?;
@@ -124,6 +165,7 @@ impl Account {
             http: c.http().clone(),
             cloudkit: c.session().service_url("ckdatabasews"),
             waiting: c.data_access_missing(),
+            generation: c.session_generation(),
             params,
             account,
         })
@@ -147,14 +189,22 @@ impl Account {
             hooks: &hooks,
         };
         let report = pass::run(service, &ctx, library, lock).await;
-        // Apple answered "sign in again" to the pass itself: the next pass asks about the
-        // session rather than trusting the last look.
-        if report.outcome == Outcome::Failed
-            && report.detail.as_deref() == Some(&quince_icloud::Error::ReauthRequired.to_string())
-        {
-            self.client().session_look_again();
+        if report.outcome == Outcome::Failed {
+            if let Some(detail) = &report.detail {
+                self.refused(service, apple.generation, detail);
+            }
         }
         report
+    }
+
+    /// A call for `service`, made with the cookies of renewal `generation`, failed with `said`.
+    /// Apple's "sign in again" (`ReauthRequired`) is told to the session: the next look asks
+    /// about it afresh, and two services refused under the same cookies have it renewed, as
+    /// on the desktop (`quince_auth::Client::service_refused`, #374).
+    pub(crate) fn refused(&self, service: &str, generation: u64, said: &str) {
+        if lapsed(said) {
+            self.client().service_refused(service, generation);
+        }
     }
 
     /// The account's library for `apple`'s account.
@@ -188,7 +238,22 @@ impl Account {
     pub fn ensure_session(&self) -> SessionState {
         let mut c = self.client();
         match runtime().block_on(c.ensure_session()) {
-            quince_auth::Kept::Alive => SessionState::Alive,
+            quince_auth::Kept::Alive => {
+                // New iCloud terms (or a repair) waiting at icloud.com: asked again, at most
+                // every few minutes, so syncing carries on by itself once the person is done
+                // there, as the desktop's passes ask. The session stays as it is.
+                if c.waits_on_icloud_com() {
+                    let mut asked = self
+                        .icloud_asked
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if asked.is_none_or(|at| at.elapsed() >= ICLOUD_COM_GAP) {
+                        *asked = Some(std::time::Instant::now());
+                        let _ = runtime().block_on(c.refresh_account());
+                    }
+                }
+                SessionState::Alive
+            }
             quince_auth::Kept::Away => SessionState::Away,
             quince_auth::Kept::Code => SessionState::Code,
             quince_auth::Kept::SignIn => SessionState::SignIn,
@@ -201,7 +266,7 @@ impl Account {
     pub fn data_access_standing(&self) -> DataAccessNow {
         let c = self.client();
         DataAccessNow {
-            state: data_state(c.data_access_standing()),
+            state: standing_of(c.standing(), c.data_access_standing()),
             services: c
                 .data_access_missing()
                 .into_iter()
@@ -313,6 +378,23 @@ mod tests {
         ] {
             assert!(!lapsed(&other), "{other}");
         }
+    }
+
+    /// New iCloud terms or a repair waiting at icloud.com are said on Home before anything
+    /// else (#374: every service failed, and Home said only "Apple didn't answer"), and every
+    /// call says so rather than asking Apple for what it would refuse.
+    #[test]
+    fn what_apple_holds_at_icloud_com_is_said_first() {
+        use quince_auth::state::Standing;
+        for access in [DataAccess::Open, DataAccess::Needed, DataAccess::Waiting] {
+            assert_eq!(standing_of(Standing::Terms, access), DataState::Terms);
+            assert_eq!(standing_of(Standing::Repair, access), DataState::Repair);
+            assert_eq!(standing_of(Standing::Open, access), data_state(access));
+        }
+        assert!(held_words(Standing::Terms).unwrap().contains("icloud.com"));
+        assert!(held_words(Standing::Repair).unwrap().contains("icloud.com"));
+        assert!(held_words(Standing::Open).is_none());
+        assert!(held_words(Standing::WebAccessOff).is_none());
     }
 
     /// Every one of Apple's answers has the app's word for it, so Home can say each plainly.

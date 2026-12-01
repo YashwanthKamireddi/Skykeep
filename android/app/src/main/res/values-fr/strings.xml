@@ -109,6 +109,8 @@
     <string name="main_your_data">Vos données</string>
     <string name="main_adp_waiting">Regardez votre iPhone, iPad ou Mac et autorisez Skykeep. %1$s se synchroniseront dès que ce sera fait.</string>
     <string name="main_adp_web_off">La protection avancée des données est activée et « Accéder aux données iCloud sur le web » est désactivé. Activez-le dans les réglages iCloud de votre iPhone pour synchroniser ici.</string>
+    <string name="main_icloud_terms">Apple a mis à jour les conditions générales d’iCloud. Connectez-vous à icloud.com dans un navigateur et acceptez-les : Skykeep se synchronisera ensuite de lui-même.</string>
+    <string name="main_icloud_repair">Apple demande une dernière étape sur votre compte Apple. Connectez-vous à icloud.com dans un navigateur pour la terminer : Skykeep se synchronisera ensuite de lui-même.</string>
     <string name="main_adp_not_sent">Apple n’a pas pu afficher la demande sur vos appareils. Vérifiez que votre iPhone est connecté à iCloud, puis réessayez.</string>
     <string name="main_adp_held">La protection avancée des données retient %1$s jusqu’à ce que vous autorisiez Skykeep sur l’un de vos appareils. Tout ce qui est sur ce téléphone reste.</string>
     <string name="main_waiting_for_approval">En attente d’autorisation</string>
@@ -127,6 +129,8 @@
     <string name="main_sign_in_expired">Votre connexion Apple a expiré. Rien n’est perdu, et les modifications en attente sont conservées.</string>
     <string name="main_no_answer">Apple n’a pas répondu. Skykeep réessaiera de lui-même.</string>
     <string name="main_no_answer_last">Apple n’a pas répondu. Skykeep réessaiera de lui-même. Dernière synchronisation : %1$s.</string>
+    <string name="main_try_again_own">Skykeep réessaiera de lui-même.</string>
+    <string name="main_try_again_own_last">Skykeep réessaiera de lui-même. Dernière synchronisation : %1$s.</string>
     <plurals name="main_only_here_contacts">
     <item quantity="one">%1$d contact n’est que sur ce téléphone.</item>
     <item quantity="other">%1$d contacts ne sont que sur ce téléphone.</item>

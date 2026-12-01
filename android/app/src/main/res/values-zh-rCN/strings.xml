@@ -107,6 +107,8 @@
     <string name="main_your_data">您的数据</string>
     <string name="main_adp_waiting">请在您的 iPhone、iPad 或 Mac 上允许 Skykeep。允许后，%1$s将立即同步。</string>
     <string name="main_adp_web_off">“高级数据保护”已打开，且“在网页端访问 iCloud 数据”已关闭。请在 iPhone 的 iCloud 设置中将其打开，以便在此同步。</string>
+    <string name="main_icloud_terms">Apple 更新了 iCloud 条款与条件。请在浏览器中登录 icloud.com 并同意条款，之后 Skykeep 会自动恢复同步。</string>
+    <string name="main_icloud_repair">Apple 需要对您的 Apple 账户执行最后一步操作。请在浏览器中登录 icloud.com 完成该步骤，之后 Skykeep 会自动恢复同步。</string>
     <string name="main_adp_not_sent">Apple 无法在您的设备上显示请求。请确认您的 iPhone 已登录 iCloud，然后重试。</string>
     <string name="main_adp_held">在您于某台设备上批准 Skykeep 之前，“高级数据保护”会暂不提供%1$s。这部手机上的所有内容都会保留。</string>
     <string name="main_waiting_for_approval">正在等待批准</string>
@@ -125,6 +127,8 @@
     <string name="main_sign_in_expired">您的 Apple 登录已过期。不会丢失任何内容，等待发送的更改都会保留。</string>
     <string name="main_no_answer">Apple 没有响应。Skykeep 会自动重试。</string>
     <string name="main_no_answer_last">Apple 没有响应。Skykeep 会自动重试。上次同步：%1$s。</string>
+    <string name="main_try_again_own">Skykeep 会自动重试。</string>
+    <string name="main_try_again_own_last">Skykeep 会自动重试。上次同步：%1$s。</string>
     <plurals name="main_only_here_contacts">
     <item quantity="other">有 %1$d 位联系人仅在这部手机上。</item>
     </plurals>

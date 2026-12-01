@@ -384,13 +384,19 @@ private fun DataProtection(engine: uniffi.quince_mobile.AccountInterface, last: 
   val said = when {
     asking || n.state == uniffi.quince_mobile.DataState.WAITING -> stringResource(R.string.main_adp_waiting, what)
     n.state == uniffi.quince_mobile.DataState.WEB_ACCESS_OFF -> stringResource(R.string.main_adp_web_off)
+    // Apple holding the account at icloud.com: every service fails until it is done there (#374).
+    n.state == uniffi.quince_mobile.DataState.TERMS -> stringResource(R.string.main_icloud_terms)
+    n.state == uniffi.quince_mobile.DataState.REPAIR -> stringResource(R.string.main_icloud_repair)
     n.state == uniffi.quince_mobile.DataState.NOT_SENT -> stringResource(R.string.main_adp_not_sent)
     else -> stringResource(R.string.main_adp_held, what)
   }
   // Apple's own reason, when it gave one, follows as its own sentence.
   val text = n.problem?.let { stringResource(R.string.main_sentences, said, it) } ?: said
   Notice(text) {
-    if (n.state != uniffi.quince_mobile.DataState.WEB_ACCESS_OFF) {
+    if (n.state !in setOf(
+        uniffi.quince_mobile.DataState.WEB_ACCESS_OFF, uniffi.quince_mobile.DataState.TERMS, uniffi.quince_mobile.DataState.REPAIR,
+      )
+    ) {
       Button(enabled = !asking, onClick = {
         scope.launch {
           asking = true
@@ -434,9 +440,15 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
       else stringResource(R.string.main_paused_detail)
     last.ok -> null
     signIn -> stringResource(R.string.main_sign_in_expired)
-    else ->
-      if (last.okAt > 0) stringResource(R.string.main_no_answer_last, ago(context, last.okAt, now))
-      else stringResource(R.string.main_no_answer)
+    // What failed, as the engine said it (#374: every failure read "Apple didn't answer", whatever
+    // it was, so a report could never say which); Apple's own silence only when there are no words.
+    else -> Outcome.readable(last.said)?.let { why ->
+      val again =
+        if (last.okAt > 0) stringResource(R.string.main_try_again_own_last, ago(context, last.okAt, now))
+        else stringResource(R.string.main_try_again_own)
+      stringResource(R.string.main_sentences, Outcome.sentence(why), again)
+    } ?: if (last.okAt > 0) stringResource(R.string.main_no_answer_last, ago(context, last.okAt, now))
+    else stringResource(R.string.main_no_answer)
   }
   // What the adapter counted ("124 contacts"), without its per-sync change tally.
   val counts = last?.takeIf { it.ok && !it.paused }?.said?.substringBefore(" · ")

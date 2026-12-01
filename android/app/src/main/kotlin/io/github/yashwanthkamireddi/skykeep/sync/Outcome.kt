@@ -88,6 +88,16 @@ object Outcome {
     if (Regex("[A-Za-z0-9+/=_-]{24,}").containsMatchIn(text)) return null
     return text.takeIf { ' ' in it }
   }
+
+  /**
+   * A reason as a sentence of its own: a capital first, a full stop last ("this needs a fresh
+   * sign-in"). A name that starts small stays as it is: "iCloud", never "ICloud".
+   */
+  fun sentence(reason: String): String {
+    val trimmed = reason.trim()
+    val text = if (trimmed.getOrNull(1)?.isUpperCase() == true) trimmed else trimmed.replaceFirstChar { it.uppercaseChar() }
+    return if (text.last() in ".!?。") text else "$text."
+  }
 }
 
 /**

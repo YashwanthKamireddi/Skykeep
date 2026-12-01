@@ -107,6 +107,8 @@
     <string name="main_your_data">Data Anda</string>
     <string name="main_adp_waiting">Periksa iPhone, iPad, atau Mac Anda dan izinkan Skykeep. %1$s akan tersinkron begitu Anda melakukannya.</string>
     <string name="main_adp_web_off">Perlindungan Data Lanjutan aktif, dan “Akses Data iCloud di Web” nonaktif. Aktifkan di pengaturan iCloud pada iPhone Anda untuk menyinkronkan di sini.</string>
+    <string name="main_icloud_terms">Apple telah memperbarui Syarat dan Ketentuan iCloud. Masuk ke icloud.com di browser dan setujui, lalu Skykeep akan menyinkronkan lagi secara otomatis.</string>
+    <string name="main_icloud_repair">Apple memerlukan satu langkah lagi di Akun Apple Anda. Masuk ke icloud.com di browser dan selesaikan, lalu Skykeep akan menyinkronkan lagi secara otomatis.</string>
     <string name="main_adp_not_sent">Apple tidak dapat menampilkan permintaan di perangkat Anda. Pastikan iPhone Anda masuk ke iCloud, lalu coba lagi.</string>
     <string name="main_adp_held">Perlindungan Data Lanjutan menahan %1$s sampai Anda menyetujui Skykeep di salah satu perangkat Anda. Semua yang ada di ponsel ini tetap tersimpan.</string>
     <string name="main_waiting_for_approval">Menunggu Persetujuan</string>
@@ -125,6 +127,8 @@
     <string name="main_sign_in_expired">Sesi masuk Apple Anda telah berakhir. Tidak ada yang hilang, dan perubahan yang menunggu dikirim tetap disimpan.</string>
     <string name="main_no_answer">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis.</string>
     <string name="main_no_answer_last">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis. Terakhir disinkronkan %1$s.</string>
+    <string name="main_try_again_own">Skykeep akan mencoba lagi secara otomatis.</string>
+    <string name="main_try_again_own_last">Skykeep akan mencoba lagi secara otomatis. Terakhir disinkronkan %1$s.</string>
     <plurals name="main_only_here_contacts">
     <item quantity="other">%1$d kontak hanya ada di ponsel ini.</item>
     </plurals>
