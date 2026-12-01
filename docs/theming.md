@@ -69,6 +69,28 @@ sidebars and menus, hover and press shades, focus rings, and each accent's shade
 own fonts stand behind them, so a font that isn't installed falls back to Skykeep's. Sizes
 aren't part of a theme: they follow your system's text size and Skykeep's zoom.
 
+### A frosted window
+
+```json
+"window": { "material": "frosted", "tint": 0.72 }
+```
+
+A frosted theme makes Skykeep's windows see-through, with your desktop blurring what is behind
+them, as Kestrel, Hyprland or KDE do for other apps. Only the window's background goes
+see-through: sheets, sidebars, menus and fields stay solid, so text never sits over text.
+
+`tint` is how much of the window's own colour stays over what is behind, from 0 to 1. Skykeep
+raises it to the least at which every text colour still reads over any wallpaper, white or
+black, blurred or not (for a typical dark theme about 0.79), so frosted can't make Skykeep
+unreadable.
+
+- **Where:** Linux on Wayland (Hyprland, KDE Plasma, GNOME, COSMIC, Sway…). On X11 and on
+  Windows the window stays solid for now.
+- **When:** a window is made see-through as it opens, so turning frosted on or off takes effect
+  when Skykeep starts again; Settings offers **Restart**.
+- **Solid regardless:** Pure Black, Increase Contrast, Reduce Transparency, and Windows' high
+  contrast. **Settings › General › Frosted Window › Off** keeps it solid too.
+
 ## Readable, always
 
 Every text colour is checked against what it sits on, with the WCAG 2 contrast ratios in the

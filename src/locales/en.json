@@ -225,8 +225,15 @@
       "schemeShape": "\"{key}\" is a set of colours",
       "colourUnknown": "{key}: not a colour Skykeep has",
       "notColour": "{key}: “{value}” is not a colour like #1c1a29",
-      "notPart": "\"{key}\" is not part of a theme"
+      "notPart": "\"{key}\" is not part of a theme",
+      "windowShape": "\"window\" is { \"material\": \"frosted\", \"tint\": 0 to 1 }"
     },
+    "frosted": "Frosted Window",
+    "frostedAuto": "Automatic",
+    "frostedOff": "Off",
+    "frostedLater": "Takes effect when Skykeep starts again",
+    "frostedRestart": "Restart",
+    "frostedNotHere": "This desktop can’t show see-through windows (it needs a Wayland desktop)",
     "accentNone": "Your desktop doesn't set an accent colour",
     "accentEverywhere": "Notes and Calendar Too",
     "accentEverywhereHint": "Notes keeps its amber and Calendar its red unless this is on",

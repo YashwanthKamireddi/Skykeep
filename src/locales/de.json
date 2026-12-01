@@ -225,8 +225,15 @@
       "schemeShape": "„{key}“ ist eine Gruppe von Farben",
       "colourUnknown": "{key}: Keine Farbe, die Skykeep kennt",
       "notColour": "{key}: „{value}“ ist keine Farbe wie #1c1a29",
-      "notPart": "„{key}“ gehört nicht zu einem Design"
+      "notPart": "„{key}“ gehört nicht zu einem Design",
+      "windowShape": "„window“ ist { \"material\": \"frosted\", \"tint\": 0 bis 1 }"
     },
+    "frosted": "Mattglas-Fenster",
+    "frostedAuto": "Automatisch",
+    "frostedOff": "Aus",
+    "frostedLater": "Wirkt, wenn Skykeep neu startet",
+    "frostedRestart": "Neu starten",
+    "frostedNotHere": "Dieser Desktop kann keine durchscheinenden Fenster zeigen (dafür braucht es einen Wayland-Desktop)",
     "accentNone": "Dein Desktop legt keine Akzentfarbe fest",
     "accentEverywhere": "Auch in Notizen und Kalender",
     "accentEverywhereHint": "Notizen bleibt bernsteinfarben und Kalender rot, solange dies aus ist",

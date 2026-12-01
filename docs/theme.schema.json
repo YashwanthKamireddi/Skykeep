@@ -42,6 +42,28 @@
     "dark": {
       "$ref": "#/$defs/colours",
       "description": "Colours in Dark. Left out, Dark is Skykeep's own."
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The window itself. Frosted: see-through, the desktop blurring what is behind it, on Linux desktops that composite (Wayland). Skykeep keeps enough of the window's own colour for every text to read over any wallpaper.",
+      "properties": {
+        "material": {
+          "enum": [
+            "opaque",
+            "frosted"
+          ]
+        },
+        "tint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How much of the window's colour to keep over what is behind, 0 to 1. Raised to the least at which text reads."
+        }
+      },
+      "required": [
+        "material"
+      ]
     }
   },
   "required": [

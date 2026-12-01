@@ -128,3 +128,52 @@ test("a window set with no field gives fields the theme's sheet, not Skykeep's",
   const r = resolve({ background: "#f2efe9", sheet: "#e6e1d8" }, "dark");
   assert.equal(r.surfaces["--field"], "#e6e1d8");
 });
+
+import { frostFloor } from "../src/lib/themes.ts";
+
+test("a frosted window keeps enough of its colour for every text to read over any wallpaper", () => {
+  const p = ok({ schema: 1, window: { material: "frosted", tint: 0.3 }, dark: { background: "#1c1a29", text: "#ebe6f7" } });
+  assert.equal(p.error, undefined);
+  assert.deepEqual(p.theme.window, { material: "frosted", tint: 0.3 });
+  const { css } = themeSheet(p.theme);
+  const m = css.match(/\[data-scheme="dark"\]\[data-frost\]:not\(\[data-black\]\):not\(\[data-contrast="more"\]\) \{ --window-tint: rgba\(28, 26, 41, ([\d.]+)\)/);
+  assert.ok(m, css);
+  const alpha = Number(m[1]);
+  assert.ok(alpha > 0.3 && alpha < 1, `asked 0.3, raised to the floor: ${alpha}`);
+  // Composited over pure white and pure black at that alpha, every text role still reads: the
+  // theme's text, and Skykeep's own secondary, tertiary and red, which it left as they are.
+  const roles = [["#ebe6f7", 7], ["#b4bdc9", 4.5], ["#9aa4b2", 4.5], ["#ff6b6b", 4.5]];
+  for (const back of [0, 255]) {
+    const c = hexRgb("#1c1a29").map((v) => alpha * v + (1 - alpha) * back);
+    for (const [t, need] of roles) assert.ok(contrast(hexRgb(t), c) >= need - 0.01, `${t} over ${back}: ${contrast(hexRgb(t), c).toFixed(2)}`);
+  }
+  // And it is the least that does: a hundredth less fails one of them.
+  const less = alpha - 0.01;
+  const fails = [0, 255].some((back) => {
+    const c = hexRgb("#1c1a29").map((v) => less * v + (1 - less) * back);
+    return roles.some(([t, need]) => contrast(hexRgb(t), c) < need);
+  });
+  assert.ok(fails, "the floor is the least that reads");
+});
+
+test("a tint asked above the floor is kept as asked", () => {
+  const { css } = themeSheet(ok({ schema: 1, window: { material: "frosted", tint: 0.9 }, dark: { background: "#000000", text: "#ffffff" } }).theme);
+  assert.match(css, /\[data-scheme="dark"\]\[data-frost\][^{]*\{ --window-tint: rgba\(0, 0, 0, 0\.900\)/);
+});
+
+test("the floor matches the arithmetic: white text on black reads at 7:1 from 0.651", () => {
+  assert.equal(frostFloor("#000000", [["#ffffff", 7]]), 0.651);
+  assert.equal(frostFloor("#1c1a29", [["#ebe6f7", 7]]), 0.786);
+  assert.equal(frostFloor("#808080", [["#888888", 7]]), 1, "a window that can't carry its text at all stays solid");
+});
+
+test("a window the theme doesn't describe properly is said and read as solid; colours still apply", () => {
+  for (const w of ["glass", { material: "glass" }, { material: "frosted", tint: 2 }, []]) {
+    const p = ok({ schema: 1, window: w, dark: { background: "#101010" } });
+    assert.equal(p.error, undefined);
+    assert.ok(p.warnings.some((x) => x.code === "windowShape"), JSON.stringify(w));
+    assert.equal(p.theme.dark.background, "#101010");
+    if (!(w && w.material === "frosted")) assert.equal(p.theme.window, undefined);
+  }
+  assert.equal(themeSheet(ok({ schema: 1, dark: { background: "#101010" } }).theme).css.includes("--window-tint"), false, "no frost unless asked");
+});

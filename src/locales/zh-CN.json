@@ -225,8 +225,15 @@
       "schemeShape": "“{key}”是一组颜色",
       "colourUnknown": "{key}：不是 Skykeep 支持的颜色",
       "notColour": "{key}：“{value}”不是类似 #1c1a29 的颜色",
-      "notPart": "“{key}”不属于主题"
+      "notPart": "“{key}”不属于主题",
+      "windowShape": "“window”的格式为 { \"material\": \"frosted\", \"tint\": 0 到 1 }"
     },
+    "frosted": "磨砂窗口",
+    "frostedAuto": "自动",
+    "frostedOff": "关闭",
+    "frostedLater": "Skykeep 重新启动后生效",
+    "frostedRestart": "重新启动",
+    "frostedNotHere": "此桌面无法显示透明窗口（需要 Wayland 桌面）",
     "accentNone": "你的桌面未设置强调色",
     "accentEverywhere": "也用于备忘录和日历",
     "accentEverywhereHint": "关闭时，备忘录保持琥珀色，日历保持红色",

@@ -28,6 +28,7 @@ mod drive_watch;
 mod export;
 mod fetching;
 mod first_show;
+mod frost;
 mod themes;
 use quince_backup::folder_download;
 mod grants;
@@ -6675,8 +6676,15 @@ fn smooth_video() {
 /// what shows for the frames a resize runs ahead of the page.
 #[tauri::command]
 fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3]) -> UiResult<()> {
+    // A frosted window is clear behind the page, which paints its own see-through tint; an
+    // opaque colour here would cover what the compositor blurs (frost.rs).
+    let alpha = if frost::on(window.app_handle()) {
+        0
+    } else {
+        255
+    };
     window
-        .set_background_color(Some(tauri::window::Color(rgb[0], rgb[1], rgb[2], 255)))
+        .set_background_color(Some(tauri::window::Color(rgb[0], rgb[1], rgb[2], alpha)))
         .map_err(|e| e.to_string())
 }
 
@@ -6990,7 +6998,10 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         .iter()
         .find(|w| w.label == "main")?
         .clone();
+    // See-through when this run's windows are frosted (frost.rs): decided as it is made.
+    let frosted = frost::on(app);
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
+        .map(|b| b.transparent(frosted))
         .and_then(tauri::WebviewWindowBuilder::build)
     {
         Ok(window) => window,
@@ -8038,6 +8049,9 @@ fn main() {
             appearance::system_contrast,
             appearance::system_accent,
             themes::themes_read,
+            frost::frost_state,
+            frost::frost_choose,
+            frost::frost_restart,
             themes::themes_stamp,
             themes::themes_open,
             appearance::window_theme,

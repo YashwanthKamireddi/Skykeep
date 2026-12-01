@@ -343,7 +343,8 @@ html, body, #root { height: 100%; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  /* The window's own colour, or a frosted window's see-through tint of it (themes.ts). */
+  background: var(--window-tint, var(--bg));
   color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--t-13);
