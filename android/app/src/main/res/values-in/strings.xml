@@ -593,4 +593,10 @@
     <string name="sync_event_repeat_refused">%1$s Ubah pengulangannya ke yang dapat disimpan iCloud, lalu acara ini akan dikirim.</string>
     <string name="sync_event_not_icloud">Kalender acara ini bukan kalender iCloud.</string>
     <string name="signout_calendar_copy">%1$s (salinan)</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep Catatan</string>
+    <string name="launcher_reminders">Skykeep Pengingat</string>
+    <string name="launcher_photos">Skykeep Foto</string>
+    <string name="launcher_drive">Skykeep Drive</string>
 </resources>

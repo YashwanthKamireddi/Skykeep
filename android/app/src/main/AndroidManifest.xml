@@ -72,7 +72,7 @@
             android:name=".Reminders"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="@string/app_reminders"
+            android:label="@string/launcher_reminders"
             android:icon="@mipmap/ic_launcher_reminders"
             android:roundIcon="@mipmap/ic_launcher_reminders_round">
             <intent-filter>
@@ -85,7 +85,7 @@
             android:name=".Notes"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="@string/app_notes"
+            android:label="@string/launcher_notes"
             android:icon="@mipmap/ic_launcher_notes"
             android:roundIcon="@mipmap/ic_launcher_notes_round">
             <intent-filter>
@@ -98,7 +98,7 @@
             android:name=".Photos"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="@string/app_photos"
+            android:label="@string/launcher_photos"
             android:icon="@mipmap/ic_launcher_photos"
             android:roundIcon="@mipmap/ic_launcher_photos_round">
             <intent-filter>
@@ -111,7 +111,7 @@
             android:name=".Drive"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="@string/app_drive"
+            android:label="@string/launcher_drive"
             android:icon="@mipmap/ic_launcher_drive"
             android:roundIcon="@mipmap/ic_launcher_drive_round">
             <intent-filter>

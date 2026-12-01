@@ -635,4 +635,10 @@
     <string name="sync_event_repeat_refused">%1$s Ändere die Wiederholung in eine, die iCloud speichern kann, dann wird es gesendet.</string>
     <string name="sync_event_not_icloud">Der Kalender dieses Ereignisses ist kein iCloud-Kalender.</string>
     <string name="signout_calendar_copy">%1$s (Kopie)</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep Notizen</string>
+    <string name="launcher_reminders">Skykeep Erinnerungen</string>
+    <string name="launcher_photos">Skykeep Fotos</string>
+    <string name="launcher_drive">Skykeep Drive</string>
 </resources>

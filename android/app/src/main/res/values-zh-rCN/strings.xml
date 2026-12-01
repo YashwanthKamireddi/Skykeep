@@ -593,4 +593,10 @@
     <string name="sync_event_repeat_refused">%1$s 将其重复方式改为 iCloud 支持的方式后即会发送。</string>
     <string name="sync_event_not_icloud">此日程所在的日历不是 iCloud 日历。</string>
     <string name="signout_calendar_copy">%1$s（副本）</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep备忘录</string>
+    <string name="launcher_reminders">Skykeep提醒事项</string>
+    <string name="launcher_photos">Skykeep照片</string>
+    <string name="launcher_drive">Skykeep云盘</string>
 </resources>

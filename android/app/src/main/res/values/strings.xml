@@ -711,4 +711,10 @@
     <string name="sync_event_not_icloud">This event\'s calendar isn\'t an iCloud calendar.</string>
     <!-- A calendar kept on the phone at sign-out, named after the iCloud one ("Work (copy)"). -->
     <string name="signout_calendar_copy">%1$s (copy)</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep Notes</string>
+    <string name="launcher_reminders">Skykeep Reminders</string>
+    <string name="launcher_photos">Skykeep Photos</string>
+    <string name="launcher_drive">Skykeep Drive</string>
 </resources>
