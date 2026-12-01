@@ -747,3 +747,6 @@ span.switch::after { content: ""; }
   vertical-align: -1px;
   box-shadow: 0 0 0 var(--hairline) var(--field-edge);
 }
+
+/* A theme file's details in Settings: each colour moved and each part left out, one a line. */
+.theme-details { margin: 4px 0 0; padding-inline-start: 16px; display: grid; gap: 2px; }

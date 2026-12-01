@@ -53,6 +53,10 @@ finish-args:
   # every "save" fails inside the sandbox. Narrow and routinely accepted on Flathub; remove it
   # once saving goes through the portal.
   - --filesystem=xdg-download
+  # Themes (docs/theming.md): the host's ~/.config/skykeep and nothing else of it, so a theme a
+  # tool on the host writes (Matugen, pywal, a desktop shell) reaches the app. Without it the
+  # app's config folder is ~/.var/app/<id>/config, which nothing outside ever writes to.
+  - --filesystem=xdg-config/skykeep:create
 
   # Deliberately NOT granted (README, "Permissions left out"):
   #

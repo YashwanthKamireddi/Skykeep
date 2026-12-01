@@ -131,7 +131,15 @@ export function accentShades(
   // A theme's own window and sheet, or Skykeep's.
   const surfaces = opts.surfaces ?? SURFACES[scheme === "dark" && opts.black ? "black" : scheme];
   const target = opts.more ? 7 : 4.5;
-  const strong = readableAgainst(seed, surfaces, target, scheme === "light" ? "darker" : "lighter");
+  // Text moves away from what it sits on: darker on a light window, lighter on a dark one. Read
+  // from the surfaces themselves, not the scheme's name: a theme's "dark" can be light (pywal's
+  // light mode writes there). Where that way can't reach the ratio, the other way is tried, and
+  // failing both the shade that reads best is kept.
+  const lightWindow = luminance(surfaces[0]) > 0.18;
+  const least = (c: Rgb) => Math.min(...surfaces.map((bg) => contrast(c, bg)));
+  const first = readableAgainst(seed, surfaces, target, lightWindow ? "darker" : "lighter");
+  const other = readableAgainst(seed, surfaces, target, lightWindow ? "lighter" : "darker");
+  const strong = least(first) >= target || least(first) >= least(other) ? first : other;
   const deep = readableAgainst(seed, [WHITE], 4.5, "darker");
   const white = contrast(WHITE, seed);
   const ink = contrast(INK, seed);

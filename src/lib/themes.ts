@@ -44,12 +44,18 @@ export interface Theme {
   dark?: Colours;
 }
 
+/** Something to say about a file, said by Settings in the reader's language (settings.themeMsg.*). */
+export interface Note {
+  code: "notJson" | "notObject" | "newer" | "setsNothing" | "noSchema" | "fontUnknown" | "fontName" | "fontsShape" | "schemeShape" | "colourUnknown" | "notColour" | "notPart";
+  params?: Record<string, string | number>;
+}
+
 export interface Parsed {
   theme: Theme | null;
   /** Why the file can't be used at all. */
-  error?: string;
+  error?: Note;
   /** What in it was left out, and why: unknown keys, values that aren't colours or names. */
-  warnings: string[];
+  warnings: Note[];
 }
 
 export interface Adjustment {
@@ -93,21 +99,21 @@ const normal = (hex: string) => {
 
 /** A theme file, checked: what can be used, and what was left out. */
 export function parseTheme(file: string, text: string): Parsed {
-  const warnings: string[] = [];
+  const warnings: Note[] = [];
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch (e) {
-    return { theme: null, error: `Not valid JSON: ${(e as Error).message}`, warnings };
+    return { theme: null, error: { code: "notJson", params: { detail: (e as Error).message } }, warnings };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { theme: null, error: "A theme is a JSON object: { \"schema\": 1, … }", warnings };
+    return { theme: null, error: { code: "notObject" }, warnings };
   }
   const o = raw as Record<string, unknown>;
   if (typeof o.schema === "number" && o.schema > SCHEMA) {
-    return { theme: null, error: `Made for a newer Skykeep (schema ${o.schema}); this one reads schema ${SCHEMA}`, warnings };
+    return { theme: null, error: { code: "newer", params: { schema: String(o.schema), reads: SCHEMA } }, warnings };
   }
-  if (o.schema === undefined) warnings.push(`"schema" is missing: read as schema ${SCHEMA}`);
+  if (o.schema === undefined) warnings.push({ code: "noSchema", params: { reads: SCHEMA } });
   const theme: Theme = {
     file,
     name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 60) : file,
@@ -119,37 +125,37 @@ export function parseTheme(file: string, text: string): Parsed {
   if (fonts !== undefined) {
     if (fonts && typeof fonts === "object" && !Array.isArray(fonts)) {
       for (const [k, v] of Object.entries(fonts as Record<string, unknown>)) {
-        if (k !== "ui" && k !== "mono") warnings.push(`fonts.${k}: not a font Skykeep has (ui, mono)`);
+        if (k !== "ui" && k !== "mono") warnings.push({ code: "fontUnknown", params: { key: `fonts.${k}` } });
         else if (typeof v === "string" && FONT.test(v.trim())) theme.fonts[k] = v.trim();
-        else warnings.push(`fonts.${k}: a font is named by letters, digits and spaces`);
+        else warnings.push({ code: "fontName", params: { key: `fonts.${k}` } });
       }
-    } else warnings.push(`"fonts" is { "ui": "…", "mono": "…" }`);
+    } else warnings.push({ code: "fontsShape" });
   }
 
   for (const scheme of ["light", "dark"] as const) {
     const given = o[scheme];
     if (given === undefined) continue;
     if (!given || typeof given !== "object" || Array.isArray(given)) {
-      warnings.push(`"${scheme}" is an object of colours`);
+      warnings.push({ code: "schemeShape", params: { key: scheme } });
       continue;
     }
     const colours: Colours = {};
     for (const [k, v] of Object.entries(given as Record<string, unknown>)) {
       if (!(COLOUR_KEYS as readonly string[]).includes(k)) {
-        warnings.push(`${scheme}.${k}: not a colour Skykeep has`);
+        warnings.push({ code: "colourUnknown", params: { key: `${scheme}.${k}` } });
         continue;
       }
       const ok = k === "separator" ? HEX_ALPHA : HEX;
       if (typeof v === "string" && ok.test(v.trim())) colours[k as ColourKey] = normal(v.trim());
-      else warnings.push(`${scheme}.${k}: "${String(v)}" is not a colour like #1c1a29`);
+      else warnings.push({ code: "notColour", params: { key: `${scheme}.${k}`, value: String(v).slice(0, 40) } });
     }
     theme[scheme] = colours;
   }
   for (const k of Object.keys(o)) {
-    if (!["schema", "name", "author", "fonts", "light", "dark", "$schema"].includes(k)) warnings.push(`"${k}" is not part of a theme`);
+    if (!["schema", "name", "author", "fonts", "light", "dark", "$schema"].includes(k)) warnings.push({ code: "notPart", params: { key: k.slice(0, 40) } });
   }
   if (!theme.light && !theme.dark && !theme.fonts.ui && !theme.fonts.mono) {
-    return { theme: null, error: "It sets nothing: give \"light\", \"dark\" or \"fonts\"", warnings };
+    return { theme: null, error: { code: "setsNothing" }, warnings };
   }
   return { theme, warnings };
 }
@@ -178,13 +184,16 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
   const bg = rgb(colours.background ?? d.background);
   const sheet = rgb(colours.sheet ?? d.sheet);
-  const field = rgb(colours.field ?? d.field);
-  const way = towards(bg);
+  // A theme that sets its window but no field: its fields take its sheet, not Skykeep's field,
+  // which belongs to Skykeep's window and would be checked (and drawn) against the wrong one.
   const surfacesSet = Boolean(colours.background || colours.sheet || colours.field);
+  const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
+  const field = rgb(fieldHex);
+  const way = towards(bg);
 
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
-  if (colours.field) out.surfaces["--field"] = colours.field;
+  if (surfacesSet) out.surfaces["--field"] = fieldHex;
   if (colours.background || colours.sheet) {
     // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
     if (scheme === "light") {
@@ -220,8 +229,11 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [bg, sheet], 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet], 4.5);
   if (colours.separator) out.text["--separator"] = colours.separator;
-  // Increase Contrast keeps its own firmer secondary text and edges; the main text stays the theme's.
+  // Increase Contrast keeps its own firmer secondary text and edges; the main text and the red
+  // stay the theme's (each already checked against the theme's own window, which Increase
+  // Contrast's red, tuned for Skykeep's, never was).
   if (out.text["--text"]) out.firm["--text"] = out.text["--text"];
+  if (out.text["--danger"]) out.firm["--danger"] = out.text["--danger"];
 
   const shades = (seed: string, more: boolean) => {
     const s = accentShades(rgb(seed), scheme, { more, surfaces: [bg, sheet] });
@@ -297,7 +309,16 @@ export const storedThemeFile = (): string | null => {
 export interface Found {
   file: string;
   parsed: Parsed;
+  /** The last version of this file that could be read and drawn. A file caught half-saved
+   *  (an editor truncates, then writes) keeps showing this rather than flashing back to
+   *  Skykeep's look; Settings still says what is wrong with the file as it is now. */
+  drawn: Theme | null;
 }
+
+/** The chosen theme's stylesheet as last drawn, kept so the next window draws it before its
+ *  first paint, before the folder has been read (a round trip that races the window being
+ *  shown, so every window opened in Skykeep's colours, then turned). */
+const CACHE = "skykeep.themeCss";
 
 let found: Found[] = [];
 const heard = new Set<() => void>();
@@ -319,12 +340,34 @@ export function applyThemeFile() {
     else document.head.appendChild(sheet);
   }
   const chosen = storedThemeFile();
-  const theme = chosen ? found.find((f) => f.file === chosen)?.parsed.theme : null;
-  const css = theme ? themeSheet(theme).css : "";
-  if (sheet.textContent !== css) sheet.textContent = css;
-  // The window's own colour follows the page's (tint.ts watches the root for it).
-  document.documentElement.dataset.themeFile = theme ? theme.file : "";
+  let css = "";
+  if (chosen && !everRead) {
+    // Not read yet this run: what this theme drew last time, if it is the one still chosen.
+    try {
+      const cached = JSON.parse(window.localStorage.getItem(CACHE) ?? "null");
+      if (cached && cached.file === chosen && typeof cached.css === "string") css = cached.css;
+    } catch {
+      /* drawn when the folder is read */
+    }
+  } else if (chosen) {
+    const theme = found.find((f) => f.file === chosen)?.drawn ?? null;
+    css = theme ? themeSheet(theme).css : "";
+    try {
+      if (css) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css }));
+      else window.localStorage.removeItem(CACHE);
+    } catch {
+      /* drawn without the head start next time */
+    }
+  }
+  if (sheet.textContent === css) return;
+  sheet.textContent = css;
+  // The window's own colour (tint.ts) follows the page's: told whenever the sheet changes,
+  // an edit to the theme in use included.
+  const root = document.documentElement;
+  root.dataset.themeFile = css ? (chosen ?? "") : "";
+  root.dataset.themeRev = String(Number(root.dataset.themeRev ?? "0") + 1);
 }
+let everRead = false;
 
 export function chooseThemeFile(file: string | null) {
   try {
@@ -338,16 +381,25 @@ export function chooseThemeFile(file: string | null) {
 }
 
 let reading: Promise<void> | null = null;
-let lastText = "";
-/** The themes folder read again; drawn again only when a file in it changed. */
-export function readThemes(): Promise<void> {
+let lastStamp: string | null = null;
+/**
+ * The themes folder read again, but only when it changed: its stamp (each file's name, size
+ * and time written, one directory listing) is asked first, and the files' text only when that
+ * differs from the last. `force` reads regardless.
+ */
+export function readThemes(force = false): Promise<void> {
   reading ??= import("@tauri-apps/api/core")
-    .then(({ invoke }) => invoke<{ file: string; text: string }[]>("themes_read"))
-    .then((files) => {
-      const text = JSON.stringify(files ?? []);
-      if (text === lastText) return;
-      lastText = text;
-      found = (files ?? []).map((f) => ({ file: f.file, parsed: parseTheme(f.file, f.text) }));
+    .then(async ({ invoke }) => {
+      const stamp = await invoke<string>("themes_stamp");
+      if (!force && stamp === lastStamp) return;
+      const files = (await invoke<{ file: string; text: string }[]>("themes_read")) ?? [];
+      lastStamp = stamp;
+      const before = new Map(found.map((f) => [f.file, f.drawn]));
+      found = files.map((f) => {
+        const parsed = parseTheme(f.file, f.text);
+        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? null };
+      });
+      everRead = true;
       applyThemeFile();
       for (const fn of heard) fn();
     })
@@ -358,12 +410,17 @@ export function readThemes(): Promise<void> {
   return reading;
 }
 
+/** Whether this window is on screen: a hidden window (an app put away) asks nothing. */
+const seen = () => document.visibilityState !== "hidden";
+
 let watchers = 0;
-/** Read the folder every two seconds while asked (Settings open), so a file being made shows as it is saved. */
+/** Look every two seconds while asked (Settings open), so a theme being made shows as it is saved. */
 export function watchThemes(): () => void {
   watchers++;
-  void readThemes();
-  const timer = window.setInterval(() => void readThemes(), 2000);
+  void readThemes(true);
+  const timer = window.setInterval(() => {
+    if (seen()) void readThemes();
+  }, 2000);
   return () => {
     watchers--;
     window.clearInterval(timer);
@@ -381,21 +438,25 @@ export function followThemeFiles() {
     const wanted = storedThemeFile() !== null;
     if (wanted && timer === undefined) {
       timer = window.setInterval(() => {
-        if (watchers === 0) void readThemes();
+        if (watchers === 0 && seen()) void readThemes();
       }, 2000);
     } else if (!wanted && timer !== undefined) {
       window.clearInterval(timer);
       timer = undefined;
     }
   };
-  if (storedThemeFile() !== null) void readThemes();
+  if (storedThemeFile() !== null) void readThemes(true);
   pace();
   paceThemes = pace;
+  // Shown again after being put away: caught up at once rather than at the next tick.
+  document.addEventListener("visibilitychange", () => {
+    if (seen() && storedThemeFile() !== null) void readThemes();
+  });
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === null) {
       applyThemeFile();
       pace();
-      if (storedThemeFile() !== null) void readThemes();
+      if (storedThemeFile() !== null) void readThemes(true);
     }
   });
 }
@@ -403,6 +464,9 @@ let paceThemes = () => {};
 
 /** What a theme's colours needed moving to read, for Settings to say. */
 export const themeAdjustments = (theme: Theme): Adjustment[] => themeSheet(theme).adjusted;
+
+/** The theme a file draws, its last good version while it is caught half-saved. */
+export const themeDrawn = (file: string): Theme | null => found.find((f) => f.file === file)?.drawn ?? null;
 
 /** Whether a colour reads on another, for Settings' notes on a theme. */
 export const ratio = (a: string, b: string) => contrast(hexRgb(a), hexRgb(b));

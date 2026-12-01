@@ -49,7 +49,7 @@ import {
   storedEverywhere,
   type AccentChoice,
 } from "../lib/look";
-import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themesFound, watchThemes } from "../lib/themes";
+import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themeDrawn, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import remindersIcon from "../assets/apps/reminders.svg";
 import driveIcon from "../assets/apps/drive.svg";
@@ -1225,7 +1225,10 @@ function Pane({
  * theme being made shows as it is saved; what a theme's colours needed moving to read, and
  * what in it was left out, is said beneath it.
  */
-const DESKTOP = "@desktop";
+// A value no theme file can have: a file's name never holds a slash.
+const DESKTOP = "/desktop";
+/** A theme file's note, in the reader's language. */
+const said = (n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
 function ThemeRow() {
   const [file, setFile] = useState<string | null>(storedThemeFile);
   const [accent, setAccentChoice] = useState<AccentChoice>(storedAccent);
@@ -1244,11 +1247,13 @@ function ThemeRow() {
   }, []);
   const value = accent === "desktop" ? DESKTOP : (file ?? "");
   const current = file && accent !== "desktop" ? list.find((f) => f.file === file) : undefined;
-  const usable = list.filter((f) => f.parsed.theme);
-  const adjusted = current?.parsed.theme ? themeAdjustments(current.parsed.theme) : [];
+  const usable = list.filter((f) => f.drawn);
+  const drawn = current ? themeDrawn(current.file) : null;
+  const adjusted = drawn ? themeAdjustments(drawn) : [];
   const warnings = current?.parsed.warnings ?? [];
+  const [open, setOpen] = useState(false);
   let note: string | null = null;
-  let detail: string | undefined;
+  let detail: string[] = [];
   let trouble = false;
   if (value === DESKTOP) {
     if (desktop === null) note = t("settings.accentNone");
@@ -1256,16 +1261,16 @@ function ThemeRow() {
     note = t("settings.themeMissing", { file });
     trouble = true;
   } else if (current?.parsed.error) {
-    note = current.parsed.error;
+    note = said(current.parsed.error);
     trouble = true;
   } else if (adjusted.length > 0) {
     note = adjusted.length === 1 ? t("settings.themeAdjustedOne") : t("settings.themeAdjustedMany", { count: adjusted.length });
-    detail = adjusted.map((a) => `${a.key}: ${a.from} → ${a.to}`).join("\n");
+    detail = adjusted.map((a) => `${a.key}: ${a.from} → ${a.to}`);
   }
   if (value !== DESKTOP && warnings.length > 0) {
     const left = warnings.length === 1 ? t("settings.themeLeftOutOne") : t("settings.themeLeftOutMany", { count: warnings.length });
     note = note ? `${note}, ${left}` : left;
-    detail = [detail, ...warnings].filter(Boolean).join("\n");
+    detail = [...detail, ...warnings.map(said)];
   }
   if (openFailed) {
     note = openFailed;
@@ -1289,12 +1294,20 @@ function ThemeRow() {
       <div className="settings-row">
         <span className="settings-label settings-stack">
           {t("settings.theme")}
-          {note && (
-            <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={detail}>
-              {note}
-            </span>
+          {note && <span className={`settings-hint${trouble ? " is-trouble" : ""}`}>{note}</span>}
+          {detail.length > 0 && open && (
+            <ul className="settings-hint theme-details">
+              {detail.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
           )}
         </span>
+        {detail.length > 0 && (
+          <button className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t("settings.themeDetails")}
+          </button>
+        )}
         <button
           className="quiet"
           onClick={() => {
@@ -1313,7 +1326,7 @@ function ThemeRow() {
           options={[
             { value: "", label: t("settings.themeSkykeep") },
             { value: DESKTOP, label: t("settings.themeDesktop") },
-            ...usable.map((f) => ({ value: f.file, label: f.parsed.theme!.name })),
+            ...usable.map((f) => ({ value: f.file, label: (f.parsed.theme ?? f.drawn)!.name })),
             ...(file && value !== DESKTOP && !usable.some((f) => f.file === file) ? [{ value: file, label: file }] : []),
           ]}
         />
