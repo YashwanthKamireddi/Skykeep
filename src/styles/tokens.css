@@ -316,6 +316,18 @@
     --veil-lift: 0 10px 36px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
+/* Pure Black (Settings › General): in Dark, black behind everything, for OLED screens. Sheets
+   and fields sit just off it so the layers still read, and the glass is tinted from the same
+   near-black. Text keeps the dark set's colours, which read better still on black. */
+:root[data-scheme="dark"][data-black] {
+  --bg: #000000;
+  --sheet: #0e0e10;
+  --field: #000000;
+  --veil: rgba(16, 16, 18, 0.62);
+  --veil-rgb: 16 16 18;
+  --veil-sheer-rgb: 10 10 12;
+}
+
 * { box-sizing: border-box; }
 
 /* The ladder for --hairline: just over one device pixel's worth, never under (an edge the

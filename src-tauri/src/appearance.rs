@@ -1,4 +1,4 @@
-//! The desktop's Increase Contrast setting, for the window to follow.
+//! The desktop's Increase Contrast setting and accent colour, for the window to follow.
 //!
 //! WebKitGTK does not map it to `prefers-contrast` (docs/accessibility.md), so on Linux it is
 //! read here from the Settings portal — `org.freedesktop.appearance` `contrast`, which GNOME's
@@ -17,6 +17,91 @@ use tauri::Emitter;
 /// Told to every window when the setting changes: `true` for more contrast.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const CHANGED: &str = "quince://contrast";
+
+/// Told to every window when the desktop's accent colour changes: `[r, g, b]`, or null when
+/// the desktop no longer sets one (Linux; on Windows the page asks again when it is focused).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub const ACCENT_CHANGED: &str = "quince://accent";
+
+/// The portal's `accent-color`, sRGB from 0 to 1: as 8-bit channels, or `None` for "unset",
+/// which the spec says any value outside that range means. Kestrel publishes its wallpaper's
+/// colour here; GNOME 47+, Plasma 6 and COSMIC their own.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn accent_rgb(channels: &[f64]) -> Option<[u8; 3]> {
+    let [r, g, b] = channels else {
+        return None;
+    };
+    let one =
+        |c: f64| (c.is_finite() && (0.0..=1.0).contains(&c)).then(|| (c * 255.0).round() as u8);
+    Some([one(*r)?, one(*g)?, one(*b)?])
+}
+
+/// The doubles in a portal value: the spec's `(ddd)` structure, the plain array COSMIC's portal
+/// sent until October 2026, or either wrapped once more (an old portal's `Read`).
+#[cfg(target_os = "linux")]
+fn doubles(value: &zbus::zvariant::Value<'_>) -> Vec<f64> {
+    use zbus::zvariant::Value;
+    match value {
+        Value::Value(inner) => doubles(inner),
+        Value::Structure(s) => s
+            .fields()
+            .iter()
+            .filter_map(|f| {
+                if let Value::F64(d) = f {
+                    Some(*d)
+                } else {
+                    None
+                }
+            })
+            .collect(),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|f| {
+                if let Value::F64(d) = f {
+                    Some(*d)
+                } else {
+                    None
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The desktop's accent colour now, if it sets one.
+#[tauri::command]
+pub async fn system_accent() -> Option<[u8; 3]> {
+    #[cfg(target_os = "linux")]
+    {
+        use zbus::zvariant::OwnedValue;
+        let settings = portal().await?;
+        let key = ("org.freedesktop.appearance", "accent-color");
+        let value: OwnedValue = match settings.call("ReadOne", &key).await {
+            Ok(v) => v,
+            Err(_) => settings.call("Read", &key).await.ok()?,
+        };
+        accent_rgb(&doubles(&value))
+    }
+    #[cfg(windows)]
+    {
+        windows_accent()
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        None
+    }
+}
+
+/// Windows' accent colour, as Settings › Personalisation › Colours sets it.
+#[cfg(windows)]
+fn windows_accent() -> Option<[u8; 3]> {
+    use windows::UI::ViewManagement::{UIColorType, UISettings};
+    let c = UISettings::new()
+        .ok()?
+        .GetColorValue(UIColorType::Accent)
+        .ok()?;
+    Some([c.R, c.G, c.B])
+}
 
 /// The portal's value: 1 is "higher contrast"; 0, absent or anything else is the default.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -103,6 +188,8 @@ pub fn watch(app: tauri::AppHandle) {
             if key == "contrast" {
                 let on = u32::try_from(value).is_ok_and(more);
                 let _ = app.emit(CHANGED, on);
+            } else if key == "accent-color" {
+                let _ = app.emit(ACCENT_CHANGED, accent_rgb(&doubles(&value)));
             } else if key == "color-scheme" {
                 let chosen = CHOSEN
                     .lock()
@@ -243,6 +330,53 @@ fn tag(posix: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    /// The portal's accent: three channels from 0 to 1 are a colour; anything else is unset.
+    #[test]
+    fn an_accent_is_three_channels_in_range() {
+        assert_eq!(
+            super::accent_rgb(&[0.454902, 0.890196, 1.0]),
+            Some([116, 227, 255])
+        );
+        assert_eq!(super::accent_rgb(&[0.0, 0.0, 0.0]), Some([0, 0, 0]));
+        // GNOME and KDE say "unset" with values outside the range.
+        assert_eq!(super::accent_rgb(&[-1.0, -1.0, -1.0]), None);
+        assert_eq!(super::accent_rgb(&[1.2, 0.5, 0.5]), None);
+        assert_eq!(super::accent_rgb(&[f64::NAN, 0.5, 0.5]), None);
+        assert_eq!(super::accent_rgb(&[0.5, 0.5]), None);
+        assert_eq!(super::accent_rgb(&[]), None);
+    }
+
+    /// The portal's value as each desktop sends it: the spec's structure, COSMIC's old plain
+    /// array, and an old portal's `Read`, which wraps it once more.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_accent_is_read_in_every_shape_a_portal_sends() {
+        use zbus::zvariant::{StructureBuilder, Value};
+        let spec = Value::Structure(
+            StructureBuilder::new()
+                .add_field(0.25f64)
+                .add_field(0.5f64)
+                .add_field(1.0f64)
+                .build()
+                .unwrap(),
+        );
+        assert_eq!(
+            super::accent_rgb(&super::doubles(&spec)),
+            Some([64, 128, 255])
+        );
+        let cosmic = Value::from(vec![0.25f64, 0.5, 1.0]);
+        assert_eq!(
+            super::accent_rgb(&super::doubles(&cosmic)),
+            Some([64, 128, 255])
+        );
+        let wrapped = Value::Value(Box::new(spec.try_clone().unwrap()));
+        assert_eq!(
+            super::accent_rgb(&super::doubles(&wrapped)),
+            Some([64, 128, 255])
+        );
+        assert_eq!(super::accent_rgb(&super::doubles(&Value::from(3u32))), None);
+    }
 
     /// The sizes zoom.ts steps through are taken; nothing outside half to double is.
     #[test]

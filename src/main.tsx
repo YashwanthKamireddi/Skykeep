@@ -9,6 +9,7 @@ import "./styles/notes.css";
 import "./styles/photos.css";
 import "./styles/a11y.css";
 import { applyTheme, dressWindows, followContrast, followTheme, storedTheme } from "./lib/theme";
+import { applyLook, followLook } from "./lib/look";
 import { activeLanguage, applyLanguage, followLanguage } from "./lib/i18n";
 import { applyZoom, followZoom, storedZoom } from "./lib/zoom";
 import { keepTinted } from "./lib/tint";
@@ -22,8 +23,10 @@ import { answerFlushes } from "./lib/flush";
 // Before the first paint, so the window opens in the appearance chosen.
 markEngine();
 applyTheme(storedTheme());
+applyLook();
 dressWindows();
 followTheme();
+followLook();
 applyLanguage(activeLanguage());
 followLanguage();
 // The size chosen, before the window is first shown (it is shown once it has drawn).

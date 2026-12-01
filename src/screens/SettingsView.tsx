@@ -38,6 +38,17 @@ import {
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
 import { setTheme, storedTheme, type Theme } from "../lib/theme";
+import {
+  desktopAccent,
+  onDesktopAccent,
+  setAccent,
+  setBlack,
+  setEverywhere,
+  storedAccent,
+  storedBlack,
+  storedEverywhere,
+  type AccentChoice,
+} from "../lib/look";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import remindersIcon from "../assets/apps/reminders.svg";
 import driveIcon from "../assets/apps/drive.svg";
@@ -986,6 +997,8 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   ))}
                 </div>
               </div>
+              <AccentRows />
+              <BlackRow />
               <ZoomRow />
               <LanguageRow />
               <WeekStartRow />
@@ -1201,6 +1214,92 @@ function Pane({
 }
 
 /** Interface language: the system's preferred language, or one chosen here. */
+/**
+ * The accent colour: Skykeep's own (each app's), or the desktop's — Kestrel's wallpaper colour,
+ * GNOME's, KDE's, Windows' — with its shades worked out so text in it stays readable (look.ts).
+ * Notes and Calendar keep their own colours unless the accent is asked for there too.
+ */
+function AccentRows() {
+  const [choice, choose] = useState<AccentChoice>(storedAccent);
+  const [everywhere, chooseEverywhere] = useState(storedEverywhere);
+  const [accent, heard] = useState(desktopAccent);
+  useEffect(() => onDesktopAccent(() => heard(desktopAccent())), []);
+  const none = accent === null;
+  return (
+    <>
+      <div className="settings-row">
+        <span className="settings-label settings-stack">
+          {t("settings.accentColour")}
+          {choice === "desktop" && none && <span className="settings-hint">{t("settings.accentNone")}</span>}
+        </span>
+        <div className="segmented" role="group" aria-label={t("settings.accentColour")}>
+          {(["skykeep", "desktop"] as const).map((opt) => (
+            <button
+              key={opt}
+              className="segment"
+              aria-pressed={choice === opt}
+              onClick={() => {
+                choose(opt);
+                setAccent(opt);
+              }}
+            >
+              {opt === "desktop" && accent && (
+                <span className="accent-swatch" style={{ background: `rgb(${accent.join(" ")})` }} aria-hidden="true" />
+              )}
+              {opt === "skykeep" ? t("settings.accentSkykeep") : t("settings.accentDesktop")}
+            </button>
+          ))}
+        </div>
+      </div>
+      {choice === "desktop" && (
+        <div className="settings-row">
+          <span className="settings-label settings-stack">
+            {t("settings.accentEverywhere")}
+            <span className="settings-hint">{t("settings.accentEverywhereHint")}</span>
+          </span>
+          <button
+            className="switch"
+            role="switch"
+            aria-checked={everywhere}
+            aria-label={t("settings.accentEverywhere")}
+            onClick={() => {
+              chooseEverywhere(!everywhere);
+              setEverywhere(!everywhere);
+            }}
+          >
+            <span className="switch-knob" />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Pure Black: in Dark, black behind everything, for OLED screens. */
+function BlackRow() {
+  const [on, set] = useState(storedBlack);
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("settings.pureBlack")}
+        <span className="settings-hint">{t("settings.pureBlackHint")}</span>
+      </span>
+      <button
+        className="switch"
+        role="switch"
+        aria-checked={on}
+        aria-label={t("settings.pureBlack")}
+        onClick={() => {
+          set(!on);
+          setBlack(!on);
+        }}
+      >
+        <span className="switch-knob" />
+      </button>
+    </div>
+  );
+}
+
 /** How large everything is drawn, in every window (lib/zoom.ts). */
 function ZoomRow() {
   const { t } = useI18n();

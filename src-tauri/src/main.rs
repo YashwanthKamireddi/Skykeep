@@ -8035,6 +8035,7 @@ fn main() {
             outbox::outbox_discard,
             outbox::outbox_wake,
             appearance::system_contrast,
+            appearance::system_accent,
             appearance::window_theme,
             appearance::window_zoom,
             network_reach,

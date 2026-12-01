@@ -84,6 +84,9 @@ windows = { version = "0.62", features = [
     # What a launch WebView2 cannot draw says, and its repair (startup_guard.rs).
     "Win32_UI_WindowsAndMessaging",
     "Win32_System_Com_Urlmon",
+    # The system's accent colour, for Settings › Accent Colour › Desktop (appearance.rs).
+    "UI",
+    "UI_ViewManagement",
     # Windows Hello for the Hidden album (hello.rs): the consent verifier, owned by our window.
     "Foundation",
     "Security_Credentials_UI",

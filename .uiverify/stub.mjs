@@ -1376,6 +1376,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "outbox_status":    return window.__outbox ?? { waiting: [], refused: [] };
         // The desktop's Increase Contrast, from the Settings portal (appearance.rs).
         case "system_contrast":  return window.__contrast ?? false;
+        case "system_accent":    return window.__accent ?? null;
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],
           updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [] };
