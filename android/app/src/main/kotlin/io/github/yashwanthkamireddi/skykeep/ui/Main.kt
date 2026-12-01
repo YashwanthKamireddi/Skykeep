@@ -94,7 +94,7 @@ import kotlinx.coroutines.withContext
  * The bottom bar: five places, as Material's navigation bar holds (three to five). Contacts and
  * Calendar live in the phone's own apps; their settings open from their cards on Home.
  */
-private enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: Int, val app: Palette.App?) {
+internal enum class Tab(@androidx.annotation.StringRes val label: Int, val icon: Int, val app: Palette.App?) {
   Home(R.string.home, R.drawable.ic_home, null),
   Reminders(R.string.app_reminders, R.drawable.ic_reminders, Palette.App.Reminders),
   Notes(R.string.app_notes, R.drawable.ic_notes, Palette.App.Notes),
@@ -116,6 +116,8 @@ fun MainScreens(
   engine: uniffi.quince_mobile.AccountInterface,
   widgetLaunch: io.github.yashwanthkamireddi.skykeep.widgets.WidgetLaunchTarget? = null,
   onWidgetLaunchConsumed: () -> Unit = {},
+  appLaunch: AppLaunch? = null,
+  onAppLaunchConsumed: () -> Unit = {},
   onSignedOut: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -129,6 +131,12 @@ fun MainScreens(
     page = null
     pendingReminderTarget = target
     onWidgetLaunchConsumed()
+  }
+  // Opened from an app's own launcher entry: that app, whatever was open before.
+  LaunchedEffect(appLaunch?.id) {
+    val launch = appLaunch ?: return@LaunchedEffect
+    tabFor(launch.app)?.let { tab = it; page = null }
+    onAppLaunchConsumed()
   }
   // Back goes up one level: a page to Home, another tab to Home, then out of the app.
   androidx.activity.compose.BackHandler(enabled = page != null || tab != Tab.Home) { if (page != null) page = null else tab = Tab.Home }
