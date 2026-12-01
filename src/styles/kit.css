@@ -736,3 +736,14 @@ span.switch::after { content: ""; }
   line-height: 20px;
   text-align: center;
 }
+
+/* The desktop's accent, shown beside its name in Settings › Accent Colour. */
+.accent-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  box-shadow: 0 0 0 var(--hairline) var(--field-edge);
+}
