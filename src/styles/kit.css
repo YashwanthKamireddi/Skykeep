@@ -35,7 +35,7 @@
  * White on the plain quince gold measures 2.8:1 — well under the 4.5:1 white text needs. The
  * deeper shade of each accent is the same hue at 4.5:1 or better.
  */
-.primary { background: var(--accent-deep); color: #fff; font-weight: 550; padding-inline: 16px; }
+.primary { background: var(--accent-deep); color: var(--on-accent-fill); font-weight: 550; padding-inline: 16px; }
 /* A Mac button keeps its colour under the pointer; pressing darkens its own colour. */
 .primary:active:not(:disabled) { background: color-mix(in srgb, var(--accent-deep) 84%, #000); }
 .primary.danger { background: var(--danger-deep); }

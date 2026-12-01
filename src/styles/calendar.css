@@ -83,7 +83,7 @@
 .cx-minimonth-day:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .cx-minimonth-day.is-out { color: var(--text-3); }
 .cx-minimonth-day.is-selected { background: color-mix(in srgb, var(--text) 16%, transparent); font-weight: 600; }
-.cx-minimonth-day.is-today { background: var(--accent-deep); color: #fff; font-weight: 700; }
+.cx-minimonth-day.is-today { background: var(--accent-deep); color: var(--on-accent-fill); font-weight: 700; }
 .cx-minimonth-day.is-busy::after {
   content: "";
   position: absolute;
@@ -95,7 +95,7 @@
   mask: var(--mask-disc) center/100% no-repeat;
   background: var(--text-3);
 }
-.cx-minimonth-day.is-today.is-busy::after { background: #fff; }
+.cx-minimonth-day.is-today.is-busy::after { background: var(--on-accent-fill); }
 .cx-minimonth-day.is-blank { visibility: hidden; }
 .cx-minimonth-day:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 
@@ -228,7 +228,7 @@
   pointer-events: none;
 }
 .cx-day.is-out .cx-daynum { color: var(--text-3); }
-.cx-daynum.is-today { background: var(--accent-deep); color: #fff; font-weight: 700; }
+.cx-daynum.is-today { background: var(--accent-deep); color: var(--on-accent-fill); font-weight: 700; }
 
 .cx-items { position: relative; z-index: 1; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .cx-items li { pointer-events: auto; }
@@ -694,8 +694,8 @@
   transition: background-color 120ms var(--ease);
 }
 .cx-pop-row input[type="checkbox"]:checked {
-  border-color: var(--sk-blue-deep);
-  background-color: var(--sk-blue-deep);
+  border-color: var(--selection);
+  background-color: var(--selection);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.3 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .cx-pop-row input[type="checkbox"]:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
@@ -806,7 +806,7 @@
 }
 .cx-zone-option > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-zone-region { color: var(--text-3); font-size: var(--t-11); }
-.cx-zone-option.is-lit { background: var(--accent-fill); color: var(--on-accent, #fff); }
+.cx-zone-option.is-lit { background: var(--accent-fill); color: var(--on-accent-fill); }
 .cx-zone-option.is-lit .cx-zone-region, .cx-zone-option.is-lit .cx-zone-offset { color: inherit; opacity: 0.8; }
 
 /* ---- sidebar groups: iCloud, Subscriptions, Other — each folds away -------------------- */

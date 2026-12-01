@@ -162,7 +162,7 @@
 }
 .rx-tag-chip:hover { background: var(--fill-raised-hover); }
 .rx-tag-chip:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.rx-tag-chip[aria-current="true"] { background: var(--sk-blue-deep); color: #fff; }
+.rx-tag-chip[aria-current="true"] { background: var(--selection); color: var(--on-selection); }
 .rx-side-heading { margin-top: var(--source-gap); }
 .rx-side-heading:first-of-type { margin-top: 0; }
 
@@ -477,7 +477,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   font-size: var(--t-11);
   font-variant-numeric: tabular-nums;
 }
-.rx-day.is-on { background: var(--sk-blue-deep); color: #fff; font-weight: 600; }
+.rx-day.is-on { background: var(--selection); color: var(--on-selection); font-weight: 600; }
 .rx-tag-field { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
 .rx-tag.is-chip { padding: 0; height: 22px; background: color-mix(in srgb, var(--sk-blue) 10%, transparent); }
 .rx-tag-name,
@@ -615,6 +615,6 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-chip-link:hover { background: color-mix(in srgb, var(--text) 11%, transparent); }
 /* Custom's weekday picks: the same grid, each a toggle. */
 .rx-day.is-pick { padding: 0; border: 0; background: color-mix(in srgb, var(--text) 6%, transparent); font: inherit; font-size: var(--t-11); cursor: default; }
-.rx-day.is-pick.is-on { background: var(--sk-blue-deep); color: #fff; }
+.rx-day.is-pick.is-on { background: var(--selection); color: var(--on-selection); }
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }

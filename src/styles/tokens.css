@@ -244,6 +244,13 @@
   --sk-blue: #2f9bff;
   --sk-blue-strong: #0068d6;
   --sk-blue-deep: #0068d6;
+  /* Text on the accent's deep fill (--accent-fill, --accent-deep): white in every app, Notes'
+     deep amber included. --on-accent is for text on the bright --accent itself. */
+  --on-accent-fill: #fff;
+  /* The highlight in menus and pickers, and the text on it: the system blue in every app, as
+     on the Mac, not each app's accent. */
+  --selection: var(--sk-blue-deep);
+  --on-selection: #fff;
   --sk-red: #c8323a;
   /* Red filled under white text, 5.3:1 in either appearance. */
   --sk-red-deep: #c8323a;

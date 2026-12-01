@@ -934,8 +934,8 @@
 }
 
 /* A menu's highlight is Skykeep's blue, whichever app it is in. */
-.picker-menu li.is-active { background: var(--sk-blue-deep); color: #fff; }
-.picker-menu li.is-active .picker-check { color: #fff; }
+.picker-menu li.is-active { background: var(--selection); color: var(--on-selection); }
+.picker-menu li.is-active .picker-check { color: var(--on-selection); }
 /* A rule between groups of choices, as Reminders' Repeat menu sets Never and Custom apart. */
 .picker-menu li.has-divider { position: relative; margin-top: 11px; }
 .picker-menu li.is-disabled { color: var(--text-3); cursor: default; }
@@ -1346,8 +1346,8 @@
 /* The check column: a Mac menu marks a choice that is on with a check before its name. */
 .row-menu-check { flex: none; width: 12px; margin: 0 -6px 0 -4px; font-size: var(--t-12); font-weight: 600; text-align: center; }
 .row-menu-chevron { flex: none; margin-right: -4px; font-size: var(--t-15); line-height: 1; color: var(--text-2); }
-.row-menu-item.is-active { background: var(--sk-blue-deep); color: #fff; }
-.row-menu-item.is-active .row-menu-chevron { color: #fff; }
+.row-menu-item.is-active { background: var(--selection); color: var(--on-selection); }
+.row-menu-item.is-active .row-menu-chevron { color: var(--on-selection); }
 /* The danger red that reads on a menu at 4.5:1; the system red read at 3.6:1. */
 .row-menu-item.is-danger { color: var(--danger); }
 .row-menu-item.is-danger.is-active { background: var(--danger-deep, #c1121f); color: #fff; }
@@ -1358,7 +1358,7 @@
 /* Selected, as Finder marks it: the accent behind the row, its text in white. */
 /* The deep accent: white names on the system blue read at 3.5:1. */
 .drive-row.is-selected { background: var(--accent-fill); }
-.drive-row.is-selected .drive-name, .drive-row.is-selected .drive-meta { color: #fff; }
+.drive-row.is-selected .drive-name, .drive-row.is-selected .drive-meta { color: var(--on-accent-fill); }
 .drive-rows.is-grid .drive-row.is-selected { background: color-mix(in srgb, var(--sk-blue) 28%, transparent); box-shadow: inset 0 0 0 2px var(--sk-blue); }
 .drive-rows.is-grid .drive-row.is-selected .drive-name { color: var(--text); }
 /* With focus elsewhere the selection stays, quietly — grey, the text its own colour. */
@@ -1379,7 +1379,7 @@
 .info-mark.has-thumb img { max-width: 160px; max-height: 140px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
 /* On the selection's blue an icon turns white, as Finder's do; a blue folder on blue vanished. */
 .drive-rows:not(.is-grid) .drive-row.is-selected .drive-badge > svg { filter: brightness(0) invert(1); }
-.drive-rows:not(.is-grid) .drive-row.is-selected .drive-more { color: #fff; }
+.drive-rows:not(.is-grid) .drive-row.is-selected .drive-more { color: var(--on-accent-fill); }
 /* In Grid the ⋯ sits on its own light or dark disc, so its dots take the text colour. */
 .drive-rows.is-grid .drive-more { color: var(--text); }
 /* A time typed as said: the width of "12:45 PM", right-aligned figures, as macOS's. */
