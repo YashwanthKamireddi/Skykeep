@@ -91,7 +91,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-deny@0.20.2
       - run: cargo deny --locked check advisories bans licenses sources
@@ -233,7 +233,7 @@ jobs:
       # The gate runs in its own machine's zone and Windows in UTC: three kinds of offset.
       # nextest (.config/nextest.toml): each test in its own process across every core, a hung
       # one stopped and failed, the slow ones named — as uv and Zed run theirs.
-      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest
       # A pull request builds and tests the packages it changed and every package that depends
@@ -316,7 +316,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo install cargo-ndk --version 4.1.2 --locked
       # The engine's crate licences are written into the app at build time (about.toml).
-      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-about@0.9.3
       - name: The app, its device tests and its unit tests
@@ -424,7 +424,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-about@0.9.3
       - name: Licence list current
