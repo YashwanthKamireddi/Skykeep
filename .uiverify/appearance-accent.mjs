@@ -1,4 +1,4 @@
-// Settings › Accent Colour and Pure Black.
+// Settings › Theme › Match Desktop, and Pure Black.
 //   - Desktop takes the desktop's accent (Kestrel's, GNOME's, KDE's, Windows'), its shades
 //     worked out so text in it reads: a light cyan carries the ink on it, not white.
 //   - Notes keeps its amber and Calendar its red unless "Notes and Calendar Too" is on.
@@ -36,14 +36,21 @@ async function general(page) {
   await openSettings(page);
   await openPane(page, "General");
 }
-const segment = (p, name) => p.getByRole("group", { name: "Accent Colour" }).getByRole("button", { name, exact: true });
+// Settings › Theme, one picker: Skykeep, Match Desktop, then theme files.
+const segment = async (p, name) => ({
+  click: async () => {
+    await p.getByRole("button", { name: "Theme", exact: true }).or(p.locator(".settings-row", { hasText: "Theme" }).getByRole("combobox")).first().click();
+    await p.getByRole("option", { name: name === "Desktop" ? "Match Desktop" : name, exact: true }).click();
+    await p.waitForTimeout(200);
+  },
+});
 
 // ---- The desktop's accent, chosen.
 {
   const { ctx, page } = await fresh({ colorScheme: "dark" }, CYAN);
   await general(page);
   ok((await token(page, "--accent")) === "#2f9bff", "Skykeep's own blue until another is chosen");
-  await segment(page, "Desktop").click();
+  await (await segment(page, "Desktop")).click();
   ok((await token(page, "--accent")) === "#74e3ff", "Desktop takes the desktop's accent");
   ok((await token(page, "--on-accent")) === "#151a22", "and a light cyan carries the ink, not white");
   const strong = await token(page, "--accent-strong");
@@ -69,7 +76,7 @@ const segment = (p, name) => p.getByRole("group", { name: "Accent Colour" }).get
 {
   const { ctx, page } = await fresh({ colorScheme: "light" }, CYAN);
   await general(page);
-  await segment(page, "Desktop").click();
+  await (await segment(page, "Desktop")).click();
   const notes = await ctx.newPage();
   await notes.goto(`${BASE}/?app=notes`, { waitUntil: "networkidle" });
   await notes.waitForTimeout(400);
@@ -88,7 +95,7 @@ const segment = (p, name) => p.getByRole("group", { name: "Accent Colour" }).get
 {
   const { ctx, page } = await fresh({ colorScheme: "dark" }, null);
   await general(page);
-  await segment(page, "Desktop").click();
+  await (await segment(page, "Desktop")).click();
   ok((await token(page, "--accent")) === "#2f9bff", "with no desktop accent, Skykeep's own stays");
   ok(await page.getByText("Your desktop doesn't set an accent colour").isVisible(), "and Settings says why");
   await ctx.close();

@@ -48,7 +48,7 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.waitForTimeout(2300);
   await picker(page).click();
   const offered = await page.getByRole("option").allInnerTexts();
-  ok(offered.map((s) => s.replace("✓", "").trim()).join("|") === "Skykeep|Dusk", `the themes that can be read are offered by name (${offered.join(", ")})`);
+  ok(offered.map((s) => s.replace("✓", "").trim()).join("|") === "Skykeep|Match Desktop|Dusk", `the themes that can be read are offered by name (${offered.join(", ")})`);
   await page.keyboard.press("Escape");
   await choose(page, "Dusk");
   ok((await token(page, "--bg")) === "#1c1a29" && (await token(page, "--text")) === "#ebe6f7", "chosen, its colours apply");
@@ -69,8 +69,10 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   // The desktop's accent, when chosen, wins.
   await page.evaluate(() => { window.__accent = [116, 227, 255]; window.dispatchEvent(new Event("focus")); });
   await page.waitForTimeout(200);
-  await page.getByRole("group", { name: "Accent Colour" }).getByRole("button", { name: "Desktop" }).click();
-  ok((await token(page, "--accent")) === "#74e3ff", "the desktop's accent, chosen, wins over the theme's");
+  await choose(page, "Match Desktop");
+  ok((await token(page, "--accent")) === "#74e3ff" && (await token(page, "--bg")) === "#151a22", "Match Desktop takes the desktop's accent on Skykeep's own window, in place of the theme");
+  await choose(page, "Dusk");
+  ok((await token(page, "--bg")) === "#202436" && (await token(page, "--accent")) === "#c4a7e7", "and choosing the theme again brings it back whole");
   // Themes Folder.
   await row(page).getByRole("button", { name: "Themes Folder" }).click();
   await page.waitForTimeout(200);
