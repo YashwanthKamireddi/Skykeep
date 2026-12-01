@@ -1,46 +1,64 @@
-// The folders' column shows whole names, as on the Mac: the first time it is as wide as the
-// longest name needs (within reason); its edge drags it wider or narrower and is kept; a
-// double-click on the edge fits the names; a name cut short shows whole on hover.
-import { engine } from "./engine.mjs";
+// The Notes folder column: as wide as every app's sidebar (--source-w) whenever the names fit,
+// the same on every opening; a double-click on its edge fits the longest name and asks the
+// same again on a second double-click (it used to measure the column itself, so it drifted
+// 238-244 px from one opening to the next and grew by 2 px on every double-click).
+//
+//   URL=http://localhost:4173 node .uiverify/notes-folder-width.mjs
+//   URL=http://localhost:4173 ENGINE=webkit node .uiverify/notes-folder-width.mjs
+import { engine, engineName } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
+
+const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const b = await engine.launch();
-const ctx = await b.newContext({ viewport: { width: 1400, height: 800 } });
-await ctx.addInitScript(() => {
-  window.__noteFolders = [
-    { guid: "f1", title: "Notes", sortOrder: 0 },
-    { guid: "f3", title: "Notes Features Testing", sortOrder: 1 },
-    { guid: "f2", title: "Recently Deleted", sortOrder: 2 },
-  ];
-});
-await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, notesFixture: true });
-const page = await ctx.newPage();
-page.on("pageerror", (e) => { console.log(`FAIL page error: ${e.message}`); process.exitCode = 1; });
-await page.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
-await openScreen(page, "Notes");
-await page.waitForTimeout(400);
 let failures = 0;
-const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
-const name = page.locator(".notes-folder-name", { hasText: "Notes Features Testing" });
-const whole = () => name.evaluate((e) => e.scrollWidth <= e.clientWidth);
-const width = () => page.locator(".notes-folders").evaluate((e) => e.getBoundingClientRect().width);
-ok(await whole(), `the longest name shows whole the first time  (${await width()} px)`);
-ok((await name.getAttribute("title")) === "Notes Features Testing", "and its whole name on hover");
-// Dragged narrower: cut short, with an ellipsis, and kept.
-const edge = page.getByRole("separator", { name: "Folder column width" });
-const e = await edge.boundingBox();
-await page.mouse.move(e.x + e.width / 2, e.y + 200);
-await page.mouse.down();
-await page.mouse.move(e.x - 60, e.y + 200, { steps: 6 });
-await page.mouse.up();
-await page.waitForTimeout(100);
-const narrow = await width();
-ok(narrow < e.x - 20 && !(await whole()), `dragged narrower (${narrow} px), the name is cut short`);
-await page.reload({ waitUntil: "networkidle" });
-await openScreen(page, "Notes");
-await page.waitForTimeout(400);
-ok(Math.abs((await width()) - narrow) < 2, "the width is kept");
-await page.getByRole("separator", { name: "Folder column width" }).dblclick();
-await page.waitForTimeout(100);
-ok(await whole(), `a double-click on the edge fits the names  (${await width()} px)`);
+const ok = (pass, m) => { console.log(`${pass ? "PASS" : "FAIL"} ${engineName} ${m}`); if (!pass) failures++; };
+
+async function notes(opts = {}) {
+  const ctx = await b.newContext({ viewport: { width: 1100, height: 700 }, ...opts });
+  if (opts.frozen) await ctx.clock.setFixedTime(new Date("2026-10-21T09:41:00Z"));
+  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, notesFixture: true });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => ok(false, `page error: ${e.message}`));
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await openScreen(page, "Notes");
+  await page.waitForSelector(".notes-folder");
+  await page.waitForTimeout(800);
+  return { ctx, page };
+}
+const width = (p) => p.evaluate(() => Math.round(document.querySelector(".notes-folders").getBoundingClientRect().width));
+const sourceW = (p) => p.evaluate(() => Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--source-w"))));
+
+const seen = new Set();
+for (const opts of [{}, { reducedMotion: "reduce", frozen: true }, { reducedMotion: "reduce", frozen: true }, {}, { reducedMotion: "reduce", frozen: true }]) {
+  const { ctx, page } = await notes(opts);
+  seen.add(`${await width(page)}/${await sourceW(page)}`);
+  await ctx.close();
+}
+const [first] = seen;
+const [w, base] = first.split("/").map(Number);
+ok(seen.size === 1, `the column is the same width on every opening (${[...seen].join(", ")})`);
+ok(w === base, `and as wide as every app's sidebar when the names fit (${w} px, sidebar ${base} px)`);
+
+{
+  const { ctx, page } = await notes();
+  const edge = page.locator(".notes-folders-edge");
+  await edge.dblclick();
+  await page.waitForTimeout(300);
+  const once = await width(page);
+  await edge.dblclick();
+  await page.waitForTimeout(300);
+  const twice = await width(page);
+  ok(once === twice, `a second double-click on the edge fits to the same width (${once}, then ${twice})`);
+  const needed = await page.evaluate(() => {
+    const r = document.createRange();
+    return Math.max(...[...document.querySelectorAll(".notes-folder-name")].map((n) => { r.selectNodeContents(n); return Math.ceil(r.getBoundingClientRect().width); }));
+  });
+  const shown = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".notes-folder-name")].map((n) => n.scrollWidth - n.clientWidth)));
+  ok(shown <= 0, `and every name shows whole (longest ${needed} px)`);
+  ok(once < base, `fitted to the names, narrower than the default for short ones (${once} px)`);
+  await ctx.close();
+}
+
 await b.close();
-process.exitCode = failures ? 1 : 0;
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);

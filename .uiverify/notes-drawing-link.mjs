@@ -4,6 +4,7 @@
 import zlib from "node:zlib";
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
+const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 // Ink on white, as Apple's fallback image is: a white 300×240 PNG with a black band.
 const png = (() => {
   const { deflateSync, crc32 } = zlib;
@@ -32,7 +33,7 @@ for (const scheme of ["light", "dark"]) {
   await ctx.route("http://pics.test/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: png }));
   const page = await ctx.newPage();
   page.on("pageerror", (e) => { console.log(`FAIL page error: ${e.message}`); process.exitCode = 1; });
-  await page.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
+  await page.goto(BASE, { waitUntil: "networkidle" });
   await openScreen(page, "Notes");
   await page.waitForTimeout(400);
   await page.locator(".note-row", { hasText: "Sketch" }).first().click();
@@ -60,7 +61,7 @@ for (const scheme of ["light", "dark"]) {
   ok((await link.count()) === 1, `${scheme}: the link to a note shows as a link`);
   await link.click();
   await page.waitForTimeout(600);
-  ok(page.url().startsWith("http://localhost:4173"), `${scheme}: following it stays in Skykeep`);
+  ok(page.url().startsWith(BASE), `${scheme}: following it stays in Skykeep`);
   const opened = (await page.locator(".note-rich .nf-p").first().innerText()).trim();
   ok(opened === "The plan" && /Step one/.test(await page.locator(".note-rich").first().innerText()),
     `${scheme}: and opens the note it links to  (the note open is "${opened}")`);
