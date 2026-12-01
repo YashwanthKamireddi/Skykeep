@@ -86,16 +86,20 @@ function keepFoldersWidth(w: number) {
     /* a width not kept is only a width not kept */
   }
 }
-/** The width that shows every folder's whole name: the widest row's name as it would run
- * untruncated, with the row's icon, count and padding around it. */
+/** The width that shows every folder's whole name: the widest name's own text, as it would run
+ * untruncated, with the row's icon, count and padding around it. The text is measured, not the
+ * name's box: the box fills the row, so measuring it answered the column's own width (plus
+ * 2 px), which drifted with the moment it was read and grew by 2 px on every double-click. */
 function fitFolders(aside: HTMLElement | null): number | null {
   if (!aside) return null;
   let widest = 0;
+  const text = document.createRange();
   aside.querySelectorAll<HTMLElement>(".notes-folder").forEach((row) => {
     const name = row.querySelector<HTMLElement>(".notes-folder-name");
     if (!name) return;
-    const others = row.scrollWidth - name.clientWidth;
-    widest = Math.max(widest, others + name.scrollWidth);
+    text.selectNodeContents(name);
+    const others = row.getBoundingClientRect().width - name.getBoundingClientRect().width;
+    widest = Math.max(widest, others + Math.ceil(text.getBoundingClientRect().width));
   });
   if (!widest) return null;
   const pad = parseFloat(getComputedStyle(aside).paddingLeft) + parseFloat(getComputedStyle(aside).paddingRight);
@@ -274,9 +278,12 @@ export function NotesView() {
   const kept = useRef(foldersWidth !== null);
   useLayoutEffect(() => {
     if (kept.current) return;
-    const fit = fitFolders(foldersRef.current);
-    // Never narrower than the column was made, and never more than a third of a wide window.
-    if (fit) setFoldersWidth(Math.max(208, Math.min(fit, 320)));
+    const aside = foldersRef.current;
+    const fit = fitFolders(aside);
+    // The column as every app's sidebar is (--source-w), wider only for a name that needs it,
+    // and never more than a third of a wide window.
+    const base = aside ? parseFloat(getComputedStyle(aside).getPropertyValue("--source-w")) || 0 : 0;
+    setFoldersWidth(fit && fit > base ? Math.min(fit, 320) : null);
   }, [folders]);
   const [folderMenu, setFolderMenu] = useState<{ folder: NoteFolder; x: number; y: number; alignRight: boolean } | null>(null);
   // How the list is ordered (View menu), kept on this computer: a convenience, so a storage
