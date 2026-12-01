@@ -48,8 +48,32 @@ const SNOOZE: i64 = 60 * 60;
 /// names its icon either from the icon theme — where nothing is installed for a copy run
 /// straight from a download or a build, so alerts came up blank — or by file path, which
 /// always resolves. So it is written once beside the library and named by path.
+///
+/// Each alert carries its own app's icon, as on a Mac or a phone: a reminder Reminders', an
+/// event Calendar's, a notice from the app Skykeep's. Every alert used to show Skykeep's.
 const ICON: &[u8] = include_bytes!("../icons/notify.png");
-static ICON_PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+const REMINDERS_ICON: &[u8] = include_bytes!("../icons/notify-reminders.png");
+const CALENDAR_ICON: &[u8] = include_bytes!("../icons/notify-calendar.png");
+
+/// Whose alert it is, for its icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sender {
+    Skykeep,
+    Reminders,
+    Calendar,
+}
+
+impl Sender {
+    fn image(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Sender::Skykeep => ("quince-alert.png", ICON),
+            Sender::Reminders => ("quince-alert-reminders.png", REMINDERS_ICON),
+            Sender::Calendar => ("quince-alert-calendar.png", CALENDAR_ICON),
+        }
+    }
+}
+
+static ICON_PATHS: std::sync::OnceLock<[Option<String>; 3]> = std::sync::OnceLock::new();
 
 /// Whether the reminder is still at the occurrence an alert was shown for (`due_then`: its due
 /// date then, `None` when it could not be read): not done, and not moved on to a later date.
@@ -314,14 +338,14 @@ pub fn tell(app: &AppHandle, title: &str, body: &str) {
             .appname("Skykeep")
             .summary(&title)
             .body(&body)
-            .icon(icon_path(&app).unwrap_or("quince"));
+            .icon(icon_path(&app, Sender::Skykeep).unwrap_or("quince"));
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             let _ = notice;
             let notice = crate::notices::Notice {
                 summary: &title,
                 body: &body,
-                icon: icon_path(&app).unwrap_or("quince"),
+                icon: icon_path(&app, Sender::Skykeep).unwrap_or("quince"),
                 actions: &[("default", "Open")],
                 category: None,
                 desktop_entry: Some(app.config().identifier.clone()),
@@ -378,18 +402,25 @@ fn chime() -> crate::notices::Sound {
     }
 }
 
-fn icon_path(app: &AppHandle) -> Option<&'static str> {
-    ICON_PATH
-        .get_or_init(|| {
-            let path = crate::state_dir(app).join("quince-alert.png");
+fn icon_path(app: &AppHandle, from: Sender) -> Option<&'static str> {
+    let paths = ICON_PATHS.get_or_init(|| {
+        [Sender::Skykeep, Sender::Reminders, Sender::Calendar].map(|f| {
+            let (name, bytes) = f.image();
+            let path = crate::state_dir(app).join(name);
             let current = std::fs::read(&path).ok();
-            if current.as_deref() != Some(ICON) {
+            if current.as_deref() != Some(bytes) {
                 std::fs::create_dir_all(path.parent()?).ok()?;
-                std::fs::write(&path, ICON).ok()?;
+                std::fs::write(&path, bytes).ok()?;
             }
             Some(path.to_string_lossy().into_owned())
         })
-        .as_deref()
+    });
+    let at = match from {
+        Sender::Skykeep => 0,
+        Sender::Reminders => 1,
+        Sender::Calendar => 2,
+    };
+    paths[at].as_deref()
 }
 
 /// Tell the task to look again: the reminders or their alarms may have changed.
@@ -535,7 +566,12 @@ fn show(app: AppHandle, due: DueAlarm) {
         // with its reminder, to be withdrawn when the reminder is done elsewhere.
         #[cfg(windows)]
         {
-            let xml = toast_xml(&due.title, &body, icon_path(&app), &alert);
+            let xml = toast_xml(
+                &due.title,
+                &body,
+                icon_path(&app, Sender::Reminders),
+                &alert,
+            );
             let id = crate::taskbar::own_id(&app.config().identifier);
             match windows_toast::show(&xml, &due.reminder_guid, &id) {
                 Ok(()) => remember(&due.reminder_guid, due_then, 0),
@@ -547,7 +583,7 @@ fn show(app: AppHandle, due: DueAlarm) {
             let notice = crate::notices::Notice {
                 summary: &due.title,
                 body: &body,
-                icon: icon_path(&app).unwrap_or("quince"),
+                icon: icon_path(&app, Sender::Reminders).unwrap_or("quince"),
                 actions: &[
                     ("default", "Open"),
                     ("complete", "Mark as Completed"),
@@ -812,7 +848,7 @@ fn show_event(app: AppHandle, event: quince_core::calendar::Event, minutes: i64)
                 .appname("Skykeep")
                 .summary(&event.title)
                 .body(&body)
-                .icon(icon_path(&app).unwrap_or("quince"))
+                .icon(icon_path(&app, Sender::Calendar).unwrap_or("quince"))
                 .show()
                 .ok();
         }
@@ -821,7 +857,7 @@ fn show_event(app: AppHandle, event: quince_core::calendar::Event, minutes: i64)
             let notice = crate::notices::Notice {
                 summary: &event.title,
                 body: &body,
-                icon: icon_path(&app).unwrap_or("quince"),
+                icon: icon_path(&app, Sender::Calendar).unwrap_or("quince"),
                 actions: &[("default", "Open")],
                 category: Some("calendar"),
                 desktop_entry: Some(format!("{}.Calendar", app.config().identifier)),
@@ -913,6 +949,24 @@ fn twelve_hour(tag: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// Each alert shows its own app's icon: Reminders' for a reminder, Calendar's for an event,
+    /// Skykeep's for a notice; each a picture, each written to a file of its own.
+    #[test]
+    fn each_alert_carries_its_own_apps_icon() {
+        let all = [
+            super::Sender::Skykeep,
+            super::Sender::Reminders,
+            super::Sender::Calendar,
+        ];
+        let names: std::collections::HashSet<_> = all.iter().map(|s| s.image().0).collect();
+        let pictures: std::collections::HashSet<_> = all.iter().map(|s| s.image().1).collect();
+        assert_eq!(names.len(), 3, "a file each");
+        assert_eq!(pictures.len(), 3, "a different picture each");
+        for s in all {
+            assert!(s.image().1.starts_with(b"\x89PNG"), "{s:?}: a PNG");
+        }
+    }
+
     #[test]
     fn an_all_day_alert_names_the_day_not_the_hours() {
         let zone = jiff::tz::TimeZone::get("Asia/Kolkata").unwrap();
