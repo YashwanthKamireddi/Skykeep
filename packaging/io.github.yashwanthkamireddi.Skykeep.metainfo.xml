@@ -103,6 +103,11 @@
     <color type="primary" scheme_preference="dark">#0B2A4A</color>
   </branding>
   <releases>
+    <release version="0.1.51" date="2026-12-02">
+      <description>
+        <p>Skykeep can now look the way you like. Settings › General › Theme matches your desktop's accent colour (Kestrel, GNOME, KDE or Windows), live, or wears a theme file that you, your desktop or a tool like Matugen or pywal writes; every theme is checked so text always stays readable. Pure Black turns Dark fully black for OLED screens. Open Items lets Drive and Photos open with a single click, as File Explorer can, and shows the right pointer either way. Notifications show their own app's icon, and Windows title bars no longer show a blurred icon. On Android, Notes, Reminders, Photos and Drive each have their own launcher icon, a session Apple stops accepting is renewed by itself instead of every app saying "Will try again", and Home says what actually went wrong. Calendar's event text reads clearly in every calendar colour, Notes' folder column no longer changes width, and Drive's bar no longer jumps when its item count appears.</p>
+      </description>
+    </release>
     <release version="0.1.50" date="2026-11-30">
       <description>
         <p>On Linux, Send to iPhone no longer opens your videos, archives and documents when you click them; your usual apps open them again. Saving with Vim or Emacs in the Drive folder keeps their backup files on this computer and saves into the same iCloud file. On Android, a file saved twice at once during a network blip no longer uploads as a conflicted copy. In Notes, a word deleted on your phone stays deleted even if you typed next to it here, and pasted plain text keeps its blank lines. A locked Apple Account is now said to be locked, not "Apple signed you out". Windows opened in GNOME or KDE after using Hyprland have their title bar again. Notes tables that showed empty cells after an update now show every cell without signing out and back in.</p>
