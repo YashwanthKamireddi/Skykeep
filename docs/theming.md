@@ -1,7 +1,7 @@
 # Themes
 
-Skykeep can wear a theme: your own colours and fonts, or a palette a tool like Matugen or pywal
-writes from your wallpaper. A theme is a small JSON file. It only names colours and fonts, and
+Skykeep can wear a theme: your own colours and fonts, or a palette your desktop or a tool writes
+for it (Kestrel, Matugen, pywal). Skykeep ships no themes of its own; it reads yours. A theme is a small JSON file. It only names colours and fonts, and
 Skykeep draws them through its own design, so a theme can't break with an update, can't run
 anything, and can't make text unreadable.
 
@@ -125,11 +125,6 @@ Choose **Kestrel** once.
 If you only want your desktop's accent colour (GNOME 47+, KDE Plasma 6, COSMIC, Kestrel or
 Windows), you don't need a theme: choose **Settings › General › Theme › Match Desktop**. Older
 desktops (XFCE, Cinnamon, MATE, GNOME before 47) don't share one; Settings says so.
-
-## Examples
-
-[Dusk](themes/dusk.json), [Paper](themes/paper.json) and [Midnight](themes/midnight.json). Copy
-one into your themes folder to start from.
 
 ## Sharing
 

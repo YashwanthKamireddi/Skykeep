@@ -94,15 +94,6 @@ test("Pure Black and Increase Contrast keep their own say", () => {
 import fs from "node:fs";
 const DOCS = new URL("../docs/", import.meta.url);
 
-test("the example themes read whole, nothing left out, no colour moved", () => {
-  for (const f of ["dusk", "paper", "midnight"]) {
-    const p = parseTheme(f, fs.readFileSync(new URL(`themes/${f}.json`, DOCS), "utf8"));
-    assert.equal(p.error, undefined, f);
-    assert.deepEqual(p.warnings, [], f);
-    assert.deepEqual(themeSheet(p.theme).adjusted, [], f);
-  }
-});
-
 test("Matugen's and pywal's templates, filled in as each fills them, are themes", () => {
   let n = 0;
   const hex = () => `#${(0x203040 + 0x0a0b0c * ++n).toString(16).slice(-6)}`;
