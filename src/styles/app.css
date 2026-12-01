@@ -1615,7 +1615,11 @@
 @media (prefers-reduced-motion: reduce) {
   .account-card.is-working .account-ring::after { animation: none; border-color: var(--accent); }
 }
-.drive-bar .drive-title { flex: 1 1 14ch; }
+.drive-bar .drive-title { flex: 1 1 14ch; min-width: 0; }
+/* The count keeps one line: "4 items, 5.19 GB available" wrapped under a narrow title and the
+   bar grew 19 px when it arrived (700 px wide), moving everything below. Cut short instead,
+   whole in its tooltip. */
+.drive-bar .drive-count { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 
 /* ── Contacts: every field, the photo, duplicates ─────────────────────────────────────────
