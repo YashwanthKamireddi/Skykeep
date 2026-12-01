@@ -17,15 +17,15 @@ test("a theme sets only what it gives; the rest is Skykeep's", () => {
 });
 
 test("what can't be read is said, never guessed", () => {
-  assert.match(ok("{ not json").error, /Not valid JSON/);
-  assert.match(ok("[1,2]").error, /JSON object/);
-  assert.match(ok({ schema: 2, dark: { text: "#fff" } }).error, /newer Skykeep/);
-  assert.match(ok({ schema: 1 }).error, /sets nothing/);
+  assert.equal(ok("{ not json").error.code, "notJson");
+  assert.equal(ok("[1,2]").error.code, "notObject");
+  assert.equal(ok({ schema: 2, dark: { text: "#fff" } }).error.code, "newer");
+  assert.equal(ok({ schema: 1 }).error.code, "setsNothing");
   const p = ok({ schema: 1, dark: { text: "white", glow: "#fff", accent: "#12345", background: "#000" }, fonts: { ui: "Inter; } body { display:none", serif: "x" }, extra: 1 });
   assert.equal(p.theme.dark.text, undefined);
   assert.equal(p.theme.dark.accent, undefined);
   assert.equal(p.theme.fonts.ui, undefined, "a font that carries CSS is left out");
-  assert.equal(p.warnings.length, 6, p.warnings.join("\n"));
+  assert.deepEqual(p.warnings.map((w) => w.code).sort(), ["colourUnknown", "fontName", "fontUnknown", "notColour", "notColour", "notPart"]);
 });
 
 test("nothing in a theme can become CSS of its own", () => {
@@ -88,7 +88,7 @@ test("Pure Black and Increase Contrast keep their own say", () => {
   const { css } = themeSheet(ok({ schema: 1, dark: { background: "#1c1a29", text: "#ebe6f7", secondaryText: "#bdb5d6" } }).theme);
   assert.match(css, /\[data-scheme="dark"\]:not\(\[data-black\]\) \{ --bg: #1c1a29/, "surfaces give way to Pure Black");
   assert.match(css, /\[data-scheme="dark"\]:not\(\[data-contrast="more"\]\) \{ --text: #ebe6f7; --text-2: #bdb5d6/, "secondary text gives way to Increase Contrast");
-  assert.match(css, /\[data-scheme="dark"\]\[data-contrast="more"\] \{ --text: #ebe6f7; \}/, "the main text stays");
+  assert.match(css, /\[data-scheme="dark"\]\[data-contrast="more"\] \{ --text: #ebe6f7;/, "the main text stays");
 });
 
 import fs from "node:fs";
@@ -121,4 +121,19 @@ test("the published schema names exactly the keys a theme can set", () => {
   const keys = Object.keys(schema.$defs.colours.properties).sort();
   assert.deepEqual(keys, ["accent", "background", "calendar", "danger", "field", "notes", "secondaryText", "separator", "sheet", "tertiaryText", "text"]);
   assert.deepEqual(Object.keys(schema.properties.fonts.properties).sort(), ["mono", "ui"]);
+});
+
+test("a dark block with light colours (pywal's light mode) still reads: direction comes from the window", () => {
+  const r = resolve({ background: "#f2efe9", sheet: "#e6e1d8", text: "#2b2b2b", accent: "#3a7bd5" }, "dark");
+  assert.equal(r.text["--text"], "#2b2b2b", "text that already reads is kept");
+  const strong = r.accent.all["--accent-strong"];
+  for (const bg of ["#f2efe9", "#e6e1d8"]) assert.ok(contrast(hexRgb(strong), hexRgb(bg)) >= 4.5, `accent text ${strong} on ${bg}`);
+  const flipped = resolve({ background: "#202020", sheet: "#2a2a2a", text: "#eeeeee", accent: "#3a7bd5" }, "light");
+  const s2 = flipped.accent.all["--accent-strong"];
+  for (const bg of ["#202020", "#2a2a2a"]) assert.ok(contrast(hexRgb(s2), hexRgb(bg)) >= 4.5, `accent text ${s2} on ${bg}`);
+});
+
+test("a window set with no field gives fields the theme's sheet, not Skykeep's", () => {
+  const r = resolve({ background: "#f2efe9", sheet: "#e6e1d8" }, "dark");
+  assert.equal(r.surfaces["--field"], "#e6e1d8");
 });

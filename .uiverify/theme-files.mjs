@@ -62,12 +62,45 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.evaluate((f) => { window.__themes = f; }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
   await page.waitForTimeout(2600);
   ok((await token(page, "--bg")) === "#202436", "edited on disk, it is drawn again within seconds");
+  // Caught half-saved: the last good version stays, and Settings says what is wrong now.
+  await page.evaluate((f) => { window.__themes = f; }, files(["dusk", '{ "schema": 1, "dark": { "backgr']));
+  await page.waitForTimeout(2600);
+  ok((await token(page, "--bg")) === "#202436", "a theme caught half-saved keeps its last good version on screen");
+  ok(/Not valid JSON/.test(await row(page).innerText()), "and Settings says the file can't be read as it is now");
+  await page.evaluate((f) => { window.__themes = f; }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
+  await page.waitForTimeout(2600);
+  // A new window draws the theme before the folder is even read.
+  const fresh2 = await ctx.newPage();
+  await fresh2.addInitScript((f) => {
+    window.__themes = f;
+    // The folder slow to answer: whatever the first paint shows can't have come from it.
+    let answered = false;
+    const hold = () => {
+      const inner = window.__TAURI_INTERNALS__;
+      if (!inner?.invoke || inner.__held) return;
+      const invoke = inner.invoke.bind(inner);
+      inner.invoke = (cmd, args, opts) =>
+        cmd === "themes_read" || cmd === "themes_stamp"
+          ? new Promise((r) => setTimeout(() => { answered = true; r(invoke(cmd, args, opts)); }, 1000))
+          : invoke(cmd, args, opts);
+      inner.__held = true;
+    };
+    hold();
+    document.addEventListener("readystatechange", hold);
+    document.addEventListener("DOMContentLoaded", () => {
+      window.__first = [getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(), answered ? 1 : 0];
+    });
+  }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
+  await fresh2.goto(BASE, { waitUntil: "networkidle" });
+  const early = await fresh2.evaluate(() => window.__first);
+  ok(early[0] === "#202436" && early[1] === 0, `a new window draws the theme at its first paint, before the folder has answered (${early.join(", ")})`);
+  await fresh2.close();
   // Pure Black keeps its say.
   await page.getByRole("switch", { name: "Pure Black" }).click();
   ok((await token(page, "--bg")) === "#000000" && (await token(page, "--text")) === "#ebe6f7", "Pure Black still blacks out the window; the theme's text stays");
   await page.getByRole("switch", { name: "Pure Black" }).click();
   // The desktop's accent, when chosen, wins.
-  await page.evaluate(() => { window.__accent = [116, 227, 255]; window.dispatchEvent(new Event("focus")); });
+  await page.evaluate(() => { window.__accent = [116, 227, 255]; window.__emit?.("quince://accent", [116, 227, 255]); });
   await page.waitForTimeout(200);
   await choose(page, "Match Desktop");
   ok((await token(page, "--accent")) === "#74e3ff" && (await token(page, "--bg")) === "#151a22", "Match Desktop takes the desktop's accent on Skykeep's own window, in place of the theme");
@@ -92,6 +125,8 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   const t2 = await token(page, "--text-2");
   ok(t2 !== "#4a4a4a", `secondary text that wouldn't read on the window is lightened (${t2})`);
   ok(/made darker or lighter so text stays readable/.test(await row(page).innerText()), `and Settings says so (${(await row(page).innerText()).replace(/\n/g, " / ")})`);
+  await row(page).getByRole("button", { name: "Details" }).click();
+  ok(/dark\.secondaryText: #4a4a4a → #/.test(await row(page).innerText()), "Details lists each colour moved, from and to, for anyone, not only on hover");
   await page.reload({ waitUntil: "networkidle" });
   await page.evaluate((f) => { window.__themes = f; }, files(["fog", GREY]));
   await page.waitForTimeout(2600);
@@ -111,6 +146,21 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.waitForTimeout(5000);
   const after = (await page.evaluate(() => window.__themeReads)) ?? 0;
   ok(after === before, `with no theme chosen and Settings closed, an idle window never reads the folder (${after - before} reads in 5 s)`);
+  await ctx.close();
+}
+{
+  // A theme chosen, nothing changing: the folder is only listed, never every file read again.
+  const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
+  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
+  await ctx.addInitScript((f) => { window.__themes = f; localStorage.setItem("skykeep.theme", "dusk"); }, files(["dusk", DUSK]));
+  const page = await ctx.newPage();
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await openScreen(page, "Notes");
+  await page.waitForTimeout(800);
+  const [reads, stamps] = await page.evaluate(() => [window.__themeReads ?? 0, window.__themeStamps ?? 0]);
+  await page.waitForTimeout(5000);
+  const [reads2, stamps2] = await page.evaluate(() => [window.__themeReads ?? 0, window.__themeStamps ?? 0]);
+  ok(reads2 === reads && stamps2 > stamps, `with a theme chosen and nothing changing, only the folder's stamp is asked (${reads2 - reads} reads, ${stamps2 - stamps} stamps in 5 s)`);
   await ctx.close();
 }
 

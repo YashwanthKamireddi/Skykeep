@@ -1378,6 +1378,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "system_contrast":  return window.__contrast ?? false;
         case "system_accent":    return window.__accent ?? null;
         case "themes_read":      window.__themeReads = (window.__themeReads ?? 0) + 1; return window.__themes ?? [];
+        case "themes_stamp":     window.__themeStamps = (window.__themeStamps ?? 0) + 1; return JSON.stringify(window.__themes ?? []);
         case "themes_open":      window.__themesOpened = (window.__themesOpened ?? 0) + 1; return null;
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],

@@ -8038,6 +8038,7 @@ fn main() {
             appearance::system_contrast,
             appearance::system_accent,
             themes::themes_read,
+            themes::themes_stamp,
             themes::themes_open,
             appearance::window_theme,
             appearance::window_zoom,

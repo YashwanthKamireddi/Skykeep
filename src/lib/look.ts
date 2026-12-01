@@ -10,6 +10,7 @@
  * colour is how it is told apart.
  */
 import { accentShades, type Rgb } from "./palette.ts";
+import { onWindows } from "./platform.ts";
 
 export type AccentChoice = "skykeep" | "desktop";
 const ACCENT_KEY = "skykeep.accent";
@@ -85,7 +86,9 @@ export function applyLook() {
     document.head.appendChild(sheet);
   }
   const seed = storedAccent() === "desktop" ? desktop : null;
-  sheet.textContent = seed ? accentRules(seed, storedEverywhere()) : "";
+  const css = seed ? accentRules(seed, storedEverywhere()) : "";
+  // Written only when it changed: a new sheet restyles the whole window.
+  if (sheet.textContent !== css) sheet.textContent = css;
 }
 
 export function setAccent(choice: AccentChoice) {
@@ -104,10 +107,13 @@ export function setBlack(on: boolean) {
 const heardAccent = (value: unknown) => {
   const ok =
     Array.isArray(value) && value.length === 3 && value.every((c) => Number.isInteger(c) && c >= 0 && c <= 255);
-  desktop = ok ? (value as unknown as Rgb) : null;
+  const next = ok ? (value as unknown as Rgb) : null;
+  if (next?.join() === desktop?.join() && (next === null) === (desktop === null)) return;
+  desktop = next;
   applyLook();
   for (const fn of heard) fn();
 };
+
 
 /**
  * Every window follows: a choice made in Settings (another window's storage), the desktop's
@@ -123,7 +129,9 @@ export function followLook() {
       .then(({ invoke }) => invoke<[number, number, number] | null>("system_accent"))
       .then(heardAccent, () => {});
   ask();
-  window.addEventListener("focus", ask);
+  // Linux says when the accent changes (the portal's signal); Windows' own signal is
+  // unreliable, so there it is asked again whenever a window is focused.
+  if (onWindows) window.addEventListener("focus", ask);
   void import("@tauri-apps/api/event")
     .then(({ listen }) => listen<[number, number, number] | null>("quince://accent", (e) => heardAccent(e.payload)))
     .catch(() => {});

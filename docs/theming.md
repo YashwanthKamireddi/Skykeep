@@ -5,15 +5,20 @@ writes from your wallpaper. A theme is a small JSON file. It only names colours 
 Skykeep draws them through its own design, so a theme can't break with an update, can't run
 anything, and can't make text unreadable.
 
-Choose one in **Settings › General › Theme**. **Themes Folder** opens the folder they live in:
+Choose one in **Settings › General › Theme**: Skykeep's own look, **Match Desktop** (just your
+desktop's accent colour, live, on Skykeep's own window), or a theme file. **Themes Folder**
+opens the folder theme files live in:
 
-| System | Folder |
+| How Skykeep is installed | Themes folder |
 |---|---|
-| Linux | `~/.config/skykeep/themes/` |
-| Windows | `%APPDATA%\skykeep\themes\` |
+| Linux: .deb, .rpm, AppImage, AUR, COPR | `~/.config/skykeep/themes/` |
+| Linux: Flatpak | `~/.config/skykeep/themes/` (the app is allowed this one folder of your config) |
+| Linux: Snap | `~/snap/skykeep/current/.config/skykeep/themes/` (a Snap can't reach `~/.config`) |
+| Windows: any installer, the Microsoft Store too | `Documents\Skykeep\Themes\` |
 
 Save a file there and it shows in the list. Edit the theme in use and Skykeep draws it again
-within two seconds, so you can tune it with the app open beside your editor.
+within two seconds, so you can tune it with the app open beside your editor. A file caught
+half-saved keeps showing its last good version.
 
 ## A theme
 
@@ -68,15 +73,17 @@ aren't part of a theme: they follow your system's text size and Skykeep's zoom.
 
 Every text colour is checked against what it sits on, with the WCAG 2 contrast ratios in the
 table. One that falls short has only its lightness moved, keeping its hue, until it reads.
-Settings says how many colours were moved; hover over that line to see each one, from and to.
-A file Skykeep can't read, or a key it doesn't know, is said there too.
+Settings says how many colours were moved, and **Details** lists each one, from and to. A file
+Skykeep can't read, or a key it doesn't know, is said there too, in your language.
 
 Your other settings keep their say:
 
-- **Accent Colour › Desktop** wins over a theme's accent.
 - **Pure Black** still blacks out the window in Dark; the theme's text and accent stay.
-- **Increase Contrast** (your desktop's, or Windows') keeps its own firmer secondary text and
-  edges, and the accent's text shade reads at 7:1.
+- **Increase Contrast** (your desktop's, or Windows') keeps its own firmer secondary and tertiary
+  text, separators and edges; the theme's main text, accent (its text shade at 7:1) and red stay.
+- **Match Desktop** is its own choice: it uses Skykeep's window with your desktop's accent. To
+  combine your desktop's colours with a whole palette, have your desktop or a tool write a theme
+  file (below).
 
 ## From your wallpaper
 
@@ -96,17 +103,28 @@ Choose **Wallpaper** in Settings once. Each time Matugen runs, Skykeep follows.
 ### pywal
 
 Copy [templates/pywal.json](themes/templates/pywal.json) to `~/.config/wal/templates/skykeep.json`.
-pywal writes it to `~/.cache/wal/skykeep.json`; link that into the themes folder:
+pywal writes it to `~/.cache/wal/skykeep.json`; copy it into the themes folder each time, for
+example with pywal's `-o` hook running:
 
 ```sh
 mkdir -p ~/.config/skykeep/themes
-ln -sf ~/.cache/wal/skykeep.json ~/.config/skykeep/themes/pywal.json
+cp ~/.cache/wal/skykeep.json ~/.config/skykeep/themes/pywal.json
 ```
+
+A symlink works too, except in the Flatpak, which can't see `~/.cache`. pywal's light mode
+(`wal -l`) writes its colours into the same `dark` block; Skykeep reads which way they run from
+the window itself, so they read either way.
+
+### Kestrel
+
+Kestrel writes `~/.config/skykeep/themes/kestrel.json` itself whenever your wallpaper changes.
+Choose **Kestrel** once.
 
 ### Just the accent
 
-If you only want your desktop's accent colour (Kestrel's wallpaper colour, GNOME's, KDE's or
-Windows'), you don't need a theme: choose **Settings › General › Accent Colour › Desktop**.
+If you only want your desktop's accent colour (GNOME 47+, KDE Plasma 6, COSMIC, Kestrel or
+Windows), you don't need a theme: choose **Settings › General › Theme › Match Desktop**. Older
+desktops (XFCE, Cinnamon, MATE, GNOME before 47) don't share one; Settings says so.
 
 ## Examples
 
