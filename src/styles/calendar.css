@@ -311,7 +311,7 @@
   border: 0;
   border-radius: 4px;
   background: color-mix(in srgb, var(--cal) 24%, transparent);
-  color: color-mix(in srgb, var(--cal) 58%, #000);
+  color: color-mix(in srgb, var(--cal) 43%, var(--text));
   font: inherit;
   font-size: var(--t-11);
   font-weight: 600;
@@ -436,8 +436,10 @@
   border: 0;
   border-radius: 5px;
   background: color-mix(in srgb, var(--cal) 22%, var(--bg));
-  /* The words in the calendar's own colour, deepened to read — as Calendar on the Mac. */
-  color: color-mix(in srgb, var(--cal) 58%, #000);
+  /* The words in the calendar's own colour, mixed toward the text so they read — as Calendar
+     on the Mac. Toward the text, not black: so under any theme, and at 43% every iCloud
+     calendar colour reads at 4.5:1 on its tint (58% with black left yellow at 3.5:1). */
+  color: color-mix(in srgb, var(--cal) 43%, var(--text));
   font: inherit;
   text-align: left;
   overflow: hidden;
@@ -754,12 +756,13 @@
 
 /* Calendar's question for a repeating event: what it is, then the two answers. */
 
-/* In the dark the calendar's colour is lifted toward white instead. */
-:root[data-scheme="dark"] :is(.cx-block, .cx-bar-event) { color: color-mix(in srgb, var(--cal) 45%, #fff); }
+/* In the dark the text is light, so the same mix lifts it; 61% keeps every colour at 4.5:1. */
+:root[data-scheme="dark"] :is(.cx-block, .cx-bar-event) { color: color-mix(in srgb, var(--cal) 61%, var(--text)); }
 
-/* Reminders' words take their list's colour, deepened to read in light and lifted in dark. */
-.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title { color: color-mix(in srgb, var(--cal, var(--text)) 56%, #000); }
-:root[data-scheme="dark"] :is(.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title) { color: color-mix(in srgb, var(--cal, var(--text)) 50%, #fff); }
+/* Reminders' words take their list's colour, mixed toward the text to read at 4.5:1 or better on
+   the window and a sheet: 46% of the colour in light, 73% in dark. */
+.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title { color: color-mix(in srgb, var(--cal, var(--text)) 46%, var(--text)); }
+:root[data-scheme="dark"] :is(.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title) { color: color-mix(in srgb, var(--cal, var(--text)) 73%, var(--text)); }
 .cx-reminder.is-done, .cx-item.is-reminder.is-done .cx-item-title { color: var(--text-3); }
 
 /* Go to Date… (⇧⌘T): a small date field under Today. Opaque and drawn at once, as the other
