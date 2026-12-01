@@ -49,6 +49,7 @@ import {
   storedEverywhere,
   type AccentChoice,
 } from "../lib/look";
+import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themesFound, watchThemes } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import remindersIcon from "../assets/apps/reminders.svg";
 import driveIcon from "../assets/apps/drive.svg";
@@ -997,6 +998,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   ))}
                 </div>
               </div>
+              <ThemeRow />
               <AccentRows />
               <BlackRow />
               <ZoomRow />
@@ -1214,6 +1216,90 @@ function Pane({
 }
 
 /** Interface language: the system's preferred language, or one chosen here. */
+
+/**
+ * A theme from the themes folder (lib/themes.ts, docs/theming.md), or Skykeep's own look.
+ * The folder is read again every two seconds while Settings is open, so a theme being made
+ * shows as it is saved; what a theme's colours needed moving to read, and what in it was left
+ * out, is said beneath it.
+ */
+function ThemeRow() {
+  const [chosen, setChosen] = useState<string | null>(storedThemeFile);
+  const [list, setList] = useState(themesFound);
+  const [openFailed, setOpenFailed] = useState<string | null>(null);
+  useEffect(() => {
+    const stop = onThemes(() => setList([...themesFound()]));
+    const unwatch = watchThemes();
+    return () => {
+      stop();
+      unwatch();
+    };
+  }, []);
+  const current = chosen ? list.find((f) => f.file === chosen) : undefined;
+  const usable = list.filter((f) => f.parsed.theme);
+  const adjusted = current?.parsed.theme ? themeAdjustments(current.parsed.theme) : [];
+  const warnings = current?.parsed.warnings ?? [];
+  let note: string | null = null;
+  let detail: string | undefined;
+  let trouble = false;
+  if (chosen && !current) {
+    note = t("settings.themeMissing", { file: chosen });
+    trouble = true;
+  } else if (current?.parsed.error) {
+    note = current.parsed.error;
+    trouble = true;
+  } else if (adjusted.length > 0) {
+    note = adjusted.length === 1 ? t("settings.themeAdjustedOne") : t("settings.themeAdjustedMany", { count: adjusted.length });
+    detail = adjusted.map((a) => `${a.key}: ${a.from} → ${a.to}`).join("\n");
+  }
+  if (warnings.length > 0) {
+    const left = warnings.length === 1 ? t("settings.themeLeftOutOne") : t("settings.themeLeftOutMany", { count: warnings.length });
+    note = note ? `${note}, ${left}` : left;
+    detail = [detail, ...warnings].filter(Boolean).join("\n");
+  }
+  if (openFailed) {
+    note = openFailed;
+    trouble = true;
+  }
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("settings.theme")}
+        {note && (
+          <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={detail}>
+            {note}
+          </span>
+        )}
+      </span>
+      <button
+        className="quiet"
+        onClick={() => {
+          setOpenFailed(null);
+          void import("@tauri-apps/api/core")
+            .then(({ invoke }) => invoke("themes_open"))
+            .catch((e) => setOpenFailed(messageOf(e)));
+        }}
+      >
+        {t("settings.themesFolder")}
+      </button>
+      <Picker
+        label={t("settings.theme")}
+        value={chosen ?? ""}
+        onChange={(v) => {
+          const next = v || null;
+          setChosen(next);
+          chooseThemeFile(next);
+        }}
+        options={[
+          { value: "", label: t("settings.themeSkykeep") },
+          ...usable.map((f) => ({ value: f.file, label: f.parsed.theme!.name })),
+          ...(chosen && !usable.some((f) => f.file === chosen) ? [{ value: chosen, label: chosen }] : []),
+        ]}
+      />
+    </div>
+  );
+}
+
 /**
  * The accent colour: Skykeep's own (each app's), or the desktop's — Kestrel's wallpaper colour,
  * GNOME's, KDE's, Windows' — with its shades worked out so text in it stays readable (look.ts).

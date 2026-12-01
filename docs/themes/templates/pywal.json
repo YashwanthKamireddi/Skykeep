@@ -1,0 +1,14 @@
+{{
+  "schema": 1,
+  "name": "pywal",
+  "author": "pywal",
+  "dark": {{
+    "background": "{background}",
+    "sheet": "{color0}",
+    "text": "{foreground}",
+    "secondaryText": "{color7}",
+    "tertiaryText": "{color8}",
+    "accent": "{color4}",
+    "danger": "{color1}"
+  }}
+}}

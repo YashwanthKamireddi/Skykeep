@@ -123,8 +123,13 @@ export function readableAgainst(colour: Rgb, against: Rgb[], target: number, tow
 }
 
 /** Every shade of an accent, for one appearance. */
-export function accentShades(seed: Rgb, scheme: Scheme, opts: { black?: boolean; more?: boolean } = {}): AccentShades {
-  const surfaces = SURFACES[scheme === "dark" && opts.black ? "black" : scheme];
+export function accentShades(
+  seed: Rgb,
+  scheme: Scheme,
+  opts: { black?: boolean; more?: boolean; surfaces?: Rgb[] } = {},
+): AccentShades {
+  // A theme's own window and sheet, or Skykeep's.
+  const surfaces = opts.surfaces ?? SURFACES[scheme === "dark" && opts.black ? "black" : scheme];
   const target = opts.more ? 7 : 4.5;
   const strong = readableAgainst(seed, surfaces, target, scheme === "light" ? "darker" : "lighter");
   const deep = readableAgainst(seed, [WHITE], 4.5, "darker");

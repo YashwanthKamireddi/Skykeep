@@ -28,6 +28,7 @@ mod drive_watch;
 mod export;
 mod fetching;
 mod first_show;
+mod themes;
 use quince_backup::folder_download;
 mod grants;
 mod hello;
@@ -8036,6 +8037,8 @@ fn main() {
             outbox::outbox_wake,
             appearance::system_contrast,
             appearance::system_accent,
+            themes::themes_read,
+            themes::themes_open,
             appearance::window_theme,
             appearance::window_zoom,
             network_reach,

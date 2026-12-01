@@ -15,6 +15,10 @@ docs/media/.*
 # How other programs use Skykeep, linked from the README.
 docs/cli\.md
 docs/dbus\.md
+# How to make a theme, its schema, examples and templates.
+docs/theming\.md
+docs/theme\.schema\.json
+docs/themes/.*\.json
 (\.gitignore|\.gitleaks\.toml|\.gitleaksignore)
 (ARCHITECTURE|README|SECURITY|PRIVACY|CODE_SIGNING_POLICY)\.md
 LICENSE

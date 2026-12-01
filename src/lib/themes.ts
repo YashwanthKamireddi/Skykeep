@@ -1,0 +1,408 @@
+/**
+ * Themes: small JSON files of colours and font names that anyone can make (docs/theming.md),
+ * read from Skykeep's themes folder (themes.rs) and drawn through Skykeep's own design.
+ *
+ * A theme can only say what its public keys say: each appearance's window, sheet, field,
+ * three text colours, separator, accent, Notes' and Calendar's colours and the red for
+ * danger, and the fonts by name. Everything else (glass, fills, hover and press shades,
+ * focus rings) is worked out from those, as Skykeep's own look is. Nothing in a theme is run
+ * and nothing is fetched, so a theme can't break with an update the way stylesheets aimed
+ * at an app's insides do, or carry anything but colours.
+ *
+ * And every theme reads: each text colour is checked against what it sits on (text 7:1,
+ * secondary and tertiary text and the red 4.5:1, WCAG 2), the accent's shades are worked out
+ * as the desktop's are (palette.ts), and a colour that falls short has only its lightness
+ * moved until it reads. What was moved is said in Settings, from and to.
+ */
+import { accentShades, contrast, hexRgb, luminance, readableAgainst, rgbHex, type Rgb, type Scheme } from "./palette.ts";
+
+export const SCHEMA = 1;
+export const KEY = "skykeep.theme";
+
+const COLOUR_KEYS = [
+  "background",
+  "sheet",
+  "field",
+  "text",
+  "secondaryText",
+  "tertiaryText",
+  "separator",
+  "accent",
+  "notes",
+  "calendar",
+  "danger",
+] as const;
+type ColourKey = (typeof COLOUR_KEYS)[number];
+export type Colours = Partial<Record<ColourKey, string>>;
+
+export interface Theme {
+  file: string;
+  name: string;
+  author?: string;
+  fonts: { ui?: string; mono?: string };
+  light?: Colours;
+  dark?: Colours;
+}
+
+export interface Parsed {
+  theme: Theme | null;
+  /** Why the file can't be used at all. */
+  error?: string;
+  /** What in it was left out, and why: unknown keys, values that aren't colours or names. */
+  warnings: string[];
+}
+
+export interface Adjustment {
+  key: string;
+  from: string;
+  to: string;
+  needed: number;
+}
+
+/** Skykeep's own values for each appearance, as tokens.css draws them. */
+const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "accent" | "notes" | "calendar">>> = {
+  light: {
+    background: "#eef2f7",
+    sheet: "#ffffff",
+    field: "#ffffff",
+    text: "#151a22",
+    secondaryText: "#475161",
+    tertiaryText: "#556070",
+    danger: "#c1121f",
+  },
+  dark: {
+    background: "#151a22",
+    sheet: "#1e242e",
+    field: "#10141a",
+    text: "#eef2f7",
+    secondaryText: "#b4bdc9",
+    tertiaryText: "#9aa4b2",
+    danger: "#ff6b6b",
+  },
+};
+
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const HEX_ALPHA = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+/** A font is named, nothing more: letters, digits, spaces and a few marks, never CSS. */
+const FONT = /^[\p{L}\p{N} ._-]{1,64}$/u;
+
+const normal = (hex: string) => {
+  const h = hex.toLowerCase();
+  return h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
+};
+
+/** A theme file, checked: what can be used, and what was left out. */
+export function parseTheme(file: string, text: string): Parsed {
+  const warnings: string[] = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    return { theme: null, error: `Not valid JSON: ${(e as Error).message}`, warnings };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { theme: null, error: "A theme is a JSON object: { \"schema\": 1, … }", warnings };
+  }
+  const o = raw as Record<string, unknown>;
+  if (typeof o.schema === "number" && o.schema > SCHEMA) {
+    return { theme: null, error: `Made for a newer Skykeep (schema ${o.schema}); this one reads schema ${SCHEMA}`, warnings };
+  }
+  if (o.schema === undefined) warnings.push(`"schema" is missing: read as schema ${SCHEMA}`);
+  const theme: Theme = {
+    file,
+    name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 60) : file,
+    fonts: {},
+  };
+  if (typeof o.author === "string" && o.author.trim()) theme.author = o.author.trim().slice(0, 60);
+
+  const fonts = o.fonts;
+  if (fonts !== undefined) {
+    if (fonts && typeof fonts === "object" && !Array.isArray(fonts)) {
+      for (const [k, v] of Object.entries(fonts as Record<string, unknown>)) {
+        if (k !== "ui" && k !== "mono") warnings.push(`fonts.${k}: not a font Skykeep has (ui, mono)`);
+        else if (typeof v === "string" && FONT.test(v.trim())) theme.fonts[k] = v.trim();
+        else warnings.push(`fonts.${k}: a font is named by letters, digits and spaces`);
+      }
+    } else warnings.push(`"fonts" is { "ui": "…", "mono": "…" }`);
+  }
+
+  for (const scheme of ["light", "dark"] as const) {
+    const given = o[scheme];
+    if (given === undefined) continue;
+    if (!given || typeof given !== "object" || Array.isArray(given)) {
+      warnings.push(`"${scheme}" is an object of colours`);
+      continue;
+    }
+    const colours: Colours = {};
+    for (const [k, v] of Object.entries(given as Record<string, unknown>)) {
+      if (!(COLOUR_KEYS as readonly string[]).includes(k)) {
+        warnings.push(`${scheme}.${k}: not a colour Skykeep has`);
+        continue;
+      }
+      const ok = k === "separator" ? HEX_ALPHA : HEX;
+      if (typeof v === "string" && ok.test(v.trim())) colours[k as ColourKey] = normal(v.trim());
+      else warnings.push(`${scheme}.${k}: "${String(v)}" is not a colour like #1c1a29`);
+    }
+    theme[scheme] = colours;
+  }
+  for (const k of Object.keys(o)) {
+    if (!["schema", "name", "author", "fonts", "light", "dark", "$schema"].includes(k)) warnings.push(`"${k}" is not part of a theme`);
+  }
+  if (!theme.light && !theme.dark && !theme.fonts.ui && !theme.fonts.mono) {
+    return { theme: null, error: "It sets nothing: give \"light\", \"dark\" or \"fonts\"", warnings };
+  }
+  return { theme, warnings };
+}
+
+const rgb = (hex: string) => hexRgb(hex);
+const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "darker" : "lighter");
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
+
+export interface Resolved {
+  /** Custom properties for the window and sheets (left to Pure Black in Dark). */
+  surfaces: Record<string, string>;
+  /** Text, separator and the red (left to Increase Contrast's own where it sets them). */
+  text: Record<string, string>;
+  firm: Record<string, string>;
+  /** The accent for every app but Notes and Calendar, Notes', Calendar's; and under Increase Contrast. */
+  accent: { all?: Record<string, string>; notes?: Record<string, string>; calendar?: Record<string, string> };
+  accentMore: { all?: Record<string, string>; notes?: Record<string, string>; calendar?: Record<string, string> };
+  adjusted: Adjustment[];
+}
+
+/** One appearance of a theme, as custom properties, every text colour made to read. */
+export function resolve(colours: Colours, scheme: Scheme): Resolved {
+  const d = DEFAULTS[scheme];
+  const adjusted: Adjustment[] = [];
+  const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
+  const bg = rgb(colours.background ?? d.background);
+  const sheet = rgb(colours.sheet ?? d.sheet);
+  const field = rgb(colours.field ?? d.field);
+  const way = towards(bg);
+  const surfacesSet = Boolean(colours.background || colours.sheet || colours.field);
+
+  if (colours.background) out.surfaces["--bg"] = colours.background;
+  if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
+  if (colours.field) out.surfaces["--field"] = colours.field;
+  if (colours.background || colours.sheet) {
+    // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
+    if (scheme === "light") {
+      const veil = mix(bg, sheet, 0.5);
+      out.surfaces["--veil-rgb"] = triple(veil);
+      out.surfaces["--veil-sheer-rgb"] = triple(sheet);
+      out.surfaces["--veil"] = `rgb(${triple(veil)} / 0.58)`;
+    } else {
+      const text = rgb(colours.text ?? d.text);
+      const veil = mix(sheet, text, 0.02);
+      out.surfaces["--veil-rgb"] = triple(veil);
+      out.surfaces["--veil-sheer-rgb"] = triple(mix(bg, sheet, 0.5));
+      out.surfaces["--veil"] = `rgb(${triple(veil)} / 0.56)`;
+    }
+  }
+
+  // Each text colour, against everything it is drawn on, read or moved until it reads.
+  const check = (key: string, token: string, given: string | undefined, fallback: string, against: Rgb[], needed: number) => {
+    if (!given && !surfacesSet) return;
+    const start = rgb(given ?? fallback);
+    // Moved the way the window asks (darker on a light one); where no shade that way reads,
+    // the other way, and where neither does (a mid grey window), the shade that reads best.
+    const least = (c: Rgb) => Math.min(...against.map((bg) => contrast(c, bg)));
+    const first = readableAgainst(start, against, needed, way);
+    const other = readableAgainst(start, against, needed, way === "darker" ? "lighter" : "darker");
+    const made = least(first) >= needed || least(first) >= least(other) ? first : other;
+    const hex = rgbHex(made);
+    if (hex !== rgbHex(start)) adjusted.push({ key: `${scheme}.${key}`, from: rgbHex(start), to: hex, needed });
+    if (given || hex !== rgbHex(start)) out.text[token] = hex;
+  };
+  check("text", "--text", colours.text, d.text, [bg, sheet, field], 7);
+  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [bg, sheet], 4.5);
+  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [bg, sheet], 4.5);
+  check("danger", "--danger", colours.danger, d.danger, [bg, sheet], 4.5);
+  if (colours.separator) out.text["--separator"] = colours.separator;
+  // Increase Contrast keeps its own firmer secondary text and edges; the main text stays the theme's.
+  if (out.text["--text"]) out.firm["--text"] = out.text["--text"];
+
+  const shades = (seed: string, more: boolean) => {
+    const s = accentShades(rgb(seed), scheme, { more, surfaces: [bg, sheet] });
+    return {
+      "--accent": s.accent,
+      "--accent-strong": s.strong,
+      "--accent-deep": s.deep,
+      "--accent-fill": s.deep,
+      "--on-accent": s.on,
+      "--on-accent-2": s.on2,
+    };
+  };
+  for (const [part, key] of [["all", "accent"], ["notes", "notes"], ["calendar", "calendar"]] as const) {
+    const seed = colours[key];
+    if (!seed) continue;
+    out.accent[part] = shades(seed, false);
+    // Not said as an adjustment: an accent always has a deeper shade for text, Skykeep's own too.
+    out.accentMore[part] = shades(seed, true);
+  }
+  return out;
+}
+
+const block = (selector: string, vars: Record<string, string> | undefined) => {
+  if (!vars || Object.keys(vars).length === 0) return "";
+  return `${selector} { ${Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join(" ")} }\n`;
+};
+
+const DEFAULT_UI = 'Inter, "Inter Variable", "Adwaita Sans", system-ui, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif';
+const DEFAULT_MONO = 'ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace';
+
+/**
+ * A theme as one stylesheet: weighty enough to win over tokens.css, yet below the desktop's
+ * accent (look.ts) when that is chosen, below Pure Black's surfaces in Dark, and below
+ * Increase Contrast's firmer secondary text and edges.
+ */
+export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] } {
+  let css = "";
+  const adjusted: Adjustment[] = [];
+  const fonts: Record<string, string> = {};
+  if (theme.fonts.ui) fonts["--font-ui"] = `"${theme.fonts.ui}", ${DEFAULT_UI}`;
+  if (theme.fonts.mono) fonts["--font-mono"] = `"${theme.fonts.mono}", ${DEFAULT_MONO}`;
+  css += block(":root:root:root", fonts);
+  for (const scheme of ["light", "dark"] as const) {
+    const colours = theme[scheme];
+    if (!colours) continue;
+    const r = resolve(colours, scheme);
+    adjusted.push(...r.adjusted);
+    const at = `:root:root:root[data-scheme="${scheme}"]`;
+    const others = ':not([data-app="notes"]):not([data-app="calendar"])';
+    css += block(scheme === "dark" ? `${at}:not([data-black])` : at, r.surfaces);
+    css += block(`${at}:not([data-contrast="more"])`, r.text);
+    css += block(`${at}[data-contrast="more"]`, r.firm);
+    css += block(`${at}${others}:not([data-contrast="more"])`, r.accent.all);
+    css += block(`${at}${others}[data-contrast="more"]`, r.accentMore.all);
+    for (const app of ["notes", "calendar"] as const) {
+      css += block(`${at}[data-app="${app}"]:not([data-contrast="more"])`, r.accent[app]);
+      css += block(`${at}[data-app="${app}"][data-contrast="more"]`, r.accentMore[app]);
+    }
+  }
+  return { css, adjusted };
+}
+
+// ---- The chosen theme, kept and drawn in every window.
+
+export const storedThemeFile = (): string | null => {
+  try {
+    return window.localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+};
+
+export interface Found {
+  file: string;
+  parsed: Parsed;
+}
+
+let found: Found[] = [];
+const heard = new Set<() => void>();
+export const themesFound = (): Found[] => found;
+export function onThemes(fn: () => void): () => void {
+  heard.add(fn);
+  return () => heard.delete(fn);
+}
+
+/** The chosen theme drawn, or Skykeep's own look when none is chosen or it can't be read. */
+export function applyThemeFile() {
+  let sheet = document.getElementById("sk-theme") as HTMLStyleElement | null;
+  if (!sheet) {
+    sheet = document.createElement("style");
+    sheet.id = "sk-theme";
+    // Before the accent's sheet (look.ts), so the desktop's accent, when chosen, wins.
+    const accent = document.getElementById("sk-accent");
+    if (accent) document.head.insertBefore(sheet, accent);
+    else document.head.appendChild(sheet);
+  }
+  const chosen = storedThemeFile();
+  const theme = chosen ? found.find((f) => f.file === chosen)?.parsed.theme : null;
+  const css = theme ? themeSheet(theme).css : "";
+  if (sheet.textContent !== css) sheet.textContent = css;
+  // The window's own colour follows the page's (tint.ts watches the root for it).
+  document.documentElement.dataset.themeFile = theme ? theme.file : "";
+}
+
+export function chooseThemeFile(file: string | null) {
+  try {
+    if (file) window.localStorage.setItem(KEY, file);
+    else window.localStorage.removeItem(KEY);
+  } catch {
+    // Applies for now.
+  }
+  applyThemeFile();
+  paceThemes();
+}
+
+let reading: Promise<void> | null = null;
+let lastText = "";
+/** The themes folder read again; drawn again only when a file in it changed. */
+export function readThemes(): Promise<void> {
+  reading ??= import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke<{ file: string; text: string }[]>("themes_read"))
+    .then((files) => {
+      const text = JSON.stringify(files ?? []);
+      if (text === lastText) return;
+      lastText = text;
+      found = (files ?? []).map((f) => ({ file: f.file, parsed: parseTheme(f.file, f.text) }));
+      applyThemeFile();
+      for (const fn of heard) fn();
+    })
+    .catch(() => {})
+    .finally(() => {
+      reading = null;
+    });
+  return reading;
+}
+
+let watchers = 0;
+/** Read the folder every two seconds while asked (Settings open), so a file being made shows as it is saved. */
+export function watchThemes(): () => void {
+  watchers++;
+  void readThemes();
+  const timer = window.setInterval(() => void readThemes(), 2000);
+  return () => {
+    watchers--;
+    window.clearInterval(timer);
+  };
+}
+
+/**
+ * Every window: the theme drawn at start, read again every two seconds while one is chosen
+ * (a theme being edited shows as it is saved), and a choice made in another window followed.
+ */
+export function followThemeFiles() {
+  // No timer at all while no theme is chosen: an idle window wakes for nothing.
+  let timer: number | undefined;
+  const pace = () => {
+    const wanted = storedThemeFile() !== null;
+    if (wanted && timer === undefined) {
+      timer = window.setInterval(() => {
+        if (watchers === 0) void readThemes();
+      }, 2000);
+    } else if (!wanted && timer !== undefined) {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
+  };
+  if (storedThemeFile() !== null) void readThemes();
+  pace();
+  paceThemes = pace;
+  window.addEventListener("storage", (e) => {
+    if (e.key === KEY || e.key === null) {
+      applyThemeFile();
+      pace();
+      if (storedThemeFile() !== null) void readThemes();
+    }
+  });
+}
+let paceThemes = () => {};
+
+/** What a theme's colours needed moving to read, for Settings to say. */
+export const themeAdjustments = (theme: Theme): Adjustment[] => themeSheet(theme).adjusted;
+
+/** Whether a colour reads on another, for Settings' notes on a theme. */
+export const ratio = (a: string, b: string) => contrast(hexRgb(a), hexRgb(b));

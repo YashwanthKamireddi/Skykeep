@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/theme.schema.json",
+  "title": "Skykeep theme",
+  "description": "A Skykeep theme: colours and font names, read from Skykeep's themes folder. See docs/theming.md.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema": {
+      "const": 1,
+      "description": "The theme format's version. This Skykeep reads 1."
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 60,
+      "description": "Shown in Settings › General › Theme. The file's name when left out."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ui": {
+          "$ref": "#/$defs/font",
+          "description": "The interface's font, by name. Skykeep's own follow it where it isn't installed."
+        },
+        "mono": {
+          "$ref": "#/$defs/font",
+          "description": "The fixed-width font, for code in notes."
+        }
+      }
+    },
+    "light": {
+      "$ref": "#/$defs/colours",
+      "description": "Colours in Light. Left out, Light is Skykeep's own."
+    },
+    "dark": {
+      "$ref": "#/$defs/colours",
+      "description": "Colours in Dark. Left out, Dark is Skykeep's own."
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "font": {
+      "type": "string",
+      "pattern": "^[\\p{L}\\p{N} ._-]{1,64}$"
+    },
+    "colour": {
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+    },
+    "colours": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/colour",
+          "description": "The window, behind everything."
+        },
+        "sheet": {
+          "$ref": "#/$defs/colour",
+          "description": "Panes, cards and sheets that sit on the window."
+        },
+        "field": {
+          "$ref": "#/$defs/colour",
+          "description": "Text fields and the search field."
+        },
+        "text": {
+          "$ref": "#/$defs/colour",
+          "description": "Text. Made to read at 7:1 on the window, a sheet and a field."
+        },
+        "secondaryText": {
+          "$ref": "#/$defs/colour",
+          "description": "Dates, counts, second lines. 4.5:1 on the window and a sheet."
+        },
+        "tertiaryText": {
+          "$ref": "#/$defs/colour",
+          "description": "The quietest text. 4.5:1 on the window and a sheet."
+        },
+        "separator": {
+          "type": "string",
+          "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "description": "Lines between rows; may carry alpha (#rrggbbaa)."
+        },
+        "accent": {
+          "$ref": "#/$defs/colour",
+          "description": "Buttons, selection and links in every app but Notes and Calendar. Its text and filled shades are worked out to read."
+        },
+        "notes": {
+          "$ref": "#/$defs/colour",
+          "description": "Notes' own colour (Skykeep's: amber)."
+        },
+        "calendar": {
+          "$ref": "#/$defs/colour",
+          "description": "Calendar's own colour (Skykeep's: red)."
+        },
+        "danger": {
+          "$ref": "#/$defs/colour",
+          "description": "Delete and warnings. 4.5:1 on the window and a sheet."
+        }
+      }
+    }
+  }
+}

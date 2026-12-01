@@ -9,7 +9,7 @@
  * keeps its amber and Calendar its red unless the accent is asked for there too: each app's
  * colour is how it is told apart.
  */
-import { accentShades, type Rgb } from "./palette";
+import { accentShades, type Rgb } from "./palette.ts";
 
 export type AccentChoice = "skykeep" | "desktop";
 const ACCENT_KEY = "skykeep.accent";

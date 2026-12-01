@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/theme.schema.json",
+  "schema": 1,
+  "name": "Wallpaper",
+  "author": "matugen",
+  "light": {
+    "background": "{{colors.surface.light.hex}}",
+    "sheet": "{{colors.surface_container_low.light.hex}}",
+    "field": "{{colors.surface_container_lowest.light.hex}}",
+    "text": "{{colors.on_surface.light.hex}}",
+    "secondaryText": "{{colors.on_surface_variant.light.hex}}",
+    "tertiaryText": "{{colors.outline.light.hex}}",
+    "accent": "{{colors.primary.light.hex}}",
+    "danger": "{{colors.error.light.hex}}"
+  },
+  "dark": {
+    "background": "{{colors.surface.dark.hex}}",
+    "sheet": "{{colors.surface_container_low.dark.hex}}",
+    "field": "{{colors.surface_container_lowest.dark.hex}}",
+    "text": "{{colors.on_surface.dark.hex}}",
+    "secondaryText": "{{colors.on_surface_variant.dark.hex}}",
+    "tertiaryText": "{{colors.outline.dark.hex}}",
+    "accent": "{{colors.primary.dark.hex}}",
+    "danger": "{{colors.error.dark.hex}}"
+  }
+}
