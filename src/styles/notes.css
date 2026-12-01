@@ -483,12 +483,8 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .nf-drawing { display: block; max-width: min(100%, 640px); height: auto; cursor: zoom-in; }
 .nf-picture img.nf-drawing { background: none; box-shadow: none; }
 .nf-ink-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .nf-ink-light { display: none; }
-  :root:not([data-theme="light"]) .nf-ink-dark { display: block; }
-}
-:root[data-theme="dark"] .nf-ink-light { display: none; }
-:root[data-theme="dark"] .nf-ink-dark { display: block; }
+:root[data-scheme="dark"] .nf-ink-light { display: none; }
+:root[data-scheme="dark"] .nf-ink-dark { display: block; }
 
 /* An attachment chosen in the note (clicked once, as Notes selects one): marked by an accent
    ring around the thing itself — a picture's own edges, a chip's own — never the box the

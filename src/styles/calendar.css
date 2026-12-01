@@ -755,19 +755,11 @@
 /* Calendar's question for a repeating event: what it is, then the two answers. */
 
 /* In the dark the calendar's colour is lifted toward white instead. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .cx-block, :root:not([data-theme="light"]) .cx-bar-event { color: color-mix(in srgb, var(--cal) 45%, #fff); }
-}
-/* The same, when Settings chooses Dark whatever the system says. */
-:root[data-theme="dark"] .cx-block, :root[data-theme="dark"] .cx-bar-event { color: color-mix(in srgb, var(--cal) 45%, #fff); }
+:root[data-scheme="dark"] :is(.cx-block, .cx-bar-event) { color: color-mix(in srgb, var(--cal) 45%, #fff); }
 
 /* Reminders' words take their list's colour, deepened to read in light and lifted in dark. */
 .cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title { color: color-mix(in srgb, var(--cal, var(--text)) 56%, #000); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .cx-reminder, :root:not([data-theme="light"]) .cx-item.is-reminder .cx-item-title, :root:not([data-theme="light"]) .cx-pane-reminder .cx-pane-title { color: color-mix(in srgb, var(--cal, var(--text)) 50%, #fff); }
-}
-/* The same, when Settings chooses Dark whatever the system says. */
-:root[data-theme="dark"] .cx-reminder, :root[data-theme="dark"] .cx-item.is-reminder .cx-item-title, :root[data-theme="dark"] .cx-pane-reminder .cx-pane-title { color: color-mix(in srgb, var(--cal, var(--text)) 50%, #fff); }
+:root[data-scheme="dark"] :is(.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title) { color: color-mix(in srgb, var(--cal, var(--text)) 50%, #fff); }
 .cx-reminder.is-done, .cx-item.is-reminder.is-done .cx-item-title { color: var(--text-3); }
 
 /* Go to Date… (⇧⌘T): a small date field under Today. Opaque and drawn at once, as the other

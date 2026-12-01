@@ -278,11 +278,14 @@
    under white). */
 :root[data-app="calendar"] { --accent: #e0313f; --accent-strong: #c8323a; --accent-deep: #c8323a; }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; }
-  :root:not([data-theme="light"])[data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
-  :root:not([data-theme="light"])[data-app="calendar"] { --accent: #ff6b70; --accent-strong: #ff6b70; --accent-deep: #c8323a; }
-  :root:not([data-theme="light"]) {
+/* Dark: drawn when data-scheme says so, which theme.ts sets from the choice in Settings or,
+   for Automatic, from the system's appearance. The engine's own controls (date fields,
+   scrollbars) follow it too. */
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; }
+:root[data-scheme="dark"][data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
+:root[data-scheme="dark"][data-app="calendar"] { --accent: #ff6b70; --accent-strong: #ff6b70; --accent-deep: #c8323a; }
+:root[data-scheme="dark"] {
     --bg: #151a22;
     --sheet: #1e242e;
     --text: #eef2f7;
@@ -304,40 +307,7 @@
     --veil-rim: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.2), inset 0 0 0 var(--hairline) rgba(255, 255, 255, 0.1);
     --veil-edge: rgba(0, 0, 0, 0.5);
     --veil-lift: 0 10px 36px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.35);
-  }
 }
-/* The same, when Settings chooses Dark whatever the system says. */
-:root[data-theme="dark"] { --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; }
-:root[data-theme="dark"][data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
-:root[data-theme="dark"][data-app="calendar"] { --accent: #ff6b70; --accent-strong: #ff6b70; --accent-deep: #c8323a; }
-:root[data-theme="dark"] {
-    --bg: #151a22;
-    --sheet: #1e242e;
-    --text: #eef2f7;
-    --text-2: #b4bdc9;
-    --text-3: #9aa4b2;
-    --separator: rgba(238, 242, 247, 0.13);
-    --field: #10141a;
-    --field-edge: rgba(238, 242, 247, 0.16);
-    --field-edge-hover: rgba(238, 242, 247, 0.28);
-    --danger: #ff6b6b;
-    --note-c1: #bf5af2; --note-c2: #ff375f; --note-c3: #ff9f0a; --note-c4: #63e6e2; --note-c5: #0a84ff;
-    --sk-blue-strong: #2f9bff; --sk-red: #ff6b70; --sk-orange-strong: #f0a23a; --sk-amber-strong: #f2b33d;
-    --tool-drop: 0 2px 10px rgba(0, 0, 0, 0.4);
-    --shadow-sheet: 0 18px 50px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
-    --shadow-field: inset 0 1px 1px rgba(0, 0, 0, 0.25);
-    --veil: rgba(34, 40, 50, 0.56);
-    --veil-rgb: 34 40 50;
-    --veil-sheer-rgb: 26 31 40;
-    --veil-rim: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.2), inset 0 0 0 var(--hairline) rgba(255, 255, 255, 0.1);
-    --veil-edge: rgba(0, 0, 0, 0.5);
-    --veil-lift: 0 10px 36px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.35);
-  }
-
-/* Settings can choose the appearance rather than follow the system; the engine's own
-   controls — date fields, scrollbars — follow it too. */
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
@@ -422,13 +392,5 @@ body {
     --veil-frost: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet); }
 }
 
-@media (prefers-contrast: more) {
-  :root:root:root {
-    --veil: var(--bg);
-    --veil-thick: var(--sheet);
-    --veil-blur: none;
-    --veil-frost: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet);
-    --field-edge: rgba(0, 0, 0, 0.55);
-    --separator: rgba(0, 0, 0, 0.42);
-  }
-}
+/* Increase Contrast turns the glass opaque: a11y.css, under data-contrast. */
+

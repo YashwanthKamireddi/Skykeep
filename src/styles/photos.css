@@ -247,8 +247,7 @@
 }
 /* The background is its own layer, so it can come up while the photo stays solid. */
 .px-backdrop { position: absolute; inset: 0; z-index: -1; background: var(--bg); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .px-backdrop { background: #0b0b0c; } }
-:root[data-theme="dark"] .px-backdrop { background: #0b0b0c; }
+:root[data-scheme="dark"] .px-backdrop { background: #0b0b0c; }
 .px-viewer-bar {
   position: absolute;
   inset: 0 0 auto 0;

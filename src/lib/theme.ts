@@ -14,9 +14,20 @@ export function storedTheme(): Theme {
   }
 }
 
+/** The system's own appearance, as the engine reports it. */
+const systemDark = () => window.matchMedia?.("(prefers-color-scheme: dark)");
+
+/**
+ * `data-theme` is the choice ("light", "dark", or absent for Automatic); `data-scheme` is
+ * what is drawn, always "light" or "dark", and the only thing the stylesheets read: each
+ * appearance's colours are written once, under it, rather than once for the system's
+ * appearance and again for the one chosen in Settings.
+ */
 export function applyTheme(theme: Theme) {
-  if (theme === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  if (theme === "auto") delete root.dataset.theme;
+  else root.dataset.theme = theme;
+  root.dataset.scheme = theme === "auto" ? (systemDark()?.matches ? "dark" : "light") : theme;
 }
 
 export function setTheme(theme: Theme) {
@@ -49,22 +60,33 @@ export function followTheme() {
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === null) applyTheme(storedTheme());
   });
+  // Automatic follows the system's appearance as it changes.
+  systemDark()?.addEventListener?.("change", () => applyTheme(storedTheme()));
 }
 
 /**
- * The desktop's Increase Contrast, where the engine does not say it itself: on Linux the app
- * reads the Settings portal (appearance.rs) and the root is marked `data-contrast="more"`,
- * which a11y.css treats as `prefers-contrast: more`. Followed as it changes.
+ * The desktop's Increase Contrast, marked on the root as `data-contrast="more"`, the only
+ * switch a11y.css reads. Two places say it: the engine (`prefers-contrast: more`, which
+ * WebView2 maps from Windows) and, on Linux, where WebKitGTK maps nothing, the Settings
+ * portal that appearance.rs reads. Either one is enough; both are followed as they change.
  */
 export function followContrast() {
-  const mark = (more: unknown) => {
-    if (more === true) document.documentElement.dataset.contrast = "more";
+  const engine = window.matchMedia?.("(prefers-contrast: more)");
+  let desktop = false;
+  const mark = () => {
+    if (desktop || engine?.matches) document.documentElement.dataset.contrast = "more";
     else delete document.documentElement.dataset.contrast;
+  };
+  mark();
+  engine?.addEventListener?.("change", mark);
+  const fromDesktop = (more: unknown) => {
+    desktop = more === true;
+    mark();
   };
   void import("@tauri-apps/api/core")
     .then(({ invoke }) => invoke<boolean>("system_contrast"))
-    .then(mark, () => {});
+    .then(fromDesktop, () => {});
   void import("@tauri-apps/api/event")
-    .then(({ listen }) => listen<boolean>("quince://contrast", (e) => mark(e.payload)))
+    .then(({ listen }) => listen<boolean>("quince://contrast", (e) => fromDesktop(e.payload)))
     .catch(() => {});
 }
