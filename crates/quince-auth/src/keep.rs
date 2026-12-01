@@ -77,6 +77,9 @@ pub(crate) struct Keeping {
     /// The session token last seen: a new session (signed in since) is not doubted for what
     /// the old one met.
     token: Option<String>,
+    /// The phone's one-service passes Apple answered "sign in again", each with the renewal it
+    /// went out under and when (see [`Client::service_refused`]).
+    refused_by: Vec<(String, u64, Instant)>,
 }
 
 impl Client {
@@ -240,6 +243,34 @@ impl Client {
     /// as before renewing existed. One service refusing may be its own doing.
     pub fn session_look_again(&mut self) {
         self.keeping.alive_at = None;
+    }
+
+    /// The phone's pass of `service`, sent under renewal `generation`, was answered "sign in
+    /// again". The phone passes one service at a time, so the desktop's rule is kept across
+    /// them: a second service refused under the same cookies, within [`RENEW_GAP`], is the
+    /// session's doing, and the next look renews it ([`Self::session_refused`]); one service
+    /// alone is only asked about afresh ([`Self::session_look_again`]). Before, the phone never
+    /// renewed: `/validate` went on vouching for a session every service refused, and every
+    /// pass failed, on every service, for good (#374).
+    pub fn service_refused(&mut self, service: &str, generation: u64) {
+        if generation < self.keeping.generation {
+            // Refused under cookies renewed since: already mended.
+            self.session_look_again();
+            return;
+        }
+        let now = Instant::now();
+        self.keeping.refused_by.retain(|(s, g, at)| {
+            *g == generation && now.duration_since(*at) < RENEW_GAP && s != service
+        });
+        let others = !self.keeping.refused_by.is_empty();
+        self.keeping
+            .refused_by
+            .push((service.to_string(), generation, now));
+        if others {
+            self.session_refused(generation);
+        } else {
+            self.session_look_again();
+        }
     }
 
     /// A person's request was answered without a look at the session (renewed since, or the

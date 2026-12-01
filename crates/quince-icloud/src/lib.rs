@@ -189,16 +189,122 @@ pub(crate) fn approval_needed(status: reqwest::StatusCode, body: &str) -> Result
     Ok(())
 }
 
-/// What went wrong reaching Apple, in words a person can act on — the address left out.
+/// What went wrong reaching Apple, in words a person can act on — the address left out. A
+/// connection that never opened says which step failed (#374: "Apple didn't answer" on every
+/// service, with nothing to tell a name not found from a refused certificate): those three are
+/// different fixes, and the only clue a report carries.
 fn network_words(e: &reqwest::Error) -> String {
     if e.is_timeout() {
         "iCloud took too long to answer. Check your connection and try again.".into()
     } else if e.is_connect() {
-        "Couldn't reach iCloud. Check your connection and try again.".into()
+        match connect_step(e) {
+            Connect::Name => "Couldn't find iCloud's server: this network's DNS didn't answer for it. Check your connection, Private DNS or any ad blocker, and try again.".into(),
+            Connect::Secure => "Couldn't make a secure connection to iCloud: something on this network answered in its place. Check for a VPN, proxy or filter, and try again.".into(),
+            Connect::Other => "Couldn't reach iCloud. Check your connection and try again.".into(),
+        }
     } else if e.is_body() || e.is_decode() {
         "iCloud's answer was cut off. Try again.".into()
     } else {
         "The connection to iCloud dropped. Try again.".into()
+    }
+}
+
+/// Which step of opening a connection failed.
+#[derive(Debug, PartialEq, Eq)]
+enum Connect {
+    /// The server's name was not found (DNS, or the client's own Apple-only resolver).
+    Name,
+    /// The TLS handshake failed: a certificate not Apple's, or not TLS at all.
+    Secure,
+    /// Anything else: refused, reset, unreachable.
+    Other,
+}
+
+/// The step a connection error failed at, from the words of its causes (hyper's "dns error",
+/// rustls's certificate and handshake errors): neither crate offers a kind to match on.
+fn connect_step(e: &reqwest::Error) -> Connect {
+    let mut chain = String::new();
+    let mut cause: Option<&dyn std::error::Error> = Some(e);
+    while let Some(c) = cause {
+        chain.push_str(&c.to_string().to_ascii_lowercase());
+        chain.push('\n');
+        cause = c.source();
+    }
+    if chain.contains("dns error") || chain.contains("failed to lookup") {
+        Connect::Name
+    } else if ["certificate", "handshake", "tls", "corrupt message"]
+        .iter()
+        .any(|w| chain.contains(w))
+    {
+        Connect::Secure
+    } else {
+        Connect::Other
+    }
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use super::*;
+
+    /// A resolver that finds nothing: as a network whose DNS doesn't answer for Apple.
+    struct NoName;
+    impl reqwest::dns::Resolve for NoName {
+        fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+            Box::pin(async {
+                let e: Box<dyn std::error::Error + Send + Sync> = "no such host".into();
+                Err(e)
+            })
+        }
+    }
+
+    /// Each way a connection fails to open is said as its own (#374), never the address.
+    #[tokio::test]
+    async fn a_connection_that_never_opened_says_which_step_failed() {
+        // The name not found.
+        let http = reqwest::Client::builder()
+            .dns_resolver(std::sync::Arc::new(NoName))
+            .build()
+            .unwrap();
+        let e = http
+            .get("https://p42-ckdatabasews.icloud.com/database/1/x?dsid=1")
+            .send()
+            .await
+            .unwrap_err();
+        assert_eq!(connect_step(&e), Connect::Name, "{e:?}");
+        let words = Error::Network(e).to_string();
+        assert!(words.contains("Couldn't find iCloud's server"), "{words}");
+        assert!(!words.contains("p42") && !words.contains("dsid"), "{words}");
+
+        // Something not TLS answering in Apple's place: the handshake fails.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            while let Ok((mut s, _)) = listener.accept().await {
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\n\r\nhello").await;
+            }
+        });
+        let e = reqwest::Client::new()
+            .get(format!("https://{at}/"))
+            .send()
+            .await
+            .unwrap_err();
+        assert_eq!(connect_step(&e), Connect::Secure, "{e:?}");
+        assert!(Error::Network(e).to_string().contains("secure connection"));
+
+        // Nothing listening: refused, said as before.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        let e = reqwest::Client::new()
+            .get(format!("https://127.0.0.1:{port}/"))
+            .send()
+            .await
+            .unwrap_err();
+        assert_eq!(connect_step(&e), Connect::Other, "{e:?}");
+        assert!(Error::Network(e)
+            .to_string()
+            .starts_with("Couldn't reach iCloud."));
     }
 }
 

@@ -457,7 +457,10 @@ impl Account {
     pub fn contacts_read(&self, full: bool) -> Result<BookRead, EngineError> {
         use quince_icloud::contacts::{Pass, Tokens};
         let (lock, _) = self.library()?;
-        let (http, root, params) = self.contacts_service()?;
+        let ((http, root, params), generation) = self.service_at(
+            "contacts",
+            "Apple hasn't offered a contacts service for this account.",
+        )?;
         runtime().block_on(async {
             let _pass = PASS.lock().await;
             let since = if full {
@@ -471,8 +474,10 @@ impl Account {
             };
             match quince_icloud::contacts::pass(&http, &root, params, since)
                 .await
-                .map_err(failed)?
-            {
+                .map_err(|e| {
+                    self.refused("contacts", generation, &e.to_string());
+                    failed(e)
+                })? {
                 Pass::Unchanged(tokens) => {
                     lock.lock()
                         .await

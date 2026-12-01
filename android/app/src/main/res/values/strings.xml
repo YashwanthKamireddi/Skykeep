@@ -129,6 +129,8 @@
     <string name="main_your_data">Your data</string>
     <string name="main_adp_waiting">Check your iPhone, iPad or Mac and allow Skykeep. %1$s will sync as soon as you do.</string>
     <string name="main_adp_web_off">Advanced Data Protection is on, and Access iCloud Data on the Web is off. Turn it on in iCloud settings on your iPhone to sync here.</string>
+    <string name="main_icloud_terms">Apple has updated the iCloud Terms and Conditions. Sign in at icloud.com in a browser and agree to them, and Skykeep syncs again by itself.</string>
+    <string name="main_icloud_repair">Apple needs one more step on your Apple Account. Sign in at icloud.com in a browser and finish it, and Skykeep syncs again by itself.</string>
     <string name="main_adp_not_sent">Apple couldn\'t show the request on your devices. Make sure your iPhone is signed in to iCloud, then try again.</string>
     <string name="main_adp_held">Advanced Data Protection keeps %1$s until you approve Skykeep on one of your devices. Everything on this phone stays.</string>
     <string name="main_waiting_for_approval">Waiting for Approval</string>
@@ -149,6 +151,8 @@
     <string name="main_sign_in_expired">Your Apple sign-in has expired. Nothing is lost, and changes waiting to send are kept.</string>
     <string name="main_no_answer">Apple didn\'t answer. Skykeep will try again on its own.</string>
     <string name="main_no_answer_last">Apple didn\'t answer. Skykeep will try again on its own. Last synced %1$s.</string>
+    <string name="main_try_again_own">Skykeep will try again on its own.</string>
+    <string name="main_try_again_own_last">Skykeep will try again on its own. Last synced %1$s.</string>
     <plurals name="main_only_here_contacts">
     <item quantity="one">%1$d contact is only on this phone.</item>
     <item quantity="other">%1$d contacts are only on this phone.</item>
@@ -711,4 +715,10 @@
     <string name="sync_event_not_icloud">This event\'s calendar isn\'t an iCloud calendar.</string>
     <!-- A calendar kept on the phone at sign-out, named after the iCloud one ("Work (copy)"). -->
     <string name="signout_calendar_copy">%1$s (copy)</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep Notes</string>
+    <string name="launcher_reminders">Skykeep Reminders</string>
+    <string name="launcher_photos">Skykeep Photos</string>
+    <string name="launcher_drive">Skykeep Drive</string>
 </resources>

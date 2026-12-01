@@ -2,6 +2,8 @@ package io.github.yashwanthkamireddi.skykeep
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.yashwanthkamireddi.skykeep.sync.SessionEnded
+import io.github.yashwanthkamireddi.skykeep.ui.AppLaunch
+import io.github.yashwanthkamireddi.skykeep.ui.LAUNCHER_APP
 import io.github.yashwanthkamireddi.skykeep.ui.MainScreens
 import io.github.yashwanthkamireddi.skykeep.ui.Setup
 import io.github.yashwanthkamireddi.skykeep.ui.Welcome
@@ -45,10 +49,32 @@ private fun markWelcomed(context: Context) =
 
 class MainActivity : ComponentActivity() {
   private var widgetLaunch by mutableStateOf<WidgetLaunchTarget?>(null)
+  private var appLaunch by mutableStateOf<AppLaunch?>(null)
+
+  /**
+   * The app whose own launcher entry opened Skykeep (an activity-alias in AndroidManifest.xml,
+   * named in its meta-data), or null for Skykeep's own entry and anything else. The intent keeps
+   * the alias it was sent to; the activity's own componentName is always MainActivity.
+   */
+  private fun launchedApp(intent: Intent?): String? {
+    val component = intent?.component ?: return null
+    if (intent.action != Intent.ACTION_MAIN) return null
+    return runCatching {
+      val info = if (Build.VERSION.SDK_INT >= 33) {
+        packageManager.getActivityInfo(component, PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong()))
+      } else {
+        @Suppress("DEPRECATION") packageManager.getActivityInfo(component, PackageManager.GET_META_DATA)
+      }
+      info.metaData?.getString(LAUNCHER_APP)
+    }.getOrNull()
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     widgetLaunch = WidgetIntents.parseLaunchTarget(intent)
+    // Only a fresh start: one Android rebuilds (a rotation, or back from Recents after the
+    // process was let go) keeps the tab the person had, though the intent is still the alias's.
+    if (savedInstanceState == null) appLaunch = launchedApp(intent)?.let(::AppLaunch)
     // Skykeep's own updates: at most one look at GitHub a day, on opening (update/Updates.kt).
     if (savedInstanceState == null) io.github.yashwanthkamireddi.skykeep.update.Updates.onAppOpened(this)
     enableEdgeToEdge()
@@ -117,6 +143,8 @@ class MainActivity : ComponentActivity() {
               engine = engine!!,
               widgetLaunch = widgetLaunch,
               onWidgetLaunchConsumed = { widgetLaunch = null },
+              appLaunch = appLaunch,
+              onAppLaunchConsumed = { appLaunch = null },
               onSignedOut = { stage = Stage.SignIn },
             )
           }
@@ -129,5 +157,8 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     WidgetIntents.parseLaunchTarget(intent)?.let { widgetLaunch = it }
+    // Already running, opened from an app's launcher entry: that app. Skykeep's own entry
+    // leaves the person where they were.
+    launchedApp(intent)?.let { appLaunch = AppLaunch(it) }
   }
 }

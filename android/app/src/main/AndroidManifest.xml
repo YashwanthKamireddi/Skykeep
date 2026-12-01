@@ -49,14 +49,77 @@
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
         android:theme="@style/Theme.Skykeep">
+        <!-- singleTop: each app's entry below is an alias of this activity, with its own intent.
+             With Skykeep open, that intent reaches the running screen (onNewIntent), which turns
+             to the app; with the standard mode Android only brought the task forward and the tab
+             stayed. Not singleTask: that clears whatever is over Skykeep in its task (the photo
+             picker, a permission prompt, the update installer) whenever an entry is tapped; here
+             they stay, and the tap only brings the task back to them. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Each app in the launcher with its own name and icon, as on the desktop, opening
+             Skykeep straight at that app: the meta-data names it (MainActivity.launchedApp,
+             ui/Launchers.kt). Contacts and Calendar are the phone's own apps. -->
+        <activity-alias
+            android:name=".Reminders"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_reminders"
+            android:icon="@mipmap/ic_launcher_reminders"
+            android:roundIcon="@mipmap/ic_launcher_reminders_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="reminders" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Notes"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_notes"
+            android:icon="@mipmap/ic_launcher_notes"
+            android:roundIcon="@mipmap/ic_launcher_notes_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="notes" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Photos"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_photos"
+            android:icon="@mipmap/ic_launcher_photos"
+            android:roundIcon="@mipmap/ic_launcher_photos_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="photos" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Drive"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_drive"
+            android:icon="@mipmap/ic_launcher_drive"
+            android:roundIcon="@mipmap/ic_launcher_drive_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="drive" />
+        </activity-alias>
 
         <!-- Send to iPhone: in every app's Share sheet, for any file. -->
         <activity

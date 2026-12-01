@@ -2023,19 +2023,24 @@ export function DriveView() {
           }
           count={
             // How much is in it; its line is kept while it loads, so nothing moves when it comes.
-            <span className="drive-count" aria-live="polite">
-              {searching
+(() => {
+              const said = searching
                 ? foundCount === null
                   ? "\u00a0"
                   : t(foundCount === 1 ? "drive.itemOne" : "drive.itemMany", { count: foundCount })
                 : loaded
-                ? (() => {
-                    const n = rows.length;
-                    const items = t(n === 1 ? "drive.itemOne" : "drive.itemMany", { count: n });
-                    return available ? t("drive.itemsAvailable", { items, available }) : items;
-                  })()
-                : "\u00a0"}
-            </span>
+                  ? (() => {
+                      const n = rows.length;
+                      const items = t(n === 1 ? "drive.itemOne" : "drive.itemMany", { count: n });
+                      return available ? t("drive.itemsAvailable", { items, available }) : items;
+                    })()
+                  : "\u00a0";
+              return (
+                <span className="drive-count" aria-live="polite" title={said.trim() ? said : undefined}>
+                  {said}
+                </span>
+              );
+            })()
           }
         >
           {searching ? (

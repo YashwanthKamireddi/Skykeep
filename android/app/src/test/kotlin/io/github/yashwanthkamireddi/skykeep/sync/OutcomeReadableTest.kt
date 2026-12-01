@@ -19,4 +19,15 @@ class OutcomeReadableTest {
     assertNull(Outcome.readable("  "))
     assertNull(Outcome.readable(null))
   }
+
+  /**
+   * A failed sync's own words reach Home's card (#374: every failure said "Apple didn't answer",
+   * so a report could never tell a timeout from a refused session), each as its own sentence.
+   */
+  @Test
+  fun aFailureIsSaidInItsOwnWords() {
+    val timeout = "iCloud took too long to answer. Check your connection and try again."
+    assertEquals(timeout, Outcome.readable(timeout)?.let(Outcome::sentence))
+    assertEquals("This needs a fresh sign-in.", Outcome.readable("this needs a fresh sign-in")?.let(Outcome::sentence))
+  }
 }
