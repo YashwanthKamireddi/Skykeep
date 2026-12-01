@@ -218,6 +218,37 @@ pub fn dress(window: &tauri::WebviewWindow) {
     if let Some(native) = CHOSEN.lock().ok().and_then(|c| c.as_ref().map(|c| c.1)) {
         window.set_theme(native).ok();
     }
+    #[cfg(windows)]
+    plain_title_bar(window);
+}
+
+/// On Windows, the title bar drawn without its icon, as Windows' own newer apps draw theirs: a
+/// 256 px icon shrunk to the caption's 16 px read as a blur at the top of every window. The
+/// system's title bar is kept (a drawn one loses Windows 11's snap layouts in Tauri), and so is
+/// the window's icon: the taskbar, Alt+Tab and the window menu (Alt+Space) still show it.
+#[cfg(windows)]
+fn plain_title_bar(window: &tauri::WebviewWindow) {
+    use windows::Win32::UI::Controls::{
+        SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWICON,
+    };
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(hwnd) = w.hwnd() else { return };
+        let options = WTA_OPTIONS {
+            dwFlags: WTNCA_NODRAWICON,
+            dwMask: WTNCA_NODRAWICON,
+        };
+        // SAFETY: a live window of this process, on its own thread; the options outlive the
+        // call, which copies them.
+        let _ = unsafe {
+            SetWindowThemeAttribute(
+                hwnd,
+                WTA_NONCLIENT,
+                (&options as *const WTA_OPTIONS).cast(),
+                std::mem::size_of::<WTA_OPTIONS>() as u32,
+            )
+        };
+    });
 }
 
 /// The locale dates are written in here, as a BCP 47 tag (`en-GB`): `LC_ALL`, then `LC_TIME`,

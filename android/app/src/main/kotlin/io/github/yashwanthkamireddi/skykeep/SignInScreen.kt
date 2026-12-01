@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Image
@@ -94,7 +93,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
       .padding(horizontal = 28.dp).padding(top = 32.dp, bottom = 24.dp).widthIn(max = 460.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(88.dp).offset(x = (-16).dp))
+    Image(painterResource(R.drawable.skykeep_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(72.dp))
     when (step) {
       Step.Credentials -> {
         Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium)

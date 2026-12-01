@@ -18,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.yashwanthkamireddi.skykeep.R
@@ -73,7 +72,7 @@ private fun Fact(icon: Int, text: String) {
 @Composable
 fun Welcome(onContinue: () -> Unit) {
   Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp).padding(top = 40.dp, bottom = 20.dp)) {
-    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(112.dp).offset(x = (-20).dp))
+    Image(painterResource(R.drawable.skykeep_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(88.dp))
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.setup_welcome_title), style = MaterialTheme.typography.headlineLarge)
     Spacer(Modifier.height(12.dp))
