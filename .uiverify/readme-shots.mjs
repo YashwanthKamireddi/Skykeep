@@ -63,7 +63,9 @@ const sh = (cmd, args) => execFileSync(cmd, args, { stdio: ["ignore", "ignore", 
 // ---- The interface, served.
 let server = null;
 const up = async () => { try { return (await fetch(URL_)).ok; } catch { return false; } };
-if (!(await up())) {
+// The posters and the social preview are drawn from the icons alone: they need no interface.
+const NEEDS_UI = ONLY.size === 0 || [...ONLY].some((n) => n !== "social" && n !== "posters");
+if (NEEDS_UI && !(await up())) {
   const dist = path.join(WORK, "dist");
   execFileSync("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir"], { cwd: ROOT, stdio: "ignore" });
   server = spawn("npx", ["vite", "preview", "--outDir", dist, "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", detached: true });
@@ -83,7 +85,7 @@ const browser = await chromium.launch();
 
 // ---- Pictures, all drawn: the photo library, Drive's thumbnails, a note's picture, faces.
 const pictures = new Map();
-{
+if (NEEDS_UI) {
   const page = await browser.newPage();
   const specs = LIBRARY.map((p) => ({ name: p.id, w: p.w, h: p.h, scene: p.scene, seed: p.seed }));
   const L = [1200, 900], P = [900, 1200];
@@ -537,110 +539,63 @@ for (const scheme of want("hero") ? ["light", "dark"] : []) {
 }
 
 
-// ---- Posters, and GitHub's social preview, in the icons' world: the porcelain studio sweep,
-// the cloud-window mark and the name leading, then the six apps' real windows, whole, in a calm
-// grid, each badged at its corner with its own icon. Skykeep is always the largest word; the
-// iPhone line sits under it in quieter ink. Light windows only: one material, one light.
-// The social preview goes to docs/media; the rest to POSTERS (uploaded by hand).
+// ---- Posters, and GitHub's social preview: a family shot. The six apps' 3D icons, whole and
+// named, in one calm row (a grid on square and tall cards), the cloud-window mark and the name
+// above them, the value line below, all centred in the safe zone on the icons' porcelain
+// sweep. No screenshots (they turn to noise at feed size) and nothing cropped.
 const POSTER_APPS = [["notes", "Notes"], ["reminders", "Reminders"], ["calendar", "Calendar"],
   ["contacts", "Contacts"], ["drive", "Drive"], ["photos", "Photos"]];
-const POSTER_LINE = "The apps your iPhone syncs with,<br>on Linux, Windows and Android.";
-const POSTER_SUB = "Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos. Free and open source.";
-let posterShots = null;
-async function posterWindows() {
-  if (posterShots) return posterShots;
-  posterShots = {};
-  for (const [scene] of POSTER_APPS) {
-    const { ctx, page } = await open({ scheme: "light", storage: { "quince.drive.view": "grid" } });
-    await SCENES[scene](page);
-    await settled(page);
-    const raw = path.join(WORK, `poster-${scene}.png`);
-    await page.screenshot({ path: raw });
-    await ctx.close();
-    posterShots[scene] = b64(raw);
-  }
-  return posterShots;
-}
-// side: words on the left, grid on the right. top: words above, grid below.
+const POSTER_LINE = "The apps your iPhone syncs with, on Linux, Windows and Android.";
+const POSTER_FOOT = "Free and open source · Built in Rust";
+// cols: icons per row; icon: icon size; name/line/label: type sizes; gap: between icons.
 const POSTER_KINDS = {
-  social: { W: 1280, H: 640, layout: "side", pad: 64, text: 430, mark: 76, name: 74, line: 23, sub: 15, cols: 3, gap: 22 },
-  post: { W: 1600, H: 900, layout: "top", pad: 84, mark: 72, name: 72, line: 26, sub: 17, cols: 3, gap: 30 },
-  reddit: { W: 1200, H: 630, layout: "side", pad: 58, text: 400, mark: 70, name: 68, line: 21, sub: 14, cols: 3, gap: 20 },
-  banner: { W: 1500, H: 500, layout: "side", pad: 60, text: 470, mark: 64, name: 62, line: 21, sub: 14, cols: 3, gap: 18 },
-  square: { W: 1080, H: 1080, layout: "top", pad: 72, mark: 70, name: 70, line: 25, sub: 16, cols: 2, gap: 26 },
-  portrait: { W: 1080, H: 1350, layout: "top", pad: 76, mark: 76, name: 76, line: 27, sub: 17, cols: 2, gap: 28 },
+  social: { W: 1280, H: 640, cols: 6, icon: 132, gap: 36, mark: 72, name: 74, line: 26, label: 16, foot: 16 },
+  reddit: { W: 1200, H: 630, cols: 6, icon: 124, gap: 32, mark: 70, name: 72, line: 25, label: 16, foot: 16 },
+  post: { W: 1600, H: 900, cols: 6, icon: 150, gap: 46, mark: 84, name: 84, line: 30, label: 19, foot: 19 },
+  banner: { W: 1500, H: 500, cols: 6, icon: 96, gap: 30, mark: 52, name: 52, line: 20, label: 13, foot: 13 },
+  square: { W: 1080, H: 1080, cols: 3, icon: 170, gap: 64, mark: 76, name: 76, line: 27, label: 20, foot: 18 },
+  portrait: { W: 1080, H: 1350, cols: 3, icon: 190, gap: 70, mark: 84, name: 84, line: 30, label: 22, foot: 20 },
 };
 async function poster(name) {
   const k = POSTER_KINDS[name];
-  const shots = await posterWindows();
   const FONT = process.env.POSTER_FONT;
-  const side = k.layout === "side";
-  const rows = Math.ceil(POSTER_APPS.length / k.cols);
-  const words = `<div class="words">
-      <div class="brand"><img class="mark" src="data:image/png;base64,${b64(logoFile())}" alt=""><h1>Skykeep</h1></div>
-      <p class="line">${POSTER_LINE}</p>${side ? "" : `<p class="sub">${POSTER_SUB}</p>`}${side ? "${ICONROW}" : ""}</div>`;
-  const iconRow = `<div class="icons">${POSTER_APPS.map(([key]) => `<img src="data:image/png;base64,${b64(iconFile(key))}" alt="">`).join("")}</div>`;
-  // Wide cards: three large windows in a cascade, Notes in front, so each still reads at link size.
-  const CASCADE = [["photos", 0.36, 0.0], ["calendar", 0.18, 0.13], ["notes", 0, 0.26]];
-  const cascade = CASCADE.map(([key, dx, dy], i) => `<img class="c" data-dx="${dx}" data-dy="${dy}" style="z-index:${i + 1}" src="data:image/png;base64,${shots[key]}" alt="">`).join("");
-  const cards = POSTER_APPS.map(([key]) => `<figure><img class="w" src="data:image/png;base64,${shots[key]}" alt="">
-      <img class="badge" src="data:image/png;base64,${b64(iconFile(key))}" alt=""></figure>`).join("");
+  const icons = POSTER_APPS.map(([key, label]) => `<figure><img src="data:image/png;base64,${b64(iconFile(key))}" alt=""><figcaption>${label}</figcaption></figure>`).join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     ${FONT ? `@font-face{font-family:IS;src:url(data:font/ttf;base64,${b64(FONT)});font-weight:400 700;font-stretch:75% 100%}` : ""}
     *{margin:0;padding:0;box-sizing:border-box}
     html,body{width:${k.W}px;height:${k.H}px;overflow:hidden}
-    body{position:relative;background:${SWEEP.light};color:${FIELD.ink};font-family:IS,${UI_FONT}}
-    .words{position:absolute;left:${k.pad}px;${side ? `top:50%;transform:translateY(-50%);width:${k.text}px` : `top:${k.pad * 0.8}px;right:${k.pad}px`}}
-    .brand{display:flex;align-items:center;gap:${Math.round(k.name * 0.22)}px}
-    .mark{width:${k.mark}px;height:${k.mark}px;margin-left:-${Math.round(k.mark * 0.08)}px}
+    body{background:${SWEEP.light};color:${FIELD.ink};font-family:IS,${UI_FONT};
+      display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+    .brand{display:flex;align-items:center;gap:${Math.round(k.name * 0.24)}px}
+    .mark{width:${k.mark}px;height:${k.mark}px}
     h1{font-size:${k.name}px;line-height:1;font-weight:660;letter-spacing:-.03em}
-    .line{margin-top:${Math.round(k.line * 0.9)}px;font-size:${k.line}px;line-height:1.3;font-weight:520;letter-spacing:-.012em;color:#2C2C2E}
-    .sub{margin-top:${Math.round(k.sub * 0.8)}px;font-size:${k.sub}px;line-height:1.45;font-weight:480;color:#7A7A7E;max-width:${side ? k.text : k.W}px}
-    .g{position:absolute;display:grid;grid-template-columns:repeat(${k.cols},1fr);gap:${k.gap}px}
-    figure{position:relative}
-    .w{display:block;width:100%;aspect-ratio:1200/760;border-radius:${Math.round(k.W / 150)}px;object-fit:cover;object-position:top left;
-      box-shadow:${windowShadow(false)}}
-    .badge{position:absolute;left:-${Math.round(k.gap * 0.55)}px;top:-${Math.round(k.gap * 0.55)}px;width:var(--b);height:var(--b);
-      filter:drop-shadow(0 3px 5px rgba(0,0,0,.16))}
-    .icons{display:flex;gap:${Math.round(k.line * 0.5)}px;margin-top:${Math.round(k.line * 1.3)}px}
-    .icons img{width:${Math.round(k.line * 2.1)}px;height:${Math.round(k.line * 2.1)}px;margin-left:-${Math.round(k.line * 0.15)}px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.14))}
-    .c{position:absolute;display:block;aspect-ratio:1200/760;border-radius:${Math.round(k.W / 140)}px;box-shadow:${windowShadow(false)}}
-  </style></head><body>${words.replace("${ICONROW}", iconRow)}${side ? cascade : `<div class="g">${cards}</div>`}</body></html>`;
+    .line{margin-top:${Math.round(k.line * 0.75)}px;font-size:${k.line}px;line-height:1.3;font-weight:500;letter-spacing:-.012em;color:#3A3A3C;max-width:${Math.round(k.W * 0.8)}px}
+    .icons{margin-top:${Math.round(k.icon * 0.42)}px;display:grid;grid-template-columns:repeat(${k.cols},${k.icon}px);column-gap:${k.gap}px;row-gap:${Math.round(k.gap * 0.7)}px}
+    figure{display:flex;flex-direction:column;align-items:center}
+    figure img{width:${k.icon}px;height:${k.icon}px;display:block;filter:drop-shadow(0 ${Math.round(k.icon * 0.05)}px ${Math.round(k.icon * 0.06)}px rgba(0,0,0,.16))}
+    figcaption{margin-top:${Math.round(k.label * 0.55)}px;font-size:${k.label}px;font-weight:560;letter-spacing:-.005em;color:#48484A;white-space:nowrap}
+    .foot{margin-top:${Math.round(k.icon * 0.34)}px;font-size:${k.foot}px;font-weight:520;color:#8A8A8E;letter-spacing:.005em}
+  </style></head><body>
+    <div class="brand"><img class="mark" src="data:image/png;base64,${b64(logoFile())}" alt=""><h1>Skykeep</h1></div>
+    <p class="line">${POSTER_LINE}</p>
+    <div class="icons">${icons}</div>
+    <p class="foot">${POSTER_FOOT}</p>
+  </body></html>`;
   const page = await browser.newPage({ viewport: { width: k.W, height: k.H }, deviceScaleFactor: 2 });
-  await page.setContent(html, { waitUntil: "load" });
-  await page.evaluate(() => document.fonts.ready);
-  // The grid takes the room the words leave, as large as fits, centred in it; badges scale with it.
-  if (side) await page.evaluate(([W, H, pad]) => {
-    // The cascade fills the room right of the words: its back-right corner to the edge, its
-    // front window's foot to the bottom margin.
-    const words = document.querySelector(".words").getBoundingClientRect();
-    const box = { x: words.right + pad * 0.8, y: pad * 0.7, w: W - words.right - pad * 0.8, h: H - pad * 1.4 };
-    // Window width so the stack (w*(1+0.36) wide, h*(1+0.26) tall) fits; it may run off the
-    // right edge a little, as a stack on a desk is cropped by the frame.
-    const ww = Math.min(box.w / 1.2, (box.h / 1.26) * (1200 / 760));
-    const wh = (ww * 760) / 1200;
-    for (const c of document.querySelectorAll(".c")) {
-      c.style.width = `${ww}px`;
-      c.style.left = `${box.x + Number(c.dataset.dx) * ww}px`;
-      c.style.top = `${box.y + (box.h - wh * 1.26) / 2 + Number(c.dataset.dy) * wh}px`;
+  await page.setContent(html, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]));
+  // Nothing may touch the edge: the content must sit inside a 6% margin all round.
+  const fits = await page.evaluate(([W, H]) => {
+    const r = document.body.getBoundingClientRect();
+    let top = Infinity, bottom = 0, left = Infinity, right = 0;
+    for (const el of document.body.children) {
+      const b = el.getBoundingClientRect();
+      top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom); left = Math.min(left, b.left); right = Math.max(right, b.right);
     }
-  }, [k.W, k.H, k.pad]);
-  else await page.evaluate(([W, H, pad, side, cols, rows, gap]) => {
-    const words = document.querySelector(".words").getBoundingClientRect();
-    const g = document.querySelector(".g");
-    const box = side
-      ? { x: words.right + pad * 0.9, y: pad * 0.9, w: W - words.right - pad * 1.9, h: H - pad * 1.8 }
-      : { x: pad, y: words.bottom + pad * 0.75, w: W - pad * 2, h: H - words.bottom - pad * 1.5 };
-    const byW = (box.w - gap * (cols - 1)) / cols;
-    const byH = ((box.h - gap * (rows - 1)) / rows) * (1200 / 760);
-    const cw = Math.floor(Math.min(byW, byH));
-    const gw = cw * cols + gap * (cols - 1), gh = Math.round((cw * 760) / 1200) * rows + gap * (rows - 1);
-    g.style.width = `${gw}px`;
-    g.style.left = `${box.x + (box.w - gw) / 2}px`;
-    g.style.top = `${box.y + (box.h - gh) / 2}px`;
-    g.style.setProperty("--b", `${Math.round(Math.max(30, cw * 0.17))}px`);
-  }, [k.W, k.H, k.pad, side, k.cols, rows, k.gap]);
-  await page.waitForTimeout(300);
+    return top >= H * 0.06 && bottom <= H * 0.94 && left >= W * 0.06 && right <= W * 0.94;
+  }, [k.W, k.H]);
+  if (!fits) throw new Error(`poster ${name}: content reaches the edge; shrink its sizes`);
+  await page.waitForTimeout(200);
   const raw = path.join(WORK, `poster-${name}.png`);
   await page.screenshot({ path: raw });
   await page.close();
