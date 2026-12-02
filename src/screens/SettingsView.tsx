@@ -52,10 +52,10 @@ import {
 import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themeDrawn, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
-import remindersIcon from "../assets/apps/reminders.svg";
-import driveIcon from "../assets/apps/drive.svg";
-import photosIcon from "../assets/apps/photos.svg";
-import calendarIcon from "../assets/apps/calendar.svg";
+import remindersIcon from "../assets/apps/reminders.png";
+import driveIcon from "../assets/apps/drive.png";
+import photosIcon from "../assets/apps/photos.png";
+import calendarIcon from "../assets/apps/calendar.png";
 import { Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
