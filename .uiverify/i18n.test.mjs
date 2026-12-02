@@ -11,24 +11,24 @@ const leaves = (o, p = "") =>
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 const tags = (s) => [...s.matchAll(/<\/?(\w+)>/g)].map((m) => m[0]).join("");
 
-test("a key translates to English when English is active", () => {
-  setLanguage("en");
+test("a key translates to English when English is active", async () => {
+  await setLanguage("en");
   assert.equal(activeLanguage(), "en");
   assert.equal(t("common.cancel"), "Cancel");
   assert.equal(t("settings.general"), "General");
   assert.equal(t("settings.appearance"), "Appearance");
 });
 
-test("a key translates to Simplified Chinese when zh-CN is active", () => {
-  setLanguage("zh-CN");
+test("a key translates to Simplified Chinese when zh-CN is active", async () => {
+  await setLanguage("zh-CN");
   assert.equal(activeLanguage(), "zh-CN");
   assert.equal(t("common.cancel"), "取消");
   assert.equal(t("settings.general"), "通用");
   assert.equal(t("settings.appearance"), "外观");
 });
 
-test("a key translates to Traditional Chinese when zh-TW is active", () => {
-  setLanguage("zh-TW");
+test("a key translates to Traditional Chinese when zh-TW is active", async () => {
+  await setLanguage("zh-TW");
   assert.equal(activeLanguage(), "zh-TW");
   assert.equal(t("common.cancel"), "取消");
   assert.equal(t("settings.general"), "一般");
@@ -56,8 +56,8 @@ test("Traditional Chinese, by region or script, is zh-TW, and Simplified stays z
   }
 });
 
-test("a key translates to German when de is active", () => {
-  setLanguage("de");
+test("a key translates to German when de is active", async () => {
+  await setLanguage("de");
   assert.equal(activeLanguage(), "de");
   assert.equal(t("common.cancel"), "Abbrechen");
   assert.equal(t("settings.general"), "Allgemein");
@@ -66,8 +66,8 @@ test("a key translates to German when de is active", () => {
   assert.equal(appName("reminders"), "Erinnerungen");
 });
 
-test("a key translates to Indonesian when id is active", () => {
-  setLanguage("id");
+test("a key translates to Indonesian when id is active", async () => {
+  await setLanguage("id");
   assert.equal(activeLanguage(), "id");
   assert.equal(t("common.cancel"), "Batalkan");
   assert.equal(t("settings.general"), "Umum");
@@ -110,8 +110,8 @@ test("German from Germany, Austria or Switzerland is German, and a language not 
   }
 });
 
-test("a language asked for by name answers in it, whatever is active", () => {
-  setLanguage("zh-CN");
+test("a language asked for by name answers in it, whatever is active", async () => {
+  await setLanguage("zh-CN");
   assert.equal(t("common.cancel", undefined, "en"), "Cancel");
 });
 
@@ -119,12 +119,12 @@ test("missing string falls back to key when absent from all dictionaries", () =>
   assert.equal(t("nonexistent.key.test"), "nonexistent.key.test");
 });
 
-test("parameters interpolate into template placeholders in English and Chinese", () => {
-  setLanguage("en");
+test("parameters interpolate into template placeholders in English and Chinese", async () => {
+  await setLanguage("en");
   assert.equal(t("sync.updatedMinAgo", { count: 5 }), "Updated 5 min ago");
   assert.equal(t("sync.appUpdating", { name: "Notes" }), "Updating Notes…");
 
-  setLanguage("zh-CN");
+  await setLanguage("zh-CN");
   assert.equal(t("sync.updatedMinAgo", { count: 5 }), "更新于 5 分钟前");
   assert.equal(t("sync.appUpdating", { name: "备忘录" }), "正在更新备忘录…");
 });
@@ -137,11 +137,11 @@ test("language name helper returns readable name", () => {
   assert.equal(languageName("id"), "Bahasa Indonesia");
 });
 
-test("an app's name comes from its screen key or its service, and nothing else is an app", () => {
-  setLanguage("en");
+test("an app's name comes from its screen key or its service, and nothing else is an app", async () => {
+  await setLanguage("en");
   assert.equal(appName("drivews"), "Drive");
   assert.equal(appName("drive"), "Drive");
-  setLanguage("zh-CN");
+  await setLanguage("zh-CN");
   assert.equal(appName("notes"), "备忘录");
   assert.equal(appName("settings-extra"), null);
 });
@@ -168,8 +168,8 @@ for (const lang of LANGUAGES.filter((l) => l !== "en")) {
   });
 }
 
-test("French translates labels and keeps interpolation parameters", () => {
-  setLanguage("fr");
+test("French translates labels and keeps interpolation parameters", async () => {
+  await setLanguage("fr");
   assert.equal(t("common.cancel"), "Annuler");
   assert.equal(appName("reminders"), "Rappels");
   assert.equal(t("sync.updatedMinAgo", { count: 5 }), "Mis à jour il y a 5 min");
