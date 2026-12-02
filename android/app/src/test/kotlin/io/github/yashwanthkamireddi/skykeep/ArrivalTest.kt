@@ -26,7 +26,12 @@ class ArrivalTest {
     assertNull(arrival(signIn = false, app = "notes", widget = null, rebuilt = true).app)
   }
 
-  @Test fun aWidgetsTargetIsReadWhenAsked() {
+  /**
+   * Opened from a Reminders widget, then turned or switched to dark: the tab the person moved to
+   * since stays. Before, every rebuild read the widget's intent again and went back to Reminders.
+   */
+  @Test fun aWidgetsTargetIsReadOnce() {
     assertEquals(widget, arrival(signIn = false, app = null, widget = widget, rebuilt = false).widget)
+    assertNull(arrival(signIn = false, app = null, widget = widget, rebuilt = true).widget)
   }
 }

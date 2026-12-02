@@ -201,8 +201,8 @@ internal data class Arrival(val signIn: Boolean, val app: String?, val widget: W
  * notification's "Sign in to Skykeep again"), `app` (an app's own launcher entry), `widget` (a
  * Reminders widget's list or reminder). An activity Android rebuilt (a rotation, or back from
  * Recents after the process was let go) still holds the intent it was first opened with: an app's
- * entry is not read again, so the tab the person moved to since is kept; sign-in, checked against
- * the session, is.
+ * entry or a widget's target is not read again, so the tab the person moved to since is kept;
+ * sign-in, checked against the session, is.
  */
 internal fun arrival(signIn: Boolean, app: String?, widget: WidgetLaunchTarget?, rebuilt: Boolean) =
-  Arrival(signIn = signIn, app = app.takeUnless { rebuilt }, widget = widget)
+  Arrival(signIn = signIn, app = app.takeUnless { rebuilt }, widget = widget.takeUnless { rebuilt })
