@@ -63,6 +63,11 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
 /** Subscribe to language changes (compatible with useSyncExternalStore). */
+/** Hear every change of language, in this window or another (`followLanguage`). */
+export function onLanguage(listener: () => void) {
+  return subscribeLanguage(listener);
+}
+
 function subscribeLanguage(listener: () => void) {
   listeners.add(listener);
   return () => {

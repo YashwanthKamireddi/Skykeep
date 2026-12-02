@@ -28,7 +28,7 @@ pub struct Notice<'a> {
     pub body: &'a str,
     pub icon: &'a str,
     /// (key, label) pairs; "default" is a click on the notification itself.
-    pub actions: &'a [(&'a str, &'a str)],
+    pub actions: Vec<(&'a str, &'a str)>,
     pub category: Option<&'a str>,
     pub desktop_entry: Option<String>,
     pub sound: Sound,
@@ -53,18 +53,42 @@ pub enum Sound {
 /// unseen, or lost with a server that restarted.
 const KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 
-/// The answers waiting, by notification id.
+/// The answers waiting, by notification id, and the server that gave out those ids (its
+/// unique bus name).
 #[derive(Default)]
-struct Waiting(HashMap<u32, (Instant, Answer)>);
+struct Waiting {
+    answers: HashMap<u32, (Instant, Answer)>,
+    server: Option<String>,
+}
 
 impl Waiting {
     fn add(&mut self, id: u32, now: Instant, answer: Answer) {
-        self.0.retain(|_, (at, _)| now.duration_since(*at) < KEPT);
-        self.0.insert(id, (now, answer));
+        self.answers
+            .retain(|_, (at, _)| now.duration_since(*at) < KEPT);
+        self.answers.insert(id, (now, answer));
     }
     /// The answer for `id`, once: a second press finds nothing.
     fn take(&mut self, id: u32) -> Option<Answer> {
-        self.0.remove(&id).map(|(_, answer)| answer)
+        self.answers.remove(&id).map(|(_, answer)| answer)
+    }
+    /// A signal from `sender` is about our notifications only when it comes from the server
+    /// that showed them.
+    fn sent_by_ours(&self, sender: Option<&str>) -> bool {
+        self.server.is_some() && self.server.as_deref() == sender
+    }
+    /// The notification server is now `owner` (`None`: gone). A server that went took every
+    /// notification it showed with it, and the next one counts its ids from the start again:
+    /// kept, a click on another app's notification that happened to get one of those ids
+    /// (kestrel's restart from 1) was taken for a press on Skykeep's, and opened or even
+    /// completed a reminder. Whether anything was let go of.
+    fn server_now(&mut self, owner: Option<String>) -> bool {
+        if self.server == owner {
+            return false;
+        }
+        self.server = owner;
+        let had = !self.answers.is_empty();
+        self.answers.clear();
+        had
     }
 }
 
@@ -73,19 +97,114 @@ fn waiting() -> &'static Mutex<Waiting> {
     WAITING.get_or_init(Mutex::default)
 }
 
-/// The one connection, and its listener started the first time it is asked for.
+fn lock_waiting() -> std::sync::MutexGuard<'static, Waiting> {
+    waiting()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Told when a notification server takes the name (started, or back after a restart): what
+/// could not be shown while none was there can be shown now.
+static ON_SERVER: OnceLock<fn()> = OnceLock::new();
+
+/// Told when one of our notifications closed, by its id: dismissed, pressed or taken back.
+static ON_CLOSED: OnceLock<fn(u32)> = OnceLock::new();
+
+/// Call `then` with the id of each of our notifications that closes.
+pub fn on_closed(then: fn(u32)) {
+    let _ = ON_CLOSED.set(then);
+}
+
+/// Call `then` whenever a notification server appears.
+pub fn on_server(then: fn()) {
+    let _ = ON_SERVER.set(then);
+    // The watch starts with the connection.
+    let _ = bus();
+}
+
+/// The one connection, and its listeners started the first time it is asked for.
 fn bus() -> Option<&'static zbus::blocking::Connection> {
     static BUS: OnceLock<Option<zbus::blocking::Connection>> = OnceLock::new();
     BUS.get_or_init(|| {
         let conn = zbus::blocking::Connection::session().ok()?;
+        // The server now, before any notification is sent: every id is that server's.
+        lock_waiting().server_now(owner_on(&conn));
         let listening = conn.clone();
         std::thread::Builder::new()
             .name("notices".into())
             .spawn(move || listen(&listening))
             .ok()?;
+        let watching = conn.clone();
+        std::thread::Builder::new()
+            .name("notices-server".into())
+            .spawn(move || watch_server(&watching))
+            .ok()?;
         Some(conn)
     })
     .as_ref()
+}
+
+/// The unique bus name of the notification server now, if one is running.
+fn owner_on(conn: &zbus::blocking::Connection) -> Option<String> {
+    let reply = conn
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &SERVICE,
+        )
+        .ok()?;
+    reply.body().deserialize::<String>().ok()
+}
+
+/// The notification server now, as `bus` names it: alerts.rs keeps it beside the alerts it
+/// shows, so a Skykeep started again knows whether they are still on screen.
+pub fn server() -> Option<String> {
+    let _ = bus()?;
+    lock_waiting().server.clone()
+}
+
+/// Follow the notification server's name: a server that quits or restarts (kestrel does on
+/// every update) takes its notifications and their ids with it.
+fn watch_server(conn: &zbus::blocking::Connection) {
+    let rule = || -> zbus::Result<zbus::MatchRule<'static>> {
+        Ok(zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender("org.freedesktop.DBus")?
+            .interface("org.freedesktop.DBus")?
+            .member("NameOwnerChanged")?
+            .add_arg(SERVICE)?
+            .build())
+    };
+    let Ok(rule) = rule() else {
+        return;
+    };
+    let Ok(messages) = zbus::blocking::MessageIterator::for_match_rule(rule, conn, Some(16)) else {
+        return;
+    };
+    for message in messages.flatten() {
+        let Ok((name, _old, new)) = message.body().deserialize::<(String, String, String)>() else {
+            continue;
+        };
+        if name != SERVICE {
+            continue;
+        }
+        let owner = (!new.is_empty()).then_some(new);
+        let appeared = owner.is_some();
+        lock_waiting().server_now(owner);
+        if appeared {
+            if let Some(then) = ON_SERVER.get() {
+                then();
+            }
+        }
+    }
+}
+
+/// Answer presses on a notification this server showed before Skykeep started again (its id
+/// kept by alerts.rs): an alert left on screen by the last run still does what it says.
+pub fn adopt(id: u32, answer: impl FnOnce(&str) + Send + 'static) {
+    lock_waiting().add(id, Instant::now(), Box::new(answer));
 }
 
 fn listen(conn: &zbus::blocking::Connection) {
@@ -104,13 +223,16 @@ fn listen(conn: &zbus::blocking::Connection) {
     };
     for message in messages.flatten() {
         let header = message.header();
+        // Only the server that showed our notifications speaks for them: any other program
+        // may send a signal by these names.
+        let sender = header.sender().map(|s| s.as_str().to_string());
+        if !lock_waiting().sent_by_ours(sender.as_deref()) {
+            continue;
+        }
         match header.member().map(zbus::names::MemberName::as_str) {
             Some("ActionInvoked") => {
                 if let Ok((id, key)) = message.body().deserialize::<(u32, String)>() {
-                    let answer = waiting()
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .take(id);
+                    let answer = lock_waiting().take(id);
                     // On a thread of its own while it works (a tick waits on the library): the
                     // next signal is not held up behind it.
                     if let Some(answer) = answer {
@@ -120,10 +242,10 @@ fn listen(conn: &zbus::blocking::Connection) {
             }
             Some("NotificationClosed") => {
                 if let Ok((id, _reason)) = message.body().deserialize::<(u32, u32)>() {
-                    let _ = waiting()
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .take(id);
+                    let _ = lock_waiting().take(id);
+                    if let Some(then) = ON_CLOSED.get() {
+                        then(id);
+                    }
                 }
             }
             _ => {}
@@ -182,15 +304,23 @@ pub fn show(notice: &Notice<'_>, answer: impl FnOnce(&str) + Send + 'static) -> 
             timeout,
         ),
     );
-    let id = reply.and_then(|r| r.body().deserialize::<u32>()).ok()?;
+    let reply = reply.ok()?;
+    let id = reply.body().deserialize::<u32>().ok()?;
+    // The server that answered gave the id; known here, before its name change is heard on
+    // the watching thread, so that news can't let go of this answer.
+    held.server_now(reply.header().sender().map(|s| s.as_str().to_string()));
     held.add(id, Instant::now(), Box::new(answer));
     Some(id)
 }
 
 /// Take back a notification shown with `show`: gone from the screen and the server's list.
 /// The server says it closed, and its answer is let go of then (`listen`).
-pub fn close(id: u32) {
+/// `server` is the server that showed it: after a restart that id may be another app's.
+pub fn close(id: u32, server: &str) {
     if let Some(conn) = bus() {
+        if lock_waiting().server.as_deref() != Some(server) {
+            return;
+        }
         let _ = conn.call_method(Some(SERVICE), PATH, Some(SERVICE), "CloseNotification", &id);
     }
 }
@@ -224,6 +354,37 @@ mod tests {
         assert!(w.take(2).is_none(), "a second press finds nothing");
         // A week on, a new alert finds the old unanswered ones gone.
         w.add(9, start + KEPT, Box::new(|_| {}));
-        assert_eq!(w.0.len(), 1);
+        assert_eq!(w.answers.len(), 1);
+    }
+
+    /// A notification server that restarts gives out ids from the start again (kestrel's from
+    /// 1): the answers kept for the old server's ids are let go of, and its signals, or any
+    /// other program's, are not taken for presses on ours.
+    #[test]
+    fn a_restarted_server_cannot_press_an_old_alert() {
+        let mut w = Waiting::default();
+        assert!(!w.server_now(Some(":1.40".into())));
+        let pressed = Arc::new(AtomicUsize::new(0));
+        let counting = Arc::clone(&pressed);
+        w.add(
+            1,
+            Instant::now(),
+            Box::new(move |_| {
+                counting.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        assert!(w.sent_by_ours(Some(":1.40")));
+        assert!(!w.sent_by_ours(Some(":1.99")), "another program's signal");
+        assert!(!w.sent_by_ours(None));
+        // The same server, said again: nothing changes.
+        assert!(!w.server_now(Some(":1.40".into())));
+        assert_eq!(w.answers.len(), 1);
+        // It restarts: its notification 1 is gone with it, and the new server's 1 (another
+        // app's) is not ours.
+        assert!(w.server_now(None));
+        assert!(!w.server_now(Some(":1.77".into())));
+        assert!(w.take(1).is_none());
+        assert!(!w.sent_by_ours(Some(":1.40")));
+        assert_eq!(pressed.load(Ordering::SeqCst), 0);
     }
 }

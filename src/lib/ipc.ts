@@ -567,6 +567,8 @@ export const api = {
   downloadReveal: (path: string) => invoke<void>("download_reveal", { path }),
   settingsGet: () => invoke<{ reminderAlerts: boolean; eventAlerts: boolean }>("settings_get"),
   settingsSet: (key: "reminderAlerts" | "eventAlerts", on: boolean) => invoke<void>("settings_set", { key, on }),
+  /** The language this window speaks, for the alerts and the tray to speak it too. */
+  languageSet: (lang: string) => invoke<void>("language_set", { lang }),
   drivePutBack: (item: DriveItem) => invoke<void>("drive_put_back", { item }),
   driveDeleteForever: (item: DriveItem) => invoke<void>("drive_delete_forever", { item }),
   /** Recover, or delete for good, all of these in one request; what could not be, with why. */

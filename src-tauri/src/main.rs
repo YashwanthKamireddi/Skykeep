@@ -88,6 +88,7 @@ mod taskbar;
 mod timing;
 mod updates;
 mod video;
+mod words;
 
 use quince_auth::{Client, SignInOutcome, TwoFactorOptions};
 use quince_core::calendar::{Calendar, Event};
@@ -1282,8 +1283,8 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
                 alerts::tell(
                     app,
                     alerts::Sender::Skykeep,
-                    "Sign in again to keep syncing",
-                    "Open Skykeep to get a code from Apple. Your copy on this computer is still here.",
+                    words::SIGN_IN_AGAIN.get(),
+                    &words::sentences(words::GET_A_CODE.get(), words::STILL_HERE.get()),
                 );
             }
         }
@@ -1296,14 +1297,15 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
             let why = guard.ended_because().map(str::to_string);
             app.emit(NEEDS_SIGNIN, why.as_deref()).ok();
             if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                let body = why.map_or_else(
-                    || "Apple signed Skykeep out. Your copy on this computer is still here.".into(),
-                    |why| format!("{why} Your copy on this computer is still here."),
+                // Apple's own reason, when it gave one, is as Apple worded it.
+                let body = words::sentences(
+                    why.as_deref().unwrap_or(words::SIGNED_OUT.get()),
+                    words::STILL_HERE.get(),
                 );
                 alerts::tell(
                     app,
                     alerts::Sender::Skykeep,
-                    "Sign in to keep iCloud up to date",
+                    words::SIGN_IN_TO_KEEP.get(),
                     &body,
                 );
             }
@@ -1322,17 +1324,12 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
                 // with only the tray running. Never "Apple signed you out": it did not.
                 if !TOLD_ICLOUD.swap(true, std::sync::atomic::Ordering::Relaxed) {
                     let (title, body) = if guard.standing() == quince_auth::state::Standing::Terms {
-                        (
-                            "Agree to Apple's new iCloud terms",
-                            "Sign in at icloud.com and agree to them. Your copy on this computer is still here.",
-                        )
+                        (&words::AGREE_TERMS, &words::AGREE_AT_ICLOUD)
                     } else {
-                        (
-                            "Finish setting up iCloud",
-                            "Sign in at icloud.com to finish. Your copy on this computer is still here.",
-                        )
+                        (&words::FINISH_SETUP, &words::FINISH_AT_ICLOUD)
                     };
-                    alerts::tell(app, alerts::Sender::Skykeep, title, body);
+                    let body = words::sentences(body.get(), words::STILL_HERE.get());
+                    alerts::tell(app, alerts::Sender::Skykeep, title.get(), &body);
                 }
             } else {
                 TOLD_ICLOUD.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -7308,16 +7305,24 @@ mod linux_tray {
                 }
                 .into()
             };
+            // In the window's language (words.rs); `refresh` lays it out again when that changes.
+            use crate::words;
             vec![
-                item("Notes", |app| crate::apps::open(app, "notes")),
-                item("Reminders", |app| crate::apps::open(app, "reminders")),
-                item("Calendar", |app| crate::apps::open(app, "calendar")),
-                item("Contacts", |app| crate::apps::open(app, "contacts")),
-                item("Drive", |app| crate::apps::open(app, "drivews")),
-                item("Photos", |app| crate::apps::open(app, "photos")),
+                item(words::NOTES.get(), |app| crate::apps::open(app, "notes")),
+                item(words::REMINDERS.get(), |app| {
+                    crate::apps::open(app, "reminders");
+                }),
+                item(words::CALENDAR.get(), |app| {
+                    crate::apps::open(app, "calendar");
+                }),
+                item(words::CONTACTS.get(), |app| {
+                    crate::apps::open(app, "contacts");
+                }),
+                item(words::DRIVE.get(), |app| crate::apps::open(app, "drivews")),
+                item(words::PHOTOS.get(), |app| crate::apps::open(app, "photos")),
                 MenuItem::Separator,
-                item("Skykeep…", crate::apps::open_skykeep),
-                item("Quit Skykeep", |app| shutdown(app, 0)),
+                item(words::OPEN_SKYKEEP.get(), crate::apps::open_skykeep),
+                item(words::QUIT_SKYKEEP.get(), |app| shutdown(app, 0)),
             ]
         }
         // A panel restarting, or not there yet: the icon comes back when it does. Either way
@@ -7439,6 +7444,13 @@ mod linux_tray {
     /// The tray's handle, held so ksni's service keeps a reason to wait (see `spawn`).
     static HANDLE: std::sync::OnceLock<ksni::Handle<SkykeepTray>> = std::sync::OnceLock::new();
 
+    /// Lay the menu out again: its words are in a new language.
+    pub async fn refresh() {
+        if let Some(handle) = HANDLE.get() {
+            handle.update(|_| {}).await;
+        }
+    }
+
     pub fn spawn(app: tauri::AppHandle) {
         // In the app's cache folder, a path the panel outside a Flatpak or Snap can read too
         // (~/.var/app/<id>/cache, ~/snap/<name>/<rev>/.cache).
@@ -7490,21 +7502,35 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// A place in the tray, so Quince stays running — and ringing reminders — with its window
-/// closed, and can be opened again or quit from there.
+/// The tray's menu, in the window's language. As the Linux tray lists them (ksni's menu),
+/// plain lines, no icons and nothing nested: the six apps, then Skykeep's own window, and
+/// Quit. A click on the icon opens Skykeep too.
 #[cfg(not(target_os = "linux"))]
-fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    use tauri::menu::PredefinedMenuItem;
-    use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    // As the Linux tray lists them (ksni's menu), plain lines, no icons and nothing nested: the
-    // six apps, then Skykeep's own window, and Quit. A click on the icon opens Skykeep too.
+fn tray_menu<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    let named = [
+        &words::NOTES,
+        &words::REMINDERS,
+        &words::CALENDAR,
+        &words::CONTACTS,
+        &words::DRIVE,
+        &words::PHOTOS,
+    ];
     let apps_items = apps::APPS
         .iter()
-        .map(|(key, name)| MenuItem::with_id(app, format!("app:{key}"), name, true, None::<&str>))
+        .zip(named)
+        .map(|((key, _), name)| {
+            MenuItem::with_id(app, format!("app:{key}"), name.get(), true, None::<&str>)
+        })
         .collect::<tauri::Result<Vec<_>>>()?;
-    let settings = MenuItem::with_id(app, "skykeep", "Skykeep…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Skykeep", true, None::<&str>)?;
+    let settings = MenuItem::with_id(
+        app,
+        "skykeep",
+        words::OPEN_SKYKEEP.get(),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", words::QUIT_SKYKEEP.get(), true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = Vec::new();
     items.extend(
@@ -7513,7 +7539,50 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             .map(|i| i as &dyn tauri::menu::IsMenuItem<_>),
     );
     items.extend([&line as &dyn tauri::menu::IsMenuItem<_>, &settings, &quit]);
-    let menu = Menu::with_items(app, &items)?;
+    Menu::with_items(app, &items)
+}
+
+/// The tray's menu again, in a new language.
+async fn refresh_tray(app: &tauri::AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app;
+        linux_tray::refresh().await;
+    }
+    #[cfg(not(target_os = "linux"))]
+    if let Some(tray) = app.tray_by_id("quince") {
+        if let Ok(menu) = tray_menu(app) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
+/// The language the window speaks now (src/lib/i18n.ts), said at its start and whenever it
+/// changes: kept, for the alerts and the tray to speak it too, even with no window open.
+#[tauri::command]
+async fn language_set(lang: String, app: tauri::AppHandle, data: State<'_, Data>) -> UiResult<()> {
+    let Some(chosen) = words::Lang::of(&lang) else {
+        return Err(format!("Skykeep doesn't speak {lang}."));
+    };
+    let before = words::now();
+    data.0
+        .lock()
+        .await
+        .set_state(words::LANGUAGE, &lang)
+        .map_err(|e| e.to_string())?;
+    words::set(chosen);
+    if before != chosen {
+        refresh_tray(&app).await;
+    }
+    Ok(())
+}
+
+/// A place in the tray, so Quince stays running — and ringing reminders — with its window
+/// closed, and can be opened again or quit from there.
+#[cfg(not(target_os = "linux"))]
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let menu = tray_menu(app)?;
     let mut tray = TrayIconBuilder::with_id("quince")
         .tooltip("Skykeep")
         .menu(&menu)
@@ -8247,6 +8316,7 @@ fn main() {
             account_info,
             settings_get,
             settings_set,
+            language_set,
             sync_all,
             sync_some,
             sync_status,
