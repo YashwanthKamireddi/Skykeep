@@ -83,6 +83,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import uniffi.quince_mobile.Account
 import uniffi.quince_mobile.AccountInterface
 import uniffi.quince_mobile.NDoc
@@ -377,6 +378,35 @@ private fun NoteList(notes: List<NItem>, grouped: Boolean, open: (NItem) -> Unit
   }
 }
 
+/**
+ * One note's text written to the engine, one write at a time across the whole app: a draft (a
+ * new note being typed) is made once, under its id, however many saves race to make it: the
+ * pause after typing, leaving the note, the app going to the background, a rotation in between.
+ * Returns the note's guid, or null for a new note still empty (never made).
+ */
+internal object NoteDrafts {
+  private val lock = kotlinx.coroutines.sync.Mutex()
+  private val made = HashMap<String, String>()
+
+  suspend fun persist(engine: NoteWriter, draft: String, guid: String?, folder: String?, text: String): String? =
+    lock.withLock {
+      withContext(Dispatchers.IO) {
+        val g = guid ?: made[draft]
+        when {
+          g != null -> { engine.noteSave(g, text); g }
+          text.isBlank() -> null
+          else -> engine.noteCreate(folder, text).also { made[draft] = it }
+        }
+      }
+    }
+}
+
+/** The two engine calls a note's text needs; the engine's account is one, a test another. */
+internal interface NoteWriter {
+  fun noteSave(guid: String, text: String)
+  fun noteCreate(folder: String?, text: String): String
+}
+
 /** The colours of Notes' coloured text: 1 purple, 2 pink, 3 orange, 4 mint, 5 blue. */
 private fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
   1 -> Color(0xFFAF52DE); 2 -> Color(0xFFFF2D55); 3 -> Color(0xFFFF9500); 4 -> Color(0xFF00C7BE); 5 -> Color(0xFF007AFF)
@@ -393,11 +423,14 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   var moving by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var guid by remember { mutableStateOf(opened) }
+  // Kept through a rotation, a theme switch or the process being let go: what is typed is the
+  // person's, and a draft keeps its id so its note is made once, however often it is saved.
+  val draft = rememberSaveable { java.util.UUID.randomUUID().toString() }
+  var guid by rememberSaveable { mutableStateOf(opened) }
   var doc by remember { mutableStateOf<NDoc?>(null) }
-  var editing by remember { mutableStateOf(opened == null) }
-  var text by remember { mutableStateOf("") }
-  var saved by remember { mutableStateOf("") }
+  var editing by rememberSaveable { mutableStateOf(opened == null) }
+  var text by rememberSaveable { mutableStateOf("") }
+  var saved by rememberSaveable { mutableStateOf("") }
 
   fun reason(t: Throwable) = (t as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: context.getString(R.string.notes_not_saved)
   fun load() = scope.launch {
@@ -406,23 +439,41 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
       .onSuccess { doc = it; if (!editing) { text = it.text; saved = it.text } }
       .onFailure { onProblem(reason(it)) }
   }
-  fun save(then: () -> Unit = {}) = scope.launch {
-    if (text != saved) {
-      val g = guid
-      runCatching {
-        withContext(Dispatchers.IO) {
-          // A new note is made with its first text; one left empty is never made.
-          if (g == null) { if (text.isNotBlank()) guid = engine.noteCreate(folderGuid, text) } else engine.noteSave(g, text)
-        }
-      }.onSuccess { saved = text; syncNotes(context) }.onFailure { onProblem(reason(it)) }
+  // Saved on the app's own scope, never the screen's: leaving the note (back, a tab, a rotation)
+  // used to cancel the save still waiting, and up to 800 ms of typing was lost.
+  fun save(then: () -> Unit = {}) {
+    val typed = text
+    if (typed == saved) { then(); return }
+    val g = guid
+    io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch {
+      val writer = object : NoteWriter {
+        override fun noteSave(guid: String, text: String) = engine.noteSave(guid, text)
+        override fun noteCreate(folder: String?, text: String) = engine.noteCreate(folder, text)
+      }
+      val result = runCatching { NoteDrafts.persist(writer, draft, g, folderGuid, typed) }
+      withContext(Dispatchers.Main) {
+        result.onSuccess { made ->
+          if (made != null && guid == null) guid = made
+          if (text == typed) saved = typed
+          syncNotes(context)
+        }.onFailure { onProblem(reason(it)) }
+        then()
+      }
     }
-    then()
   }
 
   LaunchedEffect(guid) { load() }
   // Typing is saved a moment after it stops, as Notes saves: never lost, never a save per key.
   LaunchedEffect(text, editing) {
     if (editing && text != saved) { delay(800); save() }
+  }
+  // And at once when the note goes away or the app goes to the background, where the process may
+  // be let go before the moment passes.
+  val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+  DisposableEffect(lifecycle) {
+    val stop = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) save() }
+    lifecycle.addObserver(stop)
+    onDispose { lifecycle.removeObserver(stop); save() }
   }
   BackHandler { save { onBack() } }
 
