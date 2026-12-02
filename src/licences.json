@@ -158,7 +158,7 @@
       "async-task 4.7.1",
       "async-trait 0.1.89",
       "atomic-waker 1.1.2",
-      "blocking 1.7.0",
+      "blocking 1.6.2",
       "camino 1.2.5",
       "cargo-platform 0.1.9",
       "cargo_metadata 0.19.2",
