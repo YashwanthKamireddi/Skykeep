@@ -154,6 +154,16 @@ jobs:
         with:
           path: ~/AppData/Local/tauri
           key: tauri-bundler-tools-wix314-nsis-v1
+      - name: Both programs name Skykeep and this version (SignPath signs only those)
+        shell: pwsh
+        run: |
+          $want = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          foreach ($f in "target/release/skykeep.exe", "target/release/quince_thumbs.dll") {
+            $v = (Get-Item $f).VersionInfo
+            "$f : $($v.ProductName) $($v.ProductVersion)"
+            if ($v.ProductName -ne "Skykeep") { throw "$f names '$($v.ProductName)', not Skykeep" }
+            if (-not ($v.ProductVersion -like "$want*")) { throw "$f is version '$($v.ProductVersion)', not $want" }
+          }
       - name: The program needs no Visual C++ Redistributable
         shell: pwsh
         run: |

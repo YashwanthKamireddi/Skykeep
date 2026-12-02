@@ -26,3 +26,8 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
 ] }
 windows-core = "0.62"
+
+# The DLL's version information (ProductName "Skykeep", its version): Windows shows it under
+# Properties › Details, and SignPath signs only files that name the product and version.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
