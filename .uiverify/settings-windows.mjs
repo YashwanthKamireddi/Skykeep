@@ -37,7 +37,7 @@ await library.getByRole("option", { name: "Monday" }).click();
 await calendar.waitForTimeout(300);
 ok((await head()) === "Mon", `Monday chosen in Settings starts the other window's month on Monday  [${await head()}]`);
 
-await library.getByRole("button", { name: "Automatic", exact: true }).click();
+await library.getByRole("group", { name: "Appearance" }).getByRole("button", { name: "Automatic", exact: true }).click();
 await library.getByRole("button", { name: /First Day of Week/ }).click();
 await library.getByRole("option", { name: /^Automatic/ }).click();
 await calendar.waitForTimeout(300);

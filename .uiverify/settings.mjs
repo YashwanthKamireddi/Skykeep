@@ -42,7 +42,7 @@ await page.reload({ waitUntil: "networkidle" });
 ok((await page.evaluate(() => document.documentElement.dataset.theme)) === "dark", "and is still chosen after a restart");
 await openSettings(page);
 await openPane(page, "General");
-await page.getByRole("button", { name: "Automatic", exact: true }).click();
+await page.getByRole("group", { name: "Appearance" }).getByRole("button", { name: "Automatic", exact: true }).click();
 ok((await page.evaluate(() => document.documentElement.dataset.theme)) === undefined, "Automatic follows the system again");
 
 // A diagnostic report is written for the person to read and send, and says where.
