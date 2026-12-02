@@ -163,7 +163,7 @@ pub fn start(app: AppHandle) {
                     if held(REMINDERS, &waiting) {
                         Outcome::Idle
                     } else {
-                        drain("reminders", drain_reminders(&app)).await
+                        guarded_part("reminders", drain_reminders(&app)).await
                     },
                 ),
                 (
@@ -171,7 +171,7 @@ pub fn start(app: AppHandle) {
                     if held(NOTES, &waiting) {
                         Outcome::Idle
                     } else {
-                        drain("notes", drain_notes(&app)).await
+                        guarded_part("notes", drain_notes(&app)).await
                     },
                 ),
                 (
@@ -179,15 +179,18 @@ pub fn start(app: AppHandle) {
                     if held(PHOTOS, &waiting) {
                         Outcome::Idle
                     } else {
-                        drain("photos", drain_photos(&app)).await
+                        guarded_part("photos", drain_photos(&app)).await
                     },
                 ),
-                (CONTACTS, drain("contacts", drain_contacts(&app)).await),
+                (
+                    CONTACTS,
+                    guarded_part("contacts", drain_contacts(&app)).await,
+                ),
                 (
                     CALENDAR,
                     either(
-                        drain("calendar", drain_calendar(&app)).await,
-                        drain("calendar accounts", drain_accounts(&app)).await,
+                        guarded_part("calendar", drain_calendar(&app)).await,
+                        guarded_part("calendar accounts", drain_accounts(&app)).await,
                     ),
                 ),
             ];
@@ -212,7 +215,7 @@ pub fn start(app: AppHandle) {
 /// expect) ends that part as "try again later", with its changes still queued, never the
 /// sender: it ran in this task, and its unwinding ended the task, so nothing more was sent for
 /// any app until Skykeep was started again.
-async fn drain(service: &str, part: impl std::future::Future<Output = Outcome>) -> Outcome {
+async fn guarded_part(service: &str, part: impl std::future::Future<Output = Outcome>) -> Outcome {
     crate::guard::turn(&format!("outbox: sending {service}"), part)
         .await
         .unwrap_or(Outcome::Later)
@@ -784,12 +787,12 @@ mod tests {
             .build()
             .unwrap();
         let outcomes = rt.block_on(async {
-            let broken = drain("reminders", async {
+            let broken = guarded_part("reminders", async {
                 let unexpected: Option<Outcome> = None;
                 unexpected.expect("a record its reader did not expect")
             })
             .await;
-            let next = drain("notes", async { Outcome::Clear }).await;
+            let next = guarded_part("notes", async { Outcome::Clear }).await;
             [broken, next]
         });
         assert_eq!(outcomes, [Outcome::Later, Outcome::Clear]);
