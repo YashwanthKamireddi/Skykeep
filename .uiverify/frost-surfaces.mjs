@@ -129,6 +129,8 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
   if (only && !only.includes(look)) continue;
   const frost = theme !== null;
   const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
+  // One moment for every run, so screenshots before and after a change differ only by the change.
+  await ctx.clock.setFixedTime(new Date("2026-12-02T13:10:00"));
   // The suite's own library, before the stub reads it: names under many letters, long lists, a
   // year of photos drawn in colour.
   await ctx.addInitScript(([t, pics]) => {
@@ -243,7 +245,8 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
       const [shown, image] = [await style(p, ".px-bar", "visibility", "::before"), await style(p, ".px-bar", "backgroundImage", "::before")];
       const top = parse(image)[1];
       const cover = parse(await token(p, "--cover"))[1];
-      ok(shown === "visible" && top === scrim && top >= cover && top < 1, `${where}: with photos under it, the header lays the window's colour over them, see-through, no thinner than its words need (α${top}, cover α${cover})`);
+      // Alphas in a gradient are kept to 1/255.
+      ok(shown === "visible" && Math.abs(top - scrim) < 0.005 && top >= cover - 0.005 && top < 1, `${where}: with photos under it, the header lays the window's colour over them, see-through, no thinner than its words need (α${top}, cover α${cover})`);
     }
     if (scene.name === "photos-viewer") {
       const [backdrop, bar] = [await style(p, ".px-backdrop", "backgroundColor"), await style(p, ".px-bar", "visibility")];

@@ -6694,19 +6694,32 @@ fn smooth_video() {
 }
 
 /// The window's own colour, set to what the page paints at its edges (see src/lib/tint.ts):
-/// what shows for the frames a resize runs ahead of the page.
+/// what shows for the frames a resize runs ahead of the page. `alpha` is a frosted page's
+/// see-through tint; answers whether the window now carries it, so the page paints none of
+/// its own over it.
 #[tauri::command]
-fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3]) -> UiResult<()> {
-    // A frosted window is clear behind the page, which paints its own see-through tint; an
-    // opaque colour here would cover what the compositor blurs (frost.rs).
-    let alpha = if frost::on(window.app_handle()) {
-        0
-    } else {
-        255
-    };
-    window
-        .set_background_color(Some(tauri::window::Color(rgb[0], rgb[1], rgb[2], alpha)))
-        .map_err(|e| e.to_string())
+fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3], alpha: Option<u8>) -> UiResult<bool> {
+    let [r, g, b] = rgb;
+    if !frost::on(window.app_handle()) {
+        window
+            .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
+            .map_err(|e| e.to_string())?;
+        return Ok(false);
+    }
+    // A see-through window (frost.rs). Left clear, every frame of a resize the page hadn't drawn
+    // yet showed the wallpaper, sharp, through an empty window: so the window itself carries
+    // the tint, alpha and all, from the first frame of any size. The webview stays clear, or
+    // its colour would be a second coat over the window's.
+    let alpha = alpha.unwrap_or(255);
+    let webview: &tauri::Webview = window.as_ref();
+    webview
+        .window()
+        .set_background_color(Some(tauri::window::Color(r, g, b, alpha)))
+        .map_err(|e| e.to_string())?;
+    webview
+        .set_background_color(Some(tauri::window::Color(0, 0, 0, 0)))
+        .map_err(|e| e.to_string())?;
+    Ok(alpha < 255)
 }
 
 /// The window full screen, or back, as the photo viewer's button asks (icloud.com's); answers

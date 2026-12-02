@@ -364,6 +364,9 @@ body {
   -webkit-font-smoothing: antialiased;
   font-synthesis-weight: none;
 }
+/* A frosted window whose own colour carries the tint (lib/tint.ts): the page lays none of its
+   own over it, or the two would be twice as dense as the theme asks. */
+:root[data-native-tint][data-frost]:not([data-black]):not([data-contrast="more"]) body { background: transparent; }
 
 /* Scrollbars as a desktop app draws them: a thin rounded thumb on no track, not the toolkit's wide
    gutter — WebKitGTK otherwise paints GTK's own, a chunky bar beside every list. */
