@@ -237,6 +237,7 @@
     <!-- %1$s: the names under one licence, comma-separated. -->
     <string name="licences_engine">Engine: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
+    <string name="licences_font">Typeface: %1$s</string>
     <string name="licences_icons">Icons: %1$s</string>
     <!-- %1$s: a web address. -->
     <string name="licences_see">See %1$s</string>
