@@ -182,9 +182,15 @@ mod tests {
         let addr = server(size, 2 << 20, None).await;
         let sent = Arc::new(AtomicU64::new(0));
         let started = std::time::Instant::now();
-        let (status, text) = send_within(post(addr, size, &sent), &sent, size as u64, stall, stall)
-            .await
-            .unwrap();
+        // The last bytes are handed over while the connection's buffers still hold megabytes
+        // the slow receiver has yet to read: measured ~2 s here, more on CI's larger buffers.
+        // That wait is the answer allowance's (ANSWER, five minutes in use), not this part's
+        // subject, so it is given room; given the stall limit, it failed CI as Stalled.
+        let answer = Duration::from_secs(30);
+        let (status, text) =
+            send_within(post(addr, size, &sent), &sent, size as u64, stall, answer)
+                .await
+                .unwrap();
         assert_eq!((status.as_u16(), text.as_str()), (200, "took"));
         assert!(started.elapsed() > stall * 2, "{:?}", started.elapsed());
 
