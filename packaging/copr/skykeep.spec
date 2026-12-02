@@ -17,7 +17,7 @@
 Name:           skykeep
 Version:        0.1.2
 Release:        1%{?dist}
-Summary:        Your iCloud on this computer: notes, reminders, calendar, contacts, Drive, photos
+Summary:        iCloud notes, reminders, calendar, contacts, Drive and photos as desktop apps
 
 License:        GPL-3.0-only
 URL:            https://github.com/YashwanthKamireddi/Skykeep
@@ -58,11 +58,12 @@ Recommends:     fuse3
 Conflicts:      Skykeep
 
 %description
-Skykeep keeps your iCloud notes, reminders, calendar, contacts, Drive and photos on your
-own computer, so they open instantly and work offline. Six apps in one, each with its own
-launcher. Free and open source.
+Skykeep brings Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos to Linux as six
+real desktop apps, each with its own launcher, kept on your computer so they open instantly,
+work offline and stay in sync with your iPhone. iCloud Drive and Photos are also folders in
+your file manager. Free and open source, with no Skykeep account and no analytics.
 
-An independent project. Not affiliated with Apple. iCloud is a trademark of Apple Inc.
+An independent project, not made or endorsed by Apple Inc. iCloud is a trademark of Apple Inc.
 
 %prep
 %autosetup -n Skykeep-%{version}

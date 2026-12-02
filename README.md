@@ -142,7 +142,7 @@ Using Advanced Data Protection? Turn on **Access iCloud Data on the Web** first 
 ## Questions
 
 <details>
-<summary>How do I use iCloud and Apple Notes on Linux?</summary>
+<summary>Is there an iCloud app for Linux? How do I use Apple Notes on Linux?</summary>
 
 Install Skykeep (see [Install](#install)) and sign in with your Apple Account. Apple makes no iCloud app for Linux; Skykeep gives you Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as apps of their own there, kept on your computer and in sync with your iPhone. iCloud Drive and Photos also appear as folders in your file manager.
 </details>
@@ -154,9 +154,21 @@ Yes. Skykeep Drive browses, previews, uploads and downloads your iCloud Drive, a
 </details>
 
 <details>
+<summary>How do I sync iCloud Calendar and Contacts on Linux?</summary>
+
+Skykeep Calendar shows and edits your iCloud calendars from day to year view, with Nextcloud and other CalDAV calendars beside them, and event and reminder alerts ring even with every window closed. Skykeep Contacts edits every field, imports vCard and CSV files and exports vCard. Both stay in sync with your iPhone, and both also work on Windows.
+</details>
+
+<details>
 <summary>How do I get iCloud Photos on Windows?</summary>
 
 Install Skykeep from the [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54) and open Skykeep Photos: your library by month, albums, the Shared Library, Live Photos and videos. Pictures from your PC can be added to iCloud Photos too. Photos is also a folder in File Explorer, with thumbnails before anything downloads, and Back up iCloud copies every original to a folder or drive you choose. It works the same on Linux.
+</details>
+
+<details>
+<summary>How do I download all my iCloud Photos to my computer?</summary>
+
+Turn on **Back up iCloud** in Skykeep and choose a folder or drive: every original photo and video, and all of iCloud Drive if you like, is copied there and kept up to date as your iPhone adds more. Changed files keep their earlier version, and a backup never deletes anything. It works on Linux and Windows.
 </details>
 
 <details>
@@ -166,7 +178,7 @@ Yes. Apple's own iCloud for Windows has no Notes or Reminders app; Skykeep has b
 </details>
 
 <details>
-<summary>How do I get iCloud Notes and Reminders on Android?</summary>
+<summary>How do I get Apple Notes, Reminders and iCloud on Android?</summary>
 
 Install the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) and sign in with your Apple Account. Notes, Reminders, Photos and iCloud Drive open as apps; your iCloud contacts and calendars appear in Android's own Contacts and Calendar.
 </details>
@@ -175,6 +187,12 @@ Install the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/
 <summary>How is this different from iCloud for Windows?</summary>
 
 iCloud for Windows brings Photos and iCloud Drive to File Explorer, and Calendar and Contacts through Outlook. Skykeep has Notes and Reminders too, all six as apps of their own in your launcher, works offline, and runs on Linux as well.
+</details>
+
+<details>
+<summary>Is Skykeep free?</summary>
+
+Yes. Skykeep is free and open source under the GPL-3.0, with no Skykeep account, no subscription, no ads and no analytics.
 </details>
 
 <details>

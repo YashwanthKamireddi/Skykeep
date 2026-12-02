@@ -9,7 +9,7 @@
 pkgname=skykeep
 pkgver=0.1.54
 pkgrel=1
-pkgdesc="Your iCloud, on this computer — calendar, reminders, notes, contacts and Drive"
+pkgdesc="iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as desktop apps"
 arch=('x86_64' 'aarch64')
 url="https://github.com/YashwanthKamireddi/Skykeep"
 license=('GPL-3.0-only')
