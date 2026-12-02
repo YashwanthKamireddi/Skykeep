@@ -87,6 +87,7 @@
     <string name="signin_send_new_code">Neuen Code senden</string>
     <string name="signin_text_code_to">Code per SMS an %1$s</string>
     <string name="signin_different_account">Anderen Account verwenden</string>
+    <string name="signin_engine_fault">Skykeep konnte die Anmeldung nicht abschließen. Versuche es erneut.</string>
 
     <string name="main_offline">Offline. Alles hier ist auf diesem Telefon, und deine Änderungen werden gesendet, sobald du wieder online bist.</string>
     <string name="main_allow_access">Erlaube Kontakte und Kalender, damit Skykeep deine iCloud-Kontakte und -Kalender zu diesem Telefon hinzufügen kann.</string>

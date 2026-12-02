@@ -87,6 +87,7 @@
     <string name="signin_send_new_code">Envoyer un nouveau code</string>
     <string name="signin_text_code_to">Envoyer un code par SMS au %1$s</string>
     <string name="signin_different_account">Utiliser un autre compte</string>
+    <string name="signin_engine_fault">Skykeep n’a pas pu terminer la connexion. Réessayez.</string>
 
     <string name="main_offline">Hors ligne. Tout ici est sur ce téléphone, et vos modifications partiront dès que vous serez de nouveau en ligne.</string>
     <string name="main_allow_access">Autorisez Contacts et Calendrier pour que Skykeep ajoute vos contacts et calendriers iCloud à ce téléphone.</string>

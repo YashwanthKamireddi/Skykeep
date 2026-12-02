@@ -87,6 +87,7 @@
     <string name="signin_send_new_code">傳送新的驗證碼</string>
     <string name="signin_text_code_to">以簡訊傳送驗證碼到 %1$s</string>
     <string name="signin_different_account">使用其他帳號</string>
+    <string name="signin_engine_fault">Skykeep 無法完成登入。請再試一次。</string>
 
     <string name="main_offline">已離線。這裡的所有內容都在這支手機上，你做的變更會在恢復連線後傳送。</string>
     <string name="main_allow_access">允許取用聯絡人和行事曆，Skykeep 才能把你的 iCloud 聯絡人和行事曆加入這支手機。</string>

@@ -103,6 +103,7 @@
     <string name="signin_send_new_code">Send a new code</string>
     <string name="signin_text_code_to">Text a code to %1$s</string>
     <string name="signin_different_account">Use a different account</string>
+    <string name="signin_engine_fault">Skykeep couldn\'t finish signing in. Try again.</string>
 
     <!-- Home -->
     <string name="main_offline">Offline. Everything here is on this phone, and changes you make will send when you\'re back online.</string>

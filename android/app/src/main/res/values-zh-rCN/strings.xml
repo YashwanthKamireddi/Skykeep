@@ -87,6 +87,7 @@
     <string name="signin_send_new_code">发送新验证码</string>
     <string name="signin_text_code_to">通过短信发送验证码到 %1$s</string>
     <string name="signin_different_account">使用其他账户</string>
+    <string name="signin_engine_fault">Skykeep 未能完成登录。请重试。</string>
 
     <string name="main_offline">已离线。这里的所有内容都在这部手机上，您做的更改会在恢复联网后发送。</string>
     <string name="main_allow_access">允许访问通讯录和日历，Skykeep 才能把您的 iCloud 通讯录和日历添加到这部手机。</string>

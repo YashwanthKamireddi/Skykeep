@@ -87,6 +87,7 @@
     <string name="signin_send_new_code">Kirim kode baru</string>
     <string name="signin_text_code_to">Kirim kode lewat SMS ke %1$s</string>
     <string name="signin_different_account">Gunakan akun lain</string>
+    <string name="signin_engine_fault">Skykeep tidak dapat menyelesaikan proses masuk. Coba lagi.</string>
 
     <string name="main_offline">Offline. Semua di sini ada di ponsel ini, dan perubahan Anda akan dikirim saat Anda kembali online.</string>
     <string name="main_allow_access">Izinkan Kontak dan Kalender agar Skykeep dapat menambahkan kontak dan kalender iCloud Anda ke ponsel ini.</string>
