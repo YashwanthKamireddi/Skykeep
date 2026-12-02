@@ -1,13 +1,14 @@
 # Skykeep's own icon at every size every platform asks for, made from the approved masters in
 # packaging/icons/masters (1024 px RGBA PNGs, transparent outside the tile):
 #   logo.png       the app icon: the porcelain tile with the black slab and its sky-blue window
-#   logo-bare.png  the same mark without the tile (tray, notifications, Android's foreground)
+#   logo-bare.png  the same mark without the tile (notifications, Android's foreground)
+#   tray.svg       the mark drawn flat, for the tray's 16-64 px
 #   reminders.png, calendar.png  their apps' icons, whose objects their notifications show
 # Outputs (overwritten every run, so new artwork is: replace the master, run again):
 #   packaging/icons/skykeep-1024.png        the README, the Store's tiles (msix/pack.ps1)
 #   src-tauri/icons/{16..64}x*.png, 128x128(@2x).png, icon.png (512), icon.ico (16-256, PNG)
 #                                           the window, the bundles and every Linux package
-#   src-tauri/icons/tray*.png               the tray (main.rs), from logo-bare.png
+#   src-tauri/icons/tray*.png               the tray (main.rs), from tray.svg (flat, for 16-64 px)
 #   src-tauri/icons/notify*.png             notifications (alerts.rs)
 #   android/.../mipmap-*/ic_launcher_foreground.png and @color/ic_launcher_background
 # Panels crop tray icons to a circle at about 16-22 px, and some notification servers do the
@@ -150,12 +151,28 @@ for name, s in [("16x16", 16), ("24x24", 24), ("32x32", 32), ("48x48", 48), ("64
     save(resize(logo, s), f"{ICONS}/{name}.png")
 ico(logo, f"{ICONS}/icon.ico")
 
-# The tray (main.rs picks the size the panel asks for; tray.png is the fallback).
+# The tray (main.rs picks the size the panel asks for; tray.png is the fallback): the flat
+# vector mark (masters/tray.svg), drawn at each size, not the 3D render scaled down: at 16-22 px
+# a render's shadow and tilt left a speck. Its slab fills the icon and stays inside the circle.
+import subprocess
+TRAY_SVG = open(f"{M}/tray.svg").read()
+def flat(size):
+    """The mark at this size, as large as it can be with nothing drawn outside the circle: at
+    16 px the slab's antialiased corners reach further than at 64, so each size finds its own."""
+    head, body = TRAY_SVG.split("</defs>", 1)
+    for k in [1 - i / 200 for i in range(40)]:
+        svg = f'{head}</defs><g transform="translate(50 50) scale({k:.3f}) translate(-50 -50)">{body.replace("</svg>", "")}</g></svg>'
+        png = subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size)], input=svg.encode(),
+                             check=True, capture_output=True).stdout
+        img = Image.open(io.BytesIO(png)).convert("RGBA")
+        if circle_check(img)[0] == 0:
+            return img
+    raise SystemExit(f"tray mark does not fit the circle at {size} px")
 checks = []
 for s in (16, 22, 24, 32, 48, 64):
-    save(circle_fit(bare, s), f"{ICONS}/tray-{s}.png")
+    save(flat(s), f"{ICONS}/tray-{s}.png")
     checks.append(f"{ICONS}/tray-{s}.png")
-save(circle_fit(bare, 64), f"{ICONS}/tray.png")
+save(flat(64), f"{ICONS}/tray.png")
 checks.append(f"{ICONS}/tray.png")
 
 # Notifications: Skykeep's mark, and Reminders' bell and Calendar's calendar on their porcelain.
