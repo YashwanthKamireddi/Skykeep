@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.quince_mobile.PBackup
+import uniffi.quince_mobile.SessionState
 
 /**
  * New photos and films taken on this phone backed up to iCloud Photos, when the person turns it
@@ -231,6 +232,37 @@ object PhotoBackup {
       android.content.pm.PackageManager.PERMISSION_GRANTED
     ) MediaStore.setRequireOriginal(uri) else uri
 
+  /** What a run does about the session before it sends anything. */
+  enum class Before {
+    /** Alive: the photos go. */
+    Send,
+
+    /** Apple out of reach or busy: the run waits with the work's backoff. */
+    Later,
+
+    /** Apple ended the session just now: said, and nothing goes until a sign-in. */
+    Ended,
+
+    /** Ended before, or nobody signed in: nothing goes. */
+    Stop,
+  }
+
+  /**
+   * The session kept alive before a run, as before every sync (SyncWork). A photo tried while the
+   * session had lapsed, ended or was out of reach failed for that alone, yet counted a try against
+   * the photo itself; five such runs and the photo was let go of for good, never backed up, with
+   * nothing wrong with it. `state` asks Apple (ensureSession), never once Apple has ended it.
+   */
+  suspend fun before(ended: Boolean, state: suspend () -> SessionState): Before {
+    if (ended) return Before.Stop
+    return when (state()) {
+      SessionState.ALIVE -> Before.Send
+      SessionState.AWAY -> Before.Later
+      SessionState.CODE, SessionState.SIGN_IN -> Before.Ended
+      SessionState.SIGNED_OUT -> Before.Stop
+    }
+  }
+
   /** How a run ended. */
   enum class Ended {
     /** Everything taken so far is in iCloud (or set aside to try again). */
@@ -346,7 +378,14 @@ class PhotoBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(applicationContext)
     // Signed out, or another Apple Account signed in since: this phone's photos go to nobody's
     // iCloud but the account that turned backup on (backup's settings go with its account).
-    if (inputData.getString("tag") != engine.accountTag()) return Result.success()
+    val tag = inputData.getString("tag")
+    if (tag == null || tag != engine.accountTag()) return Result.success()
+    when (PhotoBackup.before(SessionEnded.ended(applicationContext, tag)) { withContext(Dispatchers.IO) { engine.ensureSession() } }) {
+      PhotoBackup.Before.Send -> {}
+      PhotoBackup.Before.Later -> return Result.retry()
+      PhotoBackup.Before.Ended -> { SessionEnded.mark(applicationContext, tag); return Result.success() }
+      PhotoBackup.Before.Stop -> return Result.success()
+    }
     val until = SystemClock.elapsedRealtime() + PhotoBackup.BUDGET_MS
     val ended = PhotoBackup.lane.withLock {
       withContext(Dispatchers.IO) { PhotoBackup.run(applicationContext, until) { isStopped } }
