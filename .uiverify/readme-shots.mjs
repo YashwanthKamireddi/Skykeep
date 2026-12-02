@@ -281,7 +281,10 @@ for (const [scene, schemes] of Object.entries(stills)) {
       const store = path.join(OUT, "screenshots", `${scene === "settings" ? "skykeep" : scene}-light.png`);
       sh("magick", [clean, "-strip", "-filter", "Lanczos", "-resize", "2000x1400>", "-define", "png:compression-level=9", store]);
       // Kept under 1 MB, the stores' comfortable size: a little smaller, never lossy.
-      if (fs.statSync(store).size >= 1000 * 1000) sh("magick", [clean, "-strip", "-filter", "Lanczos", "-resize", "1800x1260>", "-define", "png:compression-level=9", store]);
+      for (const w of [1800, 1600, 1400]) {
+        if (fs.statSync(store).size < 1000 * 1000) break;
+        sh("magick", [clean, "-strip", "-filter", "Lanczos", "-resize", `${w}x`, "-define", "png:compression-level=9", store]);
+      }
     }
   }
 }
