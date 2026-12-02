@@ -97,6 +97,7 @@ done
 # Each app's own icon (packaging/icons/apps) and Send to iPhone's, as PNG at every size,
 # named for its launcher (make.py, #18).
 install -d %{buildroot}%{_datadir}/icons/hicolor
+mkdir -p %{buildroot}%{_datadir}/icons/hicolor
 cp -r packaging/icons/apps/hicolor/. %{buildroot}%{_datadir}/icons/hicolor/
 
 for size in 16x16:16x16 24x24:24x24 32x32:32x32 48x48:48x48 64x64:64x64 128x128:128x128 \

@@ -113,6 +113,7 @@ modules:
         test "$(ls ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}*.desktop | wc -l)" -eq 8
         # Each app's own icon as PNG at every size, named under this app ID so Flatpak exports
         # it with its launcher (make.py, #18).
+        mkdir -p "${FLATPAK_DEST}/share/icons/hicolor"
         cp -r packaging/icons/apps/hicolor/. "${FLATPAK_DEST}/share/icons/hicolor/"
 
       - install -Dm644 ${FLATPAK_ID}.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
