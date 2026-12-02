@@ -26,11 +26,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset="docs/media/hero-light.webp">
-    <img src="docs/media/hero-light.webp" width="838" alt="The icons of Skykeep Notes, Reminders, Calendar, Contacts, Drive, Photos and Send to iPhone, above a Skykeep Notes window (Skykeep Photos in dark mode)">
+    <img src="docs/media/hero-light.webp" width="838" alt="The icons of Skykeep Notes, Reminders, Calendar, Contacts, Drive and Photos, above a Skykeep Notes window (Skykeep Photos in dark mode)">
   </picture>
 </p>
 
-## Six apps, and Send to iPhone
+## Six apps
 
 Each app has its own icon in your launcher and Start menu and a window of its own. Click a picture to see it full size.
 
@@ -47,14 +47,13 @@ Each app has its own icon in your launcher and Start menu and a window of its ow
     <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/drive.png" width="64" alt=""><br><b>Skykeep Drive</b><br><sub>Previews, resumable downloads, a real folder.</sub></p><a href="docs/media/drive-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/drive-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/drive-light.webp"><img src="docs/media/drive-light.webp" alt="An iCloud Drive folder in grid view"></picture></a></td>
     <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/photos.png" width="64" alt=""><br><b>Skykeep Photos</b><br><sub>Albums, Shared Library, Live Photos, videos.</sub></p><a href="docs/media/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/photos-light.webp"><img src="docs/media/photos-light.webp" alt="The photo library by month"></picture></a></td>
   </tr>
-  <tr>
-    <td colspan="2" valign="top"><p align="center"><img src="docs/media/icons/send.png" width="64" alt=""><br><b>Send to iPhone</b><br><sub>Right-click any file and choose Send to iPhone: photos land in Photos, documents in Files, wherever the phone is. Nothing to install on the iPhone.</sub></p></td>
-  </tr>
 </table>
 
 ## What a browser tab can't do
 
 **Works with Wi-Fi off.** Every screen reads a library kept on your computer, so the apps open offline and your edits go out in order when you're back online.
+
+**Send to iPhone.** Right-click any file in your file manager and choose Send to iPhone: photos land in Photos, documents in Files, wherever the phone is. Nothing to install on the iPhone.
 
 **Real folders.** iCloud Drive and Photos are real folders in File Explorer and in Linux file managers, with thumbnails before anything downloads.
 

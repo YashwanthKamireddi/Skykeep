@@ -47,7 +47,13 @@ const logoFile = () => process.env.LOGO ?? path.join(ROOT, "packaging/icons/skyk
 const b64 = (f) => fs.readFileSync(f).toString("base64");
 // The brand's flat fields (no gradients): off-white and navy behind the hero, sky behind the
 // social preview, with ink for its words.
-const FIELD = { light: "#EEF2F7", dark: "#0B2A4A", sky: "#2F9BFF", ink: "#151A22" };
+const FIELD = { light: "#EEEDEA", dark: "#151517", sky: "#2F9BFF", ink: "#141414" };
+// The icons' world: a porcelain studio sweep (graphite in dark), brightest overhead, as the
+// tiles are lit; every shadow neutral and falling straight down.
+const SWEEP = {
+  light: "radial-gradient(120% 70% at 50% -10%, #FBFAF8 0%, rgba(251,250,248,0) 62%), linear-gradient(180deg, #F3F2EF 0%, #E9E7E3 100%)",
+  dark: "radial-gradient(120% 70% at 50% -10%, #2A2A2D 0%, rgba(42,42,45,0) 62%), linear-gradient(180deg, #1B1B1D 0%, #0F0F11 100%)",
+};
 const UI_FONT = `Inter, "Inter Variable", "Adwaita Sans", system-ui, sans-serif`;
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -218,12 +224,8 @@ async function frame(rawPng, scheme, { pad = PAD, hole = false } = {}) {
 function frameHtml(scheme, w, h, pad, src, { hole = false } = {}) {
   const dark = scheme === "dark";
   const bg = dark
-    ? `radial-gradient(70% 90% at 88% 100%, rgba(52,128,216,.42), transparent 70%),
-       radial-gradient(60% 70% at 8% 0%, rgba(94,185,242,.20), transparent 70%),
-       linear-gradient(160deg, #0f2350 0%, #0a1838 55%, #07112a 100%)`
-    : `radial-gradient(70% 90% at 90% 100%, rgba(52,128,216,.30), transparent 70%),
-       radial-gradient(60% 70% at 6% 0%, rgba(94,185,242,.28), transparent 70%),
-       linear-gradient(160deg, #f1f7fe 0%, #dcebfb 55%, #c3dcf7 100%)`;
+    ? SWEEP.dark
+    : SWEEP.light;
   // On a transparent canvas the shadow stays close, so it fits the store's size whole.
   const shadow = hole
     ? "0 0 0 1px rgba(16,40,90,.12), 0 2px 6px rgba(16,40,90,.10), 0 10px 22px -8px rgba(18,62,157,.26)"
@@ -468,11 +470,14 @@ async function compose(html, W, H, scale, name) {
   return raw;
 }
 
+// The six apps. Send to iPhone is an action in the file manager, not an app: it is not in the row.
 const APP_ROW = [["notes", "Notes"], ["reminders", "Reminders"], ["calendar", "Calendar"], ["contacts", "Contacts"],
-  ["drive", "Drive"], ["photos", "Photos"], ["send", "Send to iPhone"]];
+  ["drive", "Drive"], ["photos", "Photos"]];
+// A photographed object's shadow: a tight contact edge, a soft mid shadow, a long faint
+// falloff, all neutral and straight down (the light is overhead).
 const windowShadow = (dark) => dark
-  ? "0 0 0 1px rgba(255,255,255,.12),0 2px 6px rgba(0,0,0,.35),0 22px 44px -14px rgba(0,0,0,.6)"
-  : "0 0 0 1px rgba(16,40,90,.10),0 2px 6px rgba(16,40,90,.08),0 22px 44px -16px rgba(18,62,157,.30)";
+  ? "0 0 0 1px rgba(255,255,255,.10),0 1px 2px rgba(0,0,0,.5),0 10px 22px -6px rgba(0,0,0,.45),0 40px 70px -24px rgba(0,0,0,.7)"
+  : "0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.08),0 10px 22px -8px rgba(0,0,0,.12),0 40px 70px -26px rgba(0,0,0,.26)";
 
 // ---- The README's app icons (its table shows them at 64 px): a new set from ICONS, at 128 px.
 if (ICONS && want("icons")) {
@@ -499,12 +504,12 @@ for (const scheme of want("hero") ? ["light", "dark"] : []) {
   const items = APP_ROW.map(([k, name]) => `<figure><img src="data:image/png;base64,${b64(iconFile(k))}" alt=""><figcaption>${name}</figcaption></figure>`).join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     *{margin:0;padding:0;box-sizing:border-box}
-    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${dark ? FIELD.dark : FIELD.light};font-family:${UI_FONT}}
+    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${dark ? SWEEP.dark : SWEEP.light};font-family:${UI_FONT}}
     .row{position:absolute;top:${top}px;left:0;right:0;display:flex;justify-content:center;gap:10px}
     figure{width:84px;display:flex;flex-direction:column;align-items:center}
-    figure img{width:${icon}px;height:${icon}px;display:block;filter:drop-shadow(0 3px 6px rgba(8,32,66,${dark ? ".45" : ".18"}))}
+    figure img{width:${icon}px;height:${icon}px;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,${dark ? ".5" : ".14"}))}
     figcaption{margin-top:7px;font-size:11.5px;line-height:${label}px;font-weight:560;letter-spacing:-.005em;white-space:nowrap;
-      color:${dark ? "rgba(255,255,255,.88)" : "#3A4656"}}
+      color:${dark ? "rgba(255,255,255,.86)" : "#3A3A3C"}}
     .win{position:absolute;left:${(W - winW) / 2}px;top:${top + icon + 7 + label + gapBelow}px;width:${winW}px;height:${winH}px;
       border-radius:10px;overflow:hidden;box-shadow:${windowShadow(dark)}}
     .win img{display:block;width:100%;height:100%}
@@ -514,8 +519,8 @@ for (const scheme of want("hero") ? ["light", "dark"] : []) {
 }
 
 // ---- GitHub's social preview, 1280 x 640, also what Hacker News, Reddit, Discord and Slack
-// unfurl. The name leads, larger than any word of Apple's; one real window on the right with
-// three app icons on its lower edge. A flat sky field, ink words. Saved as PNG under 1 MB into
+// unfurl. The name leads, larger than any word of Apple's; one real window on the right, on the
+// icons' porcelain sweep, its shadow photographed-soft. Nothing else. Saved as PNG under 1 MB into
 // docs/media; the owner sets it in the repository's settings by hand.
 if (want("social")) {
   const W = 1280, H = 640, SCALE = 2;
@@ -523,28 +528,22 @@ if (want("social")) {
   const raw = await windowShot("notes", "light");
   const winW = 600, winH = Math.round((winW * WIN.height) / WIN.width);
   const winX = W - winW - 56, winY = Math.round((H - winH) / 2) - 22;
-  const chips = [["reminders", "Reminders"], ["calendar", "Calendar"], ["photos", "Photos"]]
-    .map(([k, n]) => `<span class="chip"><img src="data:image/png;base64,${b64(iconFile(k))}" alt="">${n}</span>`).join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     ${FONT ? `@font-face{font-family:IS;src:url(data:font/ttf;base64,${b64(FONT)});font-weight:400 700;font-stretch:75% 100%}` : ""}
     *{margin:0;padding:0;box-sizing:border-box}
-    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${FIELD.sky};color:${FIELD.ink};font-family:IS,${UI_FONT}}
+    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${SWEEP.light};color:${FIELD.ink};font-family:IS,${UI_FONT}}
     .words{position:absolute;left:76px;top:50%;transform:translateY(-50%);width:520px}
-    .logo{width:150px;height:150px;display:block;filter:drop-shadow(0 8px 20px rgba(11,42,74,.25))}
+    .logo{width:132px;height:132px;display:block;margin-left:-10px}
     h1{margin-top:16px;font-size:96px;line-height:1;font-weight:650;letter-spacing:-.028em}
-    p{margin-top:20px;font-size:29px;line-height:1.28;font-weight:520;letter-spacing:-.012em}
-    .free{margin-top:20px;font-size:21px;font-weight:620;letter-spacing:-.005em;opacity:.78}
+    p{margin-top:20px;font-size:29px;line-height:1.28;font-weight:480;letter-spacing:-.012em;color:#3A3A3C}
+    .free{margin-top:18px;font-size:20px;font-weight:560;letter-spacing:-.005em;color:#76767A}
     .win{position:absolute;left:${winX}px;top:${winY}px;width:${winW}px;height:${winH}px;border-radius:12px;overflow:hidden;
-      box-shadow:0 0 0 1px rgba(255,255,255,.45),0 26px 50px -18px rgba(8,32,66,.55)}
+      box-shadow:${windowShadow(false)}}
     .win img{display:block;width:100%;height:100%}
-    .chips{position:absolute;left:${winX}px;width:${winW}px;top:${winY + winH - 24}px;display:flex;justify-content:center;gap:14px}
-    .chip{display:inline-flex;align-items:center;gap:9px;padding:7px 18px 7px 8px;border-radius:999px;background:#fff;
-      font-family:${UI_FONT};font-size:19px;font-weight:620;color:${FIELD.ink};box-shadow:0 10px 24px -8px rgba(8,32,66,.5)}
-    .chip img{width:36px;height:36px}
   </style></head><body>
     <div class="words"><img class="logo" src="data:image/png;base64,${b64(logoFile())}" alt=""><h1>Skykeep</h1>
       <p>The apps your iPhone syncs with,<br>on Linux, Windows and Android.</p><div class="free">Free and open source</div></div>
-    <div class="win"><img src="data:image/png;base64,${b64(raw)}"></div><div class="chips">${chips}</div>
+    <div class="win"><img src="data:image/png;base64,${b64(raw)}"></div>
   </body></html>`;
   const shot = await compose(html, W, H, SCALE, "social");
   const out = path.join(OUT, "social-preview.png");
