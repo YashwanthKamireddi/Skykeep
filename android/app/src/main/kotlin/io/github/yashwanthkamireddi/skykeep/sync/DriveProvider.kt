@@ -120,7 +120,7 @@ class DriveProvider : DocumentsProvider() {
     }
   }
 
-  override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
+  override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor = engineCall {
     val c = MatrixCursor(projection ?: docColumns)
     val id = inner(documentId)
     if (id == engine.driveRoot()) {
@@ -128,7 +128,7 @@ class DriveProvider : DocumentsProvider() {
     } else {
       engine.driveItem(id)?.let { c.add(it) }
     }
-    return c
+    c
   }
 
   override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor {
@@ -168,7 +168,8 @@ class DriveProvider : DocumentsProvider() {
     var steps = 0
     while (at != null && steps++ < 64) {
       if (at == parentDocumentId) return true
-      at = if (at.startsWith("root:")) null else engine.driveItem(at)?.parentId?.let(::outer)
+      // An item the engine can't read is not inside anything: the grant reaches nothing.
+      at = if (at.startsWith("root:")) null else runCatching { engine.driveItem(at) }.getOrNull()?.parentId?.let(::outer)
     }
     return false
   }
@@ -327,11 +328,11 @@ class DriveProvider : DocumentsProvider() {
    * isn't one plain name (a slash, NUL, "." or ".."): it becomes a file on the phone before it
    * goes to Apple, and a name like "../../files/x" must never reach outside its own folder.
    */
-  override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+  override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String = engineCall {
     val parent = inner(parentDocumentId)
     val name = displayName.trim()
     require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name) { "Not a file name" }
-    if (mimeType == Document.MIME_TYPE_DIR) return outer(engine.driveMkdir(parent, name).id)
+    if (mimeType == Document.MIME_TYPE_DIR) return@engineCall outer(engine.driveMkdir(parent, name).id)
     // A new file: made at Apple at once, empty, so it has its id; what the app then writes into
     // it goes into that same file. Staged in a folder of its own, never shared with another.
     val dir = File(context!!.cacheDir, "drive-new/${java.util.UUID.randomUUID()}")
@@ -339,31 +340,32 @@ class DriveProvider : DocumentsProvider() {
       val staged = File(dir, DriveFiles.safeName(name)).also { dir.mkdirs(); it.writeBytes(ByteArray(0)) }
       val made = engine.driveWriteBack(parent, staged.path)
       notifyChildren(parent)
-      return outer(made.id)
+      outer(made.id)
     } finally {
       dir.deleteRecursively()
     }
   }
 
-  override fun deleteDocument(givenId: String) {
+  override fun deleteDocument(givenId: String): Unit = engineCall {
     val documentId = inner(givenId)
     val parent = engine.driveItem(documentId)?.parentId
     engine.driveDelete(documentId)
     parent?.let(::notifyChildren)
+    Unit
   }
 
-  override fun renameDocument(givenId: String, displayName: String): String? {
+  override fun renameDocument(givenId: String, displayName: String): String? = engineCall {
     val documentId = inner(givenId)
     engine.driveRename(documentId, displayName)
     engine.driveItem(documentId)?.parentId?.let(::notifyChildren)
-    return null
+    null
   }
 
-  override fun moveDocument(sourceDocumentId: String, sourceParentDocumentId: String, targetParentDocumentId: String): String {
+  override fun moveDocument(sourceDocumentId: String, sourceParentDocumentId: String, targetParentDocumentId: String): String = engineCall {
     val target = inner(targetParentDocumentId)
     engine.driveMove(inner(sourceDocumentId), target)
     notifyChildren(inner(sourceParentDocumentId)); notifyChildren(target)
-    return sourceDocumentId
+    sourceDocumentId
   }
 
   /** The Files app told a folder changed; `folder` is the engine's id. */
