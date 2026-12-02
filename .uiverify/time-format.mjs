@@ -77,7 +77,9 @@ const show = (w) => `[${w.hours.slice(11, 14).join(" | ")}] [${w.times.slice(0, 
   await settings.goto(BASE_URL, { waitUntil: "networkidle" });
   await openSettings(settings);
   await openPane(settings, "General");
-  await settings.getByRole("group", { name: "Time Format" }).getByRole("button", { name: "24-hour" }).click();
+  const row = settings.getByRole("group", { name: "Time Format" });
+  if (await row.count()) await row.getByRole("button", { name: "24-hour" }).click();
+  else ok(false, "Settings › General has a Time Format row");
   const chosen = await settled(page, twentyFour);
   ok(twentyFour(chosen), `24-hour chosen in Settings' window, desktop on 12: Calendar reads 13:00  ${show(chosen)}`);
 
@@ -124,6 +126,12 @@ for (const [locale, want] of [["en-US", twelve], ["en-GB", twentyFour]]) {
   const group = page.getByRole("group", { name: "Time Format" });
   const pressed = () => group.locator('[aria-pressed="true"]').textContent();
   const hint = () => page.locator("[data-time-example]").textContent();
+  if (!(await group.count())) {
+    ok(false, "Settings › General has a Time Format row");
+    await ctx.close();
+    await b.close();
+    process.exit(1);
+  }
   ok((await group.getByRole("button").allTextContents()).join("|") === "Automatic|12-hour|24-hour", "Time Format offers Automatic, 12-hour and 24-hour");
   ok((await pressed()) === "Automatic", "Automatic is the default");
   ok((await hint()) === "13:30", `Automatic on a 24-hour desktop says 13:30  [${await hint()}]`);
