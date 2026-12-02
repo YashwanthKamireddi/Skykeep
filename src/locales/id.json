@@ -213,6 +213,8 @@
     "themeAdjustedMany": "{count} warna digelapkan atau diterangkan agar teks tetap terbaca",
     "themeLeftOutOne": "1 bagian diabaikan",
     "themeLeftOutMany": "{count} bagian diabaikan",
+    "themeDesignOne": "1 nilai desain dijaga dalam rentang atau dilunakkan agar teks tetap terbaca",
+    "themeDesignMany": "{count} nilai desain dijaga dalam rentang atau dilunakkan agar teks tetap terbaca",
     "themeDetails": "Detail",
     "themeMsg": {
       "notJson": "JSON tidak valid: {detail}",
@@ -227,7 +229,9 @@
       "colourUnknown": "{key}: bukan warna yang dimiliki Skykeep",
       "notColour": "{key}: \"{value}\" bukan warna seperti #1c1a29",
       "notPart": "\"{key}\" bukan bagian dari tema",
-      "windowShape": "\"window\" berbentuk { \"material\": \"frosted\", \"tint\": 0 sampai 1 }"
+      "windowShape": "\"window\" berbentuk { \"material\": \"frosted\", \"tint\": 0 sampai 1 }",
+      "designUnknown": "{key}: bukan bagian dari desain tema",
+      "designValue": "{key}: “{value}” tidak dapat dipakai di sini, nilai Skykeep sendiri tetap dipakai"
     },
     "frosted": "Jendela Buram",
     "frostedAuto": "Otomatis",

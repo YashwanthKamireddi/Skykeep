@@ -7,7 +7,9 @@
  * danger, and the fonts by name. Everything else (glass, fills, hover and press shades,
  * focus rings) is worked out from those, as Skykeep's own look is. Nothing in a theme is run
  * and nothing is fetched, so a theme can't break with an update the way stylesheets aimed
- * at an app's insides do, or carry anything but colours.
+ * at an app's insides do, or carry anything but colours. Its `design` (themeDesign.ts) is the
+ * same kind of data: a few checked numbers and choices for the shape and states of Skykeep's
+ * shared parts, drawn through custom properties and root marks Skykeep's own look already uses.
  *
  * And every theme reads: each text colour is checked against what it sits on (text 7:1,
  * secondary and tertiary text and the red 4.5:1, WCAG 2), the accent's shades are worked out
@@ -15,6 +17,9 @@
  * moved until it reads. What was moved is said in Settings, from and to.
  */
 import { accentShades, contrast, hexRgb, luminance, readableAgainst, rgbHex, type Rgb, type Scheme } from "./palette.ts";
+import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground } from "./themeDesign.ts";
+
+export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
 export const SCHEMA = 1;
 export const KEY = "skykeep.theme";
@@ -46,11 +51,13 @@ export interface Theme {
   /** A see-through window the compositor blurs behind (frost.rs, lib/frost.ts), and how much of
    *  the window's own colour to keep over it: a request, raised to what keeps text readable. */
   window?: { material: "opaque" | "frosted"; tint?: number };
+  /** The shape and states of Skykeep's shared parts (themeDesign.ts). */
+  design?: Design;
 }
 
 /** Something to say about a file, said by Settings in the reader's language (settings.themeMsg.*). */
 export interface Note {
-  code: "notJson" | "notObject" | "newer" | "setsNothing" | "noSchema" | "fontUnknown" | "fontName" | "fontsShape" | "schemeShape" | "colourUnknown" | "notColour" | "notPart" | "windowShape";
+  code: "notJson" | "notObject" | "newer" | "setsNothing" | "noSchema" | "fontUnknown" | "fontName" | "fontsShape" | "schemeShape" | "colourUnknown" | "notColour" | "notPart" | "windowShape" | DesignNote["code"];
   params?: Record<string, string | number>;
 }
 
@@ -67,6 +74,8 @@ export interface Adjustment {
   from: string;
   to: string;
   needed: number;
+  /** A design value (themeDesign.ts) rather than a colour: brought into range, or eased to read. */
+  kind?: "design";
 }
 
 /** Skykeep's own values for each appearance, as tokens.css draws them. */
@@ -165,7 +174,7 @@ export function parseTheme(file: string, text: string): Parsed {
     theme[scheme] = colours;
   }
   for (const k of Object.keys(o)) {
-    if (!["schema", "name", "author", "fonts", "light", "dark", "window", "$schema"].includes(k)) warnings.push({ code: "notPart", params: { key: k.slice(0, 40) } });
+    if (!["schema", "name", "author", "fonts", "light", "dark", "window", "design", "$schema"].includes(k)) warnings.push({ code: "notPart", params: { key: k.slice(0, 40) } });
   }
   // The window: opaque, or frosted with an optional tint from 0 to 1. Anything else is said and
   // read as opaque, so a theme made for a later Skykeep keeps every colour here.
@@ -181,7 +190,13 @@ export function parseTheme(file: string, text: string): Parsed {
       theme.window = { material, ...(typeof tint === "number" && tint >= 0 && tint <= 1 ? { tint } : {}) };
     }
   }
-  if (!theme.light && !theme.dark && !theme.fonts.ui && !theme.fonts.mono && !theme.window) {
+  if (o.design !== undefined) {
+    const said: DesignNote[] = [];
+    const design = parseDesign(o.design, said);
+    warnings.push(...said);
+    if (design) theme.design = design;
+  }
+  if (!theme.light && !theme.dark && !theme.fonts.ui && !theme.fonts.mono && !theme.window && !theme.design) {
     return { theme: null, error: { code: "setsNothing" }, warnings };
   }
   return { theme, warnings };
@@ -205,7 +220,12 @@ export interface Resolved {
 }
 
 /** One appearance of a theme, as custom properties, every text colour made to read. */
-export function resolve(colours: Colours, scheme: Scheme): Resolved {
+/**
+ * `extra`: what a theme's design lays under text (themeDesign.ts designSurfaces): its cards, under
+ * every text, the red and the accent's text; and its rows' hover, press and selection, its
+ * segmented tracks and caps, under the three text colours. Text is moved to read on them too.
+ */
+export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[]; rows: Rgb[] } = { cards: [], rows: [] }): Resolved {
   const d = DEFAULTS[scheme];
   const adjusted: Adjustment[] = [];
   const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
@@ -217,6 +237,7 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
   const field = rgb(fieldHex);
   const way = towards(bg);
+  const extraSet = extra.cards.length + extra.rows.length > 0;
 
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
@@ -243,7 +264,7 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
 
   // Each text colour, against everything it is drawn on, read or moved until it reads.
   const check = (key: string, token: string, given: string | undefined, fallback: string, against: Rgb[], needed: number) => {
-    if (!given && !surfacesSet) return;
+    if (!given && !surfacesSet && !extraSet) return;
     const start = rgb(given ?? fallback);
     // Moved the way the window asks (darker on a light one); where no shade that way reads,
     // the other way, and where neither does (a mid grey window), the shade that reads best.
@@ -256,10 +277,11 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
     if (given || hex !== rgbHex(start)) out.text[token] = hex;
   };
   const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
-  check("text", "--text", colours.text, d.text, on(bg, sheet, field), 7);
-  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, on(bg, sheet), 4.5);
-  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, on(bg, sheet), 4.5);
-  check("danger", "--danger", colours.danger, d.danger, [bg, sheet], 4.5);
+  const lay = [...extra.cards, ...extra.rows];
+  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay], 7);
+  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [...on(bg, sheet), ...lay], 4.5);
+  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [...on(bg, sheet), ...lay], 4.5);
+  check("danger", "--danger", colours.danger, d.danger, [bg, sheet, ...extra.cards], 4.5);
   if (colours.separator) out.text["--separator"] = colours.separator;
   // Increase Contrast keeps its own firmer secondary text and edges; the main text and the red
   // stay the theme's (each already checked against the theme's own window, which Increase
@@ -268,7 +290,8 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   if (out.text["--danger"]) out.firm["--danger"] = out.text["--danger"];
 
   const shades = (seed: string, more: boolean) => {
-    const s = accentShades(rgb(seed), scheme, { more, surfaces: on(bg, sheet) });
+    // Under Increase Contrast no design fill is drawn, so its shades read on the surfaces alone.
+    const s = accentShades(rgb(seed), scheme, { more, surfaces: more ? on(bg, sheet) : [...on(bg, sheet), ...extra.cards] });
     return {
       "--accent": s.accent,
       "--accent-strong": s.strong,
@@ -336,20 +359,41 @@ const DEFAULT_MONO = 'ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace
  * accent (look.ts) when that is chosen, below Pure Black's surfaces in Dark, and below
  * Increase Contrast's firmer secondary text and edges.
  */
-export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] } {
+export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[]; attrs: Record<string, string> } {
   let css = "";
   const adjusted: Adjustment[] = [];
   const fonts: Record<string, string> = {};
   if (theme.fonts.ui) fonts["--font-ui"] = `"${theme.fonts.ui}", ${DEFAULT_UI}`;
   if (theme.fonts.mono) fonts["--font-mono"] = `"${theme.fonts.mono}", ${DEFAULT_MONO}`;
   css += block(":root:root:root", fonts);
+  const others = ':not([data-app="notes"]):not([data-app="calendar"])';
+  // What the design lays under text, so text is moved to read on it as on the window (resolve).
+  // The fills are laid in the text colour itself, so once text is moved they are worked out
+  // again from it, and the text checked on those too, until the text stops moving (a pass or
+  // two; text only ever moves away from the window, so it settles).
+  const none = { cards: [], rows: [] };
+  const laid = (scheme: Scheme) => {
+    if (!theme.design) return none;
+    let all: { cards: Rgb[]; rows: Rgb[] } = none;
+    let was = "";
+    for (let pass = 0; pass < 4; pass++) {
+      const g = ground(theme, scheme, all);
+      const now = [g.text, g.text2, g.text3, g.danger, g.accentText].map((c) => rgbHex(c)).join();
+      if (now === was) break;
+      was = now;
+      const more = designSurfaces(theme.design, g);
+      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows] };
+    }
+    return all;
+  };
+  const extras = { light: laid("light"), dark: laid("dark") };
   for (const scheme of ["light", "dark"] as const) {
-    const colours = theme[scheme];
+    const extra = extras[scheme];
+    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length ? {} : null);
     if (!colours) continue;
-    const r = resolve(colours, scheme);
+    const r = resolve(colours, scheme, extra);
     adjusted.push(...r.adjusted);
     const at = `:root:root:root[data-scheme="${scheme}"]`;
-    const others = ':not([data-app="notes"]):not([data-app="calendar"])';
     css += block(scheme === "dark" ? `${at}:not([data-black])` : at, r.surfaces);
     css += block(`${at}:not([data-contrast="more"])`, r.text);
     css += block(`${at}[data-contrast="more"]`, r.firm);
@@ -377,40 +421,105 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
   //            colour at SCRIM, or the floor where that is more, so a heading passing under the
   //            title is gone rather than a ghost of words behind words. Laid only while content
   //            is under it (photos.css); Contacts' letters scroll with the names (app.css).
-  if (theme.window?.material === "frosted") {
+  for (const scheme of ["light", "dark"] as const) {
+    const f = frostOf(theme, scheme);
+    if (!f) continue;
+    const rgba = (c: readonly number[], a: number) => `rgba(${c.map((v) => Math.round(v)).join(", ")}, ${a.toFixed(3)})`;
+    css += block(
+      `:root:root:root[data-scheme="${scheme}"][data-frost]:not([data-black]):not([data-contrast="more"])`,
+      { "--window-tint": rgba(f.own, f.alpha), "--plate": rgba(f.glass, f.plate), "--cover": rgba(f.own, f.floor), "--scrim": rgba(f.own, Math.max(SCRIM, f.floor)) },
+    );
+  }
+  // The design (themeDesign.ts): shapes on the root for every appearance; fills per appearance,
+  // each eased until the theme's text reads on it, and left to Increase Contrast's own firmer
+  // fills there; the switch per app, as the accent is.
+  let attrs: Record<string, string> = {};
+  if (theme.design) {
+    const d = designSheet(theme.design, { light: ground(theme, "light", extras.light), dark: ground(theme, "dark", extras.dark) });
+    adjusted.push(...d.adjusted);
+    attrs = d.attrs;
+    css += block(":root:root:root", d.all);
     for (const scheme of ["light", "dark"] as const) {
-      const colours = theme[scheme] ?? {};
-      const r = resolve(colours, scheme);
-      const d = DEFAULTS[scheme];
-      const bg = colours.background ?? d.background;
-      const text = (token: string, fallback: string) => r.text[token] ?? fallback;
-      const accent = r.accent.all?.["--accent-strong"];
-      const roles: [string, number][] = [
-        [text("--text", d.text), 7],
-        [text("--text-2", d.secondaryText), 4.5],
-        [text("--text-3", d.tertiaryText), 4.5],
-        [text("--danger", d.danger), 4.5],
-        ...(accent ? ([[accent, 4.5]] as [string, number][]) : []),
-      ];
-      const floor = frostFloor(bg, roles);
-      const alpha = Math.min(1, Math.max(theme.window.tint ?? floor, floor));
-      const own = hexRgb(bg);
-      const under: [Rgb, Rgb] = [
-        own.map((c) => alpha * c) as unknown as Rgb,
-        own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
-      ];
-      const glass = (r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme];
-      const glassHex = rgbHex(glass as unknown as Rgb);
-      const plate = Math.max(PLATE, layerFloor(glassHex, under, roles));
-      const rgba = (c: readonly number[], a: number) => `rgba(${c.map((v) => Math.round(v)).join(", ")}, ${a.toFixed(3)})`;
-      css += block(
-        `:root:root:root[data-scheme="${scheme}"][data-frost]:not([data-black]):not([data-contrast="more"])`,
-        { "--window-tint": rgba(own, alpha), "--plate": rgba(glass, plate), "--cover": rgba(own, floor), "--scrim": rgba(own, Math.max(SCRIM, floor)) },
-      );
+      const at = `:root:root:root[data-scheme="${scheme}"]`;
+      const plain = { ...d.scheme[scheme].plain };
+      // A flush sidebar is the window itself, or the theme's own sidebar colour where it sets one.
+      if (theme.design.sidebar === "flush" && theme[scheme]?.sidebar) plain["--side-flush"] = "var(--plate)";
+      css += block(`${at}:not([data-contrast="more"])`, plain);
+      css += block(`${at}${others}`, d.scheme[scheme].parts.all);
+      for (const app of ["notes", "calendar"] as const) css += block(`${at}[data-app="${app}"]`, d.scheme[scheme].parts[app]);
     }
   }
-  return { css, adjusted };
+  return { css, adjusted, attrs };
 }
+
+interface Frost {
+  own: Rgb;
+  /** How much of the window's colour is kept, and the least at which text reads. */
+  alpha: number;
+  floor: number;
+  /** The sidebars' glass colour, and how much of it they keep over the window. */
+  glass: Rgb;
+  plate: number;
+}
+
+/** A frosted window's tint and its glass, for one appearance; null when the window is solid. */
+function frostOf(theme: Theme, scheme: Scheme): Frost | null {
+  if (theme.window?.material !== "frosted") return null;
+  const colours = theme[scheme] ?? {};
+  const r = resolve(colours, scheme);
+  const d = DEFAULTS[scheme];
+  const bg = colours.background ?? d.background;
+  const text = (token: string, fallback: string) => r.text[token] ?? fallback;
+  const accent = r.accent.all?.["--accent-strong"];
+  const roles: [string, number][] = [
+    [text("--text", d.text), 7],
+    [text("--text-2", d.secondaryText), 4.5],
+    [text("--text-3", d.tertiaryText), 4.5],
+    [text("--danger", d.danger), 4.5],
+    ...(accent ? ([[accent, 4.5]] as [string, number][]) : []),
+  ];
+  const floor = frostFloor(bg, roles);
+  const alpha = Math.min(1, Math.max(theme.window.tint ?? floor, floor));
+  const own = hexRgb(bg);
+  const under: [Rgb, Rgb] = [
+    own.map((c) => alpha * c) as unknown as Rgb,
+    own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
+  ];
+  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const plate = Math.max(PLATE, layerFloor(rgbHex(glass), under, roles));
+  return { own, alpha, floor, glass, plate };
+}
+
+/** One appearance as the design's checks see it: every surface a fill can sit on, every text role. */
+function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[] }): Ground {
+  const colours = theme[scheme] ?? {};
+  const r = resolve(colours, scheme, extra);
+  const d = DEFAULTS[scheme];
+  const bg = rgb(colours.background ?? d.background);
+  const sheet = rgb(colours.sheet ?? d.sheet);
+  const f = frostOf(theme, scheme);
+  const window: Rgb[] = f ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
+  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  // The glass as drawn: frosted at its plate over the window's tint, solid at 0.96 (--plate).
+  const onWindow = (c: Rgb) => (f ? window.map((w) => mix(w, c, f.plate)) : [mix(bg, c, 0.96)]);
+  const sidebar = colours.sidebar ? rgb(colours.sidebar) : null;
+  const seed = (key: "accent" | "notes" | "calendar", own: string) => colours[key] ?? own;
+  return {
+    scheme,
+    window,
+    sheet,
+    sidebarInset: onWindow(glass),
+    sidebarFlush: sidebar ? onWindow(sidebar) : window,
+    text: rgb(r.text["--text"] ?? colours.text ?? d.text),
+    text2: rgb(r.text["--text-2"] ?? colours.secondaryText ?? d.secondaryText),
+    text3: rgb(r.text["--text-3"] ?? colours.tertiaryText ?? d.tertiaryText),
+    danger: rgb(r.text["--danger"] ?? colours.danger ?? d.danger),
+    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[scheme]),
+    seeds: { all: seed("accent", OWN_SEEDS[scheme].all), notes: seed("notes", OWN_SEEDS[scheme].notes), calendar: seed("calendar", OWN_SEEDS[scheme].calendar) },
+    surfaces: sidebar ? [bg, sheet, sidebar] : [bg, sheet],
+  };
+}
+
 
 /** Whether a theme asks for a frosted window. */
 export const wantsFrost = (theme: Theme | null | undefined) => theme?.window?.material === "frosted";
@@ -460,30 +569,42 @@ export function applyThemeFile() {
   }
   const chosen = storedThemeFile();
   let css = "";
+  let attrs: Record<string, string> = {};
   if (chosen && !everRead) {
     // Not read yet this run: what this theme drew last time, if it is the one still chosen.
     try {
       const cached = JSON.parse(window.localStorage.getItem(CACHE) ?? "null");
-      if (cached && cached.file === chosen && typeof cached.css === "string") css = cached.css;
+      if (cached && cached.file === chosen && typeof cached.css === "string") {
+        css = cached.css;
+        if (cached.attrs && typeof cached.attrs === "object") attrs = cached.attrs;
+      }
     } catch {
       /* drawn when the folder is read */
     }
   } else if (chosen) {
     const theme = found.find((f) => f.file === chosen)?.drawn ?? null;
-    css = theme ? themeSheet(theme).css : "";
+    if (theme) ({ css, attrs } = themeSheet(theme));
     try {
-      if (css) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css }));
+      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs }));
       else window.localStorage.removeItem(CACHE);
     } catch {
       /* drawn without the head start next time */
     }
   }
-  if (sheet.textContent === css) return;
+  const root = document.documentElement;
+  // The design's marks on the root (themeDesign.ts): each one the theme doesn't set is removed,
+  // so Skykeep's own shape comes back whole.
+  for (const name of DESIGN_ATTRS) {
+    const v = attrs[name];
+    if (typeof v === "string" && v) root.dataset[name] = v;
+    else delete root.dataset[name];
+  }
+  const drawn = css || Object.keys(attrs).length ? (chosen ?? "") : "";
+  if (sheet.textContent === css && (root.dataset.themeFile ?? "") === drawn) return;
   sheet.textContent = css;
   // The window's own colour (tint.ts) follows the page's: told whenever the sheet changes,
   // an edit to the theme in use included.
-  const root = document.documentElement;
-  root.dataset.themeFile = css ? (chosen ?? "") : "";
+  root.dataset.themeFile = drawn;
   root.dataset.themeRev = String(Number(root.dataset.themeRev ?? "0") + 1);
 }
 let everRead = false;

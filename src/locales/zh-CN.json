@@ -213,6 +213,8 @@
     "themeAdjustedMany": "已调深或调浅 {count} 种颜色，使文字保持清晰可读",
     "themeLeftOutOne": "已忽略 1 项",
     "themeLeftOutMany": "已忽略 {count} 项",
+    "themeDesignOne": "已将 1 项设计值限制在范围内或调淡，使文字保持清晰可读",
+    "themeDesignMany": "已将 {count} 项设计值限制在范围内或调淡，使文字保持清晰可读",
     "themeDetails": "详细信息",
     "themeMsg": {
       "notJson": "不是有效的 JSON：{detail}",
@@ -227,7 +229,9 @@
       "colourUnknown": "{key}：不是 Skykeep 支持的颜色",
       "notColour": "{key}：“{value}”不是类似 #1c1a29 的颜色",
       "notPart": "“{key}”不属于主题",
-      "windowShape": "“window”的格式为 { \"material\": \"frosted\", \"tint\": 0 到 1 }"
+      "windowShape": "“window”的格式为 { \"material\": \"frosted\", \"tint\": 0 到 1 }",
+      "designUnknown": "{key}：不属于主题的设计",
+      "designValue": "{key}：“{value}”无法在此使用，保留 Skykeep 自己的值"
     },
     "frosted": "磨砂窗口",
     "frostedAuto": "自动",

@@ -213,6 +213,8 @@
     "themeAdjustedMany": "{count} couleurs assombries ou éclaircies pour que le texte reste lisible",
     "themeLeftOutOne": "1 élément ignoré",
     "themeLeftOutMany": "{count} éléments ignorés",
+    "themeDesignOne": "1 valeur de design ramenée dans sa plage ou adoucie pour que le texte reste lisible",
+    "themeDesignMany": "{count} valeurs de design ramenées dans leur plage ou adoucies pour que le texte reste lisible",
     "themeDetails": "Détails",
     "themeMsg": {
       "notJson": "JSON non valide : {detail}",
@@ -227,7 +229,9 @@
       "colourUnknown": "{key} : ce n’est pas une couleur de Skykeep",
       "notColour": "{key} : « {value} » n’est pas une couleur comme #1c1a29",
       "notPart": "« {key} » ne fait pas partie d’un thème",
-      "windowShape": "« window » est { \"material\": \"frosted\", \"tint\": 0 à 1 }"
+      "windowShape": "« window » est { \"material\": \"frosted\", \"tint\": 0 à 1 }",
+      "designUnknown": "{key} : ne fait pas partie du design d’un thème",
+      "designValue": "{key} : « {value} » n’est pas utilisable ici, la valeur de Skykeep est conservée"
     },
     "frosted": "Fenêtre dépolie",
     "frostedAuto": "Automatique",

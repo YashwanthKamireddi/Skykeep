@@ -213,6 +213,8 @@
     "themeAdjustedMany": "{count} Farben dunkler oder heller gemacht, damit Text lesbar bleibt",
     "themeLeftOutOne": "1 Teil ausgelassen",
     "themeLeftOutMany": "{count} Teile ausgelassen",
+    "themeDesignOne": "1 Gestaltungswert im Bereich gehalten oder abgeschwächt, damit Text lesbar bleibt",
+    "themeDesignMany": "{count} Gestaltungswerte im Bereich gehalten oder abgeschwächt, damit Text lesbar bleibt",
     "themeDetails": "Details",
     "themeMsg": {
       "notJson": "Kein gültiges JSON: {detail}",
@@ -227,7 +229,9 @@
       "colourUnknown": "{key}: Keine Farbe, die Skykeep kennt",
       "notColour": "{key}: „{value}“ ist keine Farbe wie #1c1a29",
       "notPart": "„{key}“ gehört nicht zu einem Design",
-      "windowShape": "„window“ ist { \"material\": \"frosted\", \"tint\": 0 bis 1 }"
+      "windowShape": "„window“ ist { \"material\": \"frosted\", \"tint\": 0 bis 1 }",
+      "designUnknown": "{key}: kein Teil der Gestaltung eines Themes",
+      "designValue": "{key}: „{value}“ ist hier nicht verwendbar, Skykeeps eigener Wert bleibt"
     },
     "frosted": "Mattglas-Fenster",
     "frostedAuto": "Automatisch",

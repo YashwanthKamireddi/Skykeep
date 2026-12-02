@@ -112,6 +112,7 @@ test("the published schema names exactly the keys a theme can set", () => {
   const keys = Object.keys(schema.$defs.colours.properties).sort();
   assert.deepEqual(keys, ["accent", "background", "calendar", "danger", "field", "notes", "secondaryText", "separator", "sheet", "sidebar", "tertiaryText", "text"]);
   assert.deepEqual(Object.keys(schema.properties.fonts.properties).sort(), ["mono", "ui"]);
+  assert.deepEqual(Object.keys(schema.properties).sort(), ["$schema", "author", "dark", "design", "fonts", "light", "name", "schema", "window"]);
 });
 
 test("a dark block with light colours (pywal's light mode) still reads: direction comes from the window", () => {
@@ -250,4 +251,209 @@ test("a theme can colour the sidebars; their text is made to read on them, solid
   assert.match(css, /--plate: rgba\(42, 51, 64, [\d.]+\)/);
   // Left out, the sidebar is the glass worked out from the sheet, as before.
   assert.equal(resolve({ background: "#101418", sheet: "#1c2128" }, "dark").surfaces["--plate-rgb"], undefined);
+});
+
+// ---- A theme's design (lib/themeDesign.ts): shape and states, as data.
+import { DESIGN, inkCeiling } from "../src/lib/themes.ts";
+import { DESIGN_THEMES } from "./design-themes.mjs";
+
+const TOKENS = fs.readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
+const token = (name) => new RegExp(`\\n\\s*${name}:\\s*([^;]+);`).exec(TOKENS)?.[1].trim();
+
+test("no design, nothing of the design is drawn: Skykeep's own shape, to the property", () => {
+  for (const t of [{ schema: 1, dark: { background: "#101010" } }, { schema: 1, fonts: { ui: "Inter" } }]) {
+    const { css, attrs } = themeSheet(ok(t).theme);
+    assert.deepEqual(attrs, {});
+    for (const v of ["--r-", "--fill-", "--card-", "--seg-", "--switch-", "--title-", "--row-weight", "--side-flush"]) assert.ok(!css.includes(v), `${v} in ${css}`);
+  }
+});
+
+test("Skykeep's own values, as the schema and docs give them, are what tokens.css draws", () => {
+  const px = (n) => `${n}px`;
+  assert.equal(token("--r-window"), px(DESIGN.radius.window.own));
+  assert.equal(token("--r-float"), px(DESIGN.radius.window.own));
+  assert.equal(token("--r-plateau"), px(DESIGN.radius.card.own));
+  assert.equal(token("--r-row"), px(DESIGN.radius.row.own));
+  assert.equal(token("--r-field"), px(DESIGN.radius.control.own));
+  const ink = (name) => Number(/var\(--text\) ([\d.]+)%/.exec(token(name))[1]) / 100;
+  assert.equal(ink("--fill-hover"), DESIGN.states.hover.own);
+  assert.equal(ink("--fill-press"), DESIGN.states.press.own);
+  assert.equal(ink("--fill-selected"), DESIGN.states.selected.own);
+  assert.equal(ink("--card-fill"), DESIGN.cards.fill.own);
+  assert.equal(ink("--fill"), DESIGN.segmented.track.own, "the track is --fill");
+  assert.equal(token("--seg-track"), "var(--fill)");
+  assert.equal(token("--title-size"), "var(--t-22)");
+  assert.equal(DESIGN.type.title.own, 22);
+  assert.equal(token("--title-weight"), String(DESIGN.type.titleWeight.own));
+  assert.equal(token("--row-weight"), String(DESIGN.type.rowWeight.own));
+  const schema = JSON.parse(fs.readFileSync(new URL("theme.schema.json", DOCS), "utf8")).properties.design.properties;
+  // Every key the schema names is one Skykeep reads, with the same range, choices and default.
+  const walk = (spec, sch, at) => {
+    assert.deepEqual(Object.keys(sch).sort(), Object.keys(spec).sort(), at);
+    for (const [k, s] of Object.entries(sch)) {
+      const own = spec[k];
+      if (s.properties) {
+        walk(own, s.properties, `${at}.${k}`);
+        continue;
+      }
+      if (own.of) assert.deepEqual(s.enum, [...own.of], `${at}.${k}`);
+      if (own.min !== undefined) {
+        const n = s.oneOf ? s.oneOf[0] : s;
+        assert.deepEqual([n.minimum, n.maximum], [own.min, own.max], `${at}.${k}`);
+      }
+      if (s.default !== undefined) assert.equal(s.default, own.own, `${at}.${k}`);
+    }
+  };
+  walk(DESIGN, schema, "design");
+});
+
+test("a design is checked: unknown keys and values of the wrong kind are left out and said", () => {
+  const p = ok({ schema: 1, design: { radius: { card: "12px", row: 9, corner: 3 }, sidebar: "floating", pill: "yes", cards: { style: "filled", fill: "card" }, shadow: 1, headings: "label", segmented: [] } });
+  assert.equal(p.error, undefined);
+  assert.deepEqual(p.theme.design, { radius: { row: 9 }, cards: { style: "filled" }, headings: "label" });
+  const said = p.warnings.map((w) => `${w.code} ${w.params.key}`).sort();
+  assert.deepEqual(said, [
+    "designUnknown design.radius.corner", "designUnknown design.shadow",
+    "designValue design.cards.fill", "designValue design.pill", "designValue design.radius.card",
+    "designValue design.segmented", "designValue design.sidebar",
+  ]);
+  assert.ok(ok({ schema: 1, design: "round" }).warnings.some((w) => w.code === "designValue" && w.params.key === "design"));
+  // A design alone is a theme; one with nothing usable sets nothing.
+  assert.equal(ok({ schema: 1, design: { sidebar: "flush" } }).error, undefined);
+  assert.equal(ok({ schema: 1, design: { sidebar: "floating" } }).error.code, "setsNothing");
+  // Nothing in it becomes CSS of its own.
+  const p2 = ok({ schema: 1, fonts: { ui: "Inter" }, design: { sidebar: "flush} body{display:none", radius: { card: "1px; }" } } });
+  assert.ok(!/display|\}\s*body/.test(themeSheet(p2.theme).css));
+});
+
+test("numbers are brought into their range and said; shapes and type become custom properties", () => {
+  const p = ok({ schema: 1, design: { radius: { window: 40, card: 12.4, row: -3, control: 8 }, pill: false, type: { title: 30, titleWeight: 650, rowWeight: 300 } } });
+  const { css, adjusted } = themeSheet(p.theme);
+  assert.match(css, /--r-window: 28px; --r-float: 28px;/);
+  assert.match(css, /--r-plateau: 12px;/);
+  assert.match(css, /--r-row: 0px;/);
+  assert.match(css, /--r-field: 8px;/);
+  assert.match(css, /--r-button: var\(--r-field\); --r-group: calc\(var\(--r-field\) \+ 2px\);/);
+  assert.match(css, /--title-size: 1\.75rem; --title-weight: 650; --row-weight: 400;/);
+  assert.deepEqual(adjusted.map((a) => `${a.key} ${a.from}→${a.to}`).sort(), [
+    "design.radius.card 12.4→12", "design.radius.row -3→0", "design.radius.window 40→28", "design.type.rowWeight 300→400", "design.type.title 30→28",
+  ]);
+  assert.ok(adjusted.every((a) => a.kind === "design"));
+});
+
+test("the marks a design sets on the root, and only those", () => {
+  const { attrs, css } = themeSheet(ok({ schema: 1, design: { sidebar: "flush", cards: { style: "filled" }, states: { selection: "accent" }, headings: "label" } }).theme);
+  assert.deepEqual(attrs, { sidebar: "flush", cards: "filled", selection: "accent", headings: "label" });
+  // Skykeep's own choices set no mark at all.
+  assert.deepEqual(themeSheet(ok({ schema: 1, design: { sidebar: "inset", cards: { style: "outlined" }, states: { selection: "neutral" }, headings: "heading", pill: true } }).theme).attrs, {});
+  // Filled with no fill named: Skykeep's own strength, still checked.
+  assert.match(css, /\[data-scheme="dark"\]:not\(\[data-contrast="more"\]\) \{ --card-fill: color-mix\(in srgb, var\(--text\) 4%, transparent\);/);
+});
+
+
+/** Every text role on every fill a design draws, with the colours the sheet ends with. */
+const designReads = (css, scheme, bases) => {
+  const lines = css.split("\n").filter((l) => l.includes(`[data-scheme="${scheme}"]`) && l.includes(':not([data-contrast="more"]) {'));
+  const get = (name, own) => { for (const l of lines) { const m = new RegExp(`${name}: (#[0-9a-f]{6})`).exec(l); if (m) return m[1]; } return own; };
+  const strength = (name) => { for (const l of lines) { const m = new RegExp(`${name}: color-mix\\(in srgb, var\\(--text\\) ([\\d.]+)%`).exec(l); if (m) return Number(m[1]) / 100; } return null; };
+  const own = scheme === "dark" ? ["#eef2f7", "#b4bdc9", "#9aa4b2"] : ["#151a22", "#475161", "#556070"];
+  const text = hexRgb(get("--text", own[0]));
+  const roles = [[text, 7], [hexRgb(get("--text-2", own[1])), 4.5], [hexRgb(get("--text-3", own[2])), 4.5]];
+  const worst = [];
+  for (const fill of ["--card-fill", "--fill-selected", "--fill-hover", "--fill-press"]) {
+    const a = strength(fill);
+    if (a === null) continue;
+    for (const b of bases) {
+      const s = hexRgb(b).map((v, i) => v + (text[i] - v) * a);
+      for (const [c, need] of roles) worst.push([contrast(c, s) / need, `${fill} over ${b}`]);
+    }
+  }
+  return { worst: worst.sort((x, y) => x[0] - y[0])[0], strength };
+};
+
+test("text is moved to read on every fill a design draws, as on the window; Increase Contrast keeps its own", () => {
+  // Grey secondary text near its limit on a dark window: a heavy selection would bury it.
+  const t = ok({ schema: 1, dark: { background: "#202020", sheet: "#262626", text: "#f0f0f0", secondaryText: "#9a9a9a", tertiaryText: "#949494", accent: "#4da3ff" }, design: { states: { selected: 0.2, hover: 0.02 }, cards: { style: "filled", fill: 0.15 } } }).theme;
+  const { css, adjusted } = themeSheet(t);
+  const { worst, strength } = designReads(css, "dark", ["#202020", "#262626"]);
+  assert.ok(worst[0] >= 0.998, `${worst[1]}: ${worst[0]}`);
+  assert.equal(strength("--fill-hover"), 0.02, "the strengths asked are kept where text can be made to read on them");
+  assert.equal(strength("--fill-selected"), 0.2);
+  assert.equal(strength("--card-fill"), 0.15);
+  assert.ok(adjusted.some((a) => a.key === "dark.secondaryText") && adjusted.some((a) => a.key === "dark.tertiaryText"), JSON.stringify(adjusted));
+  // Never under Increase Contrast, whose firmer fills stay.
+  assert.ok(css.split("\n").every((l) => !/--fill-selected|--card-fill/.test(l) || l.includes(':not([data-contrast="more"]) {')), css);
+});
+
+test("where no text colour can read on a fill, the fill is eased until it does", () => {
+  // A mid grey window: nothing reaches 7:1 on it with a heavy ink laid over it.
+  const t = ok({ schema: 1, dark: { background: "#5a5a5a", sheet: "#5a5a5a", field: "#5a5a5a", text: "#ffffff" }, design: { cards: { style: "filled", fill: 0.2 }, states: { selected: 0.3 } } }).theme;
+  const { css, adjusted } = themeSheet(t);
+  const { worst, strength } = designReads(css, "dark", ["#5a5a5a"]);
+  assert.ok(strength("--card-fill") < 0.2 && strength("--fill-selected") < 0.3, css);
+  assert.ok(adjusted.some((a) => a.key === "dark.design.cards.fill" && a.kind === "design"));
+  // What can still read does: text over the eased fill is at least what it is on the window.
+  assert.ok(worst[0] >= 0.6, String(worst));
+});
+
+test("the most ink that reads is the most: half a percent more fails", () => {
+  const roles = [[hexRgb("#bbbbbb"), 4.5]];
+  const a = inkCeiling(0.3, hexRgb("#eeeeee"), [hexRgb("#202020")], roles);
+  assert.ok(a > 0 && a < 0.3, String(a));
+  const at = (x) => contrast(hexRgb("#bbbbbb"), hexRgb("#202020").map((v) => v + (0xee - v) * x));
+  assert.ok(at(a) >= 4.5 && at(a + 0.005) < 4.5, `${a}: ${at(a)} / ${at(a + 0.005)}`);
+  assert.equal(inkCeiling(0.1, hexRgb("#ffffff"), [hexRgb("#000000")], [[hexRgb("#ffffff"), 7]]), 0.1, "asked and reading, kept");
+});
+
+test("a frosted window's fills are checked over any wallpaper, as its text is", () => {
+  const theme = ok({ schema: 1, window: { material: "frosted", tint: 0.5 }, dark: { background: "#101418", text: "#e8e8e8", secondaryText: "#a0a0a0" }, design: { cards: { style: "filled", fill: 0.2 } } }).theme;
+  const fill = (css) => Number(/--card-fill: color-mix\(in srgb, var\(--text\) ([\d.]+)%/.exec(css)[1]);
+  const frosted = fill(themeSheet(theme).css);
+  const solid = fill(themeSheet({ ...theme, window: undefined }).css);
+  assert.ok(frosted <= solid, `${frosted} ≤ ${solid}`);
+});
+
+test("segmented controls: raised or sunken, track and cap in the ink, each readable", () => {
+  const raised = themeSheet(ok({ schema: 1, design: { segmented: { chosen: "raised", track: 0.08, cap: 0.14 } } }).theme).css;
+  assert.match(raised, /--seg-track: color-mix\(in srgb, var\(--text\) 8%, transparent\); --seg-cap: color-mix\(in srgb, var\(--text\) 14%, transparent\); --seg-cap-shadow: none;/);
+  const sunken = themeSheet(ok({ schema: 1, dark: { background: "#000000", sheet: "#0a0a0a", text: "#ffffff", secondaryText: "#d0d0d0", tertiaryText: "#c0c0c0" }, design: { segmented: { chosen: "sunken" }, states: { selected: 0.15 } } }).theme).css;
+  const dark = sunken.split("\n").find((l) => l.includes('[data-scheme="dark"]:not([data-contrast="more"])') && l.includes("--seg-cap"));
+  assert.match(dark, /--seg-cap: color-mix\(in srgb, var\(--text\) 15%, transparent\); --seg-cap-shadow: inset /, "sunken, the cap is the selection's strength, pressed in");
+  // With Skykeep's own text colours, a selection that strong moves the quiet text to read on it.
+  assert.match(sunken, /\[data-scheme="light"\]:not\(\[data-contrast="more"\]\) \{[^}]*--text-3: #/);
+  assert.ok(designReads(sunken, "light", ["#eef2f7", "#ffffff"]).worst[0] >= 0.998);
+  // Raised with no cap: Skykeep's own sheet-coloured cap on its shadow.
+  assert.ok(!themeSheet(ok({ schema: 1, design: { segmented: { track: 0.1 } } }).theme).css.includes("--seg-cap"));
+});
+
+test("a switch on the accent takes a knob that reads on it, for every app's accent, Skykeep's own too", () => {
+  for (const t of [{ schema: 1, design: { switchKnob: "on-accent" } }, DESIGN_THEMES.kestrel]) {
+    const { css } = themeSheet(ok(t).theme);
+    const blocks = css.split("\n").filter((l) => l.includes("--switch-knob-on"));
+    assert.equal(blocks.length, 6, "light and dark, for every app, Notes and Calendar");
+    for (const l of blocks) {
+      const on = /--switch-on: (#[0-9a-f]{6})/.exec(l)[1];
+      const knob = /--switch-knob-on: (#[0-9a-f]{6})/.exec(l)[1];
+      assert.ok(contrast(hexRgb(on), hexRgb(knob)) >= 3, `${knob} on ${on}: ${contrast(hexRgb(on), hexRgb(knob)).toFixed(2)}`);
+    }
+  }
+  assert.ok(!themeSheet(ok({ schema: 1, design: { switchKnob: "light" } }).theme).css.includes("--switch"));
+});
+
+test("cards on the theme's sheet colour, and a flush sidebar in the theme's sidebar colour", () => {
+  const { css } = themeSheet(ok({ schema: 1, light: { sidebar: "#ebebed" }, design: { cards: { fill: "sheet" }, sidebar: "flush" } }).theme);
+  assert.match(css, /--card-fill: var\(--sheet\)/);
+  assert.match(css, /\[data-scheme="light"\]:not\(\[data-contrast="more"\]\) \{[^}]*--side-flush: var\(--plate\)/);
+  assert.ok(!/\[data-scheme="dark"\][^{]*\{[^}]*--side-flush/.test(css), "Dark sets no sidebar colour: its flush sidebar is the window");
+});
+
+test("three desktops' themes (Kestrel, libadwaita, Breeze) are read whole, every value in range", () => {
+  for (const [name, t] of Object.entries(DESIGN_THEMES)) {
+    const p = ok(t);
+    assert.equal(p.error, undefined, name);
+    assert.deepEqual(p.warnings, [], name);
+    assert.deepEqual(p.theme.design, t.design, name);
+    const { adjusted } = themeSheet(p.theme);
+    assert.deepEqual(adjusted.filter((a) => a.kind === "design" && !a.key.includes(".design.")), [], `${name}: nothing out of range`);
+  }
 });

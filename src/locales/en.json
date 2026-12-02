@@ -213,6 +213,8 @@
     "themeAdjustedMany": "{count} colours made darker or lighter so text stays readable",
     "themeLeftOutOne": "1 part left out",
     "themeLeftOutMany": "{count} parts left out",
+    "themeDesignOne": "1 design value kept in range or eased so text stays readable",
+    "themeDesignMany": "{count} design values kept in range or eased so text stays readable",
     "themeDetails": "Details",
     "themeMsg": {
       "notJson": "Not valid JSON: {detail}",
@@ -227,7 +229,9 @@
       "colourUnknown": "{key}: not a colour Skykeep has",
       "notColour": "{key}: “{value}” is not a colour like #1c1a29",
       "notPart": "\"{key}\" is not part of a theme",
-      "windowShape": "\"window\" is { \"material\": \"frosted\", \"tint\": 0 to 1 }"
+      "windowShape": "\"window\" is { \"material\": \"frosted\", \"tint\": 0 to 1 }",
+      "designUnknown": "{key}: not part of a theme's design",
+      "designValue": "{key}: “{value}” can't be used here, so Skykeep's own is kept"
     },
     "frosted": "Frosted Window",
     "frostedAuto": "Automatic",

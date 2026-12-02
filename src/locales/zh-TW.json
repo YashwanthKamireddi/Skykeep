@@ -213,6 +213,8 @@
     "themeAdjustedMany": "已調深或調淺 {count} 種顏色，讓文字保持清晰易讀",
     "themeLeftOutOne": "已略過 1 項",
     "themeLeftOutMany": "已略過 {count} 項",
+    "themeDesignOne": "已將 1 項設計值限制在範圍內或調淡，讓文字保持清晰易讀",
+    "themeDesignMany": "已將 {count} 項設計值限制在範圍內或調淡，讓文字保持清晰易讀",
     "themeDetails": "詳細資訊",
     "themeMsg": {
       "notJson": "不是有效的 JSON：{detail}",
@@ -227,7 +229,9 @@
       "colourUnknown": "{key}：不是 Skykeep 支援的顏色",
       "notColour": "{key}：「{value}」不是類似 #1c1a29 的顏色",
       "notPart": "「{key}」不屬於主題",
-      "windowShape": "「window」的格式為 { \"material\": \"frosted\", \"tint\": 0 到 1 }"
+      "windowShape": "「window」的格式為 { \"material\": \"frosted\", \"tint\": 0 到 1 }",
+      "designUnknown": "{key}：不屬於主題的設計",
+      "designValue": "{key}：「{value}」無法在此使用，保留 Skykeep 自己的值"
     },
     "frosted": "霧面視窗",
     "frostedAuto": "自動",

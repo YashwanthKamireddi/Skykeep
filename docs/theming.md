@@ -1,9 +1,10 @@
 # Themes
 
 Skykeep can wear a theme: your own colours and fonts, or a palette your desktop or a tool writes
-for it (Kestrel, Matugen, pywal). Skykeep ships no themes of its own; it reads yours. A theme is a small JSON file. It only names colours and fonts, and
-Skykeep draws them through its own design, so a theme can't break with an update, can't run
-anything, and can't make text unreadable.
+for it (Kestrel, Matugen, pywal). Skykeep ships no themes of its own; it reads yours. A theme is a small JSON file. It only names colours, fonts and a few
+numbers and choices for the shape of Skykeep's parts, and Skykeep draws them through its own
+design, so a theme can't break with an update, can't run anything, and can't make text
+unreadable.
 
 Choose one in **Settings › General › Theme**: Skykeep's own look, **Match Desktop** (just your
 desktop's accent colour, live, on Skykeep's own window), or a theme file. **Themes Folder**
@@ -105,6 +106,63 @@ where a theme's text would need it.
 - **Solid regardless:** Pure Black, Increase Contrast, Reduce Transparency, and Windows' high
   contrast. **Settings › General › Frosted Window › Off** keeps it solid too.
 
+### Design
+
+Colours aside, a theme can give Skykeep the shape and states of your desktop's own apps: their
+corners, a sidebar that is part of the window or a card on it, filled or outlined groups, how a
+hover or a selection is shaded, and how a segmented control and a switch show what is chosen.
+These are data like the colours, nothing desktop-specific is built in, and every key is
+optional: one left out is Skykeep's own, and a theme with no `design` draws Skykeep exactly as
+it is.
+
+```json
+"design": {
+  "radius": { "window": 24, "card": 12, "row": 12, "control": 8 },
+  "pill": true,
+  "sidebar": "flush",
+  "cards": { "style": "filled", "fill": 0.08 },
+  "states": { "hover": 0.06, "press": 0.12, "selected": 0.14, "selection": "neutral" },
+  "segmented": { "chosen": "raised", "track": 0.08, "cap": 0.14 },
+  "switchKnob": "on-accent",
+  "type": { "title": 17, "titleWeight": 600, "rowWeight": 500 },
+  "headings": "label"
+}
+```
+
+| Key | What it shapes | Range or choices | Skykeep's own |
+|---|---|---|---|
+| `radius.window` | Sheets, menus, popovers and toasts, in px | 0 to 28 | 12 |
+| `radius.card` | Settings' groups, Home's tiles, a sidebar drawn as a card, Photos' months and years | 0 to 24 | 10 |
+| `radius.row` | A row's highlight: every sidebar, and Notes', Contacts' and Drive's lists | 0 to 14 | 7 |
+| `radius.control` | Fields, icon buttons, pop-up buttons; buttons too when `pill` is false | 0 to 14 | 7 |
+| `pill` | Buttons, chips, segmented controls, search and toolbar capsules as pills; `false` gives them the control's corner | `true`, `false` | `true` |
+| `sidebar` | `inset`: a card 8px in from the window's edges. `flush`: part of the window, one hairline at its side, in the window's colour or your `sidebar` colour | `inset`, `flush` | `inset` |
+| `cards.style` | `outlined`: a fill with an edge. `filled`: the fill alone, the hairlines between rows inset to the rows' padding | `outlined`, `filled` | `outlined` |
+| `cards.fill` | The card's fill: your text colour at this strength over the window, or `"sheet"` for your `sheet` colour | 0 to 0.2, or `"sheet"` | 0.04 |
+| `states.hover` | A row or control under the pointer: your text colour at this strength over what it is on | 0 to 0.3 | 0.06 |
+| `states.press` | The same, held down | 0 to 0.3 | 0.12 |
+| `states.selected` | A chosen row, a pressed toggle | 0 to 0.3 | 0.11 |
+| `states.selection` | A sidebar's chosen row: shaded (`neutral`) or filled with the accent, its words in the colour that reads on it (`accent`) | `neutral`, `accent` | `neutral` |
+| `segmented.chosen` | `raised`: a cap over the track. `sunken`: pressed into it, with an inner shadow | `raised`, `sunken` | `raised` |
+| `segmented.track` | The track, as your text colour over what it is on | 0 to 0.3 | 0.07 |
+| `segmented.cap` | The chosen segment, as your text colour laid on the track. Left out: `raised` is the sheet colour on a soft shadow, `sunken` the `selected` strength | 0 to 0.3 | |
+| `switchKnob` | `light`: a white knob on the accent's deep shade. `on-accent`: the switch in the accent itself, its knob in the colour that reads on it | `light`, `on-accent` | `light` |
+| `type.title` | A pane's title, in px at the default text size; it still follows your system's text size | 15 to 28 | 22 |
+| `type.titleWeight` | Its weight | 400 to 800 | 700 |
+| `type.rowWeight` | The words of a sidebar's rows and of Settings' rows | 400 to 700 | 400 |
+| `headings` | A section of Settings: a `heading` above its card, or a small quiet `label` at the inset of the card's words | `heading`, `label` | `heading` |
+
+A number outside its range is drawn at its nearest end; a value of the wrong kind or a key
+Skykeep doesn't have is left out. Settings says each one, as it says a colour moved. The design
+is the same in Light and Dark; the strengths are laid in each appearance's own text colour, so
+one theme reads either way.
+
+Every fill a design key makes is checked as the colours are: a card, a hover, a press, a
+selection, a segmented track and its cap are laid over everything they can sit on (the window,
+a sheet, a sidebar, a card; a frosted window's tint over any wallpaper), and a strength at which
+any text on it would fall short (text 7:1, secondary and tertiary text, the red and accent text
+4.5:1) is eased down until it reads. Increase Contrast keeps its own firmer fills and edges.
+
 ## Readable, always
 
 Every text colour is checked against what it sits on, with the WCAG 2 contrast ratios in the
@@ -164,5 +222,5 @@ desktops (XFCE, Cinnamon, MATE, GNOME before 47) don't share one; Settings says 
 
 ## Sharing
 
-A theme is one file with nothing in it but colours and names, so it's safe to share and to use
-from anyone. Post the file, or its text, wherever you like.
+A theme is one file with nothing in it but colours, names and a few numbers, so it's safe to
+share and to use from anyone. Post the file, or its text, wherever you like.

@@ -479,7 +479,7 @@
   font-size: var(--t-13);
   text-align: left;
   padding: 6px 9px;
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
@@ -754,7 +754,7 @@
   color: var(--text);
   background: var(--field);
   border: 1px solid var(--accent-strong);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   padding: 4px 8px;
   outline: none;
   box-shadow: 0 0 0 3px var(--accent-ring);
@@ -877,7 +877,7 @@
      popover or panel it sits in. */
   background: var(--fill);
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(var(--r-field) + 1px);
   box-shadow: none;
   min-height: var(--h-control);
   padding: 4px 9px;
@@ -1450,7 +1450,7 @@
 /* ── The account, at the foot of the sidebar ──────────────────────────────────────────── */
 .sidebar-account {
   display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px;
-  padding: 6px 8px; border: 0; border-radius: var(--r-field); background: none;
+  padding: 6px 8px; border: 0; border-radius: var(--r-row); background: none;
   color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
 .sidebar-account:hover { background: var(--fill-hover); transition: background-color var(--motion-hover) var(--motion-ease-out); }
@@ -1481,12 +1481,15 @@
 /* ── Settings, as System Settings lays it out ─────────────────────────────────────────── */
 .settings { max-width: 640px; margin: 0 auto; padding-bottom: 40px; }
 .settings-heading { margin: 22px 12px 6px; font-size: var(--t-13); font-weight: 600; color: var(--text-2); }
+/* A theme's section labels (data-headings, lib/themeDesign.ts): small and quiet, at the inset of
+   the card's words, as GNOME, KDE and Kestrel label a group, rather than a heading above it. */
+:root[data-headings="label"] .settings-heading { padding-inline: 14px; font-size: var(--t-12); color: var(--text-3); }
 .settings-group {
   border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: var(--card-fill);
   /* Edges and hairlines as borders, not inset shadows: WebKit repainted every shadow on each
      frame of a scroll, and Settings stuttered (25ms frames, 16ms without). */
-  border: var(--hairline) solid color-mix(in srgb, var(--text) 8%, transparent);
+  border: var(--hairline) solid var(--card-edge);
   overflow: hidden;
 }
 .settings-row {
@@ -1494,7 +1497,20 @@
   font-size: var(--t-13);
 }
 /* Separators inset past the icon, between rows of a group. */
-.settings-row + .settings-row { border-top: var(--hairline) solid color-mix(in srgb, var(--text) 7%, transparent); }
+.settings-row + .settings-row { border-top: var(--hairline) solid var(--card-line); }
+/* A theme's filled cards (data-cards, lib/themeDesign.ts), as GNOME's and Kestrel's are: the
+   fill alone, no edge, and the hairline between rows inset to the rows' own padding. The edge
+   and the line stay where they were, only see-through, so nothing moves. Increase Contrast keeps
+   the edges. */
+:root[data-cards="filled"]:not([data-contrast="more"]) :is(.settings-group, .home-group-rows) { border-color: transparent; }
+:root[data-cards="filled"]:not([data-contrast="more"]) :is(.settings-row + .settings-row, .home-hit + .home-hit:not(.is-at, .is-at + .home-hit)) {
+  border-top-color: transparent;
+  background: linear-gradient(var(--card-line), var(--card-line)) top center / calc(100% - 28px) var(--hairline) no-repeat border-box;
+}
+/* The words of a row at the row's weight (a theme's type.rowWeight); a line under them stays
+   regular. */
+.settings-label { font-weight: var(--row-weight); }
+.settings-label .settings-hint { font-weight: 400; }
 .settings-row.is-stacked { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px; }
 .settings-row-line { display: flex; justify-content: space-between; gap: 10px; }
 /* Back Up iCloud: each source on a line of its own, its app's mark, numbers and switch; the
@@ -1758,6 +1774,22 @@
 }
 /* Photos' grid and Calendar's month run to their column's edge: a gutter from the card. */
 .library.is-solo :is(.px-side, .cx-side, .dx-side) { margin-right: 12px; }
+/* A theme's flush sidebar (data-sidebar, lib/themeDesign.ts): from the window's top, foot and
+   left edge, the window's own colour (or the theme's sidebar colour), one hairline at its side.
+   The 8px the card stood in from the edges joins its padding, so every row stays where it was.
+   Not a sidebar brought over a folded window, which stays a card of its own. */
+:root[data-sidebar="flush"] .library.is-solo:not(.side-peek) :is(.notes-folders, .contacts-lists, .rx-side, .px-side, .cx-side, .dx-side) {
+  margin-top: calc(-1 * var(--pane-top));
+  margin-bottom: -28px;
+  margin-left: -8px;
+  /* The card's band for the sidebar button (52px), and the 8px it stood in from the top. */
+  padding-top: 60px;
+  padding-left: 20px;
+  background: var(--side-flush, transparent);
+  box-shadow: none;
+  border-radius: 0;
+  border-right: var(--hairline) solid var(--separator);
+}
 
 /*
  * The sidebar button (components/SidePane): the same place in every app's window, at its top
@@ -1880,6 +1912,7 @@
   .library.is-solo .px-compact { margin: 0 0 12px 18px; }
   /* Reminders as on iPhone: the lists are the page itself, not a card on it. */
   .library.is-solo .rx-side { margin: 0; padding-top: 0; background: none; box-shadow: none; border-radius: 0; }
+  :root[data-sidebar="flush"] .library.is-solo:not(.side-peek) .rx-side { margin: 0; padding-top: 0; padding-left: 12px; border-right: 0; }
 }
 @container cx-page (max-width: 860px) {
   .library.is-solo .cx { margin-left: 8px; }
@@ -1969,6 +2002,14 @@
   border-radius: var(--r-plateau);
   scrollbar-width: none;
 }
+/* A theme's flush sidebar (data-sidebar, lib/themeDesign.ts): part of the window, one hairline
+   between it and the pane, as GNOME, KDE and Kestrel draw a settings sidebar. Its rows stay
+   where the card's were. */
+:root[data-sidebar="flush"] .prefs-side {
+  margin: 0; padding: 18px 8px 18px 16px; border-radius: 0; box-shadow: none;
+  background: var(--side-flush, transparent);
+  border-right: var(--hairline) solid var(--separator);
+}
 .prefs-group { display: flex; flex-direction: column; gap: 2px; }
 .prefs-side .source-row[aria-selected="true"] { background: var(--fill-selected); }
 .prefs-icon { flex: none; color: var(--accent); }
@@ -1983,7 +2024,7 @@
 }
 .prefs-pane[hidden] { display: none; }
 .prefs-pane > :is(.prefs-title, .settings-heading, .visually-hidden, .prefs-hero, .launcher, .home-search, .home-results, .home-results-none) { grid-column: 1 / -1; }
-.prefs-title { margin: 0 0 4px; font-size: var(--t-22); font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+.prefs-title { margin: 0 0 4px; font-size: var(--title-size); font-weight: var(--title-weight); letter-spacing: -0.015em; line-height: 1.2; }
 .prefs-pane > .settings-heading { margin: 0 0 -8px; }
 .prefs-pane .settings-group { border-radius: var(--r-plateau); }
 .prefs-pane :is(.settings-hint, .settings-label, .settings-stack) { white-space: normal; overflow-wrap: anywhere; }
@@ -2026,8 +2067,8 @@
 .home-group-count { margin-left: auto; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .home-group-rows {
   border-radius: var(--r-plateau);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  border: var(--hairline) solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: var(--card-fill);
+  border: var(--hairline) solid var(--card-edge);
   overflow: hidden;
 }
 .home-hit {
@@ -2072,6 +2113,8 @@
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .prefs-main { padding: 16px 16px 32px; }
   .prefs-hero { flex-wrap: wrap; }
+  /* Flush along the top, its hairline under it. */
+  :root[data-sidebar="flush"] .prefs-side { padding: 6px; border-right: 0; border-bottom: var(--hairline) solid var(--separator); }
 }
 
 /* Free up iCloud space (components/FreeUp): the storage bar as the preview, the photos that

@@ -1272,7 +1272,15 @@ function ThemeRow() {
     note = said(current.parsed.error);
     trouble = true;
   } else if (adjusted.length > 0) {
-    note = adjusted.length === 1 ? t("settings.themeAdjustedOne") : t("settings.themeAdjustedMany", { count: adjusted.length });
+    // Colours moved, and design values (themeDesign.ts) brought into range or eased, said apart:
+    // a corner kept within range is not a colour made darker.
+    const colours = adjusted.filter((a) => a.kind !== "design").length;
+    const design = adjusted.length - colours;
+    const said = [
+      ...(colours ? [colours === 1 ? t("settings.themeAdjustedOne") : t("settings.themeAdjustedMany", { count: colours })] : []),
+      ...(design ? [design === 1 ? t("settings.themeDesignOne") : t("settings.themeDesignMany", { count: design })] : []),
+    ];
+    note = said.join(", ");
     detail = adjusted.map((a) => `${a.key}: ${a.from} → ${a.to}`);
   }
   if (value !== DESKTOP && warnings.length > 0) {
