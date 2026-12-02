@@ -149,7 +149,8 @@ object SyncWork {
     // when it lapsed. Ended by Apple, nothing more is tried until the person signs in again;
     // before, every sync after the cookies lapsed failed quietly for good.
     val tag = Work.tagOf(context, account) ?: return WorkResult.success()
-    if (SessionEnded.ended(context, tag)) return WorkResult.success()
+    // A sync asked for since (Sync Now) is answered: the service still says "Sign in again".
+    if (SessionEnded.ended(context, tag)) { SessionEnded.say(context, authority); return WorkResult.success() }
     when (withContext(Dispatchers.IO) { engine.ensureSession() }) {
       SessionState.ALIVE -> {}
       // Offline, or Apple busy: the same backoff as a pass that couldn't reach Apple.

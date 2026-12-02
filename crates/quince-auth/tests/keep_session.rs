@@ -848,3 +848,48 @@ async fn an_ordinary_lapse_after_a_refused_pass_is_mended_quietly() {
         "the look every pass makes decided, as it always has"
     );
 }
+
+/// The phone passes one service at a time (#374: every service on a phone said "Will try
+/// again" for good). `/validate` vouching for a session every service refuses was renewed on
+/// the desktop (#293) but never on the phone, whose passes only had the session looked at with
+/// `/validate` again. Two services refused under the same cookies is the session's doing, as
+/// on the desktop: the next look trades the tokens for fresh cookies. One service refusing,
+/// however often, is only looked at again.
+#[tokio::test]
+async fn the_phones_one_service_passes_renew_a_session_every_service_refuses() {
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+    let server = MockServer::start().await;
+    validate_ok_and_login(&server, 200).await;
+    let mut client = client_for(&server, dir.path());
+    let logins = |reqs: &[Request]| requests_to(reqs, "/accountLogin").len();
+    assert_eq!(client.ensure_session().await, Kept::Alive);
+
+    // One service, refused again and again: looked at, never renewed.
+    let g = client.session_generation();
+    for _ in 0..3 {
+        client.service_refused("notes", g);
+        assert_eq!(client.ensure_session().await, Kept::Alive);
+    }
+    assert_eq!(
+        logins(&server.received_requests().await.unwrap()),
+        0,
+        "one service alone renews nothing"
+    );
+
+    // A second service refused under the same cookies: the session is renewed.
+    client.service_refused("reminders", g);
+    assert_eq!(client.ensure_session().await, Kept::Alive);
+    assert_eq!(
+        logins(&server.received_requests().await.unwrap()),
+        1,
+        "the cookies traded afresh"
+    );
+    assert_eq!(client.session_generation(), g + 1);
+
+    // A refusal from before that renewal (a pass still on the old cookies) asks nothing more.
+    client.service_refused("contacts", g);
+    client.service_refused("calendar", g);
+    client.ensure_session().await;
+    assert_eq!(logins(&server.received_requests().await.unwrap()), 1);
+}

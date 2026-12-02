@@ -36,13 +36,25 @@ object SessionEnded {
   fun mark(context: Context, tag: String) {
     val first = !prefs(context).getBoolean(tag, false)
     prefs(context).edit().putBoolean(tag, true).commit()
+    for (authority in SYNCED) say(context, authority)
     Work.cancelAll(context, tag)
     if (first) tell(context)
+  }
+
+  /**
+   * Home's card for `authority` says "Sign in again", and opens sign-in: before, each kept the
+   * last sync's words ("Up to date, 3 days ago"), Sync Now spun and did nothing, and after two
+   * days Home blamed the phone's battery saver. The notification alone can't carry it: Android
+   * 13 and later show it only once notifications are allowed.
+   */
+  fun say(context: Context, authority: String) {
+    Outcome.signInNeeded(context, authority, context.getString(R.string.sync_signed_out_title))
   }
 
   /** Signed in again: the work goes on, and the notification is taken down. */
   fun clear(context: Context) {
     prefs(context).edit().clear().commit()
+    Outcome.signedInAgain(context)
     NotificationManagerCompat.from(context).cancel(NOTICE)
   }
 

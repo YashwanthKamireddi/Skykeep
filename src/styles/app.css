@@ -718,8 +718,13 @@
   font-size: var(--t-13);
   text-align: left;
   padding: 8px 10px;
-  cursor: pointer;
+  /* The arrow over an item, as Finder and File Explorer draw it: a click selects it, and the
+     hand is for what one click follows (#369). */
+  cursor: default;
 }
+/* Settings › Open Items › Single-Click (lib/clicks): one click opens, and the pointer says so,
+   as File Explorer's own single-click mode does. Never over the column headings. */
+:root[data-click="single"] .drive-row:not(.drive-head) > .drive-row-hit:not(:disabled) { cursor: pointer; }
 
 .drive-row-hit:disabled { cursor: default; }
 .drive-row-hit:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
@@ -1615,7 +1620,11 @@
 @media (prefers-reduced-motion: reduce) {
   .account-card.is-working .account-ring::after { animation: none; border-color: var(--accent); }
 }
-.drive-bar .drive-title { flex: 1 1 14ch; }
+.drive-bar .drive-title { flex: 1 1 14ch; min-width: 0; }
+/* The count keeps one line: "4 items, 5.19 GB available" wrapped under a narrow title and the
+   bar grew 19 px when it arrived (700 px wide), moving everything below. Cut short instead,
+   whole in its tooltip. */
+.drive-bar .drive-count { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 
 /* ── Contacts: every field, the photo, duplicates ─────────────────────────────────────────

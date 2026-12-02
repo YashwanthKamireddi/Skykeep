@@ -22,7 +22,16 @@ object Outcome {
     val at: Long, val ok: Boolean, val said: String, val okAt: Long, val onlyHere: Int = 0, val why: String? = null,
     /** Advanced Data Protection holds it until the person approves: waiting, not failed. */
     val paused: Boolean = false,
-  )
+    /** Apple ended the session: nothing syncs until the person signs in again. */
+    val signIn: Boolean = false,
+  ) {
+    /**
+     * Whether Home says "Sign in again" for it: Apple ended the session (as the background work
+     * found it), or the engine's own words say a sign-in is what failed.
+     */
+    fun asksSignIn(): Boolean =
+      !ok && (signIn || said.contains("session", ignoreCase = true) || said.contains("sign in", ignoreCase = true))
+  }
 
   private fun prefs(context: Context): SharedPreferences =
     context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -39,9 +48,40 @@ object Outcome {
       .putInt("$authority.onlyHere", onlyHere)
       .putString("$authority.why", why)
       .putBoolean("$authority.paused", paused)
+      .putBoolean("$authority.signIn", false)
       // Waiting on an approval read nothing: the last clean sync stays the one before it.
       .apply { if (ok && !paused) putLong("$authority.okAt", System.currentTimeMillis()) }
       .apply()
+  }
+
+  /**
+   * Apple ended the session, found before `authority`'s pass (SyncWork): nothing was read, and
+   * nothing will be until the person signs in again. Recorded as that, so Home says "Sign in
+   * again" rather than the last sync's words, and a Sync Now asked meanwhile is answered. What
+   * the last sync found held or only on this phone stays as it was.
+   */
+  fun signInNeeded(context: Context, authority: String, said: String) {
+    prefs(context).edit()
+      .putLong("$authority.at", System.currentTimeMillis())
+      .putBoolean("$authority.ok", false)
+      .putString("$authority.said", said)
+      .putBoolean("$authority.paused", false)
+      .putBoolean("$authority.signIn", true)
+      .apply()
+  }
+
+  /**
+   * Signed in again: no service says "Sign in again" any more; each is not synced yet until its
+   * first sync since, which the sign-in asks for. Its last clean sync is kept.
+   */
+  fun signedInAgain(context: Context) {
+    val p = prefs(context)
+    val edit = p.edit()
+    for (key in p.all.keys.filter { it.endsWith(".signIn") && p.getBoolean(it, false) }) {
+      val authority = key.removeSuffix(".signIn")
+      for (part in listOf("at", "ok", "said", "signIn")) edit.remove("$authority.$part")
+    }
+    edit.commit()
   }
 
   /** How many cards the last sync held back (iCloud listed far fewer than the phone has). */
@@ -66,8 +106,19 @@ object Outcome {
     return Last(
       p.getLong("$authority.at", 0), p.getBoolean("$authority.ok", false), said, p.getLong("$authority.okAt", 0),
       p.getInt("$authority.onlyHere", 0), p.getString("$authority.why", null),
-      p.getBoolean("$authority.paused", false),
+      p.getBoolean("$authority.paused", false), p.getBoolean("$authority.signIn", false),
     )
+  }
+
+  /**
+   * Whether Home says the phone's battery saver held syncing back: nothing synced cleanly for
+   * two days, though something has before. Not when Apple ended the session: background syncing
+   * stopped for that, and signing in again, not a battery setting, is what brings it back.
+   */
+  fun pausedByPhone(last: Collection<Last?>, now: Long): Boolean {
+    if (last.any { it?.asksSignIn() == true }) return false
+    val lastGood = last.mapNotNull { it?.okAt?.takeIf { t -> t > 0 } }.maxOrNull() ?: return false
+    return now - lastGood > 48 * 3_600_000L
   }
 
   /** Told of every new outcome until the returned function is called. */
@@ -87,6 +138,16 @@ object Outcome {
     val text = reason?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     if (Regex("[A-Za-z0-9+/=_-]{24,}").containsMatchIn(text)) return null
     return text.takeIf { ' ' in it }
+  }
+
+  /**
+   * A reason as a sentence of its own: a capital first, a full stop last ("this needs a fresh
+   * sign-in"). A name that starts small stays as it is: "iCloud", never "ICloud".
+   */
+  fun sentence(reason: String): String {
+    val trimmed = reason.trim()
+    val text = if (trimmed.getOrNull(1)?.isUpperCase() == true) trimmed else trimmed.replaceFirstChar { it.uppercaseChar() }
+    return if (text.last() in ".!?。") text else "$text."
   }
 }
 

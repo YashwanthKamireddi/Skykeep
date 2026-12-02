@@ -52,6 +52,7 @@ import {
 import { frostState, frostWanted, onFrost, restartForFrost, setFrost, storedFrost, type FrostChoice } from "../lib/frost";
 import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themeDrawn, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
+import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
 import remindersIcon from "../assets/apps/reminders.svg";
 import driveIcon from "../assets/apps/drive.svg";
 import photosIcon from "../assets/apps/photos.svg";
@@ -1009,6 +1010,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <DefaultCalendarRow />
             </div>
             <div className="settings-group">
+              <OpenItemsRow />
+            </div>
+            <div className="settings-group">
               {login?.available === false ? (
                 <div className="settings-row">
                   <span className="settings-label settings-stack">
@@ -1799,6 +1803,53 @@ function UpdatesGroup() {
         )}
       </section>
     </>
+  );
+}
+
+/**
+ * Open Items: how Drive's files and folders and Photos' photos open (lib/clicks). Automatic is
+ * offered only where the desktop has the setting to follow (File Explorer, Plasma); elsewhere
+ * it is a double-click, shown as Double-Click.
+ */
+function OpenItemsRow() {
+  const { t } = useI18n();
+  const [chosen, setChosen] = useState<OpenWith>(storedOpenWith);
+  const [system, setSystem] = useState(systemSingleClick);
+  useEffect(
+    () =>
+      onClicks(() => {
+        setChosen(storedOpenWith());
+        setSystem(systemSingleClick());
+      }),
+    [],
+  );
+  const shown: OpenWith = chosen === "auto" && system === null ? "double" : chosen;
+  const single = shown === "single" || (shown === "auto" && system === true);
+  const hint =
+    shown !== "auto"
+      ? t(single ? "settings.openItemsSingle" : "settings.openItemsDouble")
+      : systemName() === "windows"
+        ? t(single ? "settings.openItemsExplorerSingle" : "settings.openItemsExplorerDouble")
+        : t(single ? "settings.openItemsPlasmaSingle" : "settings.openItemsPlasmaDouble");
+  const choose = (next: OpenWith) => {
+    setChosen(next);
+    setOpenWith(next);
+  };
+  const options: OpenWith[] = system === null ? ["single", "double"] : ["auto", "single", "double"];
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("settings.openItems")}
+        <span className="settings-hint">{hint}</span>
+      </span>
+      <div className="segmented" role="group" aria-label={t("settings.openItems")}>
+        {options.map((o) => (
+          <button key={o} className="segment" aria-pressed={shown === o} onClick={() => choose(o)}>
+            {t(o === "auto" ? "settings.auto" : o === "single" ? "settings.singleClick" : "settings.doubleClick")}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

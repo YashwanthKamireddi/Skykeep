@@ -323,7 +323,16 @@
     "firstName": "Prénom",
     "lastName": "Nom",
     "manually": "Manuellement",
-    "automatically": "Automatiquement"
+    "automatically": "Automatiquement",
+    "openItems": "Ouvrir les éléments",
+    "singleClick": "Clic simple",
+    "doubleClick": "Double-clic",
+    "openItemsSingle": "Dans Drive et Photos, un clic ouvre. Ctrl-clic sélectionne.",
+    "openItemsDouble": "Dans Drive et Photos, un clic sélectionne et un double-clic ouvre.",
+    "openItemsExplorerSingle": "Comme dans l’Explorateur de fichiers : un clic ouvre.",
+    "openItemsExplorerDouble": "Comme dans l’Explorateur de fichiers : un double-clic ouvre.",
+    "openItemsPlasmaSingle": "Comme dans Plasma : un clic ouvre.",
+    "openItemsPlasmaDouble": "Comme dans Plasma : un double-clic ouvre."
   },
   "signin": {
     "title": "Connecter votre iCloud",

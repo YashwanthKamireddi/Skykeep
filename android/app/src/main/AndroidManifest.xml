@@ -14,9 +14,14 @@
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.READ_SYNC_STATS" />
-    <!-- Reminders' alerts at their time (ReminderAlerts.kt), and set again after a restart. -->
+    <!-- Reminders' alerts at their time (ReminderAlerts.kt), and set again after a restart.
+         To the minute: USE_EXACT_ALARM on Android 13 and later, given without asking to apps
+         whose alarms are reminders or calendar alerts (Skykeep's are); SCHEDULE_EXACT_ALARM on
+         Android 12 and before, where it is granted at install. Since Android 14 SCHEDULE_EXACT_ALARM
+         is denied by default, so alerts came minutes late in Doze. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- New photos backed up to iCloud Photos, only when turned on in Settings (PhotoBackup.kt). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -49,14 +54,77 @@
         android:supportsRtl="true"
         android:windowSoftInputMode="adjustResize"
         android:theme="@style/Theme.Skykeep">
+        <!-- singleTop: each app's entry below is an alias of this activity, with its own intent.
+             With Skykeep open, that intent reaches the running screen (onNewIntent), which turns
+             to the app; with the standard mode Android only brought the task forward and the tab
+             stayed. Not singleTask: that clears whatever is over Skykeep in its task (the photo
+             picker, a permission prompt, the update installer) whenever an entry is tapped; here
+             they stay, and the tap only brings the task back to them. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Each app in the launcher with its own name and icon, as on the desktop, opening
+             Skykeep straight at that app: the meta-data names it (MainActivity.launchedApp,
+             ui/Launchers.kt). Contacts and Calendar are the phone's own apps. -->
+        <activity-alias
+            android:name=".Reminders"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_reminders"
+            android:icon="@mipmap/ic_launcher_reminders"
+            android:roundIcon="@mipmap/ic_launcher_reminders_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="reminders" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Notes"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_notes"
+            android:icon="@mipmap/ic_launcher_notes"
+            android:roundIcon="@mipmap/ic_launcher_notes_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="notes" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Photos"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_photos"
+            android:icon="@mipmap/ic_launcher_photos"
+            android:roundIcon="@mipmap/ic_launcher_photos_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="photos" />
+        </activity-alias>
+        <activity-alias
+            android:name=".Drive"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/launcher_drive"
+            android:icon="@mipmap/ic_launcher_drive"
+            android:roundIcon="@mipmap/ic_launcher_drive_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="io.github.yashwanthkamireddi.skykeep.APP" android:value="drive" />
+        </activity-alias>
 
         <!-- Send to iPhone: in every app's Share sheet, for any file. -->
         <activity
@@ -156,9 +224,16 @@
         <!-- Android's answer to an update's install session (Updates.kt); only Android's
              installer, through the session's own PendingIntent, sends it. -->
         <receiver android:name=".update.InstallResult" android:exported="false" />
+        <!-- Every alert set again (ReminderAlerts.handling): after a restart (Android forgets
+             alarms) or an update of Skykeep, when the clock or time zone changes, and when exact
+             alarms are allowed. All are broadcasts Android still sends to the manifest. -->
         <receiver android:name=".sync.ReminderAlertReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
         <service android:name=".sync.CalendarSyncService" android:exported="true">

@@ -87,6 +87,7 @@
     <string name="signin_send_new_code">Neuen Code senden</string>
     <string name="signin_text_code_to">Code per SMS an %1$s</string>
     <string name="signin_different_account">Anderen Account verwenden</string>
+    <string name="signin_engine_fault">Skykeep konnte die Anmeldung nicht abschließen. Versuche es erneut.</string>
 
     <string name="main_offline">Offline. Alles hier ist auf diesem Telefon, und deine Änderungen werden gesendet, sobald du wieder online bist.</string>
     <string name="main_allow_access">Erlaube Kontakte und Kalender, damit Skykeep deine iCloud-Kontakte und -Kalender zu diesem Telefon hinzufügen kann.</string>
@@ -109,6 +110,8 @@
     <string name="main_your_data">Deine Daten</string>
     <string name="main_adp_waiting">Sieh auf deinem iPhone, iPad oder Mac nach und erlaube Skykeep. %1$s wird synchronisiert, sobald du das tust.</string>
     <string name="main_adp_web_off">Der erweiterte Datenschutz ist aktiv und „Auf iCloud-Daten im Web zugreifen“ ist ausgeschaltet. Schalte es in den iCloud-Einstellungen auf deinem iPhone ein, um hier zu synchronisieren.</string>
+    <string name="main_icloud_terms">Apple hat die iCloud-Nutzungsbedingungen aktualisiert. Melde dich in einem Browser bei icloud.com an und stimme ihnen zu, dann synchronisiert Skykeep von selbst wieder.</string>
+    <string name="main_icloud_repair">Apple braucht noch einen Schritt in deinem Apple Account. Melde dich in einem Browser bei icloud.com an und schließe ihn ab, dann synchronisiert Skykeep von selbst wieder.</string>
     <string name="main_adp_not_sent">Apple konnte die Anfrage nicht auf deinen Geräten anzeigen. Stelle sicher, dass dein iPhone bei iCloud angemeldet ist, und versuche es dann erneut.</string>
     <string name="main_adp_held">Der erweiterte Datenschutz hält %1$s zurück, bis du Skykeep auf einem deiner Geräte bestätigst. Alles auf diesem Telefon bleibt erhalten.</string>
     <string name="main_waiting_for_approval">Warten auf Bestätigung</string>
@@ -127,6 +130,8 @@
     <string name="main_sign_in_expired">Deine Apple-Anmeldung ist abgelaufen. Nichts geht verloren, und Änderungen, die auf das Senden warten, bleiben erhalten.</string>
     <string name="main_no_answer">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut.</string>
     <string name="main_no_answer_last">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut. Zuletzt synchronisiert: %1$s.</string>
+    <string name="main_try_again_own">Skykeep versucht es von selbst erneut.</string>
+    <string name="main_try_again_own_last">Skykeep versucht es von selbst erneut. Zuletzt synchronisiert: %1$s.</string>
     <plurals name="main_only_here_contacts">
     <item quantity="one">%1$d Kontakt ist nur auf diesem Telefon.</item>
     <item quantity="other">%1$d Kontakte sind nur auf diesem Telefon.</item>
@@ -635,4 +640,10 @@
     <string name="sync_event_repeat_refused">%1$s Ändere die Wiederholung in eine, die iCloud speichern kann, dann wird es gesendet.</string>
     <string name="sync_event_not_icloud">Der Kalender dieses Ereignisses ist kein iCloud-Kalender.</string>
     <string name="signout_calendar_copy">%1$s (Kopie)</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep Notizen</string>
+    <string name="launcher_reminders">Skykeep Erinnerungen</string>
+    <string name="launcher_photos">Skykeep Fotos</string>
+    <string name="launcher_drive">Skykeep Drive</string>
 </resources>

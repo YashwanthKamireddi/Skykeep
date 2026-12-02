@@ -568,6 +568,8 @@ pub struct Account {
     /// Files written by other apps through the Files app and not yet at Apple (drive.rs):
     /// the desktop folder's own journal, opened per account.
     drive_writes: std::sync::Mutex<Option<(String, std::sync::Arc<quince_vfs::writes::Writes>)>>,
+    /// When Apple was last asked whether new iCloud terms (or a repair) are done (pass.rs).
+    icloud_asked: std::sync::Mutex<Option<std::time::Instant>>,
 }
 
 /// The HTTP client, a service's address and the session's query: one call to Apple's needs.
@@ -591,6 +593,28 @@ impl Account {
         let root = c.session().service_url(service)?;
         Some((c.http().clone(), root, c.service_params()))
     }
+
+    /// [`Self::service`] for a sync pass, with the renewal its cookies came from, read in the
+    /// same look (see [`Self::refused`]). Fails with `missing` when Apple hasn't offered it, and
+    /// says so, asking Apple nothing, while Apple holds the account at icloud.com.
+    pub(crate) fn service_at(
+        &self,
+        service: &str,
+        missing: &str,
+    ) -> Result<(Service, u64), EngineError> {
+        let c = self.client();
+        if let Some(words) = pass::held_words(c.standing()) {
+            return Err(failed(words));
+        }
+        let root = c
+            .session()
+            .service_url(service)
+            .ok_or_else(|| failed(missing))?;
+        Ok((
+            (c.http().clone(), root, c.service_params()),
+            c.session_generation(),
+        ))
+    }
 }
 
 #[uniffi::export]
@@ -607,6 +631,7 @@ impl Account {
             drive_cache: std::sync::Mutex::new(None),
             drive_links: std::sync::Arc::new(quince_icloud::drive_parts::Links::new()),
             drive_writes: std::sync::Mutex::new(None),
+            icloud_asked: std::sync::Mutex::new(None),
         }))
     }
 
@@ -729,14 +754,18 @@ impl Account {
         to: String,
         tz: String,
     ) -> Result<CalendarWindow, EngineError> {
-        let (http, root, params) = self
-            .service("calendar")
-            .ok_or_else(|| failed("Apple hasn't offered a calendar service for this account."))?;
+        let ((http, root, params), generation) = self.service_at(
+            "calendar",
+            "Apple hasn't offered a calendar service for this account.",
+        )?;
         let snap = runtime()
             .block_on(quince_icloud::sync::fetch_calendar(
                 &http, &root, params, &from, &to, &tz,
             ))
-            .map_err(failed)?;
+            .map_err(|e| {
+                self.refused("calendar", generation, &e.to_string());
+                failed(e)
+            })?;
         Ok(CalendarWindow {
             calendars: snap
                 .calendars

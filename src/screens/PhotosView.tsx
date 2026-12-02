@@ -58,6 +58,7 @@ import { composing } from "../lib/keys";
 import { carryPicture } from "../lib/dragPicture";
 import { useOutbox } from "../lib/outbox";
 import { Unsent } from "../components/Unsent";
+import { clickIntent, doubleClickOpens } from "../lib/clicks";
 
 /** The library switcher's choices, named as Photos names them. */
 const LIBRARIES: { value: string; label: Key }[] = [
@@ -344,6 +345,12 @@ function tileSrc(p: Photo, cell: number, fit: boolean): string {
   return fitSrc(p, fit ? cell : cell * r);
 }
 
+/**
+ * When a single click last opened a photo (Settings › Open Items, lib/clicks): the second click
+ * of a habitual double-click lands on the photo now open, and must not zoom it.
+ */
+let clickOpenedAt = -Infinity;
+
 /** What a tile can ask of the screen; one object, kept the same, so tiles need not redraw. */
 type Acts = {
   pick: (index: number, e: React.MouseEvent) => void;
@@ -443,8 +450,8 @@ const Tile = memo(function Tile({
       }}
       onDoubleClick={() => act.open(index)}
       // A pointer that rests on a photo starts its whole picture on the way, so opening it is
-      // instant: by the double-click it is decoded. Only after a moment's rest — passing over
-      // the grid fetches nothing.
+      // instant: by the double-click (or the single click, lib/clicks) it is decoded. Only
+      // after a moment's rest — passing over the grid fetches nothing.
       onPointerEnter={() => {
         if (photo.kind === "video") return;
         window.clearTimeout(resting);
@@ -2645,8 +2652,20 @@ export function PhotosView() {
   acts.current = { pick, openAt, photoMenu, dragFrom, zoomBy };
   const act = useMemo<Acts>(
     () => ({
-      pick: (i, e) => acts.current.pick(i, e),
-      open: (i) => acts.current.openAt(i),
+      // A click selects and a double-click opens, as in Photos; in Single-Click (lib/clicks) a
+      // plain click selects the photo and opens it, and Ctrl- and Shift-clicks still select.
+      pick: (i, e) => {
+        const intent = clickIntent(e);
+        if (intent === "none") return;
+        acts.current.pick(i, e);
+        if (intent === "open") {
+          clickOpenedAt = performance.now();
+          void acts.current.openAt(i);
+        }
+      },
+      open: (i) => {
+        if (doubleClickOpens()) void acts.current.openAt(i);
+      },
       menu: (p, e) => acts.current.photoMenu(p, { x: e.clientX, y: e.clientY, alignRight: false }),
       drag: (p, e) => acts.current.dragFrom(p, e),
       dragEnd: () => {
@@ -4302,7 +4321,12 @@ export function PhotosView() {
                 <div
                   ref={pan}
                   className={`px-pan${zoomed ? " is-zoomed" : ""}`}
-                  onDoubleClick={(e) => (lensRef.current.k > 1 ? unzoom() : zoomAt(2.5, e.clientX, e.clientY))}
+                  onDoubleClick={(e) => {
+                    // Not the end of the double-click that opened it with one click.
+                    if (performance.now() - clickOpenedAt < 800) return;
+                    if (lensRef.current.k > 1) unzoom();
+                    else zoomAt(2.5, e.clientX, e.clientY);
+                  }}
                   onPointerDown={(e) => {
                     if (lensRef.current.k <= 1 || e.button !== 0) return;
                     e.currentTarget.setPointerCapture(e.pointerId);

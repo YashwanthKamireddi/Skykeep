@@ -323,7 +323,16 @@
     "firstName": "名字",
     "lastName": "姓氏",
     "manually": "手动",
-    "automatically": "自动"
+    "automatically": "自动",
+    "openItems": "打开项目",
+    "singleClick": "单击",
+    "doubleClick": "双击",
+    "openItemsSingle": "在云盘和照片中，单击即可打开。按住 Ctrl 单击可选择。",
+    "openItemsDouble": "在云盘和照片中，单击选择，双击打开。",
+    "openItemsExplorerSingle": "跟随文件资源管理器的设置：单击打开。",
+    "openItemsExplorerDouble": "跟随文件资源管理器的设置：双击打开。",
+    "openItemsPlasmaSingle": "跟随 Plasma 的设置：单击打开。",
+    "openItemsPlasmaDouble": "跟随 Plasma 的设置：双击打开。"
   },
   "signin": {
     "title": "连接您的 iCloud",

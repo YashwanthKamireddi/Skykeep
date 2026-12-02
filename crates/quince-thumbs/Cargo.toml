@@ -1,6 +1,6 @@
 [package]
 name = "quince-thumbs"
-version = "0.1.50"
+version = "0.1.52"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

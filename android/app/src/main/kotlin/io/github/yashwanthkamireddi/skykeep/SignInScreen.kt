@@ -49,9 +49,22 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.yashwanthkamireddi.skykeep.sync.fromEngine
 import uniffi.quince_mobile.Account
 import uniffi.quince_mobile.EngineException
 import uniffi.quince_mobile.SignIn
+
+/**
+ * What a sign-in step that failed says under the fields: Apple's (or the engine's) own words
+ * when it refused, and `fault` when the engine failed inside itself. UniFFI raises a panic in Rust
+ * as an InternalException; only refusals were caught, so one closed Skykeep in the middle of a
+ * sign-in. Anything that isn't the engine's is thrown on.
+ */
+internal fun signInProblem(e: Exception, fault: String): String = when {
+  e is EngineException.Failed -> e.reason
+  e.fromEngine() -> fault
+  else -> throw e
+}
 
 private sealed interface Step {
   data object Credentials : Step
@@ -81,8 +94,9 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
     busy = true
     error = null
     scope.launch {
+      val fault = context.getString(R.string.signin_engine_fault)
       val failure = withContext(Dispatchers.IO) {
-        try { block(); null } catch (e: EngineException.Failed) { e.reason }
+        try { block(); null } catch (e: Exception) { signInProblem(e, fault) }
       }
       busy = false
       error = failure

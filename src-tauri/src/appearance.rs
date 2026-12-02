@@ -103,6 +103,93 @@ fn windows_accent() -> Option<[u8; 3]> {
     Some([c.R, c.G, c.B])
 }
 
+/// Whether one click opens an item on this desktop, for Settings › Open Items › Automatic:
+/// File Explorer's Folder Options › "Single-click to open an item (point to select)", or
+/// Plasma's "Clicking files or folders: Opens them". `None` where the desktop has no such
+/// setting (GNOME, whose Files keeps its own; macOS, where a double-click always opens), and
+/// Skykeep's own default, a double-click, applies. Neither desktop says when it changes, so
+/// the page asks again whenever a window is focused (clicks.ts).
+#[tauri::command]
+pub async fn system_single_click() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        Some(windows_single_click())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if !plasma(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+            return None;
+        }
+        // Plasma's portal hands out kdeglobals as `org.kde.kdeglobals.<group>`. A key left at
+        // its default is not written, and the portal answers "not found": a double-click.
+        let settings = portal().await?;
+        let key = ("org.kde.kdeglobals.KDE", "SingleClick");
+        let value: Option<zbus::zvariant::OwnedValue> = match settings.call("ReadOne", &key).await {
+            Ok(v) => Some(v),
+            Err(_) => settings.call("Read", &key).await.ok(),
+        };
+        Some(kde_single_click(
+            value.as_ref().and_then(|v| text(v)).as_deref(),
+        ))
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        None
+    }
+}
+
+/// File Explorer's click setting, as the shell itself reads it (SHGetSettings).
+#[cfg(windows)]
+fn windows_single_click() -> bool {
+    use windows::Win32::UI::Shell::{
+        SHGetSettings, SHELLFLAGSTATE, SSF_DOUBLECLICKINWEBVIEW, SSF_WIN95CLASSIC,
+    };
+    let mut state = SHELLFLAGSTATE::default();
+    // SAFETY: a valid, writable SHELLFLAGSTATE; the call fills only the flags asked for.
+    unsafe { SHGetSettings(&mut state, (SSF_DOUBLECLICKINWEBVIEW | SSF_WIN95CLASSIC).0) };
+    explorer_single_click(state._bitfield)
+}
+
+/// SHELLFLAGSTATE's bits (shlobj_core.h): `fDoubleClickInWebView` is bit 5 and
+/// `fWin95Classic` bit 7. One click opens only with "Double-click to open an item" off and the
+/// classic style off: the classic style always takes a double-click.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn explorer_single_click(bits: i32) -> bool {
+    const DOUBLE_CLICK_IN_WEB_VIEW: i32 = 1 << 5;
+    const WIN95_CLASSIC: i32 = 1 << 7;
+    bits & (DOUBLE_CLICK_IN_WEB_VIEW | WIN95_CLASSIC) == 0
+}
+
+/// Whether the session is Plasma's, from `XDG_CURRENT_DESKTOP` (a colon-separated list).
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn plasma(desktop: &str) -> bool {
+    desktop.split(':').any(|d| d.eq_ignore_ascii_case("KDE"))
+}
+
+/// kdeglobals' `[KDE] SingleClick`, as KConfig reads a boolean: true, on, yes or 1, in any
+/// case. Unset is Plasma's default since 5.25, a double-click.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn kde_single_click(entry: Option<&str>) -> bool {
+    entry.is_some_and(|v| {
+        ["true", "on", "yes", "1"]
+            .iter()
+            .any(|t| v.trim().eq_ignore_ascii_case(t))
+    })
+}
+
+/// A portal value's text: Plasma sends kdeglobals' entries as strings, an old portal's `Read`
+/// wrapped once more.
+#[cfg(target_os = "linux")]
+fn text(value: &zbus::zvariant::Value<'_>) -> Option<String> {
+    use zbus::zvariant::Value;
+    match value {
+        Value::Value(inner) => text(inner),
+        Value::Str(s) => Some(s.as_str().to_owned()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    }
+}
+
 /// The portal's value: 1 is "higher contrast"; 0, absent or anything else is the default.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn more(value: u32) -> bool {
@@ -407,6 +494,54 @@ mod tests {
             Some([64, 128, 255])
         );
         assert_eq!(super::accent_rgb(&super::doubles(&Value::from(3u32))), None);
+    }
+
+    /// File Explorer: one click opens only with both the double-click and the classic style
+    /// off; the other flags in the word change nothing.
+    #[test]
+    fn explorer_opens_with_one_click_only_when_it_says_so() {
+        // Folder Options' default: "Double-click to open an item".
+        assert!(!super::explorer_single_click(1 << 5));
+        assert!(super::explorer_single_click(0));
+        // Classic style always takes a double-click.
+        assert!(!super::explorer_single_click(1 << 7));
+        assert!(!super::explorer_single_click((1 << 5) | (1 << 7)));
+        // Show extensions, hidden files, check boxes: not about clicks.
+        assert!(super::explorer_single_click(0b11 | (1 << 13)));
+        assert!(!super::explorer_single_click(0b11 | (1 << 5) | (1 << 13)));
+        assert!(super::explorer_single_click(!((1 << 5) | (1 << 7))));
+    }
+
+    /// Plasma: the session found among XDG_CURRENT_DESKTOP's names, and kdeglobals' boolean
+    /// read as KConfig reads it, unset being a double-click.
+    #[test]
+    fn plasma_is_found_and_its_click_setting_read() {
+        assert!(super::plasma("KDE"));
+        assert!(super::plasma("ubuntu:KDE"));
+        assert!(super::plasma("kde"));
+        assert!(!super::plasma("GNOME"));
+        assert!(!super::plasma("Hyprland"));
+        assert!(!super::plasma(""));
+        assert!(!super::plasma("KDEish"));
+        for yes in ["true", "True", "on", "yes", "1", " true "] {
+            assert!(super::kde_single_click(Some(yes)), "{yes}");
+        }
+        for no in ["false", "0", "off", "no", ""] {
+            assert!(!super::kde_single_click(Some(no)), "{no}");
+        }
+        assert!(!super::kde_single_click(None));
+    }
+
+    /// The portal's text as Plasma sends it, and wrapped once more by an old portal's `Read`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_kdeglobals_entry_is_read_as_text() {
+        use zbus::zvariant::Value;
+        assert_eq!(super::text(&Value::from("true")).as_deref(), Some("true"));
+        let wrapped = Value::Value(Box::new(Value::from("false")));
+        assert_eq!(super::text(&wrapped).as_deref(), Some("false"));
+        assert_eq!(super::text(&Value::from(true)).as_deref(), Some("true"));
+        assert_eq!(super::text(&Value::from(1u32)), None);
     }
 
     /// The sizes zoom.ts steps through are taken; nothing outside half to double is.
