@@ -42,38 +42,108 @@ fn coming_from(at: i64) -> i64 {
 /// Snooze, as the phone offers it.
 const SNOOZE: i64 = 60 * 60;
 
-/// The app's mark on its own sky-blue circle, the letters sized and set inside it —
-/// notification servers crop icons to a circle of their own, which cut the full icon's letters
-/// off — carried in the binary so an alert shows it on any desktop. A notification
-/// names its icon either from the icon theme — where nothing is installed for a copy run
-/// straight from a download or a build, so alerts came up blank — or by file path, which
-/// always resolves. So it is written once beside the library and named by path.
-///
-/// Each alert carries its own app's icon, as on a Mac or a phone: a reminder Reminders', an
-/// event Calendar's, a notice from the app Skykeep's. Every alert used to show Skykeep's.
-const ICON: &[u8] = include_bytes!("../icons/notify.png");
-const REMINDERS_ICON: &[u8] = include_bytes!("../icons/notify-reminders.png");
-const CALENDAR_ICON: &[u8] = include_bytes!("../icons/notify-calendar.png");
-
-/// Whose alert it is, for its icon.
+/// Whose alert it is. Each alert comes from its own app, as on a Mac or a phone: a reminder
+/// from Reminders, an event from Calendar, a send from Send to iPhone, and the account's own
+/// news (signed out, new terms) from Skykeep, each with that app's icon and name. Every alert
+/// used to show Skykeep's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sender {
+pub enum Sender {
     Skykeep,
+    Notes,
     Reminders,
     Calendar,
+    Contacts,
+    Drive,
+    Photos,
+    Send,
 }
 
 impl Sender {
+    const ALL: [Sender; 8] = [
+        Sender::Skykeep,
+        Sender::Notes,
+        Sender::Reminders,
+        Sender::Calendar,
+        Sender::Contacts,
+        Sender::Drive,
+        Sender::Photos,
+        Sender::Send,
+    ];
+
+    /// The app's icon as an alert shows it (packaging/icons/make.py): its object on a porcelain
+    /// disc, or Skykeep's mark, with nothing drawn outside the circle some notification servers
+    /// crop it to. Carried in the binary, written beside the library and named by path: an icon
+    /// named from the icon theme came up blank for a copy run straight from a download or a
+    /// build, where nothing is installed. With the file's name.
     fn image(self) -> (&'static str, &'static [u8]) {
         match self {
-            Sender::Skykeep => ("quince-alert.png", ICON),
-            Sender::Reminders => ("quince-alert-reminders.png", REMINDERS_ICON),
-            Sender::Calendar => ("quince-alert-calendar.png", CALENDAR_ICON),
+            Sender::Skykeep => ("quince-alert.png", include_bytes!("../icons/notify.png")),
+            Sender::Notes => (
+                "quince-alert-notes.png",
+                include_bytes!("../icons/notify-notes.png"),
+            ),
+            Sender::Reminders => (
+                "quince-alert-reminders.png",
+                include_bytes!("../icons/notify-reminders.png"),
+            ),
+            Sender::Calendar => (
+                "quince-alert-calendar.png",
+                include_bytes!("../icons/notify-calendar.png"),
+            ),
+            Sender::Contacts => (
+                "quince-alert-contacts.png",
+                include_bytes!("../icons/notify-contacts.png"),
+            ),
+            Sender::Drive => (
+                "quince-alert-drive.png",
+                include_bytes!("../icons/notify-drive.png"),
+            ),
+            Sender::Photos => (
+                "quince-alert-photos.png",
+                include_bytes!("../icons/notify-photos.png"),
+            ),
+            Sender::Send => (
+                "quince-alert-send.png",
+                include_bytes!("../icons/notify-send.png"),
+            ),
         }
+    }
+
+    /// The name the alert is shown under: its launcher entry's (packaging/apps), as the launcher
+    /// and the Start menu name the app.
+    fn name(self) -> &'static str {
+        match self {
+            Sender::Skykeep => "Skykeep",
+            Sender::Notes => "Skykeep Notes",
+            Sender::Reminders => "Skykeep Reminders",
+            Sender::Calendar => "Skykeep Calendar",
+            Sender::Contacts => "Skykeep Contacts",
+            Sender::Drive => "Skykeep Drive",
+            Sender::Photos => "Skykeep Photos",
+            Sender::Send => "Send to iPhone",
+        }
+    }
+
+    /// Its launcher entry, `<identifier>.Reminders`: a desktop that reads it (GNOME, KDE)
+    /// names and groups the alert under that app.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+    fn desktop_entry(self, identifier: &str) -> String {
+        let app = match self {
+            Sender::Skykeep => return identifier.to_string(),
+            Sender::Notes => "Notes",
+            Sender::Reminders => "Reminders",
+            Sender::Calendar => "Calendar",
+            Sender::Contacts => "Contacts",
+            Sender::Drive => "Drive",
+            Sender::Photos => "Photos",
+            Sender::Send => "SendToiPhone",
+        };
+        format!("{identifier}.{app}")
     }
 }
 
-static ICON_PATHS: std::sync::OnceLock<[Option<String>; 3]> = std::sync::OnceLock::new();
+static ICON_PATHS: std::sync::OnceLock<[Option<String>; Sender::ALL.len()]> =
+    std::sync::OnceLock::new();
 
 /// Whether the reminder is still at the occurrence an alert was shown for (`due_then`: its due
 /// date then, `None` when it could not be read): not done, and not moved on to a later date.
@@ -291,18 +361,7 @@ pub fn offer_answers() {
 /// a protocol launch (`SCHEME`), Windows' reminder chime, and kept on screen until answered.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn toast_xml(title: &str, body: &str, icon: Option<&str>, alert: &Answered) -> String {
-    let attr = |s: &str| {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-    };
-    let image = icon.map_or_else(String::new, |path| {
-        format!(
-            r#"<image placement="appLogoOverride" src="file:///{}" alt="Skykeep"/>"#,
-            attr(path)
-        )
-    });
+    let image = toast_logo(icon, Sender::Reminders);
     let action = |label: &str, key: &str| {
         format!(
             r#"<action content="{label}" activationType="protocol" arguments="{}"/>"#,
@@ -325,33 +384,17 @@ fn toast_xml(title: &str, body: &str, icon: Option<&str>, alert: &Answered) -> S
     )
 }
 
-/// A plain notice from the app itself — not a reminder or an event — sent as Skykeep, and
-/// opening the window when clicked where the desktop allows it.
-pub fn tell(app: &AppHandle, title: &str, body: &str) {
+/// A plain notice — not a reminder or an event — from `from`, the app it is about (a send from
+/// Send to iPhone, a lapsed sign-in from Skykeep), opening Skykeep's window when clicked where
+/// the desktop allows it.
+pub fn tell(app: &AppHandle, from: Sender, title: &str, body: &str) {
     let app = app.clone();
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
-        let mut notice = notify_rust::Notification::new();
-        #[cfg(windows)]
-        notice.app_id(&crate::taskbar::own_id(&app.config().identifier));
-        notice
-            .appname("Skykeep")
-            .summary(&title)
-            .body(&body)
-            .icon(icon_path(&app, Sender::Skykeep).unwrap_or("quince"));
+        let icon = icon_path(&app, from);
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            let _ = notice;
-            let notice = crate::notices::Notice {
-                summary: &title,
-                body: &body,
-                icon: icon_path(&app, Sender::Skykeep).unwrap_or("quince"),
-                actions: &[("default", "Open")],
-                category: None,
-                desktop_entry: Some(app.config().identifier.clone()),
-                sound: crate::notices::Sound::Default,
-                resident: false,
-            };
+            let notice = plain_notice(from, &app.config().identifier, icon, &title, &body);
             let app = app.clone();
             crate::notices::show(&notice, move |action| {
                 if action == "default" {
@@ -359,9 +402,104 @@ pub fn tell(app: &AppHandle, title: &str, body: &str) {
                 }
             });
         }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        notice.show().ok();
+        #[cfg(windows)]
+        {
+            let xml = plain_toast_xml(&title, &body, icon, from, None);
+            let id = crate::taskbar::own_id(&app.config().identifier);
+            if let Err(e) = windows_toast::show_plain(&xml, &id) {
+                quiet!("a notice could not be shown: {e}");
+            }
+        }
+        #[cfg(target_os = "macos")]
+        notify_rust::Notification::new()
+            .appname(from.name())
+            .summary(&title)
+            .body(&body)
+            .icon(icon.unwrap_or("quince"))
+            .show()
+            .ok();
     });
+}
+
+/// A plain notice as a Linux notification server is sent it: from `from`'s name, with its icon
+/// and its launcher entry, opened with a click.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn plain_notice<'a>(
+    from: Sender,
+    identifier: &str,
+    icon: Option<&'a str>,
+    title: &'a str,
+    body: &'a str,
+) -> crate::notices::Notice<'a> {
+    crate::notices::Notice {
+        app_name: from.name(),
+        summary: title,
+        body,
+        icon: icon.unwrap_or("quince"),
+        actions: &[("default", "Open")],
+        category: None,
+        desktop_entry: Some(from.desktop_entry(identifier)),
+        sound: crate::notices::Sound::Default,
+        resident: false,
+    }
+}
+
+/// A toast with no buttons, as Windows reads it: the app's icon in the logo's place, so a
+/// notice from Send to iPhone shows Send's and an event Calendar's. Sent through Windows' own
+/// API, as a reminder's is: notify-rust's toasts drop the icon they are given.
+///
+/// Every toast is Skykeep's, the one ID every installer registers (taskbar.rs). The six apps'
+/// own IDs are only stamped on Start-menu shortcuts that may not be there (Scoop's, a /NS
+/// install, a shortcut the person removed), and a toast for an ID nothing registers is dropped.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn plain_toast_xml(
+    title: &str,
+    body: &str,
+    icon: Option<&str>,
+    from: Sender,
+    sound: Option<&str>,
+) -> String {
+    // Windows' own sound by name ("Reminder"), or none: a notice comes quietly, as it did.
+    let audio = sound.map_or_else(
+        || r#"<audio silent="true"/>"#.to_string(),
+        |s| {
+            format!(
+                r#"<audio src="ms-winsoundevent:Notification.{}"/>"#,
+                attr(s)
+            )
+        },
+    );
+    format!(
+        concat!(
+            r#"<toast><visual><binding template="ToastGeneric">{}<text>{}</text><text>{}</text>"#,
+            r#"</binding></visual>{}</toast>"#
+        ),
+        toast_logo(icon, from),
+        attr(title),
+        attr(body),
+        audio,
+    )
+}
+
+/// The app's icon where a toast shows its sender's logo.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn toast_logo(icon: Option<&str>, from: Sender) -> String {
+    icon.map_or_else(String::new, |path| {
+        format!(
+            r#"<image placement="appLogoOverride" src="file:///{}" alt="{}"/>"#,
+            attr(path),
+            attr(from.name())
+        )
+    })
+}
+
+/// `s` as an XML attribute's or element's text.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn attr(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// An alert's sound: the desktop's own notification sound ("message-new-instant" in its sound
@@ -402,9 +540,10 @@ fn chime() -> crate::notices::Sound {
     }
 }
 
+/// The path of `from`'s icon, every app's written beside the library by the first alert.
 fn icon_path(app: &AppHandle, from: Sender) -> Option<&'static str> {
     let paths = ICON_PATHS.get_or_init(|| {
-        [Sender::Skykeep, Sender::Reminders, Sender::Calendar].map(|f| {
+        Sender::ALL.map(|f| {
             let (name, bytes) = f.image();
             let path = crate::state_dir(app).join(name);
             let current = std::fs::read(&path).ok();
@@ -415,11 +554,7 @@ fn icon_path(app: &AppHandle, from: Sender) -> Option<&'static str> {
             Some(path.to_string_lossy().into_owned())
         })
     });
-    let at = match from {
-        Sender::Skykeep => 0,
-        Sender::Reminders => 1,
-        Sender::Calendar => 2,
-    };
+    let at = Sender::ALL.iter().position(|s| *s == from)?;
     paths[at].as_deref()
 }
 
@@ -581,6 +716,7 @@ fn show(app: AppHandle, due: DueAlarm) {
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             let notice = crate::notices::Notice {
+                app_name: Sender::Reminders.name(),
                 summary: &due.title,
                 body: &body,
                 icon: icon_path(&app, Sender::Reminders).unwrap_or("quince"),
@@ -590,7 +726,7 @@ fn show(app: AppHandle, due: DueAlarm) {
                     ("snooze", "Remind Me in 1 Hour"),
                 ],
                 category: Some("reminder"),
-                desktop_entry: Some(format!("{}.Reminders", app.config().identifier)),
+                desktop_entry: Some(Sender::Reminders.desktop_entry(&app.config().identifier)),
                 sound: chime(),
                 resident: true,
             };
@@ -697,6 +833,14 @@ mod windows_toast {
         let toast = ToastNotification::CreateToastNotification(&doc)?;
         toast.SetTag(&tag(reminder))?;
         toast.SetGroup(&HSTRING::from(GROUP))?;
+        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&toast)
+    }
+
+    /// A toast that is never taken back: no tag, no group.
+    pub fn show_plain(xml: &str, app_id: &str) -> windows::core::Result<()> {
+        let doc = XmlDocument::new()?;
+        doc.LoadXml(&HSTRING::from(xml))?;
+        let toast = ToastNotification::CreateToastNotification(&doc)?;
         ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&toast)
     }
 
@@ -833,34 +977,43 @@ fn show_event(app: AppHandle, event: quince_core::calendar::Event, minutes: i64)
         if let Some(place) = event.location.as_deref().filter(|p| !p.trim().is_empty()) {
             body.push_str(&format!("\n{place}"));
         }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        // Windows names a toast's sender by the app ID it claims, matched to the Start menu
+        // shortcut the installer stamps with the same ID; without it every alert came from
+        // "Windows PowerShell". Windows' own reminder chime: without a sound named the toast
+        // was silent.
+        #[cfg(windows)]
         {
-            let mut toast = notify_rust::Notification::new();
-            // Windows names a toast's sender by the app ID it claims, matched to the Start
-            // menu shortcut the installer stamps with the same ID; without it every alert
-            // came from "Windows PowerShell".
-            #[cfg(windows)]
-            toast.app_id(&crate::taskbar::own_id(&app.config().identifier));
-            // Windows' own reminder chime; without a sound named the toast was silent.
-            #[cfg(windows)]
-            toast.sound_name("Reminder");
-            toast
-                .appname("Skykeep")
-                .summary(&event.title)
-                .body(&body)
-                .icon(icon_path(&app, Sender::Calendar).unwrap_or("quince"))
-                .show()
-                .ok();
+            let icon = icon_path(&app, Sender::Calendar);
+            let xml = plain_toast_xml(
+                &event.title,
+                &body,
+                icon,
+                Sender::Calendar,
+                Some("Reminder"),
+            );
+            let id = crate::taskbar::own_id(&app.config().identifier);
+            if let Err(e) = windows_toast::show_plain(&xml, &id) {
+                quiet!("an event's alert could not be shown: {e}");
+            }
         }
+        #[cfg(target_os = "macos")]
+        notify_rust::Notification::new()
+            .appname(Sender::Calendar.name())
+            .summary(&event.title)
+            .body(&body)
+            .icon(icon_path(&app, Sender::Calendar).unwrap_or("quince"))
+            .show()
+            .ok();
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             let notice = crate::notices::Notice {
+                app_name: Sender::Calendar.name(),
                 summary: &event.title,
                 body: &body,
                 icon: icon_path(&app, Sender::Calendar).unwrap_or("quince"),
                 actions: &[("default", "Open")],
                 category: Some("calendar"),
-                desktop_entry: Some(format!("{}.Calendar", app.config().identifier)),
+                desktop_entry: Some(Sender::Calendar.desktop_entry(&app.config().identifier)),
                 sound: chime(),
                 resident: false,
             };
@@ -949,22 +1102,177 @@ fn twelve_hour(tag: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// Each alert shows its own app's icon: Reminders' for a reminder, Calendar's for an event,
-    /// Skykeep's for a notice; each a picture, each written to a file of its own.
+    /// Each alert shows its own app's icon, made for it (src-tauri/icons/notify-<app>.png):
+    /// Reminders' for a reminder, Send's for a send, Skykeep's for the account's own news;
+    /// each a different picture, written to a file of its own.
     #[test]
     fn each_alert_carries_its_own_apps_icon() {
-        let all = [
-            super::Sender::Skykeep,
-            super::Sender::Reminders,
-            super::Sender::Calendar,
+        use super::Sender;
+        let made = |name: &str| {
+            std::fs::read(format!("{}/icons/{name}.png", env!("CARGO_MANIFEST_DIR"))).unwrap()
+        };
+        let expected = [
+            (Sender::Skykeep, "notify"),
+            (Sender::Notes, "notify-notes"),
+            (Sender::Reminders, "notify-reminders"),
+            (Sender::Calendar, "notify-calendar"),
+            (Sender::Contacts, "notify-contacts"),
+            (Sender::Drive, "notify-drive"),
+            (Sender::Photos, "notify-photos"),
+            (Sender::Send, "notify-send"),
         ];
-        let names: std::collections::HashSet<_> = all.iter().map(|s| s.image().0).collect();
-        let pictures: std::collections::HashSet<_> = all.iter().map(|s| s.image().1).collect();
-        assert_eq!(names.len(), 3, "a file each");
-        assert_eq!(pictures.len(), 3, "a different picture each");
-        for s in all {
-            assert!(s.image().1.starts_with(b"\x89PNG"), "{s:?}: a PNG");
+        assert_eq!(
+            expected.len(),
+            Sender::ALL.len(),
+            "every sender is named here"
+        );
+        for (s, file) in expected {
+            assert_eq!(s.image().1, made(file).as_slice(), "{s:?} shows {file}.png");
         }
+        let names: std::collections::HashSet<_> = Sender::ALL.iter().map(|s| s.image().0).collect();
+        let pictures: std::collections::HashSet<_> =
+            Sender::ALL.iter().map(|s| s.image().1).collect();
+        assert_eq!(names.len(), Sender::ALL.len(), "a file each");
+        assert_eq!(
+            pictures.len(),
+            Sender::ALL.len(),
+            "a different picture each"
+        );
+    }
+
+    /// Notification servers that crop icons round (Quickshell's, kestrel's) cut nothing: no
+    /// pixel of any alert's icon is drawn outside the circle inscribed in it.
+    #[test]
+    fn every_alert_icon_sits_inside_its_circle() {
+        for s in super::Sender::ALL {
+            let icon = tauri::image::Image::from_bytes(s.image().1).unwrap();
+            let (w, h) = (icon.width() as usize, icon.height() as usize);
+            assert_eq!(w, h, "{s:?}: square");
+            let r = w as f64 / 2.0;
+            let outside = icon
+                .rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(i, p)| {
+                    let (x, y) = ((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
+                    p[3] > 0 && (x - r).hypot(y - r) > r
+                })
+                .count();
+            assert_eq!(outside, 0, "{s:?}: pixels outside the circle");
+        }
+    }
+
+    /// Each alert is named as its app's launcher entry names it, and points the desktop at
+    /// that entry: a desktop that reads the entry finds the same app (packaging/apps).
+    #[test]
+    fn each_alert_names_its_own_app() {
+        let id = "io.github.yashwanthkamireddi.Skykeep";
+        for s in super::Sender::ALL {
+            let entry = s.desktop_entry(id);
+            if s == super::Sender::Skykeep {
+                assert_eq!(entry, id);
+                assert_eq!(s.name(), "Skykeep");
+                continue;
+            }
+            let file = format!(
+                "{}/../packaging/apps/{entry}.desktop",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|_| panic!("{s:?}: {file}"));
+            assert!(
+                text.lines().any(|l| l == format!("Name={}", s.name())),
+                "{s:?}: named {} as in {file}",
+                s.name()
+            );
+        }
+    }
+
+    /// On Windows a notice and an event's alert show their app's icon in the logo's place (the
+    /// toasts notify-rust made dropped it); a notice comes quietly, an event with the chime.
+    #[test]
+    fn a_toast_shows_its_apps_icon() {
+        let xml = super::plain_toast_xml(
+            "Sent",
+            "a & b",
+            Some(r"C:\Users\x\notify-send.png"),
+            super::Sender::Send,
+            None,
+        );
+        assert!(xml.contains(
+            r#"<image placement="appLogoOverride" src="file:///C:\Users\x\notify-send.png" alt="Send to iPhone"/>"#
+        ));
+        assert!(xml.contains("<text>a &amp; b</text>"));
+        assert!(xml.contains(r#"<audio silent="true"/>"#));
+        let event = super::plain_toast_xml(
+            "Dentist",
+            "Now",
+            None,
+            super::Sender::Calendar,
+            Some("Reminder"),
+        );
+        assert!(event.contains(r#"<audio src="ms-winsoundevent:Notification.Reminder"/>"#));
+        assert!(!event.contains("<image"));
+    }
+
+    /// One notice from each sender, sent as `tell` sends it, to a stand-in notification server
+    /// on a private session bus: watched with dbus-monitor, each Notify call shows its app's
+    /// name, icon file and launcher entry. Refuses the desktop's own bus, so nothing reaches a
+    /// real desktop:
+    /// `SKYKEEP_PRIVATE_BUS=1 dbus-run-session -- sh -c 'dbus-monitor "interface=org.freedesktop.Notifications" & sleep 1; cargo test -p quince-app -- --ignored one_notice_per_sender'`
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    #[ignore = "posts notifications: run on a private bus, as above"]
+    fn one_notice_per_sender() {
+        assert!(
+            std::env::var_os("SKYKEEP_PRIVATE_BUS").is_some(),
+            "only on a private session bus (dbus-run-session)"
+        );
+        struct Server;
+        #[zbus::interface(name = "org.freedesktop.Notifications")]
+        impl Server {
+            #[allow(clippy::too_many_arguments)]
+            fn notify(
+                &self,
+                _app: &str,
+                _replaces: u32,
+                _icon: &str,
+                _summary: &str,
+                _body: &str,
+                _actions: Vec<String>,
+                _hints: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+                _timeout: i32,
+            ) -> u32 {
+                7
+            }
+        }
+        let _server = zbus::blocking::connection::Builder::session()
+            .unwrap()
+            .name("org.freedesktop.Notifications")
+            .unwrap()
+            .serve_at("/org/freedesktop/Notifications", Server)
+            .unwrap()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("skykeep-notices-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for s in super::Sender::ALL {
+            let (name, bytes) = s.image();
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let path = path.to_string_lossy();
+            let title = format!("{s:?}");
+            let notice = super::plain_notice(
+                s,
+                "io.github.yashwanthkamireddi.Skykeep",
+                Some(&path),
+                &title,
+                "",
+            );
+            assert_eq!(crate::notices::show(&notice, |_| {}), Some(7), "{s:?}");
+        }
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

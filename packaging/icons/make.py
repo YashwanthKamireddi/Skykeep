@@ -2,7 +2,8 @@
 # packaging/icons/masters (1024 px RGBA PNGs, transparent outside the tile):
 #   logo.png       the app icon: the porcelain tile with the black slab and its sky-blue window
 #   logo-bare.png  the same mark without the tile (tray, notifications, Android's foreground)
-#   reminders.png, calendar.png  their apps' icons, whose objects their notifications show
+#   notes.png, reminders.png, calendar.png, contacts.png, drive.png, photos.png, send.png
+#                  each app's icon, whose object that app's notifications show
 # Outputs (overwritten every run, so new artwork is: replace the master, run again):
 #   packaging/icons/skykeep-1024.png        the README, the Store's tiles (msix/pack.ps1)
 #   src-tauri/icons/{16..64}x*.png, 128x128(@2x).png, icon.png (512), icon.ico (16-256, PNG)
@@ -66,23 +67,45 @@ def tile_colour(tile):
 
 
 def disc(tile, size):
-    """An app's notification icon: its tile cropped to a disc round the object it shows (the
-    object on its own porcelain, its shadow included), so it reads as the app's icon at
-    notification sizes and the round crops some servers apply cut nothing. The object is what
-    stands well apart from the tile's tone, inside the tile's rounded, shaded rim."""
+    """An app's notification icon: the object its tile shows, on that tile's porcelain, in a disc
+    with room round the whole object, so it reads as the app's icon at notification sizes and
+    the round crops some servers apply cut nothing of it.
+
+    The object is what is dark or coloured on the porcelain, inside the tile's rounded, shaded
+    rim (its shadow is soft and left out of the measure). A disc that fits a big object (the
+    pencil, the folder) reaches past the porcelain: there the rim is blended into the tile's own
+    tone, row by row, as it is lit (lighter at the top), so the disc is porcelain to its edge and
+    the object is never cut flat by the tile or by the circle."""
     a = np.asarray(tile).astype(float)
-    dist = np.sqrt(((a[..., :3] - tile_colour(tile)) ** 2).sum(-1))
-    mask = (dist > 48) & (a[..., 3] > 250)
-    keep = np.zeros_like(mask)
-    keep[200:824, 200:824] = True
-    ys, xs = np.nonzero(mask & keep)
+    n = a.shape[0]
+    rgb = a[..., :3]
+    # The porcelain: the opaque tile, clear of its rim by 32 px.
+    solid = tile.getchannel("A").point(lambda v: 255 if v > 250 else 0)
+    for _ in range(4):
+        solid = solid.filter(ImageFilter.MinFilter(9))
+    lum, sat = rgb.mean(-1), rgb.max(-1) - rgb.min(-1)
+    ys, xs = np.nonzero(((lum < 140) | (sat > 60)) & (np.asarray(solid) > 0))
     cy, cx = (ys.min() + ys.max() + 1) / 2, (xs.min() + xs.max() + 1) / 2
-    r = np.sqrt((ys + 0.5 - cy) ** 2 + (xs + 0.5 - cx) ** 2).max() * 1.04
-    # The disc stays on the tile (its opaque square is 120-904), moved in rather than cut flat.
-    lo, hi = 132, 892
-    r = min(r, (hi - lo) / 2)
-    cy, cx = min(max(cy, lo + r), hi - r), min(max(cx, lo + r), hi - r)
-    crop = tile.crop((round(cx - r), round(cy - r), round(cx + r), round(cy + r)))
+    r = np.sqrt((ys + 0.5 - cy) ** 2 + (xs + 0.5 - cx) ** 2).max() * 1.15
+    # The porcelain's tone by row, from bands at both sides where no object reaches, smoothed;
+    # above and below them it holds the nearest band row's tone.
+    top, bottom = 176, 848
+    bands = np.concatenate([a[top:bottom, 176:200, :3], a[top:bottom, 824:848, :3]], axis=1)
+    tone = np.median(bands, axis=1)
+    k = 31
+    tone = np.stack([np.convolve(np.pad(tone[:, c], k // 2, mode="edge"), np.ones(k) / k, mode="valid")
+                     for c in range(3)], -1)
+    pad = int(np.ceil(max(0, r - cy, r - cx, cy + r - n, cx + r - n))) + 2
+    rows = tone[np.clip(np.arange(-pad, n + pad) - top, 0, bottom - top - 1)]
+    grown = np.broadcast_to(rows[:, None, :], (n + 2 * pad, n + 2 * pad, 3)).copy()
+    # The tile laid over that tone, its rim feathered away into it.
+    keep = np.asarray(solid.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(6)))
+    keep = keep.astype(float)[..., None] / 255
+    grown[pad:pad + n, pad:pad + n] = rgb * keep + grown[pad:pad + n, pad:pad + n] * (1 - keep)
+    grown = np.concatenate([grown, np.full(grown.shape[:2] + (1,), 255.0)], -1)
+    grown = Image.fromarray(grown.round().astype(np.uint8), "RGBA")
+    cy, cx = cy + pad, cx + pad
+    crop = grown.crop((round(cx - r), round(cy - r), round(cx + r), round(cy + r)))
     # An antialiased rim, every drawn pixel's far corner inside the circle.
     a = np.asarray(resize(crop, size)).astype(float)
     yy, xx = np.mgrid[0:size, 0:size] + 0.5
@@ -158,11 +181,13 @@ for s in (16, 22, 24, 32, 48, 64):
 save(circle_fit(bare, 64), f"{ICONS}/tray.png")
 checks.append(f"{ICONS}/tray.png")
 
-# Notifications: Skykeep's mark, and Reminders' bell and Calendar's calendar on their porcelain.
+# Notifications: Skykeep's mark for the account's own, and each app's object on its porcelain
+# for that app's (alerts.rs Sender): a reminder shows Reminders', a finished send Send's.
 save(circle_fit(bare, 256), f"{ICONS}/notify.png")
-save(disc(load("reminders"), 256), f"{ICONS}/notify-reminders.png")
-save(disc(load("calendar"), 256), f"{ICONS}/notify-calendar.png")
-checks += [f"{ICONS}/notify.png", f"{ICONS}/notify-reminders.png", f"{ICONS}/notify-calendar.png"]
+checks.append(f"{ICONS}/notify.png")
+for name in ("notes", "reminders", "calendar", "contacts", "drive", "photos", "send"):
+    save(disc(load(name), 256), f"{ICONS}/notify-{name}.png")
+    checks.append(f"{ICONS}/notify-{name}.png")
 
 # Android: the adaptive icon is 108 dp square and its mask keeps a 66 dp circle whole, so the
 # bare mark is fitted to that circle, on the tile's own tone (the background colour).

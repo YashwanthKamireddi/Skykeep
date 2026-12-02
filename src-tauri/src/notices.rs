@@ -22,6 +22,8 @@ type Answer = Box<dyn FnOnce(&str) + Send>;
 
 /// One notification to show.
 pub struct Notice<'a> {
+    /// Who it is from, as the server names it: the app's own name ("Skykeep Reminders").
+    pub app_name: &'a str,
     pub summary: &'a str,
     pub body: &'a str,
     pub icon: &'a str,
@@ -170,7 +172,7 @@ pub fn show(notice: &Notice<'_>, answer: impl FnOnce(&str) + Send + 'static) -> 
         Some(SERVICE),
         "Notify",
         &(
-            "Skykeep",
+            notice.app_name,
             0u32,
             notice.icon,
             notice.summary,

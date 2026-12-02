@@ -1280,6 +1280,7 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
             if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 alerts::tell(
                     app,
+                    alerts::Sender::Skykeep,
                     "Sign in again to keep syncing",
                     "Open Skykeep to get a code from Apple. Your copy on this computer is still here.",
                 );
@@ -1298,7 +1299,12 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
                     || "Apple signed Skykeep out. Your copy on this computer is still here.".into(),
                     |why| format!("{why} Your copy on this computer is still here."),
                 );
-                alerts::tell(app, "Sign in to keep iCloud up to date", &body);
+                alerts::tell(
+                    app,
+                    alerts::Sender::Skykeep,
+                    "Sign in to keep iCloud up to date",
+                    &body,
+                );
             }
         }
         Kept::Alive => {
@@ -1325,7 +1331,7 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
                             "Sign in at icloud.com to finish. Your copy on this computer is still here.",
                         )
                     };
-                    alerts::tell(app, title, body);
+                    alerts::tell(app, alerts::Sender::Skykeep, title, body);
                 }
             } else {
                 TOLD_ICLOUD.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -7229,6 +7235,9 @@ mod linux_tray {
     struct SkykeepTray {
         app: tauri::AppHandle,
         icon: Vec<ksni::Icon>,
+        /// Where the named mark was written (`write_mark_theme`); none if it could not be,
+        /// and then the pixels alone are offered.
+        theme: Option<String>,
     }
 
     impl SkykeepTray {
@@ -7246,6 +7255,14 @@ mod linux_tray {
         }
         fn title(&self) -> String {
             "Skykeep".into()
+        }
+        fn icon_name(&self) -> String {
+            self.theme
+                .as_ref()
+                .map_or_else(String::new, |_| MARK_NAME.into())
+        }
+        fn icon_theme_path(&self) -> String {
+            self.theme.clone().unwrap_or_default()
         }
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             self.icon.clone()
@@ -7265,35 +7282,28 @@ mod linux_tray {
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
             use ksni::MenuItem;
-            // Every line with its icon, so the column reads as one list: each app's own, the
-            // one its launcher shows (installed under the app's ID with every package:
-            // packaging/icons/apps), then Skykeep's own window (the account, sync, Backup and
-            // settings) with its logo, then Quit with none, as a Mac's menus give it none. A
-            // click on the icon opens Skykeep too. No quick captures: each app's own window
-            // makes a new note or reminder.
-            let item = |label: &str, icon: &str, then: fn(&tauri::AppHandle)| -> MenuItem<Self> {
+            // Plain lines, no icons: the six apps, then Skykeep's own window (the account,
+            // sync, Backup and settings), then Quit. Icons beside them did not show in some
+            // panels' menus and made the list read busy. A click on the tray's icon opens
+            // Skykeep too. No quick captures: each app's own window makes a new note or reminder.
+            let item = |label: &str, then: fn(&tauri::AppHandle)| -> MenuItem<Self> {
                 StandardItem {
                     label: label.into(),
-                    icon_name: icon.into(),
                     activate: Box::new(move |tray: &mut Self| tray.on_main(then)),
                     ..Default::default()
                 }
                 .into()
             };
-            const ID: &str = "io.github.yashwanthkamireddi.Skykeep";
-            let app_item = |label: &str, then: fn(&tauri::AppHandle)| -> MenuItem<Self> {
-                item(label, &format!("{ID}.{label}"), then)
-            };
             vec![
-                app_item("Notes", |app| crate::apps::open(app, "notes")),
-                app_item("Reminders", |app| crate::apps::open(app, "reminders")),
-                app_item("Calendar", |app| crate::apps::open(app, "calendar")),
-                app_item("Contacts", |app| crate::apps::open(app, "contacts")),
-                app_item("Drive", |app| crate::apps::open(app, "drivews")),
-                app_item("Photos", |app| crate::apps::open(app, "photos")),
+                item("Notes", |app| crate::apps::open(app, "notes")),
+                item("Reminders", |app| crate::apps::open(app, "reminders")),
+                item("Calendar", |app| crate::apps::open(app, "calendar")),
+                item("Contacts", |app| crate::apps::open(app, "contacts")),
+                item("Drive", |app| crate::apps::open(app, "drivews")),
+                item("Photos", |app| crate::apps::open(app, "photos")),
                 MenuItem::Separator,
-                item("Skykeep…", ID, crate::apps::open_skykeep),
-                item("Quit Skykeep", "", |app| shutdown(app, 0)),
+                item("Skykeep…", crate::apps::open_skykeep),
+                item("Quit Skykeep", |app| shutdown(app, 0)),
             ]
         }
         // A panel restarting, or not there yet: the icon comes back when it does. Either way
@@ -7311,18 +7321,19 @@ mod linux_tray {
     /// a margin all round (as Vesktop's), as StatusNotifierItem wants it: ARGB32, in network
     /// byte order. Given only 64px, a panel shrank it itself — soft, and the k clipped at an
     /// edge it rounded off.
+    const MARKS: [(u32, &[u8]); 6] = [
+        (16, include_bytes!("../icons/tray-16.png")),
+        (22, include_bytes!("../icons/tray-22.png")),
+        (24, include_bytes!("../icons/tray-24.png")),
+        (32, include_bytes!("../icons/tray-32.png")),
+        (48, include_bytes!("../icons/tray-48.png")),
+        (64, include_bytes!("../icons/tray-64.png")),
+    ];
+
     fn pixmap() -> Vec<ksni::Icon> {
-        let sizes: [&[u8]; 6] = [
-            include_bytes!("../icons/tray-16.png"),
-            include_bytes!("../icons/tray-22.png"),
-            include_bytes!("../icons/tray-24.png"),
-            include_bytes!("../icons/tray-32.png"),
-            include_bytes!("../icons/tray-48.png"),
-            include_bytes!("../icons/tray-64.png"),
-        ];
-        sizes
+        MARKS
             .iter()
-            .filter_map(|bytes| tauri::image::Image::from_bytes(bytes).ok())
+            .filter_map(|(_, bytes)| tauri::image::Image::from_bytes(bytes).ok())
             .map(|image| ksni::Icon {
                 width: image.width() as i32,
                 height: image.height() as i32,
@@ -7337,13 +7348,101 @@ mod linux_tray {
             .collect()
     }
 
+    /// The tray's mark by name, as most panels look a tray icon up first. A panel given only
+    /// pixels may draw something else in their place: kestrel shows the app's launcher icon for
+    /// an item without a name (Electron apps send white silhouettes), so the whole app tile
+    /// was drawn at 22 px, its mark tiny. Hosts look the name up their own ways: directly in
+    /// the theme path (kestrel, libappindicator's hosts) or as a theme inside it (GTK, Qt).
+    const MARK_NAME: &str = "io.github.yashwanthkamireddi.Skykeep.Tray";
+
+    /// The mark written under `dir` as a small icon theme of its own, both ways a host looks a
+    /// name up in it: `<dir>/<name>.png` and `<dir>/hicolor/<N>x<N>/apps/<name>.png`, with the
+    /// theme's index. A file already as it should be is left alone, so a start writes nothing.
+    pub(super) fn write_mark_theme(dir: &std::path::Path) -> std::io::Result<()> {
+        let mut files: Vec<(std::path::PathBuf, &[u8])> = MARKS
+            .iter()
+            .map(|(size, bytes)| {
+                let at = dir.join(format!("hicolor/{size}x{size}/apps/{MARK_NAME}.png"));
+                (at, *bytes)
+            })
+            .collect();
+        files.push((
+            dir.join(format!("{MARK_NAME}.png")),
+            MARKS[MARKS.len() - 1].1,
+        ));
+        let index = MARKS.iter().fold(
+            String::from("[Icon Theme]\nName=Hicolor\nDirectories="),
+            |mut s, (size, _)| {
+                s.push_str(&format!("{size}x{size}/apps,"));
+                s
+            },
+        );
+        let index = MARKS.iter().fold(index, |mut s, (size, _)| {
+            s.push_str(&format!(
+                "\n\n[{size}x{size}/apps]\nSize={size}\nContext=Applications\nType=Fixed"
+            ));
+            s
+        }) + "\n";
+        files.push((dir.join("hicolor/index.theme"), index.as_bytes()));
+        for (path, bytes) in files {
+            if std::fs::read(&path).ok().as_deref() == Some(bytes) {
+                continue;
+            }
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&path, bytes)?;
+        }
+        Ok(())
+    }
+
+    /// The named mark is found both ways a host looks for it, every size the pixels come in,
+    /// and a second start rewrites nothing; a stale file is put right.
+    #[test]
+    fn the_tray_mark_is_written_as_a_theme_once() {
+        let dir = std::env::temp_dir().join(format!("skykeep-tray-{}", std::process::id()));
+        write_mark_theme(&dir).unwrap();
+        let flat = dir.join(format!("{MARK_NAME}.png"));
+        assert_eq!(std::fs::read(&flat).unwrap(), MARKS[5].1);
+        for (size, bytes) in MARKS {
+            let at = dir.join(format!("hicolor/{size}x{size}/apps/{MARK_NAME}.png"));
+            assert_eq!(std::fs::read(at).unwrap(), bytes, "{size}px");
+        }
+        let index = std::fs::read_to_string(dir.join("hicolor/index.theme")).unwrap();
+        assert!(index.contains("[22x22/apps]\nSize=22"));
+        let written = std::fs::metadata(&flat).unwrap().modified().unwrap();
+        write_mark_theme(&dir).unwrap();
+        assert_eq!(
+            std::fs::metadata(&flat).unwrap().modified().unwrap(),
+            written
+        );
+        std::fs::write(&flat, b"old").unwrap();
+        write_mark_theme(&dir).unwrap();
+        assert_eq!(std::fs::read(&flat).unwrap(), MARKS[5].1);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
     /// The tray's handle, held so ksni's service keeps a reason to wait (see `spawn`).
     static HANDLE: std::sync::OnceLock<ksni::Handle<SkykeepTray>> = std::sync::OnceLock::new();
 
     pub fn spawn(app: tauri::AppHandle) {
+        // In the app's cache folder, a path the panel outside a Flatpak or Snap can read too
+        // (~/.var/app/<id>/cache, ~/snap/<name>/<rev>/.cache).
+        use tauri::Manager;
+        let theme = app.path().app_cache_dir().ok().and_then(|cache| {
+            let dir = cache.join("tray-icon");
+            match write_mark_theme(&dir) {
+                Ok(()) => Some(dir.to_string_lossy().into_owned()),
+                Err(e) => {
+                    quiet!("the tray's icon is offered as pixels only: {e}");
+                    None
+                }
+            }
+        });
         let tray = SkykeepTray {
             app,
             icon: pixmap(),
+            theme,
         };
         // Inside the Flatpak sandbox the per-process bus name the spec asks for cannot be
         // owned; the watcher takes the item by its unique name instead.
@@ -7384,23 +7483,13 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::PredefinedMenuItem;
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    // Four plain lines, nothing nested: the window, the two quick notes a person reaches for
-    // from anywhere, and Quit. A submenu was slow to draw in the panel and one more step;
-    // each app has its own launcher and is a click away in the window.
-    // As the Linux tray lists them (ksni's menu): each app with its icon, then Skykeep's own
-    // window with its logo, and Quit. A click on the icon opens Skykeep too.
-    use tauri::menu::IconMenuItem;
-    let icon = |id: &str, label: &str, key: Option<&str>| {
-        let image = key
-            .and_then(apps::icon_of)
-            .or_else(|| app.default_window_icon().cloned());
-        IconMenuItem::with_id(app, id, label, true, image, None::<&str>)
-    };
+    // As the Linux tray lists them (ksni's menu), plain lines, no icons and nothing nested: the
+    // six apps, then Skykeep's own window, and Quit. A click on the icon opens Skykeep too.
     let apps_items = apps::APPS
         .iter()
-        .map(|(key, name)| icon(&format!("app:{key}"), name, Some(key)))
+        .map(|(key, name)| MenuItem::with_id(app, format!("app:{key}"), name, true, None::<&str>))
         .collect::<tauri::Result<Vec<_>>>()?;
-    let settings = icon("skykeep", "Skykeep…", None)?;
+    let settings = MenuItem::with_id(app, "skykeep", "Skykeep…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Skykeep", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = Vec::new();
