@@ -10,7 +10,7 @@ import { Archive, ArrowDownCircle, Bell, House, Laptop, Settings as Gear, Shield
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
-import { UnlockSheet } from "./PhotosView";
+import { UnlockSheet } from "./photos/UnlockSheet";
 import {
   api,
   EXPORT_CANCELLED,
