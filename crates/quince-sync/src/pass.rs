@@ -453,9 +453,19 @@ pub async fn reminders(ctx: &Ctx<'_>, root: &str, data: &LibraryLock) -> Report 
 pub async fn notes(ctx: &Ctx<'_>, root: &str, data: &LibraryLock) -> Report {
     let since = token(data, NOTES).await;
     let full = since.is_none();
-    let fetched =
-        quince_icloud::notes::fetch_cloudkit(&ctx.http, root, ctx.params.clone(), since.as_deref())
-            .await;
+    // Where each zone others share was read up to; none known, each is read from the start.
+    let shared = data
+        .read(quince_icloud::notes::shared_zones)
+        .await
+        .unwrap_or_default();
+    let fetched = quince_icloud::notes::fetch_cloudkit(
+        &ctx.http,
+        root,
+        ctx.params.clone(),
+        since.as_deref(),
+        &shared,
+    )
+    .await;
     store(NOTES, data, ctx, fetched, move |library, f| {
         let (folders, notes) = crate::notes::apply(library, f, full)?;
         Ok(format!(

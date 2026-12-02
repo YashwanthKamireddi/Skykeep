@@ -49,13 +49,14 @@ import {
   storedEverywhere,
   type AccentChoice,
 } from "../lib/look";
+import { frostState, frostWanted, onFrost, restartForFrost, setFrost, storedFrost, type FrostChoice } from "../lib/frost";
 import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themeDrawn, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
-import remindersIcon from "../assets/apps/reminders.svg";
-import driveIcon from "../assets/apps/drive.svg";
-import photosIcon from "../assets/apps/photos.svg";
-import calendarIcon from "../assets/apps/calendar.svg";
+import remindersIcon from "../assets/apps/reminders.png";
+import driveIcon from "../assets/apps/drive.png";
+import photosIcon from "../assets/apps/photos.png";
+import calendarIcon from "../assets/apps/calendar.png";
 import { Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
@@ -1000,6 +1001,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </div>
               </div>
               <ThemeRow />
+              <FrostRow />
               <BlackRow />
               <ZoomRow />
               <LanguageRow />
@@ -1356,6 +1358,52 @@ function ThemeRow() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Frosted Window: shown when the theme in use asks for a see-through window (lib/frost.ts).
+ * Automatic follows the theme; Off keeps the window solid. A window is made see-through only
+ * as it is made, so a change says it takes effect at the next start and offers Restart.
+ */
+function FrostRow() {
+  const [choice, choose] = useState<FrostChoice>(storedFrost);
+  const [, redraw] = useState(0);
+  useEffect(() => onFrost(() => redraw((n) => n + 1)), []);
+  useEffect(() => onThemes(() => redraw((n) => n + 1)), []);
+  const state = frostState();
+  const themeAsks = storedThemeFile() !== null && (frostWanted() || choice === "off");
+  if (!themeAsks && !state?.now) return null;
+  const later = state !== null && state.possible && state.now !== (choice === "auto" && frostWanted());
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("settings.frosted")}
+        {state && !state.possible && <span className="settings-hint">{t("settings.frostedNotHere")}</span>}
+        {later && <span className="settings-hint">{t("settings.frostedLater")}</span>}
+      </span>
+      {later && (
+        <button className="quiet" onClick={restartForFrost}>
+          {t("settings.frostedRestart")}
+        </button>
+      )}
+      <div className="segmented" role="group" aria-label={t("settings.frosted")}>
+        {(["auto", "off"] as const).map((opt) => (
+          <button
+            key={opt}
+            className="segment"
+            aria-pressed={choice === opt}
+            disabled={state !== null && !state.possible}
+            onClick={() => {
+              choose(opt);
+              setFrost(opt);
+            }}
+          >
+            {opt === "auto" ? t("settings.frostedAuto") : t("settings.frostedOff")}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

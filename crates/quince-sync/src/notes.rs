@@ -58,6 +58,22 @@ pub struct NotePin {
 
 // --- Recording: each change recorded and laid over the library as one transaction.
 
+/// A change to a note or folder another account shares with this one, refused before it is
+/// queued: Skykeep reads those but does not write them yet (`quince_icloud::notes`), and one
+/// left waiting would only ever be turned down.
+fn refuse_shared(names: &[Option<&str>]) -> quince_core::Result<()> {
+    if names
+        .iter()
+        .flatten()
+        .any(|n| quince_core::notes::is_shared(n))
+    {
+        return Err(quince_core::Error::Io(std::io::Error::other(
+            quince_core::notes::SHARED_READ_ONLY,
+        )));
+    }
+    Ok(())
+}
+
 /// A note's text, saved here. Several saves before one is sent become one, sent from the
 /// text the first was typed over; one already on its way is followed by the next, typed over
 /// what it sends.
@@ -73,6 +89,7 @@ pub fn record_note_save(
     runs: Option<Vec<Run>>,
     base_runs: Option<Vec<Run>>,
 ) -> quince_core::Result<()> {
+    refuse_shared(&[Some(guid)])?;
     library.atomically(|l| {
         let stored = l.note_body(guid)?;
         let stored_runs: Option<Vec<Run>> = l
@@ -205,6 +222,7 @@ pub fn record_note_create(
     folder_guid: Option<String>,
     body: &str,
 ) -> quince_core::Result<String> {
+    refuse_shared(&[folder_guid.as_deref()])?;
     let guid = quince_icloud::notes::new_note_name();
     let create = NoteCreate {
         folder_guid,
@@ -249,6 +267,7 @@ fn lay_note_create(l: &mut Library, guid: &str, c: &NoteCreate) -> quince_core::
         editable: true,
         etag: None,
         runs: None,
+        shared_by: None,
     }])
 }
 
@@ -259,6 +278,7 @@ pub fn record_note_move(
     guid: &str,
     folder_guid: Option<String>,
 ) -> quince_core::Result<()> {
+    refuse_shared(&[Some(guid), folder_guid.as_deref()])?;
     library.atomically(|l| {
         let m = NoteMove { folder_guid };
         l.outbox_push(NOTES, guid, "move", &json(&m)?)?;
@@ -281,6 +301,7 @@ pub fn record_note_delete(
     library: &mut Library,
     note: &quince_core::notes::Note,
 ) -> quince_core::Result<()> {
+    refuse_shared(&[Some(note.guid.as_str())])?;
     library.atomically(|l| {
         let d = NoteDelete {
             from_folder: note.folder_guid.clone(),
@@ -306,6 +327,7 @@ fn lay_note_delete(l: &mut Library, guid: &str, d: &NoteDelete) -> quince_core::
 
 /// A note pinned or unpinned: the last word is the one sent.
 pub fn record_note_pin(library: &mut Library, guid: &str, pinned: bool) -> quince_core::Result<()> {
+    refuse_shared(&[Some(guid)])?;
     library.atomically(|l| {
         l.outbox_push(NOTES, guid, "pin", &json(&NotePin { pinned })?)?;
         l.set_note_pinned(guid, pinned)
@@ -435,6 +457,7 @@ pub async fn send(
                 editable: true,
                 etag: stored.and_then(|s| s.etag),
                 runs: None,
+                shared_by: None,
             };
             n::delete_cloudkit(http, root, params, &note).await
         }
@@ -496,4 +519,52 @@ async fn send_save(
         lay_note(&mut l, &p.record, &saved, runs.as_deref())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quince_core::notes::{shared_zone_key, Note, SHARED_READ_ONLY};
+
+    /// A change to a note someone shares with this account is refused as it is made — said in
+    /// words, nothing queued, nothing on screen changed — on the desktop and the phone alike,
+    /// which both record here. Left queued it would only ever be turned down.
+    #[test]
+    fn a_change_to_a_shared_note_is_refused_before_it_is_queued() {
+        let mut l = Library::in_memory().unwrap();
+        let key = shared_zone_key("_owner", "Notes");
+        let note = Note {
+            guid: format!("{key}N"),
+            folder_guid: None,
+            title: "Lisbon".into(),
+            snippet: None,
+            body: Some("Lisbon".into()),
+            locked: false,
+            pinned: false,
+            created_at: None,
+            modified_at: None,
+            editable: false,
+            etag: None,
+            runs: None,
+            shared_by: Some("Ana Lima".into()),
+        };
+        l.put_notes(std::slice::from_ref(&note)).unwrap();
+        let said = |r: quince_core::Result<()>| {
+            assert_eq!(r.unwrap_err().to_string(), SHARED_READ_ONLY);
+        };
+        said(record_note_save(
+            &mut l, &note.guid, "Lisbon!", None, None, None,
+        ));
+        said(record_note_move(&mut l, &note.guid, None));
+        said(record_note_pin(&mut l, &note.guid, true));
+        said(record_note_delete(&mut l, &note));
+        // This account's own note, into a folder that is someone else's.
+        said(record_note_create(&mut l, Some(format!("{key}F")), "Hi").map(|_| ()));
+        assert!(l.outbox_pending(NOTES).unwrap().is_empty());
+        let kept = l.note(&note.guid).unwrap().unwrap();
+        assert_eq!(
+            (l.note_body(&note.guid).unwrap().as_deref(), kept.pinned),
+            (Some("Lisbon"), false)
+        );
+    }
 }

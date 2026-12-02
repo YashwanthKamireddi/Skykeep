@@ -626,6 +626,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         }
     }
 

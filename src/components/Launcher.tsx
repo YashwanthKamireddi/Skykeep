@@ -14,12 +14,12 @@ import { SYNCED, type ServiceReport } from "../lib/ipc";
 import { freshness } from "../lib/sync";
 import { appName, useI18n, t } from "../lib/i18n";
 import { shortFailure } from "../lib/failureWords";
-import notesIcon from "../assets/apps/notes.svg";
-import remindersIcon from "../assets/apps/reminders.svg";
-import calendarIcon from "../assets/apps/calendar.svg";
-import contactsIcon from "../assets/apps/contacts.svg";
-import driveIcon from "../assets/apps/drive.svg";
-import photosIcon from "../assets/apps/photos.svg";
+import notesIcon from "../assets/apps/notes.png";
+import remindersIcon from "../assets/apps/reminders.png";
+import calendarIcon from "../assets/apps/calendar.png";
+import contactsIcon from "../assets/apps/contacts.png";
+import driveIcon from "../assets/apps/drive.png";
+import photosIcon from "../assets/apps/photos.png";
 
 type Summary = {
   notes: number;

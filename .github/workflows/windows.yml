@@ -79,7 +79,7 @@ jobs:
         run: |
           cargo build --release -p quince-thumbs --locked
           cargo test --release -p quince-vfs --test cloud_windows --locked -- --nocapture --test-threads=1
-      - uses: taiki-e/install-action@4a76afe23f9e08d2d9550fb56e556444e8611d21 # v2.90.4
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest
       - name: Tests, on Windows

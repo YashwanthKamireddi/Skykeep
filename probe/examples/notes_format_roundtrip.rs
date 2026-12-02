@@ -32,6 +32,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: None,
         runs: None,
+        shared_by: None,
     };
     let show = |r: &serde_json::Value| {
         runs_from_base64(

@@ -20,14 +20,17 @@ pub struct ExportPhoto {
 }
 
 impl Library {
-    /// Every note, Recently Deleted too, with its whole body and its runs (JSON), oldest first.
+    /// Every note of this account's own, Recently Deleted too, with its whole body and its runs
+    /// (JSON), oldest first. Notes others share with this account are left out: they are the
+    /// owner's, and an export or backup of them would pass someone else's notes off as one's
+    /// own (and outlive their sharing).
     pub fn export_notes(&self) -> Result<Vec<Note>> {
         let mut stmt = self.conn.prepare(
             "SELECT guid, folder_guid, title, snippet, body, locked, pinned,
                     created_at, modified_at, editable, etag, runs
-             FROM notes ORDER BY created_at, guid",
+             FROM notes WHERE substr(guid, 1, length(?1)) != ?1 ORDER BY created_at, guid",
         )?;
-        let rows = stmt.query_map([], |row| {
+        let rows = stmt.query_map([crate::notes::SHARED_PREFIX], |row| {
             Ok(Note {
                 guid: row.get(0)?,
                 folder_guid: row.get(1)?,
@@ -41,6 +44,7 @@ impl Library {
                 editable: row.get::<_, i64>(9)? != 0,
                 etag: row.get(10)?,
                 runs: row.get(11)?,
+                shared_by: None,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -147,5 +151,34 @@ mod tests {
         assert!(lib.export_events().unwrap().is_empty());
         assert!(lib.export_drive_items().unwrap().is_empty());
         assert!(lib.export_photos().unwrap().is_empty());
+    }
+
+    /// An export or backup holds this account's own notes, exactly as before, and none
+    /// someone else shares with it: those are the owner's.
+    #[test]
+    fn notes_others_share_are_left_out_of_an_export() {
+        let mut lib = Library::in_memory().unwrap();
+        let note = |guid: String, shared_by: Option<&str>| Note {
+            guid,
+            folder_guid: None,
+            title: "t".into(),
+            snippet: None,
+            body: Some("t\nbody".into()),
+            locked: false,
+            pinned: false,
+            created_at: Some(1),
+            modified_at: Some(1),
+            editable: shared_by.is_none(),
+            etag: None,
+            runs: None,
+            shared_by: shared_by.map(str::to_owned),
+        };
+        let theirs = crate::notes::shared_guid("_owner", "Notes", "N");
+        lib.put_notes(&[note("MINE".into(), None), note(theirs, Some("Ana Lima"))])
+            .unwrap();
+        let out = lib.export_notes().unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].guid, "MINE");
+        assert_eq!(out[0].body.as_deref(), Some("t\nbody"));
     }
 }

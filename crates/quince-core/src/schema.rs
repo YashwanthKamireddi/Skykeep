@@ -1106,6 +1106,14 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE photo_albums ADD COLUMN sort_type INTEGER;
     ALTER TABLE photo_albums ADD COLUMN sort_ascending INTEGER NOT NULL DEFAULT 1;
     "#,
+    // 63 — notes and folders others share with this account, read from Notes' shared database
+    // (#385), with who shared each beside it. Their names here are `shared/…`
+    // (`notes::SHARED_PREFIX`); nothing of this account's own has one, so nothing already
+    // stored needs reading again.
+    r#"
+    ALTER TABLE notes ADD COLUMN shared_by TEXT;
+    ALTER TABLE note_folders ADD COLUMN shared_by TEXT;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

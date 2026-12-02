@@ -28,9 +28,11 @@ mod drive_watch;
 mod export;
 mod fetching;
 mod first_show;
+mod frost;
 mod themes;
 use quince_backup::folder_download;
 mod grants;
+mod guard;
 mod hello;
 mod intake;
 mod launcher;
@@ -330,16 +332,18 @@ async fn refresh_notes(
     data: &State<'_, Data>,
 ) -> Result<(), String> {
     let _one = NOTES_PASS.lock().await;
-    let since = data
-        .0
-        .lock()
-        .await
-        .sync_token("notes")
-        .map_err(|e| e.to_string())?;
+    let (since, shared) = {
+        let library = data.0.lock().await;
+        (
+            library.sync_token("notes").map_err(|e| e.to_string())?,
+            quince_icloud::notes::shared_zones(&library).map_err(|e| e.to_string())?,
+        )
+    };
     let asked_for = asked_as(&params);
-    let fetched = quince_icloud::notes::fetch_cloudkit(http, root, params, since.as_deref())
-        .await
-        .map_err(|e| e.to_string())?;
+    let fetched =
+        quince_icloud::notes::fetch_cloudkit(http, root, params, since.as_deref(), &shared)
+            .await
+            .map_err(|e| e.to_string())?;
     // Stored as one transaction, so the screens read beside it (`lock_for_pass`).
     let mut library = data.0.lock_for_pass().await;
     owned_by(&library, asked_for.as_deref())?;
@@ -2779,7 +2783,14 @@ async fn fetch_subscription(url: &str) -> UiResult<(String, feeds::Feed)> {
         .map_err(|e| e.to_string())?;
     let text = feeds::fetch(&http, url).await.map_err(|e| e.to_string())?;
     let here = jiff::tz::TimeZone::system();
-    let feed = feeds::parse(&text, &here).map_err(|e| e.to_string())?;
+    // A file its reader did not expect (anyone's, from anywhere) is this subscription's
+    // problem, said beside it, never the end of the refresher every subscription shares.
+    let read = guard::now("reading a subscribed calendar", || {
+        feeds::parse(&text, &here)
+    });
+    let feed = read
+        .ok_or("Skykeep couldn’t read this calendar’s file. It tries again at the next refresh.")?
+        .map_err(|e| e.to_string())?;
     Ok((text, feed))
 }
 
@@ -2807,7 +2818,14 @@ async fn load_subscriptions(app: &tauri::AppHandle) {
             .map(|s| {
                 let feed = feed_file(&feeds_dir(app), &s.id)
                     .and_then(|f| std::fs::read_to_string(f).ok())
-                    .and_then(|t| feeds::parse(&t, &here).ok());
+                    .and_then(|t| {
+                        // Read at every launch: a copy that panics its reader is left unread
+                        // (fetched again when due), never the whole list gone for good.
+                        guard::now("reading a kept subscribed calendar", || {
+                            feeds::parse(&t, &here).ok()
+                        })
+                        .flatten()
+                    });
                 (s, feed)
             })
             .collect();
@@ -2836,7 +2854,8 @@ fn spawn_subscriptions(app: tauri::AppHandle) {
                 .map(|(s, _)| s.clone())
                 .collect();
             for s in due {
-                refresh_subscription(&app, &s.id).await.ok();
+                let refreshed = refresh_subscription(&app, &s.id);
+                let _ = guard::turn("refreshing a subscribed calendar", refreshed).await;
             }
             tokio::time::sleep(Duration::from_secs(5 * 60)).await;
         }
@@ -4192,6 +4211,9 @@ async fn note_save(
     data: State<'_, Data>,
 ) -> UiResult<String> {
     let note = note_by_guid(&data, &guid).await?;
+    if quince_core::notes::is_shared(&guid) {
+        return Err(quince_core::notes::SHARED_READ_ONLY.into());
+    }
     if !note.editable {
         return Err(
             "This note holds formatting Skykeep can't rewrite safely, so it stays read-only."
@@ -6675,8 +6697,15 @@ fn smooth_video() {
 /// what shows for the frames a resize runs ahead of the page.
 #[tauri::command]
 fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3]) -> UiResult<()> {
+    // A frosted window is clear behind the page, which paints its own see-through tint; an
+    // opaque colour here would cover what the compositor blurs (frost.rs).
+    let alpha = if frost::on(window.app_handle()) {
+        0
+    } else {
+        255
+    };
     window
-        .set_background_color(Some(tauri::window::Color(rgb[0], rgb[1], rgb[2], 255)))
+        .set_background_color(Some(tauri::window::Color(rgb[0], rgb[1], rgb[2], alpha)))
         .map_err(|e| e.to_string())
 }
 
@@ -6990,7 +7019,10 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         .iter()
         .find(|w| w.label == "main")?
         .clone();
+    // See-through when this run's windows are frosted (frost.rs): decided as it is made.
+    let frosted = frost::on(app);
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
+        .map(|b| b.transparent(frosted))
         .and_then(tauri::WebviewWindowBuilder::build)
     {
         Ok(window) => window,
@@ -8039,6 +8071,9 @@ fn main() {
             appearance::system_accent,
             appearance::system_single_click,
             themes::themes_read,
+            frost::frost_state,
+            frost::frost_choose,
+            frost::frost_restart,
             themes::themes_stamp,
             themes::themes_open,
             appearance::window_theme,
@@ -8430,6 +8465,7 @@ mod tests {
             title: guid.into(),
             sort_order: 0,
             parent_guid: None,
+            shared_by: None,
         };
         let folders = [folder("work"), folder(TRASH_FOLDER)];
         assert_eq!(super::note_folder_for(&folders, None).unwrap(), None);

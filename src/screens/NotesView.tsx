@@ -8,7 +8,7 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2 } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, splitTitle, type NoteOrder, type Section } from "./notes/model";
@@ -313,6 +313,8 @@ export function NotesView() {
    *  known to still be there. Read once; null once settled, either way. */
   const left = useRef(keptPlace("notes", isText));
   const [folder, setFolder] = useState<string>(() => left.current?.container ?? ALL);
+  /** The folder shown is someone else's, shared with this account: nothing is made in it here. */
+  const sharedFolder = folders.some((f) => f.guid === folder && f.sharedBy != null);
   const [notes, setNotes] = useState<Note[]>([]);
   // The list as shown, worked out again when the notes, the order or the day change ("Today" and
   // "Yesterday" move at midnight, desktop audit M4). The order the rows are in is read off the
@@ -1029,8 +1031,9 @@ export function NotesView() {
 
   const create = useCallback(async () => {
     // Nothing is written in Recently Deleted, as in Notes, where New Note is dimmed there: a
-    // note begun here was made inside the deleted notes, and went with them.
-    if (folder === TRASH_FOLDER) return;
+    // note begun here was made inside the deleted notes, and went with them. Nor in a folder
+    // someone else shares, which is read-only here.
+    if (folder === TRASH_FOLDER || sharedFolder) return;
     // What was typed a moment ago is handed over first, to the note it was typed in.
     editorRef.current?.flushChange();
     if (composingRef.current) await commitComposing();
@@ -1042,13 +1045,15 @@ export function NotesView() {
     setDetail(true);
     // Straight into the new note, as Apple's New Note does.
     window.requestAnimationFrame(() => editorRef.current?.focus());
-  }, [commitComposing, flush, folder, setComposing]);
+  }, [commitComposing, flush, folder, setComposing, sharedFolder]);
 
   /**
    * Delete goes to Recently Deleted, as on the phone; from there, Delete Now is final and is
    * asked about first, in Apple's words.
    */
   const inTrash = open?.folderGuid === TRASH_FOLDER;
+  /** Someone else's, shared with this account: read, never changed here (see notes.rs). */
+  const shared = open?.sharedBy != null;
   /**
    * Folders, as Notes manages them. Each shows its change at once — a new "New Folder" ready
    * to be named, a new name, a folder gone — and a refusal re-reads and says why.
@@ -1322,7 +1327,7 @@ export function NotesView() {
 
   /** Delete from the keyboard, asked first: a key is easier to press by mistake than a button. */
   const removeAsked = useCallback(async () => {
-    if (!open || open.locked) return;
+    if (!open || open.locked || open.sharedBy != null) return;
     // Recently Deleted asks its own, final question.
     if (open.folderGuid === TRASH_FOLDER) return remove();
     const name = wordsOnly(open.title) || t("notes.newNote");
@@ -1490,7 +1495,7 @@ export function NotesView() {
       // "No folder" only for an account without Apple's default "Notes" folder;
       // with one, it was a second "Notes" that meant something else.
       ...(folders.some((f) => f.guid === DEFAULT_FOLDER) ? [] : [{ value: ALL, label: t("sidebar.notes") }]),
-      ...folders.filter((f) => f.guid !== TRASH_FOLDER).map((f) => ({ value: f.guid, label: f.title })),
+      ...folders.filter((f) => f.guid !== TRASH_FOLDER && f.sharedBy == null).map((f) => ({ value: f.guid, label: f.title })),
     ],
     [folders, lang],
   );
@@ -1620,7 +1625,10 @@ export function NotesView() {
         {nested
           .filter(({ folder: f }) => f.guid !== TRASH_FOLDER)
           .map(({ folder: f, depth }) => {
-            const own = f.guid !== DEFAULT_FOLDER;
+            // Apple's own "Notes" folder cannot be renamed or deleted; a folder someone else
+            // shares is read-only here.
+            const own = f.guid !== DEFAULT_FOLDER && f.sharedBy == null;
+            const sharedAs = f.sharedBy == null ? null : f.sharedBy ? t("notes.sharedBy", { name: f.sharedBy }) : t("notes.sharedWithYou");
             if (renamingFolder === f.guid) {
               return (
                 <input
@@ -1648,7 +1656,6 @@ export function NotesView() {
                 className={`notes-folder-row${folderMenu?.folder.guid === f.guid ? " is-menu" : ""}`}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  // Apple's own "Notes" folder has no menu: it cannot be renamed or deleted.
                   if (own) openMenu(e.clientX, e.clientY, false);
                 }}
               >
@@ -1658,8 +1665,12 @@ export function NotesView() {
                   onClick={() => setFolder(f.guid)}
                   style={depth > 0 ? { paddingLeft: `${8 + depth * 16}px` } : undefined}
                 >
-                  <Folder className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
-                  <span className="source-name notes-folder-name" title={f.title}>{f.title}</span>
+                  {sharedAs ? (
+                    <Users className="notes-folder-glyph" size={16} strokeWidth={2} aria-label={sharedAs} />
+                  ) : (
+                    <Folder className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
+                  )}
+                  <span className="source-name notes-folder-name" title={sharedAs ? `${f.title} (${sharedAs})` : f.title}>{f.title}</span>
                   <span className="count notes-folder-count">{counts.per.get(f.guid) || ""}</span>
                 </button>
                 {own && (
@@ -1743,7 +1754,7 @@ export function NotesView() {
             aria-label={t("notes.newNoteLabel")}
             title={t("notes.newNote")}
             onClick={() => void create()}
-            disabled={busy || folder === TRASH_FOLDER}
+            disabled={busy || folder === TRASH_FOLDER || sharedFolder}
           >
             <SquarePen size={18} strokeWidth={2} aria-hidden="true" />
           </button>
@@ -1804,7 +1815,7 @@ export function NotesView() {
         {/* One list box of notes, a group per heading: the open note is its selected option.
             The heading is drawn for the eye; the group's name says it to a screen reader. */}
         <NoteRows sections={sections} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
-        {noteMenu && open?.guid === noteMenu.guid && !open.locked && (
+        {noteMenu && open?.guid === noteMenu.guid && !open.locked && !shared && (
           <RowMenu
             at={noteMenu}
             onClose={() => setNoteMenu(null)}
@@ -1942,7 +1953,7 @@ export function NotesView() {
                     )}
                   </>
                 )}
-                {!inTrash && <Picker
+                {!inTrash && !shared && <Picker
                   pullDown
                   label={t("notes.folderFor", { name: open.title })}
                   value={open.folderGuid ?? ALL}
@@ -1961,7 +1972,7 @@ export function NotesView() {
                     <Share size={17} strokeWidth={2} aria-hidden="true" />
                   </button>
                 )}
-                {!inTrash && (
+                {!inTrash && !shared && (
                   <button
                     className="tool"
                     aria-label={open.pinned ? t("notes.unpin") : t("notes.pin")}
@@ -1986,7 +1997,7 @@ export function NotesView() {
                   <button className="tool has-label danger" onClick={() => void remove()}>
                     {t("notes.deleteNow")}
                   </button>
-                ) : (
+                ) : shared ? null : (
                   <button
                     className="tool"
                     aria-label={t("common.delete")}
@@ -2109,6 +2120,10 @@ export function NotesView() {
             )}
             {inTrash ? (
               <p className="note-readonly">{t("notes.recoverToEdit")}</p>
+            ) : shared ? (
+              <p className="note-readonly">
+                {open.sharedBy ? t("notes.sharedReadOnly", { name: open.sharedBy }) : t("notes.sharedReadOnlyAnyone")}
+              </p>
             ) : (
               <p className="note-readonly">
                 {t("notes.readOnly")}

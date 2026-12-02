@@ -13,6 +13,10 @@ pub struct NoteFolder {
     /// The folder this one sits inside, where it sits inside one at all.
     #[serde(default)]
     pub parent_guid: Option<String>,
+    /// Who shared this folder with this account, for one another account owns: their name or
+    /// address as Apple gives it, empty where Apple gave neither. `None` for this account's own.
+    #[serde(default)]
+    pub shared_by: Option<String>,
 }
 
 /// Apple's identifier for the folder deleted notes go to.
@@ -20,6 +24,37 @@ pub struct NoteFolder {
 /// The record name, not the title: the title is translated, so matching on "Recently
 /// Deleted" would work in English and quietly fail everywhere else.
 pub const TRASH_FOLDER: &str = "TrashFolder-CloudKit";
+
+/// How a note or folder from another account's shared zone is named here:
+/// `shared/<owner>/<zone>/<record name>`.
+///
+/// Every account's zone holds records of the same names — each has its own
+/// `DefaultFolder-CloudKit` — so a shared folder kept under its bare name would have taken the
+/// place of this account's own. Keyed by owner and zone, nothing shared can meet anything of
+/// this account's, and every reader keyed by name (the list, search, the outbox) works as it is.
+pub const SHARED_PREFIX: &str = "shared/";
+
+/// Said when a change is asked of a note or folder someone else shares with this account.
+pub const SHARED_READ_ONLY: &str = "Notes shared with you are read-only in Skykeep for now. Edit them in Notes on your iPhone, iPad or Mac.";
+
+/// The name kept here for `record` in the zone `zone` that `owner` shares with this account.
+#[must_use]
+pub fn shared_guid(owner: &str, zone: &str, record: &str) -> String {
+    format!("{}{record}", shared_zone_key(owner, zone))
+}
+
+/// The start every name from one shared zone has (see [`SHARED_PREFIX`]).
+#[must_use]
+pub fn shared_zone_key(owner: &str, zone: &str) -> String {
+    format!("{SHARED_PREFIX}{owner}/{zone}/")
+}
+
+/// Whether `guid` names a note or folder another account shares with this one, which this
+/// app does not change.
+#[must_use]
+pub fn is_shared(guid: &str) -> bool {
+    guid.starts_with(SHARED_PREFIX)
+}
 
 impl NoteFolder {
     /// Whether this is where deleted notes wait before they are really gone.
@@ -55,6 +90,10 @@ pub struct Note {
     /// the body, so formatting shows without the network. Absent where none was read.
     #[serde(default, skip_serializing)]
     pub runs: Option<String>,
+    /// Who shared this note with this account, as on [`NoteFolder::shared_by`]: `None` for a
+    /// note of this account's own.
+    #[serde(default)]
+    pub shared_by: Option<String>,
 }
 
 fn yes() -> bool {
@@ -72,20 +111,30 @@ impl Library {
         let tx = self.conn.savepoint()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO note_folders (guid, title, sort_order, parent_guid, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO note_folders (guid, title, sort_order, parent_guid, updated_at,
+                                           shared_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT(guid) DO UPDATE SET
                    title = excluded.title, sort_order = excluded.sort_order,
                    parent_guid = excluded.parent_guid,
-                   updated_at = excluded.updated_at
+                   updated_at = excluded.updated_at, shared_by = excluded.shared_by
                  -- Stored as it was: nothing written, no index or trigger touched (a pass
                  -- storing everything again rewrote every row, each a synced write).
-                 WHERE (note_folders.title, note_folders.sort_order, note_folders.parent_guid)
-                   IS NOT (excluded.title, excluded.sort_order, excluded.parent_guid)",
+                 WHERE (note_folders.title, note_folders.sort_order, note_folders.parent_guid,
+                        note_folders.shared_by)
+                   IS NOT (excluded.title, excluded.sort_order, excluded.parent_guid,
+                        excluded.shared_by)",
             )?;
             let stamp = now();
             for f in folders {
-                stmt.execute(params![f.guid, f.title, f.sort_order, f.parent_guid, stamp])?;
+                stmt.execute(params![
+                    f.guid,
+                    f.title,
+                    f.sort_order,
+                    f.parent_guid,
+                    stamp,
+                    f.shared_by
+                ])?;
             }
         }
         tx.commit()?;
@@ -214,8 +263,9 @@ impl Library {
         {
             let mut stmt = tx.prepare(
                 "INSERT INTO notes (guid, folder_guid, title, snippet, body, locked, pinned,
-                                    created_at, modified_at, editable, etag, updated_at, runs)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                                    created_at, modified_at, editable, etag, updated_at, runs,
+                                    shared_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
                  ON CONFLICT(guid) DO UPDATE SET
                    folder_guid = excluded.folder_guid, title = excluded.title,
                    snippet = excluded.snippet,
@@ -229,12 +279,13 @@ impl Library {
                                    THEN editable ELSE excluded.editable END,
                    locked = excluded.locked, pinned = excluded.pinned,
                    created_at = excluded.created_at, modified_at = excluded.modified_at,
-                   etag = excluded.etag, updated_at = excluded.updated_at
+                   etag = excluded.etag, updated_at = excluded.updated_at,
+                   shared_by = excluded.shared_by
                  -- Stored as it was: nothing written and no words indexed again. Fifty
                  -- thousand notes stored again as they were took 27 s, rewriting the index.
                  WHERE (notes.folder_guid, notes.title, notes.snippet, notes.locked,
                         notes.pinned, notes.created_at, notes.modified_at, notes.etag,
-                        notes.body, notes.runs, notes.editable)
+                        notes.body, notes.runs, notes.editable, notes.shared_by)
                    IS NOT (excluded.folder_guid, excluded.title, excluded.snippet,
                         excluded.locked, excluded.pinned, excluded.created_at,
                         excluded.modified_at, excluded.etag,
@@ -242,7 +293,8 @@ impl Library {
                         CASE WHEN excluded.locked THEN NULL
                              WHEN excluded.body IS NULL THEN notes.runs ELSE excluded.runs END,
                         CASE WHEN excluded.body IS NULL AND NOT excluded.locked AND notes.body IS NOT NULL
-                             THEN notes.editable ELSE excluded.editable END)",
+                             THEN notes.editable ELSE excluded.editable END,
+                        excluded.shared_by)",
             )?;
             let stamp = now();
             for n in notes {
@@ -259,7 +311,8 @@ impl Library {
                     i64::from(n.editable),
                     n.etag,
                     stamp,
-                    n.runs
+                    n.runs,
+                    n.shared_by
                 ])?;
             }
         }
@@ -267,19 +320,21 @@ impl Library {
         Ok(())
     }
 
-    /// Keep only these notes, dropping everything else.
+    /// Keep only these of this account's own notes, dropping the rest of them.
     ///
     /// The same floor a full reminder sync has: a tombstone arrives once, so a sync that
     /// consumed one before it was understood would leave a deleted note on screen forever —
-    /// and saving one of those writes it back to iCloud.
+    /// and saving one of those writes it back to iCloud. Notes others share are left alone:
+    /// a pass of this account's own zone says nothing about them ([`Library::retain_shared`]).
     pub fn retain_notes(&mut self, keep: &[String]) -> Result<usize> {
         let tx = self.conn.savepoint()?;
         let removed = {
             let mut known: std::collections::HashSet<&str> =
                 keep.iter().map(String::as_str).collect();
-            let mut stmt = tx.prepare("SELECT guid FROM notes")?;
+            let mut stmt =
+                tx.prepare("SELECT guid FROM notes WHERE substr(guid, 1, length(?1)) != ?1")?;
             let all: Vec<String> = stmt
-                .query_map([], |row| row.get::<_, String>(0))?
+                .query_map(params![SHARED_PREFIX], |row| row.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(stmt);
 
@@ -295,6 +350,70 @@ impl Library {
         };
         tx.commit()?;
         Ok(removed)
+    }
+
+    /// Keep only these notes and folders of one shared zone (`zone`, a [`shared_zone_key`]),
+    /// dropping the rest of that zone's: what a whole read of it found is all it holds now.
+    /// Given none, the zone is forgotten — no longer shared with this account. Nothing outside
+    /// the zone is touched.
+    pub fn retain_shared(
+        &mut self,
+        zone: &str,
+        notes: &[String],
+        folders: &[String],
+    ) -> Result<()> {
+        let tx = self.conn.savepoint()?;
+        {
+            let in_zone = |table: &str| -> Result<Vec<String>> {
+                let mut stmt = tx.prepare(&format!(
+                    "SELECT guid FROM {table} WHERE substr(guid, 1, length(?1)) = ?1"
+                ))?;
+                let rows = stmt.query_map(params![zone], |r| r.get(0))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+            };
+            let keep: std::collections::HashSet<&str> = notes.iter().map(String::as_str).collect();
+            for guid in in_zone("notes")? {
+                if !keep.contains(guid.as_str()) {
+                    tx.execute("DELETE FROM notes WHERE guid = ?1", params![guid])?;
+                }
+            }
+            let keep: std::collections::HashSet<&str> =
+                folders.iter().map(String::as_str).collect();
+            for guid in in_zone("note_folders")? {
+                if !keep.contains(guid.as_str()) {
+                    tx.execute(
+                        "UPDATE notes SET folder_guid = NULL WHERE folder_guid = ?1",
+                        params![guid],
+                    )?;
+                    tx.execute(
+                        "UPDATE note_folders SET parent_guid = NULL WHERE parent_guid = ?1",
+                        params![guid],
+                    )?;
+                    tx.execute("DELETE FROM note_folders WHERE guid = ?1", params![guid])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every shared zone this library holds a note or folder from, as its [`shared_zone_key`].
+    pub fn shared_zones(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT guid FROM notes WHERE substr(guid, 1, length(?1)) = ?1
+             UNION SELECT guid FROM note_folders WHERE substr(guid, 1, length(?1)) = ?1",
+        )?;
+        let rows = stmt.query_map(params![SHARED_PREFIX], |r| r.get::<_, String>(0))?;
+        let mut zones = std::collections::BTreeSet::new();
+        for guid in rows {
+            let guid = guid?;
+            // shared/<owner>/<zone>/<record>: the zone's key is everything up to the record.
+            let mut parts = guid[SHARED_PREFIX.len()..].splitn(3, '/');
+            if let (Some(owner), Some(zone), Some(_)) = (parts.next(), parts.next(), parts.next()) {
+                zones.insert(shared_zone_key(owner, zone));
+            }
+        }
+        Ok(zones.into_iter().collect())
     }
 
     pub fn forget_notes(&mut self, note_guids: &[String]) -> Result<()> {
@@ -387,7 +506,7 @@ impl Library {
 
     pub fn note_folders(&self) -> Result<Vec<NoteFolder>> {
         let mut stmt = self.conn.prepare(
-            "SELECT guid, title, sort_order, parent_guid
+            "SELECT guid, title, sort_order, parent_guid, shared_by
              FROM note_folders ORDER BY sort_order, title",
         )?;
         let rows = stmt.query_map([], |row| {
@@ -396,6 +515,7 @@ impl Library {
                 title: row.get(1)?,
                 sort_order: row.get(2)?,
                 parent_guid: row.get(3)?,
+                shared_by: row.get(4)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -423,7 +543,7 @@ impl Library {
             .query_row(
                 "SELECT guid, folder_guid, title,
                         coalesce(snippet, substr(body, 1, 200)), locked, pinned,
-                        created_at, modified_at, editable, etag
+                        created_at, modified_at, editable, etag, shared_by
                  FROM notes WHERE guid = ?1",
                 params![guid],
                 |row| {
@@ -440,6 +560,7 @@ impl Library {
                         editable: row.get::<_, i64>(8)? != 0,
                         etag: row.get(9)?,
                         runs: None,
+                        shared_by: row.get(10)?,
                     })
                 },
             )
@@ -450,7 +571,7 @@ impl Library {
         let mut stmt = self.conn.prepare(
             "SELECT guid, folder_guid, title,
                     coalesce(snippet, substr(body, 1, 200)), locked, pinned,
-                    created_at, modified_at, editable, etag
+                    created_at, modified_at, editable, etag, shared_by
              FROM notes
              WHERE (?1 IS NULL AND (folder_guid IS NULL OR folder_guid != ?2))
                 OR folder_guid = ?1
@@ -471,6 +592,7 @@ impl Library {
                 editable: row.get::<_, i64>(8)? != 0,
                 etag: row.get(9)?,
                 runs: None,
+                shared_by: row.get(10)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -490,7 +612,7 @@ impl Library {
         let mut stmt = self.conn.prepare_cached(
             "SELECT guid, folder_guid, title,
                     coalesce(snippet, substr(body, 1, 200)), locked, pinned,
-                    created_at, modified_at, editable, etag, body
+                    created_at, modified_at, editable, etag, body, shared_by
              FROM notes
              WHERE guid IN (SELECT d.key FROM search_text
                             JOIN search_docs d ON d.id = search_text.rowid
@@ -525,6 +647,7 @@ impl Library {
                 editable: row.get::<_, i64>(8)? != 0,
                 etag: row.get(9)?,
                 runs: None,
+                shared_by: row.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -549,6 +672,7 @@ mod search_tests {
             modified_at: Some(1),
             etag: None,
             runs: None,
+            shared_by: None,
         }
     }
 
@@ -588,12 +712,14 @@ mod search_tests {
                 title: "Notes".into(),
                 sort_order: 0,
                 parent_guid: None,
+                shared_by: None,
             },
             NoteFolder {
                 guid: TRASH_FOLDER.into(),
                 title: "Recently Deleted".into(),
                 sort_order: 1,
                 parent_guid: None,
+                shared_by: None,
             },
         ])
         .unwrap();
@@ -697,6 +823,7 @@ mod tests {
             title: title.into(),
             sort_order: 0,
             parent_guid: None,
+            shared_by: None,
         }
     }
 
@@ -770,6 +897,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         }
     }
 
@@ -862,6 +990,7 @@ mod body_tests {
             title: "Notes".into(),
             sort_order: 0,
             parent_guid: None,
+            shared_by: None,
         }])
         .unwrap();
         lib.put_notes(&[
@@ -878,6 +1007,7 @@ mod body_tests {
                 modified_at: Some(2),
                 etag: None,
                 runs: None,
+                shared_by: None,
             },
             Note {
                 guid: "N2".into(),
@@ -894,6 +1024,7 @@ mod body_tests {
                 modified_at: Some(1),
                 etag: None,
                 runs: None,
+                shared_by: None,
             },
         ])
         .unwrap();
@@ -958,6 +1089,7 @@ mod unreadable_tests {
             modified_at: Some(1),
             etag: None,
             runs: None,
+            shared_by: None,
         }
     }
 
@@ -1015,6 +1147,7 @@ mod count_tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         }
     }
 
@@ -1026,6 +1159,7 @@ mod count_tests {
             title: guid.into(),
             sort_order: 0,
             parent_guid: None,
+            shared_by: None,
         };
         lib.put_note_folders(&[
             folder("DefaultFolder-CloudKit"),
@@ -1098,6 +1232,7 @@ mod count_tests {
             editable: true,
             etag: None,
             runs: Some(runs.into()),
+            shared_by: None,
         };
         let kept = |lib: &Library| flags(lib.conn()).iter().map(|r| r.1).collect::<Vec<_>>();
         let mut lib = Library::in_memory().unwrap();
@@ -1144,6 +1279,7 @@ mod count_tests {
                 editable: true,
                 etag: None,
                 runs: Some(format!("[{}]", runs.join(","))),
+                shared_by: None,
             }
         };
         lib.put_notes(&[

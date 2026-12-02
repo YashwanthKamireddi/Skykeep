@@ -35,7 +35,7 @@ async fn main() -> Result<()> {
         let mut lib = quince_core::Library::in_memory()?;
         n::apply_cloudkit(
             &mut lib,
-            n::fetch_cloudkit(&http, &root, p.clone(), None).await?,
+            n::fetch_cloudkit(&http, &root, p.clone(), None, &n::SharedZones::new()).await?,
         )?;
         anyhow::Ok(lib)
     };

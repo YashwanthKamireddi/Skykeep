@@ -42,6 +42,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: rec["recordChangeTag"].as_str().map(String::from),
         runs: None,
+        shared_by: None,
     };
     quince_icloud::notes::delete_cloudkit(client.http(), &root, client.service_params(), &note)
         .await?;

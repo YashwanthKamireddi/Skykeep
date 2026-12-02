@@ -119,6 +119,7 @@ fn note(i: usize) -> quince_core::notes::Note {
         editable: true,
         etag: Some(format!("e{i}")),
         runs: None,
+        shared_by: None,
     }
 }
 

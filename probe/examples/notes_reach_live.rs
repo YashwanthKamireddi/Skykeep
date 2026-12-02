@@ -69,6 +69,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: rec["recordChangeTag"].as_str().map(String::from),
         runs: None,
+        shared_by: None,
     };
     let before = row(&db, &guid);
     let t = Instant::now();

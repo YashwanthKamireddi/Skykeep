@@ -360,7 +360,8 @@ pub fn parse_feed(ics: &str) -> (Option<String>, Vec<Holiday>) {
                         c.3 = part("COUNT=").and_then(|n| n.parse().ok()).unwrap_or(1);
                         c.4 = (|| {
                             let month: i8 = part("BYMONTH=")?.parse().ok()?;
-                            let day = part("BYDAY=")?;
+                            // ASCII only: cut by byte, a stray "€" panicked mid-character.
+                            let day = part("BYDAY=").filter(|d| d.is_ascii())?;
                             let (n, code) = day.split_at(day.len().checked_sub(2)?);
                             Some((month, n.parse().ok()?, weekday_of(code)?))
                         })();
@@ -476,6 +477,15 @@ mod tests {
         let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Odd\nDTSTART;VALUE=DATE:202\u{e9}0101\nEND:VEVENT\nEND:VCALENDAR\n";
         let (_, found) = parse_feed(ics);
         assert!(found.is_empty() || found.iter().all(|h| h.title != "Odd"));
+    }
+
+    /// A yearly rule whose day is a stray multi-byte character is read without its weekday,
+    /// not a panic.
+    #[test]
+    fn a_damaged_weekday_is_skipped_not_a_panic() {
+        let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Odd\nDTSTART;VALUE=DATE:20260101\nRRULE:FREQ=YEARLY;BYMONTH=5;BYDAY=\u{20ac}\nEND:VEVENT\nEND:VCALENDAR\n";
+        let read = std::panic::catch_unwind(|| parse_feed(ics));
+        assert!(read.is_ok());
     }
 
     use super::*;

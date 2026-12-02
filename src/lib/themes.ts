@@ -42,11 +42,14 @@ export interface Theme {
   fonts: { ui?: string; mono?: string };
   light?: Colours;
   dark?: Colours;
+  /** A see-through window the compositor blurs behind (frost.rs, lib/frost.ts), and how much of
+   *  the window's own colour to keep over it: a request, raised to what keeps text readable. */
+  window?: { material: "opaque" | "frosted"; tint?: number };
 }
 
 /** Something to say about a file, said by Settings in the reader's language (settings.themeMsg.*). */
 export interface Note {
-  code: "notJson" | "notObject" | "newer" | "setsNothing" | "noSchema" | "fontUnknown" | "fontName" | "fontsShape" | "schemeShape" | "colourUnknown" | "notColour" | "notPart";
+  code: "notJson" | "notObject" | "newer" | "setsNothing" | "noSchema" | "fontUnknown" | "fontName" | "fontsShape" | "schemeShape" | "colourUnknown" | "notColour" | "notPart" | "windowShape";
   params?: Record<string, string | number>;
 }
 
@@ -152,9 +155,23 @@ export function parseTheme(file: string, text: string): Parsed {
     theme[scheme] = colours;
   }
   for (const k of Object.keys(o)) {
-    if (!["schema", "name", "author", "fonts", "light", "dark", "$schema"].includes(k)) warnings.push({ code: "notPart", params: { key: k.slice(0, 40) } });
+    if (!["schema", "name", "author", "fonts", "light", "dark", "window", "$schema"].includes(k)) warnings.push({ code: "notPart", params: { key: k.slice(0, 40) } });
   }
-  if (!theme.light && !theme.dark && !theme.fonts.ui && !theme.fonts.mono) {
+  // The window: opaque, or frosted with an optional tint from 0 to 1. Anything else is said and
+  // read as opaque, so a theme made for a later Skykeep keeps every colour here.
+  const w = o.window;
+  if (w !== undefined) {
+    const m = w && typeof w === "object" && !Array.isArray(w) ? (w as Record<string, unknown>) : null;
+    const material = m?.material;
+    const tint = m?.tint;
+    if (!m || (material !== "opaque" && material !== "frosted") || (tint !== undefined && !(typeof tint === "number" && tint >= 0 && tint <= 1))) {
+      warnings.push({ code: "windowShape" });
+    }
+    if (material === "frosted") {
+      theme.window = { material, ...(typeof tint === "number" && tint >= 0 && tint <= 1 ? { tint } : {}) };
+    }
+  }
+  if (!theme.light && !theme.dark && !theme.fonts.ui && !theme.fonts.mono && !theme.window) {
     return { theme: null, error: { code: "setsNothing" }, warnings };
   }
   return { theme, warnings };
@@ -256,6 +273,30 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   return out;
 }
 
+/**
+ * The least of the window's own colour a frosted window can keep and still have every text
+ * colour read: text over the tint laid on whatever is behind, a wallpaper of any colour. A
+ * colour composited at alpha a over a backdrop lies, channel by channel, between the tint over
+ * black and the tint over white, and contrast falls as the backdrop nears the text's own
+ * lightness, so if every role reads over both, it reads over anything. Found by halving,
+ * blended in encoded sRGB as CSS and compositors blend.
+ */
+export function frostFloor(bgHex: string, roles: [string, number][]): number {
+  const bg = hexRgb(bgHex);
+  const over = (a: number, back: number): Rgb => bg.map((c) => a * c + (1 - a) * back) as unknown as Rgb;
+  const reads = (a: number) =>
+    [0, 255].every((back) => roles.every(([text, need]) => contrast(hexRgb(text), over(a, back)) >= need));
+  if (!reads(1)) return 1;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (reads(mid)) hi = mid;
+    else lo = mid;
+  }
+  return Math.ceil(hi * 1000) / 1000;
+}
+
 const block = (selector: string, vars: Record<string, string> | undefined) => {
   if (!vars || Object.keys(vars).length === 0) return "";
   return `${selector} { ${Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join(" ")} }\n`;
@@ -293,8 +334,39 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
       css += block(`${at}[data-app="${app}"][data-contrast="more"]`, r.accentMore[app]);
     }
   }
+  // Frosted: the window's own colour kept at the theme's tint, never below the floor at which
+  // its text reads over any backdrop. Only where the window was made see-through and nothing
+  // asks for solid (lib/frost.ts marks the root data-frost); Pure Black and Increase Contrast
+  // keep their solid window.
+  if (theme.window?.material === "frosted") {
+    for (const scheme of ["light", "dark"] as const) {
+      const colours = theme[scheme] ?? {};
+      const r = resolve(colours, scheme);
+      const d = DEFAULTS[scheme];
+      const bg = colours.background ?? d.background;
+      const text = (token: string, fallback: string) => r.text[token] ?? fallback;
+      const accent = r.accent.all?.["--accent-strong"];
+      const roles: [string, number][] = [
+        [text("--text", d.text), 7],
+        [text("--text-2", d.secondaryText), 4.5],
+        [text("--text-3", d.tertiaryText), 4.5],
+        [text("--danger", d.danger), 4.5],
+        ...(accent ? ([[accent, 4.5]] as [string, number][]) : []),
+      ];
+      const floor = frostFloor(bg, roles);
+      const alpha = Math.min(1, Math.max(theme.window.tint ?? floor, floor));
+      const [rr, gg, bb] = hexRgb(bg);
+      css += block(
+        `:root:root:root[data-scheme="${scheme}"][data-frost]:not([data-black]):not([data-contrast="more"])`,
+        { "--window-tint": `rgba(${rr}, ${gg}, ${bb}, ${alpha.toFixed(3)})` },
+      );
+    }
+  }
   return { css, adjusted };
 }
+
+/** Whether a theme asks for a frosted window. */
+export const wantsFrost = (theme: Theme | null | undefined) => theme?.window?.material === "frosted";
 
 // ---- The chosen theme, kept and drawn in every window.
 

@@ -3008,6 +3008,7 @@ mod scale_tests {
             editable: true,
             etag: Some("e".into()),
             runs: None,
+            shared_by: None,
         }
     }
 

@@ -94,7 +94,14 @@ pub fn gather(lib: &Library, photos: bool) -> Result<Snapshot, String> {
         })
         .collect();
     Ok(Snapshot {
-        folders: lib.note_folders().map_err(e)?,
+        // This account's own folders, as `export_notes` gives its own notes: one shared by
+        // someone else is theirs.
+        folders: lib
+            .note_folders()
+            .map_err(e)?
+            .into_iter()
+            .filter(|f| !quince_core::notes::is_shared(&f.guid))
+            .collect(),
         notes: lib.export_notes().map_err(e)?,
         lists: lib.reminder_lists().map_err(e)?,
         reminders: lib.export_reminders().map_err(e)?,
@@ -1547,12 +1554,14 @@ mod tests {
                 title: "Home/Work: plans".into(),
                 sort_order: 0,
                 parent_guid: None,
+                shared_by: None,
             },
             NoteFolder {
                 guid: "F2".into(),
                 title: "Recipes".into(),
                 sort_order: 1,
                 parent_guid: Some("F1".into()),
+                shared_by: None,
             },
         ])
         .unwrap();
@@ -1586,6 +1595,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         };
         lib.put_notes(&[
             Note {
@@ -2149,5 +2159,28 @@ mod tests {
             })
             .collect();
         assert_eq!(back, format!("SUMMARY:{}", "é".repeat(80)));
+    }
+
+    /// A backup carries this account's own Notes folders and notes, and none someone else
+    /// shares with it.
+    #[test]
+    fn a_backup_leaves_out_what_others_share() {
+        let mut lib = Library::in_memory().unwrap();
+        let theirs = |r: &str| quince_core::notes::shared_guid("_owner", "Notes", r);
+        let folder = |guid: String, shared_by: Option<&str>| NoteFolder {
+            guid,
+            title: "f".into(),
+            sort_order: 0,
+            parent_guid: None,
+            shared_by: shared_by.map(str::to_owned),
+        };
+        lib.put_note_folders(&[
+            folder("MINE-F".into(), None),
+            folder(theirs("F"), Some("Ana")),
+        ])
+        .unwrap();
+        let snap = gather(&lib, false).unwrap();
+        let names: Vec<&str> = snap.folders.iter().map(|f| f.guid.as_str()).collect();
+        assert_eq!(names, ["MINE-F"]);
     }
 }
