@@ -1319,7 +1319,9 @@
     "noEventsMatch": "Tidak ada acara yang cocok dengan “{query}”.",
     "seriesDeleteBody": "Apakah Anda ingin menghapus acara ini saja, acara ini dan semua acara mendatang, atau semua acara dalam seri?",
     "seriesChangeBody": "Apakah Anda ingin mengubah acara ini saja, acara ini dan semua acara mendatang, atau semua acara dalam seri?",
-    "zoneButton": "Zona waktu: {city}, {offset}"
+    "zoneButton": "Zona waktu: {city}, {offset}",
+    "dayItemsOne": "{date}, {count} item",
+    "dayItemsMany": "{date}, {count} item"
   },
   "contacts": {
     "title": "Kontak",

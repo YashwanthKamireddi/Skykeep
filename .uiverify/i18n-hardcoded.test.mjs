@@ -32,6 +32,8 @@ const PATTERNS = [
   /\}[”"]?\s*([A-Za-z][A-Za-z’' ]*[A-Za-z])\s*<\//g,
   // A line of words opening onto a value ("Open {name} Again", "Moved to {list}").
   /^\s+([A-Z][a-z’]+(?: [A-Za-z’]+)*)\s*[·:–]?\s+\{/g,
+  // A word given a plural ending in code ("${n} item${n === 1 ? "" : "s"}").
+  /\}\s([a-z]{3,})\$\{/g,
   // A word joining two values ("{n} of {count}").
   /\}\s+(of|and|or|to|from|by)\s+\{/g,
   // A sentence in quotes, whatever it is assigned to (an empty state's map, an error).

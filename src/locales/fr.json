@@ -1319,7 +1319,9 @@
     "noEventsMatch": "Aucun événement ne correspond à « {query} ».",
     "seriesDeleteBody": "Voulez-vous supprimer uniquement cet événement, cet événement et tous les suivants, ou tous les événements de la série ?",
     "seriesChangeBody": "Voulez-vous modifier uniquement cet événement, cet événement et tous les suivants, ou tous les événements de la série ?",
-    "zoneButton": "Fuseau horaire : {city}, {offset}"
+    "zoneButton": "Fuseau horaire : {city}, {offset}",
+    "dayItemsOne": "{date}, {count} élément",
+    "dayItemsMany": "{date}, {count} éléments"
   },
   "contacts": {
     "title": "Contacts",

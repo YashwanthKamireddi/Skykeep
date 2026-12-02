@@ -1319,7 +1319,9 @@
     "noEventsMatch": "没有与“{query}”匹配的日程。",
     "seriesDeleteBody": "要仅删除此日程、删除此日程及所有将来的日程，还是删除该系列中的所有日程？",
     "seriesChangeBody": "要仅更改此日程、更改此日程及所有将来的日程，还是更改该系列中的所有日程？",
-    "zoneButton": "时区：{city}，{offset}"
+    "zoneButton": "时区：{city}，{offset}",
+    "dayItemsOne": "{date}，{count} 项",
+    "dayItemsMany": "{date}，{count} 项"
   },
   "contacts": {
     "title": "通讯录",

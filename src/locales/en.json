@@ -1319,7 +1319,9 @@
     "noEventsMatch": "No events match “{query}”.",
     "seriesDeleteBody": "Do you want to delete only this event, this and all future events, or all events in the series?",
     "seriesChangeBody": "Do you want to change only this event, this and all future events, or all events in the series?",
-    "zoneButton": "Time zone: {city}, {offset}"
+    "zoneButton": "Time zone: {city}, {offset}",
+    "dayItemsOne": "{date}, {count} item",
+    "dayItemsMany": "{date}, {count} items"
   },
   "contacts": {
     "title": "Contacts",

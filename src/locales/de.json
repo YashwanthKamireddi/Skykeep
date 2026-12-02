@@ -1319,7 +1319,9 @@
     "noEventsMatch": "Keine Ereignisse passen zu „{query}“.",
     "seriesDeleteBody": "Möchtest du nur dieses Ereignis, dieses und alle zukünftigen Ereignisse oder alle Ereignisse der Serie löschen?",
     "seriesChangeBody": "Möchtest du nur dieses Ereignis, dieses und alle zukünftigen Ereignisse oder alle Ereignisse der Serie ändern?",
-    "zoneButton": "Zeitzone: {city}, {offset}"
+    "zoneButton": "Zeitzone: {city}, {offset}",
+    "dayItemsOne": "{date}, {count} Eintrag",
+    "dayItemsMany": "{date}, {count} Einträge"
   },
   "contacts": {
     "title": "Kontakte",

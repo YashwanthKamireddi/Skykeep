@@ -2462,9 +2462,9 @@ const MonthView = memo(function MonthView({
                       className="cx-day-hit"
                       tabIndex={isSelected ? 0 : -1}
                       aria-current={sameDay(day, today) ? "date" : undefined}
-                      aria-label={`${dateText(day, { dateStyle: "full" })}${
-                        list.length ? `, ${list.length} item${list.length === 1 ? "" : "s"}` : ""
-                      }`}
+                      aria-label={list.length
+                        ? t(list.length === 1 ? "calendar.dayItemsOne" : "calendar.dayItemsMany", { date: dateText(day, { dateStyle: "full" }), count: list.length })
+                        : dateText(day, { dateStyle: "full" })}
                       onClick={() => onSelect(day)}
                       onDoubleClick={(e) => onCreate(day, { x: e.clientX, y: e.clientY })}
                       onKeyDown={(e) => onKey(e, day)}

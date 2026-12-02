@@ -1319,7 +1319,9 @@
     "noEventsMatch": "沒有符合「{query}」的行程。",
     "seriesDeleteBody": "要僅刪除此行程、刪除此行程及所有未來的行程，還是刪除此系列中的所有行程？",
     "seriesChangeBody": "要僅更改此行程、更改此行程及所有未來的行程，還是更改此系列中的所有行程？",
-    "zoneButton": "時區：{city}，{offset}"
+    "zoneButton": "時區：{city}，{offset}",
+    "dayItemsOne": "{date}，{count} 項",
+    "dayItemsMany": "{date}，{count} 項"
   },
   "contacts": {
     "title": "聯絡人",
