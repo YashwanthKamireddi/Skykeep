@@ -33,7 +33,7 @@
   <Properties>
     <DisplayName>Skykeep</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
-    <Description>Your iCloud notes, reminders, calendar, contacts, Drive and photos, on this computer. Not affiliated with Apple.</Description>
+    <Description>iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as real Windows apps, in sync with your iPhone. Not affiliated with Apple.</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

@@ -75,6 +75,7 @@ pub fn send(app: &AppHandle, paths: Vec<PathBuf>) {
     tauri::async_runtime::spawn(async move {
         crate::alerts::tell(
             &app,
+            crate::alerts::Sender::Send,
             "Sending to your iPhone",
             &match paths.len() {
                 1 => name_of(&paths[0]),
@@ -89,6 +90,7 @@ pub fn send(app: &AppHandle, paths: Vec<PathBuf>) {
         if !signed_in {
             crate::alerts::tell(
                 &app,
+                crate::alerts::Sender::Send,
                 "Sign in to send to your iPhone",
                 "Open Skykeep and sign in with your Apple Account, then send it again.",
             );
@@ -104,6 +106,7 @@ pub fn send(app: &AppHandle, paths: Vec<PathBuf>) {
             if survey.bytes > free {
                 crate::alerts::tell(
                     &app,
+                    crate::alerts::Sender::Send,
                     "Not enough room in iCloud",
                     &format!(
                         "This is {}; your iCloud has {} free. Free up space in iCloud, or send less.",
@@ -146,7 +149,7 @@ pub fn send(app: &AppHandle, paths: Vec<PathBuf>) {
         }
         let ended = deliver(&app, &paths, survey).await;
         let (title, body) = ended.words();
-        crate::alerts::tell(&app, &title, &body);
+        crate::alerts::tell(&app, crate::alerts::Sender::Send, &title, &body);
     });
 }
 
@@ -404,6 +407,7 @@ async fn follow(app: &AppHandle, batch: &str, ended: &mut Ended) {
             told = quarter;
             crate::alerts::tell(
                 app,
+                crate::alerts::Sender::Send,
                 "Sending to your iPhone",
                 &format!(
                     "{} of {} photos",
@@ -527,6 +531,7 @@ async fn put(
             told = quarter;
             crate::alerts::tell(
                 app,
+                crate::alerts::Sender::Send,
                 "Sending to your iPhone",
                 &format!(
                     "{} of {} files",

@@ -477,7 +477,7 @@ pub fn open(app: &AppHandle, key: &str) {
 /// Each app's own icon (packaging/icons/apps, made by its make.py), for its window: the
 /// taskbar button and Alt-Tab on Windows and X11. Wayland docks take the launcher's, which
 /// names the same icon.
-pub(crate) fn icon_of(key: &str) -> Option<tauri::image::Image<'static>> {
+fn icon_of(key: &str) -> Option<tauri::image::Image<'static>> {
     let bytes: &'static [u8] = match key {
         "notes" => include_bytes!("../../packaging/icons/apps/notes-256.png"),
         "reminders" => include_bytes!("../../packaging/icons/apps/reminders-256.png"),

@@ -500,6 +500,10 @@ textarea.field { padding-block: 5px; resize: vertical; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A sheet takes the focus itself only when nothing in it asks for it (lib/focus.ts), so the keys
+   and a screen reader start inside it. It is not a control: the engine's ring round the whole
+   sheet (Quick Look opened with Space) read as a stray frame. Its controls ring as usual. */
+[aria-modal="true"]:focus { outline: none; }
 /* A sheet's way out, at its corner. */
 .sheet-close { position: absolute; top: 10px; left: 10px; }
 /* A sheet's answers, at its foot: Cancel, then the action. */

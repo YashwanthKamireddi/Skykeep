@@ -5,7 +5,7 @@ import { groupNotes, listDate, splitTitle, joinTitle, editorDate } from "../src/
 import { setLanguage } from "../src/lib/i18n.ts";
 
 // The words below are English whatever this machine's language: the interface follows it.
-setLanguage("en");
+await setLanguage("en");
 
 const now = new Date(2026, 8, 30, 12, 0);
 const at = (y, m, d, h = 9) => Math.floor(new Date(y, m, d, h).getTime() / 1000);
@@ -77,8 +77,8 @@ test("every note appears exactly once, in every order", () => {
   }
 });
 
-test("in German, the list's headings and dates are German", () => {
-  setLanguage("de");
+test("in German, the list's headings and dates are German", async () => {
+  await setLanguage("de");
   try {
     const notes = [
       { guid: "p", title: "Fixed", pinned: true, modifiedAt: at(2026, 8, 30), createdAt: at(2026, 8, 30) },
@@ -91,6 +91,6 @@ test("in German, the list's headings and dates are German", () => {
     assert.equal(listDate(at(2026, 8, 29), now), "Gestern");
     assert.match(editorDate(at(2026, 8, 30, 22)), / um /);
   } finally {
-    setLanguage("en");
+    await setLanguage("en");
   }
 });

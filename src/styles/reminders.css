@@ -573,8 +573,10 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-info-swatch { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; cursor: pointer; transition: transform 120ms ease; }
 .rx-info-swatch.is-on { box-shadow: 0 0 0 2px var(--sheet, var(--bg)), 0 0 0 4px var(--text-3); }
 
-/* Date, then the Time switch, then the time once it is on — the phone's order, on one line. */
-.rx-due { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* Date, then the Time switch, then the time once it is on — the phone's order, on one line.
+   Where the details are too narrow for all three (an 800 px window, a long German date), what
+   doesn't fit goes under the date rather than squeezing it: squeezed, the date lost its year. */
+.rx-due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .rx-field .rx-due .rx-due-day { width: auto; flex: 0 1 11em; }
 .rx-field .rx-due .time-field { width: 10.5ch; flex: none; }
 /* The kit's switch, drawn for a checkbox: the input itself out of sight, still there to reach. */

@@ -1,5 +1,5 @@
 pkgbase = skykeep
-	pkgdesc = Your iCloud, on this computer — calendar, reminders, notes, contacts and Drive
+	pkgdesc = iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as desktop apps
 	pkgver = 0.1.0
 	pkgrel = 1
 	url = https://github.com/YashwanthKamireddi/Skykeep

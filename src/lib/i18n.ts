@@ -1,10 +1,5 @@
 import { Fragment, createElement, useSyncExternalStore, type ReactNode } from "react";
 import en from "../locales/en.json" with { type: "json" };
-import de from "../locales/de.json" with { type: "json" };
-import zhCN from "../locales/zh-CN.json" with { type: "json" };
-import id from "../locales/id.json" with { type: "json" };
-import fr from "../locales/fr.json" with { type: "json" };
-import zhTW from "../locales/zh-TW.json" with { type: "json" };
 import { useHourCycle } from "./hourCycle.ts";
 
 /**
@@ -12,15 +7,19 @@ import { useHourCycle } from "./hourCycle.ts";
  * one is a file in src/locales/ and a line here; the picker, the system match and the tests
  * (.uiverify/i18n.test.mjs) follow from this list. English is the source every other file is
  * checked against, and the fallback for any string a translation doesn't have yet.
+ *
+ * English is part of the page; every other language is a file of its own, read by a window
+ * only when it is the one chosen (`loadLanguage`). All six in the page were 0.4 MB of the
+ * 0.6 MB of script every window parsed and kept before its first paint, to read one of them.
  */
 const LOCALES = {
-  en: { name: "English", strings: en },
-  de: { name: "Deutsch", strings: de },
-  "zh-CN": { name: "简体中文", strings: zhCN },
-  id: { name: "Bahasa Indonesia", strings: id },
-  fr: { name: "Français", strings: fr },
-  "zh-TW": { name: "繁體中文", strings: zhTW },
-} as const satisfies Record<string, { name: string; strings: object }>;
+  en: { name: "English", load: () => Promise.resolve(en) },
+  de: { name: "Deutsch", load: () => import("../locales/de.json", { with: { type: "json" } }).then((m) => m.default) },
+  "zh-CN": { name: "简体中文", load: () => import("../locales/zh-CN.json", { with: { type: "json" } }).then((m) => m.default) },
+  id: { name: "Bahasa Indonesia", load: () => import("../locales/id.json", { with: { type: "json" } }).then((m) => m.default) },
+  fr: { name: "Français", load: () => import("../locales/fr.json", { with: { type: "json" } }).then((m) => m.default) },
+  "zh-TW": { name: "繁體中文", load: () => import("../locales/zh-TW.json", { with: { type: "json" } }).then((m) => m.default) },
+} as const satisfies Record<string, { name: string; load: () => Promise<object> }>;
 
 export type ResolvedLanguage = keyof typeof LOCALES;
 export type LanguageChoice = "auto" | ResolvedLanguage;
@@ -39,6 +38,26 @@ const KEY = "quince.language";
 export const LANGUAGES = Object.keys(LOCALES) as ResolvedLanguage[];
 
 const isLanguage = (s: string | null): s is ResolvedLanguage => s !== null && s in LOCALES;
+
+/** The languages read so far: English always, another once this window has asked for it. */
+const loaded: Partial<Record<ResolvedLanguage, object>> = { en };
+const reading: Partial<Record<ResolvedLanguage, Promise<void>>> = {};
+
+/**
+ * Read a language's strings, once. A window draws after its language is in (main.tsx), and a
+ * language chosen later is in before any window redraws in it. A file that cannot be read
+ * leaves English showing, as a string missing from a translation does.
+ */
+export function loadLanguage(lang: ResolvedLanguage): Promise<void> {
+  if (loaded[lang]) return Promise.resolve();
+  // Asked once: a file that failed is not asked for again on every string drawn.
+  return (reading[lang] ??= LOCALES[lang].load().then(
+    (strings) => {
+      loaded[lang] = strings;
+    },
+    () => {},
+  ));
+}
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
@@ -95,8 +114,8 @@ export function applyLanguage(lang: ResolvedLanguage) {
   if (typeof document !== "undefined") document.documentElement.lang = lang;
 }
 
-/** Save the choice and redraw every window's strings. */
-export function setLanguage(choice: LanguageChoice) {
+/** Save the choice and redraw every window's strings, once the language is read. */
+export function setLanguage(choice: LanguageChoice): Promise<void> {
   memoryLanguage = choice;
   try {
     if (choice === "auto") window.localStorage.removeItem(KEY);
@@ -104,8 +123,9 @@ export function setLanguage(choice: LanguageChoice) {
   } catch {
     // Kept for this window only.
   }
-  applyLanguage(activeLanguage());
-  notify();
+  const lang = activeLanguage();
+  applyLanguage(lang);
+  return loadLanguage(lang).then(notify);
 }
 
 /** Follow a choice made in another window, as followTheme() does. */
@@ -114,8 +134,9 @@ export function followLanguage() {
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === null) {
       memoryLanguage = null;
-      applyLanguage(activeLanguage());
-      notify();
+      const lang = activeLanguage();
+      applyLanguage(lang);
+      void loadLanguage(lang).then(notify);
     }
   });
 }
@@ -139,7 +160,11 @@ function lookup(strings: object, key: string): string | undefined {
  * asks for one language whatever is active.
  */
 export function t(key: Key, params?: Params, lang: ResolvedLanguage = activeLanguage()): string {
-  const text = lookup(LOCALES[lang].strings, key) ?? lookup(en, key) ?? key;
+  const strings = loaded[lang];
+  // Not read yet (the system's language changed under "auto"): English this once, and the
+  // window redrawn in it as soon as it is in.
+  if (!strings && !reading[lang]) void loadLanguage(lang).then(notify);
+  const text = lookup(strings ?? en, key) ?? lookup(en, key) ?? key;
   return params ? text.replace(/\{(\w+)\}/g, (all, k: string) => (k in params ? String(params[k]) : all)) : text;
 }
 

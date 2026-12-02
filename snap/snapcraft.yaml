@@ -7,17 +7,28 @@
 name: skykeep
 title: Skykeep
 version: '0.1.2'
-summary: Your iCloud, at home on Linux and Windows
+summary: iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as real apps
 description: |
-  Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as real desktop apps, on a native
-  Rust engine that keeps your library on your computer. They open instantly, work offline and
-  stay in sync with your iPhone.
+  Skykeep brings Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos to Linux as six
+  real desktop apps, each with its own icon in your launcher, on a native Rust engine that keeps
+  your library on your computer. They open instantly, work offline and stay in sync with your
+  iPhone.
+
+  - Notes with folders, checklists, tables, drawings and tags
+  - Reminders with smart lists, subtasks and alerts
+  - Calendar from day to year view, with Nextcloud and other CalDAV calendars beside iCloud's
+  - Contacts with every field, vCard and CSV
+  - Photos with albums, the Shared Library, Live Photos and videos
+  - iCloud Drive with previews, uploads and resumable downloads
 
   Free and open source, with no Skykeep account and no analytics. You sign in with your Apple
   Account and two-factor code through Apple's SRP sign-in, so your password is never sent.
-  Skykeep is an independent project, not affiliated with or endorsed by Apple Inc. It reaches
-  iCloud through web services Apple has not published, which Apple may change at any time.
-  iCloud and iPhone are trademarks of Apple Inc.
+
+  After installing, run this once so Skykeep can keep you signed in through your keyring:
+  sudo snap connect skykeep:password-manager-service
+
+  Skykeep is an independent project, not made or endorsed by Apple Inc. iCloud and iPhone are
+  trademarks of Apple Inc.
 license: GPL-3.0-only
 website: https://github.com/YashwanthKamireddi/Skykeep
 source-code: https://github.com/YashwanthKamireddi/Skykeep

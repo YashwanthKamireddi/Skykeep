@@ -63,7 +63,9 @@ const sh = (cmd, args) => execFileSync(cmd, args, { stdio: ["ignore", "ignore", 
 // ---- The interface, served.
 let server = null;
 const up = async () => { try { return (await fetch(URL_)).ok; } catch { return false; } };
-if (!(await up())) {
+// The posters and the social preview are drawn from the icons alone: they need no interface.
+const NEEDS_UI = ONLY.size === 0 || [...ONLY].some((n) => n !== "social" && n !== "posters");
+if (NEEDS_UI && !(await up())) {
   const dist = path.join(WORK, "dist");
   execFileSync("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir"], { cwd: ROOT, stdio: "ignore" });
   server = spawn("npx", ["vite", "preview", "--outDir", dist, "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", detached: true });
@@ -83,7 +85,7 @@ const browser = await chromium.launch();
 
 // ---- Pictures, all drawn: the photo library, Drive's thumbnails, a note's picture, faces.
 const pictures = new Map();
-{
+if (NEEDS_UI) {
   const page = await browser.newPage();
   const specs = LIBRARY.map((p) => ({ name: p.id, w: p.w, h: p.h, scene: p.scene, seed: p.seed }));
   const L = [1200, 900], P = [900, 1200];
@@ -536,151 +538,80 @@ for (const scheme of want("hero") ? ["light", "dark"] : []) {
   publish(shot, `hero-${scheme}`);
 }
 
-// ---- GitHub's social preview, 1280 x 640, also what Hacker News, Reddit, Discord and Slack
-// unfurl. The name leads, larger than any word of Apple's; one real window on the right, on the
-// icons' porcelain sweep, its shadow photographed-soft. Nothing else. Saved as PNG under 1 MB into
-// docs/media; the owner sets it in the repository's settings by hand.
-if (want("social")) {
-  const W = 1280, H = 640, SCALE = 2;
-  const FONT = process.env.POSTER_FONT; // Instrument Sans, a variable .ttf
-  const raw = await windowShot("notes", "light");
-  const winW = 600, winH = Math.round((winW * WIN.height) / WIN.width);
-  const winX = W - winW - 56, winY = Math.round((H - winH) / 2) - 22;
+
+// ---- Posters, and GitHub's social preview: a family shot. The six apps' 3D icons, whole and
+// named, in one calm row (a grid on square and tall cards), the cloud-window mark and the name
+// above them, the value line below, all centred in the safe zone on the icons' porcelain
+// sweep. No screenshots (they turn to noise at feed size) and nothing cropped.
+const POSTER_APPS = [["notes", "Notes"], ["reminders", "Reminders"], ["calendar", "Calendar"],
+  ["contacts", "Contacts"], ["drive", "Drive"], ["photos", "Photos"]];
+const POSTER_LINE = "The apps your iPhone syncs with, on Linux, Windows and Android.";
+const POSTER_FOOT = "Free and open source · Built in Rust";
+// cols: icons per row; icon: icon size; name/line/label: type sizes; gap: between icons.
+const POSTER_KINDS = {
+  social: { W: 1280, H: 640, cols: 6, icon: 132, gap: 36, mark: 72, name: 74, line: 26, label: 16, foot: 16 },
+  reddit: { W: 1200, H: 630, cols: 6, icon: 124, gap: 32, mark: 70, name: 72, line: 25, label: 16, foot: 16 },
+  post: { W: 1600, H: 900, cols: 6, icon: 150, gap: 46, mark: 84, name: 84, line: 30, label: 19, foot: 19 },
+  banner: { W: 1500, H: 500, cols: 6, icon: 96, gap: 30, mark: 52, name: 52, line: 20, label: 13, foot: 13 },
+  square: { W: 1080, H: 1080, cols: 3, icon: 170, gap: 64, mark: 76, name: 76, line: 27, label: 20, foot: 18 },
+  portrait: { W: 1080, H: 1350, cols: 3, icon: 190, gap: 70, mark: 84, name: 84, line: 30, label: 22, foot: 20 },
+};
+async function poster(name) {
+  const k = POSTER_KINDS[name];
+  const FONT = process.env.POSTER_FONT;
+  const icons = POSTER_APPS.map(([key, label]) => `<figure><img src="data:image/png;base64,${b64(iconFile(key))}" alt=""><figcaption>${label}</figcaption></figure>`).join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     ${FONT ? `@font-face{font-family:IS;src:url(data:font/ttf;base64,${b64(FONT)});font-weight:400 700;font-stretch:75% 100%}` : ""}
     *{margin:0;padding:0;box-sizing:border-box}
-    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${SWEEP.light};color:${FIELD.ink};font-family:IS,${UI_FONT}}
-    .words{position:absolute;left:76px;top:50%;transform:translateY(-50%);width:520px}
-    .logo{width:132px;height:132px;display:block;margin-left:-10px}
-    h1{margin-top:16px;font-size:96px;line-height:1;font-weight:650;letter-spacing:-.028em}
-    p{margin-top:20px;font-size:29px;line-height:1.28;font-weight:480;letter-spacing:-.012em;color:#3A3A3C}
-    .free{margin-top:18px;font-size:20px;font-weight:560;letter-spacing:-.005em;color:#76767A}
-    .win{position:absolute;left:${winX}px;top:${winY}px;width:${winW}px;height:${winH}px;border-radius:12px;overflow:hidden;
-      box-shadow:${windowShadow(false)}}
-    .win img{display:block;width:100%;height:100%}
+    html,body{width:${k.W}px;height:${k.H}px;overflow:hidden}
+    body{background:${SWEEP.light};color:${FIELD.ink};font-family:IS,${UI_FONT};
+      display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+    .brand{display:flex;align-items:center;gap:${Math.round(k.name * 0.24)}px}
+    .mark{width:${k.mark}px;height:${k.mark}px}
+    h1{font-size:${k.name}px;line-height:1;font-weight:660;letter-spacing:-.03em}
+    .line{margin-top:${Math.round(k.line * 0.75)}px;font-size:${k.line}px;line-height:1.3;font-weight:500;letter-spacing:-.012em;color:#3A3A3C;max-width:${Math.round(k.W * 0.8)}px}
+    .icons{margin-top:${Math.round(k.icon * 0.42)}px;display:grid;grid-template-columns:repeat(${k.cols},${k.icon}px);column-gap:${k.gap}px;row-gap:${Math.round(k.gap * 0.7)}px}
+    figure{display:flex;flex-direction:column;align-items:center}
+    figure img{width:${k.icon}px;height:${k.icon}px;display:block;filter:drop-shadow(0 ${Math.round(k.icon * 0.05)}px ${Math.round(k.icon * 0.06)}px rgba(0,0,0,.16))}
+    figcaption{margin-top:${Math.round(k.label * 0.55)}px;font-size:${k.label}px;font-weight:560;letter-spacing:-.005em;color:#48484A;white-space:nowrap}
+    .foot{margin-top:${Math.round(k.icon * 0.34)}px;font-size:${k.foot}px;font-weight:520;color:#8A8A8E;letter-spacing:.005em}
   </style></head><body>
-    <div class="words"><img class="logo" src="data:image/png;base64,${b64(logoFile())}" alt=""><h1>Skykeep</h1>
-      <p>The apps your iPhone syncs with,<br>on Linux, Windows and Android.</p><div class="free">Free and open source</div></div>
-    <div class="win"><img src="data:image/png;base64,${b64(raw)}"></div>
+    <div class="brand"><img class="mark" src="data:image/png;base64,${b64(logoFile())}" alt=""><h1>Skykeep</h1></div>
+    <p class="line">${POSTER_LINE}</p>
+    <div class="icons">${icons}</div>
+    <p class="foot">${POSTER_FOOT}</p>
   </body></html>`;
-  const shot = await compose(html, W, H, SCALE, "social");
-  const out = path.join(OUT, "social-preview.png");
-  sh("magick", [shot, "-strip", "-filter", "Lanczos", "-resize", `${W}x${H}!`, "-define", "png:compression-level=9", out]);
-  // GitHub refuses 1 MB and over: fewer colours, never a smaller picture.
-  if (fs.statSync(out).size >= 1000 * 1000) sh("magick", [out, "-colors", "256", "-define", "png:compression-level=9", out]);
-  console.log(`${path.relative(ROOT, out)}  ${Math.round(fs.statSync(out).size / 1024)} KB`);
+  const page = await browser.newPage({ viewport: { width: k.W, height: k.H }, deviceScaleFactor: 2 });
+  await page.setContent(html, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]));
+  // Nothing may touch the edge: the content must sit inside a 6% margin all round.
+  const fits = await page.evaluate(([W, H]) => {
+    const r = document.body.getBoundingClientRect();
+    let top = Infinity, bottom = 0, left = Infinity, right = 0;
+    for (const el of document.body.children) {
+      const b = el.getBoundingClientRect();
+      top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom); left = Math.min(left, b.left); right = Math.max(right, b.right);
+    }
+    return top >= H * 0.06 && bottom <= H * 0.94 && left >= W * 0.06 && right <= W * 0.94;
+  }, [k.W, k.H]);
+  if (!fits) throw new Error(`poster ${name}: content reaches the edge; shrink its sizes`);
+  await page.waitForTimeout(200);
+  const raw = path.join(WORK, `poster-${name}.png`);
+  await page.screenshot({ path: raw });
+  await page.close();
+  return raw;
 }
-
-// ---- Posters: a post image for Reddit and X (1600x900), GitHub's social preview (1280x640)
-// and a wide banner for listings (1500x500). The six apps' own windows, whole, in a grid, each
-// with its icon and name, alternately light and dark, under the headline; the brand's sky
-// in Instrument Sans. Written to POSTERS, outside the repository: they are uploaded by hand.
+const savePoster = (raw, out, k) => {
+  sh("magick", [raw, "-strip", "-filter", "Lanczos", "-resize", `${k.W}x${k.H}!`, "-define", "png:compression-level=9", out]);
+  if (fs.statSync(out).size >= 1000 * 1000) sh("magick", [out, "-colors", "256", "-define", "png:compression-level=9", out]);
+  console.log(`${out}  ${Math.round(fs.statSync(out).size / 1024)} KB`);
+};
+if (want("social")) savePoster(await poster("social"), path.join(OUT, "social-preview.png"), POSTER_KINDS.social);
 if (want("posters")) {
   const DIR = process.env.POSTERS;
   if (!DIR) throw new Error("posters: set POSTERS to the folder they go in");
-  const FONT = process.env.POSTER_FONT; // Instrument Sans, a variable .ttf
   fs.mkdirSync(DIR, { recursive: true });
-  const LOGO = b64(logoFile());
-  const APPS = [["notes", "Notes", "light"], ["reminders", "Reminders", "dark"], ["calendar", "Calendar", "light"],
-    ["contacts", "Contacts", "dark"], ["drive", "iCloud Drive", "light"], ["photos", "Photos", "dark"]];
-  // Each app's window alone, as its launcher opens it.
-  const shots = {};
-  for (const [scene, , scheme] of APPS) {
-    const { ctx, page } = await open({ scheme, storage: { "quince.drive.view": "grid" } });
-    await SCENES[scene](page);
-    await settled(page);
-    const raw = path.join(WORK, `poster-${scene}-${scheme}.png`);
-    await page.screenshot({ path: raw });
-    await ctx.close();
-    shots[scene] = b64(raw);
-  }
-  const icon = (k) => b64(iconFile(k));
-  const GH = "github.com/YashwanthKamireddi/Skykeep";
-  // Window sizes keep the screenshots' own shape (1200 by 760).
-  const KINDS = {
-    post: { W: 1600, H: 900, layout: "top", pad: 98, head: 58, h1: 74, p: 18, gap: 36, rowGap: 22, chip: 18 },
-    social: { W: 1280, H: 640, layout: "top", inline: true, pad: 44, head: 26, h1: 52, p: 16, gap: 15, rowGap: 14, chip: 14 },
-    banner: { W: 1500, H: 500, layout: "side", pad: 56, h1: 50, p: 18, gap: 14, rowGap: 30, chip: 12, text: 470 },
-  };
-  for (const [name, k] of Object.entries(KINDS)) {
-    const side = k.layout === "side";
-    const gridW = side ? k.W - k.pad * 2 - k.text - 40 : k.W - k.pad * 2;
-    const winW = Math.floor((gridW - k.gap * 2) / 3);
-    const winH = Math.round((winW * 760) / 1200);
-    const cards = APPS.map(([key, label, scheme]) => `<figure>
-        <img class="w ${scheme}" src="data:image/png;base64,${shots[key]}" style="width:${winW}px;height:${winH}px">
-        <figcaption><span class="chip"><img src="data:image/png;base64,${icon(key)}" alt="">${label}</span></figcaption>
-      </figure>`).join("");
-    const words = side
-      ? `<div class="words"><div class="brand"><img src="data:image/png;base64,${LOGO}" alt="">Skykeep</div>
-           <h1>Six apps.<br>Your whole iCloud.</h1>
-           <p>Real desktop apps for Linux and Windows,<br>kept on your computer and in sync<br>with your iPhone. <b>Free and open source.</b></p></div>`
-      : k.inline
-      ? `<header><div class="row"><div class="brand big"><img src="data:image/png;base64,${LOGO}" alt=""><h1>Six apps. Your whole iCloud.</h1></div>
-           <p><b>Skykeep</b> brings it to Linux and Windows,<br>in sync with your iPhone. <b>Free and open source.</b></p></div></header>`
-      : `<header><div class="brand"><img src="data:image/png;base64,${LOGO}" alt="">Skykeep</div>
-           <div class="row"><h1>Six apps. Your whole iCloud.</h1>
-           <p>Real desktop apps for Linux and Windows,<br>kept on your computer and in sync with your iPhone.<br><b>Free and open source.</b> ${GH}</p></div></header>`;
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-      ${FONT ? `@font-face{font-family:IS;src:url(data:font/ttf;base64,${b64(FONT)});font-weight:400 700;font-stretch:75% 100%}` : ""}
-      *{margin:0;padding:0;box-sizing:border-box}
-      html,body{width:${k.W}px;height:${k.H}px;overflow:hidden}
-      body{position:relative;font-family:IS,system-ui,sans-serif;color:#fff;
-        background:radial-gradient(${k.W * 0.4}px ${k.H * 0.26}px at 82% 12%,rgba(255,255,255,.20),transparent 70%),
-          radial-gradient(${k.W * 0.5}px ${k.H * 0.3}px at 10% 100%,rgba(255,255,255,.30),transparent 70%),
-          radial-gradient(${k.W * 0.45}px ${k.H * 0.28}px at 72% 104%,rgba(255,255,255,.26),transparent 70%),
-          linear-gradient(180deg,#1F7FE6 0%,#2F9BFF 46%,#78BEFF 82%,#A9D7FF 100%)}
-      .brand{display:flex;align-items:center;gap:${Math.round(k.p * 0.7)}px;font-weight:660;font-size:${Math.round(k.p * 1.45)}px;letter-spacing:-.01em}
-      .brand img{width:${Math.round(k.p * 2.3)}px;height:${Math.round(k.p * 2.3)}px;filter:drop-shadow(0 4px 12px rgba(11,42,74,.28))}
-      h1{font-weight:660;font-stretch:80%;font-size:${k.h1}px;line-height:1;letter-spacing:-.028em;text-shadow:0 8px 30px rgba(11,42,74,.2)}
-      p{font-size:${k.p}px;line-height:1.38;font-weight:480;color:rgba(255,255,255,.95)}
-      p b{font-weight:660;color:#fff}
-      header{position:absolute;left:${k.pad}px;right:${k.pad}px;top:${k.head}px}
-      header .brand{margin-bottom:${Math.round(k.p * 0.6)}px}
-      header .row{display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
-      header .row .brand.big{margin:0;align-items:center}
-      header .row .brand.big img{width:${Math.round(k.h1 * 1.05)}px;height:${Math.round(k.h1 * 1.05)}px}
-      header p{text-align:right;white-space:nowrap}
-      header h1{white-space:nowrap}
-      .words{position:absolute;left:${k.pad}px;top:50%;transform:translateY(-50%);width:${k.text}px}
-      .words .brand{margin-bottom:${Math.round(k.p * 1.1)}px}
-      .words p{margin-top:${Math.round(k.p * 1.1)}px}
-      .g{position:absolute;${side ? `right:${k.pad}px;top:50%;transform:translateY(-50%)` : `left:50%;transform:translateX(-50%)`};
-        display:grid;grid-template-columns:repeat(3,var(--w,${winW}px));column-gap:${k.gap}px;row-gap:${k.rowGap}px}
-      .g .w{width:var(--w,${winW}px)!important;height:var(--h,${winH}px)!important}
-      figure{position:relative}
-      .w{display:block;border-radius:${Math.max(6, Math.round(winW / 50))}px;object-fit:cover;object-position:top left;
-        box-shadow:0 0 0 1px rgba(255,255,255,.4),0 18px 40px -14px rgba(8,32,66,.55)}
-      .w.dark{box-shadow:0 0 0 1px rgba(255,255,255,.18),0 18px 40px -14px rgba(8,32,66,.6)}
-      figcaption{display:flex;align-items:center;margin-top:${Math.round(k.chip * 0.75)}px}
-      .chip{display:inline-flex;align-items:center;gap:${Math.round(k.chip * 0.45)}px;padding:${Math.round(k.chip * 0.28)}px ${Math.round(k.chip * 0.8)}px ${Math.round(k.chip * 0.28)}px ${Math.round(k.chip * 0.35)}px;border-radius:999px;
-        background:rgba(255,255,255,.94);color:#0B2A4A;font-weight:660;font-size:${k.chip}px;box-shadow:0 6px 18px -6px rgba(8,32,66,.5)}
-      .chip img{width:${Math.round(k.chip * 1.9)}px;height:${Math.round(k.chip * 1.9)}px}
-    </style></head><body>${words}<div class="g">${cards}</div></body></html>`;
-    const page = await browser.newPage({ viewport: { width: k.W, height: k.H }, deviceScaleFactor: 2 });
-    await page.setContent(html, { waitUntil: "load" });
-    await page.evaluate(() => document.fonts.ready);
-    // Under a headline, the windows fill the room left below it: as wide as the width allows,
-    // no taller than the height does. Measured, so no window ever lies over the words.
-    if (!side) await page.evaluate(([W, H, pad, gap, rowGap, maxW]) => {
-      const top = document.querySelector("header").getBoundingClientRect().bottom + pad * 0.42;
-      const cap = document.querySelector("figcaption").getBoundingClientRect().height + 8;
-      const room = H - top - pad * 0.36 - rowGap - cap * 2;
-      const w = Math.floor(Math.min(maxW, ((room / 2) * 1200) / 760));
-      const g = document.querySelector(".g");
-      g.style.top = `${top}px`;
-      g.style.setProperty("--w", `${w}px`);
-      g.style.setProperty("--h", `${Math.round((w * 760) / 1200)}px`);
-    }, [k.W, k.H, k.pad, k.gap, k.rowGap, winW]);
-    await page.waitForTimeout(300);
-    const raw = path.join(WORK, `poster-${name}.png`);
-    await page.screenshot({ path: raw });
-    await page.close();
-    const out = path.join(DIR, `${name}-${k.W}x${k.H}.png`);
-    // Drawn at 2x, saved at the size each place asks for, so the text stays crisp.
-    sh("magick", [raw, "-strip", "-filter", "Lanczos", "-resize", `${k.W}x${k.H}`, out]);
-    console.log(`${out}  ${Math.round(fs.statSync(out).size / 1024)} KB`);
-  }
+  for (const [name, k] of Object.entries(POSTER_KINDS)) savePoster(await poster(name), path.join(DIR, `${name}-${k.W}x${k.H}.png`), k);
 }
 
 await browser.close();

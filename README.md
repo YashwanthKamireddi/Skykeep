@@ -4,7 +4,7 @@
 
 <h1 align="center">Skykeep</h1>
 
-<p align="center"><strong>The apps your iPhone syncs with, on Linux, Windows and Android.</strong><br>Free and open source.</p>
+<p align="center"><strong>The apps your iPhone syncs with, on Linux, Windows and Android.</strong><br>A native Rust engine, offline-first, talking only to Apple. Free and open source.</p>
 
 <p align="center">
   <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><strong>Download</strong></a> ·
@@ -14,10 +14,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/YashwanthKamireddi/Skykeep/releases"><img src="https://img.shields.io/github/downloads/YashwanthKamireddi/Skykeep/total?label=downloads&color=2f6fd6" alt="GitHub downloads"></a>
-  <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><img src="https://img.shields.io/github/v/release/YashwanthKamireddi/Skykeep?label=release&color=2f6fd6" alt="Latest release"></a>
-  <a href="https://github.com/YashwanthKamireddi/Skykeep/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/YashwanthKamireddi/Skykeep/ci.yml?branch=main&label=CI" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2f6fd6" alt="GPL-3.0 license"></a>
+  <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Built with Rust"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Linux_%C2%B7_Windows_%C2%B7_Android-native-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff" alt="Native on Linux, Windows and Android"></a>
+  <a href="https://github.com/YashwanthKamireddi/Skykeep/stargazers"><img src="https://img.shields.io/github/stars/YashwanthKamireddi/Skykeep?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=github&logoColor=white&label=stars" alt="GitHub stars"></a>
+  <a href="https://github.com/YashwanthKamireddi/Skykeep/releases"><img src="https://img.shields.io/github/downloads/YashwanthKamireddi/Skykeep/total?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><img src="https://img.shields.io/github/v/release/YashwanthKamireddi/Skykeep?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff" alt="GPL-3.0 license"></a>
 </p>
 
 <p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="48"></a>&nbsp;&nbsp;<a href="https://snapcraft.io/skykeep"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="48"></a></p>
@@ -36,20 +38,20 @@ Each app has its own icon in your launcher and Start menu and a window of its ow
 
 <table>
   <tr>
-    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/notes.png" width="64" alt=""><br><b>Skykeep Notes</b><br><sub>Checklists, tables, drawings and #tags.</sub></p><a href="docs/media/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/notes-light.webp"><img src="docs/media/notes-light.webp" alt="Notes with folders, pinned notes and a trip note"></picture></a></td>
-    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/reminders.png" width="64" alt=""><br><b>Skykeep Reminders</b><br><sub>Smart lists, subtasks, tags and alerts.</sub></p><a href="docs/media/reminders-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/reminders-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/reminders-light.webp"><img src="docs/media/reminders-light.webp" alt="Reminders with lists, sections and subtasks"></picture></a></td>
+    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/notes.png" width="64" alt=""><br><b>Skykeep Notes</b></p><a href="docs/media/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/notes-light.webp"><img src="docs/media/notes-light.webp" alt="Notes with folders, pinned notes and a trip note"></picture></a><p align="center"><sub>Checklists, tables, drawings and #tags.</sub></p></td>
+    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/reminders.png" width="64" alt=""><br><b>Skykeep Reminders</b></p><a href="docs/media/reminders-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/reminders-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/reminders-light.webp"><img src="docs/media/reminders-light.webp" alt="Reminders with lists, sections and subtasks"></picture></a><p align="center"><sub>Smart lists, subtasks, tags and alerts.</sub></p></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/calendar.png" width="64" alt=""><br><b>Skykeep Calendar</b><br><sub>Day to year views, drag to edit, time zones. Nextcloud and CalDAV calendars beside iCloud’s.</sub></p><a href="docs/media/calendar-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/calendar-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/calendar-light.webp"><img src="docs/media/calendar-light.webp" alt="Calendar in week view"></picture></a></td>
-    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/contacts.png" width="64" alt=""><br><b>Skykeep Contacts</b><br><sub>Every field, lists, merging, vCard and CSV.</sub></p><a href="docs/media/contacts-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/contacts-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/contacts-light.webp"><img src="docs/media/contacts-light.webp" alt="A full contact card"></picture></a></td>
+    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/calendar.png" width="64" alt=""><br><b>Skykeep Calendar</b></p><a href="docs/media/calendar-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/calendar-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/calendar-light.webp"><img src="docs/media/calendar-light.webp" alt="Calendar in week view"></picture></a><p align="center"><sub>Day to year views, drag to edit, CalDAV beside iCloud.</sub></p></td>
+    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/contacts.png" width="64" alt=""><br><b>Skykeep Contacts</b></p><a href="docs/media/contacts-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/contacts-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/contacts-light.webp"><img src="docs/media/contacts-light.webp" alt="A full contact card"></picture></a><p align="center"><sub>Every field, lists, merging, vCard and CSV.</sub></p></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/drive.png" width="64" alt=""><br><b>Skykeep Drive</b><br><sub>Previews, resumable downloads, a real folder.</sub></p><a href="docs/media/drive-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/drive-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/drive-light.webp"><img src="docs/media/drive-light.webp" alt="An iCloud Drive folder in grid view"></picture></a></td>
-    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/photos.png" width="64" alt=""><br><b>Skykeep Photos</b><br><sub>Albums, Shared Library, Live Photos, videos.</sub></p><a href="docs/media/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/photos-light.webp"><img src="docs/media/photos-light.webp" alt="The photo library by month"></picture></a></td>
+    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/drive.png" width="64" alt=""><br><b>Skykeep Drive</b></p><a href="docs/media/drive-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/drive-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/drive-light.webp"><img src="docs/media/drive-light.webp" alt="An iCloud Drive folder in grid view"></picture></a><p align="center"><sub>Previews, resumable downloads, a real folder.</sub></p></td>
+    <td width="50%" valign="top"><p align="center"><img src="docs/media/icons/photos.png" width="64" alt=""><br><b>Skykeep Photos</b></p><a href="docs/media/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/photos-light.webp"><img src="docs/media/photos-light.webp" alt="The photo library by month"></picture></a><p align="center"><sub>Albums, Shared Library, Live Photos, videos.</sub></p></td>
   </tr>
 </table>
 
-## What a browser tab can't do
+## Beyond the apps
 
 **Works with Wi-Fi off.** Every screen reads a library kept on your computer, so the apps open offline and your edits go out in order when you're back online.
 
@@ -73,7 +75,7 @@ Skykeep signs in the way icloud.com does, with your password and two-factor code
 - **Locked to Apple.** The engine's DNS resolver cannot look up a host that isn't Apple's. Nextcloud and CalDAV calendars you add sit on a connection locked to your own server.
 - **Open and signed.** Open source and built in public, with checksums and signature-checked updates. The Microsoft Store build is signed by Microsoft.
 
-Apple has no official API for Notes, Reminders, Drive or Photos, so Skykeep uses the same web services icloud.com uses, as icloudpd has for years. Apple can change them at any time and may occasionally ask you to sign in again. [SECURITY.md](SECURITY.md) shows the code behind each point.
+[SECURITY.md](SECURITY.md) shows the code behind each point.
 
 ## Engineering
 
@@ -142,7 +144,7 @@ Using Advanced Data Protection? Turn on **Access iCloud Data on the Web** first 
 ## Questions
 
 <details>
-<summary>How do I use iCloud and Apple Notes on Linux?</summary>
+<summary>Is there an iCloud app for Linux? How do I use Apple Notes on Linux?</summary>
 
 Install Skykeep (see [Install](#install)) and sign in with your Apple Account. Apple makes no iCloud app for Linux; Skykeep gives you Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as apps of their own there, kept on your computer and in sync with your iPhone. iCloud Drive and Photos also appear as folders in your file manager.
 </details>
@@ -154,9 +156,21 @@ Yes. Skykeep Drive browses, previews, uploads and downloads your iCloud Drive, a
 </details>
 
 <details>
+<summary>How do I sync iCloud Calendar and Contacts on Linux?</summary>
+
+Skykeep Calendar shows and edits your iCloud calendars from day to year view, with Nextcloud and other CalDAV calendars beside them, and event and reminder alerts ring even with every window closed. Skykeep Contacts edits every field, imports vCard and CSV files and exports vCard. Both stay in sync with your iPhone, and both also work on Windows.
+</details>
+
+<details>
 <summary>How do I get iCloud Photos on Windows?</summary>
 
 Install Skykeep from the [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54) and open Skykeep Photos: your library by month, albums, the Shared Library, Live Photos and videos. Pictures from your PC can be added to iCloud Photos too. Photos is also a folder in File Explorer, with thumbnails before anything downloads, and Back up iCloud copies every original to a folder or drive you choose. It works the same on Linux.
+</details>
+
+<details>
+<summary>How do I download all my iCloud Photos to my computer?</summary>
+
+Turn on **Back up iCloud** in Skykeep and choose a folder or drive: every original photo and video, and all of iCloud Drive if you like, is copied there and kept up to date as your iPhone adds more. Changed files keep their earlier version, and a backup never deletes anything. It works on Linux and Windows.
 </details>
 
 <details>
@@ -166,7 +180,7 @@ Yes. Apple's own iCloud for Windows has no Notes or Reminders app; Skykeep has b
 </details>
 
 <details>
-<summary>How do I get iCloud Notes and Reminders on Android?</summary>
+<summary>How do I get Apple Notes, Reminders and iCloud on Android?</summary>
 
 Install the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) and sign in with your Apple Account. Notes, Reminders, Photos and iCloud Drive open as apps; your iCloud contacts and calendars appear in Android's own Contacts and Calendar.
 </details>
@@ -175,6 +189,12 @@ Install the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/
 <summary>How is this different from iCloud for Windows?</summary>
 
 iCloud for Windows brings Photos and iCloud Drive to File Explorer, and Calendar and Contacts through Outlook. Skykeep has Notes and Reminders too, all six as apps of their own in your launcher, works offline, and runs on Linux as well.
+</details>
+
+<details>
+<summary>Is Skykeep free?</summary>
+
+Yes. Skykeep is free and open source under the GPL-3.0, with no Skykeep account, no subscription, no ads and no analytics.
 </details>
 
 <details>

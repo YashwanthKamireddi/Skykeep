@@ -14,7 +14,7 @@ import { applyClicks, followClicks } from "./lib/clicks";
 import { followHourCycle } from "./lib/hourCycle";
 import { applyThemeFile, followThemeFiles } from "./lib/themes";
 import { followFrost } from "./lib/frost";
-import { activeLanguage, applyLanguage, followLanguage } from "./lib/i18n";
+import { activeLanguage, applyLanguage, followLanguage, loadLanguage } from "./lib/i18n";
 import { applyZoom, followZoom, storedZoom } from "./lib/zoom";
 import { keepTinted } from "./lib/tint";
 import { fadeSheetsIn } from "./lib/fade";
@@ -83,9 +83,13 @@ const capture = new URLSearchParams(window.location.search).get("capture");
 const QuickCapture = lazy(() => import("./components/QuickCapture").then((m) => ({ default: m.QuickCapture })));
 const App = lazy(() => import("./App"));
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+// Drawn once the window's language is in: English is part of the page, another is one small
+// file, read while the window's own code is fetched alongside it.
+const quick = capture === "reminder" || capture === "note";
+void (quick ? import("./components/QuickCapture") : import("./App"));
+void loadLanguage(activeLanguage()).then(() => ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {capture === "reminder" || capture === "note" ? (
+    {quick ? (
       <Suspense fallback={null}>
         <QuickCapture initial={capture} />
       </Suspense>
@@ -95,5 +99,5 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       </Suspense>
     )}
   </React.StrictMode>
-);
+));
 
