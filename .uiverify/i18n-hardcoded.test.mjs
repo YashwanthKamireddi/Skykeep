@@ -31,7 +31,9 @@ const PATTERNS = [
   />\s*([A-Za-z][A-Za-z’' ]*?[A-Za-z])\s*[“"]?\{/g,
   /\}[”"]?\s*([A-Za-z][A-Za-z’' ]*[A-Za-z])\s*<\//g,
   // A line of words opening onto a value ("Open {name} Again", "Moved to {list}").
-  /^\s+([A-Z][a-z’]+(?: [A-Za-z’]+)*) \{/g,
+  /^\s+([A-Z][a-z’]+(?: [A-Za-z’]+)*)\s*[·:–]?\s+\{/g,
+  // A word joining two values ("{n} of {count}").
+  /\}\s+(of|and|or|to|from|by)\s+\{/g,
   // A sentence in quotes, whatever it is assigned to (an empty state's map, an error).
   /"([A-Z][a-z’']+(?: [A-Za-z’',]+){2,}[.!?]?)"/g,
   // A template that begins with words, or ends with them after a value.

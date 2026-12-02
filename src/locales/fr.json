@@ -835,7 +835,9 @@
     "videoCantPlay": "Cette vidéo ne peut pas être lue ici. Lire l’ouvre dans votre lecteur vidéo.",
     "unmodifiedOriginals": "Originaux non modifiés",
     "unmodifiedOriginalsHint": "Originaux tels que capturés ou importés",
-    "allTimesIn": "Toutes les heures sont en {zone}"
+    "allTimesIn": "Toutes les heures sont en {zone}",
+    "placeOf": "{n} sur {count}",
+    "burstPlace": "Rafale · {n} sur {count}"
   },
   "reminders": {
     "title": "Rappels",

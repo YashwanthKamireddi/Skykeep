@@ -835,7 +835,9 @@
     "videoCantPlay": "This video can’t play here. Play opens it in your video player.",
     "unmodifiedOriginals": "Unmodified Originals",
     "unmodifiedOriginalsHint": "Originals as captured or imported",
-    "allTimesIn": "All times are {zone}"
+    "allTimesIn": "All times are {zone}",
+    "placeOf": "{n} of {count}",
+    "burstPlace": "Burst · {n} of {count}"
   },
   "reminders": {
     "title": "Reminders",

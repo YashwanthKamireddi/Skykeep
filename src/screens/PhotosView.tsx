@@ -1420,7 +1420,7 @@ export function PhotosView() {
           {photos && photos.length > 1 && open !== null && !inBurst && (
             <span className="px-viewer-place">
               {" · "}
-              {(open + 1).toLocaleString()} of {photos.length.toLocaleString()}
+              {t("photos.placeOf", { n: (open + 1).toLocaleString(), count: photos.length.toLocaleString() })}
             </span>
           )}
         </span>
@@ -4451,7 +4451,7 @@ export function PhotosView() {
               {inBurst && (
                 <div className="px-mark is-burst" role="status">
                   <Layers size={13} aria-hidden="true" />
-                  Burst · {(open ?? 0) + 1} of {inBurst.count}
+                  {t("photos.burstPlace", { n: (open ?? 0) + 1, count: inBurst.count })}
                   <button className="px-mark-done" onClick={() => void leaveBurst(true)}>
                     {t("photos.done")}
                   </button>

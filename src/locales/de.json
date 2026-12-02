@@ -835,7 +835,9 @@
     "videoCantPlay": "Dieses Video kann hier nicht abgespielt werden. „Abspielen“ öffnet es in deinem Videoplayer.",
     "unmodifiedOriginals": "Unveränderte Originale",
     "unmodifiedOriginalsHint": "Originale wie aufgenommen oder importiert",
-    "allTimesIn": "Alle Zeiten in {zone}"
+    "allTimesIn": "Alle Zeiten in {zone}",
+    "placeOf": "{n} von {count}",
+    "burstPlace": "Serie · {n} von {count}"
   },
   "reminders": {
     "title": "Erinnerungen",

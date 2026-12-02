@@ -84,6 +84,13 @@ for (const locale of ["de-DE", "fr-FR", "zh-CN"]) {
   await page.waitForTimeout(300);
   const kinds = await page.locator(".contact-address-kind, .contact-kind-fixed").allInnerTexts();
   ok(kinds.length > 0 && kinds.every((k) => !ENGLISH.test(k.trim())), `${locale}: editing, address and birthday are named in the language  [${kinds.join(" | ")}]`);
+
+  // The photo viewer's place among them ("2 of 5" was English in every language).
+  await openScreen(page, "Photos");
+  await page.locator(".px-tile").nth(1).dblclick();
+  await page.locator(".px-viewer-place").waitFor();
+  const place = (await page.locator(".px-viewer-place").innerText()).trim();
+  ok(!/\bof\b/.test(place) && /\d/.test(place), `${locale}: the viewer says where the photo is in the language  [${place}]`);
   await ctx.close();
 }
 

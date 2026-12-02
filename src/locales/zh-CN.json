@@ -835,7 +835,9 @@
     "videoCantPlay": "此视频无法在这里播放。“播放”会在你的视频播放器中打开它。",
     "unmodifiedOriginals": "未修改的原件",
     "unmodifiedOriginalsHint": "拍摄或导入时的原件",
-    "allTimesIn": "所有时间均为 {zone}"
+    "allTimesIn": "所有时间均为 {zone}",
+    "placeOf": "第 {n} 张，共 {count} 张",
+    "burstPlace": "连拍 · 第 {n} 张，共 {count} 张"
   },
   "reminders": {
     "title": "提醒事项",

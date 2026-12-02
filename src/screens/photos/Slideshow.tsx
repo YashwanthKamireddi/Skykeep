@@ -382,7 +382,7 @@ export function Slideshow({
           <ChevronRight size={18} />
         </button>
         <span className="px-show-count" aria-live="polite">
-          {at + 1} of {ids.length}
+          {t("photos.placeOf", { n: at + 1, count: ids.length })}
         </span>
         <button className="tool px-cap" aria-label={t("ui.endSlideshow")} title={t("ui.endSlideshowEsc")} onClick={onClose}>
           <X size={17} />

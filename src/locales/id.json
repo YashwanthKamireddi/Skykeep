@@ -835,7 +835,9 @@
     "videoCantPlay": "Video ini tidak dapat diputar di sini. Putar membukanya di pemutar video Anda.",
     "unmodifiedOriginals": "Asli Tanpa Perubahan",
     "unmodifiedOriginalsHint": "Asli seperti saat diambil atau diimpor",
-    "allTimesIn": "Semua waktu dalam {zone}"
+    "allTimesIn": "Semua waktu dalam {zone}",
+    "placeOf": "{n} dari {count}",
+    "burstPlace": "Beruntun · {n} dari {count}"
   },
   "reminders": {
     "title": "Pengingat",
