@@ -7,9 +7,9 @@
 //! Text arrives in two shapes. Bodies are wrapped in Apple's document protobuf; titles and
 //! folder names are bare UTF-8. One decoder handles both.
 
-use crate::cloudkit::{field, ZoneClient};
+use crate::cloudkit::{field, Database, ZoneClient};
 use crate::{Error, Result};
-use quince_core::notes::{Note, NoteFolder, TRASH_FOLDER};
+use quince_core::notes::{shared_zone_key, Note, NoteFolder, TRASH_FOLDER};
 use serde_json::Value;
 
 const CONTAINER: &str = "com.apple.notes";
@@ -41,6 +41,7 @@ fn folder_from_record(record: &Value) -> Option<NoteFolder> {
         // accepted and handed straight back, which is how it was confirmed. Without it,
         // somebody's filing comes out as one long list with every level jumbled together.
         parent_guid: field::reference(record, "ParentFolder"),
+        shared_by: None,
     })
 }
 
@@ -122,6 +123,7 @@ fn note_from_record(record: &Value) -> Option<Note> {
             .get("recordChangeTag")
             .and_then(Value::as_str)
             .map(ToString::to_string),
+        shared_by: None,
     })
 }
 
@@ -134,6 +136,21 @@ fn note_from_record(record: &Value) -> Option<Note> {
 const ATTACHMENTS_UNSOUND: &str =
     "Skykeep didn’t save this: it would have left a table or attachment in this note referenced twice, which Notes on iPhone can’t open. Nothing was changed.";
 
+/// Refuses a change to a note or folder another account shares with this one, before anything
+/// is sent: those are read here, not written yet (see `store_shared`). Every write below asks
+/// it first, so no path — a window's, the phone's, the outbox's — can send one to this
+/// account's own zone, where it would land as a stray copy.
+fn refuse_shared<'a>(names: impl IntoIterator<Item = Option<&'a str>>) -> Result<()> {
+    if names
+        .into_iter()
+        .flatten()
+        .any(quince_core::notes::is_shared)
+    {
+        return Err(Error::Refused(quince_core::notes::SHARED_READ_ONLY.into()));
+    }
+    Ok(())
+}
+
 pub async fn sync_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
@@ -141,7 +158,8 @@ pub async fn sync_cloudkit(
     library: &mut quince_core::Library,
     since: Option<&str>,
 ) -> Result<(usize, usize, Option<String>)> {
-    let fetched = fetch_cloudkit(http, ckdatabasews_root, params, since).await?;
+    let shared = shared_zones(library)?;
+    let fetched = fetch_cloudkit(http, ckdatabasews_root, params, since, &shared).await?;
     apply_cloudkit(library, fetched)
 }
 
@@ -154,22 +172,95 @@ pub struct NotesFetch {
     records: Vec<Value>,
     token: Option<String>,
     incremental: bool,
+    /// Notes' shared database, zone by zone (#385). `None` when it could not be listed this
+    /// pass, which leaves everything shared as it is stored.
+    shared: Option<Vec<SharedRead>>,
 }
 
-/// Ask Apple what changed. Touches no local state.
+/// One zone another account shares with this one, as one pass read it.
+struct SharedRead {
+    /// Its [`shared_zone_key`]: the start of every name kept here for its records.
+    key: String,
+    /// What was read; `None` when reading it failed, which leaves the zone as stored.
+    walk: Option<crate::cloudkit::ZoneWalk>,
+}
+
+/// Where the library keeps [`SharedZones`] between passes.
+pub const SHARED_KEY: &str = "notes.shared_zones";
+
+/// What is kept of one shared zone between passes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SharedZone {
+    /// Where its change feed was read up to.
+    pub cursor: Option<String>,
+    /// Who shares it, from its `cloudkit.share`: a pass that carries only changes rarely
+    /// carries the share again, and the notes it brings still need a name beside them.
+    pub shared_by: Option<String>,
+}
+
+/// Every shared zone read before, by [`shared_zone_key`].
+pub type SharedZones = std::collections::BTreeMap<String, SharedZone>;
+
+/// The shared zones as the last pass left them, for [`fetch_cloudkit`] to carry on from.
+pub fn shared_zones(library: &quince_core::Library) -> quince_core::Result<SharedZones> {
+    Ok(library
+        .state(SHARED_KEY)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default())
+}
+
+/// Ask Apple what changed: this account's own Notes zone from `since`, and beside it every
+/// zone others share with it, each from where `shared` says it was left. Touches no local
+/// state.
+///
+/// A note or folder someone shares with this account is not in this account's zone at all:
+/// it stays in the owner's, which Apple lists in Notes' shared database (icloud.com reads it
+/// for `isSharedToMe`, docs/icloud-web/notes.md). Reading only the private database is why
+/// shared notes never showed (#385). A pass from the start (`since` absent) reads every
+/// shared zone from the start too, so the whole library is read again together.
 pub async fn fetch_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
     params: Vec<(String, String)>,
     since: Option<&str>,
+    shared: &SharedZones,
 ) -> Result<NotesFetch> {
-    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
-    let mut walk = client.all_records(ZONE, since).await?;
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params.clone());
+    // Side by side, so the shared database adds no wait to a pass.
+    let (walk, mut shared) = futures_util::future::join(
+        client.all_records(ZONE, since),
+        fetch_shared(
+            http,
+            ckdatabasews_root,
+            params,
+            since.is_some().then_some(shared),
+        ),
+    )
+    .await;
+    let mut walk = walk?;
     let whole = walk.whole();
-    // Long notes' files, eight at a time: one after another, a first pass over an account
-    // with many long notes waited on each download in turn.
-    let wanted: Vec<(usize, String)> = walk
-        .records
+    fill_assets(http, &mut walk.records).await;
+    for read in shared.iter_mut().flatten() {
+        if let Some(w) = read.walk.as_mut() {
+            fill_assets(http, &mut w.records).await;
+        }
+    }
+    Ok(NotesFetch {
+        records: walk.records,
+        token: walk.token,
+        // A walk cut short by the page cap is not the whole truth, whatever it was asked
+        // for — pruning against a partial view would delete records that are perfectly fine.
+        // A cursor Apple refused (expired) started the walk over from the beginning: that
+        // walk is the whole zone, and rows deleted while the cursor sat unused are pruned by it.
+        incremental: !whole,
+        shared,
+    })
+}
+
+/// Long notes' files, eight at a time: one after another, a first pass over an account with
+/// many long notes waited on each download in turn.
+async fn fill_assets(http: &reqwest::Client, records: &mut [Value]) {
+    let wanted: Vec<(usize, String)> = records
         .iter()
         .enumerate()
         .filter_map(|(i, r)| asset_url(r).map(|u| (i, u)))
@@ -181,19 +272,56 @@ pub async fn fetch_cloudkit(
         .collect()
         .await;
     for (i, bytes) in fetched {
-        if let (Some(bytes), Some(record)) = (bytes, walk.records.get_mut(i)) {
+        if let (Some(bytes), Some(record)) = (bytes, records.get_mut(i)) {
             put_asset_body(record, &bytes);
         }
     }
-    Ok(NotesFetch {
-        records: walk.records,
-        token: walk.token,
-        // A walk cut short by the page cap is not the whole truth, whatever it was asked
-        // for — pruning against a partial view would delete records that are perfectly fine.
-        // A cursor Apple refused (expired) started the walk over from the beginning: that
-        // walk is the whole zone, and rows deleted while the cursor sat unused are pruned by it.
-        incremental: !whole,
-    })
+}
+
+/// Every zone in Notes' shared database, each read from its cursor in `known` (from the start
+/// where it has none, or `known` is absent). Never fails the pass: a shared database that
+/// cannot be listed answers `None`, and a zone that cannot be read is marked so, and either
+/// way what is stored of it stays as it is.
+async fn fetch_shared(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    known: Option<&SharedZones>,
+) -> Option<Vec<SharedRead>> {
+    let listed = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params.clone())
+        .in_database(Database::Shared)
+        .zone_ids()
+        .await;
+    let zones = match listed {
+        Ok(zones) => zones,
+        Err(e) => {
+            quiet!("notes: shared database not listed: {e}");
+            return None;
+        }
+    };
+    let mut out = Vec::new();
+    for (zone, owner) in zones {
+        // CloudKit finds a shared zone only by its name and owner together.
+        let Some(owner) = owner else {
+            continue;
+        };
+        let key = shared_zone_key(&owner, &zone);
+        let cursor = known
+            .and_then(|k| k.get(&key))
+            .and_then(|z| z.cursor.clone());
+        let walk = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params.clone())
+            .in_database(Database::Shared)
+            .owned_by(Some(owner))
+            .all_records(&zone, cursor.as_deref())
+            .await;
+        out.push(SharedRead {
+            key,
+            walk: walk
+                .inspect_err(|e| quiet!("notes: a shared zone not read: {e}"))
+                .ok(),
+        });
+    }
+    Some(out)
 }
 
 /// The most document a note record carries inline. CloudKit limits a whole record to about a
@@ -283,24 +411,50 @@ fn apply_cloudkit_whole(
         records,
         token,
         incremental,
+        shared,
     } = fetched;
 
-    let mut folders: Vec<NoteFolder> = Vec::new();
-    // Folders Apple has deleted: removed outright, or — as icloud.com's own delete leaves
-    // them on the way — flagged `Deleted`, which its folder list filters out.
-    let mut gone_folders: Vec<String> = Vec::new();
-    let mut template: Option<String> = None;
-    let mut notes: Vec<Note> = Vec::new();
-    let mut gone: Vec<String> = Vec::new();
-    // Deletion and pinning live on the per-user record, keyed by a reference to the note.
-    let mut deleted_notes: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut pins: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
-    // Apple names this record type outright, so locking is something we read rather than guess.
-    let mut locked_notes: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut read = read_records(&records);
+    let template = read.template.take();
+    let (folders, notes) = store_read(library, read, incremental)?;
+    // A full pass is the whole truth; an incremental one only carries changes, where
+    // absence means unchanged rather than deleted.
+    if !incremental {
+        library.retain_notes(&notes)?;
+    }
+    if let Some(document) = template {
+        library.set_state(TEMPLATE_KEY, &document)?;
+    }
+    if let Some(shared) = shared {
+        store_shared(library, shared)?;
+    }
+    library.mark_synced("notes", token.as_deref())?;
+    Ok((folders.len(), notes.len(), token))
+}
 
-    // Tables found in this pass: id and Apple's data for it (None when gone).
-    let mut tables: Vec<(String, Option<String>)> = Vec::new();
-    for record in &records {
+/// What one pass's records say, before anything is stored.
+#[derive(Default)]
+struct Read {
+    folders: Vec<NoteFolder>,
+    /// Folders Apple has deleted: removed outright, or — as icloud.com's own delete leaves
+    /// them on the way — flagged `Deleted`, which its folder list filters out.
+    gone_folders: Vec<String>,
+    template: Option<String>,
+    notes: Vec<Note>,
+    gone: Vec<String>,
+    /// Deletion and pinning live on the per-user record, keyed by a reference to the note.
+    deleted_notes: std::collections::HashSet<String>,
+    pins: std::collections::HashMap<String, bool>,
+    /// Apple names this record type outright, so locking is something we read rather than
+    /// guess.
+    locked_notes: std::collections::HashSet<String>,
+    /// Tables found in this pass: id and Apple's data for it (None when gone).
+    tables: Vec<(String, Option<String>)>,
+}
+
+fn read_records(records: &[Value]) -> Read {
+    let mut out = Read::default();
+    for record in records {
         let removed = record
             .get("deleted")
             .and_then(Value::as_bool)
@@ -316,8 +470,8 @@ fn apply_cloudkit_whole(
                     // A tombstone does not say what it was: a folder's name is tried as a
                     // folder too — removing one this library does not have does nothing — or
                     // a folder deleted on a phone stayed in the sidebar here for good.
-                    gone_folders.push(name.clone());
-                    gone.push(name);
+                    out.gone_folders.push(name.clone());
+                    out.gone.push(name);
                 }
             }
             continue;
@@ -329,30 +483,30 @@ fn apply_cloudkit_whole(
                     continue;
                 };
                 if removed {
-                    gone.push(name);
+                    out.gone.push(name);
                 } else {
                     // A document Apple wrote is worth keeping the shape of. A note created
                     // here is built from it, because one built from nothing shows on a phone
                     // as an empty note. Noticed during sync rather than fetched on demand:
                     // notes sit far enough into the zone walk that the first page of a hundred
                     // and thirty-nine records held none of them.
-                    if template.is_none()
+                    if out.template.is_none()
                         && record.pointer(&format!("/fields/{FROM_ASSET}")).is_none()
                     {
-                        template = record
+                        out.template = record
                             .pointer("/fields/TextDataEncrypted/value")
                             .and_then(Value::as_str)
                             .filter(|d| crate::ckdocument::has_merge_records(d))
                             .map(ToString::to_string);
                     }
-                    notes.extend(note_from_record(record));
+                    out.notes.extend(note_from_record(record));
                 }
             }
             "Folder" => {
                 if removed || field::flag(record, "Deleted") {
-                    gone_folders.extend(field::record_name(record));
+                    out.gone_folders.extend(field::record_name(record));
                 } else {
-                    folders.extend(folder_from_record(record));
+                    out.folders.extend(folder_from_record(record));
                 }
             }
             // A table: Apple's data for it, kept beside the library's settings under its id,
@@ -375,27 +529,46 @@ fn apply_cloudkit_whole(
                         })
                         .flatten()
                         .map(str::to_owned);
-                    tables.push((name, data));
+                    out.tables.push((name, data));
                 }
             }
             // Per-user state. The note it refers to is what matters, not this record's name.
             "Note_UserSpecific" | "PasswordProtectedNote_UserSpecific" => {
                 if let Some(target) = field::reference(record, "Note") {
                     if kind == "PasswordProtectedNote_UserSpecific" {
-                        locked_notes.insert(target.clone());
+                        out.locked_notes.insert(target.clone());
                     }
                     if removed {
-                        deleted_notes.insert(target);
+                        out.deleted_notes.insert(target);
                     } else {
                         // Pinned or not, as this record says: an unpin is as much news as a pin.
-                        pins.insert(target, field::flag(record, "IsPinned"));
+                        out.pins.insert(target, field::flag(record, "IsPinned"));
                     }
                 }
             }
             _ => {}
         }
     }
+    out
+}
 
+/// Store what a pass read. Answers the folders and notes it held, by name.
+fn store_read(
+    library: &mut quince_core::Library,
+    read: Read,
+    incremental: bool,
+) -> Result<(Vec<String>, Vec<String>)> {
+    let Read {
+        folders,
+        gone_folders,
+        template: _,
+        mut notes,
+        mut gone,
+        deleted_notes,
+        pins,
+        locked_notes,
+        tables,
+    } = read;
     for (name, data) in &tables {
         library.set_state(
             &crate::table::state_key(name),
@@ -455,17 +628,158 @@ fn apply_cloudkit_whole(
     if !gone.is_empty() {
         library.forget_notes(&gone)?;
     }
-    // A full pass is the whole truth; an incremental one only carries changes, where
-    // absence means unchanged rather than deleted.
-    if !incremental {
-        let keep: Vec<String> = notes.iter().map(|n| n.guid.clone()).collect();
-        library.retain_notes(&keep)?;
+    Ok((
+        folders.into_iter().map(|f| f.guid).collect(),
+        notes.into_iter().map(|n| n.guid).collect(),
+    ))
+}
+
+/// Store what a pass read of the shared database: each zone's notes and folders under names
+/// of their own (`shared/<owner>/<zone>/…`), read-only, with who shares them beside them.
+///
+/// Read-only because a change to one has to be written to the owner's zone through the shared
+/// database, which nothing here does yet, and has not been watched on a phone. Writing it to
+/// this account's own zone instead would make a stray copy, so every change to a shared note
+/// or folder is refused before it is queued (`SHARED_READ_ONLY`).
+fn store_shared(library: &mut quince_core::Library, zones: Vec<SharedRead>) -> Result<()> {
+    let known = shared_zones(library)?;
+    let mut next = SharedZones::new();
+    for SharedRead { key, walk } in zones {
+        let before = known.get(&key).cloned().unwrap_or_default();
+        let Some(walk) = walk else {
+            // Not read this time: left as it was, to be read on from the same place.
+            next.insert(key, before);
+            continue;
+        };
+        let whole = walk.whole();
+        let shared_by = share_owner(&walk.records).or(before.shared_by);
+        let records: Vec<Value> = walk
+            .records
+            .iter()
+            .filter_map(|r| localized(r, &key))
+            .collect();
+        let mut read = read_records(&records);
+        // Never a template: a new note here is this account's, shaped by its own documents.
+        read.template = None;
+        let by = Some(shared_by.clone().unwrap_or_default());
+        for note in &mut read.notes {
+            note.editable = false;
+            note.shared_by.clone_from(&by);
+        }
+        for folder in &mut read.folders {
+            folder.shared_by.clone_from(&by);
+        }
+        let (folders, notes) = store_read(library, read, !whole)?;
+        if whole {
+            library.retain_shared(&key, &notes, &folders)?;
+        }
+        next.insert(
+            key,
+            SharedZone {
+                cursor: walk.token,
+                shared_by,
+            },
+        );
     }
-    if let Some(document) = template {
-        library.set_state(TEMPLATE_KEY, &document)?;
+    // A zone no longer listed is no longer shared with this account: left, or no longer
+    // shared by its owner. What was kept of it goes, as it goes from the phone.
+    let mut held: std::collections::BTreeSet<String> =
+        library.shared_zones()?.into_iter().collect();
+    held.extend(known.into_keys());
+    for key in held.iter().filter(|k| !next.contains_key(*k)) {
+        library.retain_shared(key, &[], &[])?;
     }
-    library.mark_synced("notes", token.as_deref())?;
-    Ok((folders.len(), notes.len(), token))
+    let kept = serde_json::to_string(&next)
+        .map_err(|e| Error::Protocol(format!("couldn't keep the shared notes' place: {e}")))?;
+    library.set_state(SHARED_KEY, &kept)?;
+    Ok(())
+}
+
+/// A record from a shared zone under the names this library keeps it by: its own and every
+/// note or folder it points at, behind the zone's key (`shared_zone_key`). `None` for a
+/// record that is left out.
+///
+/// Per-user records are left out: in another account's zone they need not be this account's,
+/// and one read as this account's would hide or pin a note by someone else's choice. A table
+/// keeps its own name, which is how the note's text finds it.
+fn localized(record: &Value, zone_key: &str) -> Option<Value> {
+    let kind = field::record_type(record);
+    if kind
+        .as_deref()
+        .is_some_and(|k| k.ends_with("_UserSpecific"))
+    {
+        return None;
+    }
+    let mut r = record.clone();
+    let behind = |v: &mut Value| {
+        if let Some(name) = v.as_str() {
+            *v = Value::String(format!("{zone_key}{name}"));
+        }
+    };
+    if kind.as_deref() != Some("Attachment") {
+        if let Some(name) = r.get_mut("recordName") {
+            behind(name);
+        }
+    }
+    for f in ["Folder", "ParentFolder", "Note"] {
+        if let Some(name) = r.pointer_mut(&format!("/fields/{f}/value/recordName")) {
+            behind(name);
+        }
+    }
+    if let Some(list) = r
+        .pointer_mut("/fields/Folders/value")
+        .and_then(Value::as_array_mut)
+    {
+        for entry in list {
+            if let Some(name) = entry.get_mut("recordName") {
+                behind(name);
+            }
+        }
+    }
+    Some(r)
+}
+
+/// Who owns a shared zone, as a `cloudkit.share` in it names them: their name, else the
+/// address Apple found them by. CloudKit gives a share its `owner` and its `participants`
+/// (the owner among them, `type` OWNER), each with a `userIdentity`.
+fn share_owner(records: &[Value]) -> Option<String> {
+    records
+        .iter()
+        .filter(|r| field::record_type(r).as_deref() == Some("cloudkit.share"))
+        .find_map(|share| {
+            let owner = share.get("owner").or_else(|| {
+                share
+                    .get("participants")?
+                    .as_array()?
+                    .iter()
+                    .find(|p| p.get("type").and_then(Value::as_str) == Some("OWNER"))
+            })?;
+            person_name(owner)
+        })
+}
+
+fn person_name(participant: &Value) -> Option<String> {
+    let who = participant.get("userIdentity")?;
+    let parts = who.get("nameComponents");
+    let name = ["givenName", "familyName"]
+        .iter()
+        .filter_map(|k| parts?.get(*k)?.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !name.is_empty() {
+        return Some(name);
+    }
+    let lookup = who.get("lookupInfo")?;
+    ["emailAddress", "phoneNumber"].iter().find_map(|k| {
+        lookup
+            .get(*k)?
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    })
 }
 
 /// Milliseconds since the epoch, which is how CloudKit writes timestamps.
@@ -598,6 +912,7 @@ pub async fn edit_rich_cloudkit_from(
     runs: Option<&[crate::ckdocument::Run]>,
     base_runs: Option<&[crate::ckdocument::Run]>,
 ) -> Result<String> {
+    refuse_shared([Some(note.guid.as_str())])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     for _ in 0..3 {
         let current = client
@@ -1095,6 +1410,7 @@ pub async fn set_paragraph_cloudkit(
     change: crate::ckdocument::ParagraphChange,
     expect: Option<&str>,
 ) -> Result<()> {
+    refuse_shared([Some(note.guid.as_str())])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     // Rebuilt from the note as Apple holds it at the moment of writing, and written over that
     // version only: a plain retry resent a document built from an older read over a phone's
@@ -1197,6 +1513,7 @@ pub async fn create_cloudkit_named(
     body: &str,
     template: Option<&str>,
 ) -> Result<()> {
+    refuse_shared([Some(record_name), folder_guid])?;
     if body.trim().is_empty() {
         return Err(Error::Protocol("a note needs something in it".into()));
     }
@@ -1309,6 +1626,7 @@ pub async fn move_cloudkit(
     note: &Note,
     folder_guid: Option<&str>,
 ) -> Result<()> {
+    refuse_shared([Some(note.guid.as_str()), folder_guid])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     client
         .update_record(
@@ -1339,6 +1657,7 @@ pub async fn create_folder_cloudkit(
     title: &str,
     parent: Option<&str>,
 ) -> Result<String> {
+    refuse_shared([parent])?;
     let title = title.trim();
     if title.is_empty() {
         return Err(Error::Refused("A folder needs a name.".into()));
@@ -1365,6 +1684,7 @@ pub async fn rename_folder_cloudkit(
     guid: &str,
     title: &str,
 ) -> Result<()> {
+    refuse_shared([Some(guid)])?;
     let title = title.trim();
     if guid == DEFAULT_FOLDER || guid == quince_core::notes::TRASH_FOLDER {
         return Err(Error::Refused(
@@ -1409,6 +1729,7 @@ pub async fn delete_folder_cloudkit(
     notes_known: &[Note],
     guid: &str,
 ) -> Result<()> {
+    refuse_shared([Some(guid)])?;
     if guid == DEFAULT_FOLDER || guid == quince_core::notes::TRASH_FOLDER {
         return Err(Error::Refused(
             "Apple's own folders can't be deleted.".into(),
@@ -1510,6 +1831,7 @@ pub async fn pin_cloudkit(
     note: &Note,
     pinned: bool,
 ) -> Result<()> {
+    refuse_shared([Some(note.guid.as_str())])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     let record = client
         .lookup_record(ZONE, &note.guid)
@@ -1558,6 +1880,7 @@ pub async fn delete_cloudkit(
     params: Vec<(String, String)>,
     note: &Note,
 ) -> Result<()> {
+    refuse_shared([Some(note.guid.as_str())])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     if note.folder_guid.as_deref() == Some(TRASH_FOLDER) {
         // Already in Recently Deleted: this is "Delete Now". Apple marks the record rather
@@ -2702,6 +3025,7 @@ mod write_tests {
             editable: true,
             etag: Some("tag".into()),
             runs: None,
+            shared_by: None,
         }
     }
 
@@ -3876,6 +4200,7 @@ mod atomic_apply_tests {
                 editable: true,
                 etag: None,
                 runs: None,
+                shared_by: None,
             }])
             .unwrap();
         library.mark_synced("notes", Some("old")).unwrap();
@@ -3884,6 +4209,7 @@ mod atomic_apply_tests {
             records: vec![json!({ "recordName": "N1", "deleted": true })],
             token: Some("new".into()),
             incremental: true,
+            shared: None,
         };
         assert!(apply_cloudkit(&mut library, pass()).is_err());
         assert!(
@@ -3901,5 +4227,421 @@ mod atomic_apply_tests {
         apply_cloudkit(&mut library, pass()).unwrap();
         assert!(library.note("N1").unwrap().is_none());
         assert_eq!(library.sync_token("notes").unwrap().as_deref(), Some("new"));
+    }
+}
+
+/// Notes others share with this account (#385): they live in the owner's zone in Notes' shared
+/// database, which a pass reads beside this account's own. The shapes below are CloudKit Web
+/// Services' own (`zones/list`, `changes/zone`, a `cloudkit.share` with its owner), handmade:
+/// no shared note was at hand to record.
+#[cfg(test)]
+mod shared_tests {
+    use super::*;
+    use crate::cloudkit::ZoneWalk;
+    use quince_core::Library;
+    use serde_json::json;
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    const OWNER: &str = "_4f1c2b7e9a0d8c6b5a4f3e2d1c0b9a87";
+
+    fn bare(text: &str) -> String {
+        use base64::{engine::general_purpose::STANDARD as B64, Engine};
+        B64.encode(text.as_bytes())
+    }
+
+    fn zone_id() -> Value {
+        json!({ "zoneName": "Notes", "ownerRecordName": OWNER, "zoneType": "REGULAR_CUSTOM_ZONE" })
+    }
+
+    fn folder(name: &str, title: &str) -> Value {
+        json!({
+            "recordName": name, "recordType": "Folder", "recordChangeTag": "f1", "zoneID": zone_id(),
+            "fields": { "TitleEncrypted": { "type": "ENCRYPTED_BYTES", "value": bare(title) } }
+        })
+    }
+
+    fn note(name: &str, title: &str, body: &str, folder: &str) -> Value {
+        json!({
+            "recordName": name, "recordType": "Note", "recordChangeTag": "n1", "zoneID": zone_id(),
+            "fields": {
+                "TitleEncrypted": { "type": "ENCRYPTED_BYTES", "value": bare(title) },
+                "TextDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": bare(body) },
+                "Folders": { "type": "REFERENCE_LIST", "value": [
+                    { "recordName": folder, "action": "VALIDATE", "zoneID": zone_id() }
+                ] },
+                "ModificationDate": { "type": "TIMESTAMP", "value": 1_790_000_000_000_i64 }
+            }
+        })
+    }
+
+    /// The share that roots a shared folder, as CloudKit gives one: its owner, and its
+    /// participants with the owner among them.
+    fn share() -> Value {
+        let ana = json!({
+            "userIdentity": {
+                "userRecordName": OWNER,
+                "nameComponents": { "givenName": "Ana", "familyName": "Lima" },
+                "lookupInfo": { "emailAddress": "ana@example.com" }
+            },
+            "type": "OWNER", "permission": "READ_WRITE", "acceptanceStatus": "ACCEPTED"
+        });
+        json!({
+            "recordName": "Share-1D3E5F70", "recordType": "cloudkit.share", "zoneID": zone_id(),
+            "fields": { "cloudkit.type": { "value": "com.apple.notes.folder" } },
+            "owner": ana.clone(),
+            "participants": [ana, {
+                "userIdentity": { "userRecordName": "_me", "lookupInfo": { "emailAddress": "me@example.com" } },
+                "type": "USER", "permission": "READ_WRITE", "acceptanceStatus": "ACCEPTED"
+            }],
+            "publicPermission": "NONE"
+        })
+    }
+
+    fn zone(records: Vec<Value>, token: &str) -> Value {
+        json!({ "zones": [{ "zoneID": zone_id(), "records": records, "syncToken": token, "moreComing": false }] })
+    }
+
+    /// A server playing iCloud: this account's own zone holding `own`, and one zone Ana shares
+    /// holding `shared`.
+    async fn icloud(own: Vec<Value>, shared: Value) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/private/changes/zone$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "zones": [{
+                "zoneID": { "zoneName": "Notes", "zoneType": "REGULAR_CUSTOM_ZONE" },
+                "records": own, "syncToken": "own-1", "moreComing": false }] })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/shared/zones/list$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "zones": [{
+                "zoneID": zone_id(), "syncToken": "z", "atomic": true }] })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/shared/changes/zone$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(shared))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    fn own_notes() -> Vec<Value> {
+        vec![
+            folder("DefaultFolder-CloudKit", "Notes"),
+            note(
+                "MINE-1",
+                "Groceries",
+                "Groceries\nMilk",
+                "DefaultFolder-CloudKit",
+            ),
+        ]
+    }
+
+    async fn sync(server: &MockServer, library: &mut Library, since: Option<&str>) {
+        sync_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            library,
+            since,
+        )
+        .await
+        .unwrap();
+    }
+
+    /// The reported bug: a folder shared with this account, and the note in it, never showed.
+    /// They show now, under names that cannot meet this account's own (Ana's zone has its own
+    /// DefaultFolder-CloudKit), read-only, with Ana's name beside them. A per-user record in
+    /// her zone pins nothing here, and this account's own notes are as they were.
+    #[tokio::test]
+    async fn a_folder_shared_with_this_account_shows_read_only_with_its_owner() {
+        let server = icloud(
+            own_notes(),
+            zone(
+                vec![
+                    share(),
+                    folder("9F1A0C2E", "Trip plans"),
+                    note("AB12CD34", "Lisbon", "Lisbon\nTram 28 at nine", "9F1A0C2E"),
+                    // Filed in a folder of Ana's that is not shared: shown, unfiled.
+                    note("EF56", "Packing", "Packing\nSocks", "DefaultFolder-CloudKit"),
+                    json!({ "recordName": "Note_UserSpecific::_x/AB12CD34", "recordType": "Note_UserSpecific",
+                            "fields": { "Note": { "value": { "recordName": "AB12CD34" } },
+                                        "IsPinned": { "value": 1 } } }),
+                ],
+                "shared-1",
+            ),
+        )
+        .await;
+        let mut library = Library::in_memory().unwrap();
+        sync(&server, &mut library, None).await;
+
+        let key = shared_zone_key(OWNER, "Notes");
+        let folders = library.note_folders().unwrap();
+        let trip = folders
+            .iter()
+            .find(|f| f.title == "Trip plans")
+            .expect("the shared folder is listed");
+        assert_eq!(trip.guid, format!("{key}9F1A0C2E"));
+        assert_eq!(trip.shared_by.as_deref(), Some("Ana Lima"));
+        let own = folders
+            .iter()
+            .find(|f| f.guid == "DefaultFolder-CloudKit")
+            .unwrap();
+        assert_eq!(
+            (own.title.as_str(), own.shared_by.as_deref()),
+            ("Notes", None)
+        );
+
+        let lisbon = library
+            .note(&format!("{key}AB12CD34"))
+            .unwrap()
+            .expect("the shared note is in the library");
+        assert_eq!(lisbon.folder_guid.as_deref(), Some(trip.guid.as_str()));
+        assert_eq!(lisbon.shared_by.as_deref(), Some("Ana Lima"));
+        assert!(!lisbon.editable, "read-only");
+        assert!(!lisbon.pinned, "her per-user record pins nothing here");
+        assert_eq!(
+            library.note_body(&lisbon.guid).unwrap().as_deref(),
+            Some("Lisbon\nTram 28 at nine")
+        );
+        let packing = library.note(&format!("{key}EF56")).unwrap().unwrap();
+        assert_eq!(packing.folder_guid, None, "her unshared folder is not ours");
+
+        let mine = library.note("MINE-1").unwrap().unwrap();
+        assert!(mine.shared_by.is_none());
+        assert_eq!(mine.folder_guid.as_deref(), Some("DefaultFolder-CloudKit"));
+
+        // Her zone was asked for by name and owner, as CloudKit finds a shared one.
+        let asked: Vec<Value> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path().ends_with("/shared/changes/zone"))
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0]["zones"][0]["zoneID"]["ownerRecordName"], OWNER);
+        assert_eq!(
+            shared_zones(&library).unwrap()[&key].cursor.as_deref(),
+            Some("shared-1")
+        );
+    }
+
+    /// The next pass carries on from where the last left each shared zone, and a note that
+    /// changed there keeps its owner's name though the share did not come again.
+    #[tokio::test]
+    async fn the_next_pass_reads_a_shared_zone_on_from_its_cursor() {
+        let mut library = Library::in_memory().unwrap();
+        let first = icloud(
+            own_notes(),
+            zone(
+                vec![
+                    share(),
+                    folder("9F1A0C2E", "Trip plans"),
+                    note("AB12CD34", "Lisbon", "Lisbon", "9F1A0C2E"),
+                ],
+                "shared-1",
+            ),
+        )
+        .await;
+        sync(&first, &mut library, None).await;
+
+        let next = icloud(
+            vec![],
+            zone(
+                vec![note(
+                    "AB12CD34",
+                    "Lisbon",
+                    "Lisbon\nTram 28 at ten",
+                    "9F1A0C2E",
+                )],
+                "shared-2",
+            ),
+        )
+        .await;
+        sync(&next, &mut library, Some("own-1")).await;
+        let asked: Value = next
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .find(|r| r.url.path().ends_with("/shared/changes/zone"))
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .unwrap();
+        assert_eq!(asked["zones"][0]["syncToken"], "shared-1");
+
+        let key = shared_zone_key(OWNER, "Notes");
+        let lisbon = library.note(&format!("{key}AB12CD34")).unwrap().unwrap();
+        assert_eq!(lisbon.shared_by.as_deref(), Some("Ana Lima"));
+        assert_eq!(
+            library.note_body(&lisbon.guid).unwrap().as_deref(),
+            Some("Lisbon\nTram 28 at ten")
+        );
+        assert!(
+            library.note("MINE-1").unwrap().is_some(),
+            "an empty delta deletes nothing"
+        );
+    }
+
+    fn walk(records: Vec<Value>, whole: bool) -> Option<ZoneWalk> {
+        Some(ZoneWalk {
+            records,
+            token: Some("t".into()),
+            complete: true,
+            from_start: whole,
+        })
+    }
+
+    fn pass(own: Vec<Value>, incremental: bool, shared: Option<Vec<SharedRead>>) -> NotesFetch {
+        NotesFetch {
+            records: own,
+            token: Some("own".into()),
+            incremental,
+            shared,
+        }
+    }
+
+    fn ana(walk: Option<ZoneWalk>) -> SharedRead {
+        SharedRead {
+            key: shared_zone_key(OWNER, "Notes"),
+            walk,
+        }
+    }
+
+    /// Each zone prunes only itself: a whole pass of this account's own zone leaves shared
+    /// notes alone, and a whole read of Ana's zone drops only what she no longer shares.
+    #[test]
+    fn a_whole_read_prunes_only_its_own_zone() {
+        let key = shared_zone_key(OWNER, "Notes");
+        let mut library = Library::in_memory().unwrap();
+        let shared = vec![
+            share(),
+            folder("F", "Trip plans"),
+            note("A", "Lisbon", "Lisbon", "F"),
+            note("B", "Porto", "Porto", "F"),
+        ];
+        apply_cloudkit(
+            &mut library,
+            pass(own_notes(), false, Some(vec![ana(walk(shared, true))])),
+        )
+        .unwrap();
+        assert_eq!(library.notes_in(None).unwrap().len(), 3);
+
+        // This account's zone read whole, Ana's not read this time (unreachable): nothing of
+        // hers goes, and the cursor she was left at stays.
+        apply_cloudkit(
+            &mut library,
+            pass(own_notes(), false, Some(vec![ana(None)])),
+        )
+        .unwrap();
+        assert!(library.note(&format!("{key}A")).unwrap().is_some());
+        assert_eq!(
+            shared_zones(&library).unwrap()[&key].cursor.as_deref(),
+            Some("t")
+        );
+
+        // Hers read whole without B: B goes, A and this account's own stay.
+        apply_cloudkit(
+            &mut library,
+            pass(
+                vec![],
+                true,
+                Some(vec![ana(walk(
+                    vec![
+                        folder("F", "Trip plans"),
+                        note("A", "Lisbon", "Lisbon", "F"),
+                    ],
+                    true,
+                ))]),
+            ),
+        )
+        .unwrap();
+        assert!(library.note(&format!("{key}B")).unwrap().is_none());
+        assert!(library.note(&format!("{key}A")).unwrap().is_some());
+        assert!(library.note("MINE-1").unwrap().is_some());
+        assert_eq!(
+            library
+                .note(&format!("{key}A"))
+                .unwrap()
+                .unwrap()
+                .shared_by
+                .as_deref(),
+            Some("Ana Lima"),
+            "her name kept from the read that had the share"
+        );
+
+        // A shared database that could not be listed touches nothing shared.
+        apply_cloudkit(&mut library, pass(vec![], true, None)).unwrap();
+        assert!(library.note(&format!("{key}A")).unwrap().is_some());
+
+        // Listed, and her zone gone from it: no longer shared with this account, so it goes,
+        // folder and all, and this account's own stays.
+        apply_cloudkit(&mut library, pass(vec![], true, Some(vec![]))).unwrap();
+        assert!(library.note(&format!("{key}A")).unwrap().is_none());
+        assert!(library
+            .note_folders()
+            .unwrap()
+            .iter()
+            .all(|f| !f.guid.starts_with(&key)));
+        assert!(library.note("MINE-1").unwrap().is_some());
+        assert!(shared_zones(&library).unwrap().is_empty());
+    }
+
+    /// Nothing shared is ever written: each write refuses before a single request, so none can
+    /// land in this account's own zone as a stray copy.
+    #[tokio::test]
+    async fn a_shared_note_or_folder_is_never_written() {
+        let server = MockServer::start().await;
+        let http = reqwest::Client::new();
+        let root = server.uri();
+        let key = shared_zone_key(OWNER, "Notes");
+        let shared = Note {
+            guid: format!("{key}AB12CD34"),
+            folder_guid: Some(format!("{key}F")),
+            title: "Lisbon".into(),
+            snippet: None,
+            body: Some("Lisbon".into()),
+            locked: false,
+            pinned: false,
+            created_at: None,
+            modified_at: None,
+            editable: false,
+            etag: Some("n1".into()),
+            runs: None,
+            shared_by: Some("Ana Lima".into()),
+        };
+        let refused = |r: Result<()>| {
+            assert!(
+                matches!(&r, Err(Error::Refused(m)) if m == quince_core::notes::SHARED_READ_ONLY),
+                "{r:?}"
+            );
+        };
+        refused(edit_cloudkit(&http, &root, vec![], &shared, "Lisbon!").await);
+        refused(move_cloudkit(&http, &root, vec![], &shared, None).await);
+        refused(pin_cloudkit(&http, &root, vec![], &shared, true).await);
+        refused(delete_cloudkit(&http, &root, vec![], &shared).await);
+        refused(rename_folder_cloudkit(&http, &root, vec![], &format!("{key}F"), "X").await);
+        refused(delete_folder_cloudkit(&http, &root, vec![], &[], &[], &format!("{key}F")).await);
+        refused(
+            create_cloudkit_named(
+                &http,
+                &root,
+                vec![],
+                "NEW",
+                Some(&format!("{key}F")),
+                "Hi",
+                None,
+            )
+            .await,
+        );
+        refused(
+            create_folder_cloudkit(&http, &root, vec![], "Sub", Some(&format!("{key}F")))
+                .await
+                .map(|_| ()),
+        );
+        assert!(server.received_requests().await.unwrap().is_empty());
     }
 }

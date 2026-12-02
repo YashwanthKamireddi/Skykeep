@@ -836,6 +836,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         }])
         .unwrap();
     }
@@ -1244,6 +1245,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         }])
         .unwrap();
     }
@@ -1371,6 +1373,7 @@ mod tests {
             title: g.into(),
             sort_order: 0,
             parent_guid: None,
+            shared_by: None,
         };
         lib.put_note_folders(&[
             f(quince_icloud::notes::DEFAULT_FOLDER),

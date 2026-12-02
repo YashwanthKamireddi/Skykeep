@@ -32,6 +32,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: None,
         runs: None,
+        shared_by: None,
     };
     let plain = |n: u64| Run {
         length: n,

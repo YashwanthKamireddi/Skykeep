@@ -1241,6 +1241,7 @@ async fn main() -> Result<()> {
                         editable: true,
                         etag: None,
                         runs: None,
+                        shared_by: None,
                     };
                     match quince_icloud::notes::edit_cloudkit(
                         &http,

@@ -29,6 +29,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: None,
         runs: None,
+        shared_by: None,
     };
     // "The phone": changes the title.
     quince_icloud::notes::edit_cloudkit(

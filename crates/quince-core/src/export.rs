@@ -41,6 +41,7 @@ impl Library {
                 editable: row.get::<_, i64>(9)? != 0,
                 etag: row.get(10)?,
                 runs: row.get(11)?,
+                shared_by: None,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)

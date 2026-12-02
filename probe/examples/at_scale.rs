@@ -105,6 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         title: "Notes".into(),
         sort_order: 0,
         parent_guid: None,
+        shared_by: None,
     }])?;
     let notes: Vec<Note> = (0..5_000)
         .map(|i| Note {
@@ -120,6 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             modified_at: Some(1_789_000_000 + i),
             etag: None,
             runs: None,
+            shared_by: None,
         })
         .collect();
     let t = Instant::now();

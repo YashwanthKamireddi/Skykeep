@@ -17,7 +17,9 @@ async fn main() -> Result<()> {
         .ok_or_else(|| anyhow!("no ck"))?;
     let (http, p) = (client.http().clone(), client.service_params());
     let mut lib = quince_core::Library::in_memory()?;
-    let fetched = quince_icloud::notes::fetch_cloudkit(&http, &root, p.clone(), None).await?;
+    let fetched =
+        quince_icloud::notes::fetch_cloudkit(&http, &root, p.clone(), None, &Default::default())
+            .await?;
     quince_icloud::notes::apply_cloudkit(&mut lib, fetched)?;
     let note = lib.note(&guid)?.ok_or_else(|| anyhow!("no such note"))?;
     println!("note {:?} in folder {:?}", note.title, note.folder_guid);

@@ -73,6 +73,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: None,
         runs: None,
+        shared_by: None,
     };
     let first = original.lines().next().unwrap_or("").to_string();
     let edited = original.replacen(&first, "Quince branch test", 1) + "Spoon";

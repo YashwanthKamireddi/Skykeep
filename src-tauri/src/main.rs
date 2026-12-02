@@ -330,16 +330,18 @@ async fn refresh_notes(
     data: &State<'_, Data>,
 ) -> Result<(), String> {
     let _one = NOTES_PASS.lock().await;
-    let since = data
-        .0
-        .lock()
-        .await
-        .sync_token("notes")
-        .map_err(|e| e.to_string())?;
+    let (since, shared) = {
+        let library = data.0.lock().await;
+        (
+            library.sync_token("notes").map_err(|e| e.to_string())?,
+            quince_icloud::notes::shared_zones(&library).map_err(|e| e.to_string())?,
+        )
+    };
     let asked_for = asked_as(&params);
-    let fetched = quince_icloud::notes::fetch_cloudkit(http, root, params, since.as_deref())
-        .await
-        .map_err(|e| e.to_string())?;
+    let fetched =
+        quince_icloud::notes::fetch_cloudkit(http, root, params, since.as_deref(), &shared)
+            .await
+            .map_err(|e| e.to_string())?;
     // Stored as one transaction, so the screens read beside it (`lock_for_pass`).
     let mut library = data.0.lock_for_pass().await;
     owned_by(&library, asked_for.as_deref())?;
@@ -4192,6 +4194,9 @@ async fn note_save(
     data: State<'_, Data>,
 ) -> UiResult<String> {
     let note = note_by_guid(&data, &guid).await?;
+    if quince_core::notes::is_shared(&guid) {
+        return Err(quince_core::notes::SHARED_READ_ONLY.into());
+    }
     if !note.editable {
         return Err(
             "This note holds formatting Skykeep can't rewrite safely, so it stays read-only."
@@ -8430,6 +8435,7 @@ mod tests {
             title: guid.into(),
             sort_order: 0,
             parent_guid: None,
+            shared_by: None,
         };
         let folders = [folder("work"), folder(TRASH_FOLDER)];
         assert_eq!(super::note_folder_for(&folders, None).unwrap(), None);

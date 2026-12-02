@@ -619,6 +619,7 @@ mod tests {
                 editable: true,
                 etag: None,
                 runs: None,
+                shared_by: None,
             }
         };
         library
@@ -627,6 +628,7 @@ mod tests {
                 title: "Recently Deleted".into(),
                 sort_order: 0,
                 parent_guid: None,
+                shared_by: None,
             }])
             .unwrap();
         library

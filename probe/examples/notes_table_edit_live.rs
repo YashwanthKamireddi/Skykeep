@@ -73,6 +73,7 @@ async fn main() -> Result<()> {
         editable: true,
         etag: None,
         runs: None,
+        shared_by: None,
     };
     let edited = format!("Quince table test above\n{original}below");
     let saved = quince_icloud::notes::edit_rich_cloudkit_from(

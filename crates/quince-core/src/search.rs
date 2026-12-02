@@ -747,6 +747,7 @@ mod tests {
             modified_at: Some(modified),
             etag: None,
             runs: None,
+            shared_by: None,
         }
     }
 
@@ -758,12 +759,14 @@ mod tests {
                 title: "Notes".into(),
                 sort_order: 0,
                 parent_guid: None,
+                shared_by: None,
             },
             NoteFolder {
                 guid: TRASH_FOLDER.into(),
                 title: "Recently Deleted".into(),
                 sort_order: 1,
                 parent_guid: None,
+                shared_by: None,
             },
         ])
         .unwrap();

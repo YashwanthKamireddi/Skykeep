@@ -148,6 +148,9 @@ pub async fn note_attach_file(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Attached> {
+    if quince_core::notes::is_shared(&guid) {
+        return Err(quince_core::notes::SHARED_READ_ONLY.into());
+    }
     crate::grants::take_read(&path)?;
     // A computer's own bookkeeping (desktop.ini, .DS_Store…), as Send to iPhone leaves it out.
     let name = std::path::Path::new(&path)
@@ -241,6 +244,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         }])
         .unwrap();
     }

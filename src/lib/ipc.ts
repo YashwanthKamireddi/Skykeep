@@ -780,6 +780,11 @@ export type NoteFolder = {
   sortOrder: number;
   /** The folder this one sits inside, where it sits inside one at all. */
   parentGuid: string | null;
+  /**
+   * Who shared it with this account (their name, or "" where Apple gave none), for a folder
+   * another account owns; null for this account's own. Shared ones are read-only here.
+   */
+  sharedBy?: string | null;
 };
 
 /**
@@ -830,6 +835,8 @@ export type Note = {
   createdAt: number | null;
   modifiedAt: number | null;
   etag: string | null;
+  /** As on `NoteFolder`: who shared it with this account, null for this account's own. */
+  sharedBy?: string | null;
 };
 
 export type ContactMethod = { kind: string; label: string | null; value: string };

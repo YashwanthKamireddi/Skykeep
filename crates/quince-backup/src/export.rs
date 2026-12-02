@@ -1547,12 +1547,14 @@ mod tests {
                 title: "Home/Work: plans".into(),
                 sort_order: 0,
                 parent_guid: None,
+                shared_by: None,
             },
             NoteFolder {
                 guid: "F2".into(),
                 title: "Recipes".into(),
                 sort_order: 1,
                 parent_guid: Some("F1".into()),
+                shared_by: None,
             },
         ])
         .unwrap();
@@ -1586,6 +1588,7 @@ mod tests {
             editable: true,
             etag: None,
             runs: None,
+            shared_by: None,
         };
         lib.put_notes(&[
             Note {
