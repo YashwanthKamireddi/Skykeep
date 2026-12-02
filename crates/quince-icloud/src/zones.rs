@@ -299,7 +299,13 @@ fn change_of(o: &Observance) -> Option<String> {
     };
     let (date, time) = o.start.split_once(['T', 't'])?;
     let time = time.trim_end_matches(['Z', 'z']);
-    if date.len() != 8 || time.len() < 4 || !time.bytes().all(|b| b.is_ascii_digit()) {
+    // Digits only: the parts below are cut by byte, and a stray accented character
+    // (a subscribed calendar is anyone's file) panicked part way through it.
+    if date.len() != 8
+        || !date.bytes().all(|b| b.is_ascii_digit())
+        || time.len() < 4
+        || !time.bytes().all(|b| b.is_ascii_digit())
+    {
         return None;
     }
     let month: u8 = match get("BYMONTH") {
@@ -321,7 +327,8 @@ fn change_of(o: &Observance) -> Option<String> {
     let day = match get("BYDAY") {
         Some(by_day) => {
             let by_day = by_day.trim();
-            if by_day.contains(',') || by_day.len() < 2 {
+            // ASCII only, as it is cut by byte (a stray "€" panicked mid-character).
+            if by_day.contains(',') || by_day.len() < 2 || !by_day.is_ascii() {
                 return None;
             }
             let (n, code) = by_day.split_at(by_day.len() - 2);
@@ -528,5 +535,26 @@ mod tests {
         // Nothing in it at all: not a zone.
         let empty = "BEGIN:VTIMEZONE\r\nTZID:Empty\r\nEND:VTIMEZONE\r\n";
         assert!(Defined::read(empty).zone("Empty").is_none());
+    }
+
+    /// A subscribed calendar is anyone's file: a stray accented character in a zone's rules
+    /// leaves that zone unread, never a panic part way through a character.
+    #[test]
+    fn a_zone_with_a_stray_character_is_left_unread() {
+        let zone = |start: &str, rule: &str| {
+            format!(
+                "BEGIN:VTIMEZONE\r\nTZID:Odd\r\nBEGIN:STANDARD\r\nDTSTART:{start}\r\nRRULE:FREQ=YEARLY;{rule}\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010325T020000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n"
+            )
+        };
+        // A date of eight bytes whose month starts inside "é" (no BYMONTH, so the month is
+        // read from it); and a day that is one three-byte character.
+        let panicked = [
+            zone("160é028T030000", "BYDAY=-1SU"),
+            zone("16011028T030000", "BYDAY=€;BYMONTH=10"),
+        ]
+        .into_iter()
+        .filter(|text| std::panic::catch_unwind(|| Defined::read(text).zone("Odd")).is_err())
+        .collect::<Vec<_>>();
+        assert!(panicked.is_empty(), "{panicked:?}");
     }
 }
