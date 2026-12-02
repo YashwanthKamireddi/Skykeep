@@ -57,6 +57,16 @@ impl Database {
     }
 }
 
+/// One zone as `zones/list` names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedZone {
+    pub name: String,
+    /// Its owner, in the shared database.
+    pub owner: Option<String>,
+    /// Listed with a `serverErrorCode`: there, but not readable now.
+    pub unreadable: bool,
+}
+
 /// One page of zone changes.
 pub struct Page {
     pub records: Vec<Value>,
@@ -287,10 +297,12 @@ impl<'a> ZoneClient<'a> {
         q
     }
 
-    /// The container's place in the hold (`HELD_OFF`): the server and the container, so a
-    /// stand-in server in a test, or another container, is never held by this one.
+    /// The database's place in the hold (`HELD_OFF`): the server, the container and the
+    /// database, so a stand-in server in a test, another container, or the other database of
+    /// this one is never held by this one. Keyed by container alone, a busy answer from Notes'
+    /// shared database held off the walk of the account's own notes beside it.
     fn hold_key(&self) -> String {
-        format!("{}/{}", self.base, self.container)
+        format!("{}/{}/{}", self.base, self.container, self.database.path())
     }
 
     /// Busy, having been asked to wait `asked`: a wait too long to sit out here holds the
@@ -1686,6 +1698,21 @@ impl ZoneClient<'_> {
     /// Every zone in the database Apple could read (`zones/list`), as its name and — in the
     /// shared database, where zones belong to other accounts — its owner.
     pub async fn zone_ids(&self) -> Result<Vec<(String, Option<String>)>> {
+        Ok(self
+            .zone_list()
+            .await?
+            .into_iter()
+            .filter(|z| !z.unreadable)
+            .map(|z| (z.name, z.owner))
+            .collect())
+    }
+
+    /// Every zone `zones/list` names, the ones Apple could not fetch marked `unreadable`
+    /// rather than left out. Apple listing a zone with a `serverErrorCode` says the zone is
+    /// there and could not be read now, which is not the same as its being gone. An answer
+    /// with no list of zones in it is an error, never an empty list: read as "no zones", it
+    /// told the caller every zone it knew had gone.
+    pub async fn zone_list(&self) -> Result<Vec<ListedZone>> {
         let (status, text) = self.post_json(&self.url("zones/list"), &json!({})).await?;
         if crate::session_lapsed(status) || status.as_u16() == 401 {
             return Err(Error::ReauthRequired);
@@ -1695,16 +1722,14 @@ impl ZoneClient<'_> {
                 "CloudKit couldn't list its zones ({status})"
             )));
         }
-        let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let zones = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v.get("zones").and_then(Value::as_array).cloned())
+            .ok_or_else(|| Error::Protocol("CloudKit's list of zones couldn't be read".into()))?;
         let shared = self.database == Database::Shared;
-        Ok(parsed
-            .get("zones")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|z| {
-                z.get("serverErrorCode").is_none() && z.get("deleted") != Some(&json!(true))
-            })
+        Ok(zones
+            .iter()
+            .filter(|z| z.get("deleted") != Some(&json!(true)))
             .filter_map(|z| {
                 let name = z.pointer("/zoneID/zoneName")?.as_str()?.to_string();
                 let owner = z
@@ -1712,7 +1737,11 @@ impl ZoneClient<'_> {
                     .and_then(Value::as_str)
                     .filter(|_| shared)
                     .map(str::to_string);
-                Some((name, owner))
+                Some(ListedZone {
+                    name,
+                    owner,
+                    unreadable: z.get("serverErrorCode").is_some(),
+                })
             })
             .collect())
     }
@@ -2329,7 +2358,7 @@ mod trouble_tests {
             .await;
         let http = reqwest::Client::new();
         let uri = server.uri();
-        let _unheld = Unheld(format!("{uri}/com.apple.reminders"));
+        let _unheld = Unheld(format!("{uri}/com.apple.reminders/private"));
         let asked = |n: usize| {
             let server = &server;
             async move {
@@ -2370,7 +2399,7 @@ mod trouble_tests {
         asked(2).await;
 
         // Once the wait has passed, it is asked again.
-        let key = format!("{uri}/com.apple.reminders");
+        let key = format!("{uri}/com.apple.reminders/private");
         HELD_OFF.lock().unwrap().as_mut().unwrap().insert(
             key,
             std::time::SystemTime::now() - std::time::Duration::from_secs(1),
@@ -2398,7 +2427,7 @@ mod trouble_tests {
             .await;
         let http = reqwest::Client::new();
         let uri = server.uri();
-        let _unheld = Unheld(format!("{uri}/com.apple.reminders"));
+        let _unheld = Unheld(format!("{uri}/com.apple.reminders/private"));
         let err = client(&http, &uri, "com.apple.reminders")
             .all_records("Reminders", None)
             .await
@@ -2790,5 +2819,47 @@ mod trouble_tests {
                 .await
                 .unwrap_or_else(|e| panic!("{empty:?} should send no cursor at all: {e}"));
         }
+    }
+
+    /// Apple asking Notes' shared database to wait holds off that database only: the walk of
+    /// the account's own notes beside it still goes. Held by container, a busy shared answer
+    /// stopped every Notes pass for half an hour.
+    #[tokio::test]
+    async fn a_busy_shared_database_does_not_hold_off_the_private_one() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/shared/changes/zone$"))
+            .respond_with(ResponseTemplate::new(503).set_body_json(
+                json!({ "serverErrorCode": "SERVER_OVERLOADED", "retryAfter": 1800 }),
+            ))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/private/changes/zone$"))
+            .respond_with(zone_reply(json!({
+                "records": [record("N1", "Note")],
+                "syncToken": "T1", "moreComing": false
+            })))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let uri = server.uri();
+        let _shared = Unheld(format!("{uri}/com.apple.notes/shared"));
+        let _private = Unheld(format!("{uri}/com.apple.notes/private"));
+        let _old = Unheld(format!("{uri}/com.apple.notes"));
+        let busy = ZoneClient::new(&http, &uri, "com.apple.notes", vec![])
+            .in_database(Database::Shared)
+            .owned_by(Some("_owner".into()))
+            .all_records("Notes", None)
+            .await;
+        assert!(
+            matches!(busy, Err(Error::Busy(Some(_)))),
+            "{:?}",
+            busy.err()
+        );
+        let own = ZoneClient::new(&http, &uri, "com.apple.notes", vec![])
+            .all_records("Notes", None)
+            .await;
+        assert_eq!(own.map(|w| w.records.len()).ok(), Some(1));
     }
 }

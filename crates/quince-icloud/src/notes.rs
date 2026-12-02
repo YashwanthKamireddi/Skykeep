@@ -290,7 +290,7 @@ async fn fetch_shared(
 ) -> Option<Vec<SharedRead>> {
     let listed = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params.clone())
         .in_database(Database::Shared)
-        .zone_ids()
+        .zone_list()
         .await;
     let zones = match listed {
         Ok(zones) => zones,
@@ -300,12 +300,18 @@ async fn fetch_shared(
         }
     };
     let mut out = Vec::new();
-    for (zone, owner) in zones {
+    for listed in zones {
         // CloudKit finds a shared zone only by its name and owner together.
-        let Some(owner) = owner else {
+        let Some(owner) = listed.owner else {
             continue;
         };
+        let zone = listed.name;
         let key = shared_zone_key(&owner, &zone);
+        // Listed but not readable now: still shared, so kept as stored and not asked.
+        if listed.unreadable {
+            out.push(SharedRead { key, walk: None });
+            continue;
+        }
         let cursor = known
             .and_then(|k| k.get(&key))
             .and_then(|z| z.cursor.clone());
@@ -4643,5 +4649,62 @@ mod shared_tests {
                 .map(|_| ()),
         );
         assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    /// A shared database answer that can't be read, or that lists Ana's zone as unreadable
+    /// right now, says nothing about what is shared: her notes stay. Read as "no zones", it
+    /// deleted every shared note kept here.
+    #[tokio::test]
+    async fn a_list_that_cannot_be_read_forgets_nothing_shared() {
+        let mut library = Library::in_memory().unwrap();
+        let first = icloud(
+            own_notes(),
+            zone(
+                vec![
+                    share(),
+                    folder("F", "Trip plans"),
+                    note("A", "Lisbon", "Lisbon", "F"),
+                ],
+                "shared-1",
+            ),
+        )
+        .await;
+        sync(&first, &mut library, None).await;
+        let key = shared_zone_key(OWNER, "Notes");
+        let lisbon = format!("{key}A");
+        assert!(library.note(&lisbon).unwrap().is_some());
+
+        for listing in [
+            ResponseTemplate::new(200).set_body_string("<html>try again</html>"),
+            ResponseTemplate::new(200).set_body_json(json!({ "zones": [{
+                "zoneID": zone_id(), "serverErrorCode": "INTERNAL_ERROR",
+                "reason": "try again later" }] })),
+        ] {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path_regex(r"/private/changes/zone$"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "zones": [{
+                    "zoneID": { "zoneName": "Notes", "zoneType": "REGULAR_CUSTOM_ZONE" },
+                    "records": [], "syncToken": "own-2", "moreComing": false }] })))
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path_regex(r"/shared/zones/list$"))
+                .respond_with(listing)
+                .mount(&server)
+                .await;
+            sync(&server, &mut library, Some("own-1")).await;
+            assert!(library.note(&lisbon).unwrap().is_some(), "her note is kept");
+            assert!(library
+                .note_folders()
+                .unwrap()
+                .iter()
+                .any(|f| f.guid == format!("{key}F")));
+            assert_eq!(
+                shared_zones(&library).unwrap()[&key].cursor.as_deref(),
+                Some("shared-1"),
+                "read on from where it was"
+            );
+        }
     }
 }
