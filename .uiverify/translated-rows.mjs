@@ -74,6 +74,12 @@ for (const locale of ["de-DE", "fr-FR", "zh-CN"]) {
   }
   await page.keyboard.press("Escape");
 
+  // A month's day, as a screen reader hears it: "…, 4 items" was English.
+  await page.keyboard.press("Control+3");
+  await page.waitForTimeout(400);
+  const today = (await page.locator('.cx-day-hit[aria-current="date"]').getAttribute("aria-label")) ?? "";
+  ok(/\d+\s*\D+$/.test(today) && !/\bitems?\b/.test(today), `${locale}: today, with its events, is read out in the language  [${today}]`);
+
   await openScreen(page, "Contacts");
   await page.locator(".contact-row").first().click();
   await page.waitForTimeout(300);
