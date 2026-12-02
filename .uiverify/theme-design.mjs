@@ -319,6 +319,9 @@ async function settle(p) {
     await Promise.all([...document.images].map((i) => (i.complete ? null : i.decode().catch(() => null))));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
+  // Photos' thumbnails arrive one by one as the grid asks for them (WebKit is the slower): every
+  // one on screen in, before two windows are compared.
+  await p.waitForFunction(() => [...document.querySelectorAll(".px-pic")].every((e) => getComputedStyle(e).backgroundImage !== "none"), null, { timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(250);
 }
 
