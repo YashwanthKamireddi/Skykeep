@@ -38,6 +38,25 @@ def resize(img, size):
     return out
 
 
+# The masters keep the Mac's icon grid: the tile fills 76% of the canvas. Linux launchers and
+# the Windows Start menu and taskbar draw icons that fill nearly the whole square (Spotify's
+# circle reaches 94%), so beside them ours looked a size smaller. Every size made here is the
+# tile cropped to its own edges and set at 94% of the square, a 3% margin all round.
+FILL = 0.94
+
+
+def fill(img):
+    import numpy as _np
+    a = _np.asarray(img)[..., 3]
+    ys, xs = _np.where(a > 8)
+    tile = img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+    n = img.size[0]
+    side = round(n * FILL)
+    out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    out.alpha_composite(tile.resize((side, side), Image.LANCZOS), ((n - side) // 2, (n - side) // 2))
+    return out
+
+
 def save(img, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     img.save(path, optimize=True)
@@ -142,7 +161,7 @@ def circle_check(img):
     return outside, reach
 
 
-logo, bare = load("logo"), load("logo-bare")
+logo, bare = fill(load("logo")), load("logo-bare")
 
 # The app icon.
 save(logo, "packaging/icons/skykeep-1024.png")
@@ -188,7 +207,7 @@ for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     canvas.alpha_composite(circle_fit(bare, safe), ((side - safe) // 2, (side - safe) // 2))
     save(canvas, f"{RES}/mipmap-{density}/ic_launcher_foreground.png")
-tone = "#%02X%02X%02X" % tuple(int(round(c)) for c in tile_colour(logo))
+tone = "#%02X%02X%02X" % tuple(int(round(c)) for c in tile_colour(load("logo")))  # the master: its band coordinates
 for path in [f"{RES}/values/{f}" for f in sorted(os.listdir(f"{RES}/values"))]:
     text = open(path).read()
     if 'name="ic_launcher_background"' in text:
