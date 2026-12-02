@@ -1,5 +1,11 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextAlign
 import android.Manifest
 import io.github.yashwanthkamireddi.skykeep.ui.theme.LocalAccent
 import androidx.compose.ui.semantics.semantics
@@ -57,38 +63,46 @@ val NEEDED = arrayOf(
 
 fun allowed(context: Context) = NEEDED.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
-/** One fact on the first screens: a mark and a line, read as one by TalkBack. */
+/** One fact on the first screens: a mark on a tile in the brand's colour and a line, read as one by TalkBack. */
 @Composable
 private fun Fact(icon: Int, text: String) {
-  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    Icon(painterResource(icon), contentDescription = null, tint = LocalAccent.current, modifier = Modifier.padding(top = 2.dp).size(22.dp))
-    Text(text, style = MaterialTheme.typography.bodyLarge)
+  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(44.dp).background(LocalAccent.current.copy(alpha = 0.13f), MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+      Icon(painterResource(icon), contentDescription = null, tint = LocalAccent.current, modifier = Modifier.size(22.dp))
+    }
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
   }
 }
 
 /**
  * First run, before signing in: what Skykeep does on this phone, and why it can be trusted with
- * an Apple Account, each line literally true. One action, within the thumb's reach.
+ * an Apple Account, each line literally true. The mark centred over a large title, as Apple's
+ * own welcome screens open; one action, within the thumb's reach.
  */
 @Composable
 fun Welcome(onContinue: () -> Unit) {
-  Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp).padding(top = 40.dp, bottom = 20.dp)) {
-    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(112.dp).offset(x = (-20).dp))
-    Spacer(Modifier.height(12.dp))
-    Text(stringResource(R.string.setup_welcome_title), style = MaterialTheme.typography.headlineLarge)
-    Spacer(Modifier.height(12.dp))
-    Text(
-      stringResource(R.string.setup_welcome_lede),
-      style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(28.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Fact(R.drawable.ic_cloud_off, stringResource(R.string.setup_fact_offline))
-      Fact(R.drawable.ic_lock, stringResource(R.string.setup_fact_private))
-      Fact(R.drawable.ic_check_circle, stringResource(R.string.setup_fact_free))
+  Column(
+    Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp).padding(top = 40.dp, bottom = 20.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+      Image(painterResource(R.drawable.skykeep_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(120.dp))
+      Spacer(Modifier.height(20.dp))
+      Text(stringResource(R.string.setup_welcome_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+      Spacer(Modifier.height(12.dp))
+      Text(
+        stringResource(R.string.setup_welcome_lede),
+        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+      )
+      Spacer(Modifier.height(36.dp))
+      Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Fact(R.drawable.ic_cloud_off, stringResource(R.string.setup_fact_offline))
+        Fact(R.drawable.ic_lock, stringResource(R.string.setup_fact_private))
+        Fact(R.drawable.ic_check_circle, stringResource(R.string.setup_fact_free))
+      }
     }
-    Spacer(Modifier.weight(1f))
-    Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.setup_get_started)) }
+    Spacer(Modifier.height(16.dp))
+    PrimaryButton(stringResource(R.string.setup_get_started), onContinue)
   }
 }
 
@@ -105,25 +119,26 @@ fun Setup(onDone: () -> Unit) {
   val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
     if (granted.values.all { it }) step = 1 else onDone()
   }
-  Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp).padding(top = 48.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+  Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp).padding(top = 48.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     when (step) {
       0 -> {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Image(painterResource(R.drawable.app_contacts), contentDescription = null, modifier = Modifier.size(56.dp))
-          Image(painterResource(R.drawable.app_calendar), contentDescription = null, modifier = Modifier.size(56.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+          Image(painterResource(R.drawable.app_contacts), contentDescription = null, modifier = Modifier.size(84.dp))
+          Image(painterResource(R.drawable.app_calendar), contentDescription = null, modifier = Modifier.size(84.dp))
         }
-        Text(stringResource(R.string.setup_access_title), style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.setup_access_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Text(
           stringResource(R.string.setup_access_lede),
-          style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.weight(1f))
         Text(
           stringResource(R.string.setup_access_not_now),
-          style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = { ask.launch(NEEDED) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.action_allow)) }
-        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_not_now)) }
+        PrimaryButton(stringResource(R.string.action_allow), { ask.launch(NEEDED) })
+        TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_not_now), style = MaterialTheme.typography.labelLarge) }
       }
       else -> {
         var account by remember { mutableStateOf<android.accounts.Account?>(null) }
@@ -143,9 +158,7 @@ fun Setup(onDone: () -> Unit) {
         val done = AUTHORITIES.count { (sync.last[it]?.at ?: 0) >= asked && asked > 0 }
         val arrived = done == AUTHORITIES.size
         Text(stringResource(if (arrived) R.string.setup_all_set else R.string.setup_bringing_in), style = MaterialTheme.typography.headlineMedium)
-        if (!arrived) {
-          LinearProgressIndicator(progress = { done / AUTHORITIES.size.toFloat() }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
-        }
+        if (!arrived) StorageBar(done / AUTHORITIES.size.toFloat(), LocalAccent.current)
         // Each service as it lands, with what it brought.
         val names = mapOf(
           ContactsContract.AUTHORITY to (R.string.app_contacts to R.drawable.app_contacts),
@@ -154,34 +167,40 @@ fun Setup(onDone: () -> Unit) {
           io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY to (R.string.app_notes to R.drawable.app_notes),
           io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY to (R.string.app_photos to R.drawable.app_photos),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          for (authority in AUTHORITIES) {
-            val (name, icon) = names[authority] ?: continue
-            val last = sync.last[authority]?.takeIf { it.at >= asked && asked > 0 }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
-              Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(36.dp))
-              Column(Modifier.weight(1f)) {
-                Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
-                Text(
-                  when {
-                    last == null -> stringResource(R.string.setup_waiting)
-                    last.ok -> last.said.substringBefore(" · ")
-                    else -> stringResource(R.string.main_will_try_again)
-                  },
-                  style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+          Column {
+            AUTHORITIES.forEachIndexed { i, authority ->
+              val (name, icon) = names[authority] ?: return@forEachIndexed
+              val last = sync.last[authority]?.takeIf { it.at >= asked && asked > 0 }
+              Row(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+              ) {
+                Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(40.dp))
+                Column(Modifier.weight(1f)) {
+                  Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
+                  Text(
+                    when {
+                      last == null -> stringResource(R.string.setup_waiting)
+                      last.ok -> last.said.substringBefore(" · ")
+                      else -> stringResource(R.string.main_will_try_again)
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                if (last == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Icon(painterResource(if (last.ok) R.drawable.ic_check_circle else R.drawable.ic_warning), contentDescription = null, tint = if (last.ok) LocalAccent.current else MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
               }
-              if (last == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-              else Icon(painterResource(if (last.ok) R.drawable.ic_check else R.drawable.ic_warning), contentDescription = null, tint = if (last.ok) LocalAccent.current else MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+              if (i < AUTHORITIES.lastIndex) RowDivider(70.dp)
             }
           }
         }
         Spacer(Modifier.weight(1f))
         Text(
           stringResource(if (arrived) R.string.setup_from_now_on else R.string.setup_use_phone),
-          style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(if (arrived) R.string.setup_open_skykeep else R.string.setup_continue_background)) }
+        PrimaryButton(stringResource(if (arrived) R.string.setup_open_skykeep else R.string.setup_continue_background), onDone)
       }
     }
   }

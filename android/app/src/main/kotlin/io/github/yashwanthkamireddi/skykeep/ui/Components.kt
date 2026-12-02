@@ -7,6 +7,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 
 /** A glyph that stays readable on [fill]: white where white holds 3:1, ink where it doesn't. */
 fun glyphOn(fill: Color): Color =
@@ -49,23 +53,22 @@ fun ServiceChip(icon: Int, colour: Color, size: Int = 40) {
 }
 
 /**
- * Something the person should know or do, on Home: an icon, what happened and what is safe in
- * words, and at most two actions. Never colour alone: a [warning] carries the warning icon.
+ * Something the person should know or do: a mark in a tinted disc, what happened and what is
+ * safe in words, and at most two actions. Never colour alone: a [warning] carries the warning
+ * icon and the error tint; anything else Skykeep's own.
  */
 @Composable
 fun Notice(text: String, warning: Boolean = false, actions: @Composable () -> Unit = {}) {
   val colours = MaterialTheme.colorScheme
-  Surface(
-    color = if (warning) colours.errorContainer else colours.secondaryContainer,
-    contentColor = if (warning) colours.onErrorContainer else colours.onSecondaryContainer,
-    shape = MaterialTheme.shapes.large,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Icon(painterResource(if (warning) io.github.yashwanthkamireddi.skykeep.R.drawable.ic_warning else io.github.yashwanthkamireddi.skykeep.R.drawable.ic_sync), contentDescription = null, modifier = Modifier.size(20.dp))
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  val tint = if (warning) colours.error else colours.primary
+  Surface(color = colours.surfaceContainer, contentColor = colours.onSurface, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Box(Modifier.size(32.dp).background(tint.copy(alpha = 0.13f), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        Icon(painterResource(if (warning) io.github.yashwanthkamireddi.skykeep.R.drawable.ic_warning else io.github.yashwanthkamireddi.skykeep.R.drawable.ic_info), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+      }
+      Column(Modifier.padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
       }
     }
   }
@@ -92,14 +95,14 @@ fun rememberOnline(): Boolean {
   return online
 }
 
-/** The desktop's search field: a quiet filled pill with the search mark, no outline. */
+/** The desktop's search field: a quiet filled field with the search mark, no outline, 44 high. */
 @Composable
 fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, cursor: Color = MaterialTheme.colorScheme.primary) {
   val searchLabel = androidx.compose.ui.res.stringResource(io.github.yashwanthkamireddi.skykeep.R.string.action_search)
-  Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
-    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+  Surface(color = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current.fill, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+    Row(Modifier.androidx_minHeight(44).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Icon(painterResource(io.github.yashwanthkamireddi.skykeep.R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-      androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+      androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
       androidx.compose.foundation.text.BasicTextField(
         value = value, onValueChange = onChange, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -110,20 +113,29 @@ fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = M
           field()
         },
       )
+      if (value.isNotEmpty()) {
+        Icon(
+          painterResource(io.github.yashwanthkamireddi.skykeep.R.drawable.ic_close), contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { onChange("") }.padding(6.dp),
+        )
+      }
     }
   }
 }
+
+private fun Modifier.androidx_minHeight(dp: Int) = this.then(Modifier.heightIn(min = dp.dp))
 
 private fun Modifier.androidx_semanticsSearch(label: String) = this.then(Modifier.semantics { contentDescription = label })
 
 /** Rows in one rounded card, divided by hairlines set in past their leading mark, as the desktop groups them. */
 @Composable
-fun <T> GroupCard(items: List<T>, inset: Int = 56, row: @Composable (T) -> Unit) {
-  Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+fun <T> GroupCard(items: List<T>, inset: Int = 56, modifier: Modifier = Modifier, row: @Composable (T) -> Unit) {
+  Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = modifier.fillMaxWidth()) {
     Column {
       items.forEachIndexed { i, item ->
         row(item)
-        if (i < items.lastIndex) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = inset.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        if (i < items.lastIndex) RowDivider(inset.dp)
       }
     }
   }
@@ -139,6 +151,7 @@ fun <T> androidx.compose.foundation.lazy.LazyListScope.groupItems(
   items: List<T>,
   key: (T) -> Any,
   inset: Int = 56,
+  modifier: Modifier = Modifier,
   row: @Composable (T) -> Unit,
 ) {
   itemsIndexed(items, key = { _, item -> key(item) }) { i, item ->
@@ -150,19 +163,22 @@ fun <T> androidx.compose.foundation.lazy.LazyListScope.groupItems(
       i == items.lastIndex -> card.copy(topStart = none, topEnd = none)
       else -> androidx.compose.ui.graphics.RectangleShape
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = shape, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = shape, modifier = modifier.fillMaxWidth()) {
       Column {
         row(item)
-        if (i < items.lastIndex) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = inset.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        if (i < items.lastIndex) RowDivider(inset.dp)
       }
     }
   }
 }
 
-/** A section's name above its card. */
+/** A section's name above its card, bold, as Notes heads Today and Previous 7 Days. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-  Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp))
+  Text(
+    text, style = MaterialTheme.typography.titleLarge,
+    modifier = modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+  )
 }
 
 /**
