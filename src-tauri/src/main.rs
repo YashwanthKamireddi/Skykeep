@@ -7316,7 +7316,7 @@ mod linux_tray {
                 item("Drive", |app| crate::apps::open(app, "drivews")),
                 item("Photos", |app| crate::apps::open(app, "photos")),
                 MenuItem::Separator,
-                item("Skykeep…", crate::apps::open_skykeep),
+                item("Open Skykeep", crate::apps::open_skykeep),
                 item("Quit Skykeep", |app| shutdown(app, 0)),
             ]
         }
@@ -7503,7 +7503,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .iter()
         .map(|(key, name)| MenuItem::with_id(app, format!("app:{key}"), name, true, None::<&str>))
         .collect::<tauri::Result<Vec<_>>>()?;
-    let settings = MenuItem::with_id(app, "skykeep", "Skykeep…", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "skykeep", "Open Skykeep", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Skykeep", true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = Vec::new();
