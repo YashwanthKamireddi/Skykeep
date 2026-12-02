@@ -223,7 +223,10 @@ if (PARTS.includes("parity")) {
           else for (let i = 0; i < sa.length && diffs.length < 6; i++) {
             for (const k of Object.keys(sa[i][1])) if (sa[i][1][k] !== sb[i][1][k]) diffs.push(`${sa[i][0]} ${k}: ${sa[i][1][k]} → ${sb[i][1][k]}`);
           }
-          const shot = { animations: "disabled", caret: "hide" };
+          // The words inside a native <select> are painted by the engine itself, and land a pixel
+          // higher or lower from one window to the next with nothing changed (the same build against
+          // itself does it): hidden in both pictures. Their style is compared above, as everything is.
+          const shot = { animations: "disabled", caret: "hide", style: "select { color: transparent !important; }" };
           const [ma, mb] = [await main.page.screenshot(shot), await ours.page.screenshot(shot)];
           pixels = await pixelDiff(b, ma, mb);
           if (pixels && SHOTS) { fs.writeFileSync(path.join(SHOTS, `parity-${look}-${scene.name}-main.png`), ma); fs.writeFileSync(path.join(SHOTS, `parity-${look}-${scene.name}-branch.png`), mb); }
