@@ -32,6 +32,17 @@ import io.github.yashwanthkamireddi.skykeep.ui.Welcome
 import io.github.yashwanthkamireddi.skykeep.ui.theme.AppTheme
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
+import android.view.LayoutInflater
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -174,6 +185,21 @@ abstract class ScreenShots(private val scheme: String) {
   @Test fun drive() { show { DrivePage(DemoEngine()) }; waitFor("Documents"); shot("20-drive") }
 
   @Test fun driveEmpty() { show { DrivePage(DemoEngine(empty = true)) }; shot("21-drive-empty") }
+
+  /**
+   * The widgets as the picker shows them (their preview layouts), on a wallpaper-grey home
+   * screen at their usual sizes: Reminders and Agenda 4×3, Quick Add 3×1.
+   */
+  @Test fun widgets() {
+    show {
+      Column(Modifier.fillMaxSize().background(Color(0xFF8A94A3)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        for ((layout, height) in listOf(R.layout.widget_reminders_preview to 230, R.layout.widget_agenda_preview to 230, R.layout.widget_quick_add_preview to 64)) {
+          AndroidView({ LayoutInflater.from(it).inflate(layout, null) }, Modifier.size(width = 360.dp, height = height.dp))
+        }
+      }
+    }
+    shot("22-widgets")
+  }
 }
 
 /**
