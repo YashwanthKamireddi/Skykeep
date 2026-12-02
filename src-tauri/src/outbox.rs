@@ -788,8 +788,8 @@ mod tests {
             .unwrap();
         let outcomes = rt.block_on(async {
             let broken = guarded_part("reminders", async {
-                let unexpected: Option<Outcome> = None;
-                unexpected.expect("a record its reader did not expect")
+                let records: Vec<Outcome> = Vec::new();
+                records[0]
             })
             .await;
             let next = guarded_part("notes", async { Outcome::Clear }).await;
