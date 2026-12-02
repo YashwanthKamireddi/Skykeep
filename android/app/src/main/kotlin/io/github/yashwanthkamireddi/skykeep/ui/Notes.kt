@@ -197,54 +197,54 @@ fun NotesPage(engine: AccountInterface) {
   // Back from a folder returns to the folders (the open note handles its own back: it saves).
   BackHandler(enabled = place is NPlace.Folder) { place = NPlace.Folders; query = "" }
 
-  Column(Modifier.fillMaxSize()) {
-    problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp, 12.dp)) }
-    when (val p = place) {
-      is NPlace.Open -> NoteScreen(engine, p.guid, p.from.guid, folders, onBack = { place = p.from; generation++ }, onProblem = { problem = it })
+  val res = context.resources
+  val timeFormat = Clock.time(context)
+  Pushed(place, depth = { when (it) { NPlace.Folders -> 0; is NPlace.Folder -> 1; is NPlace.Open -> 2 } }) { p ->
+    when (p) {
+      is NPlace.Open -> NoteScreen(engine, p.guid, p.from.guid, folders, problem, onBack = { place = p.from; generation++ }, onProblem = { problem = it })
       else -> {
         val folder = p as? NPlace.Folder
         val trash = folder != null && folders.firstOrNull { it.guid == folder.guid }?.trash == true
-        Row(Modifier.padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (folder != null) IconButton(onClick = { place = NPlace.Folders; query = "" }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.notes_folders)) }
-          Spacer(Modifier.weight(1f))
-          if (folder != null && !trash) {
-            // Nothing is made yet: a new note is made in iCloud when something is typed in it,
-            // so one opened and left empty leaves nothing behind, as in Notes.
-            IconButton(onClick = { place = NPlace.Open(null, folder) }) {
-              Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.notes_new_note), tint = MaterialTheme.colorScheme.primary)
-            }
-          }
-          // A folder of the person's own (not All iCloud, Notes' own, or Recently Deleted): Rename, Delete.
-          val own = folders.firstOrNull { it.guid == folder?.guid && !it.trash }
-          if (own != null) {
-            var menu by remember { mutableStateOf(false) }
-            Box {
-              IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.notes_folder_options)) }
-              DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.notes_rename_folder)) }, onClick = { menu = false; renaming = own })
-                DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete_folder), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dropping = own })
+        // All iCloud and Recently Deleted by their names in the phone's language, the person's folders by theirs.
+        val title = when {
+          folder == null -> stringResource(R.string.app_notes)
+          folder.guid == null -> stringResource(R.string.notes_all_icloud)
+          trash -> stringResource(R.string.recently_deleted)
+          else -> folder.title
+        }
+        // A folder of the person's own (not All iCloud, Notes' own, or Recently Deleted): Rename, Delete.
+        val own = folders.firstOrNull { it.guid == folder?.guid && !it.trash }
+        TitledList(
+          title = title,
+          subtitle = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else null,
+          onBack = folder?.let { { place = NPlace.Folders; query = "" } },
+          backLabel = stringResource(R.string.notes_folders),
+          actions = {
+            if (folder == null) BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
+            if (own != null) {
+              var menu by remember { mutableStateOf(false) }
+              Box {
+                BarButton(R.drawable.ic_more, stringResource(R.string.notes_folder_options), { menu = true })
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+                  DropdownMenuItem(text = { Text(stringResource(R.string.notes_rename_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp)) }, onClick = { menu = false; renaming = own })
+                  DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete_folder), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dropping = own })
+                }
               }
             }
+            if (folder != null && !trash) {
+              // Nothing is made yet: a new note is made in iCloud when something is typed in it,
+              // so one opened and left empty leaves nothing behind, as in Notes.
+              BarButton(R.drawable.ic_edit, stringResource(R.string.notes_new_note), { place = NPlace.Open(null, folder) }, tint = MaterialTheme.colorScheme.primary)
+            }
+          },
+        ) {
+          item(key = "search") { SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary) }
+          problem?.let { item(key = "problem") { ProblemLine(it) } }
+          if (folder == null && query.isBlank()) {
+            folderRows(folders) { place = it }
+          } else {
+            noteRows(notes, grouped = query.isBlank(), res, timeFormat) { n -> place = NPlace.Open(n.guid, folder ?: NPlace.Folder(null, "")) }
           }
-        }
-        Column(Modifier.padding(horizontal = 20.dp)) {
-          // All iCloud and Recently Deleted by their names in the phone's language, the person's folders by theirs.
-          val title = when {
-            folder == null -> stringResource(R.string.app_notes)
-            folder.guid == null -> stringResource(R.string.notes_all_icloud)
-            trash -> stringResource(R.string.recently_deleted)
-            else -> folder.title
-          }
-          Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          if (folder != null && query.isBlank()) {
-            Text(pluralStringResource(R.plurals.notes_count, notes.size, notes.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
-        SearchPill(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), cursor = MaterialTheme.colorScheme.primary)
-        if (folder == null && query.isBlank()) {
-          FolderList(folders, onNewFolder = { newFolder = true }) { place = it }
-        } else {
-          NoteList(notes, grouped = query.isBlank()) { n -> place = NPlace.Open(n.guid, folder ?: NPlace.Folder(null, "")) }
         }
       }
     }
@@ -278,39 +278,22 @@ fun NotesPage(engine: AccountInterface) {
   }
 }
 
-/** The folders, as the desktop's sidebar lists them: All iCloud, each folder, Recently Deleted. */
-@Composable
-private fun FolderList(folders: List<NFolder>, onNewFolder: () -> Unit, open: (NPlace.Folder) -> Unit) {
-  val all = folders.filter { !it.trash }.sumOf { it.count.toInt() }
-  data class Row(val title: String, val count: Int, val icon: Int, val place: NPlace.Folder)
-  val rows = buildList {
-    add(Row(stringResource(R.string.notes_all_icloud), all, R.drawable.ic_folder, NPlace.Folder(null, "")))
-    // Apple's own "Notes" folder is the one with no folder: notes not filed anywhere.
-    folders.filter { !it.trash }.forEach { add(Row(it.title, it.count.toInt(), R.drawable.ic_folder, NPlace.Folder(it.guid, it.title))) }
-    folders.firstOrNull { it.trash }?.let { add(Row(stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, NPlace.Folder(it.guid, ""))) }
-  }
-  LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-    item {
-      GroupCard(rows, inset = 54) { r ->
-        androidx.compose.foundation.layout.Row(
-          Modifier.fillMaxWidth().clickable { open(r.place) }.padding(horizontal = 16.dp, vertical = 14.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-          Spacer(Modifier.width(16.dp))
-          Text(r.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text("${r.count}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Spacer(Modifier.width(6.dp))
-          Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        }
-      }
+/** The folders, as Notes lists them: All iCloud, each folder, Recently Deleted, in one inset group. */
+private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: List<NFolder>, open: (NPlace.Folder) -> Unit) {
+  item(key = "folders") {
+    val all = folders.filter { !it.trash }.sumOf { it.count.toInt() }
+    data class Row(val title: String, val count: Int, val icon: Int, val place: NPlace.Folder)
+    val rows = buildList {
+      add(Row(stringResource(R.string.notes_all_icloud), all, R.drawable.ic_folder, NPlace.Folder(null, "")))
+      // Apple's own "Notes" folder is the one with no folder: notes not filed anywhere.
+      folders.filter { !it.trash }.forEach { add(Row(it.title, it.count.toInt(), R.drawable.ic_folder, NPlace.Folder(it.guid, it.title))) }
+      folders.firstOrNull { it.trash }?.let { add(Row(stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, NPlace.Folder(it.guid, ""))) }
     }
-    item {
-      TextButton(onClick = onNewFolder, modifier = Modifier.padding(top = 8.dp)) {
-        Icon(painterResource(R.drawable.ic_folder_plus), contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.new_folder))
-      }
+    GroupCard(rows, inset = 54, modifier = Modifier.padding(horizontal = Space.page).padding(top = 8.dp)) { r ->
+      ListRow(
+        r.title, value = "${r.count}", chevron = true, onClick = { open(r.place) },
+        leading = { Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) },
+      )
     }
   }
 }
@@ -348,33 +331,30 @@ private fun bucket(res: android.content.res.Resources, n: NItem, today: LocalDat
 }
 
 /**
- * Notes as the desktop lists them: grouped by when they changed (Pinned first), each section one
- * card, each note its title in bold over its time and first line. Search results are one list.
+ * Notes as Notes lists them: grouped by when they changed (Pinned first), each section one inset
+ * group under its bold heading, each note its title in bold over its time and first line.
+ * Search results are one group.
  */
-@Composable
-private fun NoteList(notes: List<NItem>, grouped: Boolean, open: (NItem) -> Unit) {
-  val res = LocalContext.current.resources
-  val timeFormat = Clock.time(LocalContext.current)
+private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
+  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, open: (NItem) -> Unit,
+) {
   val today = LocalDate.now()
   val sections = if (grouped) notes.groupBy { bucket(res, it, today) }.toList() else listOf("" to notes)
-  LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-    if (notes.isEmpty()) item {
-      Text(stringResource(R.string.notes_none), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp))
-    }
-    for ((name, list) in sections) {
-      if (name.isNotEmpty()) item(key = "h-$name") { SectionLabel(name) }
-      groupItems(list, key = { "n-${it.guid}" }, inset = 16) { n ->
-          Column(Modifier.fillMaxWidth().clickable { open(n) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(n.title.ifBlank { stringResource(R.string.notes_new_note) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row {
-              Text(changed(res, timeFormat, n.modifiedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-              Spacer(Modifier.width(8.dp))
-              Text(
-                if (n.locked) stringResource(R.string.notes_locked) else n.snippet?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: stringResource(R.string.notes_no_additional_text),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
+  if (notes.isEmpty()) item(key = "empty") { EmptyState(R.drawable.ic_notes, stringResource(R.string.notes_none)) }
+  for ((name, list) in sections) {
+    if (name.isNotEmpty()) item(key = "h-$name") { SectionLabel(name, Modifier.padding(horizontal = Space.page)) }
+    groupItems(list, key = { "n-${it.guid}" }, inset = 16, modifier = Modifier.padding(horizontal = Space.page)) { n ->
+      Column(Modifier.fillMaxWidth().clickable { open(n) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(n.title.ifBlank { stringResource(R.string.notes_new_note) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 2.dp)) {
+          Text(changed(res, timeFormat, n.modifiedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+          Spacer(Modifier.width(8.dp))
+          if (n.locked) Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp, end = 4.dp).size(14.dp))
+          Text(
+            if (n.locked) stringResource(R.string.notes_locked) else n.snippet?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: stringResource(R.string.notes_no_additional_text),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
     }
   }
@@ -421,7 +401,7 @@ private fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
  * to the new text, so nothing the phone doesn't draw is lost. Locked notes are not opened.
  */
 @Composable
-private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, onBack: () -> Unit, onProblem: (String) -> Unit) {
+private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String) -> Unit) {
   var moving by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -485,9 +465,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     // The desktop's note toolbar as phone actions: back; pin, delete (recover in Recently
     // Deleted); Done while typing. Each a mark in Notes' colour, named for TalkBack.
     val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = { save { onBack() } }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.action_back), tint = accent) }
-      Spacer(Modifier.weight(1f))
+    TopBar("", collapse = { 0f }, onBack = { save { onBack() } }, backLabel = stringResource(R.string.action_back)) {
       val g = guid
       // In Recently Deleted a note is recovered or deleted for good, as in Notes; not pinned or edited.
       val trashed = d.folderGuid == TRASH
@@ -497,25 +475,20 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
             Text(stringResource(R.string.notes_recover))
           }
         } else {
-          IconButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.notePin(g, !d.pinned) } }; syncNotes(context); load() } }) {
-            Icon(painterResource(R.drawable.ic_pin), contentDescription = stringResource(if (d.pinned) R.string.notes_unpin else R.string.notes_pin), tint = if (d.pinned) accent else MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          IconButton(onClick = { moving = true }) {
-            Icon(painterResource(R.drawable.ic_folder), contentDescription = stringResource(R.string.notes_move_to_folder), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
+          BarButton(R.drawable.ic_pin, stringResource(if (d.pinned) R.string.notes_unpin else R.string.notes_pin), { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.notePin(g, !d.pinned) } }; syncNotes(context); load() } }, tint = if (d.pinned) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+          BarButton(R.drawable.ic_folder, stringResource(R.string.notes_move_to_folder), { moving = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trashed) {
           TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g) } }; syncNotes(context); onBack() } }) {
             Text(stringResource(R.string.notes_delete_now), color = MaterialTheme.colorScheme.error)
           }
         } else {
-          IconButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g) } }; syncNotes(context); onBack() } }) {
-            Icon(painterResource(R.drawable.ic_trash), contentDescription = stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
+          BarButton(R.drawable.ic_trash, stringResource(R.string.action_delete), { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g) } }; syncNotes(context); onBack() } }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
-      if (!d.locked && editing) TextButton(onClick = { save { editing = false; load() } }) { Text(stringResource(R.string.action_done)) }
+      if (!d.locked && editing) BarText(stringResource(R.string.action_done), { save { editing = false; load() } })
     }
+    problem?.let { ProblemLine(it) }
     // When it last changed, small and centred above the note, as the desktop shows it.
     d.modifiedAt?.let { at ->
       Text(
@@ -539,7 +512,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           visualTransformation = AttachmentMarks,
           textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
           cursorBrush = SolidColor(NotesYellow),
-          modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 24.dp, vertical = 8.dp).focusRequester(focus),
+          modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 22.dp).padding(top = 8.dp, bottom = LocalBottomBar.current).focusRequester(focus),
         )
       }
       else -> RichNote(
@@ -622,7 +595,7 @@ private fun lay(d: NDoc): List<NoteLine> {
 @Composable
 private fun RichNote(d: NDoc, engine: AccountInterface, modifier: Modifier, onCheck: (UInt, Boolean) -> Unit) {
   val lines = remember(d) { lay(d) }
-  LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+  LazyColumn(modifier, contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = LocalBottomBar.current + 24.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
     items(lines.size) { i -> NoteLineView(lines[i], engine, onCheck) }
   }
 }
