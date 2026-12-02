@@ -1,13 +1,17 @@
 // The README's screenshots and hero animation, made from the real interface with an invented
 // library (readme-fixture.mjs) and drawn pictures (readme-pictures.mjs).
 //
-//   node .uiverify/readme-shots.mjs             everything, into docs/media/
+//   node .uiverify/readme-shots.mjs             every still, the hero and the social preview, into docs/media/
 //   node .uiverify/readme-shots.mjs notes hero  only those scenes
+//   ICONS=dir node .uiverify/readme-shots.mjs   app icons from dir/<app>.png instead of packaging/icons
+//   LOGO=file.png node .uiverify/readme-shots.mjs   another logo (the social preview)
+//   Opt-in, only when named: hero-anim (the old launcher animation) and posters (needs POSTERS).
 //
 // It builds the interface and previews it on PORT (4220) unless something already answers
 // there. Needs ImageMagick (`magick`) and ffmpeg (with libwebp). Stills and the loop are written
 // as WebP. Every picture is drawn; no photo file is read.
 import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,16 +27,28 @@ const WORK = process.env.WORK ?? path.join(os.tmpdir(), "skykeep-readme-shots");
 const URL_ = `http://localhost:${PORT}`;
 const PICS = `${URL_}/__pics`;
 const ONLY = new Set(process.argv.slice(2));
-const want = (name) => ONLY.size === 0 || ONLY.has(name);
+const OPT_IN = new Set(["hero-anim", "posters"]);
+const want = (name) => ONLY.has(name) || (ONLY.size === 0 && !OPT_IN.has(name));
 // Wednesday, 9:41 in the morning, in a zone the fixture's events are written in.
 const TZ = "America/Los_Angeles";
 const NOW = new Date("2026-10-21T09:41:00-07:00");
 const LIBRARY = photoLibrary();
-// The window: small enough that its text reads at the README's 880 px, wide enough for every
-// app's columns. Drawn at 2x, then each still is scaled to WIDTH, twice the README's width.
+// The window: small enough that its text reads at the README's 838 px (its column beside
+// GitHub's sidebar), wide enough for every app's columns. Drawn at 2x, then each still is
+// scaled to WIDTH, twice the README's width.
 const WIN = { width: 1200, height: 760 };
 const PAD = [44, 40];
-const WIDTH = 1760;
+const WIDTH = 1676;
+// The app icons and the logo, as the hero and the social preview show them. ICONS swaps in a
+// new icon set (dir/<app>.png) and LOGO a new logo, without touching what the app ships.
+const ICONS = process.env.ICONS;
+const iconFile = (k) => ICONS ? path.join(ICONS, `${k}.png`) : path.join(ROOT, `packaging/icons/apps/${k}-1024.png`);
+const logoFile = () => process.env.LOGO ?? path.join(ROOT, "packaging/icons/skykeep-1024.png");
+const b64 = (f) => fs.readFileSync(f).toString("base64");
+// The brand's flat fields (no gradients): off-white and navy behind the hero, sky behind the
+// social preview, with ink for its words.
+const FIELD = { light: "#EEF2F7", dark: "#0B2A4A", sky: "#2F9BFF", ink: "#151A22" };
+const UI_FONT = `Inter, "Inter Variable", "Adwaita Sans", system-ui, sans-serif`;
 
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(WORK, { recursive: true });
@@ -50,6 +66,14 @@ if (!(await up())) {
 }
 
 const browser = await chromium.launch();
+// Beside a build, one screenshot of a big window can take past Playwright's 30 s: every page
+// and window here waits up to SHOT_TIMEOUT instead.
+{
+  const TIMEOUT = Number(process.env.SHOT_TIMEOUT ?? 180000);
+  const newContext = browser.newContext.bind(browser), newPage = browser.newPage.bind(browser);
+  browser.newContext = async (o) => { const c = await newContext(o); c.setDefaultTimeout(TIMEOUT); return c; };
+  browser.newPage = async (o) => { const p = await newPage(o); p.setDefaultTimeout(TIMEOUT); return p; };
+}
 
 // ---- Pictures, all drawn: the photo library, Drive's thumbnails, a note's picture, faces.
 const pictures = new Map();
@@ -66,7 +90,13 @@ const pictures = new Map();
   specs.push({ name: "note/M1", w: 1600, h: 560, scene: "lake", seed: 13 });
   // Ruth (c10) is the one with grey hair.
   for (let i = 1; i <= 25; i++) specs.push({ name: `face/${i}`, w: 400, h: 400, scene: "portrait", seed: i, grey: i === 10 });
-  for (const [k, v] of Object.entries(await page.evaluate(drawPictures, specs))) pictures.set(k, Buffer.from(v, "base64"));
+  // Drawing them takes minutes on a busy machine: kept in WORK, keyed by the specs and the
+  // drawing code, so a second run (new icons, one scene) starts at once.
+  const key = createHash("sha256").update(JSON.stringify(specs)).update(drawPictures.toString()).digest("hex").slice(0, 16);
+  const cache = path.join(WORK, `pictures-${key}.json`);
+  const drawn = fs.existsSync(cache) ? JSON.parse(fs.readFileSync(cache, "utf8")) : await page.evaluate(drawPictures, specs);
+  if (!fs.existsSync(cache)) fs.writeFileSync(cache, JSON.stringify(drawn));
+  for (const [k, v] of Object.entries(drawn)) pictures.set(k, Buffer.from(v, "base64"));
   await page.close();
 }
 // pic/<id>/<size>, note/<id>/<part>, drive/<name>, photo/<contact>?v=…
@@ -159,7 +189,8 @@ const SCENES = {
     await page.mouse.click(5, WIN.height - 5);
   },
   photos: async (page) => {
-    await openScreen(page, "Photos");
+    // Two thousand drawn photos: on a busy machine the library takes past openScreen's 30 s.
+    await openScreen(page, "Photos").catch(() => page.locator(".px").first().waitFor({ state: "attached", timeout: 180000 }));
     await page.waitForTimeout(1800);
     await settled(page, 3000);
   },
@@ -171,15 +202,15 @@ const SCENES = {
 };
 
 /** The window, framed: rounded, shadowed, on a soft wash of Skykeep's blue. */
-async function frame(rawPng, scheme, { pad = PAD } = {}) {
+async function frame(rawPng, scheme, { pad = PAD, hole = false } = {}) {
   const meta = await sizeOf(rawPng);
   const scale = 2;
   const w = meta.w / scale, h = meta.h / scale;
   const page = await browser.newPage({ viewport: { width: w + pad[0] * 2, height: h + pad[1] * 2 }, deviceScaleFactor: scale });
-  await page.setContent(frameHtml(scheme, w, h, pad, `data:image/png;base64,${fs.readFileSync(rawPng).toString("base64")}`));
+  await page.setContent(frameHtml(scheme, w, h, pad, `data:image/png;base64,${fs.readFileSync(rawPng).toString("base64")}`, { hole }));
   await page.waitForLoadState("load");
-  const out = rawPng.replace(/\.raw\.png$/, ".framed.png");
-  await page.screenshot({ path: out, omitBackground: false });
+  const out = rawPng.replace(/\.raw\.png$/, hole ? ".clean.png" : ".framed.png");
+  await page.screenshot({ path: out, omitBackground: hole });
   await page.close();
   return out;
 }
@@ -193,7 +224,10 @@ function frameHtml(scheme, w, h, pad, src, { hole = false } = {}) {
     : `radial-gradient(70% 90% at 90% 100%, rgba(52,128,216,.30), transparent 70%),
        radial-gradient(60% 70% at 6% 0%, rgba(94,185,242,.28), transparent 70%),
        linear-gradient(160deg, #f1f7fe 0%, #dcebfb 55%, #c3dcf7 100%)`;
-  const shadow = dark
+  // On a transparent canvas the shadow stays close, so it fits the store's size whole.
+  const shadow = hole
+    ? "0 0 0 1px rgba(16,40,90,.12), 0 2px 6px rgba(16,40,90,.10), 0 10px 22px -8px rgba(18,62,157,.26)"
+    : dark
     ? "0 0 0 1px rgba(255,255,255,.10), 0 2px 6px rgba(0,0,0,.35), 0 24px 48px -12px rgba(0,0,0,.55), 0 60px 110px -40px rgba(0,10,40,.8)"
     : "0 0 0 1px rgba(16,40,90,.10), 0 2px 6px rgba(16,40,90,.08), 0 24px 48px -14px rgba(18,62,157,.28), 0 60px 110px -40px rgba(18,62,157,.40)";
   return `<!doctype html><html><head><style>
@@ -238,10 +272,16 @@ for (const [scene, schemes] of Object.entries(stills)) {
     const framed = await frame(raw, scheme);
     // Skykeep's own window is in the README's animation; its still is for the stores only.
     if (scene !== "settings") publish(framed, `${scene}-${scheme}`);
-    // The app stores' screenshots (the metainfo's), lossless, light only.
+    // The app stores' screenshots (the metainfo's), lossless, light only. Flathub, GNOME
+    // Software and Discover want the window alone: its own shadow on a transparent canvas, no
+    // backdrop, no words, within 2000 x 1400.
     if (scheme === "light" && STORE.includes(scene)) {
       fs.mkdirSync(path.join(OUT, "screenshots"), { recursive: true });
-      sh("magick", [framed, "-strip", "-filter", "Lanczos", "-resize", `${WIDTH}x`, path.join(OUT, "screenshots", `${scene === "settings" ? "skykeep" : scene}-light.png`)]);
+      const clean = await frame(raw, scheme, { pad: [28, 28], hole: true });
+      const store = path.join(OUT, "screenshots", `${scene === "settings" ? "skykeep" : scene}-light.png`);
+      sh("magick", [clean, "-strip", "-filter", "Lanczos", "-resize", "2000x1400>", "-define", "png:compression-level=9", store]);
+      // Kept under 1 MB, the stores' comfortable size: a little smaller, never lossy.
+      if (fs.statSync(store).size >= 1000 * 1000) sh("magick", [clean, "-strip", "-filter", "Lanczos", "-resize", "1800x1260>", "-define", "png:compression-level=9", store]);
     }
   }
 }
@@ -249,7 +289,7 @@ for (const [scene, schemes] of Object.entries(stills)) {
 // its own, over Skykeep's, as on a desktop. Every window is the real interface on the demo
 // library, each at its own address (`?app=notes`), laid out on a stage page.
 // Made in light and dark: the README shows the one that matches the reader's GitHub.
-for (const scheme of want("hero") ? ["light", "dark"] : []) {
+for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   // A small stage the windows fill, drawn at 2x: the README shows it at 880 px, so its text
   // reads at the size it has on a screen.
   const W = 1040, H = 640, SCALE = 2;
@@ -393,11 +433,121 @@ for (const scheme of want("hero") ? ["light", "dark"] : []) {
   frames.forEach((f, i) => { list += `file '${frameFile(i)}'\nduration ${hold(i).toFixed(3)}\n`; });
   list += `file '${frameFile(frames.length - 1)}'\n`;
   fs.writeFileSync(path.join(dir, "list.txt"), list);
-  const webp = path.join(OUT, `hero-${scheme}.webp`);
+  const webp = path.join(OUT, `hero-anim-${scheme}.webp`);
   sh("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
     "-vf", `fps=24,scale=${WIDTH}:-2:flags=lanczos`, "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "82",
     "-compression_level", "6", "-loop", "0", webp]);
   console.log(`${path.relative(ROOT, webp)}  ${Math.round(fs.statSync(webp).size / 1024)} KB`);
+}
+
+// ---- One app's window alone, as its launcher opens it: the raw 2x PNG, for the hero and the
+// social preview.
+async function windowShot(scene, scheme, { width = WIN.width, height = WIN.height } = {}) {
+  console.log(`window: ${scene} ${scheme} ${width}x${height}`);
+  const { ctx, page } = await open({ scheme, width, height, storage: { "quince.drive.view": "grid" } });
+  await SCENES[scene](page);
+  await settled(page);
+  const raw = path.join(WORK, `win-${scene}-${scheme}-${width}x${height}.png`);
+  await page.screenshot({ path: raw });
+  await ctx.close();
+  return raw;
+}
+
+/** A composed page (HTML at `scale`) to a PNG. */
+async function compose(html, W, H, scale, name) {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
+  await page.setContent(html, { waitUntil: "load" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(200);
+  const raw = path.join(WORK, `${name}.png`);
+  await page.screenshot({ path: raw });
+  await page.close();
+  return raw;
+}
+
+const APP_ROW = [["notes", "Notes"], ["reminders", "Reminders"], ["calendar", "Calendar"], ["contacts", "Contacts"],
+  ["drive", "Drive"], ["photos", "Photos"], ["send", "Send to iPhone"]];
+const windowShadow = (dark) => dark
+  ? "0 0 0 1px rgba(255,255,255,.12),0 2px 6px rgba(0,0,0,.35),0 22px 44px -14px rgba(0,0,0,.6)"
+  : "0 0 0 1px rgba(16,40,90,.10),0 2px 6px rgba(16,40,90,.08),0 22px 44px -16px rgba(18,62,157,.30)";
+
+// ---- The README's app icons (its table shows them at 64 px): a new set from ICONS, at 128 px.
+if (ICONS && want("icons")) {
+  fs.mkdirSync(path.join(OUT, "icons"), { recursive: true });
+  for (const [k] of APP_ROW) {
+    sh("magick", [iconFile(k), "-strip", "-filter", "Lanczos", "-resize", "128x128", "-define", "png:compression-level=9", path.join(OUT, "icons", `${k}.png`)]);
+  }
+}
+
+// ---- The hero, a still: the suite as its seven icons on the brand's flat field, then one
+// large real window. Light shows Notes, dark shows Photos. Laid out at the README's 838 px and
+// drawn at 2x, so it is WIDTH wide. At a phone's 324 px the row still reads as a suite and the
+// window as an app.
+for (const scheme of want("hero") ? ["light", "dark"] : []) {
+  const dark = scheme === "dark";
+  const W = 838, SCALE = 2;
+  const VIEW = { width: 1040, height: 640 };
+  const shown = dark ? "photos" : "notes";
+  const raw = await windowShot(shown, scheme, VIEW);
+  const winW = 712, winH = Math.round((winW * VIEW.height) / VIEW.width);
+  const top = 28, icon = 50, label = 15, gapBelow = 26, bottom = 34;
+  const H = top + icon + 7 + label + gapBelow + winH + bottom;
+  const items = APP_ROW.map(([k, name]) => `<figure><img src="data:image/png;base64,${b64(iconFile(k))}" alt=""><figcaption>${name}</figcaption></figure>`).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${dark ? FIELD.dark : FIELD.light};font-family:${UI_FONT}}
+    .row{position:absolute;top:${top}px;left:0;right:0;display:flex;justify-content:center;gap:10px}
+    figure{width:84px;display:flex;flex-direction:column;align-items:center}
+    figure img{width:${icon}px;height:${icon}px;display:block;filter:drop-shadow(0 3px 6px rgba(8,32,66,${dark ? ".45" : ".18"}))}
+    figcaption{margin-top:7px;font-size:11.5px;line-height:${label}px;font-weight:560;letter-spacing:-.005em;white-space:nowrap;
+      color:${dark ? "rgba(255,255,255,.88)" : "#3A4656"}}
+    .win{position:absolute;left:${(W - winW) / 2}px;top:${top + icon + 7 + label + gapBelow}px;width:${winW}px;height:${winH}px;
+      border-radius:10px;overflow:hidden;box-shadow:${windowShadow(dark)}}
+    .win img{display:block;width:100%;height:100%}
+  </style></head><body><div class="row">${items}</div><div class="win"><img src="data:image/png;base64,${b64(raw)}"></div></body></html>`;
+  const shot = await compose(html, W, H, SCALE, `hero-${scheme}`);
+  publish(shot, `hero-${scheme}`);
+}
+
+// ---- GitHub's social preview, 1280 x 640, also what Hacker News, Reddit, Discord and Slack
+// unfurl. The name leads, larger than any word of Apple's; one real window on the right with
+// three app icons on its lower edge. A flat sky field, ink words. Saved as PNG under 1 MB into
+// docs/media; the owner sets it in the repository's settings by hand.
+if (want("social")) {
+  const W = 1280, H = 640, SCALE = 2;
+  const FONT = process.env.POSTER_FONT; // Instrument Sans, a variable .ttf
+  const raw = await windowShot("notes", "light");
+  const winW = 600, winH = Math.round((winW * WIN.height) / WIN.width);
+  const winX = W - winW - 56, winY = Math.round((H - winH) / 2) - 22;
+  const chips = [["reminders", "Reminders"], ["calendar", "Calendar"], ["photos", "Photos"]]
+    .map(([k, n]) => `<span class="chip"><img src="data:image/png;base64,${b64(iconFile(k))}" alt="">${n}</span>`).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    ${FONT ? `@font-face{font-family:IS;src:url(data:font/ttf;base64,${b64(FONT)});font-weight:400 700;font-stretch:75% 100%}` : ""}
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:${W}px;height:${H}px;overflow:hidden;background:${FIELD.sky};color:${FIELD.ink};font-family:IS,${UI_FONT}}
+    .words{position:absolute;left:76px;top:50%;transform:translateY(-50%);width:520px}
+    .logo{width:150px;height:150px;display:block;filter:drop-shadow(0 8px 20px rgba(11,42,74,.25))}
+    h1{margin-top:16px;font-size:96px;line-height:1;font-weight:650;letter-spacing:-.028em}
+    p{margin-top:20px;font-size:29px;line-height:1.28;font-weight:520;letter-spacing:-.012em}
+    .free{margin-top:20px;font-size:21px;font-weight:620;letter-spacing:-.005em;opacity:.78}
+    .win{position:absolute;left:${winX}px;top:${winY}px;width:${winW}px;height:${winH}px;border-radius:12px;overflow:hidden;
+      box-shadow:0 0 0 1px rgba(255,255,255,.45),0 26px 50px -18px rgba(8,32,66,.55)}
+    .win img{display:block;width:100%;height:100%}
+    .chips{position:absolute;left:${winX}px;width:${winW}px;top:${winY + winH - 24}px;display:flex;justify-content:center;gap:14px}
+    .chip{display:inline-flex;align-items:center;gap:9px;padding:7px 18px 7px 8px;border-radius:999px;background:#fff;
+      font-family:${UI_FONT};font-size:19px;font-weight:620;color:${FIELD.ink};box-shadow:0 10px 24px -8px rgba(8,32,66,.5)}
+    .chip img{width:36px;height:36px}
+  </style></head><body>
+    <div class="words"><img class="logo" src="data:image/png;base64,${b64(logoFile())}" alt=""><h1>Skykeep</h1>
+      <p>The apps your iPhone syncs with,<br>on Linux, Windows and Android.</p><div class="free">Free and open source</div></div>
+    <div class="win"><img src="data:image/png;base64,${b64(raw)}"></div><div class="chips">${chips}</div>
+  </body></html>`;
+  const shot = await compose(html, W, H, SCALE, "social");
+  const out = path.join(OUT, "social-preview.png");
+  sh("magick", [shot, "-strip", "-filter", "Lanczos", "-resize", `${W}x${H}!`, "-define", "png:compression-level=9", out]);
+  // GitHub refuses 1 MB and over: fewer colours, never a smaller picture.
+  if (fs.statSync(out).size >= 1000 * 1000) sh("magick", [out, "-colors", "256", "-define", "png:compression-level=9", out]);
+  console.log(`${path.relative(ROOT, out)}  ${Math.round(fs.statSync(out).size / 1024)} KB`);
 }
 
 // ---- Posters: a post image for Reddit and X (1600x900), GitHub's social preview (1280x640)
@@ -409,8 +559,7 @@ if (want("posters")) {
   if (!DIR) throw new Error("posters: set POSTERS to the folder they go in");
   const FONT = process.env.POSTER_FONT; // Instrument Sans, a variable .ttf
   fs.mkdirSync(DIR, { recursive: true });
-  const b64 = (f) => fs.readFileSync(f).toString("base64");
-  const LOGO = b64(path.join(ROOT, "packaging/icons/skykeep-1024.png"));
+  const LOGO = b64(logoFile());
   const APPS = [["notes", "Notes", "light"], ["reminders", "Reminders", "dark"], ["calendar", "Calendar", "light"],
     ["contacts", "Contacts", "dark"], ["drive", "iCloud Drive", "light"], ["photos", "Photos", "dark"]];
   // Each app's window alone, as its launcher opens it.
@@ -424,7 +573,7 @@ if (want("posters")) {
     await ctx.close();
     shots[scene] = b64(raw);
   }
-  const icon = (k) => b64(path.join(ROOT, `packaging/icons/apps/${k}-256.png`));
+  const icon = (k) => b64(iconFile(k));
   const GH = "github.com/YashwanthKamireddi/Skykeep";
   // Window sizes keep the screenshots' own shape (1200 by 760).
   const KINDS = {
