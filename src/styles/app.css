@@ -1801,6 +1801,9 @@
 .library.is-solo:is([data-app="calendar"], [data-app="photos"]) > .float-toggle { top: 18px; }
 .library.is-solo:is(.side-hidden, .side-folded):not(.side-peek) > .float-toggle { display: none; }
 @media (max-width: 1000px) { .library.is-solo:is([data-app="notes"], [data-app="contacts"]) > .float-toggle { display: none; } }
+/* Below 720 px Reminders' sidebar is a column of its own with its search field on top, where the
+   pin lay over the field, as the sidebar button would have. Ctrl+Shift+P stays. */
+@media (max-width: 720px) { .library.is-solo[data-app="reminders"] > .float-toggle { display: none; } }
 .library.is-solo :is(.cx-side, .dx-side) { padding-top: 52px; }
 @media (min-width: 1001px) { .library.is-solo :is(.notes-folders, .contacts-lists) { padding-top: 52px; } }
 @media (min-width: 721px) { .library.is-solo :is(.rx-side, .px-side) { padding-top: 52px; } }
