@@ -10,7 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -140,7 +141,10 @@ class MainActivity : ComponentActivity() {
             if (stage != Stage.Starting && askedToSignIn(a)) stage = Stage.SignIn
           }
           when (stage) {
-            Stage.Starting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            // Opening: the mark, still, where the system's splash left it; usually a few frames.
+            Stage.Starting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+              androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.skykeep_logo), contentDescription = null, modifier = androidx.compose.ui.Modifier.size(96.dp))
+            }
             Stage.Welcome -> Welcome { markWelcomed(applicationContext); stage = Stage.SignIn }
             Stage.SignIn -> SignInScreen(engine!!) {
               // Signed in again: background syncing goes on (Setup gives the account its work
