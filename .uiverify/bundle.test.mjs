@@ -33,10 +33,11 @@ function closure(file, seen = new Set()) {
 
 const SCREENS = ["NotesView", "RemindersView", "CalendarView", "ContactsView", "PhotosView", "DriveView", "SettingsView"];
 
-// Measured 2 Dec 2026, in KiB as built (minified, uncompressed): the entry and its imports 599;
+// Measured 2 Dec 2026, in KiB as built (minified, uncompressed): the entry and its imports 599,
+// then 286 once each window read only its own language (#415) and Settings stopped loading Photos (#410);
 // each screen with what it alone imports: Notes 374, Photos 219, Reminders 195, Calendar 175,
 // Drive 146, Settings 137 (294 while it pulled in Photos), Contacts 127.
-const ENTRY_CEILING = 660;
+const ENTRY_CEILING = 320;
 const SCREEN_CEILING = { NotesView: 420, PhotosView: 245, RemindersView: 220, CalendarView: 200, DriveView: 165, SettingsView: 155, ContactsView: 145 };
 
 test("the bundle is built", { skip: !built && "no dist/: run npm run build first" }, () => {
