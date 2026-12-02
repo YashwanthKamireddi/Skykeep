@@ -61,7 +61,8 @@
     "notAvailable": "無法使用",
     "appUpdating": "正在更新{name}…",
     "appFailed": "{name}無法更新：{reason}",
-    "appUnavailable": "{name}無法使用"
+    "appUnavailable": "{name}無法使用",
+    "didntUpdate": "未能更新"
   },
   "settings": {
     "yourAppleAccount": "你的 Apple 帳號",
@@ -819,7 +820,27 @@
     "addedToMany": "已將 {count} 個項目加入「{album}」",
     "addToLibrary": "加入圖庫",
     "viewBurst": "檢視此連拍中的全部 {count} 張照片",
-    "addToNamedAlbum": "加入「{album}」"
+    "addToNamedAlbum": "加入「{album}」",
+    "noneMatch": "沒有符合「{query}」的照片。搜尋可找到名稱、標題、說明、關鍵字、年份和月份。",
+    "emptyAlbum": "你加入此相簿的照片會顯示在這裡。",
+    "emptyLibrary": "你的照片和影片會顯示在這裡。",
+    "emptyRecents": "你加入的照片會先顯示在這裡。",
+    "emptyFavorites": "按一下照片上的愛心即可將其保留在這裡。",
+    "emptyVideos": "你的影片會顯示在這裡。",
+    "emptyPortrait": "你的人像照片會顯示在這裡。",
+    "emptyPanoramas": "你的全景照片會顯示在這裡。",
+    "emptyScreenshots": "你的截圖會顯示在這裡。",
+    "emptyRated": "你評了星等的照片會顯示在這裡。",
+    "emptyHidden": "你隱藏的照片會留在這裡，不顯示在圖庫中。",
+    "emptyRecentlyDeleted": "你刪除的照片會在這裡保留 30 天。",
+    "emptyAny": "你的照片會顯示在這裡。",
+    "videoMissing": "此影片無法在這裡播放：這台電腦缺少 {what}。請安裝後重新打開 Skykeep。在此之前，「播放」會在你的影片播放器中打開它。",
+    "videoCantPlay": "此影片無法在這裡播放。「播放」會在你的影片播放器中打開它。",
+    "unmodifiedOriginals": "未修改的原始檔",
+    "unmodifiedOriginalsHint": "拍攝或匯入時的原始檔",
+    "allTimesIn": "所有時間均為 {zone}",
+    "placeOf": "第 {n} 張，共 {count} 張",
+    "burstPlace": "連拍 · 第 {n} 張，共 {count} 張"
   },
   "reminders": {
     "title": "提醒事項",
@@ -1050,7 +1071,17 @@
     "undo": {
       "deleted": "已刪除「{title}」",
       "undo": "還原"
-    }
+    },
+    "noneMatch": "沒有符合的提醒事項。",
+    "nothingInList": "此列表中尚無內容。",
+    "allDoneHere": "這裡已全部完成。",
+    "capped": "顯示前 {shown} 個。此列表中還有 {more} 個。",
+    "movedTo": "已搬移到 {list}",
+    "tagCountOne": "#{tag}，{count} 個提醒事項",
+    "tagCountMany": "#{tag}，{count} 個提醒事項",
+    "urgentOn": "開",
+    "listInfoTitle": "「{title}」資訊",
+    "urlFor": "「{title}」的 URL"
   },
   "calendar": {
     "newEvent": "新增行程",
@@ -1277,7 +1308,24 @@
     "upToDate": "「{title}」已是最新",
     "copiedEvent": "已拷貝「{title}」",
     "addedCalendar": "已加入「{title}」",
-    "subscribedTo": "已訂閱「{title}」"
+    "subscribedTo": "已訂閱「{title}」",
+    "rowStarts": "開始",
+    "rowEnds": "結束",
+    "rowTimeZone": "時區",
+    "rowCalendar": "行事曆",
+    "rowAlert": "提醒",
+    "rowSecondAlert": "第二個提醒",
+    "rowRepeat": "重複",
+    "joinMeeting": "加入 {service}",
+    "unsubscribeFrom": "取消訂閱「{title}」？",
+    "notRefreshedWhy": "未重新整理：{problem}",
+    "noEventsMatch": "沒有符合「{query}」的行程。",
+    "seriesDeleteBody": "要僅刪除此行程、刪除此行程及所有未來的行程，還是刪除此系列中的所有行程？",
+    "seriesChangeBody": "要僅更改此行程、更改此行程及所有未來的行程，還是更改此系列中的所有行程？",
+    "zoneButton": "時區：{city}，{offset}",
+    "dayItemsOne": "{date}，{count} 項",
+    "dayItemsMany": "{date}，{count} 項",
+    "subscribeAddress": "webcal:// 或 https:// 位址"
   },
   "contacts": {
     "title": "聯絡人",
@@ -1467,7 +1515,24 @@
     "detailRemove": "移除第 {n} 項",
     "addressLabel": "第 {n} 個地址的標籤",
     "addressCustomLabel": "第 {n} 個地址的自訂標籤",
-    "addressRemove": "移除第 {n} 個地址"
+    "addressRemove": "移除第 {n} 個地址",
+    "copiedLower": "已拷貝",
+    "selectedOne": "已選取 {count} 位聯絡人",
+    "selectedMany": "已選取 {count} 位聯絡人",
+    "importedOne": "已匯入 {count} 位聯絡人。",
+    "importedMany": "已匯入 {count} 位聯絡人。",
+    "importKnownOne": "{count} 位已在聯絡人中的聯絡人已略過。",
+    "importKnownMany": "{count} 位已在聯絡人中的聯絡人已略過。",
+    "importFailedOne": "{count} 個無法讀取。",
+    "importFailedMany": "{count} 個無法讀取。",
+    "addressNotSaved": "地址未儲存。{why}",
+    "removeFromNamedList": "從「{name}」中移除",
+    "duplicatesOne": "{count} 個人有多張名片",
+    "duplicatesMany": "{count} 個人有多張名片",
+    "pictureKinds": "請選擇 JPEG、PNG、GIF、BMP 或 WebP 圖片。",
+    "pictureUnreadable": "無法讀取此圖片。請選擇其他圖片。",
+    "pictureTooLarge": "此圖片太大，無法使用。請選擇較小的圖片。",
+    "customLabelPlaceholder": "標籤"
   },
   "drive": {
     "kinds": {
@@ -1611,7 +1676,13 @@
     "nowChangedSince": "{holds}，在這裡顯示之後，已在另一台裝置上{said}。它會連同其中的所有內容一起移到「最近刪除」。",
     "nowChangedPlain": "{holds}。它在這裡顯示之後，已在另一台裝置上更改。它會連同其中的所有內容一起移到「最近刪除」。",
     "fromPath": "來自 {path}",
-    "openingFolder": "正在打開「{name}」…"
+    "openingFolder": "正在打開「{name}」…",
+    "cantCopyIntoItself": "無法將「{name}」拷貝到它自身內部的檔案夾中。",
+    "cantMoveIntoItself": "無法將「{name}」搬移到它自身內部的檔案夾中。",
+    "changedElsewhere": "「{name}」在這裡顯示後已在其他裝置上更改，因此未被取代。",
+    "pasteNotHere": "無法將 iCloud 雲碟中其他位置的項目貼上到 App 的檔案夾中。請改為從這台電腦上傳檔案。",
+    "quickLook": "快速查看：{name}",
+    "modifiedOn": "修改日期：{when}"
   },
   "shortcuts": {
     "title": "鍵盤快速鍵",
@@ -1772,7 +1843,13 @@
     "addContact": "加入聯絡人",
     "addContacts": "加入 {count} 位聯絡人",
     "allDay": "{day}，整天",
-    "cancel": "取消"
+    "cancel": "取消",
+    "cantOpen": "無法打開「{file}」",
+    "cantAdd": "無法加入。{reason}",
+    "addedOne": "已加入 {count} 個行程。",
+    "addedMany": "已加入 {count} 個行程。",
+    "notAddedOne": "{count} 個無法加入：",
+    "notAddedMany": "{count} 個無法加入："
   },
   "quick": {
     "notes": "備忘錄",
@@ -1940,6 +2017,10 @@
     "showFailedUploads": "顯示未上傳的項目",
     "pause": "暫停",
     "play": "播放",
-    "actionsFor": "「{name}」的動作"
+    "actionsFor": "「{name}」的動作",
+    "screenFailed": "無法顯示{name}。儲存的內容未受影響。",
+    "screenOpenAgain": "重新打開{name}",
+    "andMore": "以及另外 {count} 個",
+    "actionInNotice": "{message}。通知中有「{action}」。"
   }
 }

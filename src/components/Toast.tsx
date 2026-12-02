@@ -116,7 +116,7 @@ export function ToastHost({ children }: { children?: React.ReactNode }) {
     const fresh = list.filter((t) => !told.current.has(t.id));
     if (!fresh.length) return undefined;
     for (const t of fresh) told.current.add(t.id);
-    const polite = fresh.filter((t) => t.tone !== "error").map((t) => (t.action ? `${t.message}. ${t.action.label} is in the notice.` : t.message)).pop();
+    const polite = fresh.filter((t) => t.tone !== "error").map((t) => (t.action ? translate("ui.actionInNotice", { message: t.message, action: t.action.label }) : t.message)).pop();
     if (!polite) return undefined;
     // Emptied, then set a moment later, so the same words twice are said twice.
     setSaid("");

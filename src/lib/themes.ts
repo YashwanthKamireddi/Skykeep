@@ -2,7 +2,7 @@
  * Themes: small JSON files of colours and font names that anyone can make (docs/theming.md),
  * read from Skykeep's themes folder (themes.rs) and drawn through Skykeep's own design.
  *
- * A theme can only say what its public keys say: each appearance's window, sheet, field,
+ * A theme can only say what its public keys say: each appearance's window, sheet, field, sidebar,
  * three text colours, separator, accent, Notes' and Calendar's colours and the red for
  * danger, and the fonts by name. Everything else (glass, fills, hover and press shades,
  * focus rings) is worked out from those, as Skykeep's own look is. Nothing in a theme is run
@@ -23,6 +23,7 @@ const COLOUR_KEYS = [
   "background",
   "sheet",
   "field",
+  "sidebar",
   "text",
   "secondaryText",
   "tertiaryText",
@@ -69,7 +70,7 @@ export interface Adjustment {
 }
 
 /** Skykeep's own values for each appearance, as tokens.css draws them. */
-const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "accent" | "notes" | "calendar">>> = {
+const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "sidebar" | "accent" | "notes" | "calendar">>> = {
   light: {
     background: "#eef2f7",
     sheet: "#ffffff",
@@ -89,6 +90,15 @@ const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "accent" | "
     danger: "#ff6b6b",
   },
 };
+
+/** Skykeep's own glass colour (tokens.css --veil-rgb), where a theme leaves its surfaces as they are. */
+const VEIL: Record<Scheme, number[]> = { light: [246, 248, 252], dark: [34, 40, 50] };
+/** How much of the glass colour a frosted window's plates keep: enough to read as a card of
+ *  its own, little enough that the desktop still shows through it as it does the window. */
+const PLATE = 0.4;
+/** How much of the window's colour a header keeps over what scrolls under it: words under it
+ *  show at a tenth, at about 1.2:1, too faint to read as a second line of text. */
+const SCRIM = 0.9;
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const HEX_ALPHA = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -203,7 +213,7 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   const sheet = rgb(colours.sheet ?? d.sheet);
   // A theme that sets its window but no field: its fields take its sheet, not Skykeep's field,
   // which belongs to Skykeep's window and would be checked (and drawn) against the wrong one.
-  const surfacesSet = Boolean(colours.background || colours.sheet || colours.field);
+  const surfacesSet = Boolean(colours.background || colours.sheet || colours.field || colours.sidebar);
   const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
   const field = rgb(fieldHex);
   const way = towards(bg);
@@ -211,6 +221,10 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
   if (surfacesSet) out.surfaces["--field"] = fieldHex;
+  // The sidebars' own colour (every app's, Settings' and Home's tiles), drawn as their glass is;
+  // left out, it is the glass worked out below from the window and the sheet.
+  const sidebar = colours.sidebar ? rgb(colours.sidebar) : null;
+  if (sidebar) out.surfaces["--plate-rgb"] = triple(sidebar);
   if (colours.background || colours.sheet) {
     // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
     if (scheme === "light") {
@@ -241,9 +255,10 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
     if (hex !== rgbHex(start)) adjusted.push({ key: `${scheme}.${key}`, from: rgbHex(start), to: hex, needed });
     if (given || hex !== rgbHex(start)) out.text[token] = hex;
   };
-  check("text", "--text", colours.text, d.text, [bg, sheet, field], 7);
-  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [bg, sheet], 4.5);
-  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [bg, sheet], 4.5);
+  const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
+  check("text", "--text", colours.text, d.text, on(bg, sheet, field), 7);
+  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, on(bg, sheet), 4.5);
+  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, on(bg, sheet), 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet], 4.5);
   if (colours.separator) out.text["--separator"] = colours.separator;
   // Increase Contrast keeps its own firmer secondary text and edges; the main text and the red
@@ -253,7 +268,7 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   if (out.text["--danger"]) out.firm["--danger"] = out.text["--danger"];
 
   const shades = (seed: string, more: boolean) => {
-    const s = accentShades(rgb(seed), scheme, { more, surfaces: [bg, sheet] });
+    const s = accentShades(rgb(seed), scheme, { more, surfaces: on(bg, sheet) });
     return {
       "--accent": s.accent,
       "--accent-strong": s.strong,
@@ -282,10 +297,21 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
  * blended in encoded sRGB as CSS and compositors blend.
  */
 export function frostFloor(bgHex: string, roles: [string, number][]): number {
-  const bg = hexRgb(bgHex);
-  const over = (a: number, back: number): Rgb => bg.map((c) => a * c + (1 - a) * back) as unknown as Rgb;
+  return layerFloor(bgHex, [[0, 0, 0], [255, 255, 255]], roles);
+}
+
+/**
+ * The same least, for a see-through layer laid on something already see-through: a frosted
+ * window's sidebar on the window's own tint. What is under it lies, channel by channel, between
+ * `under`'s two ends (the window's tint over black and over white), so the layer is read over
+ * both, as frostFloor reads the window over black and white.
+ */
+export function layerFloor(layerHex: string, under: [Rgb, Rgb], roles: [string, number][]): number {
+  const layer = hexRgb(layerHex);
+  const over = (a: number, back: Rgb): Rgb => layer.map((c, i) => a * c + (1 - a) * back[i]) as unknown as Rgb;
   const reads = (a: number) =>
-    [0, 255].every((back) => roles.every(([text, need]) => contrast(hexRgb(text), over(a, back)) >= need));
+    under.every((back) => roles.every(([text, need]) => contrast(hexRgb(text), over(a, back)) >= need));
+  if (reads(0)) return 0;
   if (!reads(1)) return 1;
   let lo = 0;
   let hi = 1;
@@ -338,6 +364,19 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
   // its text reads over any backdrop. Only where the window was made see-through and nothing
   // asks for solid (lib/frost.ts marks the root data-frost); Pure Black and Increase Contrast
   // keep their solid window.
+  //
+  // What sits on the window goes see-through with it, each from the theme's own colours:
+  //   --plate  the glass cards on the window (every sidebar, Settings' own, Home's tiles): the
+  //            theme's `sidebar`, or else the glass colour worked out from the sheet (resolve's
+  //            --veil-rgb), at PLATE, so the
+  //            desktop still shows through it, raised to what reads over the window's tint;
+  //   --cover  what hides something under it and should look like the window (a reminder's
+  //            line where the line for now runs through it): the window's colour at the floor,
+  //            at which text reads over anything under it;
+  //   --scrim  what a header lays over content scrolling under it (Photos' header): the window's
+  //            colour at SCRIM, or the floor where that is more, so a heading passing under the
+  //            title is gone rather than a ghost of words behind words. Laid only while content
+  //            is under it (photos.css); Contacts' letters scroll with the names (app.css).
   if (theme.window?.material === "frosted") {
     for (const scheme of ["light", "dark"] as const) {
       const colours = theme[scheme] ?? {};
@@ -355,10 +394,18 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
       ];
       const floor = frostFloor(bg, roles);
       const alpha = Math.min(1, Math.max(theme.window.tint ?? floor, floor));
-      const [rr, gg, bb] = hexRgb(bg);
+      const own = hexRgb(bg);
+      const under: [Rgb, Rgb] = [
+        own.map((c) => alpha * c) as unknown as Rgb,
+        own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
+      ];
+      const glass = (r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme];
+      const glassHex = rgbHex(glass as unknown as Rgb);
+      const plate = Math.max(PLATE, layerFloor(glassHex, under, roles));
+      const rgba = (c: readonly number[], a: number) => `rgba(${c.map((v) => Math.round(v)).join(", ")}, ${a.toFixed(3)})`;
       css += block(
         `:root:root:root[data-scheme="${scheme}"][data-frost]:not([data-black]):not([data-contrast="more"])`,
-        { "--window-tint": `rgba(${rr}, ${gg}, ${bb}, ${alpha.toFixed(3)})` },
+        { "--window-tint": rgba(own, alpha), "--plate": rgba(glass, plate), "--cover": rgba(own, floor), "--scrim": rgba(own, Math.max(SCRIM, floor)) },
       );
     }
   }

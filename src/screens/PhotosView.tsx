@@ -5,7 +5,7 @@
  */
 import { dateLocale } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
-import { t, useI18n, type Key } from "../lib/i18n";
+import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { useActiveRef, useScreenActive } from "../lib/screen";
 import { putAway, watchNear } from "../lib/near";
@@ -53,7 +53,7 @@ import { useReveal } from "../lib/reveal";
 import { Picker } from "../components/Picker";
 import { KEEP, PAGE, PhotoList, PhotoStore } from "./photos/list";
 import { GridPlace, type Anchor } from "./photos/place";
-import { Periods, monthName, type Level, type Place } from "./photos/Periods";
+import { Periods, markUnder, monthName, type Level, type Place } from "./photos/Periods";
 import { same } from "../lib/same";
 import { composing } from "../lib/keys";
 import { carryPicture } from "../lib/dragPicture";
@@ -1427,7 +1427,7 @@ export function PhotosView() {
           {photos && photos.length > 1 && open !== null && !inBurst && (
             <span className="px-viewer-place">
               {" · "}
-              {(open + 1).toLocaleString()} of {photos.length.toLocaleString()}
+              {t("photos.placeOf", { n: (open + 1).toLocaleString(), count: photos.length.toLocaleString() })}
             </span>
           )}
         </span>
@@ -3110,6 +3110,7 @@ export function PhotosView() {
   // month: at the foot of three hundred months, measuring each one on every frame was work
   // the scroll itself was waiting for.
   const onScroll = useCallback(() => {
+    markUnder(scroller.current);
     if (looking.current) return;
     looking.current = true;
     window.setTimeout(() => {
@@ -3141,6 +3142,12 @@ export function PhotosView() {
   const away = periodsHere && level !== "all";
   const awayRef = useRef(away);
   awayRef.current = away;
+  // The header's fade follows whichever of the two is showing (markUnder): Years and Months come
+  // in at their own place, which no scroll of theirs may have said yet.
+  useLayoutEffect(() => {
+    const grid = scroller.current;
+    markUnder(away ? (grid?.parentElement?.querySelector<HTMLElement>(":scope > .px-periods") ?? null) : grid);
+  }, [away, drawn.view, drawn.album, drawn.query]);
   // The library's months, with their counts and key photos, asked of the library whenever Years
   // or Months is shown and again whenever the library changes under them.
   const [periodMonths, setPeriodMonths] = useState<PhotoMonth[] | null>(null);
@@ -3983,21 +3990,21 @@ export function PhotosView() {
             })()}
           >
             {drawn.query
-              ? `No photos match “${drawn.query}”. Search finds names, titles, captions, keywords, years and months.`
+              ? t("photos.noneMatch", { query: drawn.query })
               : drawn.album
-              ? "Photos you add to this album show here."
-              : ({
-                  library: "Your photos and videos show here.",
-                  recents: "Photos you add show here first.",
-                  favorites: "Click the heart on a photo to keep it here.",
-                  videos: "Your videos show here.",
-                  portrait: "Your Portrait photos show here.",
-                  panoramas: "Your panoramas show here.",
-                  screenshots: "Your screenshots show here.",
-                  rated: "Photos you give stars to show here.",
-                  hidden: "Photos you hide wait here, out of your library.",
-                  recentlyDeleted: "Photos you delete stay here for 30 days.",
-                } as Partial<Record<PhotoView, string>>)[drawn.view] ?? "Your photos show here."}
+              ? t("photos.emptyAlbum")
+              : t(({
+                  library: "photos.emptyLibrary",
+                  recents: "photos.emptyRecents",
+                  favorites: "photos.emptyFavorites",
+                  videos: "photos.emptyVideos",
+                  portrait: "photos.emptyPortrait",
+                  panoramas: "photos.emptyPanoramas",
+                  screenshots: "photos.emptyScreenshots",
+                  rated: "photos.emptyRated",
+                  hidden: "photos.emptyHidden",
+                  recentlyDeleted: "photos.emptyRecentlyDeleted",
+                } as Partial<Record<PhotoView, Key>>)[drawn.view] ?? "photos.emptyAny")}
           </EmptyState>
         )}
 
@@ -4304,8 +4311,8 @@ export function PhotosView() {
                   {videoBase && (
                     <p className="px-video-note" role="status">
                       {videoSupport && videoSupport.missing.length > 0
-                        ? `This video can't play here: this computer is missing ${videoSupport.missing.join(" and ")}. Install it, then reopen Skykeep. Until then, Play opens it in your video player.`
-                        : "This video can't play here. Play opens it in your video player."}
+                        ? t("photos.videoMissing", { what: new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(videoSupport.missing) })
+                        : t("photos.videoCantPlay")}
                     </p>
                   )}
                 </div>
@@ -4458,7 +4465,7 @@ export function PhotosView() {
               {inBurst && (
                 <div className="px-mark is-burst" role="status">
                   <Layers size={13} aria-hidden="true" />
-                  Burst · {(open ?? 0) + 1} of {inBurst.count}
+                  {t("photos.burstPlace", { n: (open ?? 0) + 1, count: inBurst.count })}
                   <button className="px-mark-done" onClick={() => void leaveBurst(true)}>
                     {t("photos.done")}
                   </button>
@@ -4543,7 +4550,7 @@ export function PhotosView() {
                           key={n}
                           role="radio"
                           aria-checked={(shown.rating ?? 0) === n}
-                          aria-label={`${n} ${n === 1 ? "star" : "stars"}`}
+                          aria-label={t(n === 1 ? "photos.starOne" : "photos.starMany", { count: n })}
                           className={`px-star${(shown.rating ?? 0) >= n ? " is-on" : ""}`}
                           disabled={place === "recentlyDeleted"}
                           onClick={() => void rate(shown, (shown.rating ?? 0) === n ? 0 : n)}

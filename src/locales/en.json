@@ -61,7 +61,8 @@
     "notAvailable": "Not available",
     "appUpdating": "Updating {name}…",
     "appFailed": "{name} didn’t update: {reason}",
-    "appUnavailable": "{name} isn’t available"
+    "appUnavailable": "{name} isn’t available",
+    "didntUpdate": "It didn’t update"
   },
   "settings": {
     "yourAppleAccount": "Your Apple Account",
@@ -819,7 +820,27 @@
     "addedToMany": "{count} added to {album}",
     "addToLibrary": "Add to Library",
     "viewBurst": "View all {count} photos in this burst",
-    "addToNamedAlbum": "Add to {album}"
+    "addToNamedAlbum": "Add to {album}",
+    "noneMatch": "No photos match “{query}”. Search finds names, titles, captions, keywords, years and months.",
+    "emptyAlbum": "Photos you add to this album show here.",
+    "emptyLibrary": "Your photos and videos show here.",
+    "emptyRecents": "Photos you add show here first.",
+    "emptyFavorites": "Click the heart on a photo to keep it here.",
+    "emptyVideos": "Your videos show here.",
+    "emptyPortrait": "Your Portrait photos show here.",
+    "emptyPanoramas": "Your panoramas show here.",
+    "emptyScreenshots": "Your screenshots show here.",
+    "emptyRated": "Photos you give stars to show here.",
+    "emptyHidden": "Photos you hide wait here, out of your library.",
+    "emptyRecentlyDeleted": "Photos you delete stay here for 30 days.",
+    "emptyAny": "Your photos show here.",
+    "videoMissing": "This video can’t play here: this computer is missing {what}. Install it, then reopen Skykeep. Until then, Play opens it in your video player.",
+    "videoCantPlay": "This video can’t play here. Play opens it in your video player.",
+    "unmodifiedOriginals": "Unmodified Originals",
+    "unmodifiedOriginalsHint": "Originals as captured or imported",
+    "allTimesIn": "All times are {zone}",
+    "placeOf": "{n} of {count}",
+    "burstPlace": "Burst · {n} of {count}"
   },
   "reminders": {
     "title": "Reminders",
@@ -1050,7 +1071,17 @@
     "undo": {
       "deleted": "Deleted “{title}”",
       "undo": "Undo"
-    }
+    },
+    "noneMatch": "No reminders match.",
+    "nothingInList": "Nothing in this list yet.",
+    "allDoneHere": "All done here.",
+    "capped": "Showing the first {shown}. {more} more are in this list.",
+    "movedTo": "Moved to {list}",
+    "tagCountOne": "#{tag}, {count} reminder",
+    "tagCountMany": "#{tag}, {count} reminders",
+    "urgentOn": "On",
+    "listInfoTitle": "“{title}” Info",
+    "urlFor": "URL for {title}"
   },
   "calendar": {
     "newEvent": "New Event",
@@ -1277,7 +1308,24 @@
     "upToDate": "“{title}” is up to date",
     "copiedEvent": "Copied “{title}”",
     "addedCalendar": "Added “{title}”",
-    "subscribedTo": "Subscribed to “{title}”"
+    "subscribedTo": "Subscribed to “{title}”",
+    "rowStarts": "starts",
+    "rowEnds": "ends",
+    "rowTimeZone": "time zone",
+    "rowCalendar": "calendar",
+    "rowAlert": "alert",
+    "rowSecondAlert": "2nd alert",
+    "rowRepeat": "repeat",
+    "joinMeeting": "Join {service}",
+    "unsubscribeFrom": "Unsubscribe from “{title}”?",
+    "notRefreshedWhy": "Not refreshed: {problem}",
+    "noEventsMatch": "No events match “{query}”.",
+    "seriesDeleteBody": "Do you want to delete only this event, this and all future events, or all events in the series?",
+    "seriesChangeBody": "Do you want to change only this event, this and all future events, or all events in the series?",
+    "zoneButton": "Time zone: {city}, {offset}",
+    "dayItemsOne": "{date}, {count} item",
+    "dayItemsMany": "{date}, {count} items",
+    "subscribeAddress": "webcal:// or https:// address"
   },
   "contacts": {
     "title": "Contacts",
@@ -1467,7 +1515,24 @@
     "detailRemove": "Remove detail {n}",
     "addressLabel": "Label for address {n}",
     "addressCustomLabel": "Custom label for address {n}",
-    "addressRemove": "Remove address {n}"
+    "addressRemove": "Remove address {n}",
+    "copiedLower": "copied",
+    "selectedOne": "{count} Contact Selected",
+    "selectedMany": "{count} Contacts Selected",
+    "importedOne": "{count} contact imported.",
+    "importedMany": "{count} contacts imported.",
+    "importKnownOne": "{count} contact already in Contacts was left out.",
+    "importKnownMany": "{count} contacts already in Contacts were left out.",
+    "importFailedOne": "{count} couldn’t be read.",
+    "importFailedMany": "{count} couldn’t be read.",
+    "addressNotSaved": "Address not saved. {why}",
+    "removeFromNamedList": "Remove from “{name}”",
+    "duplicatesOne": "{count} person has more than one card",
+    "duplicatesMany": "{count} people have more than one card",
+    "pictureKinds": "Choose a JPEG, PNG, GIF, BMP or WebP picture.",
+    "pictureUnreadable": "This picture can’t be read. Choose another.",
+    "pictureTooLarge": "This picture is too large to use. Choose a smaller one.",
+    "customLabelPlaceholder": "label"
   },
   "drive": {
     "kinds": {
@@ -1577,7 +1642,7 @@
     "renameItem": "Rename {name}",
     "more": "More",
     "downloading": "Downloading…",
-    "moveOne": "Move {name}",
+    "moveOne": "Move “{name}”",
     "moveMany": "Move {count} Items",
     "moveHere": "Move here",
     "cancel": "Cancel",
@@ -1611,7 +1676,13 @@
     "nowChangedSince": "{holds}, with {said} since it was shown here, on another device. It goes to Recently Deleted with everything in it.",
     "nowChangedPlain": "{holds}. It changed since it was shown here, on another device. It goes to Recently Deleted with everything in it.",
     "fromPath": "From {path}",
-    "openingFolder": "Opening {name}…"
+    "openingFolder": "Opening {name}…",
+    "cantCopyIntoItself": "“{name}” can’t be copied into a folder inside itself.",
+    "cantMoveIntoItself": "“{name}” can’t be moved into a folder inside itself.",
+    "changedElsewhere": "“{name}” changed on another device since it was shown here, so it wasn’t replaced.",
+    "pasteNotHere": "Items from elsewhere in iCloud Drive can’t be pasted into an app’s folder. Upload files from this computer instead.",
+    "quickLook": "Quick Look: {name}",
+    "modifiedOn": "Modified {when}"
   },
   "shortcuts": {
     "title": "Keyboard Shortcuts",
@@ -1772,7 +1843,13 @@
     "addContact": "Add Contact",
     "addContacts": "Add {count} Contacts",
     "allDay": "{day}, all day",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "cantOpen": "Can’t open “{file}”",
+    "cantAdd": "Can’t be added. {reason}",
+    "addedOne": "{count} event was added.",
+    "addedMany": "{count} events were added.",
+    "notAddedOne": "{count} couldn’t be added:",
+    "notAddedMany": "{count} couldn’t be added:"
   },
   "quick": {
     "notes": "Notes",
@@ -1940,6 +2017,10 @@
     "showFailedUploads": "Show what didn’t upload",
     "pause": "Pause",
     "play": "Play",
-    "actionsFor": "Actions for {name}"
+    "actionsFor": "Actions for {name}",
+    "screenFailed": "{name} couldn’t be shown. Nothing stored was affected.",
+    "screenOpenAgain": "Open {name} Again",
+    "andMore": "and {count} more",
+    "actionInNotice": "{message}. {action} is in the notice."
   }
 }

@@ -1,3 +1,4 @@
+import { listenHere } from "../lib/listenHere";
 import { ToastHost, toast } from "../components/Toast";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { EmptyState } from "../components/EmptyState";
@@ -182,7 +183,7 @@ function FirstSyncHint() {
  */
 const REVEAL = "quince://reveal";
 let revealedScreen: string | null = null;
-void listen<Reveal>(REVEAL, (e) => {
+void listenHere<Reveal>(REVEAL, (e) => {
   revealedScreen = e.payload.screen;
   reveal(e.payload);
   window.dispatchEvent(new CustomEvent("quince:revealed"));
@@ -213,7 +214,7 @@ if (new URLSearchParams(window.location.search).get("new") === "event") startNew
     }
   }
 }
-void listen(NEW_EVENT, startNewEvent).catch(() => {});
+void listenHere(NEW_EVENT, startNewEvent).catch(() => {});
 
 
 /** The app this window opens on, when it was opened as one (`?app=notes`, from its launcher

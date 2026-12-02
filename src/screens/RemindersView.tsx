@@ -2166,22 +2166,22 @@ export function RemindersView() {
           <>
             <p className="side-heading rx-side-heading">{t("reminders.tagsHeading")}</p>
             <div className="rx-tags" role="group" aria-label={t("reminders.tagsHeading")}>
-              {tags.map((t) => {
-                const current = !searching && picked.type === "tag" && picked.name.toLowerCase() === t.name.toLowerCase();
+              {tags.map((tag) => {
+                const current = !searching && picked.type === "tag" && picked.name.toLowerCase() === tag.name.toLowerCase();
                 return (
                   <button
-                    key={t.name}
+                    key={tag.name}
                     className="rx-tag-chip"
-                    data-tag={t.name}
+                    data-tag={tag.name}
                     aria-current={current}
-                    aria-label={`#${t.name}, ${t.open} ${t.open === 1 ? "reminder" : "reminders"}`}
+                    aria-label={t(tag.open === 1 ? "reminders.tagCountOne" : "reminders.tagCountMany", { tag: tag.name, count: tag.open })}
                     onClick={() => {
                       setQuery("");
-                      setSelection({ type: "tag", name: t.name });
+                      setSelection({ type: "tag", name: tag.name });
                       setDetail(true);
                     }}
                   >
-                    #{t.name}
+                    #{tag.name}
                   </button>
                 );
               })}
@@ -2293,8 +2293,7 @@ export function RemindersView() {
 
         {heldBack > 0 && (
           <p className="rx-capped" role="status">
-            Showing the first {MOST_AT_ONCE.toLocaleString()} — {heldBack.toLocaleString()} more
-            are in this list.
+            {t("reminders.capped", { shown: MOST_AT_ONCE.toLocaleString(), more: heldBack.toLocaleString() })}
           </p>
         )}
 
@@ -2431,11 +2430,11 @@ export function RemindersView() {
         {loaded && items.length === 0 && !error && lists.length > 0 && (
           <EmptyState className="rx-empty">
             {searching
-              ? "No reminders match."
+              ? t("reminders.noneMatch")
               : inList
                 ? showDone
-                  ? "Nothing in this list yet."
-                  : "All done here."
+                  ? t("reminders.nothingInList")
+                  : t("reminders.allDoneHere")
                 : smartKind === "completed"
                   ? t("reminders.noCompleted")
                   : t("reminders.noReminders")}
@@ -2929,7 +2928,7 @@ const ReminderRow = memo(function ReminderRow({
           <span className="rx-meta">
             {justMoved ? (
               <span className="rx-moved" role="status">
-                Moved to {justMoved}
+                {t("reminders.movedTo", { list: justMoved })}
               </span>
             ) : (
               <>
@@ -3315,8 +3314,8 @@ function ListInfo({ list, onClose, onDone }: {
   return (
     <Portal>
     <div className="modal-veil" onClick={onClose}>
-      <div ref={sheet} className="modal-sheet rx-info" role="dialog" aria-modal="true" aria-label={`\u201c${list.title}\u201d Info`} onClick={(e) => e.stopPropagation()}>
-        <h2>“{list.title}” Info</h2>
+      <div ref={sheet} className="modal-sheet rx-info" role="dialog" aria-modal="true" aria-label={t("reminders.listInfoTitle", { title: list.title })} onClick={(e) => e.stopPropagation()}>
+        <h2>{t("reminders.listInfoTitle", { title: list.title })}</h2>
         <span className="rx-info-mark" style={{ background: shown }} aria-hidden="true">
           <Glyph name="list" />
         </span>
@@ -3433,7 +3432,7 @@ function UrlField({ reminder, url, onSave }: { reminder: Reminder; url: string |
         key={`${reminder.guid}-${url ?? ""}`}
         defaultValue={url ?? ""}
         placeholder={t("reminders.addUrl")}
-        aria-label={`URL for ${reminder.title}`}
+        aria-label={t("reminders.urlFor", { title: reminder.title })}
         onBlur={(e) => {
           const typed = e.target.value.trim();
           if (typed !== (url ?? "")) onSave(typed || null);
@@ -3905,7 +3904,7 @@ function ZoneAndUrgent({ reminder, more }: { reminder: Reminder; more: ReminderM
         <>
           <div className="rx-field">
             <span>{t("reminders.urgent")}</span>
-            <span className="rx-value">On</span>
+            <span className="rx-value">{t("reminders.urgentOn")}</span>
           </div>
           <p className="rx-hint">{t("ui.setOnYourIPhoneItRingsAsAnAlarmEvenInAFocusOrOnS")}</p>
         </>

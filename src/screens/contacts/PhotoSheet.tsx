@@ -83,7 +83,7 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
   const open = (file: File | null | undefined) => {
     if (!file) return;
     if (!/^image\/(png|jpeg|gif|bmp|webp)$/.test(file.type)) {
-      setProblem("Choose a JPEG, PNG, GIF, BMP or WebP picture.");
+      setProblem(t("contacts.pictureKinds"));
       return;
     }
     const src = URL.createObjectURL(file);
@@ -94,7 +94,7 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
       setLoaded(l);
       setView(within(l, { cx: l.w / 2, cy: l.h / 2, scale: minScale(l) }));
     };
-    img.onerror = () => setProblem("This picture can't be read. Choose another.");
+    img.onerror = () => setProblem(t("contacts.pictureUnreadable"));
     img.src = src;
   };
 
@@ -103,7 +103,7 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
     if (!loaded || !view) return;
     const encoded = encode(loaded);
     if (!encoded) {
-      setProblem("This picture is too large to use. Choose a smaller one.");
+      setProblem(t("contacts.pictureTooLarge"));
       return;
     }
     const side = (2 * RADIUS) / view.scale;

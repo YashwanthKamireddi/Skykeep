@@ -140,7 +140,7 @@ export function DownloadTray() {
                       <b>{f.path}</b> {f.error}
                     </li>
                   ))}
-                  {v.unnamed > 0 && <li>and {v.unnamed} more</li>}
+                  {v.unnamed > 0 && <li>{t("ui.andMore", { count: v.unnamed })}</li>}
                   {v.forgettable && (
                     <li>
                       <button className="quiet download-show" onClick={() => void forgetDownload(v.batch, v.forgettable!)}>

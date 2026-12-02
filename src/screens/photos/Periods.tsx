@@ -20,6 +20,19 @@ export type Place = { year: number; month?: number };
 export const monthName = (year: number, month: number) =>
   new Date(year, month - 1, 15).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
 
+/**
+ * Whether anything is under the header floating over the library, said on their column
+ * (`data-under`) by whichever of the grid and Years/Months is showing: a frosted window lays
+ * the header's fade only then (photos.css). Read on every scroll, before any throttling, so the
+ * fade is there from the first frame the photos reach it; written only when it changes.
+ */
+export const markUnder = (scroller: HTMLElement | null) => {
+  const column = scroller?.parentElement;
+  if (!scroller || !column) return;
+  const under = scroller.scrollTop > 0;
+  if (column.hasAttribute("data-under") !== under) column.toggleAttribute("data-under", under);
+};
+
 /** "212 Photos, 4 Videos", as the foot of the library counts. */
 const tally = (count: number, videos: number) => {
   const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
@@ -88,6 +101,9 @@ export function Periods({
   onMonth: (year: number, month: number) => void;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
+  // Come in (its months arrive after the step is taken), it says at once whether anything is
+  // under the header, in place of the grid it stands over.
+  useLayoutEffect(() => markUnder(box.current), []);
   const years = useMemo(() => (level === "years" ? yearsOf(months) : []), [level, months]);
   const tiles = useMemo(() => {
     const list =
@@ -193,6 +209,7 @@ export function Periods({
   const onScroll = () => {
     const el = box.current;
     if (!el) return;
+    markUnder(el);
     setTop(el.scrollTop);
     if (rowH <= 0) return;
     // The tile the keys rest on while its row is on screen; else the first of the top row.

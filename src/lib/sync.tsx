@@ -397,6 +397,6 @@ export function useServiceState(service: string): ServiceState {
   const working =
     updating.includes(service) ||
     (syncing && !landed && mine?.outcome !== "unavailable" && mine?.outcome !== "paused" && !preparing);
-  const failure = serviceErrors[service] ?? (mine?.outcome === "failed" ? (mine.detail ?? "It didn’t update") : null);
+  const failure = serviceErrors[service] ?? (mine?.outcome === "failed" ? (mine.detail ?? t("sync.didntUpdate")) : null);
   return { working, failure, lastSyncedAt, unavailable: mine?.outcome === "unavailable", preparing };
 }

@@ -85,19 +85,23 @@
       "properties": {
         "background": {
           "$ref": "#/$defs/colour",
-          "description": "The window, behind everything."
+          "description": "The window, behind everything. In Light, half of the sidebars' glass with the sheet."
         },
         "sheet": {
           "$ref": "#/$defs/colour",
-          "description": "Panes, cards and sheets that sit on the window."
+          "description": "Panes, cards and sheets that sit on the window; the sidebars' glass is worked out from it unless sidebar is set."
         },
         "field": {
           "$ref": "#/$defs/colour",
           "description": "Text fields and the search field."
         },
+        "sidebar": {
+          "$ref": "#/$defs/colour",
+          "description": "Every sidebar, Settings' own and Home's tiles, drawn as glass. Left out, worked out from the sheet (and in Light the window). Text is made to read on it as on the window."
+        },
         "text": {
           "$ref": "#/$defs/colour",
-          "description": "Text. Made to read at 7:1 on the window, a sheet and a field."
+          "description": "Text. Made to read at 7:1 on the window, a sheet, a field and the sidebar."
         },
         "secondaryText": {
           "$ref": "#/$defs/colour",

@@ -1274,7 +1274,7 @@ export function DriveView() {
       // Never into itself, or into a folder within it, as Finder will not.
       const insideItself = list.find((i) => inside.includes(i.drivewsid));
       const copying = list.filter((i) => !inside.includes(i.drivewsid));
-      if (insideItself) setError(`\u201c${driveName(insideItself)}\u201d can\u2019t be copied into a folder inside itself.`);
+      if (insideItself) setError(t("drive.cantCopyIntoItself", { name: driveName(insideItself) }));
       if (copying.length === 0) return;
       // Replace: what has the name goes to Recently Deleted first, so the copy takes its name.
       const replacing = clash === "replace" ? clashesHere(copying) : new Map<string, DriveItem>();
@@ -1299,7 +1299,7 @@ export function DriveView() {
           const old = replacing.get(item.drivewsid);
           if (old) {
             await api.driveDelete(old.drivewsid).then((removed) => {
-              if (removed.kind === "changed") throw new Error(`“${driveName(old)}” changed on another device since it was shown here, so it wasn’t replaced.`);
+              if (removed.kind === "changed") throw new Error(t("drive.changedElsewhere", { name: driveName(old) }));
             }).catch((e) => {
               // Still there: shown again, and this one not copied over it.
               setGone((g) => { const next = new Set(g); next.delete(goneKey(into, old.drivewsid)); return next; });
@@ -1497,7 +1497,7 @@ export function DriveView() {
     // Drive copies its items only beside the original: not into an app's library, a zone of
     // its own. Files from this machine go up into one (above).
     if (!takesDriveCopies(hereRef.current)) {
-      setError("Items from elsewhere in iCloud Drive can't be pasted into an app's folder. Upload files from this computer instead.");
+      setError(t("drive.pasteNotHere"));
       return;
     }
     // Something else copied since (text in another app): that is what is on the clipboard.
@@ -1507,7 +1507,7 @@ export function DriveView() {
     const inside = trailRef.current.map((t) => t.id);
     const insideItself = c.items.find((i) => inside.includes(i.drivewsid));
     if (move && insideItself) {
-      setError(`\u201c${driveName(insideItself)}\u201d can\u2019t be moved into a folder inside itself.`);
+      setError(t("drive.cantMoveIntoItself", { name: driveName(insideItself) }));
       return;
     }
     // Pasted where it was copied, a copy is a duplicate ("Report copy.pdf"), as in Finder.
@@ -2552,13 +2552,13 @@ function QuickLook({ item, thumb, busy, onOpen, onClose }: {
   return (
     <Portal>
       <div className="modal-veil drive-peek-veil" onClick={onClose}>
-        <div ref={sheet} className="modal-sheet drive-peek" role="dialog" aria-modal="true" aria-label={`Quick Look: ${driveName(item)}`} onClick={(e) => e.stopPropagation()}>
+        <div ref={sheet} className="modal-sheet drive-peek" role="dialog" aria-modal="true" aria-label={t("drive.quickLook", { name: driveName(item) })} onClick={(e) => e.stopPropagation()}>
           <div className={`drive-peek-face${thumb ? " has-thumb" : ""}`} aria-hidden="true">
             {thumb ? <img src={thumb} alt="" draggable={false} /> : <FileGlyph kind={item.kind} extension={item.extension} />}
           </div>
           <p className="drive-peek-name">{driveName(item)}</p>
           <p className="drive-peek-facts">{facts}</p>
-          {when && <p className="drive-peek-facts">Modified {when}</p>}
+          {when && <p className="drive-peek-facts">{t("drive.modifiedOn", { when })}</p>}
           <div className="drive-peek-actions">
             <button className="primary" disabled={busy} onClick={onOpen}>
               {container ? t("drive.open") : busy ? t("drive.downloading") : t("drive.downloadCopy")}
@@ -2595,7 +2595,6 @@ function MoveDialog({
   const here = trail[trail.length - 1];
   /** What is being moved: none of it can be gone into, which is what stops a folder going inside itself. */
   const moving = useMemo(() => new Set(items.map((i) => i.drivewsid)), [items]);
-  const what = items.length === 1 ? `\u201c${driveName(items[0])}\u201d` : t("photos.upItemMany", { count: items.length.toLocaleString() });
 
   useEffect(() => {
     let cancelled = false;
@@ -2660,7 +2659,7 @@ function MoveDialog({
         aria-label={items.length === 1 ? t("drive.moveOne", { name: driveName(items[0]) }) : t("drive.moveMany", { count: items.length })}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2>Move {what}</h2>
+        <h2>{items.length === 1 ? t("drive.moveOne", { name: driveName(items[0]) }) : t("drive.moveMany", { count: items.length })}</h2>
 
         <nav className="crumbs" aria-label={t("drive.destinationFolder")}>
           {trail.map((crumb, i) => (

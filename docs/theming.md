@@ -51,9 +51,10 @@ Each of `light` and `dark` can set:
 | `background` | The window, behind everything | |
 | `sheet` | Panes, cards and sheets on the window | |
 | `field` | Text fields and search | |
-| `text` | Text | 7:1 on the window, a sheet and a field |
-| `secondaryText` | Dates, counts, second lines | 4.5:1 on the window and a sheet |
-| `tertiaryText` | The quietest text | 4.5:1 on the window and a sheet |
+| `sidebar` | Every app's sidebar, Settings' own and Home's tiles, drawn as glass | |
+| `text` | Text | 7:1 on the window, a sheet, a field and the sidebar |
+| `secondaryText` | Dates, counts, second lines | 4.5:1 on the window, a sheet and the sidebar |
+| `tertiaryText` | The quietest text | 4.5:1 on the window, a sheet and the sidebar |
 | `separator` | Lines between rows; may carry alpha, `#rrggbbaa` | |
 | `accent` | Buttons, selection, links, in every app but Notes and Calendar | its text shade 4.5:1, its filled shade under white 4.5:1 |
 | `notes` | Notes' own colour (Skykeep's is amber) | as `accent` |
@@ -61,7 +62,7 @@ Each of `light` and `dark` can set:
 | `danger` | Delete and warnings | 4.5:1 on the window and a sheet |
 
 Colours are `#rgb` or `#rrggbb`. Skykeep works out everything else from these: the glass of
-sidebars and menus, hover and press shades, focus rings, and each accent's shades.
+sidebars (unless `sidebar` sets it) and menus, hover and press shades, focus rings, and each accent's shades.
 
 ### Fonts
 
@@ -76,13 +77,26 @@ aren't part of a theme: they follow your system's text size and Skykeep's zoom.
 ```
 
 A frosted theme makes Skykeep's windows see-through, with your desktop blurring what is behind
-them, as Kestrel, Hyprland or KDE do for other apps. Only the window's background goes
-see-through: sheets, sidebars, menus and fields stay solid, so text never sits over text.
+them, as Kestrel, Hyprland or KDE do for other apps. Everything that sits on the window goes
+see-through with it, in the theme's own colours:
+
+- **The window** keeps `tint` of its `background` colour.
+- **Sidebars**, Settings' own and Home's tiles are glass laid on it at 40%, so a card still reads
+  as a card while your desktop shows through it: your `sidebar` colour, or, left out, the glass
+  colour Skykeep works out from your `sheet` (and in Light, your `background` too), so it never
+  clashes with the window.
+- **What scrolls under a heading** fades under it rather than being hidden by a bar: Photos'
+  header lays the window's own see-through colour over the photos only while photos are under
+  it, and Contacts' letters scroll with the names, as Notes' headings do.
+- **The photo viewer** shows the photo over your desktop's frost.
+- **Menus, popovers, sheets and fields** keep their own solid material, so text never sits over
+  text.
 
 `tint` is how much of the window's own colour stays over what is behind, from 0 to 1. Skykeep
 raises it to the least at which every text colour still reads over any wallpaper, white or
 black, blurred or not (for a typical dark theme about 0.79), so frosted can't make Skykeep
-unreadable.
+unreadable. The glass of the sidebars is checked the same way, laid over the window, and raised
+where a theme's text would need it.
 
 - **Where:** Linux on Wayland (Hyprland, KDE Plasma, GNOME, COSMIC, Sway…). On X11 and on
   Windows the window stays solid for now.

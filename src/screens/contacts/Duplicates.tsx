@@ -30,7 +30,7 @@ export function DuplicatesBanner({ count, onOpen }: { count: number; onOpen: () 
       <span className="dupes-banner-text">
         <span className="dupes-banner-title">{t("ui.duplicatesFound")}</span>
         <span className="dupes-banner-sub">
-          {count === 1 ? "1 person has more than one card" : `${count} people have more than one card`}
+          {t(count === 1 ? "contacts.duplicatesOne" : "contacts.duplicatesMany", { count })}
         </span>
       </span>
       <ChevronRight size={16} strokeWidth={2} aria-hidden="true" className="dupes-banner-go" />

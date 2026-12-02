@@ -125,6 +125,20 @@
      animation in the first place. */
   --veil-float: var(--veil-rim), 0 0 0 var(--hairline) var(--veil-edge), var(--veil-lift);
 
+  /* Two roles a frosted window (themes.ts) draws see-through, the same paint until then:
+       --plate  a glass card that sits on the window and stays there: every sidebar, Settings'
+                own, Home's tiles. Frost, as above, in the glass's colour or a theme's own
+                `sidebar` (--plate-rgb, themes.ts).
+       --cover  what hides something under it and should look like the window itself: the time
+                now over Calendar's hours, a reminder's line over the hour lines, the ring that
+                parts overlapping faces. The window's colour.
+       --scrim  what a header lays over what scrolls under it: Photos' header. The window's
+                colour. */
+  --plate-rgb: var(--veil-rgb);
+  --plate: rgb(var(--plate-rgb) / 0.96);
+  --cover: var(--bg);
+  --scrim: var(--bg);
+
   /* Concentric corners: a shape inside another takes the outer radius less the padding
      between them, so the two curves share a centre. A menu's and a pop-up's 5px inset gives
      its highlighted line 7px corners; a list inside a floating card (the upload tray) its
@@ -352,6 +366,9 @@ body {
   -webkit-font-smoothing: antialiased;
   font-synthesis-weight: none;
 }
+/* A frosted window whose own colour carries the tint (lib/tint.ts): the page lays none of its
+   own over it, or the two would be twice as dense as the theme asks. */
+:root[data-native-tint][data-frost]:not([data-black]):not([data-contrast="more"]) body { background: transparent; }
 
 /* Scrollbars as a desktop app draws them: a thin rounded thumb on no track, not the toolkit's wide
    gutter — WebKitGTK otherwise paints GTK's own, a chunky bar beside every list. */
@@ -368,7 +385,7 @@ body {
 /* Where the engine has no backdrop blur, glass would be a see-through panel over text.
    Opaque instead, as Reduce Transparency draws it. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root:root:root { --veil: var(--bg); --veil-thick: var(--sheet); --veil-frost: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet); }
+  :root:root:root { --veil: var(--bg); --veil-thick: var(--sheet); --veil-frost: var(--sheet); --plate: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet); }
 }
 
 /* WebKitGTK: the same surfaces, frosted nearly to opaque, with no live blur (see "The two
@@ -409,7 +426,7 @@ body {
 @media (prefers-reduced-transparency: reduce) {
   /* Outranks the dark set, which is chosen by a theme as well as by the system. */
   :root:root:root { --veil: var(--bg); --veil-thick: var(--sheet); --veil-blur: none; --veil-rim: none;
-    --veil-frost: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet); }
+    --veil-frost: var(--sheet); --plate: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet); }
 }
 
 /* Increase Contrast turns the glass opaque: a11y.css, under data-contrast. */
