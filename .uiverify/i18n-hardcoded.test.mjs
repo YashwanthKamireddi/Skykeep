@@ -34,6 +34,9 @@ const PATTERNS = [
   /^\s+([A-Z][a-z’]+(?: [A-Za-z’]+)*)\s*[·:–]?\s+\{/g,
   // A word given a plural ending in code ("${n} item${n === 1 ? "" : "s"}").
   /\}\s([a-z]{3,})\$\{/g,
+  // A lowercase placeholder or name in words ("label", "webcal:// or https:// address"); a
+  // sample address such as "calendar.example.org" is not words.
+  /\b(?:aria-label|title|placeholder|alt)="([a-z]+|[^"]*\b[a-z]{2,} [a-z]{2,}\b[^"]*)"/g,
   // A word joining two values ("{n} of {count}").
   /\}\s+(of|and|or|to|from|by)\s+\{/g,
   // A sentence in quotes, whatever it is assigned to (an empty state's map, an error).

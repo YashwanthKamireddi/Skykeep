@@ -4760,7 +4760,7 @@ function SubscribeForm({ onDone, onCancel }: {
         className="field"
         type="url"
         inputMode="url"
-        placeholder="webcal:// or https:// address"
+        placeholder={t("calendar.subscribeAddress")}
         autoFocus
         spellCheck={false}
         value={url}

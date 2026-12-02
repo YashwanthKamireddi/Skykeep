@@ -1461,7 +1461,7 @@ export function ContactsView() {
                           <input
                             className="contact-method-label"
                             value={m.label ?? ""}
-                            placeholder="label"
+                            placeholder={t("contacts.customLabelPlaceholder")}
                             aria-label={t("contacts.detailCustomLabel", { n: index + 1 })}
                             onChange={(e) => editMethod(index, { label: e.target.value || null })}
                           />
@@ -2224,7 +2224,7 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
         <input
           className="contact-method-label contact-address-custom"
           value={address.label ?? ""}
-          placeholder="label"
+          placeholder={t("contacts.customLabelPlaceholder")}
           aria-label={t("contacts.addressCustomLabel", { n })}
           onChange={(e) => onChange({ label: e.target.value || null })}
         />

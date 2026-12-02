@@ -1321,7 +1321,8 @@
     "seriesChangeBody": "Möchtest du nur dieses Ereignis, dieses und alle zukünftigen Ereignisse oder alle Ereignisse der Serie ändern?",
     "zoneButton": "Zeitzone: {city}, {offset}",
     "dayItemsOne": "{date}, {count} Eintrag",
-    "dayItemsMany": "{date}, {count} Einträge"
+    "dayItemsMany": "{date}, {count} Einträge",
+    "subscribeAddress": "webcal://- oder https://-Adresse"
   },
   "contacts": {
     "title": "Kontakte",
@@ -1527,7 +1528,8 @@
     "duplicatesMany": "{count} Personen haben mehr als eine Karte",
     "pictureKinds": "Wähle ein JPEG-, PNG-, GIF-, BMP- oder WebP-Bild.",
     "pictureUnreadable": "Dieses Bild kann nicht gelesen werden. Wähle ein anderes.",
-    "pictureTooLarge": "Dieses Bild ist zu groß. Wähle ein kleineres."
+    "pictureTooLarge": "Dieses Bild ist zu groß. Wähle ein kleineres.",
+    "customLabelPlaceholder": "Etikett"
   },
   "drive": {
     "kinds": {

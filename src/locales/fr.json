@@ -1321,7 +1321,8 @@
     "seriesChangeBody": "Voulez-vous modifier uniquement cet événement, cet événement et tous les suivants, ou tous les événements de la série ?",
     "zoneButton": "Fuseau horaire : {city}, {offset}",
     "dayItemsOne": "{date}, {count} élément",
-    "dayItemsMany": "{date}, {count} éléments"
+    "dayItemsMany": "{date}, {count} éléments",
+    "subscribeAddress": "adresse webcal:// ou https://"
   },
   "contacts": {
     "title": "Contacts",
@@ -1527,7 +1528,8 @@
     "duplicatesMany": "{count} personnes ont plus d’une fiche",
     "pictureKinds": "Choisissez une image JPEG, PNG, GIF, BMP ou WebP.",
     "pictureUnreadable": "Cette image ne peut pas être lue. Choisissez-en une autre.",
-    "pictureTooLarge": "Cette image est trop grande. Choisissez-en une plus petite."
+    "pictureTooLarge": "Cette image est trop grande. Choisissez-en une plus petite.",
+    "customLabelPlaceholder": "étiquette"
   },
   "drive": {
     "kinds": {

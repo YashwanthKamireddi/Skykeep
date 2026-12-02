@@ -1321,7 +1321,8 @@
     "seriesChangeBody": "Apakah Anda ingin mengubah acara ini saja, acara ini dan semua acara mendatang, atau semua acara dalam seri?",
     "zoneButton": "Zona waktu: {city}, {offset}",
     "dayItemsOne": "{date}, {count} item",
-    "dayItemsMany": "{date}, {count} item"
+    "dayItemsMany": "{date}, {count} item",
+    "subscribeAddress": "alamat webcal:// atau https://"
   },
   "contacts": {
     "title": "Kontak",
@@ -1527,7 +1528,8 @@
     "duplicatesMany": "{count} orang memiliki lebih dari satu kartu",
     "pictureKinds": "Pilih gambar JPEG, PNG, GIF, BMP, atau WebP.",
     "pictureUnreadable": "Gambar ini tidak dapat dibaca. Pilih gambar lain.",
-    "pictureTooLarge": "Gambar ini terlalu besar. Pilih yang lebih kecil."
+    "pictureTooLarge": "Gambar ini terlalu besar. Pilih yang lebih kecil.",
+    "customLabelPlaceholder": "label"
   },
   "drive": {
     "kinds": {

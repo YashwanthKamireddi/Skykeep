@@ -1321,7 +1321,8 @@
     "seriesChangeBody": "要僅更改此行程、更改此行程及所有未來的行程，還是更改此系列中的所有行程？",
     "zoneButton": "時區：{city}，{offset}",
     "dayItemsOne": "{date}，{count} 項",
-    "dayItemsMany": "{date}，{count} 項"
+    "dayItemsMany": "{date}，{count} 項",
+    "subscribeAddress": "webcal:// 或 https:// 位址"
   },
   "contacts": {
     "title": "聯絡人",
@@ -1527,7 +1528,8 @@
     "duplicatesMany": "{count} 個人有多張名片",
     "pictureKinds": "請選擇 JPEG、PNG、GIF、BMP 或 WebP 圖片。",
     "pictureUnreadable": "無法讀取此圖片。請選擇其他圖片。",
-    "pictureTooLarge": "此圖片太大，無法使用。請選擇較小的圖片。"
+    "pictureTooLarge": "此圖片太大，無法使用。請選擇較小的圖片。",
+    "customLabelPlaceholder": "標籤"
   },
   "drive": {
     "kinds": {

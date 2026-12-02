@@ -1321,7 +1321,8 @@
     "seriesChangeBody": "要仅更改此日程、更改此日程及所有将来的日程，还是更改该系列中的所有日程？",
     "zoneButton": "时区：{city}，{offset}",
     "dayItemsOne": "{date}，{count} 项",
-    "dayItemsMany": "{date}，{count} 项"
+    "dayItemsMany": "{date}，{count} 项",
+    "subscribeAddress": "webcal:// 或 https:// 地址"
   },
   "contacts": {
     "title": "通讯录",
@@ -1527,7 +1528,8 @@
     "duplicatesMany": "{count} 个人有多张名片",
     "pictureKinds": "请选择 JPEG、PNG、GIF、BMP 或 WebP 图片。",
     "pictureUnreadable": "无法读取此图片。请选择其他图片。",
-    "pictureTooLarge": "此图片太大，无法使用。请选择较小的图片。"
+    "pictureTooLarge": "此图片太大，无法使用。请选择较小的图片。",
+    "customLabelPlaceholder": "标签"
   },
   "drive": {
     "kinds": {
