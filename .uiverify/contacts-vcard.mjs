@@ -47,6 +47,6 @@ await page.getByRole("button", { name: "More" }).click();
 await page.getByRole("menuitem", { name: "Import Contacts" }).click();
 await page.waitForTimeout(300);
 const said = await page.locator(".toast").last().innerText();
-ok(/0 contacts imported, 123 contacts already in Contacts were left out/.test(said), `people already in Contacts are left out, and that is said  "${said}"`);
+ok(/0 contacts imported\. 123 contacts already in Contacts were left out\./.test(said), `people already in Contacts are left out, and that is said  "${said}"`);
 await b.close();
 process.exitCode = failures ? 1 : 0;
