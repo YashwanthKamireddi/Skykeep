@@ -56,7 +56,7 @@ deny = [
   # blocking 1.7.0 never lets an idle pool thread go: each wakes twice a second for as long as
   # Skykeep runs (smol-rs/blocking#83). zbus starts them (tray, notifications, single instance),
   # and they were most of an idle Skykeep's wakeups. 1.6.2 ends them after half a second idle.
-  { crate = "blocking@=1.7.0", reason = "idle threads wake every 500 ms for ever (smol-rs/blocking#83); keep 1.6.2 until a fixed release" },
+  { crate = "blocking@1.7.0", reason = "idle threads wake every 500 ms for ever (smol-rs/blocking#83); keep 1.6.2 until a fixed release" },
 ]
 
 [sources]
