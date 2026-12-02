@@ -110,7 +110,7 @@ test("Matugen's and pywal's templates, filled in as each fills them, are themes"
 test("the published schema names exactly the keys a theme can set", () => {
   const schema = JSON.parse(fs.readFileSync(new URL("theme.schema.json", DOCS), "utf8"));
   const keys = Object.keys(schema.$defs.colours.properties).sort();
-  assert.deepEqual(keys, ["accent", "background", "calendar", "danger", "field", "notes", "secondaryText", "separator", "sheet", "tertiaryText", "text"]);
+  assert.deepEqual(keys, ["accent", "background", "calendar", "danger", "field", "notes", "secondaryText", "separator", "sheet", "sidebar", "tertiaryText", "text"]);
   assert.deepEqual(Object.keys(schema.properties.fonts.properties).sort(), ["mono", "ui"]);
 });
 
@@ -232,4 +232,22 @@ test("a glass layer that can't carry its text is drawn solid, and one whose text
   assert.equal(layerFloor("#808080", ends, [["#888888", 7]]), 1);
   assert.equal(layerFloor("#000000", [[0, 0, 0], [10, 10, 10]], [["#ffffff", 7]]), 0, "on what is already dark enough, white text needs no layer");
   assert.equal(layerFloor("#000000", ends, [["#ffffff", 7]]), 0.651, "over black and white it is the window's own floor");
+});
+
+test("a theme can colour the sidebars; their text is made to read on them, solid and frosted", () => {
+  const p = ok({ schema: 1, dark: { background: "#101418", sidebar: "#2a3340", text: "#f0f0f0", tertiaryText: "#3a4450" } });
+  assert.equal(p.error, undefined);
+  assert.equal(p.warnings.length, 0, JSON.stringify(p.warnings));
+  const r = resolve(p.theme.dark, "dark");
+  assert.equal(r.surfaces["--plate-rgb"], "42 51 64", "the sidebar's own colour, drawn as its glass");
+  // Tertiary text that wouldn't read on the sidebar is moved until it does.
+  const t3 = hexRgb(r.text["--text-3"]);
+  assert.ok(contrast(t3, hexRgb("#2a3340")) >= 4.5 - 0.01, `tertiary text on the sidebar: ${contrast(t3, hexRgb("#2a3340")).toFixed(2)}`);
+  assert.ok(r.adjusted.some((a) => a.key === "dark.tertiaryText"));
+  // Frosted, the sidebars' glass is the sidebar's own colour.
+  const { css } = themeSheet(ok({ schema: 1, window: { material: "frosted", tint: 0.5 }, dark: { background: "#101418", sidebar: "#2a3340" } }).theme);
+  assert.match(css, /--plate-rgb: 42 51 64;/);
+  assert.match(css, /--plate: rgba\(42, 51, 64, [\d.]+\)/);
+  // Left out, the sidebar is the glass worked out from the sheet, as before.
+  assert.equal(resolve({ background: "#101418", sheet: "#1c2128" }, "dark").surfaces["--plate-rgb"], undefined);
 });

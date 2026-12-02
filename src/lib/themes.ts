@@ -2,7 +2,7 @@
  * Themes: small JSON files of colours and font names that anyone can make (docs/theming.md),
  * read from Skykeep's themes folder (themes.rs) and drawn through Skykeep's own design.
  *
- * A theme can only say what its public keys say: each appearance's window, sheet, field,
+ * A theme can only say what its public keys say: each appearance's window, sheet, field, sidebar,
  * three text colours, separator, accent, Notes' and Calendar's colours and the red for
  * danger, and the fonts by name. Everything else (glass, fills, hover and press shades,
  * focus rings) is worked out from those, as Skykeep's own look is. Nothing in a theme is run
@@ -23,6 +23,7 @@ const COLOUR_KEYS = [
   "background",
   "sheet",
   "field",
+  "sidebar",
   "text",
   "secondaryText",
   "tertiaryText",
@@ -212,7 +213,7 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   const sheet = rgb(colours.sheet ?? d.sheet);
   // A theme that sets its window but no field: its fields take its sheet, not Skykeep's field,
   // which belongs to Skykeep's window and would be checked (and drawn) against the wrong one.
-  const surfacesSet = Boolean(colours.background || colours.sheet || colours.field);
+  const surfacesSet = Boolean(colours.background || colours.sheet || colours.field || colours.sidebar);
   const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
   const field = rgb(fieldHex);
   const way = towards(bg);
@@ -220,6 +221,10 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
   if (surfacesSet) out.surfaces["--field"] = fieldHex;
+  // The sidebars' own colour (every app's, Settings' and Home's tiles), drawn as their glass is;
+  // left out, it is the glass worked out below from the window and the sheet.
+  const sidebar = colours.sidebar ? rgb(colours.sidebar) : null;
+  if (sidebar) out.surfaces["--plate-rgb"] = triple(sidebar);
   if (colours.background || colours.sheet) {
     // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
     if (scheme === "light") {
@@ -250,9 +255,10 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
     if (hex !== rgbHex(start)) adjusted.push({ key: `${scheme}.${key}`, from: rgbHex(start), to: hex, needed });
     if (given || hex !== rgbHex(start)) out.text[token] = hex;
   };
-  check("text", "--text", colours.text, d.text, [bg, sheet, field], 7);
-  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [bg, sheet], 4.5);
-  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [bg, sheet], 4.5);
+  const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
+  check("text", "--text", colours.text, d.text, on(bg, sheet, field), 7);
+  check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, on(bg, sheet), 4.5);
+  check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, on(bg, sheet), 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet], 4.5);
   if (colours.separator) out.text["--separator"] = colours.separator;
   // Increase Contrast keeps its own firmer secondary text and edges; the main text and the red
@@ -262,7 +268,7 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
   if (out.text["--danger"]) out.firm["--danger"] = out.text["--danger"];
 
   const shades = (seed: string, more: boolean) => {
-    const s = accentShades(rgb(seed), scheme, { more, surfaces: [bg, sheet] });
+    const s = accentShades(rgb(seed), scheme, { more, surfaces: on(bg, sheet) });
     return {
       "--accent": s.accent,
       "--accent-strong": s.strong,
@@ -361,7 +367,8 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
   //
   // What sits on the window goes see-through with it, each from the theme's own colours:
   //   --plate  the glass cards on the window (every sidebar, Settings' own, Home's tiles): the
-  //            glass colour worked out from the sheet (resolve's --veil-rgb) at PLATE, so the
+  //            theme's `sidebar`, or else the glass colour worked out from the sheet (resolve's
+  //            --veil-rgb), at PLATE, so the
   //            desktop still shows through it, raised to what reads over the window's tint;
   //   --cover  what hides something under it and should look like the window (a reminder's
   //            line where the line for now runs through it): the window's colour at the floor,
@@ -392,7 +399,7 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
         own.map((c) => alpha * c) as unknown as Rgb,
         own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
       ];
-      const glass = r.surfaces["--veil-rgb"]?.split(" ").map(Number) ?? VEIL[scheme];
+      const glass = (r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme];
       const glassHex = rgbHex(glass as unknown as Rgb);
       const plate = Math.max(PLATE, layerFloor(glassHex, under, roles));
       const rgba = (c: readonly number[], a: number) => `rgba(${c.map((v) => Math.round(v)).join(", ")}, ${a.toFixed(3)})`;

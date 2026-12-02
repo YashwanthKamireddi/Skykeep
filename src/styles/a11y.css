@@ -25,7 +25,7 @@
   --veil: var(--bg);
   --veil-thick: var(--sheet);
   --veil-blur: none;
-  --veil-frost: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet);
+  --veil-frost: var(--sheet); --plate: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet);
   --text-2: #333c4a;
   --text-3: #414b59;
   --separator: rgba(0, 0, 0, 0.42);

@@ -30,11 +30,15 @@ const ok = (pass, m) => { console.log(`${pass ? "PASS" : "FAIL"} ${engineName} $
 const frosted = (t) => ({ ...t, window: { material: "frosted", tint: 0.42 } });
 // Kestrel's own colours, as it writes them, and the tint its users ask for.
 const KESTREL = frosted({ schema: 1, name: "Kestrel", dark: { background: "#000000", sheet: "#141414", field: "#272727", separator: "#2e2e2e", text: "#f5f5f5", accent: "#69b2ff" } });
-const PAPER = frosted({ schema: 1, name: "Paper", light: { background: "#f6f4ef", sheet: "#ffffff", field: "#ffffff", separator: "#dcd8cf", text: "#1d1b16", accent: "#2a6fdb" } });
+// A light theme that colours its sidebars itself.
+const PAPER = frosted({ schema: 1, name: "Paper", light: { background: "#f6f4ef", sheet: "#ffffff", field: "#ffffff", sidebar: "#e9e2d4", separator: "#dcd8cf", text: "#1d1b16", accent: "#2a6fdb" } });
+// A sidebar colour on a window that isn't frosted.
+const SIDEBAR = { schema: 1, name: "Sidebar", dark: { background: "#101418", sheet: "#1c2128", sidebar: "#2a3340" } };
 const LOOKS = {
   "frost-dark": { scheme: "dark", theme: KESTREL },
   "frost-light": { scheme: "light", theme: KESTREL },
   "frost-paper": { scheme: "light", theme: PAPER },
+  "sidebar-solid": { scheme: "dark", theme: SIDEBAR },
   "default-light": { scheme: "light", theme: null },
   "default-dark": { scheme: "dark", theme: null },
 };
@@ -122,12 +126,22 @@ const parse = (s) => {
 };
 const over = ([c, a], back) => c.map((x, i) => a * x + (1 - a) * back[i]);
 const style = (p, sel, prop, pseudo = null) => p.locator(sel).first().evaluate((el, [pr, ps]) => getComputedStyle(el, ps)[pr], [prop, pseudo]);
-const token = (p, n) => p.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
+/** Skykeep's own window, given the time a busy machine takes to draw it (stub.mjs waits 10 s). */
+const settings = async (p) => {
+  for (let i = 0; ; i++) {
+    try {
+      return await openSettings(p);
+    } catch (e) {
+      if (i === 2) throw e;
+    }
+  }
+};
+const token = (p, n) =>p.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
 
 const b = await engine.launch();
 for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
   if (only && !only.includes(look)) continue;
-  const frost = theme !== null;
+  const frost = theme?.window?.material === "frosted";
   const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
   // One moment for every run, so screenshots before and after a change differ only by the change.
   await ctx.clock.setFixedTime(new Date("2026-12-02T13:10:00"));
@@ -137,7 +151,7 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
     window.__picBase = pics;
     if (t) {
       window.__themes = [{ file: "frost", text: JSON.stringify(t) }];
-      window.__frost = { now: true, possible: true, chosen: true };
+      window.__frost = { now: Boolean(t.window), possible: true, chosen: Boolean(t.window) };
       localStorage.setItem("skykeep.theme", "frost");
     }
     const P = (i, at) => ({ id: `q${i}`, master: `mq${i}`, takenAt: at, addedAt: at, kind: "image", width: 4032, height: 3024, duration: null,
@@ -167,19 +181,19 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => ok(false, `${look}: page error: ${e.message}`));
   await page.goto(BASE, { waitUntil: "networkidle" });
-  await openSettings(page);
-  await page.waitForTimeout(frost ? 2400 : 300);
+  await settings(page);
+  await page.waitForTimeout(theme ? 2400 : 300);
   const isFrost = await page.evaluate(() => document.documentElement.hasAttribute("data-frost"));
   ok(isFrost === frost, `${look}: the window is ${frost ? "frosted" : "solid"}`);
 
   for (const scene of SCENES) {
     const p = page;
     if (scene.app === "Settings") {
-      await openSettings(p);
+      await settings(p);
       await openPane(p, scene.pane);
     } else {
       // Each app afresh, as it opens.
-      await openSettings(p);
+      await settings(p);
       await openScreen(p, scene.app);
     }
     await p.waitForTimeout(700);
@@ -191,8 +205,16 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
       const bg = await style(p, scene.floating, "backgroundColor");
       ok(parse(bg)[1] >= 0.9, `${where}: the floating surface keeps its own solid material (${bg})`);
     }
+    const sides = ".prefs-side, .notes-folders, .contacts-lists, .rx-side, .px-side, .cx-side, .dx-side";
+    const own = theme?.[scheme]?.sidebar;
+    if (own && (await p.locator(sides).count())) {
+      // A theme's own sidebar colour, in every app's sidebar, frosted or not.
+      const [c, a] = parse(await style(p, sides, "backgroundColor"));
+      const want = [1, 3, 5].map((i) => parseInt(own.slice(i, i + 2), 16));
+      ok(c.every((v, i) => Math.abs(v - want[i]) <= 1) && a < 1, `${where}: the sidebar wears the theme's own colour ${own} (${c.join(", ")} α${a})`);
+    }
     if (!frost) {
-      if (scene.name === "settings-home" || scene.name === "notes") {
+      if (!theme && (scene.name === "settings-home" || scene.name === "notes")) {
         // Unfrosted, the two roles are the paint they always were.
         ok((await token(p, "--plate")) !== "" && (await token(p, "--cover")) !== "", `${where}: --plate and --cover are defined`);
         const [side, frostPaint] = await p.evaluate(() => {
@@ -216,7 +238,6 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
 
     // The glass on the window: see-through, and every text on it reads over black and white.
     const tint = parse(await p.evaluate(() => getComputedStyle(document.body).backgroundColor));
-    const sides = ".prefs-side, .notes-folders, .contacts-lists, .rx-side, .px-side, .cx-side, .dx-side";
     if (await p.locator(sides).count()) {
       const plate = parse(await style(p, sides, "backgroundColor"));
       ok(plate[1] > 0 && plate[1] <= 0.6, `${where}: the sidebar is see-through glass (α${plate[1]})`);
