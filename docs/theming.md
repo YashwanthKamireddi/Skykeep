@@ -76,13 +76,26 @@ aren't part of a theme: they follow your system's text size and Skykeep's zoom.
 ```
 
 A frosted theme makes Skykeep's windows see-through, with your desktop blurring what is behind
-them, as Kestrel, Hyprland or KDE do for other apps. Only the window's background goes
-see-through: sheets, sidebars, menus and fields stay solid, so text never sits over text.
+them, as Kestrel, Hyprland or KDE do for other apps. Everything that sits on the window goes
+see-through with it, in the theme's own colours:
+
+- **The window** keeps `tint` of its `background` colour.
+- **Sidebars**, Settings' own and Home's tiles are glass laid on it: the glass colour Skykeep works
+  out from your `sheet` (and in Light, your `background` too) at 40%, so a card still reads as a
+  card while your desktop shows through it. A theme has no key of its own for the sidebar: it
+  follows the window's colours, as Skykeep's own does, so it can never clash with them.
+- **What scrolls under a heading** fades under it rather than being hidden by a bar: Photos'
+  header lays the window's own see-through colour over the photos only while photos are under
+  it, and Contacts' letters scroll with the names, as Notes' headings do.
+- **The photo viewer** shows the photo over your desktop's frost.
+- **Menus, popovers, sheets and fields** keep their own solid material, so text never sits over
+  text.
 
 `tint` is how much of the window's own colour stays over what is behind, from 0 to 1. Skykeep
 raises it to the least at which every text colour still reads over any wallpaper, white or
 black, blurred or not (for a typical dark theme about 0.79), so frosted can't make Skykeep
-unreadable.
+unreadable. The glass of the sidebars is checked the same way, laid over the window, and raised
+where a theme's text would need it.
 
 - **Where:** Linux on Wayland (Hyprland, KDE Plasma, GNOME, COSMIC, Sway…). On X11 and on
   Windows the window stays solid for now.

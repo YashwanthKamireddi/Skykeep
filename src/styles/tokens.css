@@ -125,6 +125,18 @@
      animation in the first place. */
   --veil-float: var(--veil-rim), 0 0 0 var(--hairline) var(--veil-edge), var(--veil-lift);
 
+  /* Two roles a frosted window (themes.ts) draws see-through, the same paint until then:
+       --plate  a glass card that sits on the window and stays there: every sidebar, Settings'
+                own, Home's tiles. Frost, as above.
+       --cover  what hides something under it and should look like the window itself: the time
+                now over Calendar's hours, a reminder's line over the hour lines, the ring that
+                parts overlapping faces. The window's colour.
+       --scrim  what a header lays over what scrolls under it: Photos' header. The window's
+                colour. */
+  --plate: var(--veil-frost);
+  --cover: var(--bg);
+  --scrim: var(--bg);
+
   /* Concentric corners: a shape inside another takes the outer radius less the padding
      between them, so the two curves share a centre. A menu's and a pop-up's 5px inset gives
      its highlighted line 7px corners; a list inside a floating card (the upload tray) its

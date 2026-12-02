@@ -393,7 +393,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.cx-hour-labels .cx-now-label { z-index: 2; padding: 0 2px; background: var(--bg); color: var(--danger); font-weight: 600; }
+.cx-hour-labels .cx-now-label { z-index: 2; padding: 0 2px; background: var(--cover); color: var(--danger); font-weight: 600; }
+/* Frosted: no backing. The hour it would cover is already left out beside it (CalendarView), so
+   it hid nothing, and over a see-through window it was a dark chip round the time. */
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) .cx-hour-labels .cx-now-label { background: none; }
 
 .cx-columns {
   position: relative;
@@ -522,14 +525,18 @@
    its words only, it left a sliver of the red line poking out past the title — a stray
    underline beside the dot. */
 .cx-reminder {
-  --backing: var(--bg);
+  --backing: var(--cover);
   z-index: 3; right: auto; width: calc(100% - 8px); max-width: calc(100% - 8px); padding: 0 6px 0 2px;
   background: var(--backing); box-shadow: -4px 0 0 var(--backing), 4px 0 0 var(--backing);
 }
-.cx-column.is-weekend .cx-reminder { --backing: color-mix(in srgb, var(--text) 2.5%, var(--bg)); }
+.cx-column.is-weekend .cx-reminder { --backing: color-mix(in srgb, var(--text) 2.5%, var(--cover)); }
 /* Its backing matches the shade of the hours outside the working day, the weekend's too. */
-.cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 3%, var(--bg)); }
-.cx-column.is-weekend .cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 5.4%, var(--bg)); }
+.cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 3%, var(--cover)); }
+.cx-column.is-weekend .cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 5.4%, var(--cover)); }
+/* A frosted window (themes.ts): a backing only where the line for now runs through the words
+   (is-over-now). Anywhere else it hid nothing but a faint hour line at its top edge, and drawn
+   over a see-through window every backing is a band darker than the window round it. */
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) .cx-reminder:not(.is-over-now) { --backing: transparent; }
 
 /* Now: a red line across today with a dot at its start — the dot a vector disc on whole
    pixels, centred on the 2px line (its top set in whole pixels by the view). */

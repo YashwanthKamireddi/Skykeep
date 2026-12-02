@@ -129,9 +129,20 @@
   position: absolute;
   inset: 0 0 -34px 0;
   z-index: -1;
-  background: linear-gradient(to bottom, var(--bg) 0, var(--bg) 58%, color-mix(in srgb, var(--bg) 0%, transparent) 100%);
+  background: linear-gradient(to bottom, var(--scrim) 0, var(--scrim) 58%, color-mix(in srgb, var(--scrim) 0%, transparent) 100%);
   pointer-events: none;
 }
+/* A frosted window (themes.ts): the fade is the window's own colour, see-through, and laid only
+   while photos are under it (data-under, set as the photos scroll). At rest, with nothing under
+   the header, it would be a second coat of the window's colour over the first: a darker band
+   across the top of a window that is otherwise see-through.
+   Its colour is the scrim (themes.ts): see-through, never less than the header's words need over
+   any photo, and dense enough that a month's heading passing under the title is gone rather
+   than a ghost of words behind words. Not blurred: WebKitGTK, the only engine a
+   frosted window is drawn in, did not draw a backdrop blur at all (measured in Playwright's
+   WebKit: the stripes behind a blur(20px) stayed sharp, 0 to full range) and redrew one on
+   every frame of a scroll (tokens.css, The two tiers). */
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) .px-main:not([data-under]) > .px-bar::before { visibility: hidden; }
 /* A month not yet built: its tiles as plain boxes in the photos' own tone, on the same grid. */
 .px-ph { aspect-ratio: 1; background: color-mix(in srgb, var(--text) 7%, transparent); }
 /* A month not built yet: as tall as its rows of square tiles will be — its count over the
@@ -252,6 +263,11 @@
 /* The background is its own layer, so it can come up while the photo stays solid. */
 .px-backdrop { position: absolute; inset: 0; z-index: -1; background: var(--bg); }
 :root[data-scheme="dark"] .px-backdrop { background: #0b0b0c; }
+/* A frosted window: the photo over the window's own frost, as everything else in it is, rather
+   than on a solid sheet. The grid behind is already left unpainted (data-behind); the header,
+   which floats over the grid, goes with it, or its title would show through beside the photo. */
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) .px-backdrop { background: transparent; }
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) .px-main:has(> .px-viewer) > :is(.px-bar, .px-periods) { visibility: hidden; }
 .px-viewer-bar {
   position: absolute;
   inset: 0 0 auto 0;

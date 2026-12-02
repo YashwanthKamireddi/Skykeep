@@ -3174,11 +3174,17 @@ const TimeGrid = memo(function TimeGrid({
                 })}
                 {layouts[column].marks.map((m) => {
                   const r = layouts[column].reminders.get(m.id)!;
+                  // The line for now runs through this reminder's words: only then does a frosted
+                  // window give it a backing (calendar.css), which elsewhere would be a band
+                  // darker than the window round it.
+                  const top = (m.top / 60) * HOUR;
+                  const nowY = Math.round((nowMinutes / 60) * HOUR);
+                  const overNow = column === todayColumn && nowY >= top - 2 && nowY <= top + 20;
                   return (
                     <span
                       key={r.guid}
                       {...showReminder(r)}
-                      className={`cx-reminder${r.completedAt ? " is-done" : ""}${m.top < workday.starts * 60 || m.top >= workday.ends * 60 ? " is-off-hours" : ""}`}
+                      className={`cx-reminder${r.completedAt ? " is-done" : ""}${m.top < workday.starts * 60 || m.top >= workday.ends * 60 ? " is-off-hours" : ""}${overNow ? " is-over-now" : ""}`}
                       style={{
                         ...listColour(r),
                         top: `${(m.top / 60) * HOUR}px`,

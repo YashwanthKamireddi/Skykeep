@@ -85,11 +85,11 @@
       "properties": {
         "background": {
           "$ref": "#/$defs/colour",
-          "description": "The window, behind everything."
+          "description": "The window, behind everything. In Light, half of the sidebars' glass with the sheet."
         },
         "sheet": {
           "$ref": "#/$defs/colour",
-          "description": "Panes, cards and sheets that sit on the window."
+          "description": "Panes, cards and sheets that sit on the window; the sidebars' glass is worked out from it."
         },
         "field": {
           "$ref": "#/$defs/colour",

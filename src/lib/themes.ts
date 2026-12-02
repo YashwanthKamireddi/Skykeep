@@ -90,6 +90,15 @@ const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "accent" | "
   },
 };
 
+/** Skykeep's own glass colour (tokens.css --veil-rgb), where a theme leaves its surfaces as they are. */
+const VEIL: Record<Scheme, number[]> = { light: [246, 248, 252], dark: [34, 40, 50] };
+/** How much of the glass colour a frosted window's plates keep: enough to read as a card of
+ *  its own, little enough that the desktop still shows through it as it does the window. */
+const PLATE = 0.4;
+/** How much of the window's colour a header keeps over what scrolls under it: words under it
+ *  show at a tenth, at about 1.2:1, too faint to read as a second line of text. */
+const SCRIM = 0.9;
+
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const HEX_ALPHA = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 /** A font is named, nothing more: letters, digits, spaces and a few marks, never CSS. */
@@ -282,10 +291,21 @@ export function resolve(colours: Colours, scheme: Scheme): Resolved {
  * blended in encoded sRGB as CSS and compositors blend.
  */
 export function frostFloor(bgHex: string, roles: [string, number][]): number {
-  const bg = hexRgb(bgHex);
-  const over = (a: number, back: number): Rgb => bg.map((c) => a * c + (1 - a) * back) as unknown as Rgb;
+  return layerFloor(bgHex, [[0, 0, 0], [255, 255, 255]], roles);
+}
+
+/**
+ * The same least, for a see-through layer laid on something already see-through: a frosted
+ * window's sidebar on the window's own tint. What is under it lies, channel by channel, between
+ * `under`'s two ends (the window's tint over black and over white), so the layer is read over
+ * both, as frostFloor reads the window over black and white.
+ */
+export function layerFloor(layerHex: string, under: [Rgb, Rgb], roles: [string, number][]): number {
+  const layer = hexRgb(layerHex);
+  const over = (a: number, back: Rgb): Rgb => layer.map((c, i) => a * c + (1 - a) * back[i]) as unknown as Rgb;
   const reads = (a: number) =>
-    [0, 255].every((back) => roles.every(([text, need]) => contrast(hexRgb(text), over(a, back)) >= need));
+    under.every((back) => roles.every(([text, need]) => contrast(hexRgb(text), over(a, back)) >= need));
+  if (reads(0)) return 0;
   if (!reads(1)) return 1;
   let lo = 0;
   let hi = 1;
@@ -338,6 +358,18 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
   // its text reads over any backdrop. Only where the window was made see-through and nothing
   // asks for solid (lib/frost.ts marks the root data-frost); Pure Black and Increase Contrast
   // keep their solid window.
+  //
+  // What sits on the window goes see-through with it, each from the theme's own colours:
+  //   --plate  the glass cards on the window (every sidebar, Settings' own, Home's tiles): the
+  //            glass colour worked out from the sheet (resolve's --veil-rgb) at PLATE, so the
+  //            desktop still shows through it, raised to what reads over the window's tint;
+  //   --cover  what hides something under it and should look like the window (a reminder's
+  //            line where the line for now runs through it): the window's colour at the floor,
+  //            at which text reads over anything under it;
+  //   --scrim  what a header lays over content scrolling under it (Photos' header): the window's
+  //            colour at SCRIM, or the floor where that is more, so a heading passing under the
+  //            title is gone rather than a ghost of words behind words. Laid only while content
+  //            is under it (photos.css); Contacts' letters scroll with the names (app.css).
   if (theme.window?.material === "frosted") {
     for (const scheme of ["light", "dark"] as const) {
       const colours = theme[scheme] ?? {};
@@ -355,10 +387,18 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[] 
       ];
       const floor = frostFloor(bg, roles);
       const alpha = Math.min(1, Math.max(theme.window.tint ?? floor, floor));
-      const [rr, gg, bb] = hexRgb(bg);
+      const own = hexRgb(bg);
+      const under: [Rgb, Rgb] = [
+        own.map((c) => alpha * c) as unknown as Rgb,
+        own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
+      ];
+      const glass = r.surfaces["--veil-rgb"]?.split(" ").map(Number) ?? VEIL[scheme];
+      const glassHex = rgbHex(glass as unknown as Rgb);
+      const plate = Math.max(PLATE, layerFloor(glassHex, under, roles));
+      const rgba = (c: readonly number[], a: number) => `rgba(${c.map((v) => Math.round(v)).join(", ")}, ${a.toFixed(3)})`;
       css += block(
         `:root:root:root[data-scheme="${scheme}"][data-frost]:not([data-black]):not([data-contrast="more"])`,
-        { "--window-tint": `rgba(${rr}, ${gg}, ${bb}, ${alpha.toFixed(3)})` },
+        { "--window-tint": rgba(own, alpha), "--plate": rgba(glass, plate), "--cover": rgba(own, floor), "--scrim": rgba(own, Math.max(SCRIM, floor)) },
       );
     }
   }

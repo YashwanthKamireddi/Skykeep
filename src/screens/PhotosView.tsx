@@ -52,7 +52,7 @@ import { useReveal } from "../lib/reveal";
 import { Picker } from "../components/Picker";
 import { KEEP, PAGE, PhotoList, PhotoStore } from "./photos/list";
 import { GridPlace, type Anchor } from "./photos/place";
-import { Periods, monthName, type Level, type Place } from "./photos/Periods";
+import { Periods, markUnder, monthName, type Level, type Place } from "./photos/Periods";
 import { same } from "../lib/same";
 import { composing } from "../lib/keys";
 import { carryPicture } from "../lib/dragPicture";
@@ -3103,6 +3103,7 @@ export function PhotosView() {
   // month: at the foot of three hundred months, measuring each one on every frame was work
   // the scroll itself was waiting for.
   const onScroll = useCallback(() => {
+    markUnder(scroller.current);
     if (looking.current) return;
     looking.current = true;
     window.setTimeout(() => {
@@ -3134,6 +3135,12 @@ export function PhotosView() {
   const away = periodsHere && level !== "all";
   const awayRef = useRef(away);
   awayRef.current = away;
+  // The header's fade follows whichever of the two is showing (markUnder): Years and Months come
+  // in at their own place, which no scroll of theirs may have said yet.
+  useLayoutEffect(() => {
+    const grid = scroller.current;
+    markUnder(away ? (grid?.parentElement?.querySelector<HTMLElement>(":scope > .px-periods") ?? null) : grid);
+  }, [away, drawn.view, drawn.album, drawn.query]);
   // The library's months, with their counts and key photos, asked of the library whenever Years
   // or Months is shown and again whenever the library changes under them.
   const [periodMonths, setPeriodMonths] = useState<PhotoMonth[] | null>(null);
