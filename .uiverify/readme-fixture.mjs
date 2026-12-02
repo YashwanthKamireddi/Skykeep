@@ -399,7 +399,7 @@ export function installDemo({ picBase, tz, library }) {
         case "drive_recents": return drive.lake.filter((i) => i.kind === "FILE").map((i, k) => ({ ...i, openedAt: now - (k + 1) * 3 * HOUR }));
         case "drive_trash": return [];
         case "account_info": return { name: "Jamie Rivera", email: "jamie.rivera@example.com", photoContact: "c13", webAccessAllowed: true, dataProtection: false };
-        case "storage_info": return { usedBytes: 61_400_000_000, totalBytes: 200_000_000_000 };
+        case "storage_info": return { usedBytes: 61_400_000_000, totalBytes: 200_000_000_000, kinds: [], full: false, almostFull: false };
         case "sync_status": case "sync_all": return report();
         case "photos_albums": return window.__albums.map(({ items, ...a }) => [a, items.length, items[0] ?? null]);
         default: return undefined;

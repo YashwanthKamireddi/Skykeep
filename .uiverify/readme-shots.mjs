@@ -302,7 +302,8 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   const SKY = { x: (W - 720) / 2, y: 0, w: 720, h: 0 };
   // An app fills the frame, as a window opened to work in does; Skykeep's stays its own size.
   const APP = { x: 20, y: 18, w: W - 40, h: H - 36 };
-  const SHOWN = ["notes", "calendar", "photos"];
+  // All six apps, each from its own tile: the suite is the point.
+  const SHOWN = ["notes", "reminders", "calendar", "contacts", "drive", "photos"];
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, colorScheme: scheme,
     timezoneId: TZ, locale: "en-US", reducedMotion: "no-preference" });
   await ctx.clock.setFixedTime(NOW);
@@ -311,6 +312,8 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
     return body ? route.fulfill({ body, contentType: "image/jpeg" }) : route.fulfill({ status: 404, body: "" });
   });
   await ctx.addInitScript(installDemo, { picBase: PICS, tz: TZ, library: LIBRARY });
+  // Drive's folder in grid, its pictures showing, as in its still.
+  await ctx.addInitScript(() => { try { localStorage.setItem("quince.drive.view", "grid"); } catch {} });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, notesFixture: true, calendarFixture: true,
     remindersFixture: true, contactsFixture: true, driveFixture: true, demoFixture: true });
   // The stage: the backdrop the stills sit on, Skykeep's window, and each app's window, put away
@@ -318,16 +321,14 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   await ctx.route(`${URL_}/__stage`, (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><style>
     ${frameHtml(scheme, W, H, [0, 0], "").match(/<style>([\s\S]*)<\/style>/)[1].replace(/\.win\{[\s\S]*$/, "")}
     .w{position:absolute;border:0;border-radius:12px;overflow:hidden;background:${scheme === "dark" ? "#1c1c1e" : "#f5f5f7"};
-      box-shadow:${scheme === "dark"
-        ? "0 0 0 1px rgba(255,255,255,.10),0 2px 6px rgba(0,0,0,.35),0 24px 48px -12px rgba(0,0,0,.55),0 60px 110px -40px rgba(0,10,40,.8)"
-        : "0 0 0 1px rgba(16,40,90,.10),0 2px 6px rgba(16,40,90,.08),0 24px 48px -14px rgba(18,62,157,.28),0 60px 110px -40px rgba(18,62,157,.40)"}}
+      box-shadow:${windowShadow(scheme === "dark")}}
     .w iframe{display:block;width:100%;height:100%;border:0}
     /* Put away but still painted, so a window shows on the very frame its tile is clicked. */
     .away{opacity:0;pointer-events:none}
     #cur{position:fixed;left:0;top:0;z-index:99;pointer-events:none;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}
   </style></head><body>
     <div class="w" id="sky" style="left:${SKY.x}px;top:${SKY.y}px;width:${SKY.w}px;height:${H - 2 * SKY.y}px;z-index:1"><iframe src="/"></iframe></div>
-    ${SHOWN.map((k) => `<div class="w away" id="${k}" style="left:${APP.x}px;top:${APP.y}px;width:${APP.w}px;height:${APP.h}px"><iframe src="/?app=${k}"></iframe></div>`).join("")}
+    ${SHOWN.map((k) => `<div class="w away" id="${k}" style="left:${APP.x}px;top:${APP.y}px;width:${APP.w}px;height:${APP.h}px"><iframe src="/?app=${k === "drive" ? "drivews" : k}"></iframe></div>`).join("")}
     <svg id="cur" width="22" height="28" viewBox="0 0 22 28" style="transform:translate(${W - 24}px,${H - 24}px)"><path d="M2 2v20l5.2-4.6 3.4 8 3.6-1.6-3.4-7.7H18z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
   </body></html>` }));
   const page = await ctx.newPage();
@@ -335,12 +336,27 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   await page.goto(`${URL_}/__stage`, { waitUntil: "networkidle" });
   const sky = page.frameLocator("#sky iframe");
   const app = (k) => page.frameLocator(`#${k} iframe`);
-  await sky.locator(".launch-tile").first().waitFor();
+  await sky.locator(".launch-tile").first().waitFor({ timeout: 60000 }).catch(async (e) => {
+    await page.screenshot({ path: path.join(WORK, `stage-fail-${scheme}.png`) });
+    throw e;
+  });
   // Skykeep's window ends just under its launcher: a whole window, never one cut through a card.
   SKY.h = Math.ceil(await sky.locator(".launcher").evaluate((el) => el.getBoundingClientRect().bottom)) + 26;
   SKY.y = Math.round((H - SKY.h) / 2);
   await page.evaluate(([h, y]) => { const w = document.getElementById("sky"); w.style.height = `${h}px`; w.style.top = `${y}px`; }, [SKY.h, SKY.y]);
-  for (const k of SHOWN) await app(k).locator({ notes: ".notes", calendar: ".cx", photos: ".px" }[k]).first().waitFor();
+  const ROOT_OF = { notes: ".notes", reminders: ".rx", calendar: ".cx", contacts: ".contacts", drive: ".drive", photos: ".px" };
+  for (const k of SHOWN) {
+    await app(k).locator(ROOT_OF[k]).first().waitFor({ timeout: 90000 }).catch(async (e) => {
+      await page.evaluate((id) => { for (const w of document.querySelectorAll(".w")) w.classList.toggle("away", w.id !== id); }, k);
+      await page.screenshot({ path: path.join(WORK, `stage-fail-${k}-${scheme}.png`) });
+      throw e;
+    });
+  }
+  // Each app at the view its still shows: a list open, a contact's card, a folder of pictures.
+  await app("reminders").locator(".rx").getByText("Cabin Weekend", { exact: true }).first().evaluate((e) => e.click());
+  await app("contacts").locator(".contacts").getByText("Maya Chen", { exact: true }).first().evaluate((e) => e.click());
+  await app("drive").locator(".drive").getByText("Summer at the Lake", { exact: true }).first()
+    .dispatchEvent("dblclick").catch(() => console.log("drive folder not opened"));
   // Calendar's week, the working day in view, before it is ever shown.
   await app("calendar").getByRole("button", { name: "Week", exact: true }).evaluate((b) => b.click());
   await page.frame({ url: /app=calendar/ }).evaluate(() => {
@@ -408,12 +424,12 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
     document.getElementById(id).style.zIndex = z;
   }, [id, ++z]);
   await page.waitForTimeout(1300);
-  const names = { notes: "Notes", calendar: "Calendar", photos: "Photos" };
+  const names = { notes: "Notes", reminders: "Reminders", calendar: "Calendar", contacts: "Contacts", drive: "Drive", photos: "Photos" };
   for (const [i, k] of SHOWN.entries()) {
     if (i > 0) {
       // Back to Skykeep's window, as its icon in the dock or tray brings it.
       await raise("sky");
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(550);
     }
     await glide(sky.locator(".launch-tile", { hasText: names[k] }), { hold: 0 });
     await raise(k);
@@ -422,7 +438,7 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
       // Another note than the one open, so the click is seen to open it.
       await glide(app("notes").locator(".note-rows").getByText("Sourdough starter").first(), { hold: 2000 });
     } else {
-      await page.waitForTimeout(k === "photos" ? 2600 : 2000);
+      await page.waitForTimeout(k === "photos" ? 2400 : 1700);
     }
   }
   await cdp.send("Page.stopScreencast");
@@ -475,9 +491,11 @@ const APP_ROW = [["notes", "Notes"], ["reminders", "Reminders"], ["calendar", "C
   ["drive", "Drive"], ["photos", "Photos"]];
 // A photographed object's shadow: a tight contact edge, a soft mid shadow, a long faint
 // falloff, all neutral and straight down (the light is overhead).
-const windowShadow = (dark) => dark
-  ? "0 0 0 1px rgba(255,255,255,.10),0 1px 2px rgba(0,0,0,.5),0 10px 22px -6px rgba(0,0,0,.45),0 40px 70px -24px rgba(0,0,0,.7)"
-  : "0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.08),0 10px 22px -8px rgba(0,0,0,.12),0 40px 70px -26px rgba(0,0,0,.26)";
+function windowShadow(dark) {
+  return dark
+    ? "0 0 0 1px rgba(255,255,255,.10),0 1px 2px rgba(0,0,0,.5),0 10px 22px -6px rgba(0,0,0,.45),0 40px 70px -24px rgba(0,0,0,.7)"
+    : "0 0 0 1px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.08),0 10px 22px -8px rgba(0,0,0,.12),0 40px 70px -26px rgba(0,0,0,.26)";
+}
 
 // ---- The README's app icons (its table shows them at 64 px): a new set from ICONS, at 128 px.
 if (ICONS && want("icons")) {

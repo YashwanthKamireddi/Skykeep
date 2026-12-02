@@ -606,7 +606,7 @@ const STORAGE_KINDS: Record<string, Key> = {
 function StorageBar({ storage, used }: { storage: ICloudStorage | null; used: number }) {
   const { t } = useI18n();
   const total = storage?.totalBytes ?? 0;
-  const kinds = storage && total > 0 ? storage.kinds : [];
+  const kinds = storage && total > 0 ? (storage.kinds ?? []) : [];
   const named = (k: ICloudStorage["kinds"][number]) => (STORAGE_KINDS[k.key] ? t(STORAGE_KINDS[k.key]) : k.label);
   return (
     <>

@@ -24,9 +24,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
-    <source media="(prefers-color-scheme: light)" srcset="docs/media/hero-light.webp">
-    <img src="docs/media/hero-light.webp" width="838" alt="The icons of Skykeep Notes, Reminders, Calendar, Contacts, Drive and Photos, above a Skykeep Notes window (Skykeep Photos in dark mode)">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-anim-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/media/hero-anim-light.webp">
+    <img src="docs/media/hero-anim-light.webp" width="838" alt="Skykeep's Home with its six apps; Notes, Reminders, Calendar, Contacts, Drive and Photos each open from their card in a window of their own">
   </picture>
 </p>
 
