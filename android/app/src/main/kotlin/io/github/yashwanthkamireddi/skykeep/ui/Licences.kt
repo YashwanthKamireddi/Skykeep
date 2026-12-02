@@ -70,6 +70,7 @@ private fun notices(context: Context): List<Notice> {
     }
   }
   raw("lucide_license")?.let { out += Notice("ISC License", context.getString(R.string.licences_icons, "Lucide"), it) }
+  raw("inter_license")?.let { out += Notice("SIL Open Font License 1.1", context.getString(R.string.licences_font, "Inter"), it) }
   return out
 }
 
@@ -80,35 +81,30 @@ fun LicencesPage(onBack: () -> Unit) {
   BackHandler(onBack = onBack)
   val all by produceState<List<Notice>?>(null) { value = withContext(Dispatchers.IO) { notices(context) } }
   var open by remember { mutableStateOf<Notice?>(null) }
-  open?.let { n ->
-    BackHandler { open = null }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-      item { IconButton(onClick = { open = null }) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.licences_short)) } }
-      item { Text(n.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 8.dp)) }
-      item { Text(n.users, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp)) }
-      // Long texts in pieces, so a 30 kB licence scrolls without one huge text block.
-      items(n.text.split("\n\n")) { para ->
-        Text(para, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.padding(bottom = 10.dp))
+  Pushed(open, depth = { if (it == null) 0 else 1 }) { n ->
+    if (n != null) {
+      BackHandler { open = null }
+      TitledList(title = n.title, onBack = { open = null }, backLabel = stringResource(R.string.licences_short)) {
+        item { Text(n.users, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Space.page + 4.dp, end = Space.page + 4.dp, bottom = 16.dp)) }
+        // Long texts in pieces, so a 30 kB licence scrolls without one huge text block.
+        items(n.text.split("\n\n")) { para ->
+          Text(para, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.padding(horizontal = Space.page + 4.dp).padding(bottom = 10.dp))
+        }
       }
-    }
-    return
-  }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-    item { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.settings)) } }
-    item {
-      Text(stringResource(R.string.licences_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-      Text(
-        stringResource(R.string.licences_lede),
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, bottom = 16.dp),
-      )
-    }
-    val list = all.orEmpty()
-    item {
-      GroupCard(list, inset = 16) { n ->
-        Column(Modifier.fillMaxWidth().clickable { open = n }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-          Text(n.title, style = MaterialTheme.typography.bodyLarge)
-          Text(n.users, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    } else {
+      TitledList(title = stringResource(R.string.licences_title), onBack = onBack, backLabel = stringResource(R.string.settings)) {
+        item {
+          Text(
+            stringResource(R.string.licences_lede),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = Space.page + 4.dp, end = Space.page + 4.dp, bottom = 20.dp),
+          )
+        }
+        val list = all.orEmpty()
+        item {
+          GroupCard(list, inset = 16, modifier = Modifier.padding(horizontal = Space.page)) { n ->
+            ListRow(n.title, detail = n.users, chevron = true, onClick = { open = n })
+          }
         }
       }
     }

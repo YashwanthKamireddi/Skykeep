@@ -43,25 +43,49 @@ internal fun Palette.Roles.toColorScheme(dark: Boolean): ColorScheme {
 /** The brand sky, for icons and graphics: `SkykeepTheme.accent`. */
 val LocalAccent = staticCompositionLocalOf { Color(Palette.SKY) }
 
-/** Rounded but quiet: 8 small, 12 cards and fields, 16 sheets, 28 the largest surfaces. */
+/**
+ * Corners that nest, as the desktop's do (an inner radius is the outer one less the gap between):
+ * 8 a chip or thumbnail, 10 a field or tile glyph, 14 a button's square cousins and album
+ * covers, 18 an inset group or card, 28 a sheet's top and dialogs.
+ */
 private val SkykeepShapes = Shapes(
-  extraSmall = RoundedCornerShape(6.dp),
-  small = RoundedCornerShape(8.dp),
-  medium = RoundedCornerShape(12.dp),
-  large = RoundedCornerShape(16.dp),
+  extraSmall = RoundedCornerShape(8.dp),
+  small = RoundedCornerShape(10.dp),
+  medium = RoundedCornerShape(14.dp),
+  large = RoundedCornerShape(18.dp),
   extraLarge = RoundedCornerShape(28.dp),
+)
+
+/**
+ * The few colours Material's roles don't name, from the desktop's tokens: the hairline between
+ * rows (--separator), the quiet fill a control sits on at rest (--fill), and the frost chrome is
+ * drawn in while content scrolls under it (--veil-frost: nearly opaque, never a live blur).
+ */
+data class Extras(val separator: Color, val fill: Color, val frost: Color, val rim: Color, val shadow: Color)
+
+val LocalExtras = staticCompositionLocalOf {
+  Extras(Color(0x1C151A22), Color(0x12151A22), Color(0xF5F6F8FC), Color(0x14151A22), Color(0x22000000))
+}
+
+private val lightExtras = Extras(
+  separator = Color(0x1C151A22), fill = Color(0x12151A22), frost = Color(0xFAF6F8FC),
+  rim = Color(0x14151A22), shadow = Color(0x26000000),
+)
+private val darkExtras = Extras(
+  separator = Color(0x21EEF2F7), fill = Color(0x1AEEF2F7), frost = Color(0xF71E242E),
+  rim = Color(0x1FEEF2F7), shadow = Color(0x66000000),
 )
 
 /**
  * Skykeep's look: Material 3 underneath (Android's own navigation, sheets, switches and back),
  * the fixed brand palette on top, the same on every phone so a status colour always means the
- * same thing. Material 3 1.4's default motion is its standard scheme, the calm one meant for
- * utilities; the one expressive moment (a reminder ticked) uses Motion.tick.
+ * same thing; Inter for every word, as on the desktop. Material 3's standard motion scheme, the
+ * calm one meant for utilities; the one expressive moment (a reminder ticked) uses Motion.tick.
  */
 @Composable
 fun SkykeepTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
   val roles = if (dark) Palette.dark else Palette.light
-  CompositionLocalProvider(LocalAccent provides Color(roles.accent)) {
+  CompositionLocalProvider(LocalAccent provides Color(roles.accent), LocalExtras provides if (dark) darkExtras else lightExtras) {
     MaterialTheme(colorScheme = roles.toColorScheme(dark), shapes = SkykeepShapes, typography = Typography, content = content)
   }
 }

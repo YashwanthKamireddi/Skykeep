@@ -84,8 +84,8 @@ fun NotSentSection(engine: AccountInterface, account: Account?) {
       asked++
     }
   }
-  SectionLabel(stringResource(R.string.notsent_title))
-  GroupCard(items, inset = 16) { n ->
+  GroupLabel(stringResource(R.string.notsent_title))
+  GroupCard(items, inset = 16, modifier = Modifier.padding(horizontal = Space.page)) { n ->
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(
         n.what.ifBlank { stringResource(R.string.notsent_a_change_in, serviceName(n.service)) }, style = MaterialTheme.typography.bodyLarge,
@@ -101,9 +101,5 @@ fun NotSentSection(engine: AccountInterface, account: Account?) {
       }
     }
   }
-  Text(
-    stringResource(R.string.notsent_footer),
-    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    modifier = Modifier.padding(horizontal = 4.dp),
-  )
+  GroupFooter(stringResource(R.string.notsent_footer))
 }

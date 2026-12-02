@@ -69,6 +69,22 @@ android {
     shaders = false
   }
 
+  testOptions {
+    unitTests {
+      // Robolectric reads the app's own resources: the screenshot tests draw real screens.
+      isIncludeAndroidResources = true
+      all { test ->
+        // Screenshots (ScreenShots.kt) only when a folder is named: -Pshots=<folder>.
+        val shots = providers.gradleProperty("shots").orNull
+        if (shots != null) {
+          test.systemProperty("skykeep.shots", shots)
+          test.systemProperty("roborazzi.test.record", "true")
+          test.maxHeapSize = "3g"
+        }
+      }
+    }
+  }
+
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -114,6 +130,12 @@ dependencies {
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  // Screenshot tests on the JVM: Robolectric draws the screens, Roborazzi writes them out.
+  testImplementation(composeBom)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.roborazzi)
+  testImplementation(libs.roborazzi.compose)
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)
