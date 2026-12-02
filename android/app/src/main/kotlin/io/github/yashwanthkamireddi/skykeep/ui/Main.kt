@@ -201,7 +201,7 @@ fun MainScreens(
               page == Page.Contacts -> ContactsPage(account)
               page == Page.Calendar -> AppTheme(Palette.App.Calendar) { CalendarPage(account) }
               page == Page.Settings -> SettingsPage(engine, account, onSignedOut) { page = Page.Licences }
-              tab == Tab.Home -> Home(engine, account, sync, onSync = ::now, onOpen = { page = it }, onTab = { tab = it; page = null })
+              tab == Tab.Home -> Home(engine, account, sync, onSync = ::now, onOpen = { page = it }, onTab = { tab = it; page = null }, onSignIn = onSignedOut)
             }
           }
         }
@@ -228,12 +228,13 @@ private fun Outcome.Last?.needsYou() = this != null && (!ok || paused || onlyHer
 /**
  * Home: the account, then one card per service, the ones that need the person first. Each card
  * says its own state in the same few calm words (Up to date, Syncing, Will try again, Sign in
- * again); nothing spins for the whole screen. Sync is in the top bar and on a pull.
+ * again); nothing spins for the whole screen. Sync is in the top bar and on a pull. A card that
+ * says Sign in again opens sign-in (`onSignIn`).
  */
 @Composable
 private fun Home(
   engine: uniffi.quince_mobile.AccountInterface, account: Account?, sync: SyncView,
-  onSync: () -> Unit, onOpen: (Page) -> Unit, onTab: (Tab) -> Unit,
+  onSync: () -> Unit, onOpen: (Page) -> Unit, onTab: (Tab) -> Unit, onSignIn: () -> Unit,
 ) {
   val context = LocalContext.current
   val online = rememberOnline()
@@ -290,9 +291,8 @@ private fun Home(
   UpdateNotice()
   // Phone makers' battery savers pause apps that aren't opened often, and a sync with them. Said
   // only when it has happened: nothing synced cleanly for two days, though Skykeep has synced
-  // before.
-  val lastGood = sync.last.values.mapNotNull { it?.okAt?.takeIf { t -> t > 0 } }.maxOrNull()
-  if (lastGood != null && System.currentTimeMillis() - lastGood > 48 * 3_600_000L) {
+  // before, and not because Apple ended the session (Outcome.pausedByPhone).
+  if (Outcome.pausedByPhone(sync.last.values, System.currentTimeMillis())) {
     val brand = android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
     Notice(
       stringResource(R.string.main_battery_notice, brand),
@@ -317,7 +317,8 @@ private fun Home(
       io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY -> { { onTab(Tab.Notes) } }
       else -> { { onTab(Tab.Photos) } }
     }
-    Health(s, sync.last[s.authority], syncing = s.authority in sync.active, firstRun = sync.busy, now = now, onClick = open)
+    val last = sync.last[s.authority]
+    Health(s, last, syncing = s.authority in sync.active, firstRun = sync.busy, now = now, onClick = if (last?.asksSignIn() == true) onSignIn else open)
   }
   DriveCard(engine, online) { onTab(Tab.Drive) }
 }
@@ -428,8 +429,7 @@ private fun DataProtection(engine: uniffi.quince_mobile.AccountInterface, last: 
 private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: Boolean, now: Long, onClick: () -> Unit) {
   val colours = MaterialTheme.colorScheme
   val context = LocalContext.current
-  val signIn = last != null && !last.ok &&
-    (last.said.contains("session", ignoreCase = true) || last.said.contains("sign in", ignoreCase = true))
+  val signIn = last?.asksSignIn() == true
   val (status, trouble) = when {
     syncing -> stringResource(R.string.main_syncing) to false
     last == null && firstRun -> stringResource(R.string.main_setting_up) to false
