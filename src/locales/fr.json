@@ -1635,7 +1635,7 @@
     "renameItem": "Renommer {name}",
     "more": "Plus",
     "downloading": "Téléchargement…",
-    "moveOne": "Déplacer {name}",
+    "moveOne": "Déplacer « {name} »",
     "moveMany": "Déplacer {count} éléments",
     "moveHere": "Déplacer ici",
     "cancel": "Annuler",

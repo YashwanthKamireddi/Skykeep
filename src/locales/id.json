@@ -1635,7 +1635,7 @@
     "renameItem": "Ubah nama {name}",
     "more": "Lainnya",
     "downloading": "Mengunduh…",
-    "moveOne": "Pindahkan {name}",
+    "moveOne": "Pindahkan “{name}”",
     "moveMany": "Pindahkan {count} Item",
     "moveHere": "Pindahkan ke Sini",
     "cancel": "Batalkan",
