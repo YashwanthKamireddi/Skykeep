@@ -107,6 +107,15 @@ class MainActivity : ComponentActivity() {
               val where = withContext(Dispatchers.IO) { runCatching { a.reopen() }.getOrNull() }
               // A failure to ask (not Apple's answer) leaves the library open: the next sync tries again.
               if (where == Reopened.SIGN_IN || where == Reopened.CODE) stage = Stage.SignIn
+              // Marked "ended" on a refusal Apple has since taken back: background sync comes back
+              // without a sign-in, once Apple says the session is alive (not merely offline).
+              val tag = withContext(Dispatchers.IO) { runCatching { a.accountTag() }.getOrNull() }
+              if (tag != null && SessionEnded.ended(applicationContext, tag) && where == Reopened.LIBRARY) {
+                val now = withContext(Dispatchers.IO) { runCatching { a.ensureSession() }.getOrNull() }
+                if (SessionEnded.canTakeBack(true, where, now)) {
+                  SessionEnded.clear(applicationContext)
+                }
+              }
             }
             // An account made before something synced (Reminders, 10 Nov) is given it now.
             // Only the signed-in Apple Account's own phone account, never another's kept here.

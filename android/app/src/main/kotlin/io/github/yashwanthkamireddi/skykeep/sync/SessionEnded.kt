@@ -51,6 +51,15 @@ object SessionEnded {
     Outcome.signInNeeded(context, authority, context.getString(R.string.sync_signed_out_title))
   }
 
+  /**
+   * Whether a mark can be taken back without a sign-in: the app opened its library (Apple did not
+   * ask for a sign-in or a code) and Apple has just said the session is alive. Before, a mark made
+   * on a refusal Apple later took back kept every background sync off until the person signed in
+   * again, though nothing was wrong. Offline ([SessionState.AWAY]) proves nothing either way.
+   */
+  fun canTakeBack(marked: Boolean, reopened: uniffi.quince_mobile.Reopened?, now: uniffi.quince_mobile.SessionState?): Boolean =
+    marked && reopened == uniffi.quince_mobile.Reopened.LIBRARY && now == uniffi.quince_mobile.SessionState.ALIVE
+
   /** Signed in again: the work goes on, and the notification is taken down. */
   fun clear(context: Context) {
     prefs(context).edit().clear().commit()
