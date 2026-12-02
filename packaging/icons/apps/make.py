@@ -28,6 +28,25 @@ def resize(img, size):
     return out
 
 
+# The masters keep the Mac's icon grid: the tile fills 76% of the canvas. Linux launchers and
+# the Windows Start menu and taskbar draw icons that fill nearly the whole square (Spotify's
+# circle reaches 94%), so beside them ours looked a size smaller. Every size made here is the
+# tile cropped to its own edges and set at 94% of the square, a 3% margin all round.
+FILL = 0.94
+
+
+def fill(img):
+    import numpy as _np
+    a = _np.asarray(img)[..., 3]
+    ys, xs = _np.where(a > 8)
+    tile = img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+    n = img.size[0]
+    side = round(n * FILL)
+    out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    out.alpha_composite(tile.resize((side, side), Image.LANCZOS), ((n - side) // 2, (n - side) // 2))
+    return out
+
+
 def png(img, size):
     b = io.BytesIO()
     resize(img, size).save(b, "PNG", optimize=True)
@@ -35,7 +54,7 @@ def png(img, size):
 
 
 for app in APPS:
-    art = Image.open(f"{MASTERS}/{app}.png").convert("RGBA")
+    art = fill(Image.open(f"{MASTERS}/{app}.png").convert("RGBA"))
     open(f"{OUT}/{app}-1024.png", "wb").write(png(art, 1024))
     open(f"{OUT}/{app}-256.png", "wb").write(png(art, 256))
     if app != "send":

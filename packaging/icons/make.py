@@ -1,14 +1,15 @@
 # Skykeep's own icon at every size every platform asks for, made from the approved masters in
 # packaging/icons/masters (1024 px RGBA PNGs, transparent outside the tile):
 #   logo.png       the app icon: the porcelain tile with the black slab and its sky-blue window
-#   logo-bare.png  the same mark without the tile (tray, notifications, Android's foreground)
+#   logo-bare.png  the same mark without the tile (notifications, Android's foreground)
+#   tray.svg       the mark drawn flat, for the tray's 16-64 px
 #   notes.png, reminders.png, calendar.png, contacts.png, drive.png, photos.png, send.png
 #                  each app's icon, whose object that app's notifications show
 # Outputs (overwritten every run, so new artwork is: replace the master, run again):
 #   packaging/icons/skykeep-1024.png        the README, the Store's tiles (msix/pack.ps1)
 #   src-tauri/icons/{16..64}x*.png, 128x128(@2x).png, icon.png (512), icon.ico (16-256, PNG)
 #                                           the window, the bundles and every Linux package
-#   src-tauri/icons/tray*.png               the tray (main.rs), from logo-bare.png
+#   src-tauri/icons/tray*.png               the tray (main.rs), from tray.svg (flat, for 16-64 px)
 #   src-tauri/icons/notify*.png             notifications (alerts.rs)
 #   android/.../mipmap-*/ic_launcher_foreground.png and @color/ic_launcher_background
 # Panels crop tray icons to a circle at about 16-22 px, and some notification servers do the
@@ -35,6 +36,25 @@ def resize(img, size):
     out = img.resize((size, size), Image.LANCZOS, reducing_gap=3.0)
     if size <= 64:
         out = out.filter(ImageFilter.UnsharpMask(radius=0.6, percent=60 if size <= 32 else 40, threshold=0))
+    return out
+
+
+# The masters keep the Mac's icon grid: the tile fills 76% of the canvas. Linux launchers and
+# the Windows Start menu and taskbar draw icons that fill nearly the whole square (Spotify's
+# circle reaches 94%), so beside them ours looked a size smaller. Every size made here is the
+# tile cropped to its own edges and set at 94% of the square, a 3% margin all round.
+FILL = 0.94
+
+
+def fill(img):
+    import numpy as _np
+    a = _np.asarray(img)[..., 3]
+    ys, xs = _np.where(a > 8)
+    tile = img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+    n = img.size[0]
+    side = round(n * FILL)
+    out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    out.alpha_composite(tile.resize((side, side), Image.LANCZOS), ((n - side) // 2, (n - side) // 2))
     return out
 
 
@@ -164,7 +184,7 @@ def circle_check(img):
     return outside, reach
 
 
-logo, bare = load("logo"), load("logo-bare")
+logo, bare = fill(load("logo")), load("logo-bare")
 
 # The app icon.
 save(logo, "packaging/icons/skykeep-1024.png")
@@ -173,12 +193,28 @@ for name, s in [("16x16", 16), ("24x24", 24), ("32x32", 32), ("48x48", 48), ("64
     save(resize(logo, s), f"{ICONS}/{name}.png")
 ico(logo, f"{ICONS}/icon.ico")
 
-# The tray (main.rs picks the size the panel asks for; tray.png is the fallback).
+# The tray (main.rs picks the size the panel asks for; tray.png is the fallback): the flat
+# vector mark (masters/tray.svg), drawn at each size, not the 3D render scaled down: at 16-22 px
+# a render's shadow and tilt left a speck. Its slab fills the icon and stays inside the circle.
+import subprocess
+TRAY_SVG = open(f"{M}/tray.svg").read()
+def flat(size):
+    """The mark at this size, as large as it can be with nothing drawn outside the circle: at
+    16 px the slab's antialiased corners reach further than at 64, so each size finds its own."""
+    head, body = TRAY_SVG.split("</defs>", 1)
+    for k in [1 - i / 200 for i in range(40)]:
+        svg = f'{head}</defs><g transform="translate(50 50) scale({k:.3f}) translate(-50 -50)">{body.replace("</svg>", "")}</g></svg>'
+        png = subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size)], input=svg.encode(),
+                             check=True, capture_output=True).stdout
+        img = Image.open(io.BytesIO(png)).convert("RGBA")
+        if circle_check(img)[0] == 0:
+            return img
+    raise SystemExit(f"tray mark does not fit the circle at {size} px")
 checks = []
 for s in (16, 22, 24, 32, 48, 64):
-    save(circle_fit(bare, s), f"{ICONS}/tray-{s}.png")
+    save(flat(s), f"{ICONS}/tray-{s}.png")
     checks.append(f"{ICONS}/tray-{s}.png")
-save(circle_fit(bare, 64), f"{ICONS}/tray.png")
+save(flat(64), f"{ICONS}/tray.png")
 checks.append(f"{ICONS}/tray.png")
 
 # Notifications: Skykeep's mark for the account's own, and each app's object on its porcelain
@@ -196,7 +232,7 @@ for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     canvas.alpha_composite(circle_fit(bare, safe), ((side - safe) // 2, (side - safe) // 2))
     save(canvas, f"{RES}/mipmap-{density}/ic_launcher_foreground.png")
-tone = "#%02X%02X%02X" % tuple(int(round(c)) for c in tile_colour(logo))
+tone = "#%02X%02X%02X" % tuple(int(round(c)) for c in tile_colour(load("logo")))  # the master: its band coordinates
 for path in [f"{RES}/values/{f}" for f in sorted(os.listdir(f"{RES}/values"))]:
     text = open(path).read()
     if 'name="ic_launcher_background"' in text:

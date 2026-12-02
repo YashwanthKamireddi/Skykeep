@@ -13,15 +13,25 @@
   <project_license>GPL-3.0-only</project_license>
 
   <name>Skykeep</name>
-  <summary>Your iCloud, on this computer</summary>
+  <summary>Use your iCloud, even offline</summary>
 
   <description>
     <p>
-      Skykeep brings your iCloud notes, reminders, calendar, contacts, Drive and photos to
-      your computer as fast desktop apps. Your library is kept on this machine, so everything
-      opens straight away, even offline, and what you change here reaches your iPhone and
-      your other devices.
+      Skykeep brings your iCloud notes, reminders, calendar, contacts, iCloud Drive and photos
+      to this computer as six real desktop apps, each with its own icon in your launcher. Your
+      library is kept on this machine, so everything opens straight away, even offline, and
+      what you change here reaches your iPhone and your other devices.
     </p>
+    <ul>
+      <li>Notes with folders, checklists, tables, drawings and tags</li>
+      <li>Reminders with smart lists, subtasks, tags and alerts</li>
+      <li>Calendar from day to year view, with time zones, and Nextcloud or other CalDAV calendars beside iCloud's</li>
+      <li>Contacts with every field, lists, merging, vCard and CSV</li>
+      <li>Photos with albums, the Shared Library, Live Photos and videos</li>
+      <li>iCloud Drive with previews, uploads and resumable downloads</li>
+      <li>iCloud Drive and Photos as folders in your file manager, and Send to iPhone from its right-click menu</li>
+      <li>Back up every original photo and video, and all of iCloud Drive, to a folder or drive you choose</li>
+    </ul>
     <p>
       Sign in once with your Apple Account. Your password stays on this computer, in your
       system keyring. Skykeep connects to Apple for your iCloud, and to the calendars you
@@ -44,38 +54,51 @@
   </provides>
 
   <categories>
-    <category>Utility</category>
     <category>Office</category>
+    <category>Calendar</category>
+    <category>ContactManagement</category>
+    <category>Utility</category>
   </categories>
 
   <keywords>
     <keyword>iCloud</keyword>
-    <keyword>calendar</keyword>
-    <keyword>reminders</keyword>
+    <keyword>iCloud Drive</keyword>
+    <keyword>iCloud Photos</keyword>
+    <keyword>iCloud Calendar</keyword>
+    <keyword>Apple Notes</keyword>
+    <keyword>Apple Reminders</keyword>
+    <keyword>iPhone</keyword>
     <keyword>notes</keyword>
+    <keyword>reminders</keyword>
+    <keyword>to-do</keyword>
+    <keyword>calendar</keyword>
     <keyword>contacts</keyword>
+    <keyword>photos</keyword>
+    <keyword>files</keyword>
+    <keyword>CalDAV</keyword>
     <keyword>sync</keyword>
+    <keyword>offline</keyword>
   </keywords>
 
   <screenshots>
     <screenshot type="default">
-      <caption>Skykeep, with your six apps and your account</caption>
+      <caption>Skykeep's home with its six apps, your account and backup</caption>
       <image type="source">https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/media/screenshots/skykeep-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Notes, in their folders</caption>
+      <caption>Notes in folders, with a checklist, a table and a photo</caption>
       <image type="source">https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/media/screenshots/notes-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Reminders, in their lists</caption>
+      <caption>Reminders in lists and smart lists, with sections, subtasks and tags</caption>
       <image type="source">https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/media/screenshots/reminders-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Calendar</caption>
+      <caption>Calendar in week view, with events and reminders side by side</caption>
       <image type="source">https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/media/screenshots/calendar-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>The photo library</caption>
+      <caption>The iCloud Photos library with albums, favorites and videos</caption>
       <image type="source">https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/media/screenshots/photos-light.png</image>
     </screenshot>
   </screenshots>

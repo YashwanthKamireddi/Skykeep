@@ -194,22 +194,34 @@ jobs:
             body="$RUNNER_TEMP/body.md"
             gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body -q .body > "$body"
             if [ -n "$apk" ] && ! grep -q '^## Android$' "$body"; then
-              # Before the Full Changelog line, where the first run puts it.
+              # Before the Full Changelog line (or the page's "Get Skykeep" part), where the first
+              # run puts it.
               notes="$RUNNER_TEMP/notes.md"
-              awk -v section="$(android)" 'BEGIN { sub(/^\n/, "", section) } /^\*\*Full Changelog\*\*/ && !done { print section; print ""; done = 1 } { print } END { if (!done) { print ""; print section } }' "$body" > "$notes"
+              awk -v section="$(android)" 'BEGIN { sub(/^\n/, "", section) } (/^\*\*Full Changelog\*\*/ || /^## Get Skykeep$/) && !done { print section; print ""; done = 1 } { print } END { if (!done) { print ""; print section } }' "$body" > "$notes"
               gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
             fi
           else
             # The page's notes: the tag's message without its "Skykeep x.y.z" line (the title
             # says it), then the Android section, then what changed since the last published
-            # release.
-            notes="$RUNNER_TEMP/notes.md"
+            # release. They go inside .github/release-page.md, at its {notes} line: a first line
+            # saying what Skykeep is and a closing part with every way to install it, the same
+            # on every release, so a release page found by search or shared as a link explains
+            # itself. Only this page gets them: latest.json above (the in-app update) and the
+            # AppStream <release> entry (bump-version.py) carry the notes alone.
+            changes="$RUNNER_TEMP/changes.md"
             tail -n +2 "$RUNNER_TEMP/notes-full" \
-              | sed -e '/-----BEGIN PGP SIGNATURE-----/,$d' | sed -e '/./,$!d' > "$notes"
-            if [ -n "$apk" ]; then android >> "$notes"; fi
+              | sed -e '/-----BEGIN PGP SIGNATURE-----/,$d' | sed -e '/./,$!d' > "$changes"
+            if [ -n "$apk" ]; then android >> "$changes"; fi
             previous=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)
             if [ -n "$previous" ]; then
-              printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$previous" "$GITHUB_REF_NAME" >> "$notes"
+              printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$previous" "$GITHUB_REF_NAME" >> "$changes"
+            fi
+            notes="$RUNNER_TEMP/notes.md"
+            awk -v changes="$changes" '$0 == "{notes}" { while ((getline line < changes) > 0) print line; next } { print }' \
+              source/.github/release-page.md \
+              | sed -e "s|{repo}|$GITHUB_REPOSITORY|g; s|{tag}|$GITHUB_REF_NAME|g" > "$notes"
+            if grep -qE '\{(notes|repo|tag)\}' "$notes" || ! grep -qxF '## Get Skykeep' "$notes"; then
+              echo "::error::.github/release-page.md did not fill in (it needs a {notes} line and a \"## Get Skykeep\" heading)"; exit 1
             fi
             cat "$notes"
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
@@ -273,6 +285,10 @@ jobs:
           body=$(gh release view "$GITHUB_REF_NAME" --repo "$REPO" --json body -q .body)
           case "$body" in ""|"## What's Changed"*) fail "the release notes are not the tag's message";; esac
           grep -qF "$APK_CERT" <<< "$body" || fail "the release notes lack the APK fingerprint"
+          # The page's own parts (.github/release-page.md) are there, and only there: the update's
+          # notes are the release commit's paragraph alone.
+          grep -qxF '## Get Skykeep' <<< "$body" || fail "the release page lacks its \"Get Skykeep\" part"
+          ! jq -r .notes latest.json | grep -qF 'Get Skykeep' || fail "latest.json's notes carry the release page's install part"
           gh release edit "$GITHUB_REF_NAME" --repo "$REPO" --draft=false --latest
           echo "Skykeep $v checked and published"
           # Every store, started by name: published with this job's token, the release starts

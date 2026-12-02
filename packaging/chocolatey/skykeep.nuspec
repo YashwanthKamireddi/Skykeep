@@ -15,15 +15,20 @@
     <projectSourceUrl>https://github.com/YashwanthKamireddi/Skykeep/tree/main</projectSourceUrl>
     <docsUrl>https://github.com/YashwanthKamireddi/Skykeep#readme</docsUrl>
     <bugTrackerUrl>https://github.com/YashwanthKamireddi/Skykeep/issues</bugTrackerUrl>
-    <tags>skykeep icloud notes reminders calendar contacts drive photos sync foss gpl</tags>
-    <summary>Your iCloud on your PC: Notes, Reminders, Calendar, Contacts, Drive and Photos in one app.</summary>
-    <description><![CDATA[Skykeep brings your iCloud to Windows: Notes, Reminders, Calendar, Contacts, Drive and Photos, each in its own window and kept on your computer, so they open instantly and work offline.
+    <tags>skykeep icloud icloud-drive icloud-photos icloud-calendar apple-notes apple-reminders iphone notes reminders calendar contacts photos sync offline foss</tags>
+    <summary>iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as real Windows apps, in sync with your iPhone.</summary>
+    <description><![CDATA[Skykeep brings Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos to Windows as six real apps, each with its own Start menu entry and taskbar button. Your library is kept on your PC, so everything opens instantly, works offline and stays in sync with your iPhone.
 
-- Six apps in one install, each with its own Start menu entry and taskbar button
-- Changes you make show at once and sync to iCloud in the background
-- Free and open source (GPL-3.0)
+- Notes with folders, checklists, tables, drawings and tags
+- Reminders with smart lists, subtasks and alerts
+- Calendar from day to year view, with CalDAV calendars beside iCloud's
+- Contacts with every field, vCard and CSV
+- iCloud Drive and Photos also as folders in File Explorer, and Send to iPhone from the right-click menu
+- Back up every original photo and video, and all of iCloud Drive, to a folder or drive you choose
 
-Skykeep is an independent project. Not affiliated with Apple. iCloud is a trademark of Apple Inc.
+Free and open source (GPL-3.0), with no Skykeep account and no analytics.
+
+Skykeep is an independent project, not made or endorsed by Apple Inc. iCloud and iPhone are trademarks of Apple Inc.
 ]]></description>
     <releaseNotes>https://github.com/YashwanthKamireddi/Skykeep/releases/tag/v0.1.2</releaseNotes>
     <!-- Skykeep draws its window with Microsoft's WebView2. As its own package it is installed
