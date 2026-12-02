@@ -43,10 +43,8 @@ import {
   onDesktopAccent,
   setAccent,
   setBlack,
-  setEverywhere,
   storedAccent,
   storedBlack,
-  storedEverywhere,
   type AccentChoice,
 } from "../lib/look";
 import { frostState, frostWanted, onFrost, restartForFrost, setFrost, storedFrost, type FrostChoice } from "../lib/frost";
@@ -1007,9 +1005,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <ZoomRow />
               <LanguageRow />
               <TimeFormatRow />
-              <WeekStartRow />
-              <WorkWeekRows />
-              <DefaultCalendarRow />
             </div>
             <div className="settings-group">
               <OpenItemsRow />
@@ -1092,6 +1087,13 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   </button>
                 </div>
               )}
+            </div>
+          {/* Calendar's own settings, as Apple keeps them in Calendar's Settings › General. */}
+            <h2 className="settings-heading">{t("sidebar.calendar")}</h2>
+            <div className="settings-group">
+              <WeekStartRow />
+              <WorkWeekRows />
+              <DefaultCalendarRow />
             </div>
           {/* Notes' own setting, as Apple keeps it in Notes' settings on the iPhone and the Mac. */}
             <h2 className="settings-heading">{t("sidebar.notes")}</h2>
@@ -1240,7 +1242,6 @@ const said = (n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
 function ThemeRow() {
   const [file, setFile] = useState<string | null>(storedThemeFile);
   const [accent, setAccentChoice] = useState<AccentChoice>(storedAccent);
-  const [everywhere, chooseEverywhere] = useState(storedEverywhere);
   const [desktop, heard] = useState(desktopAccent);
   const [list, setList] = useState(themesFound);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
@@ -1264,7 +1265,9 @@ function ThemeRow() {
   let detail: string[] = [];
   let trouble = false;
   if (value === DESKTOP) {
-    if (desktop === null) note = t("settings.accentNone");
+    // What this choice is, said where it is chosen: Skykeep's look, coloured by the desktop's
+    // accent (not the desktop's whole theme: that is a theme file, further down the list).
+    note = desktop === null ? t("settings.accentNone") : t("settings.themeDesktopHint");
   } else if (file && !current) {
     note = t("settings.themeMissing", { file });
     trouble = true;
@@ -1339,26 +1342,6 @@ function ThemeRow() {
           ]}
         />
       </div>
-      {value === DESKTOP && (
-        <div className="settings-row">
-          <span className="settings-label settings-stack">
-            {t("settings.accentEverywhere")}
-            <span className="settings-hint">{t("settings.accentEverywhereHint")}</span>
-          </span>
-          <button
-            className="switch"
-            role="switch"
-            aria-checked={everywhere}
-            aria-label={t("settings.accentEverywhere")}
-            onClick={() => {
-              chooseEverywhere(!everywhere);
-              setEverywhere(!everywhere);
-            }}
-          >
-            <span className="switch-knob" />
-          </button>
-        </div>
-      )}
     </>
   );
 }

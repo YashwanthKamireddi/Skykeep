@@ -1,7 +1,7 @@
-// Settings › Theme › Match Desktop, and Pure Black.
+// Settings › Theme › Desktop Accent Colour, and Pure Black.
 //   - Desktop takes the desktop's accent (Kestrel's, GNOME's, KDE's, Windows'), its shades
 //     worked out so text in it reads: a light cyan carries the ink on it, not white.
-//   - Notes keeps its amber and Calendar its red unless "Notes and Calendar Too" is on.
+//   - Notes keeps its amber and Calendar its red, as Apple's apps keep theirs.
 //   - Followed live as the desktop changes it; with none set, Skykeep's own and a hint.
 //   - Under Increase Contrast its text shade reads at 7:1.
 //   - Pure Black: black behind everything in Dark, nothing changed in Light.
@@ -36,11 +36,11 @@ async function general(page) {
   await openSettings(page);
   await openPane(page, "General");
 }
-// Settings › Theme, one picker: Skykeep, Match Desktop, then theme files.
+// Settings › Theme, one picker: Skykeep, Desktop Accent Colour, then theme files.
 const segment = async (p, name) => ({
   click: async () => {
     await p.getByRole("button", { name: "Theme", exact: true }).or(p.locator(".settings-row", { hasText: "Theme" }).getByRole("combobox")).first().click();
-    await p.getByRole("option", { name: name === "Desktop" ? "Match Desktop" : name, exact: true }).click();
+    await p.getByRole("option", { name: name === "Desktop" ? "Desktop Accent Colour" : name, exact: true }).click();
     await p.waitForTimeout(200);
   },
 });
@@ -57,7 +57,7 @@ const segment = async (p, name) => ({
   ok(ratio(strong, "#151a22") >= 4.5 && ratio(strong, "#1e242e") >= 4.5, `its text shade reads on the window and a sheet (${strong})`);
   const deep = await token(page, "--accent-deep");
   ok(ratio(deep, "#ffffff") >= 4.5, `white reads on its filled shade (${deep})`);
-  ok(await page.getByRole("switch", { name: "Notes and Calendar Too" }).isVisible(), "the Notes and Calendar switch shows with Desktop chosen");
+  ok(await page.getByRole("switch", { name: "Notes and Calendar Too" }).count() === 0, "no extra switch: the accent is all this choice is");
   // Live: the desktop changes its colour.
   await page.evaluate(() => window.__emit?.("quince://accent", [53, 132, 228]));
   await page.waitForTimeout(100);
@@ -72,23 +72,19 @@ const segment = async (p, name) => ({
   ok(ratio(firm, "#151a22") >= 7 && ratio(firm, "#1e242e") >= 7, `under Increase Contrast its text shade reads at 7:1 (${firm})`);
   await ctx.close();
 }
-// ---- Notes keeps its amber; the switch gives it the accent too. Kept across a restart.
+// ---- Notes keeps its amber and Calendar its red with the desktop's accent chosen.
 {
   const { ctx, page } = await fresh({ colorScheme: "light" }, CYAN);
   await general(page);
   await (await segment(page, "Desktop")).click();
-  const notes = await ctx.newPage();
-  await notes.goto(`${BASE}/?app=notes`, { waitUntil: "networkidle" });
-  await notes.waitForTimeout(400);
-  ok((await token(notes, "--accent")) === "#f2b33d", "Notes keeps its amber");
-  await page.getByRole("switch", { name: "Notes and Calendar Too" }).click();
-  await notes.waitForTimeout(300);
-  ok((await token(notes, "--accent")) === "#74e3ff", "and takes the desktop's accent with Notes and Calendar Too, in its own window at once");
-  await notes.reload({ waitUntil: "networkidle" });
-  await notes.waitForTimeout(400);
-  ok((await token(notes, "--accent")) === "#74e3ff", "kept after a restart");
-  const strong = await token(notes, "--accent-strong");
-  ok(ratio(strong, "#eef2f7") >= 4.5 && ratio(strong, "#ffffff") >= 4.5, `in Light its text shade is deepened to read (${strong})`);
+  for (const [app, own] of [["notes", "#f2b33d"], ["calendar", null]]) {
+    const w = await ctx.newPage();
+    await w.goto(`${BASE}/?app=${app}`, { waitUntil: "networkidle" });
+    await w.waitForTimeout(400);
+    const a = await token(w, "--accent");
+    ok(a !== "#74e3ff" && (own === null || a === own), `${app} keeps its own colour (${a})`);
+    await w.close();
+  }
   await ctx.close();
 }
 // ---- No desktop accent.

@@ -14,9 +14,8 @@ import { onWindows } from "./platform.ts";
 
 export type AccentChoice = "skykeep" | "desktop";
 const ACCENT_KEY = "skykeep.accent";
-const EVERYWHERE_KEY = "skykeep.accentEverywhere";
 const BLACK_KEY = "skykeep.black";
-const KEYS = new Set([ACCENT_KEY, EVERYWHERE_KEY, BLACK_KEY]);
+const KEYS = new Set([ACCENT_KEY, BLACK_KEY]);
 
 const read = (key: string) => {
   try {
@@ -35,7 +34,6 @@ const write = (key: string, value: string | null) => {
 };
 
 export const storedAccent = (): AccentChoice => (read(ACCENT_KEY) === "desktop" ? "desktop" : "skykeep");
-export const storedEverywhere = (): boolean => read(EVERYWHERE_KEY) === "1";
 export const storedBlack = (): boolean => read(BLACK_KEY) === "1";
 
 let desktop: Rgb | null = null;
@@ -53,10 +51,11 @@ export function onDesktopAccent(fn: () => void): () => void {
 /**
  * The accent's rules, for every appearance at once: light, dark and Pure Black, each with and
  * without Increase Contrast (7:1 rather than 4.5:1). Weighty enough to win over tokens.css's
- * per-app colours and a11y.css's contrast blue; Notes and Calendar are left out unless asked.
+ * per-app colours and a11y.css's contrast blue; Notes and Calendar keep their own colours, as
+ * Apple's apps do.
  */
-export function accentRules(seed: Rgb, everywhere: boolean): string {
-  const apps = everywhere ? "" : ':not([data-app="notes"]):not([data-app="calendar"])';
+export function accentRules(seed: Rgb): string {
+  const apps = ':not([data-app="notes"]):not([data-app="calendar"])';
   const out: string[] = [];
   for (const [scheme, black] of [["light", null], ["dark", false], ["dark", true]] as const) {
     for (const more of [false, true]) {
@@ -86,17 +85,13 @@ export function applyLook() {
     document.head.appendChild(sheet);
   }
   const seed = storedAccent() === "desktop" ? desktop : null;
-  const css = seed ? accentRules(seed, storedEverywhere()) : "";
+  const css = seed ? accentRules(seed) : "";
   // Written only when it changed: a new sheet restyles the whole window.
   if (sheet.textContent !== css) sheet.textContent = css;
 }
 
 export function setAccent(choice: AccentChoice) {
   write(ACCENT_KEY, choice === "desktop" ? "desktop" : null);
-  applyLook();
-}
-export function setEverywhere(on: boolean) {
-  write(EVERYWHERE_KEY, on ? "1" : null);
   applyLook();
 }
 export function setBlack(on: boolean) {
