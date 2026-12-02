@@ -1,4 +1,5 @@
 import { dateLocale, dateText, dayOf, timeText, useClock } from "../lib/when";
+import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
@@ -307,7 +308,7 @@ const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 /** "11:00 AM GMT-4": a time on another zone's clock, as the phone writes it in a row. */
 function zonedClock(zone: string, s: number): string {
   try {
-    const time = new Intl.DateTimeFormat(dateLocale(), { hour: "numeric", minute: "2-digit", timeZone: zone }).format(new Date(s * 1000));
+    const time = new Intl.DateTimeFormat(dateLocale(), withHourCycle({ hour: "numeric", minute: "2-digit", timeZone: zone })).format(new Date(s * 1000));
     return `${time} ${zoneName(zone, s).offset.replace("−", "-")}`;
   } catch {
     return "";
@@ -2721,6 +2722,8 @@ const ReminderRow = memo(function ReminderRow({
   leaving, settling, isDragging, canReorder, inList, act, focused, detailOf, moreOf, lists, sections, section, subtasks,
   kids, kidsHidden,
 }: ReminderRowProps) {
+  // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
+  useHourCycle();
   const due = reminder.dueAt === null ? null : dueLabel(reminder.dueAt, dated, reminder.allDay);
   const repeat = repeatLabel(reminder);
   const mark = priorityMark(reminder.priority);

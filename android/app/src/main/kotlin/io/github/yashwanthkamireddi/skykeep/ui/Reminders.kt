@@ -94,6 +94,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
@@ -555,10 +556,11 @@ private fun ListInfo(list: RList?, onDismiss: () -> Unit, onDone: (String, Strin
 }
 
 private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
-/** A due date as Reminders says it: Today, Tomorrow, or the date; with the time unless all day. */
-private fun dueText(res: android.content.res.Resources, r: RItem): String? {
+/** A due date as Reminders says it: Today, Tomorrow, or the date; with the time unless all day,
+ *  on the phone's own clock (Clock.kt). */
+private fun dueText(context: android.content.Context, r: RItem): String? {
+  val res = context.resources
   val at = r.dueAt ?: return null
   val zone = ZoneId.systemDefault()
   val moment = Instant.ofEpochSecond(at).atZone(zone)
@@ -568,7 +570,7 @@ private fun dueText(res: android.content.res.Resources, r: RItem): String? {
     LocalDate.now(zone).minusDays(1) -> res.getString(R.string.day_yesterday)
     else -> moment.toLocalDate().format(dayFormat)
   }
-  return if (r.allDay) day else res.getString(R.string.reminders_due_at, day, moment.toLocalTime().format(timeFormat))
+  return if (r.allDay) day else res.getString(R.string.reminders_due_at, day, moment.toLocalTime().format(Clock.time(context)))
 }
 
 @Composable
@@ -596,7 +598,7 @@ private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Uni
       r.notes?.takeIf { it.isNotBlank() }?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
-      dueText(LocalContext.current.resources, r)?.let {
+      dueText(LocalContext.current, r)?.let {
         Text(
           if (r.repeats) stringResource(R.string.reminders_due_repeats, it) else it, style = MaterialTheme.typography.bodyMedium,
           color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -706,7 +708,7 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
       if (hasDate) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           TextButton(onClick = { pickDay = true }) { Text(day.format(dayFormat)) }
-          if (!allDay) TextButton(onClick = { pickTime = true }) { Text(time.format(timeFormat)) }
+          if (!allDay) TextButton(onClick = { pickTime = true }) { Text(time.format(Clock.time(LocalContext.current))) }
           Spacer(Modifier.weight(1f))
           Text(stringResource(R.string.reminders_all_day), style = MaterialTheme.typography.bodyMedium)
           Spacer(Modifier.width(8.dp))

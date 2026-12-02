@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY
@@ -118,7 +119,6 @@ import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -841,7 +841,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
       Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.action_back), tint = Color.White) }
         Text(
-          Instant.ofEpochSecond(idx.taken[at]).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)),
+          Instant.ofEpochSecond(idx.taken[at]).atZone(ZoneId.systemDefault()).format(Clock.dateAndTime(LocalContext.current, "yMMMd")),
           style = MaterialTheme.typography.titleSmall, color = Color.White,
         )
       }

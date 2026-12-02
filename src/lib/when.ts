@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from "react";
 import { activeLanguage, storedLanguage } from "./i18n.ts";
+import { twelveHour, withHourCycle } from "./hourCycle.ts";
 
 const made = new Map<string, Intl.DateTimeFormat>();
 
@@ -20,7 +21,10 @@ export function dateLocale(): string | undefined {
   return storedLanguage() === "auto" ? undefined : activeLanguage();
 }
 
-function formatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+/** A kept formatter; one that writes an hour writes it in the clock chosen or this computer's
+ * (hourCycle.ts), not only the language's. */
+function formatter(given: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const options = withHourCycle(given);
   const lang = dateLocale();
   const key = `${lang ?? ""}|${JSON.stringify(options)}`;
   let f = made.get(key);
@@ -82,4 +86,10 @@ export function useClock(moments?: readonly number[]): number {
     };
   }, [now, moments]);
   return now;
+}
+
+/** Whether times are written on a 12-hour clock here: as chosen in Settings, else this
+ * computer's, else the date locale's own (hourCycle.ts). */
+export function twelveHourClock(): boolean {
+  return twelveHour(dateLocale());
 }

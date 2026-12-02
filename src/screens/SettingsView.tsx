@@ -1,4 +1,4 @@
-import { dateLocale } from "../lib/when";
+import { dateLocale, timeText } from "../lib/when";
 import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
 import { onWindows } from "../lib/platform";
@@ -53,6 +53,7 @@ import { frostState, frostWanted, onFrost, restartForFrost, setFrost, storedFros
 import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themeDrawn, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
+import { setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
 import remindersIcon from "../assets/apps/reminders.png";
 import driveIcon from "../assets/apps/drive.png";
 import photosIcon from "../assets/apps/photos.png";
@@ -1005,6 +1006,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <BlackRow />
               <ZoomRow />
               <LanguageRow />
+              <TimeFormatRow />
               <WeekStartRow />
               <WorkWeekRows />
               <DefaultCalendarRow />
@@ -1477,6 +1479,32 @@ function LanguageRow() {
           ...LANGUAGES.map((l) => ({ value: l, label: languageName(l) })),
         ]}
       />
+    </div>
+  );
+}
+
+/**
+ * Time Format: every time in every app on a 12- or 24-hour clock (lib/hourCycle). Automatic
+ * follows this computer's own setting, as a Mac's apps follow its 24-hour switch; the hint is a
+ * time written as it now reads, so what Automatic gives is plain without words.
+ */
+function TimeFormatRow() {
+  const { t } = useI18n();
+  const chosen = storedTimeFormat();
+  const example = timeText(new Date(2026, 0, 1, 13, 30), { hour: "numeric", minute: "2-digit" });
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("settings.timeFormat")}
+        <span className="settings-hint" data-time-example>{example}</span>
+      </span>
+      <div className="segmented" role="group" aria-label={t("settings.timeFormat")}>
+        {(["auto", "12", "24"] as const).map((o) => (
+          <button key={o} className="segment" aria-pressed={chosen === o} onClick={() => setTimeFormat(o)}>
+            {t(o === "auto" ? "settings.auto" : o === "12" ? "settings.timeFormat12" : "settings.timeFormat24")}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

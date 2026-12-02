@@ -1,4 +1,5 @@
 import { t } from "../lib/i18n";
+import { withHourCycle } from "../lib/hourCycle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Arrival, type Calendar, type ImportEvent } from "../lib/ipc";
@@ -73,9 +74,9 @@ function when(e: ImportEvent): string {
   const zone = e.timezone ?? undefined;
   const fmt = (t: number, o: Intl.DateTimeFormatOptions) => {
     try {
-      return new Date(t * 1000).toLocaleString(undefined, { ...o, timeZone: zone });
+      return new Date(t * 1000).toLocaleString(undefined, withHourCycle({ ...o, timeZone: zone }));
     } catch {
-      return new Date(t * 1000).toLocaleString(undefined, o);
+      return new Date(t * 1000).toLocaleString(undefined, withHourCycle(o));
     }
   };
   const time: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };

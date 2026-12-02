@@ -13,6 +13,7 @@ import { listen } from "@tauri-apps/api/event";
 import { SYNCED, type ServiceReport } from "../lib/ipc";
 import { freshness } from "../lib/sync";
 import { appName, useI18n, t } from "../lib/i18n";
+import { withHourCycle } from "../lib/hourCycle";
 import { shortFailure } from "../lib/failureWords";
 import notesIcon from "../assets/apps/notes.png";
 import remindersIcon from "../assets/apps/reminders.png";
@@ -42,7 +43,7 @@ export const APPS = [
 ] as const;
 
 const time = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  new Date(seconds * 1000).toLocaleTimeString(undefined, withHourCycle({ hour: "numeric", minute: "2-digit" }));
 
 /** What a tile says it holds. */
 function holds(key: string, s: Summary | null, driveFree: string | null): string {

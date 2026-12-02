@@ -35,6 +35,8 @@ data class DayWords(
   val dayAndTime: String,
   /** A short weekday, month and day in the language's own order: "Sat, May 16" in English. */
   val weekdayDate: DateTimeFormatter,
+  /** A time on the phone's own clock, 12- or 24-hour as it is set (Clock.kt). */
+  val time: DateTimeFormatter,
 ) {
   companion object
 }
@@ -73,8 +75,7 @@ object WidgetFormat {
     val text = if (allDay) {
       day
     } else {
-      val time = moment.toLocalTime()
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+      val time = moment.toLocalTime().format(words.time)
       words.dayAndTime.format(day, time)
     }
     val overdue = completedAt == null && if (allDay) {
@@ -91,10 +92,9 @@ object WidgetFormat {
     endMs: Long,
     allDay: Boolean,
     zone: ZoneId = ZoneId.systemDefault(),
-    locale: Locale = Locale.getDefault(),
   ): String {
     if (allDay) return words.allDay
-    val fmt = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+    val fmt = words.time
     val start = Instant.ofEpochMilli(startMs).atZone(zone).toLocalTime().format(fmt)
     val end = Instant.ofEpochMilli(endMs).atZone(zone).toLocalTime().format(fmt)
     return if (endMs > startMs) "$start – $end" else start

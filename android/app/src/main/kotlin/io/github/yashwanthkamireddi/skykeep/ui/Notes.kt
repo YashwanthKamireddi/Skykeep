@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
@@ -314,10 +315,10 @@ private fun FolderList(folders: List<NFolder>, onNewFolder: () -> Unit, open: (N
 }
 
 private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
-/** When a note was changed, as Notes says it: the time today, Yesterday, the weekday this week, else the date. */
-private fun changed(res: android.content.res.Resources, at: Long?): String {
+/** When a note was changed, as Notes says it: the time today (on the phone's clock), Yesterday,
+ *  the weekday this week, else the date. */
+private fun changed(res: android.content.res.Resources, timeFormat: DateTimeFormatter, at: Long?): String {
   at ?: return ""
   val z = Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault())
   val today = LocalDate.now()
@@ -352,6 +353,7 @@ private fun bucket(res: android.content.res.Resources, n: NItem, today: LocalDat
 @Composable
 private fun NoteList(notes: List<NItem>, grouped: Boolean, open: (NItem) -> Unit) {
   val res = LocalContext.current.resources
+  val timeFormat = Clock.time(LocalContext.current)
   val today = LocalDate.now()
   val sections = if (grouped) notes.groupBy { bucket(res, it, today) }.toList() else listOf("" to notes)
   LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
@@ -364,7 +366,7 @@ private fun NoteList(notes: List<NItem>, grouped: Boolean, open: (NItem) -> Unit
           Column(Modifier.fillMaxWidth().clickable { open(n) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(n.title.ifBlank { stringResource(R.string.notes_new_note) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row {
-              Text(changed(res, n.modifiedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+              Text(changed(res, timeFormat, n.modifiedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
               Spacer(Modifier.width(8.dp))
               Text(
                 if (n.locked) stringResource(R.string.notes_locked) else n.snippet?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: stringResource(R.string.notes_no_additional_text),
@@ -466,7 +468,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     // When it last changed, small and centred above the note, as the desktop shows it.
     d.modifiedAt?.let { at ->
       Text(
-        Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.SHORT)),
+        Instant.ofEpochSecond(at).atZone(ZoneId.systemDefault()).format(Clock.dateAndTime(LocalContext.current, "yMMMMd")),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), textAlign = TextAlign.Center,
       )

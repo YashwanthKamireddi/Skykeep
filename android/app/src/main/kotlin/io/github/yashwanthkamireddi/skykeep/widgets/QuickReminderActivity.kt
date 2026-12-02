@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.Engine
+import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.ReminderAlerts
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
@@ -351,7 +352,7 @@ private fun QuickReminderSheet(
               val customDateSelected = dueDate != null && (dueTime != null || (dueDate != today && dueDate != today.plusDays(1)))
               val dateLabel = if (dueDate != null) {
                 val dayFmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-                val timeFmt = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+                val timeFmt = Clock.time(androidx.compose.ui.platform.LocalContext.current)
                 val d = when (dueDate) {
                   today -> stringResource(R.string.day_today)
                   today.plusDays(1) -> stringResource(R.string.day_tomorrow)

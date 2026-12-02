@@ -3,6 +3,7 @@
  * date, and the one to give it — to the second. Save only once it is a different, real date.
  */
 import { dateLocale } from "../../lib/when";
+import { withHourCycle } from "../../lib/hourCycle";
 import { t } from "../../lib/i18n";
 import { useActiveRef } from "../../lib/screen";
 import { useEffect, useRef, useState } from "react";
@@ -41,7 +42,7 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
   const ms = Date.parse(value);
   const next = Number.isNaN(ms) ? null : Math.floor(ms / 1000);
   const changed = next !== null && next !== photo.takenAt && next > -2_208_988_800 && next < 253_402_300_800;
-  const shown = new Date(photo.takenAt * 1000).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "medium" });
+  const shown = new Date(photo.takenAt * 1000).toLocaleString(dateLocale(), withHourCycle({ dateStyle: "medium", timeStyle: "medium" }));
   return (
     <div className="modal-veil" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form

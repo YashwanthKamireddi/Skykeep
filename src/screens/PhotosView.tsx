@@ -4,6 +4,7 @@
  * from the disk cache and are fetched once.
  */
 import { dateLocale } from "../lib/when";
+import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { t, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { useActiveRef, useScreenActive } from "../lib/screen";
@@ -59,6 +60,10 @@ import { carryPicture } from "../lib/dragPicture";
 import { useOutbox } from "../lib/outbox";
 import { Unsent } from "../components/Unsent";
 import { clickIntent, doubleClickOpens } from "../lib/clicks";
+
+/** A photo's day and time, as `toLocaleString()` writes them by default, named so the clock
+ *  chosen (hourCycle.ts) can be added. */
+const DATE_AND_TIME: Intl.DateTimeFormatOptions = { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" };
 
 /** The library switcher's choices, named as Photos names them. */
 const LIBRARIES: { value: string; label: Key }[] = [
@@ -389,6 +394,8 @@ const Tile = memo(function Tile({
   pics: { current: boolean };
   act: Acts;
 }) {
+  // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
+  useHourCycle();
   const born = useRef(performance.now());
   // Just arrived from the phone: its picture fades in once, briefly — the one thing that moves.
   const arriving = useRef<boolean | null>(null);
@@ -434,7 +441,7 @@ const Tile = memo(function Tile({
       className="px-tile"
       aria-label={t(photo.burst && (photo.burstCount ?? 0) > 1 ? "photos.tileBurst" : "photos.tileAria", {
         name: photo.filename ?? t("photos.photo"),
-        date: new Date(photo.takenAt * 1000).toLocaleString(dateLocale()),
+        date: new Date(photo.takenAt * 1000).toLocaleString(dateLocale(), withHourCycle(DATE_AND_TIME)),
         count: photo.burstCount ?? 0,
       })}
       data-id={photo.id}
@@ -1415,7 +1422,7 @@ export function PhotosView() {
         <span className={timeLeft(shown, false)!.soon ? "is-soon" : undefined}>{timeLeft(shown, false)!.words}</span>
       ) : (
         <span>
-          {new Date(shown.takenAt * 1000).toLocaleTimeString(undefined, { timeStyle: "short" })}
+          {new Date(shown.takenAt * 1000).toLocaleTimeString(undefined, withHourCycle({ timeStyle: "short" }))}
           {/* Where it is among them, as icloud.com says it: "133 of 169". */}
           {photos && photos.length > 1 && open !== null && !inBurst && (
             <span className="px-viewer-place">
@@ -4506,7 +4513,7 @@ export function PhotosView() {
                 <div className="px-info-when">
                   <div>
                     <strong>{new Date(shown.takenAt * 1000).toLocaleDateString(undefined, { dateStyle: "full" })}</strong>
-                    <span>{new Date(shown.takenAt * 1000).toLocaleTimeString(undefined, { timeStyle: "short" })}</span>
+                    <span>{new Date(shown.takenAt * 1000).toLocaleTimeString(undefined, withHourCycle({ timeStyle: "short" }))}</span>
                   </div>
                   {place !== "recentlyDeleted" && (
                     <button className="px-link px-adjust" onClick={() => setAdjusting(shown)}>

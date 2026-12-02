@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { timeText } from "../lib/when";
+import { timeText, twelveHourClock } from "../lib/when";
+import { useHourCycle } from "../lib/hourCycle";
 import { composing } from "../lib/keys";
 
 /**
@@ -26,6 +27,8 @@ export function TimeField({
   disabled?: boolean;
   className?: string;
 }) {
+  // Drawn again when the clock changes (Settings › Time Format, or the desktop's).
+  useHourCycle();
   const shown = formatTime(hours, minutes);
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
@@ -70,14 +73,6 @@ export function TimeField({
   );
 }
 
-const usesTwelveHour = (() => {
-  try {
-    return new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ?? false;
-  } catch {
-    return false;
-  }
-})();
-
 function formatTime(hours: number, minutes: number): string {
   const d = new Date(2000, 0, 1, hours, minutes);
   return timeText(d, { hour: "numeric", minute: "2-digit" });
@@ -113,7 +108,7 @@ function parseTime(raw: string): [number, number] | null {
     h = (h % 12) + (pm ? 12 : 0);
   } else if (h > 23) {
     return null;
-  } else if (usesTwelveHour && h >= 1 && h <= 7) {
+  } else if (twelveHourClock() && h >= 1 && h <= 7) {
     // "3" in a 12-hour clock means the afternoon, as macOS reads it for an event.
     h += 12;
   }

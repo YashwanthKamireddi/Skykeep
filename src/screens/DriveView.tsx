@@ -37,6 +37,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Picker } from "../components/Picker";
 import { RowMenu } from "../components/RowMenu";
 import { dateLocale, dateText, timeText } from "../lib/when";
+import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { Clock, Cloud, Trash2 } from "lucide-react";
 import { reveal, useReveal } from "../lib/reveal";
 import { SearchField } from "../components/SearchField";
@@ -528,7 +529,7 @@ function InfoSheet({ item, where, thumb, onClose }: { item: DriveItem; where: st
     window.addEventListener("keydown", onKey);
     return () => { window.clearTimeout(id); window.removeEventListener("keydown", onKey); };
   }, [onClose]);
-  const when = (s: number | null) => (s === null ? "—" : new Date(s * 1000).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" }));
+  const when = (s: number | null) => (s === null ? "—" : new Date(s * 1000).toLocaleString(dateLocale(), withHourCycle({ dateStyle: "medium", timeStyle: "short" })));
   const rows: [string, string][] = [
     [t("drive.info.kind"), kindName(item)],
     ...(isContainer(item)
@@ -2428,6 +2429,8 @@ const DriveRow = memo(function DriveRow({
   renaming: boolean;
   actions: DriveRowActions;
 }) {
+  // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
+  useHourCycle();
   const selected = useIsChosen(chosen, item.drivewsid);
   const container = isContainer(item);
   if (renaming) {

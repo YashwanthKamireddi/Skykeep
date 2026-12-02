@@ -17,7 +17,7 @@ class WidgetModelsTest {
   private val today = LocalDate.of(2026, 5, 14)
   private val now = today.atTime(14, 0).atZone(zone).toInstant()
   // The English words, as values/strings.xml has them: the logic is checked, the words are the app's.
-  private val words = DayWords("Today", "Tomorrow", "Yesterday", "All day", "%1\$s, %2\$s", DateTimeFormatter.ofPattern("EEE, MMM d", locale))
+  private val words = DayWords("Today", "Tomorrow", "Yesterday", "All day", "%1\$s, %2\$s", DateTimeFormatter.ofPattern("EEE, MMM d", locale), DateTimeFormatter.ofPattern("h:mm a", locale))
 
   @Test
   fun smart_place_round_trips_keys() {
@@ -103,15 +103,31 @@ class WidgetModelsTest {
 
   @Test
   fun event_time_range_formats_all_day_and_timed_events() {
-    assertEquals("All day", WidgetFormat.eventTimeRange(words, 0L, 0L, allDay = true, zone = zone, locale = locale))
+    assertEquals("All day", WidgetFormat.eventTimeRange(words, 0L, 0L, allDay = true, zone = zone))
 
     val start = today.atTime(9, 30).atZone(zone).toInstant().toEpochMilli()
     val end = today.atTime(10, 15).atZone(zone).toInstant().toEpochMilli()
-    val range = WidgetFormat.eventTimeRange(words, start, end, allDay = false, zone = zone, locale = locale)
+    val range = WidgetFormat.eventTimeRange(words, start, end, allDay = false, zone = zone)
     assertTrue("Expected range with en-dash, got: $range", range.contains("–"))
 
-    val instant = WidgetFormat.eventTimeRange(words, start, start, allDay = false, zone = zone, locale = locale)
+    val instant = WidgetFormat.eventTimeRange(words, start, start, allDay = false, zone = zone)
     assertFalse("Zero-length event should not include range separator: $instant", instant.contains("–"))
+  }
+
+  /** #405: a widget writes times on the phone's clock (DayWords.time, from Clock.kt), not the
+   *  language's: an English phone set to 24 hours reads 13:00, never 1:00 PM. */
+  @Test
+  fun widget_times_follow_the_phones_clock() {
+    val twentyFour = words.copy(time = DateTimeFormatter.ofPattern("HH:mm", locale))
+    val afternoon = today.atTime(13, 0).atZone(zone).toInstant()
+    assertEquals("Today, 13:00", WidgetFormat.reminderDue(twentyFour, afternoon.epochSecond, allDay = false, completedAt = null, now = now, zone = zone, locale = locale)!!.text)
+    assertEquals("Today, 1:00 PM", WidgetFormat.reminderDue(words, afternoon.epochSecond, allDay = false, completedAt = null, now = now, zone = zone, locale = locale)!!.text)
+    val start = today.atTime(9, 30).atZone(zone).toInstant().toEpochMilli()
+    val end = today.atTime(14, 15).atZone(zone).toInstant().toEpochMilli()
+    assertEquals("09:30 – 14:15", WidgetFormat.eventTimeRange(twentyFour, start, end, allDay = false, zone = zone))
+    assertEquals("9:30 AM – 2:15 PM", WidgetFormat.eventTimeRange(words, start, end, allDay = false, zone = zone))
+    assertEquals("Hm", io.github.yashwanthkamireddi.skykeep.Clock.skeleton(true))
+    assertEquals("hm", io.github.yashwanthkamireddi.skykeep.Clock.skeleton(false))
   }
 
   @Test

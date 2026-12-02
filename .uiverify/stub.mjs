@@ -1378,6 +1378,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "system_contrast":  return window.__contrast ?? false;
         case "system_accent":    return window.__accent ?? null;
         case "system_single_click": return window.__singleClick ?? null;
+        // The desktop's clock (hour_cycle.rs): what the backend put in the window at start,
+        // unless a test changed it since (`__hourCycleNow`). Settings' choice, recorded.
+        case "system_hour_cycle": return window.__hourCycleNow !== undefined ? window.__hourCycleNow : (window.__hourCycle ?? null);
+        case "time_format_set":  (window.__timeFormatSet ??= []).push(args.choice); return null;
         case "themes_read":      window.__themeReads = (window.__themeReads ?? 0) + 1; return window.__themes ?? [];
         case "themes_stamp":     window.__themeStamps = (window.__themeStamps ?? 0) + 1; return JSON.stringify(window.__themes ?? []);
         case "themes_open":      window.__themesOpened = (window.__themesOpened ?? 0) + 1; return null;

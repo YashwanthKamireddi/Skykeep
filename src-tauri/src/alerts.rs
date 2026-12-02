@@ -826,9 +826,7 @@ pub fn spawn_events(app: AppHandle) {
 fn show_event(app: AppHandle, event: quince_core::calendar::Event, minutes: i64) {
     std::thread::spawn(move || {
         let zone = jiff::tz::TimeZone::system();
-        let twelve = crate::appearance::system_time_locale()
-            .as_deref()
-            .is_none_or(twelve_hour);
+        let twelve = crate::hour_cycle::twelve_hour_now();
         let mut body = event_lead(&event, minutes, &zone, twelve);
         if let Some(place) = event.location.as_deref().filter(|p| !p.trim().is_empty()) {
             body.push_str(&format!("\n{place}"));
@@ -926,27 +924,6 @@ fn event_lead(
     format!("{lead} · {when}")
 }
 
-/// Whether a locale's clock is a twelve-hour one: CLDR's preferred hour cycle, by region. A
-/// language alone (`fr`) or a region not listed reads a 24-hour clock.
-fn twelve_hour(tag: &str) -> bool {
-    const TWELVE: &[&str] = &[
-        "AE", "AG", "AL", "AS", "AU", "BB", "BD", "BH", "BM", "BN", "BS", "BT", "CA", "CO", "DM",
-        "DZ", "EG", "EH", "ER", "ET", "FJ", "FM", "GH", "GM", "GU", "GY", "HK", "IN", "IQ", "JM",
-        "JO", "KH", "KI", "KN", "KP", "KR", "KW", "KY", "LB", "LC", "LR", "LS", "LY", "MH", "MO",
-        "MP", "MR", "MW", "MY", "NA", "NZ", "OM", "PA", "PG", "PH", "PK", "PR", "PS", "PW", "QA",
-        "SA", "SB", "SD", "SL", "SO", "SS", "SY", "SZ", "TC", "TD", "TN", "TO", "TT", "TW", "UM",
-        "US", "VC", "VG", "VI", "VU", "WS", "YE", "ZM",
-    ];
-    // French Canada keeps a 24-hour clock where English Canada does not.
-    if tag.starts_with("fr-CA") {
-        return false;
-    }
-    tag.split('-')
-        .skip(1)
-        .find(|part| part.len() == 2 && part.chars().all(|c| c.is_ascii_uppercase()))
-        .is_some_and(|region| TWELVE.contains(&region))
-}
-
 #[cfg(test)]
 mod tests {
     /// Each alert shows its own app's icon: Reminders' for a reminder, Calendar's for an event,
@@ -1022,16 +999,6 @@ mod tests {
         for at in [midnight + 9 * 3_600, midnight + 14 * 3_600] {
             assert!(super::coming_from(at) <= midnight);
         }
-    }
-
-    #[test]
-    fn the_clock_follows_the_locale_region() {
-        assert!(super::twelve_hour("en-US"));
-        assert!(super::twelve_hour("en-IN"));
-        assert!(!super::twelve_hour("en-GB"));
-        assert!(!super::twelve_hour("de-DE"));
-        assert!(!super::twelve_hour("fr-CA"));
-        assert!(!super::twelve_hour("fr"));
     }
 
     #[test]

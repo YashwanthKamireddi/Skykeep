@@ -116,12 +116,17 @@ fn day(secs: i64) -> String {
         .unwrap_or_default()
 }
 
-/// The day and time.
+/// The day and time, in the clock chosen in Settings or this computer's (hour_cycle.rs).
 fn moment(secs: i64) -> String {
+    let format = if crate::hour_cycle::twelve_hour_now() {
+        "%-d %b %Y, %-I:%M %p"
+    } else {
+        "%-d %b %Y, %H:%M"
+    };
     jiff::Timestamp::from_second(secs)
         .map(|t| {
             t.to_zoned(jiff::tz::TimeZone::system())
-                .strftime("%-d %b %Y, %H:%M")
+                .strftime(format)
                 .to_string()
         })
         .unwrap_or_default()

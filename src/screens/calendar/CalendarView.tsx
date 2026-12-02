@@ -1,5 +1,6 @@
 import { toast, dismissToast, useErrorToast } from "../../components/Toast";
 import { t, activeLanguage, useI18n, type Key } from "../../lib/i18n";
+import { useHourCycle } from "../../lib/hourCycle";
 import { AppFoot } from "../../components/AppFoot";
 import { refusedLink, outsideHref } from "../../lib/links";
 import { follow } from "../../lib/follow";
@@ -2264,6 +2265,8 @@ const MonthView = memo(function MonthView({
   picked: string | null;
   weekNumbers: boolean;
 }) {
+  // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
+  useHourCycle();
   const listColour = useListColour();
   const showReminder = useShowReminder();
 
@@ -2598,6 +2601,8 @@ const TimeGrid = memo(function TimeGrid({
   /** The working day, in hours: shaded outside it, and opened at its start. */
   workday: { starts: number; ends: number };
 }) {
+  // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
+  useHourCycle();
   const listColour = useListColour();
   const showReminder = useShowReminder();
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -4341,6 +4346,8 @@ const DayPane = memo(function DayPane({
   week: number | null;
   children?: React.ReactNode;
 }) {
+  // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
+  useHourCycle();
   const listColour = useListColour();
   const showReminder = useShowReminder();
   const from = seconds(day);

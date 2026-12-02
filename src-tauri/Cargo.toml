@@ -89,6 +89,8 @@ windows = { version = "0.62", features = [
     "UI_ViewManagement",
     # Each window's title bar drawn without its icon (appearance.rs, plain_title_bar).
     "Win32_UI_Controls",
+    # Region's Short time, for Settings › Time Format › Automatic (hour_cycle.rs).
+    "Win32_Globalization",
     # Windows Hello for the Hidden album (hello.rs): the consent verifier, owned by our window.
     "Foundation",
     "Security_Credentials_UI",

@@ -7,7 +7,7 @@
  */
 import { t } from "../../lib/i18n.ts";
 import type { CalendarEvent } from "../../lib/ipc";
-import { timeText } from "../../lib/when.ts";
+import { timeText, twelveHourClock } from "../../lib/when.ts";
 
 export const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const addDays = (d: Date, n: number) =>
@@ -194,12 +194,6 @@ export function monthDays(anchor: Date, firstDay = WEEK.firstDay): Date[] {
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
 
-/** Whether this computer's clock is a twelve-hour one, read from its locale's hour cycle. */
-const TWELVE_HOUR = (() => {
-  const o = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions() as { hourCycle?: string; hour12?: boolean };
-  return o.hourCycle ? o.hourCycle === "h12" || o.hourCycle === "h11" : o.hour12 ?? true;
-})();
-
 /** An event's first and last local day, the last being the day holding its final moment. */
 export function daysOf(event: CalendarEvent): [Date, Date] {
   const first = midnight(dateOf(event.startsAt));
@@ -368,17 +362,17 @@ export function placeDayWith(
 export const snap = (minutes: number, step = 15) => Math.round(minutes / step) * step;
 
 /** "9 AM", "Noon", "3 PM" — the hour labels in the viewer's own clock. */
-export function hourLabel(hour: number, twelve = TWELVE_HOUR): string {
+export function hourLabel(hour: number, twelve = twelveHourClock()): string {
   // "Noon" is a twelve-hour clock's word; a 24-hour one writes 12:00 like every other hour.
   if (twelve && hour === 12) return t("calendar.noon");
   const d = new Date(2024, 0, 1, hour);
-  return twelve ? timeText(d, { hour: "numeric" }) : timeText(d, { hour: "2-digit", minute: "2-digit" });
+  return twelve ? timeText(d, { hour: "numeric", hourCycle: "h12" }) : timeText(d, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** "9:30 AM", with ":00" left off, as Calendar writes a time — on a twelve-hour clock. A
  *  24-hour one keeps it: "14:00", never a bare "14". */
-export const clock = (s: number, twelve = TWELVE_HOUR) => {
-  const text = timeText(dateOf(s), { hour: "numeric", minute: "2-digit" });
+export const clock = (s: number, twelve = twelveHourClock()) => {
+  const text = timeText(dateOf(s), { hour: "numeric", minute: "2-digit", hourCycle: twelve ? "h12" : "h23" });
   return twelve ? text.replace(/:00(?=\D|$)/, "") : text;
 };
 

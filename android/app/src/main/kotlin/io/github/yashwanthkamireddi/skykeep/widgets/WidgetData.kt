@@ -17,6 +17,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import io.github.yashwanthkamireddi.skykeep.Engine
+import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.ACCOUNT_TYPE
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
@@ -82,6 +83,7 @@ fun DayWords.Companion.of(context: Context): DayWords {
     allDay = context.getString(R.string.all_day),
     dayAndTime = context.getString(R.string.widget_day_and_time),
     weekdayDate = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale),
+    time = Clock.time(context, locale),
   )
 }
 
