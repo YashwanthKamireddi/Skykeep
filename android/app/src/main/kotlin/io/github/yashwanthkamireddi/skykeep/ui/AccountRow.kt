@@ -45,7 +45,13 @@ fun AccountRow(
   trailing: @Composable RowScope.() -> Unit = {},
 ) {
   val context = LocalContext.current
-  val id = androidx.compose.runtime.remember { runCatching { engine.appleId() }.getOrNull() }
+  // The Apple ID read off the main thread, as the rest is: the engine holds the session while it
+  // asks Apple (Skykeep checks it behind Home on opening, and before every background sync), so
+  // reading it here waited on the network, and Home froze on a slow one. Until it is read, the
+  // phone account's name, which is the Apple ID it was made for.
+  val id by produceState(account?.name, account) {
+    withContext(Dispatchers.IO) { runCatching { engine.appleId() }.getOrNull() }?.let { value = it }
+  }
   val profile by produceState<Profile?>(null, account, key) {
     value = withContext(Dispatchers.IO) {
       runCatching {
