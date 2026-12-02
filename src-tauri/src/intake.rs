@@ -713,7 +713,7 @@ fn duration(s: &str) -> Option<i64> {
                 let n: i64 = number.parse().ok()?;
                 number.clear();
                 any = true;
-                total += n * match (unit, in_time) {
+                let unit: i64 = match (unit, in_time) {
                     ('W', _) => 7 * 86_400,
                     ('D', _) => 86_400,
                     ('H', true) => 3_600,
@@ -721,6 +721,8 @@ fn duration(s: &str) -> Option<i64> {
                     ('S', true) => 1,
                     _ => return None,
                 };
+                // A file's number can be anything: one too large is no duration, not a crash.
+                total = total.checked_add(n.checked_mul(unit)?)?;
             }
         }
     }
@@ -815,8 +817,11 @@ fn event_of(
             },
             (None, Some(d)) => {
                 let secs = duration(&d.value).ok_or("Its length can’t be read.")?;
-                first
-                    .checked_add(Span::new().days(secs.div_euclid(86_400)))
+                // `try_days`: `days` panics past jiff's range, and a file's length can be any
+                // number (opened with Skykeep, the panic dropped the whole file without a word).
+                Span::new()
+                    .try_days(secs.div_euclid(86_400))
+                    .and_then(|span| first.checked_add(span))
                     .map_err(|_| "Its length can’t be read.")?
             }
             (None, None) => first,
@@ -838,8 +843,9 @@ fn event_of(
                 .ok_or("Its end can’t be read.")?,
             (None, Some(d)) => {
                 let secs = duration(&d.value).ok_or("Its length can’t be read.")?;
-                starts_at
-                    .checked_add(Span::new().seconds(secs))
+                Span::new()
+                    .try_seconds(secs)
+                    .and_then(|span| starts_at.checked_add(span))
                     .map_err(|_| "Its length can’t be read.")?
             }
             (None, None) => starts_at,
@@ -1117,6 +1123,28 @@ mod tests {
         assert_eq!(duration("PT"), None);
         assert_eq!(duration("1H"), None);
         assert_eq!(unescape(r"a\, b\; c\\d\ne"), "a, b; c\\d\ne");
+    }
+
+    /// A file opened with Skykeep is anyone's: a length or an alert too long for any calendar
+    /// leaves that event out with a reason, never a panic that drops the whole file unsaid.
+    #[test]
+    fn a_length_too_long_for_a_calendar_is_refused_not_a_panic() {
+        let file = |start: &str, length: &str| {
+            format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Long\r\nDTSTART{start}\r\nDURATION:{length}\r\nBEGIN:VALARM\r\nTRIGGER:-{length}\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        };
+        for text in [
+            file(";VALUE=DATE:20260101", "P99999999D"),
+            file(":20260101T100000Z", "PT999999999999S"),
+            file(":20260101T100000Z", "P99999999999999999W"),
+        ] {
+            let read = std::panic::catch_unwind(|| parse_calendar(&text, &kolkata()));
+            let Ok(Ok((events, refused))) = read else {
+                panic!("{text:?} was not read: {read:?}");
+            };
+            assert!(events.is_empty(), "{text:?}");
+            assert_eq!(refused.len(), 1, "{text:?}");
+        }
+        assert_eq!(duration("P99999999999999999W"), None);
     }
 
     #[test]
