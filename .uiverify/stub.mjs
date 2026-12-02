@@ -166,6 +166,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   window.__TAURI_INTERNALS__ = {
     transformCallback: (cb) => cb,
+    // This page's window, as Tauri tells each webview its own: Skykeep's window ("main") unless
+    // a test names another (an app's window, "app-notes", is `?app=notes`).
+    metadata: (() => {
+      const app = new URLSearchParams(location.search).get("app");
+      const label = window.__windowLabel ?? (app ? `app-${app}` : "main");
+      return { currentWindow: { label }, currentWebview: { windowLabel: label, label } };
+    })(),
     // As Tauri builds it on Linux (tauri/scripts/core.js): the whole path escaped.
     // A test that needs real pictures sets __picBase and serves them there (page.route).
     convertFileSrc: (path, protocol = "asset") =>
@@ -1461,7 +1468,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           // Kept, so a test can play a finished refresh in: `window.__emit(event, payload)`.
           const all = (window.__listeners ??= {});
           (all[args.event] ??= []).push(args.handler);
+          // Each listener's target kept, so `__emitTo(label, …)` reaches only the listeners
+          // Tauri's own routing would: those for any window, and those for that one.
+          ((window.__listenTargets ??= new Map())).set(args.handler, args.target ?? { kind: "Any" });
           window.__emit ??= (event, payload) => (window.__listeners[event] ?? []).forEach((h) => typeof h === "function" && h({ event, payload, id: 0 }));
+          window.__emitTo ??= (label, event, payload) => (window.__listeners[event] ?? []).forEach((h) => {
+            const t = window.__listenTargets.get(h) ?? { kind: "Any" };
+            if (typeof h === "function" && (t.kind === "Any" || t.label === label)) h({ event, payload, id: 0 });
+          });
           return 0;
         }
         case "plugin:event|unlisten":

@@ -10,7 +10,7 @@
  *
  * Every window answers, saved or not, so the wait is only ever as long as the slowest save.
  */
-import { listen } from "@tauri-apps/api/event";
+import { listenHere } from "./listenHere";
 import { api, FLUSH } from "./ipc";
 
 const flushers = new Set<() => Promise<unknown> | unknown>();
@@ -30,7 +30,7 @@ async function flushAll(): Promise<void> {
 
 /** Answer the backend's asks for the life of the window. Called once, from main.tsx. */
 export function answerFlushes() {
-  void listen<number>(FLUSH, async (e) => {
+  void listenHere<number>(FLUSH, async (e) => {
     await flushAll();
     await api.windowFlushed(e.payload).catch(() => {});
   }).catch(() => {});

@@ -1,5 +1,5 @@
+import { listenHere } from "../lib/listenHere";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { intakeApi, INTAKE, type Arrival } from "../lib/ipc";
 
 const ArrivalSheet = lazy(() => import("./ArrivalSheet"));
@@ -28,7 +28,7 @@ export function ImportSheet() {
 
   useEffect(() => {
     collect();
-    const stop = listen(INTAKE, collect);
+    const stop = listenHere(INTAKE, collect);
     return () => {
       void stop.then((unlisten) => unlisten()).catch(() => {});
     };

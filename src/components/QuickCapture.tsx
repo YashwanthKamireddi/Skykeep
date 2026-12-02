@@ -1,7 +1,7 @@
+import { listenHere } from "../lib/listenHere";
 import { t } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { api, intakeApi, CAPTURE } from "../lib/ipc";
 import { Picker, type PickerOption } from "./Picker";
 import "../styles/intake.css";
@@ -53,7 +53,7 @@ export function QuickCapture({ initial }: { initial: Kind }) {
 
   // Asked for again from the launcher, perhaps for the other kind.
   useEffect(() => {
-    const stop = listen<Kind>(CAPTURE, (e) => {
+    const stop = listenHere<Kind>(CAPTURE, (e) => {
       if (e.payload === "note" || e.payload === "reminder") setKind(e.payload);
       // A fresh field each time, whatever the last one was left at.
       setText("");
