@@ -653,11 +653,14 @@
 .cx-popover .cx-pop-title { padding: 0; font-size: var(--t-17); font-weight: 700; }
 .cx-pop-title::placeholder, .cx-pop-line::placeholder, .cx-pop-notes::placeholder { color: var(--text-3); }
 .cx-popover .cx-pop-line { padding: 0; font-size: var(--t-13); }
-.cx-pop-rows { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: var(--hairline) solid var(--separator); border-bottom: var(--hairline) solid var(--separator); }
-.cx-pop-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--t-13); }
+.cx-pop-rows { --cx-label: 64px; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: var(--hairline) solid var(--separator); border-bottom: var(--hairline) solid var(--separator); }
+.cx-pop-row { display: grid; grid-template-columns: var(--cx-label) minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--t-13); }
 .cx-pop-row > span:first-child { color: var(--text-2); text-align: right; }
+/* German names its rows in single long words that cannot wrap ("Wiederholen", "Häufigkeit"):
+   in 64 px they ran into the value beside them. */
+.cx-pop-rows:lang(de) { --cx-label: 84px; }
 /* A row's value said in full under it, aligned with the values (the label column and its gap). */
-.cx-pop-row-note { margin: -2px 0 0 72px; font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+.cx-pop-row-note { margin: -2px 0 0 calc(var(--cx-label) + 8px); font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
 /* Custom repeat, set under the Repeat row as Calendar's editor opens it: its rows share the
    popover's label column, and its day toggles are Reminders' own (reminders.css .rx-day). */
 .cx-repeat-custom { display: flex; flex-direction: column; gap: 6px; }

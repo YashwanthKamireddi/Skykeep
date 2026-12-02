@@ -66,6 +66,11 @@ for (const locale of ["de-DE", "fr-FR", "zh-CN"]) {
     await page.waitForTimeout(300);
     const text = await page.locator(".cx-popover").innerText();
     ok(text.includes(words), `${locale}: a monthly repeat says "${words}"  [${text.split("\n").find((l) => l.includes(repeat.monthDays ? "15" : "2")) ?? ""}]`);
+    // Every row's name, the custom repeat's too, inside its column: German's "Wiederholen"
+    // ran into the value beside it.
+    const spill = await page.locator(".cx-popover .cx-pop-row > span:first-child").evaluateAll((els) =>
+      els.filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+    ok(spill.length === 0, `${locale}: every row's name fits its column  [${spill.join(" | ")}]`);
   }
   await page.keyboard.press("Escape");
 
