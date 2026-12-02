@@ -479,7 +479,8 @@ if (ICONS && want("icons")) {
   fs.mkdirSync(path.join(OUT, "icons"), { recursive: true });
   for (const [k] of APP_ROW) {
     sh("magick", [iconFile(k), "-strip", "-filter", "Lanczos", "-resize", "128x128", "-define", "png:compression-level=9", path.join(OUT, "icons", `${k}.png`)]);
-  }
+  }  // The README's header logo, shown at 96 px.
+  if (process.env.LOGO) sh("magick", [logoFile(), "-strip", "-filter", "Lanczos", "-resize", "192x192", "-define", "png:compression-level=9", path.join(OUT, "icons", "logo.png")]);
 }
 
 // ---- The hero, a still: the suite as its seven icons on the brand's flat field, then one

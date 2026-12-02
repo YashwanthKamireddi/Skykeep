@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="packaging/icons/skykeep.svg" alt="Skykeep logo" width="96" height="96">
+  <img src="docs/media/icons/logo.png" alt="Skykeep logo" width="96" height="96">
 </p>
 
 <h1 align="center">Skykeep</h1>

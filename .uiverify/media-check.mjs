@@ -29,7 +29,7 @@ for (const rel of named) {
 const limit = (f) => {
   const b = path.basename(f);
   if (f.includes(`${path.sep}android${path.sep}`)) return 100 * KB;
-  if (f.includes(`${path.sep}icons${path.sep}`)) return 20 * KB;
+  if (f.includes(`${path.sep}icons${path.sep}`)) return 30 * KB;
   if (b.startsWith("hero-anim-")) return 1536 * KB;
   if (b.startsWith("hero-")) return 450 * KB;
   if (b.endsWith(".webp")) return 200 * KB;
