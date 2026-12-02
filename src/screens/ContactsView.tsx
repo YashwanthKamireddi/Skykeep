@@ -420,15 +420,14 @@ export function ContactsView() {
       setBusy(true);
       const [added, failed, known] = await api.contactsImport(paths);
       await Promise.all([read(), readLists()]);
-      const people = (n: number) => `${n} ${n === 1 ? "contact" : "contacts"}`;
       toast(
         [
-          `${people(added)} imported`,
-          known ? `${people(known)} already in Contacts ${known === 1 ? "was" : "were"} left out` : "",
-          failed ? `${failed} could not be read` : "",
+          t(added === 1 ? "contacts.importedOne" : "contacts.importedMany", { count: added }),
+          known ? t(known === 1 ? "contacts.importKnownOne" : "contacts.importKnownMany", { count: known }) : "",
+          failed ? t(failed === 1 ? "contacts.importFailedOne" : "contacts.importFailedMany", { count: failed }) : "",
         ]
           .filter(Boolean)
-          .join(", ") + ".",
+          .join(" "),
       );
     } catch (e) {
       setError(messageOf(e));
@@ -589,7 +588,7 @@ export function ContactsView() {
         } catch (e) {
           setAddresses((cur) => (cur?.guid === guid ? { guid, list: base } : cur));
           toast({
-            message: `Address not saved. ${messageOf(e)}`,
+            message: t("contacts.addressNotSaved", { why: messageOf(e) }),
             tone: "error",
             action: { label: t("contacts.tryAgain"), run: () => sendAddresses(guid, base, edits, after) },
           });
@@ -722,7 +721,7 @@ export function ContactsView() {
     return [
       // A submenu of the lists, beside the line, as Contacts on the Mac has it.
       { label: t("contacts.addToList"), submenu: contactEntries(c, true) },
-      ...(openList ? [{ label: `Remove from \u201c${openList.name}\u201d`, run: () => removeFromList(openList, [c.guid]) }] : []),
+      ...(openList ? [{ label: t("contacts.removeFromNamedList", { name: openList.name }), run: () => removeFromList(openList, [c.guid]) }] : []),
       null,
       { label: t("contacts.editContact"), run: () => { setOpenGuid(c.guid); edit(c); } },
       ...(me === c.guid ? [] : [{ label: t("contacts.makeMine"), run: () => void makeMine(c) }]),
@@ -1537,7 +1536,7 @@ export function ContactsView() {
 
             {draft.birthday !== null && (
               <div className="contact-birthday-field">
-                <span className="contact-kind-fixed">birthday</span>
+                <span className="contact-kind-fixed">{t("contacts.label.birthday")}</span>
                 <DateField
                   label={t("contacts.birthday")}
                   value={draft.birthday || null}
@@ -1651,7 +1650,7 @@ export function ContactsView() {
             <div className="contact-many-faces" aria-hidden="true">
               {pickedPeople.slice(0, 3).map((c) => <Avatar key={c.guid} contact={c} large />)}
             </div>
-            <h2>{pickedPeople.length} Contacts Selected</h2>
+            <h2>{t(pickedPeople.length === 1 ? "contacts.selectedOne" : "contacts.selectedMany", { count: pickedPeople.length })}</h2>
             <div className="cal-form-actions">
               <button
                 className="quiet"
@@ -1726,7 +1725,7 @@ export function ContactsView() {
                       onClick={() => void copyText(m.value).then((ok) => ok && setCopied(key))}
                     >
                       <span className={copied === key ? "is-hidden" : undefined}>{label}</span>
-                      <span className={copied === key ? undefined : "is-hidden"} aria-hidden={copied !== key}>copied</span>
+                      <span className={copied === key ? undefined : "is-hidden"} aria-hidden={copied !== key}>{t("contacts.copiedLower")}</span>
                     </button>
                   </dt>
                   <dd>
@@ -1768,7 +1767,7 @@ export function ContactsView() {
                         onClick={() => void copyText(text).then((ok) => ok && setCopied(key))}
                       >
                         <span className={copied === key ? "is-hidden" : undefined}>{label}</span>
-                        <span className={copied === key ? undefined : "is-hidden"} aria-hidden={copied !== key}>copied</span>
+                        <span className={copied === key ? undefined : "is-hidden"} aria-hidden={copied !== key}>{t("contacts.copiedLower")}</span>
                       </button>
                     </dt>
                     <dd>
@@ -1780,7 +1779,7 @@ export function ContactsView() {
               })}
               {open.birthday && (
                 <div>
-                  <dt>birthday</dt>
+                  <dt>{t("contacts.label.birthday")}</dt>
                   <dd>{dateWords(open.birthday)}</dd>
                 </div>
               )}
@@ -2206,7 +2205,7 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
   const street = address.street ?? "";
   return (
     <li className="contact-address-edit">
-      <span className="contact-address-kind">address</span>
+      <span className="contact-address-kind">{t("contacts.kindLower.address")}</span>
       <Picker
         label={t("contacts.addressLabel", { n })}
         className="contact-label-pick"

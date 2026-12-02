@@ -61,7 +61,8 @@
     "notAvailable": "Nicht verfügbar",
     "appUpdating": "{name} wird aktualisiert …",
     "appFailed": "{name} wurde nicht aktualisiert: {reason}",
-    "appUnavailable": "{name} ist nicht verfügbar"
+    "appUnavailable": "{name} ist nicht verfügbar",
+    "didntUpdate": "Es wurde nicht aktualisiert"
   },
   "settings": {
     "yourAppleAccount": "Dein Apple Account",
@@ -816,7 +817,25 @@
     "addedToMany": "{count} zu „{album}“ hinzugefügt",
     "addToLibrary": "Zur Mediathek hinzufügen",
     "viewBurst": "Alle {count} Fotos dieser Serie anzeigen",
-    "addToNamedAlbum": "Zu „{album}“ hinzufügen"
+    "addToNamedAlbum": "Zu „{album}“ hinzufügen",
+    "noneMatch": "Keine Fotos passen zu „{query}“. Die Suche findet Namen, Titel, Beschreibungen, Schlagwörter, Jahre und Monate.",
+    "emptyAlbum": "Fotos, die du diesem Album hinzufügst, erscheinen hier.",
+    "emptyLibrary": "Deine Fotos und Videos erscheinen hier.",
+    "emptyRecents": "Fotos, die du hinzufügst, erscheinen zuerst hier.",
+    "emptyFavorites": "Klicke auf das Herz eines Fotos, um es hier zu behalten.",
+    "emptyVideos": "Deine Videos erscheinen hier.",
+    "emptyPortrait": "Deine Porträtfotos erscheinen hier.",
+    "emptyPanoramas": "Deine Panoramen erscheinen hier.",
+    "emptyScreenshots": "Deine Bildschirmfotos erscheinen hier.",
+    "emptyRated": "Fotos, denen du Sterne gibst, erscheinen hier.",
+    "emptyHidden": "Fotos, die du ausblendest, warten hier, außerhalb deiner Mediathek.",
+    "emptyRecentlyDeleted": "Fotos, die du löschst, bleiben 30 Tage hier.",
+    "emptyAny": "Deine Fotos erscheinen hier.",
+    "videoMissing": "Dieses Video kann hier nicht abgespielt werden: Auf diesem Computer fehlt {what}. Installiere es und öffne Skykeep dann erneut. Bis dahin öffnet „Abspielen“ es in deinem Videoplayer.",
+    "videoCantPlay": "Dieses Video kann hier nicht abgespielt werden. „Abspielen“ öffnet es in deinem Videoplayer.",
+    "unmodifiedOriginals": "Unveränderte Originale",
+    "unmodifiedOriginalsHint": "Originale wie aufgenommen oder importiert",
+    "allTimesIn": "Alle Zeiten in {zone}"
   },
   "reminders": {
     "title": "Erinnerungen",
@@ -1047,7 +1066,17 @@
     "undo": {
       "deleted": "„{title}“ gelöscht",
       "undo": "Widerrufen"
-    }
+    },
+    "noneMatch": "Keine passenden Erinnerungen.",
+    "nothingInList": "In dieser Liste ist noch nichts.",
+    "allDoneHere": "Hier ist alles erledigt.",
+    "capped": "Die ersten {shown} werden gezeigt. {more} weitere sind in dieser Liste.",
+    "movedTo": "Nach {list} bewegt",
+    "tagCountOne": "#{tag}, {count} Erinnerung",
+    "tagCountMany": "#{tag}, {count} Erinnerungen",
+    "urgentOn": "Ein",
+    "listInfoTitle": "Infos zu „{title}“",
+    "urlFor": "URL für {title}"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",
@@ -1274,7 +1303,21 @@
     "upToDate": "„{title}“ ist aktuell",
     "copiedEvent": "„{title}“ kopiert",
     "addedCalendar": "„{title}“ hinzugefügt",
-    "subscribedTo": "„{title}“ abonniert"
+    "subscribedTo": "„{title}“ abonniert",
+    "rowStarts": "Beginn",
+    "rowEnds": "Ende",
+    "rowTimeZone": "Zeitzone",
+    "rowCalendar": "Kalender",
+    "rowAlert": "Hinweis",
+    "rowSecondAlert": "2. Hinweis",
+    "rowRepeat": "Wiederholen",
+    "joinMeeting": "{service} beitreten",
+    "unsubscribeFrom": "„{title}“ abbestellen?",
+    "notRefreshedWhy": "Nicht aktualisiert: {problem}",
+    "noEventsMatch": "Keine Ereignisse passen zu „{query}“.",
+    "seriesDeleteBody": "Möchtest du nur dieses Ereignis, dieses und alle zukünftigen Ereignisse oder alle Ereignisse der Serie löschen?",
+    "seriesChangeBody": "Möchtest du nur dieses Ereignis, dieses und alle zukünftigen Ereignisse oder alle Ereignisse der Serie ändern?",
+    "zoneButton": "Zeitzone: {city}, {offset}"
   },
   "contacts": {
     "title": "Kontakte",
@@ -1464,7 +1507,23 @@
     "detailRemove": "Angabe {n} entfernen",
     "addressLabel": "Etikett für Adresse {n}",
     "addressCustomLabel": "Eigenes Etikett für Adresse {n}",
-    "addressRemove": "Adresse {n} entfernen"
+    "addressRemove": "Adresse {n} entfernen",
+    "copiedLower": "kopiert",
+    "selectedOne": "{count} Kontakt ausgewählt",
+    "selectedMany": "{count} Kontakte ausgewählt",
+    "importedOne": "{count} Kontakt importiert.",
+    "importedMany": "{count} Kontakte importiert.",
+    "importKnownOne": "{count} Kontakt war schon in Kontakte und wurde ausgelassen.",
+    "importKnownMany": "{count} Kontakte waren schon in Kontakte und wurden ausgelassen.",
+    "importFailedOne": "{count} konnte nicht gelesen werden.",
+    "importFailedMany": "{count} konnten nicht gelesen werden.",
+    "addressNotSaved": "Adresse nicht gesichert. {why}",
+    "removeFromNamedList": "Aus „{name}“ entfernen",
+    "duplicatesOne": "{count} Person hat mehr als eine Karte",
+    "duplicatesMany": "{count} Personen haben mehr als eine Karte",
+    "pictureKinds": "Wähle ein JPEG-, PNG-, GIF-, BMP- oder WebP-Bild.",
+    "pictureUnreadable": "Dieses Bild kann nicht gelesen werden. Wähle ein anderes.",
+    "pictureTooLarge": "Dieses Bild ist zu groß. Wähle ein kleineres."
   },
   "drive": {
     "kinds": {
@@ -1608,7 +1667,13 @@
     "nowChangedSince": "{holds}, {said}, seit er hier angezeigt wurde, auf einem anderen Gerät. Er wird mit seinem gesamten Inhalt unter „Zuletzt gelöscht“ abgelegt.",
     "nowChangedPlain": "{holds}. Er hat sich geändert, seit er hier angezeigt wurde, auf einem anderen Gerät. Er wird mit seinem gesamten Inhalt unter „Zuletzt gelöscht“ abgelegt.",
     "fromPath": "Aus {path}",
-    "openingFolder": "{name} wird geöffnet …"
+    "openingFolder": "{name} wird geöffnet …",
+    "cantCopyIntoItself": "„{name}“ kann nicht in einen Ordner in sich selbst kopiert werden.",
+    "cantMoveIntoItself": "„{name}“ kann nicht in einen Ordner in sich selbst bewegt werden.",
+    "changedElsewhere": "„{name}“ wurde auf einem anderen Gerät geändert, seit es hier gezeigt wurde, und daher nicht ersetzt.",
+    "pasteNotHere": "Objekte von anderswo in iCloud Drive können nicht in den Ordner einer App eingesetzt werden. Lade stattdessen Dateien von diesem Computer hoch.",
+    "quickLook": "Übersicht: {name}",
+    "modifiedOn": "Geändert {when}"
   },
   "shortcuts": {
     "title": "Tastaturkurzbefehle",
@@ -1769,7 +1834,13 @@
     "addContact": "Kontakt hinzufügen",
     "addContacts": "{count} Kontakte hinzufügen",
     "allDay": "{day}, ganztägig",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "cantOpen": "„{file}“ kann nicht geöffnet werden",
+    "cantAdd": "Kann nicht hinzugefügt werden. {reason}",
+    "addedOne": "{count} Ereignis wurde hinzugefügt.",
+    "addedMany": "{count} Ereignisse wurden hinzugefügt.",
+    "notAddedOne": "{count} konnte nicht hinzugefügt werden:",
+    "notAddedMany": "{count} konnten nicht hinzugefügt werden:"
   },
   "quick": {
     "notes": "Notizen",
@@ -1937,6 +2008,10 @@
     "showFailedUploads": "Nicht Hochgeladenes anzeigen",
     "pause": "Pause",
     "play": "Wiedergabe",
-    "actionsFor": "Aktionen für „{name}“"
+    "actionsFor": "Aktionen für „{name}“",
+    "screenFailed": "{name} konnte nicht angezeigt werden. Gespeichertes ist davon nicht betroffen.",
+    "screenOpenAgain": "{name} erneut öffnen",
+    "andMore": "und {count} weitere",
+    "actionInNotice": "{message}. {action} steht im Hinweis."
   }
 }

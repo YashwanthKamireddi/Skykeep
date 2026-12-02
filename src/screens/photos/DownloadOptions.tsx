@@ -52,7 +52,7 @@ export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; 
           ))}
         </div>
         <p className="px-dl-count">{t(n === 1 ? "photos.upItemOne" : "photos.upItemMany", { count: n.toLocaleString() })}</p>
-        {row("originals", "Unmodified Originals", "Originals as captured or imported")}
+        {row("originals", t("photos.unmodifiedOriginals"), t("photos.unmodifiedOriginalsHint"))}
         <p className="px-dl-head">{t("ui.includingEdits")}</p>
         {row("highestQuality", t("photos.highestQuality"), t("photos.highestQualityHint"))}
         {row("mostCompatible", t("photos.mostCompatible"), t("photos.mostCompatibleHint"))}

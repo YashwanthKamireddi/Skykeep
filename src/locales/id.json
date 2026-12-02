@@ -61,7 +61,8 @@
     "notAvailable": "Tidak tersedia",
     "appUpdating": "Memperbarui {name}…",
     "appFailed": "{name} tidak diperbarui: {reason}",
-    "appUnavailable": "{name} tidak tersedia"
+    "appUnavailable": "{name} tidak tersedia",
+    "didntUpdate": "Tidak diperbarui"
   },
   "settings": {
     "yourAppleAccount": "Akun Apple Anda",
@@ -816,7 +817,25 @@
     "addedToMany": "{count} foto ditambahkan ke {album}",
     "addToLibrary": "Tambahkan ke Pustaka",
     "viewBurst": "Lihat semua {count} foto dalam rangkaian ini",
-    "addToNamedAlbum": "Tambahkan ke {album}"
+    "addToNamedAlbum": "Tambahkan ke {album}",
+    "noneMatch": "Tidak ada foto yang cocok dengan “{query}”. Pencarian menemukan nama, judul, keterangan, kata kunci, tahun, dan bulan.",
+    "emptyAlbum": "Foto yang Anda tambahkan ke album ini muncul di sini.",
+    "emptyLibrary": "Foto dan video Anda muncul di sini.",
+    "emptyRecents": "Foto yang Anda tambahkan muncul di sini lebih dulu.",
+    "emptyFavorites": "Klik hati pada foto untuk menyimpannya di sini.",
+    "emptyVideos": "Video Anda muncul di sini.",
+    "emptyPortrait": "Foto Potret Anda muncul di sini.",
+    "emptyPanoramas": "Panorama Anda muncul di sini.",
+    "emptyScreenshots": "Tangkapan layar Anda muncul di sini.",
+    "emptyRated": "Foto yang Anda beri bintang muncul di sini.",
+    "emptyHidden": "Foto yang Anda sembunyikan menunggu di sini, di luar perpustakaan Anda.",
+    "emptyRecentlyDeleted": "Foto yang Anda hapus tetap di sini selama 30 hari.",
+    "emptyAny": "Foto Anda muncul di sini.",
+    "videoMissing": "Video ini tidak dapat diputar di sini: komputer ini tidak memiliki {what}. Instal, lalu buka kembali Skykeep. Sementara itu, Putar membukanya di pemutar video Anda.",
+    "videoCantPlay": "Video ini tidak dapat diputar di sini. Putar membukanya di pemutar video Anda.",
+    "unmodifiedOriginals": "Asli Tanpa Perubahan",
+    "unmodifiedOriginalsHint": "Asli seperti saat diambil atau diimpor",
+    "allTimesIn": "Semua waktu dalam {zone}"
   },
   "reminders": {
     "title": "Pengingat",
@@ -1047,7 +1066,17 @@
     "undo": {
       "deleted": "“{title}” dihapus",
       "undo": "Urungkan"
-    }
+    },
+    "noneMatch": "Tidak ada pengingat yang cocok.",
+    "nothingInList": "Belum ada apa pun di daftar ini.",
+    "allDoneHere": "Semua sudah selesai di sini.",
+    "capped": "Menampilkan {shown} pertama. {more} lainnya ada di daftar ini.",
+    "movedTo": "Dipindahkan ke {list}",
+    "tagCountOne": "#{tag}, {count} pengingat",
+    "tagCountMany": "#{tag}, {count} pengingat",
+    "urgentOn": "Aktif",
+    "listInfoTitle": "Info “{title}”",
+    "urlFor": "URL untuk {title}"
   },
   "calendar": {
     "newEvent": "Acara Baru",
@@ -1234,7 +1263,7 @@
     "ends": "Berakhir",
     "alert": "Peringatan",
     "secondAlert": "Peringatan kedua",
-    "showAsRow": "Tampilkan sebagai",
+    "showAsRow": "tampilkan sebagai",
     "showAs": "Tampilkan sebagai",
     "busy": "Sibuk",
     "free": "Luang",
@@ -1274,7 +1303,21 @@
     "upToDate": "“{title}” sudah terbaru",
     "copiedEvent": "“{title}” disalin",
     "addedCalendar": "“{title}” ditambahkan",
-    "subscribedTo": "Berlangganan “{title}”"
+    "subscribedTo": "Berlangganan “{title}”",
+    "rowStarts": "mulai",
+    "rowEnds": "selesai",
+    "rowTimeZone": "zona waktu",
+    "rowCalendar": "kalender",
+    "rowAlert": "peringatan",
+    "rowSecondAlert": "peringatan ke-2",
+    "rowRepeat": "ulangi",
+    "joinMeeting": "Gabung ke {service}",
+    "unsubscribeFrom": "Berhenti berlangganan “{title}”?",
+    "notRefreshedWhy": "Belum disegarkan: {problem}",
+    "noEventsMatch": "Tidak ada acara yang cocok dengan “{query}”.",
+    "seriesDeleteBody": "Apakah Anda ingin menghapus acara ini saja, acara ini dan semua acara mendatang, atau semua acara dalam seri?",
+    "seriesChangeBody": "Apakah Anda ingin mengubah acara ini saja, acara ini dan semua acara mendatang, atau semua acara dalam seri?",
+    "zoneButton": "Zona waktu: {city}, {offset}"
   },
   "contacts": {
     "title": "Kontak",
@@ -1464,7 +1507,23 @@
     "detailRemove": "Hapus detail {n}",
     "addressLabel": "Label untuk alamat {n}",
     "addressCustomLabel": "Label kustom untuk alamat {n}",
-    "addressRemove": "Hapus alamat {n}"
+    "addressRemove": "Hapus alamat {n}",
+    "copiedLower": "disalin",
+    "selectedOne": "{count} Kontak Dipilih",
+    "selectedMany": "{count} Kontak Dipilih",
+    "importedOne": "{count} kontak diimpor.",
+    "importedMany": "{count} kontak diimpor.",
+    "importKnownOne": "{count} kontak yang sudah ada di Kontak dilewati.",
+    "importKnownMany": "{count} kontak yang sudah ada di Kontak dilewati.",
+    "importFailedOne": "{count} tidak dapat dibaca.",
+    "importFailedMany": "{count} tidak dapat dibaca.",
+    "addressNotSaved": "Alamat tidak disimpan. {why}",
+    "removeFromNamedList": "Hapus dari “{name}”",
+    "duplicatesOne": "{count} orang memiliki lebih dari satu kartu",
+    "duplicatesMany": "{count} orang memiliki lebih dari satu kartu",
+    "pictureKinds": "Pilih gambar JPEG, PNG, GIF, BMP, atau WebP.",
+    "pictureUnreadable": "Gambar ini tidak dapat dibaca. Pilih gambar lain.",
+    "pictureTooLarge": "Gambar ini terlalu besar. Pilih yang lebih kecil."
   },
   "drive": {
     "kinds": {
@@ -1608,7 +1667,13 @@
     "nowChangedSince": "{holds}. Sejak folder ini terakhir ditampilkan di sini, ada perubahan di perangkat lain: {said}. Folder ini akan dipindahkan ke Baru Dihapus beserta seluruh isinya.",
     "nowChangedPlain": "{holds}. Folder ini telah berubah di perangkat lain sejak terakhir kali ditampilkan di sini. Folder ini akan dipindahkan ke Baru Dihapus beserta seluruh isinya.",
     "fromPath": "Dari {path}",
-    "openingFolder": "Membuka {name}…"
+    "openingFolder": "Membuka {name}…",
+    "cantCopyIntoItself": "“{name}” tidak dapat disalin ke folder di dalam dirinya sendiri.",
+    "cantMoveIntoItself": "“{name}” tidak dapat dipindahkan ke folder di dalam dirinya sendiri.",
+    "changedElsewhere": "“{name}” berubah di perangkat lain sejak ditampilkan di sini, jadi tidak diganti.",
+    "pasteNotHere": "Item dari tempat lain di iCloud Drive tidak dapat ditempel ke folder app. Unggah file dari komputer ini sebagai gantinya.",
+    "quickLook": "Lihat Cepat: {name}",
+    "modifiedOn": "Diubah {when}"
   },
   "shortcuts": {
     "title": "Pintasan Keyboard",
@@ -1769,7 +1834,13 @@
     "addContact": "Tambah Kontak",
     "addContacts": "Tambah {count} Kontak",
     "allDay": "{day}, seharian",
-    "cancel": "Batalkan"
+    "cancel": "Batalkan",
+    "cantOpen": "Tidak dapat membuka “{file}”",
+    "cantAdd": "Tidak dapat ditambahkan. {reason}",
+    "addedOne": "{count} acara ditambahkan.",
+    "addedMany": "{count} acara ditambahkan.",
+    "notAddedOne": "{count} tidak dapat ditambahkan:",
+    "notAddedMany": "{count} tidak dapat ditambahkan:"
   },
   "quick": {
     "notes": "Catatan",
@@ -1937,6 +2008,10 @@
     "showFailedUploads": "Tampilkan unggahan yang gagal",
     "pause": "Jeda",
     "play": "Putar",
-    "actionsFor": "Tindakan untuk {name}"
+    "actionsFor": "Tindakan untuk {name}",
+    "screenFailed": "{name} tidak dapat ditampilkan. Data yang tersimpan tidak terpengaruh.",
+    "screenOpenAgain": "Buka {name} Lagi",
+    "andMore": "dan {count} lainnya",
+    "actionInNotice": "{message}. {action} ada di pemberitahuan."
   }
 }

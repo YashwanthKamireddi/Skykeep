@@ -61,7 +61,8 @@
     "notAvailable": "Indisponible",
     "appUpdating": "Mise à jour de {name}…",
     "appFailed": "La mise à jour de {name} a échoué : {reason}",
-    "appUnavailable": "{name} n’est pas disponible"
+    "appUnavailable": "{name} n’est pas disponible",
+    "didntUpdate": "La mise à jour n’a pas abouti"
   },
   "settings": {
     "yourAppleAccount": "Votre compte Apple",
@@ -816,7 +817,25 @@
     "addedToMany": "{count} ajoutés à {album}",
     "addToLibrary": "Ajouter à la photothèque",
     "viewBurst": "Afficher les {count} photos de cette rafale",
-    "addToNamedAlbum": "Ajouter à {album}"
+    "addToNamedAlbum": "Ajouter à {album}",
+    "noneMatch": "Aucune photo ne correspond à « {query} ». La recherche trouve les noms, titres, légendes, mots-clés, années et mois.",
+    "emptyAlbum": "Les photos que vous ajoutez à cet album s’affichent ici.",
+    "emptyLibrary": "Vos photos et vidéos s’affichent ici.",
+    "emptyRecents": "Les photos que vous ajoutez s’affichent d’abord ici.",
+    "emptyFavorites": "Cliquez sur le cœur d’une photo pour la garder ici.",
+    "emptyVideos": "Vos vidéos s’affichent ici.",
+    "emptyPortrait": "Vos photos en mode Portrait s’affichent ici.",
+    "emptyPanoramas": "Vos panoramas s’affichent ici.",
+    "emptyScreenshots": "Vos captures d’écran s’affichent ici.",
+    "emptyRated": "Les photos auxquelles vous attribuez des étoiles s’affichent ici.",
+    "emptyHidden": "Les photos que vous masquez attendent ici, hors de votre photothèque.",
+    "emptyRecentlyDeleted": "Les photos que vous supprimez restent ici pendant 30 jours.",
+    "emptyAny": "Vos photos s’affichent ici.",
+    "videoMissing": "Cette vidéo ne peut pas être lue ici : il manque {what} sur cet ordinateur. Installez-le, puis rouvrez Skykeep. En attendant, Lire l’ouvre dans votre lecteur vidéo.",
+    "videoCantPlay": "Cette vidéo ne peut pas être lue ici. Lire l’ouvre dans votre lecteur vidéo.",
+    "unmodifiedOriginals": "Originaux non modifiés",
+    "unmodifiedOriginalsHint": "Originaux tels que capturés ou importés",
+    "allTimesIn": "Toutes les heures sont en {zone}"
   },
   "reminders": {
     "title": "Rappels",
@@ -1047,7 +1066,17 @@
     "undo": {
       "deleted": "« {title} » supprimé",
       "undo": "Annuler"
-    }
+    },
+    "noneMatch": "Aucun rappel ne correspond.",
+    "nothingInList": "Cette liste est encore vide.",
+    "allDoneHere": "Tout est terminé ici.",
+    "capped": "Affichage des {shown} premiers. {more} autres se trouvent dans cette liste.",
+    "movedTo": "Déplacé vers {list}",
+    "tagCountOne": "#{tag}, {count} rappel",
+    "tagCountMany": "#{tag}, {count} rappels",
+    "urgentOn": "Activé",
+    "listInfoTitle": "Infos sur « {title} »",
+    "urlFor": "URL de {title}"
   },
   "calendar": {
     "newEvent": "Nouvel événement",
@@ -1234,7 +1263,7 @@
     "ends": "Fin",
     "alert": "Alerte",
     "secondAlert": "Deuxième alerte",
-    "showAsRow": "Afficher comme",
+    "showAsRow": "afficher comme",
     "showAs": "Afficher comme",
     "busy": "Occupé",
     "free": "Disponible",
@@ -1274,7 +1303,21 @@
     "upToDate": "« {title} » est à jour",
     "copiedEvent": "« {title} » copié",
     "addedCalendar": "« {title} » ajouté",
-    "subscribedTo": "Abonné à « {title} »"
+    "subscribedTo": "Abonné à « {title} »",
+    "rowStarts": "début",
+    "rowEnds": "fin",
+    "rowTimeZone": "fuseau horaire",
+    "rowCalendar": "calendrier",
+    "rowAlert": "alerte",
+    "rowSecondAlert": "2e alerte",
+    "rowRepeat": "répétition",
+    "joinMeeting": "Rejoindre {service}",
+    "unsubscribeFrom": "Se désabonner de « {title} » ?",
+    "notRefreshedWhy": "Non actualisé : {problem}",
+    "noEventsMatch": "Aucun événement ne correspond à « {query} ».",
+    "seriesDeleteBody": "Voulez-vous supprimer uniquement cet événement, cet événement et tous les suivants, ou tous les événements de la série ?",
+    "seriesChangeBody": "Voulez-vous modifier uniquement cet événement, cet événement et tous les suivants, ou tous les événements de la série ?",
+    "zoneButton": "Fuseau horaire : {city}, {offset}"
   },
   "contacts": {
     "title": "Contacts",
@@ -1464,7 +1507,23 @@
     "detailRemove": "Retirer le détail {n}",
     "addressLabel": "Libellé de l’adresse {n}",
     "addressCustomLabel": "Libellé personnalisé de l’adresse {n}",
-    "addressRemove": "Retirer l’adresse {n}"
+    "addressRemove": "Retirer l’adresse {n}",
+    "copiedLower": "copié",
+    "selectedOne": "{count} contact sélectionné",
+    "selectedMany": "{count} contacts sélectionnés",
+    "importedOne": "{count} contact importé.",
+    "importedMany": "{count} contacts importés.",
+    "importKnownOne": "{count} contact déjà présent dans Contacts a été ignoré.",
+    "importKnownMany": "{count} contacts déjà présents dans Contacts ont été ignorés.",
+    "importFailedOne": "{count} n’a pas pu être lu.",
+    "importFailedMany": "{count} n’ont pas pu être lus.",
+    "addressNotSaved": "Adresse non enregistrée. {why}",
+    "removeFromNamedList": "Retirer de « {name} »",
+    "duplicatesOne": "{count} personne a plus d’une fiche",
+    "duplicatesMany": "{count} personnes ont plus d’une fiche",
+    "pictureKinds": "Choisissez une image JPEG, PNG, GIF, BMP ou WebP.",
+    "pictureUnreadable": "Cette image ne peut pas être lue. Choisissez-en une autre.",
+    "pictureTooLarge": "Cette image est trop grande. Choisissez-en une plus petite."
   },
   "drive": {
     "kinds": {
@@ -1608,7 +1667,13 @@
     "nowChangedSince": "{holds}, avec {said} depuis son affichage ici, sur un autre appareil. Il sera placé dans Suppressions récentes avec tout son contenu.",
     "nowChangedPlain": "{holds}. Il a été modifié sur un autre appareil depuis son affichage ici. Il sera placé dans Suppressions récentes avec tout son contenu.",
     "fromPath": "Depuis {path}",
-    "openingFolder": "Ouverture de {name}…"
+    "openingFolder": "Ouverture de {name}…",
+    "cantCopyIntoItself": "« {name} » ne peut pas être copié dans un dossier qu’il contient.",
+    "cantMoveIntoItself": "« {name} » ne peut pas être déplacé dans un dossier qu’il contient.",
+    "changedElsewhere": "« {name} » a été modifié sur un autre appareil depuis son affichage ici, il n’a donc pas été remplacé.",
+    "pasteNotHere": "Les éléments provenant d’ailleurs dans iCloud Drive ne peuvent pas être collés dans le dossier d’une app. Téléversez plutôt des fichiers depuis cet ordinateur.",
+    "quickLook": "Coup d’œil : {name}",
+    "modifiedOn": "Modifié le {when}"
   },
   "shortcuts": {
     "title": "Raccourcis clavier",
@@ -1769,7 +1834,13 @@
     "addContact": "Ajouter le contact",
     "addContacts": "Ajouter {count} contacts",
     "allDay": "{day}, toute la journée",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "cantOpen": "Impossible d’ouvrir « {file} »",
+    "cantAdd": "Ne peut pas être ajouté. {reason}",
+    "addedOne": "{count} événement a été ajouté.",
+    "addedMany": "{count} événements ont été ajoutés.",
+    "notAddedOne": "{count} n’a pas pu être ajouté :",
+    "notAddedMany": "{count} n’ont pas pu être ajoutés :"
   },
   "quick": {
     "notes": "Notes",
@@ -1937,6 +2008,10 @@
     "showFailedUploads": "Afficher les envois échoués",
     "pause": "Pause",
     "play": "Lecture",
-    "actionsFor": "Actions pour {name}"
+    "actionsFor": "Actions pour {name}",
+    "screenFailed": "{name} n’a pas pu s’afficher. Rien de ce qui est enregistré n’a été touché.",
+    "screenOpenAgain": "Rouvrir {name}",
+    "andMore": "et {count} de plus",
+    "actionInNotice": "{message}. {action} se trouve dans l’information."
   }
 }

@@ -61,7 +61,8 @@
     "notAvailable": "不可用",
     "appUpdating": "正在更新{name}…",
     "appFailed": "{name}未能更新：{reason}",
-    "appUnavailable": "{name}不可用"
+    "appUnavailable": "{name}不可用",
+    "didntUpdate": "未能更新"
   },
   "settings": {
     "yourAppleAccount": "您的 Apple 账户",
@@ -816,7 +817,25 @@
     "addedToMany": "已将 {count} 项添加到“{album}”",
     "addToLibrary": "添加到图库",
     "viewBurst": "查看此连拍中的全部 {count} 张照片",
-    "addToNamedAlbum": "添加到“{album}”"
+    "addToNamedAlbum": "添加到“{album}”",
+    "noneMatch": "没有与“{query}”匹配的照片。搜索可查找名称、标题、说明、关键词、年份和月份。",
+    "emptyAlbum": "你添加到此相簿的照片会显示在这里。",
+    "emptyLibrary": "你的照片和视频会显示在这里。",
+    "emptyRecents": "你添加的照片会先显示在这里。",
+    "emptyFavorites": "点按照片上的心形即可将其保存在这里。",
+    "emptyVideos": "你的视频会显示在这里。",
+    "emptyPortrait": "你的人像照片会显示在这里。",
+    "emptyPanoramas": "你的全景照片会显示在这里。",
+    "emptyScreenshots": "你的截屏会显示在这里。",
+    "emptyRated": "你评了星级的照片会显示在这里。",
+    "emptyHidden": "你隐藏的照片会留在这里，不显示在图库中。",
+    "emptyRecentlyDeleted": "你删除的照片会在这里保留 30 天。",
+    "emptyAny": "你的照片会显示在这里。",
+    "videoMissing": "此视频无法在这里播放：这台电脑缺少 {what}。请安装后重新打开 Skykeep。在此之前，“播放”会在你的视频播放器中打开它。",
+    "videoCantPlay": "此视频无法在这里播放。“播放”会在你的视频播放器中打开它。",
+    "unmodifiedOriginals": "未修改的原件",
+    "unmodifiedOriginalsHint": "拍摄或导入时的原件",
+    "allTimesIn": "所有时间均为 {zone}"
   },
   "reminders": {
     "title": "提醒事项",
@@ -1047,7 +1066,17 @@
     "undo": {
       "deleted": "已删除“{title}”",
       "undo": "撤销"
-    }
+    },
+    "noneMatch": "没有匹配的提醒事项。",
+    "nothingInList": "此列表中还没有内容。",
+    "allDoneHere": "这里已全部完成。",
+    "capped": "显示前 {shown} 个。此列表中还有 {more} 个。",
+    "movedTo": "已移到 {list}",
+    "tagCountOne": "#{tag}，{count} 个提醒事项",
+    "tagCountMany": "#{tag}，{count} 个提醒事项",
+    "urgentOn": "开",
+    "listInfoTitle": "“{title}”信息",
+    "urlFor": "“{title}”的 URL"
   },
   "calendar": {
     "newEvent": "新日程",
@@ -1274,7 +1303,21 @@
     "upToDate": "“{title}”已是最新",
     "copiedEvent": "已拷贝“{title}”",
     "addedCalendar": "已添加“{title}”",
-    "subscribedTo": "已订阅“{title}”"
+    "subscribedTo": "已订阅“{title}”",
+    "rowStarts": "开始",
+    "rowEnds": "结束",
+    "rowTimeZone": "时区",
+    "rowCalendar": "日历",
+    "rowAlert": "提醒",
+    "rowSecondAlert": "第二个提醒",
+    "rowRepeat": "重复",
+    "joinMeeting": "加入 {service}",
+    "unsubscribeFrom": "取消订阅“{title}”？",
+    "notRefreshedWhy": "未刷新：{problem}",
+    "noEventsMatch": "没有与“{query}”匹配的日程。",
+    "seriesDeleteBody": "要仅删除此日程、删除此日程及所有将来的日程，还是删除该系列中的所有日程？",
+    "seriesChangeBody": "要仅更改此日程、更改此日程及所有将来的日程，还是更改该系列中的所有日程？",
+    "zoneButton": "时区：{city}，{offset}"
   },
   "contacts": {
     "title": "通讯录",
@@ -1464,7 +1507,23 @@
     "detailRemove": "移除第 {n} 项",
     "addressLabel": "第 {n} 个地址的标签",
     "addressCustomLabel": "第 {n} 个地址的自定标签",
-    "addressRemove": "移除第 {n} 个地址"
+    "addressRemove": "移除第 {n} 个地址",
+    "copiedLower": "已拷贝",
+    "selectedOne": "已选择 {count} 个联系人",
+    "selectedMany": "已选择 {count} 个联系人",
+    "importedOne": "已导入 {count} 个联系人。",
+    "importedMany": "已导入 {count} 个联系人。",
+    "importKnownOne": "{count} 个已在通讯录中的联系人被跳过。",
+    "importKnownMany": "{count} 个已在通讯录中的联系人被跳过。",
+    "importFailedOne": "{count} 个无法读取。",
+    "importFailedMany": "{count} 个无法读取。",
+    "addressNotSaved": "地址未存储。{why}",
+    "removeFromNamedList": "从“{name}”中移除",
+    "duplicatesOne": "{count} 个人有多张名片",
+    "duplicatesMany": "{count} 个人有多张名片",
+    "pictureKinds": "请选择 JPEG、PNG、GIF、BMP 或 WebP 图片。",
+    "pictureUnreadable": "无法读取此图片。请选择其他图片。",
+    "pictureTooLarge": "此图片太大，无法使用。请选择较小的图片。"
   },
   "drive": {
     "kinds": {
@@ -1608,7 +1667,13 @@
     "nowChangedSince": "{holds}，自此处显示后已在另一台设备上{said}。它将连同其中的所有内容一起移到“最近删除”。",
     "nowChangedPlain": "{holds}。自此处显示后，它已在另一台设备上被更改。它将连同其中的所有内容一起移到“最近删除”。",
     "fromPath": "来自 {path}",
-    "openingFolder": "正在打开“{name}”…"
+    "openingFolder": "正在打开“{name}”…",
+    "cantCopyIntoItself": "无法将“{name}”拷贝到它自身内部的文件夹中。",
+    "cantMoveIntoItself": "无法将“{name}”移到它自身内部的文件夹中。",
+    "changedElsewhere": "“{name}”在这里显示后已在其他设备上更改，因此未被替换。",
+    "pasteNotHere": "无法将 iCloud 云盘中其他位置的项目粘贴到 App 的文件夹中。请改为从这台电脑上传文件。",
+    "quickLook": "快速查看：{name}",
+    "modifiedOn": "修改日期：{when}"
   },
   "shortcuts": {
     "title": "键盘快捷键",
@@ -1769,7 +1834,13 @@
     "addContact": "添加联系人",
     "addContacts": "添加 {count} 个联系人",
     "allDay": "{day}，全天",
-    "cancel": "取消"
+    "cancel": "取消",
+    "cantOpen": "无法打开“{file}”",
+    "cantAdd": "无法添加。{reason}",
+    "addedOne": "已添加 {count} 个日程。",
+    "addedMany": "已添加 {count} 个日程。",
+    "notAddedOne": "{count} 个无法添加：",
+    "notAddedMany": "{count} 个无法添加："
   },
   "quick": {
     "notes": "备忘录",
@@ -1937,6 +2008,10 @@
     "showFailedUploads": "显示未上传的项目",
     "pause": "暂停",
     "play": "播放",
-    "actionsFor": "“{name}”的操作"
+    "actionsFor": "“{name}”的操作",
+    "screenFailed": "无法显示{name}。存储的内容未受影响。",
+    "screenOpenAgain": "重新打开{name}",
+    "andMore": "以及另外 {count} 个",
+    "actionInNotice": "{message}。通知中有“{action}”。"
   }
 }

@@ -91,19 +91,35 @@ const DAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const dayName = (code: string, width: "long" | "short") =>
   dateText(new Date(2026, 0, 5 + Math.max(0, DAY_CODES.indexOf(code))), { weekday: width });
 const monthName = (m: number) => dateText(new Date(2026, m - 1, 1), { month: "long" });
-/** "2nd", "2.", "2日", "2": a day of the month as the reader's language counts it (Indonesian
- *  puts its "ke-" in the locale string, so the number stands alone). */
-const ordinal = (n: number) =>
-  activeLanguage() === "en"
-    ? `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`
-    : activeLanguage() === "de" ? `${n}.` : activeLanguage() === "id" ? `${n}` : `${n} 日`;
+const english = (n: number) =>
+  `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+/** "2nd", "2.", "le 2", "2 日", "2": a day of the month as the reader's language counts it
+ *  (Indonesian puts its "ke-" in the locale string, so the number stands alone). French says
+ *  "le 1er", then "le 2": a "日" was all French ever got, which is Chinese. */
+const ordinal = (n: number) => {
+  const lang = activeLanguage();
+  if (lang === "en") return english(n);
+  if (lang === "de") return `${n}.`;
+  if (lang === "fr") return n === 1 ? "1er" : `${n}`;
+  if (lang === "zh-CN" || lang === "zh-TW") return `${n} 日`;
+  return `${n}`;
+};
+/** A week's place in the month before a weekday ("2nd Tuesday", "2e mardi"): Chinese puts its
+ *  "第 … 个" in the locale string, so the number stands alone, never a day's "日". */
+const weekPlace = (n: number) => {
+  const lang = activeLanguage();
+  if (lang === "en") return english(n);
+  if (lang === "de") return `${n}.`;
+  if (lang === "fr") return n === 1 ? "1er" : `${n}e`;
+  return `${n}`;
+};
 /** "Tue and Thu", "周二和周四": a list as the language joins one. */
 const listed = (items: string[]) => new Intl.ListFormat(activeLanguage(), { style: "long", type: "conjunction" }).format(items);
 /** Apple's position ("2nd", "-1", "last") as the reader's language says it before a weekday. */
 function which(position: string, weekday: string): string {
   const n = Number.parseInt(position, 10);
   if (position.toLowerCase().startsWith("last") || n < 0) return t("calendar.positionLast", { weekday });
-  return t("calendar.positionN", { n: Number.isNaN(n) ? position : ordinal(n), weekday });
+  return t("calendar.positionN", { n: Number.isNaN(n) ? position : weekPlace(n), weekday });
 }
 /** The repeat in words, as Apple's own Calendar says it: "Every 2 weeks on Tue and Thu",
  *  "Every month on the 2nd Tuesday", "Every year on the 4th Thursday of November" — whole
@@ -288,7 +304,7 @@ function JoinButton({ event }: { event: { url?: string | null; location?: string
   return (
     <a className="cx-join" href={meeting.href} target="_blank" rel="noreferrer" title={meeting.href}>
       <Video size={14} strokeWidth={2} aria-hidden="true" />
-      Join {meeting.service}
+      {t("calendar.joinMeeting", { service: meeting.service })}
     </a>
   );
 }
@@ -1194,7 +1210,7 @@ export function CalendarView() {
   };
   const unsubscribe = (sub: CalendarSubscription) => {
     void confirm({
-      title: `Unsubscribe from \u201c${sub.title}\u201d?`,
+      title: t("calendar.unsubscribeFrom", { title: sub.title }),
       body: t("ui.itsEventsLeaveThisComputerYouCanSubscribeAgainAt"),
       action: t("ui.unsubscribe"),
       danger: true,
@@ -1626,7 +1642,7 @@ export function CalendarView() {
                     <label
                       className="source-row cx-cal"
                       key={c.guid}
-                      title={sub?.problem ? `Not refreshed: ${sub.problem}` : undefined}
+                      title={sub?.problem ? t("calendar.notRefreshedWhy", { problem: sub.problem }) : undefined}
                       onContextMenu={(e) => {
                         // A calendar of this account, or a subscription, can be renamed and
                         // recoloured; Birthdays and holidays are as they are.
@@ -1830,7 +1846,7 @@ export function CalendarView() {
         {query.trim() && (
           <div className="popover cx-found" role="listbox" aria-label={t("ui.eventsFound")} id="cx-found">
             {found.length === 0 ? (
-              <p className="cx-found-none">No events match “{query.trim()}”.</p>
+              <p className="cx-found-none">{t("calendar.noEventsMatch", { query: query.trim() })}</p>
             ) : (
               found.map((e, i) => {
                 const pastStarts = i > 0 && found[i - 1].endsAt >= Date.now() / 1000 && e.endsAt < Date.now() / 1000;
@@ -2088,8 +2104,8 @@ export function CalendarView() {
         <ConfirmSheet<EventScope>
           title={t("calendar.repeating")}
           body={asking.verb === "delete"
-            ? "Do you want to delete only this event, this and all future events, or all events in the series?"
-            : "Do you want to change only this event, this and all future events, or all events in the series?"}
+            ? t("calendar.seriesDeleteBody")
+            : t("calendar.seriesChangeBody")}
           choices={asking.verb === "delete"
             ? [
                 { label: t("calendar.deleteOnlyThis"), value: "this", primary: true, danger: true, focus: true },
@@ -2945,7 +2961,7 @@ const TimeGrid = memo(function TimeGrid({
       </div>
 
       <div className="cx-allday" style={{ "--cols": days.length, height: `${lanes * LANE + 8}px` } as React.CSSProperties}>
-        <span className="cx-gutter cx-allday-label">all-day</span>
+        <span className="cx-gutter cx-allday-label">{t("calendar.allDayLower")}</span>
         <div
           className="cx-allday-lanes"
           ref={alldayEl}
@@ -3478,7 +3494,7 @@ function ZoneField({ zone, at, editable, onChange }: { zone: string; at: number;
       <button
         type="button"
         className="cx-zone"
-        aria-label={`Time zone: ${named.city}, ${named.offset}`}
+        aria-label={t("calendar.zoneButton", { city: named.city, offset: named.offset })}
         disabled={!editable}
         onClick={() => { setQuery(""); setLit(0); }}
       >
@@ -3732,7 +3748,7 @@ function RepeatRows({ draft, editable, onChange }: {
     <>
       {/* Repeat, icloud.com's simple choices, and Custom for any other schedule. */}
       <div className="cx-pop-row cal-field">
-        <span>repeat</span>
+        <span>{t("calendar.rowRepeat")}</span>
         <Picker
           label={t("calendar.repeat")}
           value={custom ? "custom" : key}
@@ -4146,7 +4162,7 @@ function EventPopover({
       </span>
       <div className="cx-pop-rows">
         <label className="cx-pop-row">
-          <span>all-day</span>
+          <span>{t("calendar.allDayLower")}</span>
           <input
             type="checkbox"
             checked={draft.allDay}
@@ -4163,7 +4179,7 @@ function EventPopover({
           />
         </label>
         <div className="cx-pop-row">
-          <span>starts</span>
+          <span>{t("calendar.rowStarts")}</span>
           <When
             at={draft.startsAt}
             allDay={draft.allDay}
@@ -4181,7 +4197,7 @@ function EventPopover({
           />
         </div>
         <div className="cx-pop-row">
-          <span>ends</span>
+          <span>{t("calendar.rowEnds")}</span>
           <When
             at={draft.allDay ? draft.endsAt - 1 : draft.endsAt}
             allDay={draft.allDay}
@@ -4195,7 +4211,7 @@ function EventPopover({
         </div>
         {!draft.allDay && (
           <div className="cx-pop-row cal-field">
-            <span>time zone</span>
+            <span>{t("calendar.rowTimeZone")}</span>
             <ZoneField
               zone={zoneOf(draft)}
               at={draft.startsAt}
@@ -4208,7 +4224,7 @@ function EventPopover({
           </div>
         )}
         <div className="cx-pop-row cal-field">
-          <span>calendar</span>
+          <span>{t("calendar.rowCalendar")}</span>
           <Picker
             label={t("calendar.calendar")}
             value={draft.calendarGuid}
@@ -4232,7 +4248,7 @@ function EventPopover({
           ];
           return (
             <div className="cx-pop-row cal-field" key={`alert${n}`}>
-              <span>{n === 0 ? "alert" : "2nd alert"}</span>
+              <span>{t(n === 0 ? "calendar.rowAlert" : "calendar.rowSecondAlert")}</span>
               <Picker
                 label={n === 0 ? t("calendar.alert") : t("calendar.secondAlert")}
                 value={alerts === undefined ? "loading" : current === undefined ? "none" : String(current)}
@@ -4376,13 +4392,13 @@ const DayPane = memo(function DayPane({
       <h2 className="cx-pane-day">{dateText(day, { weekday: "long" })}</h2>
       <p className="cx-pane-date">
         {dateText(day, { day: "numeric", month: "long", year: "numeric" })}
-        {week !== null && <span className="cx-pane-week">Week {week}</span>}
+        {week !== null && <span className="cx-pane-week">{t("calendar.weekNumber", { n: week })}</span>}
       </p>
       {nothing ? (
         <p className="cx-pane-empty">{t("ui.nothingOnThisDay")}</p>
       ) : (
         <ul className="cx-pane-list">
-          {allDay.map((e) => row(e, "all-day"))}
+          {allDay.map((e) => row(e, t("calendar.allDayLower")))}
           {timed.map((e) => row(e, `${clock(e.startsAt)} – ${clock(e.endsAt)}`))}
           {due.map((r) => (
             <li key={r.guid}>

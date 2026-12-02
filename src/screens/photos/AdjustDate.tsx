@@ -62,7 +62,7 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
         <div className="px-dl-pics" aria-hidden="true">
           <img src={pictureSrc(photo.id, "thumb")} alt="" />
         </div>
-        <p className="px-date-zone">All times are {zone()}</p>
+        <p className="px-date-zone">{t("photos.allTimesIn", { zone: zone() })}</p>
         <div className="px-date-grid">
           <span>{t("photos.original")}</span>
           <output className="px-date-was">{shown}</output>

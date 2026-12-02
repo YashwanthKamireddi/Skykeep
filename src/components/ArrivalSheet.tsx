@@ -20,8 +20,8 @@ export default function ArrivalSheet({ arrival: current, onDone: done }: { arriv
       ) : current.kind === "contacts" ? (
         <ContactsSheet arrival={current} onDone={done} />
       ) : (
-        <Shell label={`Can’t open “${current.file}”`} onCancel={done}>
-          <h2>Can’t open “{current.file}”</h2>
+        <Shell label={t("arrival.cantOpen", { file: current.file })} onCancel={done}>
+          <h2>{t("arrival.cantOpen", { file: current.file })}</h2>
           <p className="ix-reason">{current.reason}</p>
           <div className="sheet-actions">
             <button className="primary" autoFocus onClick={done}>
@@ -60,7 +60,6 @@ function Shell({ label, onCancel, children }: { label: string; onCancel: () => v
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** When an event is, as Calendar says it: the day, and its time in its own zone. */
 function when(e: ImportEvent): string {
@@ -143,7 +142,7 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
     if (failed.length === 0) return onDone();
     setBusy(null);
     setFinished(
-      `${plural(fresh.length - failed.length, "event was", "events were")} added. ${plural(failed.length, "wasn’t", "weren’t")}:\n${failed.join("\n")}`,
+      `${t(fresh.length - failed.length === 1 ? "arrival.addedOne" : "arrival.addedMany", { count: fresh.length - failed.length })} ${t(failed.length === 1 ? "arrival.notAddedOne" : "arrival.notAddedMany", { count: failed.length })}\n${failed.join("\n")}`,
     );
   }
 
@@ -181,7 +180,7 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
         {arrival.refused.map((r, i) => (
           <li key={`r${i}`} className="is-refused">
             <span className="ix-title">{r.title}</span>
-            <span className="ix-sub">Can’t be added. {r.reason}</span>
+            <span className="ix-sub">{t("arrival.cantAdd", { reason: r.reason })}</span>
           </li>
         ))}
       </ul>
