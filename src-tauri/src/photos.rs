@@ -2987,6 +2987,7 @@ pub async fn add_from_folder(
     };
     work(app.clone());
     // Waited on as the folder waits on any send: it retries a failure with its own backoff.
+    let mut wait = FOLDER_LOOK;
     let outcome = loop {
         let now = data.0.lock().await.upload(&id).map_err(|e| e.to_string())?;
         match now {
@@ -3008,10 +3009,11 @@ pub async fn add_from_folder(
             }
             Some(u) if u.state == "cancelled" => break Err("The upload was cancelled.".into()),
             None => break Err("The upload is no longer there.".into()),
-            Some(_) => {
+            Some(u) => {
                 // A session lapsed stops the queue; started again here, it carries on.
                 work(app.clone());
-                tokio::time::sleep(Duration::from_millis(500)).await;
+                wait = folder_wait(wait, &u.state);
+                tokio::time::sleep(wait).await;
             }
         }
     };
@@ -3019,6 +3021,24 @@ pub async fn add_from_folder(
         let _ = tokio::fs::remove_dir_all(dir).await;
     }
     outcome
+}
+
+/// How often a photo put in the Photos folder is looked at while it goes.
+const FOLDER_LOOK: Duration = Duration::from_millis(500);
+/// The longest wait between looks while it is still waiting to go.
+const FOLDER_LOOK_MOST: Duration = Duration::from_secs(5);
+
+/// The wait before the next look at a photo put in the Photos folder. On its way, looked at
+/// twice a second; still waiting (behind others, or held because Apple wants the session
+/// renewed), less often each time, up to five seconds. Each look starts the queue again, and
+/// the queue's first step asks Apple: with the session refused that was a refused request
+/// twice a second, for as long as the session stayed refused.
+fn folder_wait(was: Duration, state: &str) -> Duration {
+    if state == "waiting" {
+        (was * 2).min(FOLDER_LOOK_MOST)
+    } else {
+        FOLDER_LOOK
+    }
 }
 
 /// Stop uploads, by id or a whole batch: what is waiting is not sent, and the file on its way
@@ -3608,6 +3628,25 @@ mod link_tests {
 
 #[cfg(test)]
 mod tests {
+    /// A photo in the Photos folder still waiting to go (the session refused) is looked at
+    /// less often each time, down to once every five seconds; once on its
+    /// way, twice a second again. It was twice a second throughout, each look a request Apple
+    /// refused.
+    #[test]
+    fn a_waiting_folder_photo_is_looked_at_less_often() {
+        use super::{folder_wait, FOLDER_LOOK, FOLDER_LOOK_MOST};
+        let mut wait = FOLDER_LOOK;
+        let mut waits = Vec::new();
+        for _ in 0..6 {
+            wait = folder_wait(wait, "waiting");
+            waits.push(wait.as_millis());
+        }
+        assert_eq!(waits, [1000, 2000, 4000, 5000, 5000, 5000]);
+        let looks_a_minute: u128 = 60_000 / FOLDER_LOOK_MOST.as_millis();
+        assert_eq!(looks_a_minute, 12, "was 120 a minute");
+        assert_eq!(folder_wait(wait, "sending"), FOLDER_LOOK);
+    }
+
     /// A large import's squares are not all kept for the run: the latest 512.
     #[test]
     fn upload_pictures_held_in_memory_are_bounded() {

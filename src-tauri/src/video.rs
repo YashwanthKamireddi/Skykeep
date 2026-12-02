@@ -124,23 +124,58 @@ where
         return;
     };
     let host = format!("127.0.0.1:{}", addr.port());
-    while let Ok((stream, peer)) = listener.accept().await {
-        // Bound to loopback, so nothing else can connect; checked all the same.
-        if !peer.ip().is_loopback() {
-            continue;
+    accepting(
+        || listener.accept(),
+        ACCEPT_PAUSE,
+        move |(stream, peer): (TcpStream, std::net::SocketAddr)| {
+            // Bound to loopback, so nothing else can connect; checked all the same.
+            if !peer.ip().is_loopback() {
+                return;
+            }
+            let (find, secret, host) = (find.clone(), secret.clone(), host.clone());
+            tauri::async_runtime::spawn(async move {
+                let _ = answer(
+                    find,
+                    &Gate {
+                        secret: &secret,
+                        host: &host,
+                    },
+                    stream,
+                )
+                .await;
+            });
+        },
+    )
+    .await;
+}
+
+/// The first wait after a connection could not be taken; it doubles while they keep failing,
+/// up to [`ACCEPT_PAUSE_MOST`].
+const ACCEPT_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+const ACCEPT_PAUSE_MOST: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Every connection `accept` brings handed to `take`, for as long as the app runs. One that
+/// could not be taken (too many files open for a moment, a connection reset before it was
+/// taken) is waited out briefly and the next one taken; the server ended at the first such
+/// error, and no video played again until Skykeep was started again.
+async fn accepting<A, Fut, C>(mut accept: A, pause: std::time::Duration, mut take: impl FnMut(C))
+where
+    A: FnMut() -> Fut,
+    Fut: std::future::Future<Output = std::io::Result<C>>,
+{
+    let mut wait = pause;
+    loop {
+        match accept().await {
+            Ok(connection) => {
+                wait = pause;
+                take(connection);
+            }
+            Err(e) => {
+                quiet!("video: a connection could not be taken ({e}); listening on");
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(ACCEPT_PAUSE_MOST.max(pause));
+            }
         }
-        let (find, secret, host) = (find.clone(), secret.clone(), host.clone());
-        tauri::async_runtime::spawn(async move {
-            let _ = answer(
-                find,
-                &Gate {
-                    secret: &secret,
-                    host: &host,
-                },
-                stream,
-            )
-            .await;
-        });
     }
 }
 
@@ -354,6 +389,48 @@ async fn status(stream: &mut TcpStream, line: &str, extra: &str) -> std::io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A connection that could not be taken is waited out and the next ones are still taken:
+    /// the server ended at the first such error (EMFILE, a reset), and videos stopped playing.
+    #[tokio::test]
+    async fn the_server_listens_on_after_a_connection_it_could_not_take() {
+        use std::io::{Error, ErrorKind};
+        let mut answers = vec![
+            Err(Error::from_raw_os_error(24)), // EMFILE: too many open files, for a moment
+            Err(Error::from(ErrorKind::ConnectionAborted)),
+            Ok(1),
+            Err(Error::from(ErrorKind::ConnectionReset)),
+            Ok(2),
+        ]
+        .into_iter();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let server = tokio::spawn(async move {
+            accepting(
+                move || {
+                    let next = answers.next();
+                    async move {
+                        match next {
+                            Some(answer) => answer,
+                            None => std::future::pending().await,
+                        }
+                    }
+                },
+                std::time::Duration::from_millis(1),
+                move |n: i32| {
+                    tx.send(n).ok();
+                },
+            )
+            .await;
+        });
+        let took = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            [rx.recv().await, rx.recv().await]
+        })
+        .await
+        .expect("both connections taken");
+        assert_eq!(took, [Some(1), Some(2)]);
+        assert!(!server.is_finished(), "still listening");
+        server.abort();
+    }
 
     /// One raw request to the server, and its whole answer: head and body.
     /// Sent as the window's player sends it, addressed to the server by its own address — unless

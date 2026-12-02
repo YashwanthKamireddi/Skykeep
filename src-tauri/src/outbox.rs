@@ -163,7 +163,7 @@ pub fn start(app: AppHandle) {
                     if held(REMINDERS, &waiting) {
                         Outcome::Idle
                     } else {
-                        drain_reminders(&app).await
+                        drain("reminders", drain_reminders(&app)).await
                     },
                 ),
                 (
@@ -171,7 +171,7 @@ pub fn start(app: AppHandle) {
                     if held(NOTES, &waiting) {
                         Outcome::Idle
                     } else {
-                        drain_notes(&app).await
+                        drain("notes", drain_notes(&app)).await
                     },
                 ),
                 (
@@ -179,13 +179,16 @@ pub fn start(app: AppHandle) {
                     if held(PHOTOS, &waiting) {
                         Outcome::Idle
                     } else {
-                        drain_photos(&app).await
+                        drain("photos", drain_photos(&app)).await
                     },
                 ),
-                (CONTACTS, drain_contacts(&app).await),
+                (CONTACTS, drain("contacts", drain_contacts(&app)).await),
                 (
                     CALENDAR,
-                    either(drain_calendar(&app).await, drain_accounts(&app).await),
+                    either(
+                        drain("calendar", drain_calendar(&app)).await,
+                        drain("calendar accounts", drain_accounts(&app)).await,
+                    ),
                 ),
             ];
             // Said once, after the pass, and only to the services it touched. Told before and
@@ -203,6 +206,16 @@ pub fn start(app: AppHandle) {
             };
         }
     });
+}
+
+/// One service's part of a pass over the queue. A panic in it (a record its read-back did not
+/// expect) ends that part as "try again later", with its changes still queued, never the
+/// sender: it ran in this task, and its unwinding ended the task, so nothing more was sent for
+/// any app until Skykeep was started again.
+async fn drain(service: &str, part: impl std::future::Future<Output = Outcome>) -> Outcome {
+    crate::guard::turn(&format!("outbox: sending {service}"), part)
+        .await
+        .unwrap_or(Outcome::Later)
 }
 
 /// Whether `service`'s queued changes wait for Advanced Data Protection's next approval:
@@ -294,7 +307,10 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     // Apple's own version of what was sent — its new change tags, and the truth over anything
     // it refused.
     if report.sent || !report.refused.is_empty() {
-        let _ = crate::refresh_reminders(&http, &root, params, &data, false).await;
+        // Guarded, as a sync pass is: a record that panics its reader fails this read alone
+        // (the next pass says so), never the sender, which would send nothing more this run.
+        let read = crate::refresh_reminders(&http, &root, params, &data, false);
+        let _ = crate::guard::turn("outbox: reading Reminders back", read).await;
         crate::alerts::changed();
         let _ = app.emit("quince://reminders-synced", ());
     }
@@ -324,7 +340,8 @@ async fn drain_notes(app: &AppHandle) -> Outcome {
     .await;
     tell_refused(app, NOTES, &report);
     if report.sent || !report.refused.is_empty() {
-        let _ = crate::refresh_notes(&http, &root, params, &data).await;
+        let read = crate::refresh_notes(&http, &root, params, &data);
+        let _ = crate::guard::turn("outbox: reading Notes back", read).await;
     }
     report.outcome
 }
@@ -394,7 +411,8 @@ async fn drain_contacts(app: &AppHandle) -> Outcome {
     tell_refused(app, CONTACTS, &report);
     if report.sent || !report.refused.is_empty() {
         let _one = crate::CONTACTS_PASS.lock().await;
-        let _ = crate::resync_contacts(&http, &root, params, &data).await;
+        let read = crate::resync_contacts(&http, &root, params, &data);
+        let _ = crate::guard::turn("outbox: reading Contacts back", read).await;
     }
     report.outcome
 }
@@ -756,6 +774,26 @@ pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A service's part of a pass that panics (its read-back met a record it did not expect)
+    /// is "try again later" for that service, and the next part still runs: the sender's task
+    /// lives on. Unguarded, the panic ended the task and nothing more was sent this run.
+    #[test]
+    fn a_part_that_panics_is_tried_later_and_the_rest_still_go() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let outcomes = rt.block_on(async {
+            let broken = drain("reminders", async {
+                let unexpected: Option<Outcome> = None;
+                unexpected.expect("a record its reader did not expect")
+            })
+            .await;
+            let next = drain("notes", async { Outcome::Clear }).await;
+            [broken, next]
+        });
+        assert_eq!(outcomes, [Outcome::Later, Outcome::Clear]);
+    }
 
     /// A pass names only the services it sent for or found waiting, once; an idle pass says
     /// nothing at all.

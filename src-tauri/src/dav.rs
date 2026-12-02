@@ -359,7 +359,18 @@ fn store_found(
 async fn pass_and_record(app: &AppHandle, a: &DavAccount) -> Result<(), String> {
     let data = app.state::<Data>();
     let host = host_named(&a.server);
-    let (result, state) = match pass(app, a).await {
+    // A panic in one account's pass (an event its reader did not expect) is that account's
+    // problem, shown beside it as any failed pass is; unguarded it ended the task every
+    // account's watch runs in, and none synced again this run.
+    let passed = crate::guard::turn("a calendar account's pass", pass(app, a))
+        .await
+        .unwrap_or_else(|| {
+            Err(Error::Refused(
+                "Skykeep couldn’t read something in this calendar. It tries again at the next check."
+                    .into(),
+            ))
+        });
+    let (result, state) = match passed {
         Ok(moved) => (Ok(moved), (Some(unix_now()), None, false)),
         Err(Error::ReauthRequired) => (
             Err(SIGN_IN_AGAIN.to_string()),

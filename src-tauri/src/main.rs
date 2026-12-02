@@ -31,6 +31,7 @@ mod first_show;
 mod themes;
 use quince_backup::folder_download;
 mod grants;
+mod guard;
 mod hello;
 mod intake;
 mod launcher;
@@ -2781,7 +2782,14 @@ async fn fetch_subscription(url: &str) -> UiResult<(String, feeds::Feed)> {
         .map_err(|e| e.to_string())?;
     let text = feeds::fetch(&http, url).await.map_err(|e| e.to_string())?;
     let here = jiff::tz::TimeZone::system();
-    let feed = feeds::parse(&text, &here).map_err(|e| e.to_string())?;
+    // A file its reader did not expect (anyone's, from anywhere) is this subscription's
+    // problem, said beside it, never the end of the refresher every subscription shares.
+    let read = guard::now("reading a subscribed calendar", || {
+        feeds::parse(&text, &here)
+    });
+    let feed = read
+        .ok_or("Skykeep couldn’t read this calendar’s file. It tries again at the next refresh.")?
+        .map_err(|e| e.to_string())?;
     Ok((text, feed))
 }
 
@@ -2809,7 +2817,14 @@ async fn load_subscriptions(app: &tauri::AppHandle) {
             .map(|s| {
                 let feed = feed_file(&feeds_dir(app), &s.id)
                     .and_then(|f| std::fs::read_to_string(f).ok())
-                    .and_then(|t| feeds::parse(&t, &here).ok());
+                    .and_then(|t| {
+                        // Read at every launch: a copy that panics its reader is left unread
+                        // (fetched again when due), never the whole list gone for good.
+                        guard::now("reading a kept subscribed calendar", || {
+                            feeds::parse(&t, &here).ok()
+                        })
+                        .flatten()
+                    });
                 (s, feed)
             })
             .collect();
@@ -2838,7 +2853,8 @@ fn spawn_subscriptions(app: tauri::AppHandle) {
                 .map(|(s, _)| s.clone())
                 .collect();
             for s in due {
-                refresh_subscription(&app, &s.id).await.ok();
+                let refreshed = refresh_subscription(&app, &s.id);
+                let _ = guard::turn("refreshing a subscribed calendar", refreshed).await;
             }
             tokio::time::sleep(Duration::from_secs(5 * 60)).await;
         }
