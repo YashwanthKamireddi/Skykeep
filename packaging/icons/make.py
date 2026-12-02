@@ -11,10 +11,10 @@
 #   src-tauri/icons/tray*.png               the tray (main.rs): the logo's tile, filling the square
 #   src-tauri/icons/notify*.png             notifications (alerts.rs)
 #   android/.../mipmap-*/ic_launcher_foreground.png and @color/ic_launcher_background
-# Panels crop tray icons to a circle at about 16-22 px, and some notification servers do the
-# same, so those marks are scaled until no drawn pixel falls outside the inscribed circle; the
-# script measures that on every output and fails if one does. Small sizes get a light sharpen
-# after the downscale so the cloud stays readable at 16 px.
+# The tray and notifications show the tile itself, filling the square (bars and notification
+# servers draw icons square). Android's adaptive mask keeps only a circle whole, so its foreground
+# alone is fitted inside the inscribed circle. Small sizes get a light sharpen after the
+# downscale so the cloud stays readable at 16 px.
 # Each app's icon (packaging/icons/apps) comes from packaging/icons/apps/make.py.
 # Run from the repository (needs Pillow and NumPy): python3 packaging/icons/make.py
 import io, os, re, struct, sys
@@ -85,54 +85,6 @@ def tile_colour(tile):
     return np.median(band[:, :3], axis=0)
 
 
-def disc(tile, size):
-    """An app's notification icon: the object its tile shows, on that tile's porcelain, in a disc
-    with room round the whole object, so it reads as the app's icon at notification sizes and
-    the round crops some servers apply cut nothing of it.
-
-    The object is what is dark or coloured on the porcelain, inside the tile's rounded, shaded
-    rim (its shadow is soft and left out of the measure). A disc that fits a big object (the
-    pencil, the folder) reaches past the porcelain: there the rim is blended into the tile's own
-    tone, row by row, as it is lit (lighter at the top), so the disc is porcelain to its edge and
-    the object is never cut flat by the tile or by the circle."""
-    a = np.asarray(tile).astype(float)
-    n = a.shape[0]
-    rgb = a[..., :3]
-    # The porcelain: the opaque tile, clear of its rim by 32 px.
-    solid = tile.getchannel("A").point(lambda v: 255 if v > 250 else 0)
-    for _ in range(4):
-        solid = solid.filter(ImageFilter.MinFilter(9))
-    lum, sat = rgb.mean(-1), rgb.max(-1) - rgb.min(-1)
-    ys, xs = np.nonzero(((lum < 140) | (sat > 60)) & (np.asarray(solid) > 0))
-    cy, cx = (ys.min() + ys.max() + 1) / 2, (xs.min() + xs.max() + 1) / 2
-    r = np.sqrt((ys + 0.5 - cy) ** 2 + (xs + 0.5 - cx) ** 2).max() * 1.15
-    # The porcelain's tone by row, from bands at both sides where no object reaches, smoothed;
-    # above and below them it holds the nearest band row's tone.
-    top, bottom = 176, 848
-    bands = np.concatenate([a[top:bottom, 176:200, :3], a[top:bottom, 824:848, :3]], axis=1)
-    tone = np.median(bands, axis=1)
-    k = 31
-    tone = np.stack([np.convolve(np.pad(tone[:, c], k // 2, mode="edge"), np.ones(k) / k, mode="valid")
-                     for c in range(3)], -1)
-    pad = int(np.ceil(max(0, r - cy, r - cx, cy + r - n, cx + r - n))) + 2
-    rows = tone[np.clip(np.arange(-pad, n + pad) - top, 0, bottom - top - 1)]
-    grown = np.broadcast_to(rows[:, None, :], (n + 2 * pad, n + 2 * pad, 3)).copy()
-    # The tile laid over that tone, its rim feathered away into it.
-    keep = np.asarray(solid.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(6)))
-    keep = keep.astype(float)[..., None] / 255
-    grown[pad:pad + n, pad:pad + n] = rgb * keep + grown[pad:pad + n, pad:pad + n] * (1 - keep)
-    grown = np.concatenate([grown, np.full(grown.shape[:2] + (1,), 255.0)], -1)
-    grown = Image.fromarray(grown.round().astype(np.uint8), "RGBA")
-    cy, cx = cy + pad, cx + pad
-    crop = grown.crop((round(cx - r), round(cy - r), round(cx + r), round(cy + r)))
-    # An antialiased rim, every drawn pixel's far corner inside the circle.
-    a = np.asarray(resize(crop, size)).astype(float)
-    yy, xx = np.mgrid[0:size, 0:size] + 0.5
-    d = np.hypot(yy - size / 2, xx - size / 2) + 0.7072
-    a[..., 3] *= np.clip(size / 2 - d, 0, 1)
-    return Image.fromarray(a.round().astype(np.uint8), "RGBA")
-
-
 def circle_fit(mark, size):
     """The mark centred and scaled so all it draws sits inside the circle inscribed in a size px
     square, even each drawn pixel's far corner: shrunk a step at a time until the resampled (and
@@ -201,18 +153,20 @@ def tray_mark(size):
     ys, xs = np.where(a > 8)
     tile = logo.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
     return resize(tile, size)
-checks = []
 for s in (16, 22, 24, 32, 48, 64):
     save(tray_mark(s), f"{ICONS}/tray-{s}.png")
 save(tray_mark(64), f"{ICONS}/tray.png")
 
-# Notifications: Skykeep's mark for the account's own, and each app's object on its porcelain
-# for that app's (alerts.rs Sender): a reminder shows Reminders', a finished send Send's.
-save(circle_fit(bare, 256), f"{ICONS}/notify.png")
-checks.append(f"{ICONS}/notify.png")
+# Notifications: each app's own icon, its tile cropped to its edges so it fills the square
+# notification servers draw (kestrel, GNOME, KDE, mako, swaync draw the icon square): a reminder
+# shows Reminders', an event Calendar's, a finished send Send's, the account's own Skykeep's.
+def tile_of(img, size):
+    a = np.asarray(img)[..., 3]
+    ys, xs = np.where(a > 8)
+    return resize(img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)), size)
+save(tile_of(logo, 256), f"{ICONS}/notify.png")
 for name in ("notes", "reminders", "calendar", "contacts", "drive", "photos", "send"):
-    save(disc(load(name), 256), f"{ICONS}/notify-{name}.png")
-    checks.append(f"{ICONS}/notify-{name}.png")
+    save(tile_of(load(name), 256), f"{ICONS}/notify-{name}.png")
 
 # Android: the adaptive icon is 108 dp square and its mask keeps a 66 dp circle whole, so the
 # bare mark is fitted to that circle, on the tile's own tone (the background colour).
@@ -228,10 +182,4 @@ for path in [f"{RES}/values/{f}" for f in sorted(os.listdir(f"{RES}/values"))]:
         text = re.sub(r'(<color name="ic_launcher_background">)#[0-9A-Fa-f]{6}(</color>)', rf"\g<1>{tone}\2", text)
         open(path, "w").write(text)
 
-bad = False
-for path in checks:
-    outside, far = circle_check(Image.open(path))
-    bad |= outside > 0 or far > 1.0
-    print(f"{path}: {outside} px outside the circle, farthest drawn pixel corner at {far:.3f} of the radius")
 print("launcher background", tone)
-sys.exit(1 if bad else 0)

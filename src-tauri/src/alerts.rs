@@ -70,9 +70,8 @@ impl Sender {
         Sender::Send,
     ];
 
-    /// The app's icon as an alert shows it (packaging/icons/make.py): its object on a porcelain
-    /// disc, or Skykeep's mark, with nothing drawn outside the circle some notification servers
-    /// crop it to. Carried in the binary, written beside the library and named by path: an icon
+    /// The app's icon as an alert shows it (packaging/icons/make.py): the app's own tile, filling
+    /// the square notification servers draw it in. Carried in the binary, written beside the library and named by path: an icon
     /// named from the icon theme came up blank for a copy run straight from a download or a
     /// build, where nothing is installed. With the file's name.
     fn image(self) -> (&'static str, &'static [u8]) {
@@ -1117,27 +1116,24 @@ mod tests {
         );
     }
 
-    /// Notification servers that crop icons round (Quickshell's, kestrel's) cut nothing: no
-    /// pixel of any alert's icon is drawn outside the circle inscribed in it.
+    /// Every alert's icon is its app's own tile filling the square, as notification servers draw
+    /// it (kestrel, GNOME, KDE, mako): no transparent margin making it a size smaller than the
+    /// others beside it.
     #[test]
-    fn every_alert_icon_sits_inside_its_circle() {
+    fn every_alert_icon_fills_its_square() {
         for s in super::Sender::ALL {
             let icon = tauri::image::Image::from_bytes(s.image().1).unwrap();
             let (w, h) = (icon.width() as usize, icon.height() as usize);
             assert_eq!(w, h, "{s:?}: square");
-            let r = w as f64 / 2.0;
-            let outside = icon
-                .rgba()
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .enumerate()
-                .filter(|(i, p)| {
-                    let (x, y) = ((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
-                    p[3] > 0 && (x - r).hypot(y - r) > r
-                })
-                .count();
-            assert_eq!(outside, 0, "{s:?}: pixels outside the circle");
+            let rgba = icon.rgba();
+            let px = |x: usize, y: usize| rgba[(y * w + x) * 4 + 3];
+            // Opaque across the middle of every edge: the tile reaches the square's sides.
+            for (x, y) in [(w / 2, 1), (w / 2, h - 2), (1, h / 2), (w - 2, h / 2)] {
+                assert!(
+                    px(x, y) > 200,
+                    "{s:?}: transparent at ({x}, {y}): a margin round the tile"
+                );
+            }
         }
     }
 
