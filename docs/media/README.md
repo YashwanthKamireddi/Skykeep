@@ -26,7 +26,7 @@ Needs ImageMagick (and ffmpeg for the opt-in `hero-anim` scene). Each app still 
 | `photos-light.webp`, `photos-dark.webp` | The library by month, with videos, favourites and albums | 200 KB |
 | `icons/{notes,reminders,calendar,contacts,drive,photos,send}.png` | The app icons the README's table shows at 64 px, written at 128 px from the `ICONS` set (scene `icons`) | 20 KB |
 | `social-preview.png` | GitHub's social preview, 1280 × 640: the name, the line, one Notes window and three app icons. Not shown in the README; set by hand in the repository's settings (Social preview) | under 1 MB |
-| `screenshots/{skykeep,notes,reminders,calendar,photos}-light.png` | The metainfo's screenshots (Flathub, GNOME Software, Discover): the window alone with its own shadow on a transparent canvas, no backdrop and no words, at most 2000 × 1400 | 1 MB |
+| `screenshots/{skykeep,notes,reminders,calendar,photos}-light.png` | The metainfo's screenshots (Flathub, GNOME Software, Discover): the window alone with its own shadow on a transparent canvas, no backdrop and no words, at most 2000 × 1400. `skykeep-light.png` is still the earlier framed shot until the `settings` scene is re-run | 1 MB |
 
 `hero-anim-light.webp` and `hero-anim-dark.webp` (the earlier launcher animation) are made only when asked for (`node .uiverify/readme-shots.mjs hero-anim`) and are not in the README.
 
