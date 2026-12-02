@@ -456,8 +456,9 @@ impl Account {
     ) -> Result<PBackup, EngineError> {
         use quince_icloud::photos_upload::{self as up, Refusal, Sending, Stage};
         let (lock, _) = self.library()?;
-        let (http, uploads, ck, params, upload_root) = {
+        let (http, uploads, ck, params, upload_root, generation) = {
             let c = self.client();
+            let generation = c.session_generation();
             let s = c.session();
             (
                 c.http().clone(),
@@ -468,6 +469,7 @@ impl Account {
                 s.service_url("photosupload").ok_or_else(|| {
                     failed("Apple hasn't offered photo uploads for this account.")
                 })?,
+                generation,
             )
         };
         let dsid = params
@@ -475,7 +477,9 @@ impl Account {
             .find(|(k, _)| k == "dsid")
             .map(|(_, v)| v.clone())
             .ok_or_else(|| failed("Sign in to back up photos."))?;
-        runtime().block_on(async {
+        // Apple's "sign in again" for an upload counts toward renewing the session, as every
+        // sync pass's does (`refused`, #374): a session uploads refuse is renewed, not trusted.
+        let result = runtime().block_on(async {
             let zc = quince_icloud::cloudkit::ZoneClient::new(
                 &http,
                 &ck,
@@ -606,7 +610,11 @@ impl Account {
                     PBackup::Refused { reason }
                 }
             })
-        })
+        });
+        if let Err(e) = &result {
+            self.refused("photos", generation, &e.to_string());
+        }
+        result
     }
 
     /// A photo's picture at `size` fetched to `path` (the app's cache), once: a path that has

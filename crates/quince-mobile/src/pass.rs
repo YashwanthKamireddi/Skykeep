@@ -365,6 +365,17 @@ mod tests {
     /// The Drive remote hands its errors on as text, sometimes inside more words: Apple's
     /// lapsed session is known in either form, and nothing else is taken for it (a renewal is
     /// asked of Apple, so it must not follow a plain failure or an approval to be given).
+    /// Photo backup hands Apple's refusal on through `failed` (redacted text, as every engine
+    /// error is): the session's "sign in again" must still be known in it, or an upload refused
+    /// for a lapsed session would never count toward renewing it (photo_backup, #374).
+    #[test]
+    fn a_refused_upload_still_reads_as_a_lapsed_session() {
+        let said = crate::failed(quince_icloud::Error::ReauthRequired).to_string();
+        assert!(lapsed(&said), "{said:?}");
+        let other = crate::failed(quince_icloud::Error::Protocol("busy".into())).to_string();
+        assert!(!lapsed(&other), "{other:?}");
+    }
+
     #[test]
     fn a_lapsed_session_is_known_in_any_words_and_nothing_else_is() {
         let lapse = quince_icloud::Error::ReauthRequired.to_string();
