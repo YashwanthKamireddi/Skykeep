@@ -23,6 +23,10 @@ on:
         description: "Also run every interface suite in Edge (about 30 minutes)"
         type: boolean
         default: false
+      authenticode:
+        description: "Sign the program and installers with SignPath's test certificate (approve in SignPath)"
+        type: boolean
+        default: false
   # A release (release.yml) builds Windows through this same, proven pipeline.
   workflow_call:
     inputs:
@@ -40,10 +44,17 @@ on:
       ref:
         type: string
         default: ""
+      # The program and installers signed with SignPath (Authenticode), each request approved by
+      # hand in SignPath: the release certificate for a release (updater), the test one otherwise.
+      authenticode:
+        type: boolean
+        default: false
     secrets:
       TAURI_SIGNING_PRIVATE_KEY:
         required: false
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+      SIGNPATH_API_TOKEN:
         required: false
 
 permissions:
@@ -99,7 +110,8 @@ jobs:
 
   build:
     runs-on: windows-latest
-    timeout-minutes: 75
+    # Signed, it waits for two approvals in SignPath (up to an hour each).
+    timeout-minutes: ${{ inputs.authenticode && 150 || 75 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,12 +153,19 @@ jobs:
         shell: bash
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+          SIGNED: ${{ inputs.authenticode }}
         run: |
           # The thumbnail provider first: the installers take it from target/release, beside
           # skykeep.exe (packaging/windows/bundle-windows.json; given here, not in
           # tauri.conf.json, so a plain build on Windows never needs the DLL made first).
           cargo build --release -p quince-thumbs --locked
-          npx tauri build --config packaging/windows/bundle-windows.json
+          # Signed, the program is built alone here: it is signed before any installer packs it
+          # (below), as a signature can't survive the bytes tauri writes into it per installer.
+          if [ "$SIGNED" = true ]; then
+            npx tauri build --config packaging/windows/bundle-windows.json --no-bundle
+          else
+            npx tauri build --config packaging/windows/bundle-windows.json
+          fi
           # The provider is in the installers: a missing DLL is a broken feature, not a quiet one.
           ls target/release/quince_thumbs.dll
       - if: github.ref == 'refs/heads/main' && inputs.ref == '' && steps.bundler-tools.outputs.cache-hit != 'true'
@@ -174,6 +193,104 @@ jobs:
             ForEach-Object Value | Sort-Object -Unique
           if ($found) { throw "skykeep.exe imports $($found -join ', '): it would not start on a PC without the Visual C++ Redistributable" }
           "skykeep.exe imports no Visual C++ runtime DLL"
+      # ---- Authenticode, through SignPath (docs/signing-windows.md). Two requests, each approved
+      # in SignPath: the program (one copy per installer, each already carrying its installer's
+      # mark, so tauri never rewrites a signed file), then the installers made from them.
+      - id: version
+        if: ${{ inputs.authenticode }}
+        shell: bash
+        run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+      - name: One marked copy of the program per installer
+        if: ${{ inputs.authenticode }}
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Force sign/program
+          $bytes = [IO.File]::ReadAllBytes("target/release/skykeep.exe")
+          $latin = [Text.Encoding]::GetEncoding(28591)
+          $at = $latin.GetString($bytes).IndexOf("__TAURI_BUNDLE_TYPE_VAR_UNK")
+          if ($at -lt 0) { throw "skykeep.exe has no bundle mark" }
+          foreach ($kind in "MSI", "NSS") {
+            $copy = [byte[]]$bytes.Clone()
+            $latin.GetBytes("__TAURI_BUNDLE_TYPE_VAR_$kind").CopyTo($copy, $at)
+            [IO.File]::WriteAllBytes("$dir/skykeep-$($kind.ToLower()).exe", $copy)
+          }
+          Copy-Item target/release/quince_thumbs.dll $dir
+      - id: unsigned-program
+        if: ${{ inputs.authenticode }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skykeep-windows-program-unsigned
+          path: sign/program/*
+          if-no-files-found: error
+          retention-days: 3
+      - name: SignPath signs the program (approve it in SignPath)
+        if: ${{ inputs.authenticode }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: Skykeep
+          signing-policy-slug: ${{ inputs.updater && 'release-signing' || 'test-signing' }}
+          artifact-configuration-slug: program
+          github-artifact-id: ${{ steps.unsigned-program.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: sign/program-signed
+      - name: The installers, each from its own signed copy of the program
+        if: ${{ inputs.authenticode }}
+        shell: pwsh
+        env:
+          RELEASE: ${{ inputs.updater }}
+        run: |
+          foreach ($f in Get-ChildItem sign/program-signed -File) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            # The test certificate is not trusted on the runner (Status UnknownError); the release one is Valid.
+            if (-not $s.SignerCertificate) { throw "$($f.Name) came back unsigned" }
+            if ($env:RELEASE -eq "true" -and $s.Status -ne "Valid") { throw "$($f.Name) came back $($s.Status)" }
+            "$($f.Name): $($s.SignerCertificate.Subject)"
+          }
+          Copy-Item sign/program-signed/quince_thumbs.dll target/release/quince_thumbs.dll -Force
+          foreach ($kind in "msi", "nsis") {
+            $mark = if ($kind -eq "msi") { "msi" } else { "nss" }
+            Copy-Item "sign/program-signed/skykeep-$mark.exe" target/release/skykeep.exe -Force
+            npx tauri bundle --config packaging/windows/bundle-windows.json --bundles $kind --no-binary-patching
+            if ($LASTEXITCODE) { throw "tauri bundle $kind failed" }
+          }
+      - id: unsigned-installers
+        if: ${{ inputs.authenticode }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skykeep-windows-installers-unsigned
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: SignPath signs the installers (approve it in SignPath)
+        if: ${{ inputs.authenticode }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: Skykeep
+          signing-policy-slug: ${{ inputs.updater && 'release-signing' || 'test-signing' }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.unsigned-installers.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: sign/installers-signed
+      - name: The signed installers in place
+        if: ${{ inputs.authenticode }}
+        shell: pwsh
+        env:
+          RELEASE: ${{ inputs.updater }}
+        run: |
+          foreach ($f in Get-ChildItem sign/installers-signed -File) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            if (-not $s.SignerCertificate) { throw "$($f.Name) came back unsigned" }
+            if ($env:RELEASE -eq "true" -and $s.Status -ne "Valid") { throw "$($f.Name) came back $($s.Status)" }
+            "$($f.Name): $($s.SignerCertificate.Subject)"
+            $dest = if ($f.Extension -eq ".msi") { "target/release/bundle/msi" } else { "target/release/bundle/nsis" }
+            Copy-Item $f.FullName $dest -Force
+          }
       - name: Checksums
         shell: pwsh
         run: |
@@ -267,6 +384,8 @@ jobs:
           path: dist
       - name: Install, launch, see the window, the six apps, the jump list, uninstall
         shell: pwsh
+        env:
+          SIGNED: ${{ inputs.authenticode }}
         run: |
           $setup = Get-ChildItem dist -Recurse -Filter *-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
@@ -274,6 +393,12 @@ jobs:
           if (-not $exe) { $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter skykeep.exe -ErrorAction SilentlyContinue | Select-Object -First 1 }
           if (-not $exe) { throw "Skykeep was not installed" }
           "installed at $($exe.FullName)"
+          # A signed run: the program the installer put on disk is the signed one, not only the installer.
+          if ($env:SIGNED -eq "true") {
+            $sig = Get-AuthenticodeSignature $exe.FullName
+            if (-not $sig.SignerCertificate) { throw "the installed skykeep.exe is not signed" }
+            "installed skykeep.exe signed by $($sig.SignerCertificate.Subject)"
+          }
           # An app ID as the shell reads it: a window's, or a shortcut file's.
           Add-Type -TypeDefinition '
             using System; using System.Runtime.InteropServices;
