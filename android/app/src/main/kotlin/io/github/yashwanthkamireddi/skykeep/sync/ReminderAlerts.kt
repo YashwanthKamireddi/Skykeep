@@ -64,12 +64,49 @@ object ReminderAlerts {
     alarms.cancel(fire)
     if (next == null) return
     val at = next * 1000
-    // On the minute where Android allows it; within a few minutes where it doesn't.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
-      alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire)
-    } else {
-      alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire)
-    }
+    // On the minute, as an iPhone rings it: USE_EXACT_ALARM (Android 13+, granted to apps whose
+    // alarms are reminders) or SCHEDULE_EXACT_ALARM before it. Without it (taken away in
+    // Settings on Android 12), within the few minutes Android allows; taken away between the
+    // check and the call, Android refuses the exact one, and the inexact one is set instead.
+    val exact = exactAllowed(Build.VERSION.SDK_INT) { alarms.canScheduleExactAlarms() } &&
+      runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire) }.isSuccess
+    if (!exact) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire)
+  }
+
+  /**
+   * Whether an alert may be set to the minute: always before Android 12, else when Android says
+   * so (`canExact`, AlarmManager.canScheduleExactAlarms), which the permissions above make true.
+   */
+  internal fun exactAllowed(sdk: Int, canExact: () -> Boolean): Boolean = sdk < Build.VERSION_CODES.S || canExact()
+
+  /** What the receiver does with what it is sent. */
+  internal enum class Handling {
+    /** Completed pressed on an alert. */
+    Done,
+
+    /**
+     * The alert's time came, or every alert is set again: after a restart or an update of
+     * Skykeep (Android forgets alarms on a restart), when the clock or the time zone changed
+     * (a reminder at 9:00 rings at 9:00 where the phone is now), or when exact alarms were
+     * allowed. Whatever became due meanwhile is said, and the next alert set.
+     */
+    Alert,
+
+    /** Anything else: nothing. */
+    Ignore,
+  }
+
+  /** The receiver's actions, as AndroidManifest.xml lists them for it (and the two of its own). */
+  internal fun handling(action: String?): Handling = when (action) {
+    ACTION_DONE -> Handling.Done
+    ACTION_FIRE,
+    Intent.ACTION_BOOT_COMPLETED,
+    Intent.ACTION_MY_PACKAGE_REPLACED,
+    Intent.ACTION_TIME_CHANGED,
+    Intent.ACTION_TIMEZONE_CHANGED,
+    AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+    -> Handling.Alert
+    else -> Handling.Ignore
   }
 
   private fun sayDue(context: Context, due: List<uniffi.quince_mobile.RItem>) {
@@ -154,15 +191,21 @@ object ReminderAlerts {
   internal const val DONE = ACTION_DONE
 }
 
-/** The alert's time, Completed pressed on one, or the phone restarted (alarms are forgotten). */
+/**
+ * The alert's time, Completed pressed on one, or every alert set again (ReminderAlerts.Handling:
+ * a restart, an update, the clock or time zone changed, exact alarms allowed).
+ */
 class ReminderAlertReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    val handling = ReminderAlerts.handling(intent.action)
+    if (handling == ReminderAlerts.Handling.Ignore) return
     val pending = goAsync()
     Thread {
       try {
-        when (intent.action) {
-          ReminderAlerts.DONE -> intent.getStringExtra("guid")?.let { ReminderAlerts.onDone(context, it) }
-          else -> ReminderAlerts.onFire(context)
+        when (handling) {
+          ReminderAlerts.Handling.Done -> intent.getStringExtra("guid")?.let { ReminderAlerts.onDone(context, it) }
+          ReminderAlerts.Handling.Alert -> ReminderAlerts.onFire(context)
+          ReminderAlerts.Handling.Ignore -> Unit
         }
       } finally {
         pending.finish()

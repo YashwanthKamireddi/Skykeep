@@ -14,9 +14,14 @@
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.READ_SYNC_STATS" />
-    <!-- Reminders' alerts at their time (ReminderAlerts.kt), and set again after a restart. -->
+    <!-- Reminders' alerts at their time (ReminderAlerts.kt), and set again after a restart.
+         To the minute: USE_EXACT_ALARM on Android 13 and later, given without asking to apps
+         whose alarms are reminders or calendar alerts (Skykeep's are); SCHEDULE_EXACT_ALARM on
+         Android 12 and before, where it is granted at install. Since Android 14 SCHEDULE_EXACT_ALARM
+         is denied by default, so alerts came minutes late in Doze. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- New photos backed up to iCloud Photos, only when turned on in Settings (PhotoBackup.kt). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -219,9 +224,16 @@
         <!-- Android's answer to an update's install session (Updates.kt); only Android's
              installer, through the session's own PendingIntent, sends it. -->
         <receiver android:name=".update.InstallResult" android:exported="false" />
+        <!-- Every alert set again (ReminderAlerts.handling): after a restart (Android forgets
+             alarms) or an update of Skykeep, when the clock or time zone changes, and when exact
+             alarms are allowed. All are broadcasts Android still sends to the manifest. -->
         <receiver android:name=".sync.ReminderAlertReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
         <service android:name=".sync.CalendarSyncService" android:exported="true">
