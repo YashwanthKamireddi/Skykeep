@@ -70,7 +70,7 @@ export interface Adjustment {
 }
 
 /** Skykeep's own values for each appearance, as tokens.css draws them. */
-const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "accent" | "notes" | "calendar">>> = {
+const DEFAULTS: Record<Scheme, Required<Omit<Colours, "separator" | "sidebar" | "accent" | "notes" | "calendar">>> = {
   light: {
     background: "#eef2f7",
     sheet: "#ffffff",
