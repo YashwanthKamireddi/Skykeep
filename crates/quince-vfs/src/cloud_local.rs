@@ -214,6 +214,12 @@ async fn settle_and_send(
                     if let Err(e) = &went {
                         crate::note_about(&format!("sending a saved file: {e}"), &path.display().to_string());
                     }
+                    // Become the conflicted copy it was sent as, and saved again since: that save
+                    // goes from the copy's name.
+                    let path = match &went {
+                        Ok(Went::BecameCopy(here)) => here.clone(),
+                        _ => path,
+                    };
                     if let Some(at) = again_at(&went, Instant::now()) {
                         // A save noticed meanwhile keeps its own, nearer, time.
                         let at = touched.get(&path).map_or(at, |&noticed| noticed.min(at));
@@ -235,7 +241,7 @@ async fn settle_and_send(
 fn again_at(went: &Result<Went, crate::Failed>, now: Instant) -> Option<Instant> {
     match went {
         Ok(Went::Done) => None,
-        Ok(Went::ChangedMeanwhile) => Some(now),
+        Ok(Went::ChangedMeanwhile | Went::BecameCopy(_)) => Some(now),
         Ok(Went::Held) => Some(now + HELD),
         Err(e) if e.settled => None,
         Err(_) => Some(now + std::time::Duration::from_secs(25)),
@@ -249,6 +255,9 @@ enum Went {
     Done,
     /// Sent, and saved again while it went: the newer save is still to go.
     ChangedMeanwhile,
+    /// Made the conflicted copy it was sent as, now at this path, and saved again since it went:
+    /// that save is still to go, into the copy.
+    BecameCopy(PathBuf),
     /// Sent as a conflicted copy, and open in a program that lets no one change the file (Word):
     /// it becomes that copy once the program lets go of it (`become_copy`).
     Held,
@@ -479,8 +488,8 @@ impl Owed {
 /// then the copy's name (Apple's file comes down at the old name with the next listing). Its
 /// identity goes first so the rename is the copy's own: never taken for a rename of Apple's
 /// file, nor its old name for a save going into it. Unchanged since it went, it is in sync;
-/// saved again since, that save goes on into the copy at once — never into Apple's file, and
-/// never as another copy. Held open by a program that lets no one change it (Word), it is
+/// saved again since, that save goes next, into the copy — never into Apple's file, and never
+/// as another copy. Held open by a program that lets no one change it (Word), it is
 /// tried again shortly, sending nothing meanwhile.
 async fn become_copy(
     remote: &dyn Remote,
@@ -517,7 +526,7 @@ async fn become_copy(
         vacated.read(&here, copy);
         return Ok(Went::Done);
     }
-    Box::pin(sync_path(remote, staging, &here, false, vacated)).await
+    Ok(Went::BecameCopy(here))
 }
 
 /// The Apple file a plain file at `path` is the next version of, when no delete or rename was
@@ -853,6 +862,10 @@ mod tests {
         assert_eq!(again_at(&Ok(Went::ChangedMeanwhile), now), Some(now));
         assert_eq!(again_at(&Ok(Went::Done), now), None);
         assert_eq!(again_at(&Ok(Went::Held), now), Some(now + HELD));
+        assert_eq!(
+            again_at(&Ok(Went::BecameCopy(PathBuf::from("copy"))), now),
+            Some(now)
+        );
         assert_eq!(
             again_at(&Err("Apple busy".into()), now),
             Some(now + std::time::Duration::from_secs(25))
