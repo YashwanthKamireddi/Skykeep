@@ -80,6 +80,7 @@ mod send;
 mod search_provider;
 mod settings;
 mod startup_guard;
+mod system;
 // Calendar and Reminders for the desktop's widgets, on the session bus (docs/dbus.md).
 #[cfg(target_os = "linux")]
 mod today_bus;
@@ -657,19 +658,6 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
         let library = data.0.lock().await;
         library.sync_health().map_err(|e| e.to_string())?
     };
-    let os = std::fs::read_to_string("/etc/os-release")
-        .ok()
-        .and_then(|t| {
-            t.lines().find(|l| l.starts_with("PRETTY_NAME=")).map(|l| {
-                l.trim_start_matches("PRETTY_NAME=")
-                    .trim_matches('"')
-                    .to_string()
-            })
-        })
-        .unwrap_or_else(|| std::env::consts::OS.to_string());
-    let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     // Addresses and ids that an error might quote are taken out.
     let scrub = |t: &str| -> String {
         t.split_whitespace()
@@ -686,28 +674,9 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
     let mut out = String::new();
     use std::fmt::Write as _;
     let _ = writeln!(out, "Skykeep diagnostic report");
-    let _ = writeln!(
-        out,
-        "Skykeep {} · {} · {} {}",
-        app.package_info().version,
-        os,
-        std::env::consts::ARCH,
-        kernel.trim()
-    );
-    let _ = writeln!(
-        out,
-        "Desktop: {} ({})",
-        if desktop.is_empty() {
-            "unknown"
-        } else {
-            &desktop
-        },
-        if session.is_empty() {
-            "unknown"
-        } else {
-            &session
-        }
-    );
+    for (label, value) in system::facts(&app).await {
+        let _ = writeln!(out, "{label}: {value}");
+    }
     let _ = writeln!(out, "Written: {}", jiff::Timestamp::now());
     let _ = writeln!(out, "\nSync, by service:");
     for h in &health {

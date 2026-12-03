@@ -102,6 +102,8 @@ windows = { version = "0.62", features = [
     # one is taken back once its reminder is done elsewhere.
     "Data_Xml_Dom",
     "UI_Notifications",
+    # Windows' build, edition and version for the diagnostic report (system.rs).
+    "Win32_System_Registry",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
