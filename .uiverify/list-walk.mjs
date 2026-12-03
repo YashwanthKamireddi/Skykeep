@@ -120,7 +120,7 @@ const report = (name, m, limit) => {
   await page.reload({ waitUntil: "networkidle" });
   await openScreen(page, "Reminders");
   await page.locator(".rx-list", { hasText: "Daily" }).first().click();
-  await page.waitForFunction(() => document.querySelectorAll(".rx-rows .rx-row").length >= 1000, null, { timeout: 20000 });
+  await page.waitForFunction(() => Number(document.querySelector(".rx-rows .rx-row[aria-setsize]")?.getAttribute("aria-setsize")) >= 1000, null, { timeout: 20000 });
   await page.locator(".rx-rows .rx-row").first().focus();
   await page.waitForTimeout(300);
   report("Reminders, 1000 reminders", await walk(page, ".rx-rows .rx-row:focus .rx-title"), 40);

@@ -41,7 +41,7 @@ await openScreen(page, "Calendar");
 await page.waitForTimeout(500);
 await openScreen(page, "Reminders");
 await page.locator(".rx-list", { hasText: "Daily" }).first().click();
-await page.waitForFunction(() => document.querySelectorAll(".rx-rows .rx-row").length >= 1000, null, { timeout: 15000 });
+await page.waitForFunction(() => Number(document.querySelector(".rx-rows .rx-row[aria-setsize]")?.getAttribute("aria-setsize")) >= 1000, null, { timeout: 15000 });
 await page.waitForTimeout(500);
 
 const reset = () => page.evaluate(() => { window.__calls = {}; });
@@ -80,7 +80,8 @@ c = await calls();
 console.log(`${engineName}: typing "errand" → reminders_search ${c.reminders_search ?? 0}, marks ${c.reminder_marks ?? 0}, listen ${c["plugin:event|listen"] ?? 0}, unlisten ${c["plugin:event|unlisten"] ?? 0}`);
 ok((c.reminders_search ?? 0) <= 2, "a word typed quickly is searched once or twice, not per key");
 ok((c["plugin:event|listen"] ?? 0) === 0, "typing a search sets up no event listeners again");
-ok(await page.locator(".rx-rows .rx-row").count() >= 1000, "the results are shown");
+// Only those in view are drawn (lib/windowed); each row says how many its list holds.
+ok(Number(await page.locator(".rx-rows .rx-row[aria-setsize]").first().getAttribute("aria-setsize")) >= 1000, "the results are shown");
 await search.fill("");
 await page.waitForTimeout(400);
 
@@ -132,6 +133,8 @@ ok(marked.moved, "the mark follows the pointer to the next row");
 ok(marked.cleared, "the mark goes when the drag ends");
 
 // 6. Urgent read from Apple after the marks came back: merged into its row as it arrives.
+// The list back at its top, where those rows are (only the rows in view are drawn).
+await page.evaluate(() => { document.querySelector(".rx-main").scrollTop = 0; });
 const urgentRow = page.locator('.rx-row[data-guid="bulk-0"]');
 await urgentRow.scrollIntoViewIfNeeded();
 ok((await urgentRow.locator(".rx-urgent").count()) === 0, "a row shows no Urgent before it is known");

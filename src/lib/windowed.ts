@@ -15,6 +15,13 @@
  * line with a heading), as the CSS draws them; those heights are read from the lines drawn, so
  * a narrow window's two-line rows or a larger text size are followed without being told.
  *
+ * Or, given `keys` (each line's own name), every line is measured on its own, its margins with
+ * it, and its height kept under its name: lines of any height, as a reminder's row is one, two
+ * or three lines tall and the open one holds its details. A line not drawn yet is held at its
+ * kind's height, the middle of those of that kind measured. A line's element is watched while
+ * it is drawn (ResizeObserver), so a row growing in place (its details opening, a title
+ * wrapping) moves the lines after it at once.
+ *
  * `keep` are lines drawn wherever the list is scrolled: the selected row and the one with the
  * focus, so the arrows can always bring them into view (scrollIntoView finds them in place)
  * and the focus or a drag never loses its element to a scroll.
@@ -41,10 +48,14 @@ export interface Windowed {
 
 export function useWindowed(
   scroller: RefObject<HTMLElement | null>,
-  { count, kinds, estimate, keep = NONE, heads = NONE }: {
+  { count, kinds, keys, scope = "", estimate, keep = NONE, heads = NONE }: {
     count: number;
     /** Each line's kind, an index into the heights; every line is kind 0 without it. */
     kinds?: ArrayLike<number>;
+    /** Each line's own name: given, each line is measured and held at its own height. */
+    keys?: readonly string[];
+    /** What the keys name lines of (a view of the list): the heights held go when it changes. */
+    scope?: string;
     /** The height of a line of each kind, until one is drawn and measured. */
     estimate: readonly number[];
     keep?: readonly number[];
@@ -60,16 +71,24 @@ export function useWindowed(
   const [view, setView] = useState({ top: 0, height: 0, width: 0 });
   /** Where line 0 begins inside the scroller, and the grid's gap between lines. */
   const geo = useRef({ origin: 0, gap: 0 });
+  /** With `keys`: each line measured, by its key, for the scope and the width it was measured at. */
+  const own = useRef({ heights: new Map<string, number>(), scope, width: -1 });
+  if (own.current.scope !== scope) own.current = { heights: new Map(), scope, width: -1 };
+  /** Moves on when a line's own height changes, for the positions to be worked out again. */
+  const [remeasured, setRemeasured] = useState(0);
 
   /** Where each line begins, from line 0: at[i], with at[count] the end of the last. */
   const at = useMemo(() => {
     const out = new Float64Array(count + 1);
     // Typed and hoisted: run again for every change of a height, over every line.
     const each = Float64Array.from(pitch);
-    if (!kinds) for (let i = 0; i < count; i++) out[i + 1] = out[i] + each[0];
+    if (keys) {
+      const heights = own.current.heights;
+      for (let i = 0; i < count; i++) out[i + 1] = out[i] + (heights.get(keys[i]) ?? each[kinds ? kinds[i] : 0]);
+    } else if (!kinds) for (let i = 0; i < count; i++) out[i + 1] = out[i] + each[0];
     else for (let i = 0; i < count; i++) out[i + 1] = out[i] + each[kinds[i]];
     return out;
-  }, [count, kinds, pitch]);
+  }, [count, kinds, keys, pitch, remeasured, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The line at `y` from line 0's top. */
   const lineAt = useCallback((y: number) => {
@@ -156,6 +175,61 @@ export function useWindowed(
     };
   }, [follow, el]);
 
+  /**
+   * With `keys`: each line drawn measured on its own and kept by its key, after a draw and
+   * whenever one changes size; each kind's height for the lines not drawn is the middle of its
+   * kind's. The lines watched are those drawn.
+   */
+  const measureOwn = useRef(() => {});
+  const watched = useRef<{ watch: ResizeObserver | null; lines: Set<Element> }>({ watch: null, lines: new Set() });
+  measureOwn.current = () => {
+    const el = scroller.current;
+    if (!el || !keys) return;
+    const mine = own.current;
+    // Rows another width wraps differently: what was measured at the old one is let go.
+    let moved = false;
+    if (mine.width !== el.clientWidth) {
+      moved = mine.heights.size > 0;
+      mine.heights.clear();
+      mine.width = el.clientWidth;
+    }
+    const base = el.getBoundingClientRect().top + el.clientTop - el.scrollTop;
+    const lines = el.querySelectorAll<HTMLElement>("[data-line]");
+    const talls: number[][] = pitch.map(() => []);
+    let first = true;
+    for (const line of lines) {
+      const i = Number(line.dataset.line);
+      if (!(i < count)) continue;
+      const box = line.getBoundingClientRect();
+      const style = getComputedStyle(line);
+      const above = parseFloat(style.marginTop) || 0;
+      const tall = above + box.height + (parseFloat(style.marginBottom) || 0);
+      if (first) geo.current.origin = box.top - above - base - at[i];
+      first = false;
+      const kind = kinds ? kinds[i] : 0;
+      talls[kind]?.push(tall);
+      const was = mine.heights.get(keys[i]) ?? pitch[kind] ?? pitch[0];
+      mine.heights.set(keys[i], tall);
+      if (Math.abs(tall - was) > 0.5) moved = true;
+    }
+    const measured = pitch.map((was, kind) => {
+      const seen = talls[kind].sort((a, b) => a - b);
+      const middle = seen.length ? seen[seen.length >> 1] : was;
+      return Math.abs(middle - was) > 0.5 ? middle : was;
+    });
+    if (measured.some((p, kind) => p !== pitch[kind])) setPitch(measured);
+    if (moved) setRemeasured((n) => n + 1);
+    // Watched while drawn: a line that grows without a draw of the list (its details opening).
+    const w = watched.current;
+    if (typeof ResizeObserver === "undefined") return;
+    w.watch ??= new ResizeObserver(() => measureOwn.current());
+    const now = new Set<Element>(lines);
+    for (const line of w.lines) if (!now.has(line)) w.watch.unobserve(line);
+    for (const line of now) if (!w.lines.has(line)) w.watch.observe(line);
+    w.lines = now;
+  };
+  useLayoutEffect(() => () => watched.current.watch?.disconnect(), []);
+
   // After each draw: where line 0 begins, and how tall the lines drawn really are.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -165,6 +239,7 @@ export function useWindowed(
     // back at the top. Nothing scrolled meanwhile, so the list goes back to where it was.
     const want = scrolled.current;
     if (el.scrollTop < want - 1 && el.scrollHeight - el.clientHeight >= want - 1) el.scrollTop = want;
+    if (keys) return measureOwn.current();
     const style = getComputedStyle(el);
     geo.current.gap = /grid|flex/.test(style.display) ? parseFloat(style.rowGap) || 0 : 0;
     const box = el.getBoundingClientRect();
