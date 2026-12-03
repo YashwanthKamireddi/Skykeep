@@ -446,8 +446,7 @@
 .contact-rows-wrap:has(~ .empty-state) { flex: none; }
 .contacts-list > .empty-state { flex: 1; justify-content: center; padding-bottom: 18vh; }
 .contact-rows { position: relative; flex: 1 1 auto; min-width: 0; list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
-/* A long address book lays out and paints only the rows in view. */
-.contact-rows > li:not(.contact-letter) { content-visibility: auto; contain-intrinsic-size: auto 38px; }
+/* A long address book draws only the rows in view (lib/windowed; .list-skip holds the rest). */
 /* The letters ride the list's own trailing edge, as the phone and icloud.com draw them: one
    narrow strip over the rows' inset, not a column of its own beside the list's scroll bar.
    As its own column, with the bar between, it took about thirty pixels from every name. The
@@ -625,11 +624,9 @@
 .crumb-sep { color: var(--text-3); padding: 0 1px; }
 
 .drive-rows { list-style: none; margin: 8px 0 0; padding: 0; overflow-y: auto; min-height: 0; }
-/* A folder of thousands lays out and paints only the rows in view. */
-.drive-rows:not(.is-grid) > li[data-id] { content-visibility: auto; contain-intrinsic-size: auto 39px; }
-/* And the grid's tiles, by the height of a tile as drawn (101 px): tiles not laid out also
-   leave their pictures unfetched until they come near (the img is loading="lazy"). */
-.drive-rows.is-grid > li[data-id] { content-visibility: auto; contain-intrinsic-size: auto 101px; }
+/* A folder of thousands draws only the rows in view (lib/windowed); this holds the place of
+   the rest, across the grid's whole width in Grid. */
+.list-skip { grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .drive-col-turn { white-space: pre; }
 /* Quick Look: Apple's picture of the file, large, on a sheet that fades in (lib/fade.ts). */
 .drive-peek { width: min(520px, 92vw); max-height: 88vh; align-items: center; text-align: center; gap: 6px; }

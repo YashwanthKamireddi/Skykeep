@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { overlayOpen, useActiveRef, useScreenActive } from "../lib/screen";
@@ -46,6 +46,7 @@ import { composing } from "../lib/keys";
 import { carryLabel } from "../lib/dragPicture";
 import { copyName, copyText, keepBothName } from "../lib/clipboard";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
+import { useWindowed, type Part } from "../lib/windowed";
 import { icloudSize } from "../lib/icloudSize";
 import { clickIntent, doubleClickOpens } from "../lib/clicks";
 
@@ -1681,6 +1682,29 @@ export function DriveView() {
   const primary = useMemo(() => (selected ? rows.find((r) => r.drivewsid === selected) ?? null : null), [rows, selected]);
   const listRef = useRef<HTMLUListElement | null>(null);
   const [listFocused, setListFocused] = useState(false);
+  /** The row being dragged, drawn wherever the list scrolls so its drag ends where it began. */
+  const [dragFrom, setDragFrom] = useState<string | null>(null);
+  /** How many tiles a line of the grid holds, as the CSS lays them out at this width. */
+  const [across, setAcross] = useState(1);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!grid || !list) return setAcross(1);
+    const read = () => setAcross(Math.max(1, getComputedStyle(list).gridTemplateColumns.split(" ").filter(Boolean).length));
+    read();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    watch?.observe(list);
+    return () => watch?.disconnect();
+  }, [grid]);
+  const rowIndex = useMemo(() => new Map(rows.map((r, i) => [r.drivewsid, i])), [rows]);
+  // Only the rows in view are drawn (lib/windowed); the selected one, the one being renamed and
+  // the one being dragged are drawn wherever the list is, for the keys, the field and the drag.
+  const keepKey = [selected, renaming, dragFrom].map((id) => (id ? rowIndex.get(id) ?? -1 : -1)).join();
+  const keepLines = useMemo(() => keepKey.split(",").map(Number).filter((i) => i >= 0).map((i) => Math.floor(i / across)), [keepKey, across]);
+  const { parts } = useWindowed(listRef, {
+    count: Math.ceil(rows.length / across),
+    estimate: [grid ? 109 : 39],
+    keep: keepLines,
+  });
   /** A row brought into view and given the focus, as the arrows leave it. */
   const showRow = (id: string) =>
     requestAnimationFrame(() => {
@@ -1745,9 +1769,11 @@ export function DriveView() {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("application/x-quince-drive", item.drivewsid);
         carryLabel(e, driveName(item), dragItem.current.length);
+        setDragFrom(item.drivewsid);
       },
       dragEnd: () => {
         dragItem.current = null;
+        setDragFrom(null);
         setDropOn(null);
       },
       dragOver: (item, e) => {
@@ -1820,12 +1846,6 @@ export function DriveView() {
       }
       showRow(next);
     };
-    /** How many tiles a line of the grid holds, from where they are laid out. */
-    const across = () => {
-      const tiles = [...(listRef.current?.querySelectorAll<HTMLElement>(":scope > li[data-id]") ?? [])];
-      const top = tiles[0]?.offsetTop;
-      return Math.max(1, tiles.filter((t) => t.offsetTop === top).length);
-    };
     // Back and Forward: Ctrl-[ and Ctrl-] as Finder's, Alt and the arrows as the desktop's
     // file managers take them. By the key's place as well, for layouts with no bare bracket.
     const back = (mod && (k === "[" || e.code === "BracketLeft")) || (e.altKey && !e.ctrlKey && !e.metaKey && k === "ArrowLeft");
@@ -1859,7 +1879,7 @@ export function DriveView() {
       setPicked(rows.map((r) => r.drivewsid));
     } else if (!mod && (k === "ArrowDown" || k === "ArrowUp")) {
       e.preventDefault();
-      step((k === "ArrowDown" ? 1 : -1) * (grid ? across() : 1));
+      step((k === "ArrowDown" ? 1 : -1) * across);
     } else if (!mod && grid && (k === "ArrowRight" || k === "ArrowLeft")) {
       e.preventDefault();
       step(k === "ArrowRight" ? 1 : -1);
@@ -2233,6 +2253,8 @@ export function DriveView() {
 
         <DriveRows
           rows={rows}
+          parts={parts}
+          across={across}
           chosen={chosen}
           busyIds={busyIds}
           menuOn={menu?.item.drivewsid ?? null}
@@ -2382,9 +2404,13 @@ const sizeText = (item: DriveItem) =>
  * thousands draws the two rows it moved between, without making every row anew to find them.
  */
 const DriveRows = memo(function DriveRows({
-  rows, chosen, busyIds, menuOn, dropOn, thumbs, renaming, actions,
+  rows, parts, across, chosen, busyIds, menuOn, dropOn, thumbs, renaming, actions,
 }: {
   rows: DriveItem[];
+  /** The lines drawn and the space held for those not (lib/windowed). */
+  parts: Part[];
+  /** Rows to a line: the grid's tiles across, or one. */
+  across: number;
   chosen: Chosen;
   busyIds: ReadonlySet<string>;
   /** The row whose menu is open. */
@@ -2394,12 +2420,21 @@ const DriveRows = memo(function DriveRows({
   renaming: string | null;
   actions: DriveRowActions;
 }) {
-  return (
-    <>
-      {rows.map((item) => (
+  const drawn: React.ReactNode[] = [];
+  for (const part of parts) {
+    if ("skip" in part) {
+      drawn.push(<li key={part.key} className="list-skip" aria-hidden="true" style={{ height: part.skip }} />);
+      continue;
+    }
+    for (let i = part.from * across; i < Math.min(rows.length, part.to * across); i++) {
+      const item = rows[i];
+      drawn.push(
         <DriveRow
           key={item.drivewsid}
           item={item}
+          line={i % across === 0 ? i / across : undefined}
+          place={i + 1}
+          of={rows.length}
           busy={busyIds.has(item.drivewsid)}
           chosen={chosen}
           menuOpen={menuOn === item.drivewsid}
@@ -2407,10 +2442,11 @@ const DriveRows = memo(function DriveRows({
           thumb={thumbs[item.drivewsid]}
           renaming={renaming === item.drivewsid}
           actions={actions}
-        />
-      ))}
-    </>
-  );
+        />,
+      );
+    }
+  }
+  return <>{drawn}</>;
 });
 
 /**
@@ -2418,9 +2454,14 @@ const DriveRows = memo(function DriveRows({
  * a menu opening redraws the rows it changes and no others.
  */
 const DriveRow = memo(function DriveRow({
-  item, busy, chosen, menuOpen, dropTarget, thumb, renaming, actions,
+  item, line, place, of, busy, chosen, menuOpen, dropTarget, thumb, renaming, actions,
 }: {
   item: DriveItem;
+  /** Its line's index, on the first row of a line (lib/windowed measures from it). */
+  line?: number;
+  /** Where it is in the folder, and of how many: the rows not drawn still count (ARIA). */
+  place: number;
+  of: number;
   busy: boolean;
   chosen: Chosen;
   menuOpen: boolean;
@@ -2435,7 +2476,7 @@ const DriveRow = memo(function DriveRow({
   const container = isContainer(item);
   if (renaming) {
     return (
-      <li data-id={item.drivewsid}>
+      <li data-id={item.drivewsid} data-line={line} aria-posinset={place} aria-setsize={of}>
         <div className="drive-row">
           <span className="drive-badge" aria-hidden="true">
             <FileGlyph kind={item.kind} extension={item.extension} />
@@ -2470,7 +2511,7 @@ const DriveRow = memo(function DriveRow({
     );
   }
   return (
-    <li data-id={item.drivewsid}>
+    <li data-id={item.drivewsid} data-line={line} aria-posinset={place} aria-setsize={of}>
       <div
         className={`drive-row${container ? " is-folder" : ""}${busy ? " is-busy" : ""}${menuOpen ? " is-menu" : ""}${selected ? " is-selected" : ""}${dropTarget ? " is-drop" : ""}`}
         // Dragged onto a folder, an item moves into it — as in Finder and icloud.com.
