@@ -4301,6 +4301,7 @@ name = "quince-app"
 version = "0.1.56"
 dependencies = [
  "base64 0.22.1",
+ "core-foundation 0.9.4",
  "fuser",
  "futures-util",
  "gdk",
@@ -4327,6 +4328,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "system-configuration",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

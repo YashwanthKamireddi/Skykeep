@@ -104,6 +104,12 @@ windows = { version = "0.62", features = [
     "UI_Notifications",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The network coming back, heard from System Configuration's reachability (outbox.rs
+# watch_network): the same builds reqwest already compiles for its proxies on macOS.
+system-configuration = "0.7"
+core-foundation = "0.9"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 fuser = { version = "0.18", default-features = false }
 # What the window's player can decode here (video.rs), asked of GStreamer, which WebKitGTK
