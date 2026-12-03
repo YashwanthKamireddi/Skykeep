@@ -11,8 +11,9 @@
  * same kind of data: a few checked numbers and choices for the shape and states of Skykeep's
  * shared parts, drawn through custom properties and root marks Skykeep's own look already uses.
  *
- * And every theme reads: each text colour is checked against what it sits on (text 7:1,
- * secondary and tertiary text and the red 4.5:1, WCAG 2), the accent's shades are worked out
+ * And every theme reads: each text colour is checked against what it sits on (WCAG 2 AA,
+ * 4.5:1, for every text colour a theme sets; Skykeep's own main text, and the main text under
+ * Increase Contrast, 7:1), the accent's shades are worked out
  * as the desktop's are (palette.ts), and a colour that falls short has only its lightness
  * moved until it reads. What was moved is said in Settings, from and to.
  */
@@ -207,6 +208,13 @@ const NONE: Laid = { cards: [], rows: [], controls: [] };
 const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "darker" : "lighter");
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
+/**
+ * What the main text must reach: a theme's own text colour is kept wherever it reads at WCAG
+ * AA, 4.5:1, as its secondary text is; Skykeep's own text, drawn on a theme's colours, at 7:1 as
+ * on its own. Held to 7:1, a palette's text was moved by a shade nobody could see (Catppuccin
+ * Latte's at 6.6:1 on its own sheet), and every fill laid under it eased to keep that.
+ */
+export const textNeed = (colours: Colours): number => (colours.text ? 4.5 : 7);
 
 export interface Resolved {
   /** Custom properties for the window and sheets (left to Pure Black in Dark). */
@@ -263,31 +271,35 @@ export function resolve(colours: Colours, scheme: Scheme, extra: Laid = NONE): R
     }
   }
 
+  // A colour moved until it reads against everything it is drawn on: the way the window asks
+  // (darker on a light one); where no shade that way reads, the other way, and where neither
+  // does (a mid grey window), the shade that reads best.
+  const readable = (start: Rgb, against: Rgb[], needed: number) => {
+    const least = (c: Rgb) => Math.min(...against.map((bg) => contrast(c, bg)));
+    const first = readableAgainst(start, against, needed, way);
+    const other = readableAgainst(start, against, needed, way === "darker" ? "lighter" : "darker");
+    return least(first) >= needed || least(first) >= least(other) ? first : other;
+  };
   // Each text colour, against everything it is drawn on, read or moved until it reads.
   const check = (key: string, token: string, given: string | undefined, fallback: string, against: Rgb[], needed: number) => {
     if (!given && !surfacesSet && !extraSet) return;
     const start = rgb(given ?? fallback);
-    // Moved the way the window asks (darker on a light one); where no shade that way reads,
-    // the other way, and where neither does (a mid grey window), the shade that reads best.
-    const least = (c: Rgb) => Math.min(...against.map((bg) => contrast(c, bg)));
-    const first = readableAgainst(start, against, needed, way);
-    const other = readableAgainst(start, against, needed, way === "darker" ? "lighter" : "darker");
-    const made = least(first) >= needed || least(first) >= least(other) ? first : other;
-    const hex = rgbHex(made);
+    const hex = rgbHex(readable(start, against, needed));
     if (hex !== rgbHex(start)) adjusted.push({ key: `${scheme}.${key}`, from: rgbHex(start), to: hex, needed });
     if (given || hex !== rgbHex(start)) out.text[token] = hex;
   };
   const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
   const lay = [...extra.cards, ...extra.rows];
-  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay, ...extra.controls], 7);
+  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay, ...extra.controls], textNeed(colours));
   check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [...on(bg, sheet), ...lay], 4.5);
   check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [...on(bg, sheet), ...lay], 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet, ...extra.cards], 4.5);
   if (colours.separator) out.text["--separator"] = colours.separator;
   // Increase Contrast keeps its own firmer secondary text and edges; the main text and the red
   // stay the theme's (each already checked against the theme's own window, which Increase
-  // Contrast's red, tuned for Skykeep's, never was).
-  if (out.text["--text"]) out.firm["--text"] = out.text["--text"];
+  // Contrast's red, tuned for Skykeep's, never was), the text at 7:1 there, on the surfaces
+  // alone (no design fill is drawn under Increase Contrast).
+  if (out.text["--text"]) out.firm["--text"] = rgbHex(readable(rgb(out.text["--text"]), on(bg, sheet, field), 7));
   if (out.text["--danger"]) out.firm["--danger"] = out.text["--danger"];
 
   const shades = (seed: string, more: boolean) => {
@@ -482,7 +494,7 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   const text = (token: string, fallback: string) => r.text[token] ?? fallback;
   const accent = r.accent.all?.["--accent-strong"];
   const roles: [string, number][] = [
-    [text("--text", d.text), 7],
+    [text("--text", d.text), textNeed(colours)],
     [text("--text-2", d.secondaryText), 4.5],
     [text("--text-3", d.tertiaryText), 4.5],
     [text("--danger", d.danger), 4.5],
@@ -531,6 +543,7 @@ function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
     sidebarInset: onWindow(glass),
     sidebarFlush: sidebar ? onWindow(sidebar) : window,
     text: rgb(r.text["--text"] ?? colours.text ?? d.text),
+    textNeed: textNeed(colours),
     text2: rgb(r.text["--text-2"] ?? colours.secondaryText ?? d.secondaryText),
     text3: rgb(r.text["--text-3"] ?? colours.tertiaryText ?? d.tertiaryText),
     danger: rgb(r.text["--danger"] ?? colours.danger ?? d.danger),

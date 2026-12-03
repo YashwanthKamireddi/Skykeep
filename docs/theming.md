@@ -53,7 +53,7 @@ Each of `light` and `dark` can set:
 | `sheet` | Panes, cards and sheets on the window | |
 | `field` | Text fields and search | |
 | `sidebar` | Every app's sidebar, Settings' own and Home's tiles, drawn as glass | |
-| `text` | Text | 7:1 on the window, a sheet, a field and the sidebar |
+| `text` | Text | 4.5:1 (WCAG AA) on the window, a sheet, a field and the sidebar; 7:1 under Increase Contrast |
 | `secondaryText` | Dates, counts, second lines | 4.5:1 on the window, a sheet and the sidebar |
 | `tertiaryText` | The quietest text | 4.5:1 on the window, a sheet and the sidebar |
 | `separator` | Lines between rows; may carry alpha, `#rrggbbaa` | |
@@ -159,8 +159,8 @@ one theme reads either way.
 Every fill a design key makes is checked as the colours are: a card, a hover, a press, a
 selection, a segmented track and its cap are laid over everything they can sit on (the window,
 a sheet, a sidebar, a card; a frosted window's tint over any wallpaper), and a strength at which
-any text on it would fall short (text 7:1, secondary and tertiary text, the red and accent text
-4.5:1) is eased down until it reads. Increase Contrast keeps its own firmer fills and edges.
+any text on it would fall short (every text colour, the red and accent text 4.5:1; Skykeep's own
+text 7:1) is eased down until it reads. Increase Contrast keeps its own firmer fills and edges.
 
 ## Readable, always
 
@@ -173,7 +173,7 @@ Your other settings keep their say:
 
 - **Pure Black** still blacks out the window in Dark; the theme's text and accent stay.
 - **Increase Contrast** (your desktop's, or Windows') keeps its own firmer secondary and tertiary
-  text, separators and edges; the theme's main text, accent (its text shade at 7:1) and red stay.
+  text, separators and edges; the theme's main text (at 7:1 there), accent (its text shade at 7:1) and red stay.
 - **Match Desktop** is its own choice: it uses Skykeep's window with your desktop's accent. To
   combine your desktop's colours with a whole palette, have your desktop or a tool write a theme
   file (below).

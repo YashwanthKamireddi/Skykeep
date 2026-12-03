@@ -38,8 +38,8 @@ test("nothing in a theme can become CSS of its own", () => {
   assert.match(css, /--bg: #000000/);
 });
 
-test("on a mid grey window, where nothing reaches 7:1, text takes the shade that reads best", () => {
-  const r = resolve({ background: "#777777", sheet: "#777777", field: "#777777", text: "#888888" }, "dark");
+test("on a mid grey window, where nothing reaches 7:1, Skykeep's own text takes the shade that reads best", () => {
+  const r = resolve({ background: "#777777", sheet: "#777777", field: "#777777" }, "dark");
   const best = Math.max(contrast([0, 0, 0], hexRgb("#777777")), contrast([255, 255, 255], hexRgb("#777777")));
   assert.ok(contrast(hexRgb(r.text["--text"]), hexRgb("#777777")) >= best - 0.01, r.text["--text"]);
   assert.ok(r.adjusted.some((a) => a.key === "dark.text"));
@@ -48,11 +48,22 @@ test("on a mid grey window, where nothing reaches 7:1, text takes the shade that
 test("unreadable text is made to read, and said", () => {
   // Grey on grey: every text colour falls short.
   const r = resolve({ background: "#3a3a3a", sheet: "#404040", text: "#555555", secondaryText: "#4a4a4a", tertiaryText: "#505050" }, "dark");
-  for (const [token, need] of [["--text", 7], ["--text-2", 4.5], ["--text-3", 4.5]]) {
+  for (const [token, need] of [["--text", 4.5], ["--text-2", 4.5], ["--text-3", 4.5]]) {
     for (const bg of ["#3a3a3a", "#404040"]) assert.ok(contrast(hexRgb(r.text[token]), hexRgb(bg)) >= need - 0.01, `${token} ${r.text[token]} on ${bg}`);
   }
   assert.ok(r.adjusted.length >= 3);
   assert.ok(r.adjusted.every((a) => a.from !== a.to));
+});
+
+test("a theme's own text is kept wherever it reads at WCAG AA; Increase Contrast takes it to 7:1", () => {
+  // Catppuccin Latte: its text is 7.1:1 on its window and 6.6:1 on its own sheet.
+  const latte = { background: "#eff1f5", sheet: "#e6e9ef", field: "#ffffff", text: "#4c4f69" };
+  const r = resolve(latte, "light");
+  assert.equal(r.text["--text"], "#4c4f69");
+  assert.deepEqual(r.adjusted, []);
+  for (const bg of ["#eff1f5", "#e6e9ef", "#ffffff"]) assert.ok(contrast(hexRgb(r.firm["--text"]), hexRgb(bg)) >= 7, `${r.firm["--text"]} on ${bg}`);
+  // Below AA it is still moved, and said.
+  assert.ok(resolve({ ...latte, text: "#8c8fa1" }, "light").adjusted.some((a) => a.key === "light.text"));
 });
 
 test("a background alone still keeps Skykeep's text readable on it", () => {
@@ -489,11 +500,11 @@ test("popular palettes keep their own colours and fills wherever they read (.uiv
   // fill its design lays under it (Kestrel's tertiary grey on a selected row of a sheet, 4.4:1),
   // or, on a dark-only theme in Light, Skykeep's own text on the theme's cards.
   const NEEDED = {
-    catppuccin: ["light.danger", "light.tertiaryText", "light.text"],
+    catppuccin: ["light.danger", "light.tertiaryText"],
     gruvbox: ["dark.danger", "dark.tertiaryText", "light.tertiaryText"],
     kestrel: ["dark.tertiaryText", "light.design.cards.fill", "light.tertiaryText"],
     nord: ["dark.danger", "light.danger"],
-    "rose-pine": ["dark.secondaryText", "dark.tertiaryText", "light.danger", "light.secondaryText", "light.tertiaryText", "light.text"],
+    "rose-pine": ["dark.secondaryText", "dark.tertiaryText", "light.danger", "light.secondaryText", "light.tertiaryText"],
     "tokyo-night": ["dark.tertiaryText"],
   };
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();

@@ -166,6 +166,8 @@ export interface Ground {
   sidebarInset: Rgb[];
   sidebarFlush: Rgb[];
   text: Rgb;
+  /** What the text must reach on a fill (themes.ts textNeed). */
+  textNeed: number;
   text2: Rgb;
   text3: Rgb;
   danger: Rgb;
@@ -292,10 +294,11 @@ export function designSheet(d: Design, grounds: Record<Scheme, Ground>): DesignS
   for (const scheme of ["light", "dark"] as const) {
     const g = grounds[scheme];
     const plain = out.scheme[scheme].plain;
-    const all: [Rgb, number][] = [[g.text, 7], [g.text2, 4.5], [g.text3, 4.5], [g.danger, 4.5], [g.accentText, 4.5]];
-    const rowRoles: [Rgb, number][] = [[g.text, 7], [g.text2, 4.5], [g.text3, 4.5]];
+    const t = g.textNeed;
+    const all: [Rgb, number][] = [[g.text, t], [g.text2, 4.5], [g.text3, 4.5], [g.danger, 4.5], [g.accentText, 4.5]];
+    const rowRoles: [Rgb, number][] = [[g.text, t], [g.text2, 4.5], [g.text3, 4.5]];
     // A quiet button's words: the text, or the red.
-    const buttonRoles: [Rgb, number][] = [[g.text, 7], [g.danger, 4.5]];
+    const buttonRoles: [Rgb, number][] = [[g.text, t], [g.danger, 4.5]];
     const eased = (key: string, asked: number, bases: Rgb[], roles: [Rgb, number][]) => {
       const a = inkCeiling(asked, g.text, bases, roles);
       if (a !== asked) adjusted.push({ key: `${scheme}.design.${key}`, from: pct(asked), to: pct(a), needed: Math.min(...roles.map((r) => r[1])), kind: "design" });
@@ -336,13 +339,13 @@ export function designSheet(d: Design, grounds: Record<Scheme, Ground>): DesignS
     const segOn = [...g.window, ...cards];
     let track: number = G.track.own;
     if (trackAsked !== undefined) {
-      track = eased("segmented.track", trackAsked, segOn, [[g.text, 7]]);
+      track = eased("segmented.track", trackAsked, segOn, [[g.text, t]]);
       plain["--seg-track"] = ink(track);
     }
     const tracks = segOn.map((b) => mix(b, g.text, track));
     const chosen = d.segmented?.chosen ?? "raised";
     if (chosen === "sunken" || capAsked !== undefined) {
-      const cap = eased("segmented.cap", capAsked ?? selected ?? S.selected.own, tracks, [[g.text, 7]]);
+      const cap = eased("segmented.cap", capAsked ?? selected ?? S.selected.own, tracks, [[g.text, t]]);
       // Laid over the track (it is drawn on it), so the cap reads as a step up from it.
       plain["--seg-cap"] = ink(cap);
       plain["--seg-cap-shadow"] = chosen === "sunken" ? "inset 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 var(--hairline) rgba(0, 0, 0, 0.08)" : "none";
