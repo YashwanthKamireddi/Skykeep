@@ -4,20 +4,19 @@
 
 <h1 align="center">Skykeep</h1>
 
-<p align="center"><strong>The apps your iPhone syncs with, on Linux, Windows and Android.</strong><br>A native Rust engine, offline-first, talking only to Apple. Free and open source.</p>
+<p align="center"><strong>Use your iCloud on Windows, Linux and Android.</strong><br>Six apps of Skykeep's own (Notes, Reminders, Calendar, Contacts, Drive and Photos) that open your iCloud and stay in sync with your iPhone.</p>
+
+<p align="center">Native Rust engine · Works offline · No Skykeep account or servers · Your password never leaves your device</p>
 
 <p align="center">
   <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><strong>Download</strong></a> ·
   <a href="#install">Install</a> ·
-  <a href="#engineering">How it works</a> ·
-  <a href="#is-it-safe">Privacy</a>
+  <a href="#built-to-be-fast">How it works</a> ·
+  <a href="#is-skykeep-safe-to-use-with-my-apple-account">Is it safe?</a>
 </p>
 
 <p align="center">
   <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Built with Rust"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/Linux_%C2%B7_Windows_%C2%B7_Android-native-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff" alt="Native on Linux, Windows and Android"></a>
-  <a href="https://github.com/YashwanthKamireddi/Skykeep/stargazers"><img src="https://img.shields.io/github/stars/YashwanthKamireddi/Skykeep?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=github&logoColor=white&label=stars" alt="GitHub stars"></a>
-  <a href="https://github.com/YashwanthKamireddi/Skykeep/releases"><img src="https://img.shields.io/github/downloads/YashwanthKamireddi/Skykeep/total?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=downloads" alt="Downloads"></a>
   <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><img src="https://img.shields.io/github/v/release/YashwanthKamireddi/Skykeep?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff" alt="GPL-3.0 license"></a>
 </p>
@@ -31,6 +30,24 @@
     <img src="docs/media/hero-anim-light.webp" width="838" alt="Skykeep's Home with its six apps; Notes, Reminders, Calendar, Contacts, Drive and Photos each open from their card in a window of their own">
   </picture>
 </p>
+
+<p align="center"><sub>An independent app for iCloud, not made or endorsed by Apple.</sub></p>
+
+## Is Skykeep safe to use with my Apple Account?
+
+Skykeep is open source, runs only on your device, and connects only to Apple, plus any calendar servers you add yourself and GitHub for its own updates. There are no Skykeep servers, accounts, analytics or crash reports.
+
+- **How does sign-in work?** Exactly as icloud.com does in a browser: your Apple Account password and a code you approve on your iPhone. Apple's SRP sign-in is rebuilt in Rust, so Skykeep proves your password to Apple without ever sending it over the network.
+- **Does it keep my password?** Yes, only in your system's own keyring (Windows Credential Manager, GNOME Keyring or KWallet, the Android Keystore), so it can sign back in when Apple ends the session every few days. Never in a file, never on a server, and signing out erases it.
+- **Can it send my data anywhere else?** No. The engine's DNS resolver cannot look up a host that isn't Apple's; a calendar server you add sits on a connection locked to that server alone.
+- **Is it official?** No. Skykeep is an independent, open-source app. It uses the same web services icloud.com uses.
+- **Could my Apple Account get locked?** Skykeep never hammers sign-in: after a refused password it waits longer before each try, remembers that wait across restarts, and stops as soon as Apple says an account is locked or busy.
+- **Can Apple break it?** If Apple changes icloud.com, syncing can pause until an update. Your library stays on your computer and keeps opening offline.
+- **What is stored on my computer?** Your library, in a folder only your user account can read. Turn on your system's disk encryption (BitLocker on Windows, LUKS on Linux) for full protection.
+- **What if the developer stops?** Skykeep is GPL-3.0 open source, your data sits in ordinary local files, and Settings › Export a Copy saves everything in standard formats.
+- **Can I check the builds?** Every release is built in public on GitHub Actions with SHA-256 checksums, and updates are signature-checked. The Microsoft Store build is signed by Microsoft.
+
+[SECURITY.md](.github/SECURITY.md) shows the code behind each point.
 
 ## Six apps
 
@@ -65,34 +82,22 @@ Each app has its own icon in your launcher and Start menu and a window of its ow
 
 **Use it from other programs.** Launchers, status bars and scripts can read today's reminders, upcoming events, notes and contacts as JSON, and add reminders, events and notes, through the `skykeep` command. See [docs/cli.md](docs/cli.md). On Linux, desktop shells and widgets can also show Calendar and Reminders over D-Bus and hear when they change, with nothing to poll: see [docs/dbus.md](docs/dbus.md).
 
-## Is it safe?
+## Built to be fast
 
-Skykeep signs in the way icloud.com does, with your password and two-factor code, and talks only to Apple (plus any calendars or servers you add yourself, and GitHub's release servers in builds that update themselves).
+A native Rust engine with a light Tauri window on top: one codebase for Windows and Linux on x86 and ARM, and the same engine inside the Android app.
 
-- **No Skykeep servers.** No accounts, analytics or crash reports. Your data goes only between your device and Apple.
-- **Your password is never sent.** Apple's SRP sign-in with two-factor is rebuilt in Rust: Skykeep proves your password instead of sending it.
-- **Kept on your device.** Your session lives in the system keyring (the Android Keystore on a phone), and your library in a folder only you can read.
-- **Locked to Apple.** The engine's DNS resolver cannot look up a host that isn't Apple's. Nextcloud and CalDAV calendars you add sit on a connection locked to your own server.
-- **Open and signed.** Open source and built in public, with checksums and signature-checked updates. The Microsoft Store build is signed by Microsoft.
-
-[SECURITY.md](.github/SECURITY.md) shows the code behind each point.
-
-## Engineering
-
-A native Rust engine with a light Tauri window on top, one codebase for Linux and Windows on x86 and ARM, and the same engine inside the Android app.
-
-- Every screen reads a local SQLite library, never the network, so apps open instantly and work offline.
-- Changes from your iPhone arrive over Apple's own push channel as they happen.
-- Edits show at once and go through an outbox: sent in order, held while offline, safe to send twice.
-- Notes merge through Apple's own CRDT, so typing on two devices at once keeps both edits.
-- The engine idles at under 0.1% of a CPU core.
-- Each release passes over 1,300 Rust tests and is installed and launched on Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and Windows before it ships.
+- **Instant, even offline.** Every screen reads a local SQLite library, never the network.
+- **Live without polling.** Changes from your iPhone arrive over Apple's own push channel as they happen, and the engine idles at under 0.1% of a CPU core.
+- **Huge libraries stay smooth.** Lists of tens of thousands of notes, reminders, files or contacts draw only what is on screen, and Photos jumps into a month of 20,000 photos in under a second.
+- **Edits never get lost.** They show at once and go through an outbox: sent in order, held while offline, safe to send twice.
+- **Both edits kept.** Notes merge through Apple's own CRDT, so typing on two devices at once keeps what each one typed.
+- **Tested before it ships.** Every release passes over 1,700 Rust tests and is installed and launched on Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and Windows.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the full tour.
 
 ## On Android
 
-Reminders, Notes, Photos and iCloud Drive as apps, and your iCloud contacts and calendars inside Android's own Contacts and Calendar, synced both ways. iCloud Drive also appears in the Files app. Same engine as the desktop, offline-first, talking only to Apple (and to GitHub once a day, for its own updates).
+Reminders, Notes, Photos and iCloud Drive as apps, and your iCloud contacts and calendars inside Android's own Contacts and Calendar, synced both ways. iCloud Drive also appears in the Files app. Same engine as the desktop, offline-first, connecting only to Apple (and to GitHub once a day, for its own updates).
 
 <p align="center">
   <a href="docs/media/android/home-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/home-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/home-light.webp"><img src="docs/media/android/home-light.webp" width="260" alt="Home: the account and each service syncing"></picture></a>
