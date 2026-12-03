@@ -479,6 +479,89 @@ fn a_save_during_a_send_waits_its_turn() {
     drop(session);
 }
 
+/// A real conflict written again while its conflicted copy is on its way (#497): exactly one
+/// copy, the later writes go into that copy, and the other device's file is left as it saved
+/// it. Before, the next send went into the copy and then renamed it to the file's own name,
+/// which Apple refuses while the other file has it; tried again, it found the copy changed and
+/// put another copy beside it.
+#[test]
+fn a_conflict_written_again_while_it_goes_is_still_one_copy() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = slow_world();
+    world.file(ROOT, "Hello.txt", b"hello\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let root = at.path();
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("Hello.txt"))
+        .unwrap();
+    {
+        let mut folders = world.folders.lock().unwrap();
+        let theirs = folders.get_mut(ROOT).unwrap().first_mut().unwrap();
+        theirs.etag = Some("changed-on-the-phone".into());
+        theirs.size = Some(15);
+        world
+            .bytes
+            .lock()
+            .unwrap()
+            .insert(theirs.drivewsid.clone(), b"from the phone\n".to_vec());
+    }
+    f.write_all(b"one\n").unwrap();
+    drop(f);
+    upload_started(&world);
+    // Written again while the copy goes.
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("Hello.txt"))
+        .unwrap();
+    f.write_all(b"two\n").unwrap();
+    drop(f);
+    let ours = b"hello\none\ntwo\n";
+    let mut copy = None;
+    for _ in 0..200 {
+        copy = world
+            .names(ROOT)
+            .into_iter()
+            .find(|n| n.contains("conflicted copy"))
+            .filter(|n| world.bytes_of(ROOT, n).as_deref() == Some(&ours[..]));
+        if copy.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // Given time for anything more to go wrong.
+    std::thread::sleep(Duration::from_secs(8));
+    let names = world.names(ROOT);
+    let uploads = world.uploads.lock().unwrap().clone();
+    assert!(
+        copy.is_some(),
+        "the later write reached the copy: {names:?}"
+    );
+    assert_eq!(uploads.len(), 1, "one copy uploaded: {uploads:?}");
+    assert_eq!(names.len(), 2, "theirs and one copy: {names:?}");
+    assert_eq!(
+        world.bytes_of(ROOT, "Hello.txt").as_deref(),
+        Some(&b"from the phone\n"[..]),
+        "the phone's never overwritten"
+    );
+    let copy = copy.unwrap();
+    assert_eq!(
+        std::fs::read(root.join(&copy)).unwrap(),
+        ours,
+        "the file written here is the copy: {:?}",
+        std::fs::read_dir(root).unwrap().collect::<Vec<_>>()
+    );
+    drop(session);
+}
+
 /// What is waiting is told as it is: one file on its way while Apple is slow, nothing once it
 /// is there, and Apple's reason while it refuses — so nothing ever waits unseen.
 #[test]

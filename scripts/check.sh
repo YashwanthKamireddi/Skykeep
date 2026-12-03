@@ -341,6 +341,8 @@ pooled "security keys"     node .uiverify/security-key.mjs
 pooled "webkit: approval" env ENGINE=webkit node .uiverify/device-approval.mjs
 pooled "calendar undo"    node .uiverify/calendar-undo.mjs
 pooled "backup"           node .uiverify/settings-backup.mjs
+pooled "report a problem" node .uiverify/report-problem.mjs
+pooled "webkit: report a problem" env ENGINE=webkit node .uiverify/report-problem.mjs
 pooled "webkit: backup"   env ENGINE=webkit node .uiverify/settings-backup.mjs
 pooled "downloaded"       node .uiverify/settings-downloaded.mjs
 pooled "small fixes"      node .uiverify/ui-small-bugs.mjs

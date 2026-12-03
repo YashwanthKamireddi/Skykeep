@@ -1,6 +1,7 @@
 //! Diagnostics the person turns on, for a problem that only shows on their account.
 //!
-//! Off unless they ask (the app turns it on with `SKYKEEP_LOG=1`; see its `diagnostics`). On,
+//! Off unless they ask (the app turns it on with `SKYKEEP_LOG=1` or Settings' recording for a
+//! report, and off again; see its `diagnostics`). On,
 //! it says what Skykeep asked Apple and what came back — and nothing of the person's:
 //!
 //! * where: the host, and the path with every id-like part (record ids, GUIDs, numbers) put
@@ -16,25 +17,40 @@
 
 use reqwest::header::HeaderValue;
 use reqwest_cookie_store::CookieStoreMutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
-/// Where a line goes. Set once by the app when the person turned diagnostics on.
+/// Where a line goes. Set once by the app the first time the person turns diagnostics on.
 pub type Sink = fn(&str);
 static SINK: OnceLock<Sink> = OnceLock::new();
 
-/// Turn diagnostics on. Once per run; later calls change nothing.
+/// Whether lines are told now. The app turns diagnostics on and off while it runs (Settings'
+/// recording for a report), so the sink, set once, is not the switch.
+static ON: AtomicBool = AtomicBool::new(false);
+
+/// Turn diagnostics on, telling lines to `sink`. The sink is set once per run; a later call
+/// only turns them on again.
 pub fn set_sink(sink: Sink) {
     let _ = SINK.set(sink);
+    ON.store(true, Ordering::SeqCst);
+}
+
+/// Turn diagnostics on or off, keeping the sink: off, nothing is built or told.
+pub fn set_on(on: bool) {
+    ON.store(on, Ordering::SeqCst);
 }
 
 /// Whether diagnostics are on.
 #[must_use]
 pub fn on() -> bool {
-    SINK.get().is_some()
+    ON.load(Ordering::Relaxed) && SINK.get().is_some()
 }
 
 /// Tell one line, when diagnostics are on.
 pub fn note(line: &str) {
+    if !on() {
+        return;
+    }
     if let Some(sink) = SINK.get() {
         sink(line);
     }
@@ -241,6 +257,29 @@ fn describe(h: &HeaderValue, url: &reqwest::Url) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    fn told(line: &str) {
+        TOLD.lock().unwrap().push(line.to_string());
+    }
+
+    /// Turned off, nothing is told and `on` says so; turned on again, the same sink hears it.
+    #[test]
+    fn diagnostics_turn_off_and_on_again_with_the_one_sink() {
+        set_sink(told);
+        note("first");
+        set_on(false);
+        assert!(!on());
+        note("while off");
+        set_on(true);
+        assert!(on());
+        note("again");
+        // Other tests of this crate may tell lines meanwhile: only these three are checked.
+        let heard = TOLD.lock().unwrap().clone();
+        assert!(heard.iter().any(|l| l == "first"), "{heard:?}");
+        assert!(heard.iter().any(|l| l == "again"), "{heard:?}");
+        assert!(!heard.iter().any(|l| l == "while off"), "{heard:?}");
+    }
 
     #[test]
     fn places_never_carry_the_query_or_an_id() {

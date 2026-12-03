@@ -13,6 +13,13 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 quince-vfs = { path = "../crates/quince-vfs" }
 quince-record = { path = "../crates/quince-record" }
 sha2 = "0.10"
+# Report a Problem's zip (report.rs), written by hand rather than with the zip crate: the same
+# builds reqwest's decompression already compiles, so nothing new is built.
+flate2 = "1.1"
+crc32fast = "1.5"
+# Downloads, found before Tauri is up (crash.rs: a start that fails leaves its report there):
+# the same build Tauri resolves its own paths with.
+dirs = "7"
 # The tray is Tauri's on Windows and macOS. On Linux it is ksni's (main.rs, linux_tray): Tauri's
 # goes through libayatana-appindicator, which never passes a click on, so a left click could
 # only ever open the menu.
@@ -105,6 +112,8 @@ windows = { version = "0.62", features = [
     # What Windows recorded of a run that ended without quitting (win_events.rs): the Event Log
     # API, Event Viewer's own reader.
     "Win32_System_EventLog",
+    # Windows' build, edition and version for the diagnostic report (system.rs).
+    "Win32_System_Registry",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

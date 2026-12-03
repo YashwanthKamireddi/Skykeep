@@ -4302,6 +4302,9 @@ version = "0.1.58"
 dependencies = [
  "base64 0.22.1",
  "core-foundation 0.9.4",
+ "crc32fast",
+ "dirs",
+ "flate2",
  "fuser",
  "futures-util",
  "gdk",

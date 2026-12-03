@@ -760,3 +760,40 @@ span.switch::after { content: ""; }
 
 /* A theme file's details in Settings: each colour moved and each part left out, one a line. */
 .theme-details { margin: 4px 0 0; padding-inline-start: 16px; display: grid; gap: 2px; }
+
+/* ---- Report a Problem (components/ReportProblem) ------------------------------------------ */
+
+.report-sheet { width: min(520px, 92vw); max-height: min(640px, 86vh); }
+.report-field { display: flex; flex-direction: column; gap: 5px; }
+.report-field .field, .report-field .picker { width: 100%; }
+.report-label { font-size: var(--t-13); font-weight: 600; }
+.report-record {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; border-radius: var(--r-field); background: var(--fill);
+}
+.report-record .settings-stack { min-width: 0; }
+/* The hint wraps here: Settings' own hints keep to one line, this one is read once. */
+.report-record .settings-stack .report-hint { white-space: normal; overflow: visible; }
+.report-on { flex: none; color: var(--text-2); font-size: var(--t-11); }
+.report-intro { margin: 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
+.report-problem { margin: 0; color: var(--danger); font-size: var(--t-13); }
+.report-parts { display: flex; flex-direction: column; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.report-part { font-weight: 600; color: var(--text); }
+.report-text {
+  margin: 2px 0 8px 22px; padding: 10px 12px; border-radius: 8px; background: var(--fill);
+  color: var(--text); font-family: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
+  font-size: var(--t-11); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 260px; overflow-y: auto; -webkit-user-select: text; user-select: text; cursor: text;
+}
+/* Settings' line while recording: quiet, as the duplicates line in Contacts is, with a still red
+   dot (no pulse: motion on a line that stays up for half an hour is noise). */
+.report-banner {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 8px 10px 8px 12px;
+  border-radius: var(--r-field); background: var(--fill); color: var(--text);
+}
+.report-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.report-banner-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.report-banner-title { font-size: var(--t-13); font-weight: 600; }
+.report-banner-sub { font-size: var(--t-11); color: var(--text-2); }
+/* The part's menu opens over the sheet, not under its veil (menus sit at 80, sheets at 100). */
+body:has(.report-sheet) .picker-menu { z-index: 110; }

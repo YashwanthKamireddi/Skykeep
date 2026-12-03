@@ -74,9 +74,12 @@ Settings ▸ What Skykeep Talks To lists every address your copy can reach, and
 
 ## Logs and diagnostics
 
-Skykeep sends no logs anywhere. On a computer, a diagnostics log is written only when you
-start Skykeep with `SKYKEEP_LOG=1`, and Settings ▸ Save Diagnostic Report writes a short
-report to your Downloads folder only when you press it. On Android, errors go to the phone's
+Skykeep sends no logs anywhere. On a computer, a diagnostics log is written only while you
+record one in Settings ▸ Report a Problem (it stops when you press Stop, after 30 minutes, or
+when Skykeep quits) or when you start Skykeep with `SKYKEEP_LOG=1`. Settings ▸ Save Diagnostic
+Report writes a short report to your Downloads folder only when you press it, and Report a
+Problem saves a zip to the Skykeep folder in Downloads only after showing you every word in it,
+with names, addresses and file names taken out. On Android, errors go to the phone's
 own system log. They hold technical details, such as the addresses Skykeep asked, Apple's
 answer codes and the app's errors, with account numbers and session identifiers taken out,
 and never passwords, tokens or anything from your library. They leave your device only if you attach them to a bug report yourself; read them

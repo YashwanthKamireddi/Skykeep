@@ -316,3 +316,44 @@ jobs:
           # Snap's daily catch-up. A dispatch is the one start this token is allowed.
           gh workflow run stores.yml --repo "$REPO" --ref main -f tag="$GITHUB_REF_NAME"
           echo "stores started for $GITHUB_REF_NAME"
+
+  # Each issue a pull request in this release closed hears which version fixed it, once: the
+  # pull requests are the `(#n)` of each squash-merged commit since the previous tag, and their
+  # closing issues are what GitHub linked ("Fixes #n"). Only an issue closed as completed, and
+  # only when it has no such comment yet, so a re-run says nothing twice.
+  fixed:
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.verify.result == 'success' }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fixed issues told the version
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^")
+          note="Fixed in $v — Skykeep updates itself."
+          { git log --format=%s "$prev..$GITHUB_REF_NAME" | grep -oE '\(#[0-9]+\)$' || true; } |
+            tr -dc '0-9\n' | sort -un | while read -r pr; do
+              gh pr view "$pr" --repo "$REPO" --json closingIssuesReferences \
+                -q '.closingIssuesReferences[].number'
+            done | sort -un | while read -r issue; do
+              state=$(gh issue view "$issue" --repo "$REPO" --json state,stateReason -q '.state + " " + .stateReason')
+              [ "$state" = "CLOSED COMPLETED" ] || continue
+              if gh issue view "$issue" --repo "$REPO" --json comments -q '.comments[].body' | grep -qxF "$note"; then
+                continue
+              fi
+              gh issue comment "$issue" --repo "$REPO" --body "$note"
+              echo "#$issue: $note"
+            done

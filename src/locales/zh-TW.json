@@ -2013,5 +2013,41 @@
     "screenOpenAgain": "重新打開{name}",
     "andMore": "以及另外 {count} 個",
     "actionInNotice": "{message}。通知中有「{action}」。"
+  },
+  "report": {
+    "row": "回報問題",
+    "rowHint": "收集錯誤回報所需的資訊。在你發佈之前，不會傳送任何內容。",
+    "title": "回報問題",
+    "area": "Skykeep 的部分",
+    "areaChoose": "選擇",
+    "areas": {
+      "notes": "備忘錄",
+      "reminders": "提醒事項",
+      "calendar": "行事曆",
+      "contacts": "聯絡人",
+      "drive": "iCloud 雲碟",
+      "photos": "照片",
+      "signIn": "登入或帳號",
+      "sync": "同步（整體）",
+      "folders": "檔案管理器中的資料夾",
+      "install": "設定、安裝或更新",
+      "other": "其他"
+    },
+    "summary": "發生了什麼",
+    "summaryPlaceholder": "用一句話描述",
+    "recordTitle": "在重現問題時記錄",
+    "recordHint": "Skykeep 會記錄它向 iCloud 發出的請求及傳回的結果，最長 30 分鐘，絕不記錄你的資料。",
+    "record": "記錄",
+    "recording": "正在為回報記錄",
+    "minutesLeftOne": "還剩 1 分鐘",
+    "minutesLeftMany": "還剩 {count} 分鐘",
+    "stop": "停止",
+    "review": "檢查",
+    "reviewTitle": "回報包含的內容",
+    "reviewHint": "這正是將要儲存的內容。姓名、地址和檔名已被移除。",
+    "back": "返回",
+    "save": "儲存並開啟 GitHub",
+    "savedTitle": "回報已儲存",
+    "saved": "將「下載」中 Skykeep 資料夾裡的 {file} 拖到已開啟的 issue 中。"
   }
 }
