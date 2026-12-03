@@ -1,7 +1,8 @@
 /**
- * The look chosen in Settings beyond light and dark: the accent colour (Skykeep's own, or the
- * desktop's) and Pure Black. Remembered on this computer, applied before the first paint like
- * the appearance (theme.ts), and followed in every window.
+ * The look beyond light and dark: the desktop's accent colour, taken by itself whenever the
+ * desktop has one and no theme file is in use (as a Mac app takes the system's), and Pure Black,
+ * chosen in Settings. Applied before the first paint like the appearance (theme.ts), and
+ * followed in every window.
  *
  * The desktop's accent comes from the app (appearance.rs): the Linux Settings portal, where
  * Kestrel, GNOME 47+, Plasma 6 and COSMIC publish theirs, or Windows' own. Its shades are
@@ -11,11 +12,12 @@
  */
 import { accentShades, type Rgb } from "./palette.ts";
 import { onWindows } from "./platform.ts";
+import { onThemes } from "./themes.ts";
 
-export type AccentChoice = "skykeep" | "desktop";
-const ACCENT_KEY = "skykeep.accent";
 const BLACK_KEY = "skykeep.black";
-const KEYS = new Set([ACCENT_KEY, BLACK_KEY]);
+// The theme file in use (themes.ts): one brings its own accent.
+const THEME_KEY = "skykeep.theme";
+const KEYS = new Set([BLACK_KEY, THEME_KEY]);
 
 const read = (key: string) => {
   try {
@@ -33,7 +35,6 @@ const write = (key: string, value: string | null) => {
   }
 };
 
-export const storedAccent = (): AccentChoice => (read(ACCENT_KEY) === "desktop" ? "desktop" : "skykeep");
 export const storedBlack = (): boolean => read(BLACK_KEY) === "1";
 
 let desktop: Rgb | null = null;
@@ -84,16 +85,12 @@ export function applyLook() {
     sheet.id = "sk-accent";
     document.head.appendChild(sheet);
   }
-  const seed = storedAccent() === "desktop" ? desktop : null;
+  const seed = read(THEME_KEY) ? null : desktop;
   const css = seed ? accentRules(seed) : "";
   // Written only when it changed: a new sheet restyles the whole window.
   if (sheet.textContent !== css) sheet.textContent = css;
 }
 
-export function setAccent(choice: AccentChoice) {
-  write(ACCENT_KEY, choice === "desktop" ? "desktop" : null);
-  applyLook();
-}
 export function setBlack(on: boolean) {
   write(BLACK_KEY, on ? "1" : null);
   applyLook();
@@ -116,6 +113,8 @@ const heardAccent = (value: unknown) => {
  * whenever a window is focused, its own change signal being unreliable).
  */
 export function followLook() {
+  // A theme file chosen or let go of in this window: its accent, or the desktop's.
+  onThemes(applyLook);
   window.addEventListener("storage", (e) => {
     if (e.key === null || KEYS.has(e.key)) applyLook();
   });

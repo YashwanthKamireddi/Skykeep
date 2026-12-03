@@ -169,7 +169,7 @@ export function parseTheme(file: string, text: string): Parsed {
       }
       const ok = k === "separator" ? HEX_ALPHA : HEX;
       if (typeof v === "string" && ok.test(v.trim())) colours[k as ColourKey] = normal(v.trim());
-      else warnings.push({ code: "notColour", params: { key: `${scheme}.${k}`, value: String(v).slice(0, 40) } });
+      else warnings.push({ code: "notColour", params: { key: `${scheme}.${k}`, value: shownValue(v) } });
     }
     theme[scheme] = colours;
   }
@@ -404,8 +404,8 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
       css += block(`${at}[data-app="${app}"][data-contrast="more"]`, r.accentMore[app]);
     }
   }
-  // Frosted: the window's own colour kept at the theme's tint, never below the floor at which
-  // its text reads over any backdrop. Only where the window was made see-through and nothing
+  // Frosted: the window's own colour at the theme's tint, or where it sets none at the floor at
+  // which its text reads over any backdrop. Only where the window was made see-through and nothing
   // asks for solid (lib/frost.ts marks the root data-frost); Pure Black and Increase Contrast
   // keep their solid window.
   //
@@ -465,7 +465,10 @@ interface Frost {
 /** A frosted window's tint and its glass, for one appearance; null when the window is solid. */
 function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   if (theme.window?.material !== "frosted") return null;
-  const colours = theme[scheme] ?? {};
+  // A theme leaves an appearance it has no colours for as Skykeep's own, frost included: a
+  // dark-only theme made Light see-through in Skykeep's light colours.
+  const colours = theme[scheme];
+  if (!colours) return null;
   const r = resolve(colours, scheme);
   const d = DEFAULTS[scheme];
   const bg = colours.background ?? d.background;
@@ -479,14 +482,19 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
     ...(accent ? ([[accent, 4.5]] as [string, number][]) : []),
   ];
   const floor = frostFloor(bg, roles);
-  const alpha = Math.min(1, Math.max(theme.window.tint ?? floor, floor));
+  // A tint the theme sets is the glass the desktop asked for, kept exactly as the desktop's own
+  // windows keep it (Kestrel's bar, kitty, Zed): raised to the floor, the window came out far
+  // darker than everything beside it. A theme without one gets the floor, where text reads over
+  // any backdrop.
+  const asked = theme.window.tint;
+  const alpha = Math.min(1, Math.max(0, asked ?? floor));
   const own = hexRgb(bg);
   const under: [Rgb, Rgb] = [
     own.map((c) => alpha * c) as unknown as Rgb,
     own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
   ];
   const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
-  const plate = Math.max(PLATE, layerFloor(rgbHex(glass), under, roles));
+  const plate = asked === undefined ? Math.max(PLATE, layerFloor(rgbHex(glass), under, roles)) : PLATE;
   return { own, alpha, floor, glass, plate };
 }
 
@@ -548,6 +556,16 @@ export interface Found {
  *  shown, so every window opened in Skykeep's colours, then turned). */
 const CACHE = "skykeep.themeCss";
 
+/**
+ * Any value from a file, as a few characters for a note. `String()` runs an object's own
+ * `toString`, which a file can make anything (`{ "toString": 0 }` throws), so a file's objects
+ * are named by kind, never asked to describe themselves.
+ */
+function shownValue(v: unknown): string {
+  if (v === null || ["string", "number", "boolean"].includes(typeof v)) return String(v).slice(0, 40);
+  return Array.isArray(v) ? "a list" : "an object";
+}
+
 let found: Found[] = [];
 const heard = new Set<() => void>();
 export const themesFound = (): Found[] => found;
@@ -608,6 +626,8 @@ export function applyThemeFile() {
   root.dataset.themeRev = String(Number(root.dataset.themeRev ?? "0") + 1);
 }
 let everRead = false;
+/** Whether the themes folder has been read at least once in this window. */
+export const themesRead = () => everRead;
 
 export function chooseThemeFile(file: string | null) {
   try {
@@ -617,6 +637,9 @@ export function chooseThemeFile(file: string | null) {
     // Applies for now.
   }
   applyThemeFile();
+  // Everything that follows the theme hears at once (the accent, frosted), not only when the
+  // folder is next read.
+  for (const fn of heard) fn();
   paceThemes();
 }
 
@@ -633,12 +656,20 @@ export function readThemes(force = false): Promise<void> {
       const stamp = await invoke<string>("themes_stamp");
       if (!force && stamp === lastStamp) return;
       const files = (await invoke<{ file: string; text: string }[]>("themes_read")) ?? [];
-      lastStamp = stamp;
       const before = new Map(found.map((f) => [f.file, f.drawn]));
+      // Each file on its own: one a parser can't take is that file's error, never the end of
+      // every theme for the rest of the run.
       found = files.map((f) => {
-        const parsed = parseTheme(f.file, f.text);
+        let parsed: Parsed;
+        try {
+          parsed = parseTheme(f.file, f.text);
+        } catch {
+          parsed = { theme: null, error: { code: "notObject" }, warnings: [] };
+        }
         return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? null };
       });
+      // Only once read in full: a read cut short is tried again at the next look.
+      lastStamp = stamp;
       everRead = true;
       applyThemeFile();
       for (const fn of heard) fn();
