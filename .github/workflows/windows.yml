@@ -257,14 +257,23 @@ jobs:
             npx tauri bundle --config packaging/windows/bundle-windows.json --bundles $kind --no-binary-patching
             if ($LASTEXITCODE) { throw "tauri bundle $kind failed" }
           }
+      # Both installers side by side, at the top of what SignPath gets: its artifact configuration
+      # names them there (Skykeep_*_x64_en-US.msi, Skykeep_*_x64-setup.exe). Uploaded from
+      # bundle/msi and bundle/nsis, they arrived in folders of those names, matched nothing, and
+      # the request failed.
+      - name: The installers, side by side, for signing
+        if: ${{ inputs.authenticode }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force sign/installers-unsigned | Out-Null
+          Copy-Item target/release/bundle/msi/*.msi, target/release/bundle/nsis/*-setup.exe sign/installers-unsigned
+          Get-ChildItem sign/installers-unsigned | ForEach-Object { $_.Name }
       - id: unsigned-installers
         if: ${{ inputs.authenticode }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: skykeep-windows-installers-unsigned
-          path: |
-            target/release/bundle/msi/*.msi
-            target/release/bundle/nsis/*-setup.exe
+          path: sign/installers-unsigned/*
           if-no-files-found: error
           retention-days: 3
       - name: SignPath signs the installers (approve it in SignPath)
