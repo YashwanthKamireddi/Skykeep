@@ -1,6 +1,5 @@
 package io.github.yashwanthkamireddi.skykeep.widgets
 
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceTheme
@@ -8,23 +7,19 @@ import androidx.glance.material3.ColorProviders
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.toColorScheme
 
-private val FallbackColors = ColorProviders(
+private val SkykeepColors = ColorProviders(
   light = Palette.light.toColorScheme(dark = false),
   dark = Palette.dark.toColorScheme(dark = true),
 )
 
 /**
- * Widget theme following Android 15 Material 3 guidelines: uses dynamic wallpaper colors on
- * Android 12+ (`GlanceTheme` platform defaults) and Skykeep's own WCAG-checked palette below
- * API 31.
+ * The widgets in Skykeep's own palette, light and dark, as the app is: brand first, the same on
+ * every phone, so a widget reads as Skykeep's beside the app it opens. (Taken from the
+ * wallpaper, they differed from phone to phone.)
  */
 @Composable
 internal fun SkykeepWidgetTheme(content: @Composable () -> Unit) {
-  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-    GlanceTheme(content = content)
-  } else {
-    GlanceTheme(colors = FallbackColors, content = content)
-  }
+  GlanceTheme(colors = SkykeepColors, content = content)
 }
 
 internal fun parseHexColour(hex: String?, fallback: Color = Color(Palette.Smart.TODAY)): Color =

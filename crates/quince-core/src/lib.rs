@@ -144,6 +144,12 @@ fn migrate_with(conn: &mut Connection, migrations: &[&str], fixups: &[Fixup]) ->
             known,
         });
     }
+    // A library about to change shape is copied first, as it is, so the Skykeep it came from can
+    // still open it if this one is put back (`open_or_recover`, `Error::Newer`). A new library
+    // (version 0) has nothing to keep.
+    if current > 0 && current < known {
+        snapshot(conn, current);
+    }
     for (version, sql) in migrations.iter().enumerate() {
         let target = u32::try_from(version).unwrap_or(u32::MAX) + 1;
         if current < target {
@@ -158,6 +164,47 @@ fn migrate_with(conn: &mut Connection, migrations: &[&str], fixups: &[Fixup]) ->
         }
     }
     Ok(())
+}
+
+/// Snapshots kept beside the library: the two newest schema versions.
+const SNAPSHOTS_KEPT: usize = 2;
+
+/// `library.pre-v<version>.db` beside the library: a whole, consistent copy (`VACUUM INTO`
+/// reads one snapshot of the database, its log included; a copy of the file alone would miss
+/// the log). Best effort: a copy that can't be made (a full disk) leaves the update to go ahead
+/// as before, never a library that won't open.
+fn snapshot(conn: &Connection, version: u32) {
+    let Some(db) = conn.path().filter(|p| !p.is_empty()).map(Path::new) else {
+        return;
+    };
+    let Some(dir) = db.parent() else { return };
+    let to = dir.join(format!("library.pre-v{version}.db"));
+    let _ = std::fs::remove_file(&to);
+    if conn
+        .execute("VACUUM INTO ?1", [to.to_string_lossy()])
+        .is_err()
+    {
+        let _ = std::fs::remove_file(&to);
+        return;
+    }
+    let mut kept: Vec<(u32, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let v = name
+                .strip_prefix("library.pre-v")?
+                .strip_suffix(".db")?
+                .parse()
+                .ok()?;
+            Some((v, e.path()))
+        })
+        .collect();
+    kept.sort_by_key(|a| std::cmp::Reverse(a.0));
+    for (_, old) in kept.into_iter().skip(SNAPSHOTS_KEPT) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 /// [`Error::trouble`] for a failure of the file system itself.
@@ -196,14 +243,14 @@ pub struct Opened {
 /// Move a damaged `library.db`, and its `-wal` and `-shm` beside it, to
 /// `library.corrupt-<time>.db…`: out of the way of a new one, and kept for whatever can be
 /// got out of it. Answers the set-aside database's path.
-fn set_aside(dir: &Path) -> Result<std::path::PathBuf> {
+fn set_aside(dir: &Path, why: &str) -> Result<std::path::PathBuf> {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let mut name = format!("library.corrupt-{stamp}.db");
+    let mut name = format!("library.{why}-{stamp}.db");
     let mut n = 1;
     while dir.join(&name).exists() {
-        name = format!("library.corrupt-{stamp}-{n}.db");
+        name = format!("library.{why}-{stamp}-{n}.db");
         n += 1;
     }
     let aside = dir.join(&name);
@@ -254,8 +301,34 @@ impl Library {
                 salvaged: 0,
             }),
             Err(e) if e.is_corrupt() => {
-                let aside = set_aside(dir)?;
+                let aside = set_aside(dir, "corrupt")?;
                 let mut library = Self::open(dir)?;
+                let salvaged = library.salvage(&aside);
+                Ok(Opened {
+                    library,
+                    set_aside: Some(aside),
+                    salvaged,
+                })
+            }
+            // A newer Skykeep changed the library, and this older one was put back (the newer
+            // one wouldn't start, say). The copy the newer one made of it as this version left
+            // it is opened instead, and what only this computer holds and changed since — edits
+            // waiting for Apple, uploads, settings — is carried over from the newer library,
+            // which is kept aside, never deleted. Everything else Apple sends again.
+            Err(Error::Newer { found, known }) => {
+                let snapshot = dir.join(format!("library.pre-v{known}.db"));
+                if !snapshot.exists() {
+                    return Err(Error::Newer { found, known });
+                }
+                let aside = set_aside(dir, &format!("from-v{found}"))?;
+                std::fs::copy(&snapshot, dir.join("library.db"))?;
+                let mut library = Self::open(dir)?;
+                // The snapshot's queue is stale: what it holds was sent or still waits in the
+                // newer library. Only the newer library's is kept, or an edit sent since would be
+                // sent again.
+                library
+                    .conn
+                    .execute_batch("DELETE FROM outbox; DELETE FROM photo_uploads;")?;
                 let salvaged = library.salvage(&aside);
                 Ok(Opened {
                     library,
@@ -684,6 +757,81 @@ mod tests {
 
     /// A library from a newer Skykeep is refused, untouched, rather than written to by a
     /// version that does not know its tables.
+    #[test]
+    fn a_library_is_copied_as_it_was_before_it_changes_shape() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let mut conn = Connection::open(&db).unwrap();
+        migrate_with(&mut conn, &["CREATE TABLE a (x);"], &[]).unwrap();
+        // A new library has nothing to keep.
+        assert!(!dir.path().join("library.pre-v0.db").exists());
+        migrate_with(
+            &mut conn,
+            &["CREATE TABLE a (x);", "CREATE TABLE b (x);"],
+            &[],
+        )
+        .unwrap();
+        let copy = Connection::open(dir.path().join("library.pre-v1.db")).unwrap();
+        let version: u32 = copy
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 1);
+        let tables: Vec<String> = copy
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(tables, ["a"]);
+    }
+
+    #[test]
+    fn an_older_skykeep_put_back_opens_its_own_copy_and_keeps_the_newer_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let known = u32::try_from(schema::MIGRATIONS.len()).unwrap();
+        let add = |c: &Connection, id: i64, record: &str| {
+            c.execute(
+                "INSERT INTO outbox (id, service, record, kind, payload, made_at) \
+                 VALUES (?1, 'notes', ?2, 'edit', '{}', 0)",
+                rusqlite::params![id, record],
+            )
+            .unwrap();
+        };
+        {
+            let library = Library::open(dir.path()).unwrap();
+            // Waiting when the newer Skykeep took over, and sent by it since.
+            add(&library.conn, 1, "sent-by-the-newer");
+            snapshot(&library.conn, known);
+            library.conn.execute("DELETE FROM outbox", []).unwrap();
+            // Made under the newer Skykeep, not sent yet.
+            add(&library.conn, 2, "made-since");
+            library
+                .conn
+                .pragma_update(None, "user_version", known + 1)
+                .unwrap();
+        }
+        let opened = Library::open_or_recover(dir.path()).unwrap();
+        let aside = opened.set_aside.expect("the newer library is kept aside");
+        assert!(aside.exists());
+        let version: u32 = opened
+            .library
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, known);
+        let queued: Vec<String> = opened
+            .library
+            .conn
+            .prepare("SELECT record FROM outbox ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(queued, ["made-since"]);
+    }
+
     #[test]
     fn a_library_from_a_newer_version_is_refused_untouched() {
         let dir = tempfile::tempdir().unwrap();

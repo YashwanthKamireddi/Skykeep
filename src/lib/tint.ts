@@ -17,7 +17,7 @@ let last = "";
 /** "rgba(0, 0, 0, 0.796)" or "rgb(21, 26, 34)", as [r, g, b, alpha 0–255]. */
 const rgba = (css: string): [number, number, number, number] | null => {
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(css);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), Math.round(Number(m[4] ?? 1) * 255)] : null;
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), Math.ceil(Number(m[4] ?? 1) * 255 - 1e-6)] : null;
 };
 
 /**

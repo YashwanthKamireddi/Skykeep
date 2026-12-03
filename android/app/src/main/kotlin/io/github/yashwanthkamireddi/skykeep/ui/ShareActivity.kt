@@ -99,12 +99,14 @@ class ShareActivity : ComponentActivity() {
         ) {
           Surface(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
           ) {
-            Column(Modifier.navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              // The sheet's grabber, as every sheet on the phone has one.
+              Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(3.dp)))
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Image(painterResource(R.drawable.app_drive), contentDescription = null, modifier = Modifier.size(44.dp))
+                Image(painterResource(R.drawable.app_send), contentDescription = null, modifier = Modifier.size(52.dp))
                 Text(stringResource(R.string.send_to_iphone), style = MaterialTheme.typography.titleLarge)
               }
               when (stage) {
@@ -120,10 +122,8 @@ class ShareActivity : ComponentActivity() {
                     stringResource(R.string.share_where, SendToIphone.folderName()),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
-                  Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.TextButton(onClick = { finish() }) { Text(stringResource(R.string.action_cancel)) }
-                    Button(onClick = { go = true }) { Text(if (uris.size == 1) stringResource(R.string.share_send) else pluralStringResource(R.plurals.share_send_items, uris.size, uris.size)) }
-                  }
+                  PrimaryButton(if (uris.size == 1) stringResource(R.string.share_send) else pluralStringResource(R.plurals.share_send_items, uris.size, uris.size), { go = true })
+                  androidx.compose.material3.TextButton(onClick = { finish() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelLarge) }
                 }
                 "checking", "copying" -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                   CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -136,7 +136,7 @@ class ShareActivity : ComponentActivity() {
                 "signedOut" -> Text(stringResource(R.string.share_signed_out), style = MaterialTheme.typography.bodyLarge)
                 else -> Text(stringResource(R.string.share_nothing), style = MaterialTheme.typography.bodyLarge)
               }
-              if (stage !in setOf("checking", "ask", "copying")) Button(onClick = { finish() }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.action_done)) }
+              if (stage !in setOf("checking", "ask", "copying")) PrimaryButton(stringResource(R.string.action_done), { finish() })
             }
           }
         }

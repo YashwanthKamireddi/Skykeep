@@ -1,28 +1,18 @@
 /**
- * A frosted window, as the theme in use asks and Settings allows (docs/theming.md). The app
- * makes a window see-through only when it is made (frost.rs), so the choice is said to it as it
- * changes and takes effect at the next start; this window, if made see-through, paints its tint
+ * A frosted window, as the theme in use asks (docs/theming.md). The app makes a window
+ * see-through only when it is made (frost.rs), so the theme's ask is said to it as it changes
+ * and windows opened from then on follow; this window, if made see-through, paints its tint
  * (themes.ts, --window-tint) only while nothing asks for solid: Pure Black and Increase Contrast
  * by their selectors, Reduce Transparency and forced colours (Windows High Contrast) here.
  */
-import { onThemes, storedThemeFile, themeDrawn, wantsFrost } from "./themes.ts";
-
-const KEY = "skykeep.frost";
-export type FrostChoice = "auto" | "off";
-export const storedFrost = (): FrostChoice => {
-  try {
-    return window.localStorage.getItem(KEY) === "off" ? "off" : "auto";
-  } catch {
-    return "auto";
-  }
-};
+import { onThemes, storedThemeFile, themeDrawn, themesRead, wantsFrost } from "./themes.ts";
 
 export interface FrostState {
-  /** This run's windows are see-through. */
+  /** This window is see-through. */
   now: boolean;
   /** The desktop can show see-through windows at all. */
   possible: boolean;
-  /** Frosted is asked for, for the next start. */
+  /** Frosted is asked for, for the windows made from now on. */
   chosen: boolean;
 }
 
@@ -34,53 +24,62 @@ export function onFrost(fn: () => void): () => void {
   return () => heard.delete(fn);
 }
 
-/** Whether frosted is wanted now: the theme in use asks for it and Settings doesn't say Off. */
+/** Whether frosted is wanted now: the theme in use asks for it. */
 export function frostWanted(): boolean {
   const file = storedThemeFile();
-  return storedFrost() === "auto" && file !== null && wantsFrost(themeDrawn(file));
+  return file !== null && wantsFrost(themeDrawn(file));
+}
+
+/** Whether the theme in use frosts the appearance shown now: one without colours for it leaves it solid (themes.ts, frostOf). */
+function frostsThisScheme(): boolean {
+  const file = storedThemeFile();
+  const theme = file === null ? null : themeDrawn(file);
+  const scheme = document.documentElement.dataset.scheme === "light" ? "light" : "dark";
+  return wantsFrost(theme) && Boolean(theme?.[scheme]);
 }
 
 const solidAsked = () =>
   window.matchMedia?.("(prefers-reduced-transparency: reduce)").matches === true ||
   window.matchMedia?.("(forced-colors: active)").matches === true;
 
-/** The root marked frosted, or not, as things stand; and the choice said to the app. */
-async function settle() {
-  const wanted = frostWanted();
+/**
+ * The root marked frosted, or not, as things stand; and the theme's ask said to the app. Never
+ * before the chosen theme has been read: said then, "not frosted" reached the app before the
+ * theme did, and the next window was made solid. One at a time, so an older answer never lands
+ * after a newer one.
+ */
+let settling: Promise<void> = Promise.resolve();
+function settle(): Promise<void> {
+  settling = settling.then(settleNow, settleNow);
+  return settling;
+}
+async function settleNow() {
+  const known = storedThemeFile() === null || themesRead();
   try {
     const { invoke } = await import("@tauri-apps/api/core");
     state ??= await invoke<FrostState>("frost_state");
-    if (state && state.chosen !== wanted) state = await invoke<FrostState>("frost_choose", { frosted: wanted });
+    const wanted = frostWanted();
+    if (known && state && state.chosen !== wanted) state = await invoke<FrostState>("frost_choose", { frosted: wanted });
   } catch {
     /* outside the app: never frosted */
   }
+  // Until the theme is read, a see-through window keeps the frost the theme's cached look drew.
+  const wanted = known ? frostsThisScheme() : state?.chosen === true;
   const root = document.documentElement;
   if (state?.now && wanted && !solidAsked()) root.dataset.frost = "";
   else delete root.dataset.frost;
   for (const fn of heard) fn();
 }
 
-export function setFrost(choice: FrostChoice) {
-  try {
-    if (choice === "off") window.localStorage.setItem(KEY, "off");
-    else window.localStorage.removeItem(KEY);
-  } catch {
-    /* for now only */
-  }
-  void settle();
-}
-
-/** Restarted, so the windows are made as now asked. */
-export const restartForFrost = () =>
-  void import("@tauri-apps/api/core").then(({ invoke }) => invoke("frost_restart")).catch(() => {});
-
-/** Every window: settled at start, and again whenever the theme, the setting or the system changes. */
+/** Every window: settled at start, and again whenever the theme or the system changes. */
 export function followFrost() {
   void settle();
   onThemes(() => void settle());
   window.addEventListener("storage", (e) => {
-    if (e.key === null || e.key === KEY || e.key === "skykeep.theme") void settle();
+    if (e.key === null || e.key === "skykeep.theme") void settle();
   });
   window.matchMedia?.("(prefers-reduced-transparency: reduce)").addEventListener?.("change", () => void settle());
+  // Light and Dark switched: a theme may frost one and not the other.
+  new MutationObserver(() => void settle()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme"] });
   window.matchMedia?.("(forced-colors: active)").addEventListener?.("change", () => void settle());
 }

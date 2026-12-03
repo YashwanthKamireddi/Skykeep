@@ -14,7 +14,8 @@ import { applyClicks, followClicks } from "./lib/clicks";
 import { followHourCycle } from "./lib/hourCycle";
 import { applyThemeFile, followThemeFiles } from "./lib/themes";
 import { followFrost } from "./lib/frost";
-import { activeLanguage, applyLanguage, followLanguage, loadLanguage } from "./lib/i18n";
+import { activeLanguage, applyLanguage, followLanguage, loadLanguage, onLanguage } from "./lib/i18n";
+import { api } from "./lib/ipc";
 import { applyZoom, followZoom, storedZoom } from "./lib/zoom";
 import { keepTinted } from "./lib/tint";
 import { fadeSheetsIn } from "./lib/fade";
@@ -39,6 +40,11 @@ followThemeFiles();
 followFrost();
 applyLanguage(activeLanguage());
 followLanguage();
+// The alerts and the tray menu are the backend's to show (src-tauri/src/words.rs): it is told
+// this window's language now and whenever it changes, so they speak it too.
+const tellLanguage = () => void api.languageSet(activeLanguage()).catch(() => {});
+tellLanguage();
+onLanguage(tellLanguage);
 // The size chosen, before the window is first shown (it is shown once it has drawn).
 if (storedZoom() !== 1) applyZoom();
 followZoom();

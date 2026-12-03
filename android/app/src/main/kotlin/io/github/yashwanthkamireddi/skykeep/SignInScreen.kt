@@ -1,5 +1,10 @@
 package io.github.yashwanthkamireddi.skykeep
 
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import io.github.yashwanthkamireddi.skykeep.R
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.painterResource
@@ -103,21 +108,21 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
     }
   }
 
+  // The fields as one inset group, as iOS's sign-in has them: no outlines, a hairline between.
+  val fieldColours = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+  )
   Column(
     Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState())
-      .padding(horizontal = 28.dp).padding(top = 32.dp, bottom = 24.dp).widthIn(max = 460.dp),
+      .padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 24.dp).widthIn(max = 460.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(88.dp).offset(x = (-16).dp))
+    Image(painterResource(R.drawable.skykeep_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(84.dp))
     when (step) {
       Step.Credentials -> {
-        Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium)
-        OutlinedTextField(
-          value = appleId, onValueChange = { appleId = it }, label = { Text(stringResource(R.string.signin_apple_id)) },
-          singleLine = true, enabled = !busy,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-          modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
-        )
+        Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         val submit = {
           run {
             when (account.signIn(appleId.trim(), password)) {
@@ -128,36 +133,50 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
           }
         }
         var shown by remember { mutableStateOf(false) }
-        OutlinedTextField(
-          value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.signin_password)) },
-          singleLine = true, enabled = !busy,
-          visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
-          trailingIcon = {
-            TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.signin_hide else R.string.signin_show)) }
-          },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-          keyboardActions = KeyboardActions(onGo = { submit() }),
-          modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
-        )
-        Button(
-          onClick = { submit() }, enabled = !busy && appleId.isNotBlank() && password.isNotEmpty(),
-          modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(stringResource(R.string.signin_sign_in)) }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-        TextButton(onClick = {
-          runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://iforgot.apple.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }) { Text(stringResource(R.string.signin_forgot)) }
-        // What happens to the password, each part literally true of this build.
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
-          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.titleSmall)
-            Text(
-              stringResource(R.string.signin_how_body),
-              style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+          Column {
+            TextField(
+              value = appleId, onValueChange = { appleId = it }, label = { Text(stringResource(R.string.signin_apple_id)) },
+              singleLine = true, enabled = !busy, colors = fieldColours,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+              modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
+            )
+            io.github.yashwanthkamireddi.skykeep.ui.RowDivider()
+            TextField(
+              value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.signin_password)) },
+              singleLine = true, enabled = !busy, colors = fieldColours,
+              visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+              trailingIcon = {
+                TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.signin_hide else R.string.signin_show)) }
+              },
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+              keyboardActions = KeyboardActions(onGo = { submit() }),
+              modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
             )
           }
         }
-        Text(stringResource(R.string.signin_not_apple), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth()) }
+        io.github.yashwanthkamireddi.skykeep.ui.PrimaryButton(
+          stringResource(R.string.signin_sign_in), { submit() },
+          enabled = appleId.isNotBlank() && password.isNotEmpty(), busy = busy,
+        )
+        TextButton(onClick = {
+          runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://iforgot.apple.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text(stringResource(R.string.signin_forgot), style = MaterialTheme.typography.labelLarge) }
+        // What happens to the password, each part literally true of this build.
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            io.github.yashwanthkamireddi.skykeep.ui.IconTile(R.drawable.ic_lock, MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.titleSmall)
+              Text(
+                stringResource(R.string.signin_how_body),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+        Text(stringResource(R.string.signin_not_apple), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
       }
       Step.Code -> {
         // Where Apple can send a code: its devices, or a trusted phone number by text. Someone
@@ -170,7 +189,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         }
         val o = options
         val devices = o == null || o.trustedDevices > 0u
-        Text(stringResource(R.string.signin_code_title), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.signin_code_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(
           when {
             o?.securityKey == true -> stringResource(R.string.signin_security_key)
@@ -179,7 +198,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
             devices -> stringResource(R.string.signin_code_devices)
             else -> stringResource(R.string.signin_no_devices)
           },
-          style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         val submit = {
           run {
@@ -188,27 +207,29 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
             scope.launch { onSignedIn() }
           }
         }
-        OutlinedTextField(
-          value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6); if (code.length == 6) submit() },
-          label = { Text(stringResource(R.string.signin_code)) }, singleLine = true, enabled = !busy,
-          textStyle = MaterialTheme.typography.headlineSmall.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.3f, androidx.compose.ui.unit.TextUnitType.Em)),
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-          modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
-        )
-        if (busy) CircularProgressIndicator(Modifier.size(24.dp))
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+          TextField(
+            value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6); if (code.length == 6) submit() },
+            label = { Text(stringResource(R.string.signin_code)) }, singleLine = true, enabled = !busy, colors = fieldColours,
+            textStyle = MaterialTheme.typography.headlineSmall.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.3f, androidx.compose.ui.unit.TextUnitType.Em)),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode },
+          )
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth()) }
         TextButton(
           onClick = { run { texted?.let { account.sendSms(it.id) } ?: account.resendToDevices() } },
           enabled = !busy && o?.securityKey != true,
-        ) { Text(stringResource(R.string.signin_send_new_code)) }
+        ) { Text(stringResource(R.string.signin_send_new_code), style = MaterialTheme.typography.labelLarge) }
         // Each trusted number Apple will text, the way icloud.com offers them.
         if (o != null && !o.securityKey) for (phone in o.phones) {
           if (texted?.id == phone.id) continue
           TextButton(onClick = { run { account.sendSms(phone.id); texted = phone; code = "" } }, enabled = !busy) {
-            Text(stringResource(R.string.signin_text_code_to, phone.maskedNumber))
+            Text(stringResource(R.string.signin_text_code_to, phone.maskedNumber), style = MaterialTheme.typography.labelLarge)
           }
         }
-        TextButton(onClick = { step = Step.Credentials; code = ""; error = null }, enabled = !busy) { Text(stringResource(R.string.signin_different_account)) }
+        TextButton(onClick = { step = Step.Credentials; code = ""; error = null }, enabled = !busy) { Text(stringResource(R.string.signin_different_account), style = MaterialTheme.typography.labelLarge) }
       }
     }
   }

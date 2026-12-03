@@ -100,6 +100,10 @@ pub struct Report {
     /// carries on, and may as well start now.
     #[serde(skip)]
     pub more: bool,
+    /// Failed for a reason that passes by itself (the network not there, a connection cut off):
+    /// worth asking again soon, rather than at the next scheduled pass.
+    #[serde(skip)]
+    pub passing: bool,
 }
 
 impl Report {
@@ -113,6 +117,7 @@ impl Report {
             changed: false,
             items: None,
             more: false,
+            passing: false,
         }
     }
 }
@@ -412,6 +417,10 @@ where
             library.mark_sync_failed(service, &message).ok();
             Report {
                 last_synced_at,
+                passing: matches!(
+                    e,
+                    quince_icloud::Error::Network(_) | quince_icloud::Error::Stalled
+                ),
                 ..Report::of(service, Outcome::Failed, Some(message))
             }
         }
@@ -892,6 +901,28 @@ mod tests {
             Some("token-1"),
             "a minute short of the day: still a delta"
         );
+    }
+
+    /// A pass that could not reach Apple says its failure passes by itself, so the app asks
+    /// again soon; Apple refusing or answering wrongly does not.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_pass_lost_to_the_network_says_so() {
+        let data = library_of(DSID);
+        let c = ctx(DSID, &NoHooks);
+        // Nothing listens on port 9 here: the connection is refused, as with no network.
+        let unreachable = reqwest::Client::new()
+            .get("http://127.0.0.1:9/")
+            .send()
+            .await
+            .unwrap_err();
+        let offline: quince_icloud::Result<()> = Err(Error::Network(unreachable));
+        let report = store(NOTES, &data, &c, offline, |_, ()| Ok(String::new())).await;
+        assert_eq!(report.outcome, Outcome::Failed);
+        assert!(report.passing);
+        let refused: quince_icloud::Result<()> = Err(Error::Protocol("no".into()));
+        let report = store(NOTES, &data, &c, refused, |_, ()| Ok(String::new())).await;
+        assert_eq!(report.outcome, Outcome::Failed);
+        assert!(!report.passing);
     }
 
     fn rusqlite_params(seconds: i64) -> (i64, &'static str) {

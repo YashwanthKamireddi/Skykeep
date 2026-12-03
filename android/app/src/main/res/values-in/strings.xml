@@ -197,6 +197,7 @@
     <string name="licences_lede">Skykeep adalah perangkat lunak bebas di bawah GPL-3.0. Skykeep dibangun di atas karya berikut, masing-masing dengan lisensinya sendiri.</string>
     <string name="licences_engine">Mesin: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
+    <string name="licences_font">Fon: %1$s</string>
     <string name="licences_icons">Ikon: %1$s</string>
     <string name="licences_see">Lihat %1$s</string>
 

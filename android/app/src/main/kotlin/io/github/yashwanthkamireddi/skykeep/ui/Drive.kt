@@ -1,5 +1,8 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.background
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -189,58 +192,61 @@ fun DrivePage(engine: AccountInterface) {
     }
   }
 
-  Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      if (path.size > 1) IconButton(onClick = { path.removeAt(path.lastIndex) }) {
-        Icon(painterResource(R.drawable.ic_back), contentDescription = path[path.lastIndex - 1].label())
-      }
-      Spacer(Modifier.weight(1f))
-      IconButton(onClick = { newFolder = true }) { Icon(painterResource(R.drawable.ic_folder_plus), contentDescription = stringResource(R.string.new_folder), tint = MaterialTheme.colorScheme.primary) }
-      IconButton(onClick = { pick.launch(arrayOf("*/*")) }) { Icon(painterResource(R.drawable.ic_upload), contentDescription = stringResource(R.string.drive_upload), tint = MaterialTheme.colorScheme.primary) }
-    }
-    Column(Modifier.padding(horizontal = 20.dp)) {
-      Text(here.label(), style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (query.isBlank() && loaded) {
-        val n = items.size
-        Text(pluralStringResource(R.plurals.drive_items, n, n), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-    }
-    SearchPill(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-    problem?.let {
-      Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { Notice(it, warning = true) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } } }
-    }
-    PullToRefreshBox(
-      isRefreshing = refreshing,
-      onRefresh = { scope.launch { refreshing = true; load(true).join(); refreshing = false } },
-      modifier = Modifier.weight(1f),
+  val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+  PullToRefreshBox(
+    isRefreshing = refreshing,
+    onRefresh = { scope.launch { refreshing = true; load(true).join(); refreshing = false } },
+    state = pull,
+    modifier = Modifier.fillMaxSize(),
+    indicator = {
+      androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+        state = pull, isRefreshing = refreshing,
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.bar),
+      )
+    },
+  ) {
+    TitledList(
+      title = here.label(),
+      subtitle = if (query.isBlank() && loaded) pluralStringResource(R.plurals.drive_items, items.size, items.size) else null,
+      onBack = if (path.size > 1) ({ path.removeAt(path.lastIndex) }) else null,
+      backLabel = if (path.size > 1) path[path.lastIndex - 1].label() else null,
+      actions = {
+        BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
+        BarButton(R.drawable.ic_upload, stringResource(R.string.drive_upload), { pick.launch(arrayOf("*/*")) }, tint = MaterialTheme.colorScheme.primary)
+      },
     ) {
-      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (path.size == 1 && query.isBlank()) space?.let { (used, total) ->
-          item { Storage(used, total) }
+      item(key = "search") { SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 12.dp)) }
+      problem?.let {
+        item(key = "problem") {
+          Box(Modifier.padding(horizontal = Space.page).padding(bottom = 12.dp)) { Notice(it, warning = true) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } } }
         }
-        val shown = if (query.isNotBlank()) results else
-          items.sortedWith(compareBy<DItem>({ !it.folder }, { it.name.lowercase() }))
-        val pending = if (query.isBlank()) uploading.filter { it.first == here.id }.map { it.second } else emptyList()
-        if (shown.isEmpty() && pending.isEmpty() && (loaded || query.isNotBlank())) item {
-          Text(
-            if (query.isNotBlank()) stringResource(R.string.drive_no_results, query) else stringResource(R.string.drive_empty_folder),
-            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp),
+      }
+      if (path.size == 1 && query.isBlank()) space?.let { (used, total) ->
+        item(key = "storage") { Storage(used, total) }
+      }
+      val shown = if (query.isNotBlank()) results else
+        items.sortedWith(compareBy<DItem>({ !it.folder }, { it.name.lowercase() }))
+      val pending = if (query.isBlank()) uploading.filter { it.first == here.id }.map { it.second } else emptyList()
+      if (shown.isEmpty() && pending.isEmpty() && (loaded || query.isNotBlank())) item(key = "empty") {
+        EmptyState(
+          if (query.isNotBlank()) R.drawable.ic_search else R.drawable.ic_folder,
+          if (query.isNotBlank()) stringResource(R.string.drive_no_results, query) else stringResource(R.string.drive_empty_folder),
+          tint = mark(Palette.App.Drive),
+        )
+      }
+      if (shown.isEmpty() && pending.isEmpty() && !loaded && query.isBlank()) item(key = "loading") { Loading() }
+      if (shown.isNotEmpty() || pending.isNotEmpty()) item(key = "items") {
+        GroupCard(pending.map { null to it } + shown.map { it to it.name }, inset = 62, modifier = Modifier.padding(horizontal = Space.page)) { (item, name) ->
+          if (item == null) UploadingRow(name)
+          else DriveRow(
+            item,
+            onOpen = { open(item) },
+            onRename = { naming = item },
+            onDelete = {
+              items = items.filter { it.id != item.id }
+              change(context.getString(R.string.drive_delete_failed, item.name)) { engine.driveDelete(item.id) }
+            },
           )
-        }
-        if (shown.isNotEmpty() || pending.isNotEmpty()) item {
-          GroupCard(pending.map { null to it } + shown.map { it to it.name }, inset = 56) { (item, name) ->
-            if (item == null) UploadingRow(name)
-            else DriveRow(
-              item,
-              onOpen = { open(item) },
-              onRename = { naming = item },
-              onDelete = {
-                items = items.filter { it.id != item.id }
-                change(context.getString(R.string.drive_delete_failed, item.name)) { engine.driveDelete(item.id) }
-              },
-            )
-          }
         }
       }
     }
@@ -267,17 +273,13 @@ fun DrivePage(engine: AccountInterface) {
 private fun Storage(used: ULong, total: ULong) {
   val context = LocalContext.current
   val fraction = if (total > 0u) (used.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
-  androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+  Group(Modifier.padding(bottom = 20.dp)) {
     Column(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(
         stringResource(R.string.drive_storage_used, Formatter.formatShortFileSize(context, used.toLong()), Formatter.formatShortFileSize(context, total.toLong())),
         style = MaterialTheme.typography.bodyMedium,
       )
-      LinearProgressIndicator(
-        progress = { fraction }, modifier = Modifier.fillMaxWidth(),
-        color = mark(Palette.App.Drive), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        drawStopIndicator = {},
-      )
+      StorageBar(fraction, mark(Palette.App.Drive))
     }
   }
 }
@@ -287,15 +289,15 @@ private fun DriveRow(item: DItem, onOpen: () -> Unit, onRename: () -> Unit, onDe
   val context = LocalContext.current
   var menu by remember { mutableStateOf(false) }
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+    Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = Space.row).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-      painterResource(iconOf(item)), contentDescription = null,
-      tint = if (item.folder) mark(Palette.App.Drive) else MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.size(24.dp),
-    )
-    Spacer(Modifier.width(16.dp))
+    // A folder in Drive's blue; a file's kind on a quiet tile, as Files marks them.
+    val tint = if (item.folder) mark(Palette.App.Drive) else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(Modifier.size(34.dp).background(tint.copy(alpha = if (item.folder) 0.14f else 0.09f), MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+      Icon(painterResource(iconOf(item)), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+    Spacer(Modifier.width(14.dp))
     Column(Modifier.weight(1f)) {
       Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
       val detail = if (item.folder) item.children?.let { context.resources.getQuantityString(R.plurals.drive_items, it.toInt(), it.toInt()) }
@@ -307,9 +309,9 @@ private fun DriveRow(item: DItem, onOpen: () -> Unit, onRename: () -> Unit, onDe
     }
     Box {
       IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.drive_more_for, item.name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-      DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-        DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { menu = false; onRename() })
-        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
+      DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp)) }, onClick = { menu = false; onRename() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
       }
     }
   }

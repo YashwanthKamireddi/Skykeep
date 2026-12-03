@@ -39,17 +39,10 @@ Needs ImageMagick (and ffmpeg for the opt-in `hero-anim` scene). Each app still 
 
 ## Android
 
-`android/` holds the Android app's stills: the app over an invented demo account (the same Jamie Rivera library as above), signed in and offline, its photos drawn on the phone. The status bar is in Android's demo mode (9:41, full battery, no notifications); each still is the whole screen written 720 px wide as WebP at quality 90. The README shows `home`, `notes` and `photos`. They were taken by hand on a phone in demo mode (`adb shell settings put global sysui_demo_allowed 1`, then the clock at 9:41 and a full battery); the steps are not scripted yet.
+`android/` holds the three Android stills the README shows: the app's own screens drawn on the JVM over an invented demo library (Robolectric and Roborazzi, `./gradlew :app:testDebugUnitTest --tests '*Shots*' -Pshots=<folder>`, as #436 added), each written 720 px wide as WebP.
 
 | File | Shows |
 |---|---|
-| `android/home-light.webp`, `android/home-dark.webp` | The account and each service's sync, with Drive's storage |
-| `android/reminders-light.webp`, `android/reminders-dark.webp` | A list with sub-tasks, priorities, flags and a repeat |
+| `android/home-light.webp`, `android/home-dark.webp` | Home: the account, each app's sync, the floating tab bar |
 | `android/notes-light.webp`, `android/notes-dark.webp` | Notes grouped by when they changed, pinned first |
-| `android/note-light.webp`, `android/note-dark.webp` | A note with headings, a link, a checklist and a list |
 | `android/photos-light.webp`, `android/photos-dark.webp` | The library by month |
-| `android/viewer-light.webp`, `android/viewer-dark.webp` | A photo open |
-| `android/drive-light.webp`, `android/drive-dark.webp` | A folder of pictures and documents |
-| `android/settings-light.webp`, `android/settings-dark.webp` | Photo backup, how often it syncs, privacy |
-| `android/welcome-light.webp`, `android/welcome-dark.webp` | The first screen |
-| `android/signin-light.webp`, `android/signin-dark.webp` | Signing in with the demo Apple Account |

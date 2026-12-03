@@ -1,6 +1,6 @@
 [package]
 name = "quince-app"
-version = "0.1.55"
+version = "0.1.56"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -91,6 +91,9 @@ windows = { version = "0.62", features = [
     "Win32_UI_Controls",
     # Region's Short time, for Settings › Time Format › Automatic (hour_cycle.rs).
     "Win32_Globalization",
+    # The network back, told by Windows (outbox.rs, watch_network): an address gained or lost.
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_System_IO",
     # Windows Hello for the Hidden album (hello.rs): the consent verifier, owned by our window.
     "Foundation",
     "Security_Credentials_UI",

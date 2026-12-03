@@ -1396,7 +1396,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // the desktop can; frost_choose records what the page asks for the next start.
         case "frost_state":      return { now: false, possible: true, chosen: false, ...window.__frost };
         case "frost_choose":     (window.__frostChosen ??= []).push(args.frosted); window.__frost = { ...window.__frost, chosen: args.frosted }; return { now: false, possible: true, ...window.__frost };
-        case "frost_restart":    window.__frostRestarts = (window.__frostRestarts ?? 0) + 1; return null;
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],
           updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [] };

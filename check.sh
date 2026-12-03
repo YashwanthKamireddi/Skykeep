@@ -130,6 +130,8 @@ pooled "launcher status"    node .uiverify/launcher-status.mjs
 pooled "webkit: launcher status" env ENGINE=webkit node .uiverify/launcher-status.mjs
 pooled "german"             node .uiverify/german.mjs
 pooled "webkit: german"     env ENGINE=webkit node .uiverify/german.mjs
+pooled "german labels"      node .uiverify/german-labels.mjs
+pooled "webkit: german labels" env ENGINE=webkit node .uiverify/german-labels.mjs
 pooled "webkit: notes add link" env ENGINE=webkit node .uiverify/notes-add-link.mjs
 pooled "updates"          node .uiverify/updates.mjs
 pooled "licences"         node .uiverify/licences.mjs
@@ -267,6 +269,8 @@ pooled "webkit: unsent"    env ENGINE=webkit node .uiverify/outbox-pending.mjs
 pooled "webkit: photos"    env ENGINE=webkit node .uiverify/photos.mjs
 pooled "app windows"       node .uiverify/app-window.mjs
 pooled "webkit: app windows" env ENGINE=webkit node .uiverify/app-window.mjs
+pooled "old storage"       node .uiverify/old-storage.mjs
+pooled "webkit: old storage" env ENGINE=webkit node .uiverify/old-storage.mjs
 pooled "new event"         node .uiverify/calendar-new-event.mjs
 pooled "webkit: new event" env ENGINE=webkit node .uiverify/calendar-new-event.mjs
 pooled "notes attach"      node .uiverify/notes-attach-feedback.mjs

@@ -48,7 +48,7 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.waitForTimeout(2300);
   await picker(page).click();
   const offered = await page.getByRole("option").allInnerTexts();
-  ok(offered.map((s) => s.replace("✓", "").trim()).join("|") === "Skykeep|Match Desktop|Dusk", `the themes that can be read are offered by name (${offered.join(", ")})`);
+  ok(offered.map((s) => s.replace("✓", "").trim()).join("|") === "Skykeep|Dusk", `the themes that can be read are offered by name (${offered.join(", ")})`);
   await page.keyboard.press("Escape");
   await choose(page, "Dusk");
   ok((await token(page, "--bg")) === "#1c1a29" && (await token(page, "--text")) === "#ebe6f7", "chosen, its colours apply");
@@ -99,11 +99,12 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.getByRole("switch", { name: "Pure Black" }).click();
   ok((await token(page, "--bg")) === "#000000" && (await token(page, "--text")) === "#ebe6f7", "Pure Black still blacks out the window; the theme's text stays");
   await page.getByRole("switch", { name: "Pure Black" }).click();
-  // The desktop's accent, when chosen, wins.
+  // A theme brings its own accent: the desktop's, taken by Skykeep's own look, doesn't cover it.
   await page.evaluate(() => { window.__accent = [116, 227, 255]; window.__emit?.("quince://accent", [116, 227, 255]); });
   await page.waitForTimeout(200);
-  await choose(page, "Match Desktop");
-  ok((await token(page, "--accent")) === "#74e3ff" && (await token(page, "--bg")) === "#151a22", "Match Desktop takes the desktop's accent on Skykeep's own window, in place of the theme");
+  ok((await token(page, "--accent")) === "#c4a7e7", "a theme keeps its own accent over the desktop's");
+  await choose(page, "Skykeep");
+  ok((await token(page, "--accent")) === "#74e3ff" && (await token(page, "--bg")) === "#151a22", "Skykeep's own look takes the desktop's accent");
   await choose(page, "Dusk");
   ok((await token(page, "--bg")) === "#202436" && (await token(page, "--accent")) === "#c4a7e7", "and choosing the theme again brings it back whole");
   // Themes Folder.
@@ -124,9 +125,7 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.waitForTimeout(2300);
   const t2 = await token(page, "--text-2");
   ok(t2 !== "#4a4a4a", `secondary text that wouldn't read on the window is lightened (${t2})`);
-  ok(/made darker or lighter so text stays readable/.test(await row(page).innerText()), `and Settings says so (${(await row(page).innerText()).replace(/\n/g, " / ")})`);
-  await row(page).getByRole("button", { name: "Details" }).click();
-  ok(/dark\.secondaryText: #4a4a4a → #/.test(await row(page).innerText()), "Details lists each colour moved, from and to, for anyone, not only on hover");
+  ok(!/made darker or lighter/.test(await row(page).innerText()), "done quietly: nothing for the person to act on is said");
   await page.reload({ waitUntil: "networkidle" });
   await page.evaluate((f) => { window.__themes = f; }, files(["fog", GREY]));
   await page.waitForTimeout(2600);
@@ -164,10 +163,10 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await ctx.close();
 }
 {
-  // A frosted theme: the window see-through (frost.rs) shows its tint, raised to what reads;
-  // Off draws it solid at once and offers Restart; a window made solid stays solid; a desktop
-  // that can't is said so.
-  const FROST = { ...DUSK, name: "Frost", window: { material: "frosted", tint: 0.3 } };
+  // A frosted theme: a window made see-through (frost.rs) wears the theme's tint exactly as set;
+  // one made solid stays solid and asks for frosted windows from then on; a desktop that can't
+  // keeps it solid. Nothing to choose, nothing to restart.
+  const FROST = { ...DUSK, name: "Frost", window: { material: "frosted", tint: 0.42 } };
   const open = async (frost) => {
     const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
     await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
@@ -180,40 +179,35 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
     await page.waitForTimeout(500);
     return { ctx, page };
   };
-  const frostRow = (p) => p.locator(".settings-row").filter({ has: p.getByRole("group", { name: "Frosted Window" }) });
   const bodyAlpha = (p) => p.evaluate(() => {
     const m = getComputedStyle(document.body).backgroundColor.match(/rgba?\(([^)]+)\)/);
     const parts = m ? m[1].split(",").map(Number) : [];
     return parts.length === 4 ? parts[3] : 1;
   });
   const frosted = (p) => p.evaluate(() => document.documentElement.hasAttribute("data-frost"));
+  const noRow = async (p) => (await p.getByText("Frosted Window").count()) === 0 && (await p.getByRole("button", { name: "Restart" }).count()) === 0;
 
   {
     const { ctx, page } = await open({ now: true, possible: true, chosen: true });
     const a = await bodyAlpha(page);
-    ok((await frosted(page)) && a > 0.3 && a < 1, `a see-through window wears the theme's tint, raised from 0.3 to what reads (${a})`);
-    ok(await frostRow(page).isVisible(), "Settings shows Frosted Window");
-    ok((await frostRow(page).getByRole("button", { name: "Restart" }).count()) === 0, "with nothing to change, no Restart");
-    await frostRow(page).getByRole("button", { name: "Off" }).click();
+    ok((await frosted(page)) && Math.abs(a - 0.42) < 0.01, `a see-through window wears the theme's tint exactly (${a})`);
+    ok(await noRow(page), "with no Frosted Window setting and no Restart");
+    await choose(page, "Skykeep");
     await page.waitForTimeout(300);
-    ok(!(await frosted(page)) && (await bodyAlpha(page)) === 1, "Off draws the window solid at once");
-    ok((await page.evaluate(() => window.__frostChosen ?? [])).at(-1) === false, "and asks the next start for a solid window");
-    await frostRow(page).getByRole("button", { name: "Restart" }).click();
-    ok((await page.evaluate(() => window.__frostRestarts)) === 1, "Restart restarts Skykeep");
+    ok(!(await frosted(page)) && (await bodyAlpha(page)) === 1, "Skykeep's own look draws the window solid at once");
+    ok((await page.evaluate(() => window.__frostChosen ?? [])).at(-1) === false, "and windows made from then on are solid");
     await ctx.close();
   }
   {
     const { ctx, page } = await open({ now: false, possible: true, chosen: false });
     ok(!(await frosted(page)) && (await bodyAlpha(page)) === 1, "a window made solid stays solid under a frosted theme");
-    ok((await page.evaluate(() => window.__frostChosen ?? [])).at(-1) === true, "and the next start is asked for a frosted one");
-    ok(await frostRow(page).getByRole("button", { name: "Restart" }).isVisible(), "with Restart offered");
+    ok((await page.evaluate(() => window.__frostChosen ?? [])).at(-1) === true, "and windows made from then on are frosted");
     await ctx.close();
   }
   {
     const { ctx, page } = await open({ now: false, possible: false, chosen: false });
     ok(!(await frosted(page)) && (await bodyAlpha(page)) === 1, "where the desktop can't (X11, Windows), the window is solid");
-    ok(await frostRow(page).getByRole("button", { name: "Automatic" }).isDisabled(), "and Frosted Window can't be chosen");
-    ok(await frostRow(page).getByText("needs a Wayland desktop").isVisible(), "and says why");
+    ok(await noRow(page), "and nothing about it is offered");
     await ctx.close();
   }
 }

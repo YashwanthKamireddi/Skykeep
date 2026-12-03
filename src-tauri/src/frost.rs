@@ -3,11 +3,11 @@
 //! as Kestrel blurs Discord's and Spotify's.
 //!
 //! A window is made see-through or not when it is made; it can't change after (GTK picks its
-//! visual then, and Tauri has no way to switch it). So the choice is kept here and read as each
-//! window is made, and turning frosted on or off takes effect when Skykeep starts again, as in
-//! Ghostty and Vesktop. Once made, a see-through window can still be drawn solid at any moment
-//! by the page (Pure Black, Increase Contrast, Reduce Transparency, a theme without frost), so
-//! nothing ever has to wait for a restart to become readable.
+//! visual then, and Tauri has no way to switch it). So the theme's ask is kept here and read as
+//! each window is made: a window opened after the theme changes follows it, with nothing to turn
+//! on and no restart. Once made, a see-through window can still be drawn solid at any moment by
+//! the page (Pure Black, Increase Contrast, Reduce Transparency, a theme without frost), so
+//! nothing ever waits to become readable.
 //!
 //! Where it's made see-through:
 //! - Linux on Wayland. Every Wayland compositor composites, so a see-through window shows what
@@ -20,10 +20,11 @@
 //! - Not on Windows yet: there it will be Mica, a material of the system's, to come once it is
 //!   tried on real Windows.
 
-use std::sync::OnceLock;
+use std::collections::HashSet;
+use std::sync::Mutex;
 
-/// Whether the windows made this run are see-through: decided once, before the first window.
-static ON: OnceLock<bool> = OnceLock::new();
+/// The windows made see-through, by label: each decided as it was made.
+static MADE: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 const FILE: &str = "window-material";
 
@@ -47,19 +48,37 @@ fn chosen_file(app: &tauri::AppHandle) -> std::path::PathBuf {
     crate::state_dir(app).join(FILE)
 }
 
-/// Whether frosted was asked for when Skykeep last ran (the page says it whenever the theme or
-/// Settings changes it).
+/// Whether the theme in use asks for frosted (the page says it whenever the theme changes).
 fn chosen(app: &tauri::AppHandle) -> bool {
     std::fs::read_to_string(chosen_file(app)).is_ok_and(|s| s.trim() == "frosted")
 }
 
-/// Whether the windows made this run are see-through. Asked as each window is made.
-pub fn on(app: &tauri::AppHandle) -> bool {
-    *ON.get_or_init(|| chosen(app) && possible())
+/// Whether the window about to be made as `label` is see-through: decided now, and kept for
+/// the window's own questions (`is`, `frost_state`).
+pub fn make(app: &tauri::AppHandle, label: &str) -> bool {
+    let on = chosen(app) && possible();
+    let mut made = MADE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let made = made.get_or_insert_with(HashSet::new);
+    if on {
+        made.insert(label.to_string());
+    } else {
+        made.remove(label);
+    }
+    on
 }
 
-/// What the page needs to know: whether this run's windows are see-through, whether the
-/// desktop can do it at all, and whether frosted is asked for (so a restart would change it).
+/// Whether the window `label` was made see-through.
+pub fn is(label: &str) -> bool {
+    MADE.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|m| m.contains(label))
+}
+
+/// What the page needs to know: whether its own window is see-through, whether the desktop can
+/// do it at all, and whether frosted is asked for.
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub now: bool,
@@ -68,17 +87,21 @@ pub struct State {
 }
 
 #[tauri::command]
-pub fn frost_state(app: tauri::AppHandle) -> State {
+pub fn frost_state(app: tauri::AppHandle, window: tauri::WebviewWindow) -> State {
     State {
-        now: on(&app),
+        now: is(window.label()),
         possible: possible(),
         chosen: chosen(&app),
     }
 }
 
-/// Frosted asked for, or not, for the next start: kept beside the library.
+/// Frosted asked for, or not, for the windows made from now on: kept beside the library.
 #[tauri::command]
-pub fn frost_choose(app: tauri::AppHandle, frosted: bool) -> Result<State, String> {
+pub fn frost_choose(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    frosted: bool,
+) -> Result<State, String> {
     let path = chosen_file(&app);
     if frosted {
         if let Some(dir) = path.parent() {
@@ -88,13 +111,7 @@ pub fn frost_choose(app: tauri::AppHandle, frosted: bool) -> Result<State, Strin
     } else if path.exists() {
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
     }
-    Ok(frost_state(app))
-}
-
-/// Skykeep started again, so its windows are made as now asked.
-#[tauri::command]
-pub fn frost_restart(app: tauri::AppHandle) {
-    app.restart();
+    Ok(frost_state(app, window))
 }
 
 #[cfg(test)]

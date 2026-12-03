@@ -38,19 +38,8 @@ import {
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
 import { setTheme, storedTheme, type Theme } from "../lib/theme";
-import {
-  desktopAccent,
-  onDesktopAccent,
-  setAccent,
-  setBlack,
-  setEverywhere,
-  storedAccent,
-  storedBlack,
-  storedEverywhere,
-  type AccentChoice,
-} from "../lib/look";
-import { frostState, frostWanted, onFrost, restartForFrost, setFrost, storedFrost, type FrostChoice } from "../lib/frost";
-import { chooseThemeFile, onThemes, storedThemeFile, themeAdjustments, themeDrawn, themesFound, watchThemes, type Note } from "../lib/themes";
+import { setBlack, storedBlack } from "../lib/look";
+import { chooseThemeFile, onThemes, storedThemeFile, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
 import { setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
@@ -1002,14 +991,10 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </div>
               </div>
               <ThemeRow />
-              <FrostRow />
               <BlackRow />
               <ZoomRow />
               <LanguageRow />
               <TimeFormatRow />
-              <WeekStartRow />
-              <WorkWeekRows />
-              <DefaultCalendarRow />
             </div>
             <div className="settings-group">
               <OpenItemsRow />
@@ -1092,6 +1077,13 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   </button>
                 </div>
               )}
+            </div>
+          {/* Calendar's own settings, as Apple keeps them in Calendar's Settings › General. */}
+            <h2 className="settings-heading">{t("sidebar.calendar")}</h2>
+            <div className="settings-group">
+              <WeekStartRow />
+              <WorkWeekRows />
+              <DefaultCalendarRow />
             </div>
           {/* Notes' own setting, as Apple keeps it in Notes' settings on the iPhone and the Mac. */}
             <h2 className="settings-heading">{t("sidebar.notes")}</h2>
@@ -1233,18 +1225,17 @@ function Pane({
  * theme being made shows as it is saved; what a theme's colours needed moving to read, and
  * what in it was left out, is said beneath it.
  */
-// A value no theme file can have: a file's name never holds a slash.
-const DESKTOP = "/desktop";
 /** A theme file's note, in the reader's language. */
 const said = (n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
+/**
+ * Theme: the one choice of look. Skykeep's own takes the desktop's accent colour by itself where
+ * the desktop has one (look.ts); a theme file brings everything else, a frosted window included
+ * (frost.ts). Only what needs the person is said: a theme file gone or not readable.
+ */
 function ThemeRow() {
   const [file, setFile] = useState<string | null>(storedThemeFile);
-  const [accent, setAccentChoice] = useState<AccentChoice>(storedAccent);
-  const [everywhere, chooseEverywhere] = useState(storedEverywhere);
-  const [desktop, heard] = useState(desktopAccent);
   const [list, setList] = useState(themesFound);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
-  useEffect(() => onDesktopAccent(() => heard(desktopAccent())), []);
   useEffect(() => {
     const stop = onThemes(() => setList([...themesFound()]));
     const unwatch = watchThemes();
@@ -1253,158 +1244,43 @@ function ThemeRow() {
       unwatch();
     };
   }, []);
-  const value = accent === "desktop" ? DESKTOP : (file ?? "");
-  const current = file && accent !== "desktop" ? list.find((f) => f.file === file) : undefined;
+  const current = file ? list.find((f) => f.file === file) : undefined;
   const usable = list.filter((f) => f.drawn);
-  const drawn = current ? themeDrawn(current.file) : null;
-  const adjusted = drawn ? themeAdjustments(drawn) : [];
-  const warnings = current?.parsed.warnings ?? [];
-  const [open, setOpen] = useState(false);
   let note: string | null = null;
-  let detail: string[] = [];
-  let trouble = false;
-  if (value === DESKTOP) {
-    if (desktop === null) note = t("settings.accentNone");
-  } else if (file && !current) {
-    note = t("settings.themeMissing", { file });
-    trouble = true;
-  } else if (current?.parsed.error) {
-    note = said(current.parsed.error);
-    trouble = true;
-  } else if (adjusted.length > 0) {
-    note = adjusted.length === 1 ? t("settings.themeAdjustedOne") : t("settings.themeAdjustedMany", { count: adjusted.length });
-    detail = adjusted.map((a) => `${a.key}: ${a.from} → ${a.to}`);
-  }
-  if (value !== DESKTOP && warnings.length > 0) {
-    const left = warnings.length === 1 ? t("settings.themeLeftOutOne") : t("settings.themeLeftOutMany", { count: warnings.length });
-    note = note ? `${note}, ${left}` : left;
-    detail = [...detail, ...warnings.map(said)];
-  }
-  if (openFailed) {
-    note = openFailed;
-    trouble = true;
-  }
+  if (openFailed) note = openFailed;
+  else if (file && !current) note = t("settings.themeMissing", { file });
+  else if (current?.parsed.error) note = said(current.parsed.error);
   const choose = (v: string) => {
-    if (v === DESKTOP) {
-      setFile(null);
-      chooseThemeFile(null);
-      setAccentChoice("desktop");
-      setAccent("desktop");
-    } else {
-      setAccentChoice("skykeep");
-      setAccent("skykeep");
-      setFile(v || null);
-      chooseThemeFile(v || null);
-    }
+    setFile(v || null);
+    chooseThemeFile(v || null);
   };
-  return (
-    <>
-      <div className="settings-row">
-        <span className="settings-label settings-stack">
-          {t("settings.theme")}
-          {note && <span className={`settings-hint${trouble ? " is-trouble" : ""}`}>{note}</span>}
-          {detail.length > 0 && open && (
-            <ul className="settings-hint theme-details">
-              {detail.map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-            </ul>
-          )}
-        </span>
-        {detail.length > 0 && (
-          <button className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {t("settings.themeDetails")}
-          </button>
-        )}
-        <button
-          className="quiet"
-          onClick={() => {
-            setOpenFailed(null);
-            void import("@tauri-apps/api/core")
-              .then(({ invoke }) => invoke("themes_open"))
-              .catch((e) => setOpenFailed(messageOf(e)));
-          }}
-        >
-          {t("settings.themesFolder")}
-        </button>
-        <Picker
-          label={t("settings.theme")}
-          value={value}
-          onChange={choose}
-          options={[
-            { value: "", label: t("settings.themeSkykeep") },
-            { value: DESKTOP, label: t("settings.themeDesktop") },
-            ...usable.map((f) => ({ value: f.file, label: (f.parsed.theme ?? f.drawn)!.name })),
-            ...(file && value !== DESKTOP && !usable.some((f) => f.file === file) ? [{ value: file, label: file }] : []),
-          ]}
-        />
-      </div>
-      {value === DESKTOP && (
-        <div className="settings-row">
-          <span className="settings-label settings-stack">
-            {t("settings.accentEverywhere")}
-            <span className="settings-hint">{t("settings.accentEverywhereHint")}</span>
-          </span>
-          <button
-            className="switch"
-            role="switch"
-            aria-checked={everywhere}
-            aria-label={t("settings.accentEverywhere")}
-            onClick={() => {
-              chooseEverywhere(!everywhere);
-              setEverywhere(!everywhere);
-            }}
-          >
-            <span className="switch-knob" />
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * Frosted Window: shown when the theme in use asks for a see-through window (lib/frost.ts).
- * Automatic follows the theme; Off keeps the window solid. A window is made see-through only
- * as it is made, so a change says it takes effect at the next start and offers Restart.
- */
-function FrostRow() {
-  const [choice, choose] = useState<FrostChoice>(storedFrost);
-  const [, redraw] = useState(0);
-  useEffect(() => onFrost(() => redraw((n) => n + 1)), []);
-  useEffect(() => onThemes(() => redraw((n) => n + 1)), []);
-  const state = frostState();
-  const themeAsks = storedThemeFile() !== null && (frostWanted() || choice === "off");
-  if (!themeAsks && !state?.now) return null;
-  const later = state !== null && state.possible && state.now !== (choice === "auto" && frostWanted());
   return (
     <div className="settings-row">
       <span className="settings-label settings-stack">
-        {t("settings.frosted")}
-        {state && !state.possible && <span className="settings-hint">{t("settings.frostedNotHere")}</span>}
-        {later && <span className="settings-hint">{t("settings.frostedLater")}</span>}
+        {t("settings.theme")}
+        {note && <span className="settings-hint is-trouble">{note}</span>}
       </span>
-      {later && (
-        <button className="quiet" onClick={restartForFrost}>
-          {t("settings.frostedRestart")}
-        </button>
-      )}
-      <div className="segmented" role="group" aria-label={t("settings.frosted")}>
-        {(["auto", "off"] as const).map((opt) => (
-          <button
-            key={opt}
-            className="segment"
-            aria-pressed={choice === opt}
-            disabled={state !== null && !state.possible}
-            onClick={() => {
-              choose(opt);
-              setFrost(opt);
-            }}
-          >
-            {opt === "auto" ? t("settings.frostedAuto") : t("settings.frostedOff")}
-          </button>
-        ))}
-      </div>
+      <button
+        className="quiet"
+        onClick={() => {
+          setOpenFailed(null);
+          void import("@tauri-apps/api/core")
+            .then(({ invoke }) => invoke("themes_open"))
+            .catch((e) => setOpenFailed(messageOf(e)));
+        }}
+      >
+        {t("settings.themesFolder")}
+      </button>
+      <Picker
+        label={t("settings.theme")}
+        value={file ?? ""}
+        onChange={choose}
+        options={[
+          { value: "", label: t("settings.themeSkykeep") },
+          ...usable.map((f) => ({ value: f.file, label: (f.parsed.theme ?? f.drawn)!.name })),
+          ...(file && !usable.some((f) => f.file === file) ? [{ value: file, label: file }] : []),
+        ]}
+      />
     </div>
   );
 }

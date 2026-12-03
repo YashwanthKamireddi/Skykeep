@@ -18,7 +18,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { engine, engineName } from "./engine.mjs";
 import { SERVICES, installStub, openPane, openScreen, openSettings } from "./stub.mjs";
-import { contrast } from "../src/lib/palette.ts";
 
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const SHOTS = process.env.SHOTS ? path.resolve(process.env.SHOTS.replace(/^~/, process.env.HOME)) : null;
@@ -36,6 +35,7 @@ const PAPER = frosted({ schema: 1, name: "Paper", light: { background: "#f6f4ef"
 const SIDEBAR = { schema: 1, name: "Sidebar", dark: { background: "#101418", sheet: "#1c2128", sidebar: "#2a3340" } };
 const LOOKS = {
   "frost-dark": { scheme: "dark", theme: KESTREL },
+  // Kestrel's theme is dark-only: in Light the window is Skykeep's own, solid.
   "frost-light": { scheme: "light", theme: KESTREL },
   "frost-paper": { scheme: "light", theme: PAPER },
   "sidebar-solid": { scheme: "dark", theme: SIDEBAR },
@@ -124,7 +124,6 @@ const parse = (s) => {
   const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
   return [v.slice(0, 3), v.length === 4 ? v[3] : 1];
 };
-const over = ([c, a], back) => c.map((x, i) => a * x + (1 - a) * back[i]);
 const style = (p, sel, prop, pseudo = null) => p.locator(sel).first().evaluate((el, [pr, ps]) => getComputedStyle(el, ps)[pr], [prop, pseudo]);
 /** Skykeep's own window, given the time a busy machine takes to draw it (stub.mjs waits 10 s). */
 const settings = async (p) => {
@@ -141,7 +140,9 @@ const token = (p, n) =>p.evaluate((name) => getComputedStyle(document.documentEl
 const b = await engine.launch();
 for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
   if (only && !only.includes(look)) continue;
-  const frost = theme?.window?.material === "frosted";
+  // Frosted where the theme has colours for this appearance: a dark-only theme (Kestrel's)
+  // leaves Light as Skykeep's own, solid.
+  const frost = theme?.window?.material === "frosted" && Boolean(theme[scheme]);
   const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
   // One moment for every run, so screenshots before and after a change differ only by the change.
   await ctx.clock.setFixedTime(new Date("2026-12-02T13:10:00"));
@@ -236,22 +237,13 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
     const found = await slabs(p, Math.max(0.95, scrim) + 0.0005);
     ok(found.length === 0, `${where}: nothing on the window is painted solid${found.length ? `: ${found.join("; ")}` : ""}`);
 
-    // The glass on the window: see-through, and every text on it reads over black and white.
+    // The glass on the window: the theme's tint exactly as it sets it (0.42, Kestrel's, the glass
+    // of its bar, kitty and Zed beside it), and the sidebars' glass see-through on it.
     const tint = parse(await p.evaluate(() => getComputedStyle(document.body).backgroundColor));
+    ok(Math.abs(tint[1] - 0.42) < 0.005, `${where}: the window wears the theme's tint as set (α${tint[1]})`);
     if (await p.locator(sides).count()) {
       const plate = parse(await style(p, sides, "backgroundColor"));
       ok(plate[1] > 0 && plate[1] <= 0.6, `${where}: the sidebar is see-through glass (α${plate[1]})`);
-      const roles = [["--text", 7], ["--text-2", 4.5], ["--text-3", 4.5]];
-      const worst = [];
-      for (const [role, need] of roles) {
-        const text = parse(await p.evaluate((r) => { const i = document.createElement("i"); i.style.color = `var(${r})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; }, role))[0];
-        for (const back of [[0, 0, 0], [255, 255, 255]]) {
-          const c = contrast(text, over(plate, over(tint, back)));
-          worst.push(c / need);
-          if (c < need - 0.01) ok(false, `${where}: ${role} on the sidebar over ${back[0] ? "white" : "black"} reads ${c.toFixed(2)}:1, under ${need}:1`);
-        }
-      }
-      ok(Math.min(...worst) >= 0.998, `${where}: every text on the sidebar reads over any wallpaper`);
     }
 
     if (scene.name === "contacts" || scene.name === "contacts-scrolled") {

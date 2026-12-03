@@ -223,6 +223,32 @@
   --r-pill: 999px;
   /* A menu, popover or toast: the floating surfaces, all one radius. */
   --r-float: 12px;
+  /* A row of a list or a sidebar: its highlight's corner. */
+  --r-row: 7px;
+  /* Buttons, chips, segments and search: capsules. --r-group is what holds them 2px round
+     (a toolbar's capsule, a segmented control's track), concentric with them. */
+  --r-button: var(--r-pill);
+  --r-group: var(--r-pill);
+
+  /* A theme's design (lib/themeDesign.ts, docs/theming.md) reshapes Skykeep's shared parts
+     through these and the radii above, and through marks on the root (data-sidebar, data-cards,
+     data-selection, data-headings); each is Skykeep's own value here, so with no theme nothing
+     changes. A Settings card: a faint fill of the text colour with an edge. */
+  --card-fill: color-mix(in srgb, var(--text) 4%, transparent);
+  --card-edge: color-mix(in srgb, var(--text) 8%, transparent);
+  /* The hairline between a card's rows. */
+  --card-line: color-mix(in srgb, var(--text) 7%, transparent);
+  /* A segmented control: its track, and the cap over the chosen segment, raised on a shadow. */
+  --seg-track: var(--fill);
+  --seg-cap: var(--sheet);
+  --seg-cap-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 var(--hairline) var(--veil-edge);
+  /* A switch that is on, and its knob. */
+  --switch-on: var(--accent-deep);
+  --switch-knob-on: #fff;
+  /* A pane's title, and the words of a row (a sidebar's, a Settings row's label). */
+  --title-size: var(--t-22);
+  --title-weight: 700;
+  --row-weight: 400;
 
   /* The control sizes (styles/kit.css). One height per kind of control, everywhere:
      a button, field or pop-up 28; a toolbar capsule 32, its controls 28 inside it; a row

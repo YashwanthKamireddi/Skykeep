@@ -2240,7 +2240,7 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
           value={street}
           rows={Math.max(2, street.split("\n").length)}
           placeholder={t("contacts.street")}
-          aria-label={`Street, address ${n}`}
+          aria-label={t("contacts.addressPart", { part: t("contacts.street"), n })}
           autoFocus={autoFocus}
           onChange={(e) => onChange({ street: e.target.value || null })}
           onKeyDown={(e) => {

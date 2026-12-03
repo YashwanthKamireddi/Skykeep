@@ -21,6 +21,7 @@ mod clipboard;
 mod contacts_cmds;
 mod contacts_merge;
 mod cpu;
+mod crash;
 mod data_access;
 mod dav;
 mod diagnostics;
@@ -88,6 +89,7 @@ mod taskbar;
 mod timing;
 mod updates;
 mod video;
+mod words;
 
 use quince_auth::{Client, SignInOutcome, TwoFactorOptions};
 use quince_core::calendar::{Calendar, Event};
@@ -723,6 +725,14 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
                 .unwrap_or_default()
         );
     }
+    // The latest crashes, as crash.rs wrote them.
+    let crashes = crash::recent(3);
+    if !crashes.is_empty() {
+        let _ = writeln!(out, "\nLatest crashes ({}):", crashes.len());
+        for c in &crashes {
+            let _ = writeln!(out, "\n{}", scrub_lines(c, &scrub));
+        }
+    }
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
     let path = dir.join(format!(
         "Skykeep diagnostics {}.txt",
@@ -732,6 +742,11 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
         .await
         .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// `scrub` line by line, so a crash report keeps its shape.
+fn scrub_lines(text: &str, scrub: &dyn Fn(&str) -> String) -> String {
+    text.lines().map(scrub).collect::<Vec<_>>().join("\n")
 }
 
 /// What a note's attachment is, to draw it where it sits. Asked of Apple once and kept in the
@@ -1282,8 +1297,8 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
                 alerts::tell(
                     app,
                     alerts::Sender::Skykeep,
-                    "Sign in again to keep syncing",
-                    "Open Skykeep to get a code from Apple. Your copy on this computer is still here.",
+                    words::SIGN_IN_AGAIN.get(),
+                    &words::sentences(words::GET_A_CODE.get(), words::STILL_HERE.get()),
                 );
             }
         }
@@ -1296,14 +1311,15 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
             let why = guard.ended_because().map(str::to_string);
             app.emit(NEEDS_SIGNIN, why.as_deref()).ok();
             if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                let body = why.map_or_else(
-                    || "Apple signed Skykeep out. Your copy on this computer is still here.".into(),
-                    |why| format!("{why} Your copy on this computer is still here."),
+                // Apple's own reason, when it gave one, is as Apple worded it.
+                let body = words::sentences(
+                    why.as_deref().unwrap_or(words::SIGNED_OUT.get()),
+                    words::STILL_HERE.get(),
                 );
                 alerts::tell(
                     app,
                     alerts::Sender::Skykeep,
-                    "Sign in to keep iCloud up to date",
+                    words::SIGN_IN_TO_KEEP.get(),
                     &body,
                 );
             }
@@ -1322,17 +1338,12 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
                 // with only the tray running. Never "Apple signed you out": it did not.
                 if !TOLD_ICLOUD.swap(true, std::sync::atomic::Ordering::Relaxed) {
                     let (title, body) = if guard.standing() == quince_auth::state::Standing::Terms {
-                        (
-                            "Agree to Apple's new iCloud terms",
-                            "Sign in at icloud.com and agree to them. Your copy on this computer is still here.",
-                        )
+                        (&words::AGREE_TERMS, &words::AGREE_AT_ICLOUD)
                     } else {
-                        (
-                            "Finish setting up iCloud",
-                            "Sign in at icloud.com to finish. Your copy on this computer is still here.",
-                        )
+                        (&words::FINISH_SETUP, &words::FINISH_AT_ICLOUD)
                     };
-                    alerts::tell(app, alerts::Sender::Skykeep, title, body);
+                    let body = words::sentences(body.get(), words::STILL_HERE.get());
+                    alerts::tell(app, alerts::Sender::Skykeep, title.get(), &body);
                 }
             } else {
                 TOLD_ICLOUD.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -6298,17 +6309,39 @@ fn spawn_auto_sync(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
             keep_signed_in(&app, &client).await;
             let data = app.state::<Data>();
             let calendar = calendar_read.is_none_or(|at| at.elapsed() >= CALENDAR_SAFETY_NET);
-            if calendar {
-                calendar_read = Some(std::time::Instant::now());
-            }
+            let asked_at = std::time::Instant::now();
             let mut result = refresh::routine(&client, &data.0, calendar).await;
             again_if_renewed(&app, &client, &data.0, &mut result, false).await;
+            if calendar {
+                calendar_read = calendar_read_after(&result, asked_at, calendar_read);
+            }
             data_access::after_pass(&app, &client).await;
             alerts::changed();
             warm_contact_photos(app.clone());
             app.emit(SYNCED, told(&result)).ok();
         }
     });
+}
+
+/// When the timer's whole read of the calendar counts as done, after a pass that asked for it
+/// at `asked_at`: then, unless the calendar failed, which leaves it due at the next tick. Its
+/// watch never reads the calendar for a failure (its first answer only seeds what it compares
+/// against), so a read lost to a network not up yet, marked done all the same, left Calendar
+/// saying it was offline for the hour until the next safety net while every other app synced.
+fn calendar_read_after(
+    result: &refresh::Refresh,
+    asked_at: std::time::Instant,
+    before: Option<std::time::Instant>,
+) -> Option<std::time::Instant> {
+    let failed = result
+        .services
+        .iter()
+        .any(|r| r.service == "calendar" && r.outcome == refresh::Outcome::Failed);
+    if failed {
+        before
+    } else {
+        Some(asked_at)
+    }
 }
 
 /// A finished pass as the screens are told it at the end: its report and freshness, with
@@ -6707,7 +6740,7 @@ fn smooth_video() {
 #[tauri::command]
 fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3], alpha: Option<u8>) -> UiResult<bool> {
     let [r, g, b] = rgb;
-    if !frost::on(window.app_handle()) {
+    if !frost::is(window.label()) {
         window
             .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
             .map_err(|e| e.to_string())?;
@@ -7040,7 +7073,7 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         .find(|w| w.label == "main")?
         .clone();
     // See-through when this run's windows are frosted (frost.rs): decided as it is made.
-    let frosted = frost::on(app);
+    let frosted = frost::make(app, "main");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
         .map(|b| b.transparent(frosted))
         .and_then(tauri::WebviewWindowBuilder::build)
@@ -7072,6 +7105,7 @@ fn show_window(app: &tauri::AppHandle) -> bool {
     login::shown();
     if let Some(window) = app.get_webview_window("main") {
         timing::mark("main shown");
+        crash::started();
         // Asked for: shown now, and what its page decides once drawn no longer applies.
         first_show::settle("main");
         window.show().ok();
@@ -7308,16 +7342,24 @@ mod linux_tray {
                 }
                 .into()
             };
+            // In the window's language (words.rs); `refresh` lays it out again when that changes.
+            use crate::words;
             vec![
-                item("Notes", |app| crate::apps::open(app, "notes")),
-                item("Reminders", |app| crate::apps::open(app, "reminders")),
-                item("Calendar", |app| crate::apps::open(app, "calendar")),
-                item("Contacts", |app| crate::apps::open(app, "contacts")),
-                item("Drive", |app| crate::apps::open(app, "drivews")),
-                item("Photos", |app| crate::apps::open(app, "photos")),
+                item(words::NOTES.get(), |app| crate::apps::open(app, "notes")),
+                item(words::REMINDERS.get(), |app| {
+                    crate::apps::open(app, "reminders");
+                }),
+                item(words::CALENDAR.get(), |app| {
+                    crate::apps::open(app, "calendar");
+                }),
+                item(words::CONTACTS.get(), |app| {
+                    crate::apps::open(app, "contacts");
+                }),
+                item(words::DRIVE.get(), |app| crate::apps::open(app, "drivews")),
+                item(words::PHOTOS.get(), |app| crate::apps::open(app, "photos")),
                 MenuItem::Separator,
-                item("Skykeep…", crate::apps::open_skykeep),
-                item("Quit Skykeep", |app| shutdown(app, 0)),
+                item(words::OPEN_SKYKEEP.get(), crate::apps::open_skykeep),
+                item(words::QUIT_SKYKEEP.get(), |app| shutdown(app, 0)),
             ]
         }
         // A panel restarting, or not there yet: the icon comes back when it does. Either way
@@ -7439,6 +7481,13 @@ mod linux_tray {
     /// The tray's handle, held so ksni's service keeps a reason to wait (see `spawn`).
     static HANDLE: std::sync::OnceLock<ksni::Handle<SkykeepTray>> = std::sync::OnceLock::new();
 
+    /// Lay the menu out again: its words are in a new language.
+    pub async fn refresh() {
+        if let Some(handle) = HANDLE.get() {
+            handle.update(|_| {}).await;
+        }
+    }
+
     pub fn spawn(app: tauri::AppHandle) {
         // In the app's cache folder, a path the panel outside a Flatpak or Snap can read too
         // (~/.var/app/<id>/cache, ~/snap/<name>/<rev>/.cache).
@@ -7490,21 +7539,35 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// A place in the tray, so Quince stays running — and ringing reminders — with its window
-/// closed, and can be opened again or quit from there.
+/// The tray's menu, in the window's language. As the Linux tray lists them (ksni's menu),
+/// plain lines, no icons and nothing nested: the six apps, then Skykeep's own window, and
+/// Quit. A click on the icon opens Skykeep too.
 #[cfg(not(target_os = "linux"))]
-fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    use tauri::menu::PredefinedMenuItem;
-    use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    // As the Linux tray lists them (ksni's menu), plain lines, no icons and nothing nested: the
-    // six apps, then Skykeep's own window, and Quit. A click on the icon opens Skykeep too.
+fn tray_menu<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    let named = [
+        &words::NOTES,
+        &words::REMINDERS,
+        &words::CALENDAR,
+        &words::CONTACTS,
+        &words::DRIVE,
+        &words::PHOTOS,
+    ];
     let apps_items = apps::APPS
         .iter()
-        .map(|(key, name)| MenuItem::with_id(app, format!("app:{key}"), name, true, None::<&str>))
+        .zip(named)
+        .map(|((key, _), name)| {
+            MenuItem::with_id(app, format!("app:{key}"), name.get(), true, None::<&str>)
+        })
         .collect::<tauri::Result<Vec<_>>>()?;
-    let settings = MenuItem::with_id(app, "skykeep", "Skykeep…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Skykeep", true, None::<&str>)?;
+    let settings = MenuItem::with_id(
+        app,
+        "skykeep",
+        words::OPEN_SKYKEEP.get(),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", words::QUIT_SKYKEEP.get(), true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = Vec::new();
     items.extend(
@@ -7513,7 +7576,50 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             .map(|i| i as &dyn tauri::menu::IsMenuItem<_>),
     );
     items.extend([&line as &dyn tauri::menu::IsMenuItem<_>, &settings, &quit]);
-    let menu = Menu::with_items(app, &items)?;
+    Menu::with_items(app, &items)
+}
+
+/// The tray's menu again, in a new language.
+async fn refresh_tray(app: &tauri::AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app;
+        linux_tray::refresh().await;
+    }
+    #[cfg(not(target_os = "linux"))]
+    if let Some(tray) = app.tray_by_id("quince") {
+        if let Ok(menu) = tray_menu(app) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
+/// The language the window speaks now (src/lib/i18n.ts), said at its start and whenever it
+/// changes: kept, for the alerts and the tray to speak it too, even with no window open.
+#[tauri::command]
+async fn language_set(lang: String, app: tauri::AppHandle, data: State<'_, Data>) -> UiResult<()> {
+    let Some(chosen) = words::Lang::of(&lang) else {
+        return Err(format!("Skykeep doesn't speak {lang}."));
+    };
+    let before = words::now();
+    data.0
+        .lock()
+        .await
+        .set_state(words::LANGUAGE, &lang)
+        .map_err(|e| e.to_string())?;
+    words::set(chosen);
+    if before != chosen {
+        refresh_tray(&app).await;
+    }
+    Ok(())
+}
+
+/// A place in the tray, so Quince stays running — and ringing reminders — with its window
+/// closed, and can be opened again or quit from there.
+#[cfg(not(target_os = "linux"))]
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let menu = tray_menu(app)?;
     let mut tray = TrayIconBuilder::with_id("quince")
         .tooltip("Skykeep")
         .menu(&menu)
@@ -7557,6 +7663,9 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 fn main() {
     // First, before any thread: how freed memory goes back to the system (#11).
     return_freed_memory();
+    // Every panic written down from the first line on, where the person can find it: a release
+    // build has no console to print one to (crash.rs).
+    crash::install();
     enough_open_files();
     // Another program reading Reminders, Calendar or Notes (`--reminders-today`, cli.rs): the
     // answer from the library on disk, and this launch ends before anything else starts.
@@ -8021,6 +8130,7 @@ fn main() {
                     opened.salvaged
                 );
             }
+            crash::settle(&dir);
             let mut library = opened.library;
             // Settings' Time Format, for the alerts this side writes before any window loads.
             hour_cycle::remember(
@@ -8168,6 +8278,11 @@ fn main() {
             }
             show_when_ready(app.handle());
             timing::mark("setup done");
+            // Started hidden (at login, or for desktop search) no window comes to mark the start
+            // done: setup finished is the start finished.
+            if login::background() || login::search_only() {
+                crash::started();
+            }
             // Photos uploads a quit left half done carry on.
             photos::work(app.handle().clone());
             Ok(())
@@ -8193,7 +8308,6 @@ fn main() {
             themes::themes_read,
             frost::frost_state,
             frost::frost_choose,
-            frost::frost_restart,
             themes::themes_stamp,
             themes::themes_open,
             appearance::window_theme,
@@ -8247,6 +8361,7 @@ fn main() {
             account_info,
             settings_get,
             settings_set,
+            language_set,
             sync_all,
             sync_some,
             sync_status,
@@ -8466,6 +8581,41 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+
+    /// The timer's whole read of the calendar counts as done only when it did not fail: one
+    /// lost to a network not up yet is asked again at the next tick, not an hour later.
+    #[test]
+    fn a_failed_calendar_read_is_due_again_at_the_next_tick() {
+        use std::time::{Duration, Instant};
+        let pass = |outcome| super::refresh::Refresh {
+            services: vec![super::refresh::ServiceReport {
+                outcome,
+                ..quince_sync::pass::unavailable("calendar")
+            }],
+            as_of: None,
+            took_ms: 0,
+            changed: None,
+            items: None,
+            generation: 0,
+        };
+        let asked = Instant::now();
+        let long_ago = asked.checked_sub(Duration::from_secs(2 * 60 * 60));
+        let failed = pass(super::refresh::Outcome::Failed);
+        assert_eq!(super::calendar_read_after(&failed, asked, None), None);
+        assert_eq!(
+            super::calendar_read_after(&failed, asked, long_ago),
+            long_ago,
+            "still due"
+        );
+        let read = pass(super::refresh::Outcome::Ok);
+        assert_eq!(super::calendar_read_after(&read, asked, None), Some(asked));
+        // Unavailable or waiting on an approval is not a failure to try again for.
+        let paused = pass(super::refresh::Outcome::Paused);
+        assert_eq!(
+            super::calendar_read_after(&paused, asked, long_ago),
+            Some(asked)
+        );
+    }
 
     /// A window's title bar is never carried from one session to the next: taken off under
     /// Hyprland, it stayed off in GNOME and Plasma. Under a tiling compositor nothing it sizes

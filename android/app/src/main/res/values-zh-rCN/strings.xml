@@ -197,6 +197,7 @@
     <string name="licences_lede">Skykeep 是基于 GPL-3.0 的自由软件。它建立在以下作品之上，每个作品都有自己的许可证。</string>
     <string name="licences_engine">引擎：%1$s</string>
     <string name="licences_android">Android：%1$s</string>
+    <string name="licences_font">字体：%1$s</string>
     <string name="licences_icons">图标：%1$s</string>
     <string name="licences_see">参见 %1$s</string>
 

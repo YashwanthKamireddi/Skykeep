@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/YashwanthKamireddi/Skykeep/main/docs/theme.schema.json",
   "title": "Skykeep theme",
-  "description": "A Skykeep theme: colours and font names, read from Skykeep's themes folder. See docs/theming.md.",
+  "description": "A Skykeep theme: colours, font names and the shape of its parts, read from Skykeep's themes folder. See docs/theming.md.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -64,6 +64,72 @@
       "required": [
         "material"
       ]
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The shape and states of Skykeep's shared parts, in both appearances. Every key is optional; one left out is Skykeep's own. Numbers outside their range are brought to its nearest end; fills are eased until every text on them reads. See docs/theming.md, Design.",
+      "properties": {
+        "radius": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Corners, in pixels.",
+          "properties": {
+            "window": { "type": "number", "minimum": 0, "maximum": 28, "default": 12, "description": "Sheets, menus, popovers and toasts: what floats over the window." },
+            "card": { "type": "number", "minimum": 0, "maximum": 24, "default": 10, "description": "Settings' groups, Home's tiles, a sidebar drawn as a card, Photos' months and years." },
+            "row": { "type": "number", "minimum": 0, "maximum": 14, "default": 7, "description": "A row's highlight: every sidebar, Notes', Contacts' and Drive's lists." },
+            "control": { "type": "number", "minimum": 0, "maximum": 14, "default": 7, "description": "Fields, icon buttons and pop-up buttons; buttons too when pill is false." }
+          }
+        },
+        "pill": { "type": "boolean", "default": true, "description": "Buttons, chips, segmented controls, search and toolbar capsules as pills; false gives them the control corner." },
+        "sidebar": { "enum": ["inset", "flush"], "default": "inset", "description": "inset: a card 8px in from the window's edges. flush: part of the window, one hairline at its side, in the window's colour or the theme's sidebar colour." },
+        "cards": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "style": { "enum": ["outlined", "filled"], "default": "outlined", "description": "outlined: a fill with an edge. filled: the fill alone, and the hairlines between rows inset to the rows' padding." },
+            "fill": {
+              "oneOf": [
+                { "type": "number", "minimum": 0, "maximum": 0.2 },
+                { "const": "sheet" }
+              ],
+              "default": 0.04,
+              "description": "The card's fill: the text colour at this strength over the window, or \"sheet\" for the theme's sheet colour. Eased until every text on it reads."
+            }
+          }
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "How strongly a row or control is shaded, as the text colour over what it is on, 0 to 0.3. Each is eased until every text on it reads.",
+          "properties": {
+            "hover": { "type": "number", "minimum": 0, "maximum": 0.3, "default": 0.06 },
+            "press": { "type": "number", "minimum": 0, "maximum": 0.3, "default": 0.12 },
+            "selected": { "type": "number", "minimum": 0, "maximum": 0.3, "default": 0.11 },
+            "selection": { "enum": ["neutral", "accent"], "default": "neutral", "description": "A sidebar's chosen row: shaded (neutral) or filled with the accent, its words in the colour that reads on it." }
+          }
+        },
+        "segmented": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "chosen": { "enum": ["raised", "sunken"], "default": "raised", "description": "raised: a cap over the track (the sheet colour on a shadow, or the text colour at cap). sunken: pressed into it, the text colour at cap with an inner shadow." },
+            "track": { "type": "number", "minimum": 0, "maximum": 0.3, "default": 0.07, "description": "The track, as the text colour over what it is on." },
+            "cap": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "The chosen segment, as the text colour laid on the track. Left out: raised is the sheet colour on a shadow, sunken the selected strength." }
+          }
+        },
+        "switchKnob": { "enum": ["light", "on-accent"], "default": "light", "description": "light: a white knob on the accent's deep shade. on-accent: the switch in the accent itself, its knob in the colour that reads on it." },
+        "type": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": { "type": "number", "minimum": 15, "maximum": 28, "default": 22, "description": "A pane's title, in pixels at the default text size; it follows the system's text size." },
+            "titleWeight": { "type": "number", "minimum": 400, "maximum": 800, "default": 700 },
+            "rowWeight": { "type": "number", "minimum": 400, "maximum": 700, "default": 400, "description": "The words of a sidebar's rows and of Settings' rows." }
+          }
+        },
+        "headings": { "enum": ["heading", "label"], "default": "heading", "description": "A section of Settings: a heading above its card, or a small quiet label at the inset of the card's words." }
+      }
     }
   },
   "required": [

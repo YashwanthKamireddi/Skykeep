@@ -524,7 +524,7 @@ const Tile = memo(function Tile({
           </span>
         )}
         {left && <span className={`px-badge px-left${soon ? " is-soon" : ""}`}>{left}</span>}
-        {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={`${photo.rating} stars`}>{photo.rating}★</span>}
+        {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={t(photo.rating === 1 ? "photos.starOne" : "photos.starMany", { count: photo.rating ?? 0 })}>{photo.rating}★</span>}
         {photo.favorite && <Heart className="px-heart" size={13} strokeWidth={0} fill="currentColor" aria-label={t("ui.favorite")} />}
       </span>
     </button>
@@ -887,9 +887,14 @@ const Month = memo(function Month({
       holdNow.current();
       if (!on) return;
       // Not begun yet: built from the side the view is on. Its top above the view's top, the
-      // view is at (or coming up from) its lower part.
+      // view is at (or coming up from) its lower part. Jumped into the middle of a month taller
+      // than many screens (the scrollbar dragged), from whichever end is nearer the view: from
+      // its foot whenever its top was above, a month of thousands showed a blank block for
+      // tens of seconds while the rows below the view were built first.
       if (builtNow.current === 0 && root) {
-        const side = el.getBoundingClientRect().top < root.getBoundingClientRect().top;
+        const box = el.getBoundingClientRect();
+        const view = root.getBoundingClientRect();
+        const side = box.top < view.top && box.bottom - view.bottom < view.top - box.top;
         if (side !== tailNow.current) {
           tailNow.current = side;
           setTail(side);
@@ -4160,7 +4165,7 @@ export function PhotosView() {
                       className="px-full-btn"
                       aria-label={shown.favorite ? t("photos.unfavorite") : t("photos.favorite")}
                       aria-pressed={shown.favorite}
-                      title={shown.favorite ? "Unfavorite (.)" : "Favorite (.)"}
+                      title={`${shown.favorite ? t("photos.unfavorite") : t("photos.favorite")} (.)`}
                       onClick={() => void change(shown, "favorite", !shown.favorite)}
                     >
                       <Heart size={17} fill={shown.favorite ? "currentColor" : "none"} />
@@ -4226,7 +4231,7 @@ export function PhotosView() {
                     className="tool px-cap"
                     aria-label={shown.favorite ? t("photos.unfavorite") : t("photos.favorite")}
                     aria-pressed={shown.favorite}
-                    title={shown.favorite ? "Unfavorite (.)" : "Favorite (.)"}
+                    title={`${shown.favorite ? t("photos.unfavorite") : t("photos.favorite")} (.)`}
                     onClick={() => void change(shown, "favorite", !shown.favorite)}
                   >
                     <Heart size={17} fill={shown.favorite ? "currentColor" : "none"} />
