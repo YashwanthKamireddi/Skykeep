@@ -277,8 +277,18 @@ jobs:
           t=$(mktemp -d); mkdir -p "$t/data" "$t/run"; chmod 700 "$t/run"
           XDG_DATA_HOME="$t/data" XDG_RUNTIME_DIR="$t/run" dbus-run-session -- bash -c '
             echo -n throwaway | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
+            # The login keyring answering unlocked before any test asks it: asked while still
+            # being made, it tried to show an unlock prompt, which a runner can't, and the test
+            # failed on "recipient disconnected" (0.1.57's release check).
+            for i in $(seq 1 50); do
+              gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/aliases/default \
+                --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked 2>/dev/null | grep -q false && break
+              sleep 0.1
+            done
             export QUINCE_ISOLATED_KEYRING=$DBUS_SESSION_BUS_ADDRESS
-            cargo nextest run ${{ steps.scope.outputs.sel }} --locked --profile ci --run-ignored only --no-tests=pass -E "test(secret_service)"'
+            # One at a time: the tests share the one throwaway keyring, and two at once raced its
+            # first collection into the same prompt.
+            cargo nextest run ${{ steps.scope.outputs.sel }} --locked --profile ci --run-ignored only --no-tests=pass --test-threads 1 -E "test(secret_service)"'
       # A download onto a disk that really fills up (a 1 MB tmpfs): the disk's own refusal,
       # not a made-up free-space number, stops it cleanly (folder_download/tests.rs).
       - name: A real full disk
