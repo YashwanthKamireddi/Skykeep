@@ -106,11 +106,18 @@ const PROPS = [
   "margin-top", "margin-right", "margin-bottom", "margin-left",
   "padding-top", "padding-right", "padding-bottom", "padding-left", "opacity", "outline-style", "outline-color", "translate",
 ];
-/** Kept in the page (window.__snap) so a later one can be compared element by element. */
+/**
+ * Kept in the page (window.__snap) so a later one can be compared element by element. Each entry
+ * says whether its element is drawn at all: one in a subtree that isn't (Settings' other panes,
+ * display: none) keeps, in WebKit, the computed style it had when last drawn until it is drawn
+ * again, so after a theme was taken away a hidden pane's switch still read in the theme's colours
+ * (right the moment the pane is shown). What isn't drawn is not compared.
+ */
 const snapshot = (p, slot) => p.evaluate(([props, slot]) => {
   const out = [];
   const els = [...document.querySelectorAll("body *")];
   for (const el of els) {
+    const drawn = el.getClientRects().length > 0;
     for (const pseudo of [null, "::before", "::after"]) {
       const cs = getComputedStyle(el, pseudo);
       if (pseudo && (cs.content === "none" || cs.content === "normal")) continue;
@@ -118,7 +125,7 @@ const snapshot = (p, slot) => p.evaluate(([props, slot]) => {
       const v = {};
       for (const k of props) v[k] = cs.getPropertyValue(k);
       if (r) v.rect = [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(",");
-      out.push({ el, pseudo, v });
+      out.push({ el, pseudo, v, drawn });
     }
   }
   (window.__snap ??= {})[slot] = out;
@@ -136,6 +143,7 @@ const differ = (p, a, b, opts) => p.evaluate(([a, b, { props, only, not, geometr
   let textMoved = 0;
   for (let i = 0; i < A.length; i++) {
     const { el, pseudo, v } = A[i];
+    if (!A[i].drawn || !B[i].drawn) continue;
     for (const k of Object.keys(v)) {
       if (k === "rect" && !geometry) continue;
       if (v[k] === B[i].v[k]) continue;
