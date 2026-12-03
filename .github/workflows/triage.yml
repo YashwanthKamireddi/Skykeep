@@ -1,0 +1,46 @@
+# A new bug report labelled by what it names: each app chosen in the form's "Which app" gets its
+# label, and every report gets `triage` until a maintainer has read it.
+#
+# The issue's text is the reporter's: it is read from the event file with jq and only compared
+# against the form's own option names, never put into a command or an expression.
+name: Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    if: contains(github.event.issue.labels.*.name, 'bug')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Labels from the form
+        run: |
+          set -euo pipefail
+          number=$(jq -r '.issue.number' "$GITHUB_EVENT_PATH")
+          # The form writes each answer under its heading; "Which app" lists the chosen options,
+          # comma-separated, on the line or lines after it.
+          chosen=$(jq -r '.issue.body // ""' "$GITHUB_EVENT_PATH" | tr -d '\r' |
+            awk '/^### /{on = ($0 == "### Which app"); next} on' | tr ',' '\n' |
+            sed 's/^ *//; s/ *$//')
+          labels=triage
+          while IFS= read -r app; do
+            case "$app" in
+              Notes) labels+=",notes" ;;
+              Reminders) labels+=",reminders" ;;
+              Calendar) labels+=",calendar" ;;
+              Contacts) labels+=",contacts" ;;
+              "iCloud Drive") labels+=",drive" ;;
+              Photos) labels+=",photos" ;;
+              "Sync in general") labels+=",sync" ;;
+            esac
+          done <<< "$chosen"
+          gh issue edit "$number" --repo "$REPO" --add-label "$labels"
+          echo "#$number: $labels"
