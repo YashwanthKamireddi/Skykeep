@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "name": "Catppuccin",
+  "author": "Catppuccin (Mocha and Latte)",
+  "dark": {
+    "background": "#1e1e2e",
+    "sheet": "#181825",
+    "field": "#313244",
+    "sidebar": "#181825",
+    "text": "#cdd6f4",
+    "secondaryText": "#bac2de",
+    "tertiaryText": "#a6adc8",
+    "separator": "#45475a",
+    "accent": "#89b4fa",
+    "notes": "#f9e2af",
+    "calendar": "#f38ba8",
+    "danger": "#f38ba8"
+  },
+  "light": {
+    "background": "#eff1f5",
+    "sheet": "#e6e9ef",
+    "field": "#ffffff",
+    "sidebar": "#e6e9ef",
+    "text": "#4c4f69",
+    "secondaryText": "#5c5f77",
+    "tertiaryText": "#6c6f85",
+    "separator": "#ccd0da",
+    "accent": "#1e66f5",
+    "notes": "#df8e1d",
+    "calendar": "#d20f39",
+    "danger": "#d20f39"
+  }
+}

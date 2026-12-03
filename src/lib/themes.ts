@@ -17,7 +17,7 @@
  * moved until it reads. What was moved is said in Settings, from and to.
  */
 import { accentShades, contrast, hexRgb, luminance, readableAgainst, rgbHex, type Rgb, type Scheme } from "./palette.ts";
-import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground } from "./themeDesign.ts";
+import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground, type Laid } from "./themeDesign.ts";
 
 export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
@@ -203,6 +203,7 @@ export function parseTheme(file: string, text: string): Parsed {
 }
 
 const rgb = (hex: string) => hexRgb(hex);
+const NONE: Laid = { cards: [], rows: [], controls: [] };
 const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "darker" : "lighter");
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
@@ -225,7 +226,7 @@ export interface Resolved {
  * every text, the red and the accent's text; and its rows' hover, press and selection, its
  * segmented tracks and caps, under the three text colours. Text is moved to read on them too.
  */
-export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[]; rows: Rgb[] } = { cards: [], rows: [] }): Resolved {
+export function resolve(colours: Colours, scheme: Scheme, extra: Laid = NONE): Resolved {
   const d = DEFAULTS[scheme];
   const adjusted: Adjustment[] = [];
   const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
@@ -237,7 +238,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
   const field = rgb(fieldHex);
   const way = towards(bg);
-  const extraSet = extra.cards.length + extra.rows.length > 0;
+  const extraSet = extra.cards.length + extra.rows.length + extra.controls.length > 0;
 
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
@@ -278,7 +279,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   };
   const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
   const lay = [...extra.cards, ...extra.rows];
-  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay], 7);
+  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay, ...extra.controls], 7);
   check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [...on(bg, sheet), ...lay], 4.5);
   check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [...on(bg, sheet), ...lay], 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet, ...extra.cards], 4.5);
@@ -371,10 +372,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // The fills are laid in the text colour itself, so once text is moved they are worked out
   // again from it, and the text checked on those too, until the text stops moving (a pass or
   // two; text only ever moves away from the window, so it settles).
-  const none = { cards: [], rows: [] };
+  const none = NONE;
   const laid = (scheme: Scheme) => {
     if (!theme.design) return none;
-    let all: { cards: Rgb[]; rows: Rgb[] } = none;
+    let all: Laid = none;
     let was = "";
     for (let pass = 0; pass < 4; pass++) {
       const g = ground(theme, scheme, all);
@@ -382,14 +383,14 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
       if (now === was) break;
       was = now;
       const more = designSurfaces(theme.design, g);
-      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows] };
+      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows], controls: [...all.controls, ...more.controls] };
     }
     return all;
   };
   const extras = { light: laid("light"), dark: laid("dark") };
   for (const scheme of ["light", "dark"] as const) {
     const extra = extras[scheme];
-    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length ? {} : null);
+    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length + extra.controls.length ? {} : null);
     if (!colours) continue;
     const r = resolve(colours, scheme, extra);
     adjusted.push(...r.adjusted);
@@ -505,7 +506,7 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
 }
 
 /** One appearance as the design's checks see it: every surface a fill can sit on, every text role. */
-function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[] }): Ground {
+function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
   const colours = theme[scheme] ?? {};
   const r = resolve(colours, scheme, extra);
   const d = DEFAULTS[scheme];

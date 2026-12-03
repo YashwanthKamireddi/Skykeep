@@ -480,3 +480,38 @@ test("a frosted theme that sets its tint keeps its own text and its hover, press
   assert.ok(!adjusted.some((a) => a.key === "dark.text" || a.key === "dark.secondaryText"), JSON.stringify(adjusted));
   assert.ok(!/--side-flush/.test(dark), "a sidebar the window's own colour adds no second coat");
 });
+
+test("popular palettes keep their own colours and fills wherever they read (.uiverify/themes)", async () => {
+  const fs = await import("node:fs");
+  const dir = new URL("themes/", import.meta.url);
+  // What each palette really needs moved: a colour it sets that falls short on its own window,
+  // sheet, field or sidebar (Tokyo Night's comment grey is 2.8:1, Nord's red 3.1:1), or on a
+  // fill its design lays under it (Kestrel's tertiary grey on a selected row of a sheet, 4.4:1),
+  // or, on a dark-only theme in Light, Skykeep's own text on the theme's cards.
+  const NEEDED = {
+    catppuccin: ["light.danger", "light.tertiaryText", "light.text"],
+    gruvbox: ["dark.danger", "dark.tertiaryText", "light.tertiaryText"],
+    kestrel: ["dark.tertiaryText", "light.design.cards.fill", "light.tertiaryText"],
+    nord: ["dark.danger", "light.danger"],
+    "rose-pine": ["dark.secondaryText", "dark.tertiaryText", "light.danger", "light.secondaryText", "light.tertiaryText", "light.text"],
+    "tokyo-night": ["dark.tertiaryText"],
+  };
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  assert.deepEqual(files.map((f) => f.slice(0, -5)), Object.keys(NEEDED).sort());
+  for (const f of files) {
+    const name = f.slice(0, -5);
+    const p = parseTheme(name, fs.readFileSync(new URL(f, dir), "utf8"));
+    assert.equal(p.error, undefined, name);
+    assert.deepEqual(p.warnings, [], `${name}: every key read`);
+    const { css, adjusted } = themeSheet(p.theme);
+    assert.deepEqual(adjusted.map((a) => a.key).sort(), NEEDED[name], `${name}: ${JSON.stringify(adjusted)}`);
+    for (const a of adjusted) {
+      // Moved only as far as it needs: never to white or black, never a fill to nothing.
+      assert.ok(a.kind === "design" ? a.to !== "0%" : !["#ffffff", "#000000"].includes(a.to), `${name}: ${JSON.stringify(a)}`);
+    }
+    // A button under the pointer or pressed is never paler than at rest (7%).
+    for (const [, v] of css.matchAll(/--fill-raised-(?:hover|press): color-mix\(in srgb, var\(--text\) ([\d.]+)%/g)) {
+      assert.ok(Number(v) >= 7, `${name}: a raised fill at ${v}%`);
+    }
+  }
+});
