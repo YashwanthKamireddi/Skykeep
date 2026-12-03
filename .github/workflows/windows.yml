@@ -6,6 +6,8 @@
 #              screenshot kept, so an installer that cannot even start is never handed over;
 #              then each app's Start-menu entry and window checked for its own app ID, the jump
 #              list's tasks found, and the uninstaller seen to take every entry away;
+#      upgrade — beside it: the latest published release installed and run, then this build
+#              installed over it and started twice, as an update meets people;
 #   ui       — every interface suite in Edge, only when asked for: Edge is the Chromium engine
 #              check.sh runs every suite in, and ci.yml the key ones on each push.
 # Run by hand (Actions → Windows build → Run workflow) or by a release (release.yml); never on
@@ -252,6 +254,55 @@ jobs:
           name: skykeep-ui-in-edge
           path: shots
           if-no-files-found: ignore
+
+  # An update as people get it: the latest published release installed and run, so it leaves
+  # its library, WebView data and settings behind, then this build installed over it and
+  # started twice. A fresh install alone (smoke) never meets what an older version left, and
+  # "won't open after updating" (#434, #444) is exactly what it can't see.
+  upgrade:
+    needs: [build, sign]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: skykeep-windows
+          path: dist
+      - name: Latest release, then this build over it
+        shell: pwsh
+        run: |
+          gh release download -R ${{ github.repository }} -p "Skykeep_*_x64-setup.exe" -D old
+          $old = Get-ChildItem old -Filter *-setup.exe | Select-Object -First 1
+          $new = Get-ChildItem dist -Recurse -Filter *-setup.exe | Select-Object -First 1
+          function Start-Checked([string]$label) {
+            $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter skykeep.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { throw "[$label] Skykeep is not installed" }
+            $err = "$env:RUNNER_TEMP\stderr-$label.txt"
+            $env:SKYKEEP_TIMING = "1"
+            $p = Start-Process $exe.FullName -PassThru -RedirectStandardError $err
+            $shown = $false
+            for ($i = 0; $i -lt 30 -and -not $shown; $i++) {
+              Start-Sleep -Seconds 2
+              if ($p.HasExited) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] Skykeep $($exe.VersionInfo.ProductVersion) exited on start (code $($p.ExitCode))" }
+              $shown = [bool](Select-String -Path $err -Pattern "main shown" -Quiet -ErrorAction SilentlyContinue)
+            }
+            if (-not $shown) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] no window after 60 s" }
+            Start-Sleep -Seconds 10
+            if ($p.HasExited) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] Skykeep closed by itself (code $($p.ExitCode))" }
+            "[$label] Skykeep $($exe.VersionInfo.ProductVersion): window up, still running"
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep -Seconds 3
+          }
+          Start-Process $old.FullName -ArgumentList "/S" -Wait
+          Start-Checked "previous ($($old.Name))"
+          Start-Process $new.FullName -ArgumentList "/S" -Wait
+          Start-Checked "this build, first start over it"
+          Start-Checked "this build, second start"
+          $crashes = Get-ChildItem "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes" -ErrorAction SilentlyContinue
+          if ($crashes) { $crashes | ForEach-Object { Get-Content $_.FullName }; throw "Skykeep wrote crash reports during the update" }
 
   smoke:
     # After the signatures, when there are any: the artifact is uploaded again with them.
