@@ -102,7 +102,7 @@ typical dark theme about 0.79).
   Windows the window stays solid for now.
 - **When:** each window is made see-through as it opens: one already open when the theme changes
   follows the next time it opens. There is no setting to turn on.
-- **Solid regardless:** Pure Black, Increase Contrast, Reduce Transparency, and Windows' high
+- **Solid regardless:** Pure Black (in Dark), Increase Contrast, Reduce Transparency, and Windows' high
   contrast.
 
 ### Design
@@ -171,7 +171,9 @@ Skykeep can't read, or a key it doesn't know, is said there too, in your languag
 
 Your other settings keep their say:
 
-- **Pure Black** still blacks out the window in Dark; the theme's text and accent stay.
+- **Pure Black** still blacks out the window in Dark; the theme's text and accent stay. It only
+  ever applies to a dark window: Light keeps its own window (and its frost), and so does a
+  theme whose `dark` colours are light.
 - **Increase Contrast** (your desktop's, or Windows') keeps its own firmer secondary and tertiary
   text, separators and edges; the theme's main text, accent (its text shade at 7:1) and red stay.
 - **Match Desktop** is its own choice: it uses Skykeep's window with your desktop's accent. To

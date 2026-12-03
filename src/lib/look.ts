@@ -74,11 +74,19 @@ export function accentRules(seed: Rgb): string {
   return out.join("\n");
 }
 
-/** The look chosen, drawn: Pure Black marked on the root, the accent's rules in one sheet. */
+/**
+ * The look chosen, drawn: Pure Black marked on the root, the accent's rules in one sheet. Pure
+ * Black is marked only where it applies, on a dark window: in Dark, unless the theme's Dark is
+ * light (themes.ts, data-ground-dark). Everything drawn for it (tokens.css's black, a frosted
+ * window turning solid) then holds for nothing else: chosen once, it left Light solid and blacked
+ * out a light theme under its own dark text.
+ */
 export function applyLook() {
   const root = document.documentElement;
-  if (storedBlack()) root.dataset.black = "";
-  else delete root.dataset.black;
+  const black = storedBlack() && root.dataset.scheme === "dark" && root.dataset.groundDark !== "light";
+  if (black) {
+    if (!("black" in root.dataset)) root.dataset.black = "";
+  } else if ("black" in root.dataset) delete root.dataset.black;
   let sheet = document.getElementById("sk-accent") as HTMLStyleElement | null;
   if (!sheet) {
     sheet = document.createElement("style");
@@ -115,6 +123,10 @@ const heardAccent = (value: unknown) => {
 export function followLook() {
   // A theme file chosen or let go of in this window: its accent, or the desktop's.
   onThemes(applyLook);
+  // Light and Dark switched, or a theme whose Dark runs light chosen: Pure Black follows in the
+  // same task, before the next frame. And once now: the theme's marks land after the first look.
+  new MutationObserver(applyLook).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme", "data-ground-dark"] });
+  applyLook();
   window.addEventListener("storage", (e) => {
     if (e.key === null || KEYS.has(e.key)) applyLook();
   });

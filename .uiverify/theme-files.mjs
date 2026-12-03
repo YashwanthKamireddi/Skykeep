@@ -134,6 +134,28 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
 }
 
 {
+  // Pure Black is a dark window made black: it never touches a window that is light, whether
+  // that is Light or a theme whose Dark is light (pywal's light mode writes its colours there).
+  const WAL = { schema: 1, name: "Wal", dark: { background: "#f2efe9", sheet: "#ffffff", text: "#2b2a28", accent: "#7a4b9e" } };
+  const PAPER = { schema: 1, name: "Paper", window: { material: "frosted", tint: 0.6 }, light: { background: "#f6f4ef", sheet: "#ffffff", text: "#1d1b16" } };
+  const { ctx, page } = await fresh({}, (f) => { window.__themes = f; window.__frost = { now: true, chosen: true }; localStorage.setItem("skykeep.theme", "wal"); localStorage.setItem("skykeep.black", "1"); }, null);
+  await page.evaluate((f) => { window.__themes = f; }, files(["wal", WAL], ["paper", PAPER]));
+  await page.waitForTimeout(2300);
+  const black = () => page.evaluate(() => document.documentElement.hasAttribute("data-black"));
+  ok((await token(page, "--bg")) === "#f2efe9" && (await token(page, "--sheet")) === "#ffffff" && !(await black()), `Pure Black leaves a theme whose Dark is light as it is, its dark text on its own light window (${await token(page, "--bg")})`);
+  await choose(page, "Paper");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(400);
+  const alpha = await page.evaluate(() => (getComputedStyle(document.body).backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(",").map(Number) ?? [])[3] ?? 1);
+  ok(!(await black()) && (await page.evaluate(() => document.documentElement.hasAttribute("data-frost"))) && Math.abs(alpha - 0.6) < 0.01, `Pure Black, chosen for Dark, leaves Light's frost (${alpha})`);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await choose(page, "Skykeep");
+  await page.waitForTimeout(200);
+  ok((await black()) && (await token(page, "--bg")) === "#000000", "and in Dark on Skykeep's own window it is black");
+  await ctx.close();
+}
+
+{
   // No theme chosen, Settings closed: the folder isn't read at all, so an idle window wakes for nothing.
   const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });

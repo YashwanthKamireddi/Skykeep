@@ -125,6 +125,14 @@ test("a dark block with light colours (pywal's light mode) still reads: directio
   for (const bg of ["#202020", "#2a2a2a"]) assert.ok(contrast(hexRgb(s2), hexRgb(bg)) >= 4.5, `accent text ${s2} on ${bg}`);
 });
 
+test("which way each appearance's window runs is marked on the root only where it runs against its name", () => {
+  const marks = (t) => themeSheet(ok({ schema: 1, ...t }).theme).attrs;
+  assert.deepEqual(marks({ dark: { background: "#f2efe9" } }), { groundDark: "light" }, "pywal's light mode in the dark block");
+  assert.deepEqual(marks({ light: { background: "#202020" } }), { groundLight: "dark" });
+  assert.deepEqual(marks({ dark: { background: "#1c1a29" }, light: { background: "#fafafa" } }), {}, "a theme that runs as named marks nothing");
+  assert.deepEqual(marks({ dark: { accent: "#3a7bd5" } }), {}, "nor one that leaves the window as Skykeep's");
+});
+
 test("a window set with no field gives fields the theme's sheet, not Skykeep's", () => {
   const r = resolve({ background: "#f2efe9", sheet: "#e6e1d8" }, "dark");
   assert.equal(r.surfaces["--field"], "#e6e1d8");
