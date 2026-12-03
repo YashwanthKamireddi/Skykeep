@@ -310,6 +310,8 @@ fn scrub_word(word: &str) -> String {
         "[…]".to_string()
     } else if inner.contains('/') || inner.contains('\\') {
         path(inner)
+    } else if host(inner) {
+        inner.to_string()
     } else if id_like(inner) {
         "[…]".to_string()
     } else if let Some(name) = file_name(inner) {
@@ -371,12 +373,18 @@ fn path(word: &str) -> String {
         .join(&sep.to_string())
 }
 
-/// A host's name: dotted, ending in a domain Skykeep talks to or a common top-level one.
+/// Apple's and GitHub's hosts, the ones Skykeep talks to for iCloud and updates: never the
+/// person's. Any other (a CalDAV server, say) can name them, and is hashed like a folder.
 fn host(part: &str) -> bool {
-    const ENDS: [&str; 8] = [
-        ".com", ".net", ".org", ".cn", ".io", ".dev", ".apple", ".com.cn",
+    const OURS: [&str; 5] = [
+        "icloud.com",
+        "apple.com",
+        "icloud.com.cn",
+        "apple.com.cn",
+        "github.com",
     ];
-    part.contains('.') && ENDS.iter().any(|e| part.ends_with(e))
+    OURS.iter()
+        .any(|h| part == *h || part.strip_suffix(h).is_some_and(|p| p.ends_with('.')))
 }
 
 /// A word that is a file's name (`Holiday.heic`), as its hash and extension (`3fa1c2d4.heic`).
@@ -717,6 +725,11 @@ mod tests {
         assert_eq!(a.split(' ').nth(1), b.split(' ').nth(1));
         let host = "← 421 p123-ckdatabasews.icloud.com/database/1/com.apple.notes/…/changes";
         assert_eq!(s.text(host), host);
+        let bare = "→ GET p123-ckdatabasews.icloud.com";
+        assert_eq!(s.text(bare), bare);
+        // Someone's own server is theirs: its name is hashed, its path too.
+        let other = s.text("← 401 cal.alexsmith.example.org/dav/calendars");
+        assert!(!other.contains("alexsmith"), "{other}");
     }
 
     #[test]
