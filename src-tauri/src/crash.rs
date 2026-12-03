@@ -6,7 +6,8 @@
 //! opening", the log field empty). Every panic now leaves `crashes/crash-<time>.txt` in the data
 //! folder — Skykeep's version, the system, the thread, the message and the line it came from —
 //! and one that ends a start on Windows before the window is up says so in a message box, with
-//! where the report is. Settings › Save Diagnostic Report carries the latest few.
+//! where the report is. A panic in a run that hasn't come up also leaves a copy in the Skykeep
+//! folder in Downloads, which the bug form points at for a Skykeep that won't open. Settings › Save Diagnostic Report carries the latest few.
 //!
 //! A start that keeps failing is caught too: two in a row that never came up (no window, or
 //! gone within seconds of it) make the next a safe one, without the iCloud Drive and Photos
@@ -40,6 +41,12 @@ const STARTS: &str = "starts";
 /// A start this long past its first window is a start that came up.
 const UP_AFTER: std::time::Duration = std::time::Duration::from_secs(15);
 
+/// Whether this run came up: its window stayed up `UP_AFTER`, or it quit (`came_up`).
+static UP: AtomicBool = AtomicBool::new(false);
+
+/// The folder in Downloads a report of a Skykeep that won't open goes to.
+const DOWNLOADS_FOLDER: &str = "Skykeep";
+
 /// Whether this run is a safe start (`begin`).
 static SAFE: AtomicBool = AtomicBool::new(false);
 
@@ -55,10 +62,18 @@ pub fn install() {
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
             .unwrap_or_default();
-        let saved = save(&report(thread, &message, &place));
+        let text = report(thread, &message, &place);
+        let saved = save(&text);
+        // A run that hasn't come up is a Skykeep that won't open: its report goes where the
+        // person will find it, too (the bug form says where).
+        let shown = if UP.load(Ordering::SeqCst) {
+            None
+        } else {
+            save_to_downloads(&text)
+        };
         before(info);
         if thread == "main" && !STARTED.load(Ordering::SeqCst) {
-            startup_guard_said(&message, &place, saved.as_deref());
+            startup_guard_said(&message, &place, shown.as_deref().or(saved.as_deref()));
         }
     }));
 }
@@ -141,6 +156,7 @@ pub fn started() {
 
 /// Skykeep quit by the person (or came up): no start in a row is failing.
 pub fn came_up() {
+    UP.store(true, Ordering::SeqCst);
     if let Some(dir) = folder() {
         let _ = std::fs::remove_file(dir.join(STARTS));
     }
@@ -197,6 +213,46 @@ fn save(text: &str) -> Option<PathBuf> {
     std::fs::write(&path, text).ok()?;
     trim(&dir);
     Some(path)
+}
+
+/// A copy of a report in the Skykeep folder in Downloads, for a Skykeep that won't open: the one
+/// file the bug form asks for then. The home folder and the user's name are taken out (plain
+/// replacements: this runs inside a panic, where nothing may panic again); a file's name that the
+/// panic's message quotes is not, so the file says to read it first. Answers where.
+fn save_to_downloads(text: &str) -> Option<PathBuf> {
+    let dir = dirs::download_dir()?.join(DOWNLOADS_FOLDER);
+    std::fs::create_dir_all(&dir).ok()?;
+    let at = jiff::Timestamp::now();
+    let path = dir.join(format!(
+        "Skykeep crash {}.txt",
+        at.strftime("%Y-%m-%d %H.%M.%S")
+    ));
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .ok();
+    let text = for_downloads(text, dirs::home_dir().as_deref(), user.as_deref());
+    std::fs::write(&path, text).ok()?;
+    Some(path)
+}
+
+/// A report as the Downloads copy has it: a line on reading it first, the home folder as `~`
+/// and the user's name as `<user>` (only names of three letters or more: a shorter one would
+/// take out parts of words).
+fn for_downloads(text: &str, home: Option<&Path>, user: Option<&str>) -> String {
+    let mut out = text.to_string();
+    if let Some(home) = home.map(|h| h.to_string_lossy().into_owned()) {
+        if home.len() > 1 {
+            out = out.replace(&home, "~");
+        }
+    }
+    if let Some(user) = user.filter(|u| u.chars().count() >= 3) {
+        out = out.replace(user, "<user>");
+    }
+    format!(
+        "Skykeep couldn't start. Attach this file to a bug report at \
+         github.com/YashwanthKamireddi/Skykeep/issues; read it first and remove anything you'd \
+         rather not share.\n\n{out}"
+    )
 }
 
 /// The oldest reports past `KEEP` removed.
@@ -286,6 +342,22 @@ mod tests {
         assert!(!safe_after(1));
         assert!(safe_after(2));
         assert!(safe_after(9));
+    }
+
+    #[test]
+    fn the_downloads_copy_leaves_out_the_home_folder_and_the_user() {
+        let text = "Skykeep 0.1.58 crashed\nWhat: no library at /home/alex/.local/share/x\nThread: alex-worker";
+        let out = for_downloads(text, Some(Path::new("/home/alex")), Some("alex"));
+        assert!(out.starts_with("Skykeep couldn't start. Attach this file"));
+        assert!(
+            out.contains("What: no library at ~/.local/share/x"),
+            "{out}"
+        );
+        assert!(out.contains("Thread: <user>-worker"), "{out}");
+        assert!(!out.contains("alex"), "{out}");
+        // A two-letter name is left alone rather than taken out of every word.
+        let short = for_downloads("Where: src/main.rs", None, Some("ma"));
+        assert!(short.contains("src/main.rs"));
     }
 
     #[test]
