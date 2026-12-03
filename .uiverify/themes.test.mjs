@@ -492,9 +492,7 @@ test("a frosted theme that sets its tint keeps its own text and its hover, press
   assert.ok(!/--side-flush/.test(dark), "a sidebar the window's own colour adds no second coat");
 });
 
-test("popular palettes keep their own colours and fills wherever they read (.uiverify/themes)", async () => {
-  const fs = await import("node:fs");
-  const dir = new URL("themes/", import.meta.url);
+test("popular palettes keep their own colours and fills wherever they read (theme-palettes.mjs)", async () => {
   // What each palette really needs moved: a colour it sets that falls short on its own window,
   // sheet, field or sidebar (Tokyo Night's comment grey is 2.8:1, Nord's red 3.1:1), or on a
   // fill its design lays under it (Kestrel's tertiary grey on a selected row of a sheet, 4.4:1),
@@ -507,11 +505,10 @@ test("popular palettes keep their own colours and fills wherever they read (.uiv
     "rose-pine": ["dark.secondaryText", "dark.tertiaryText", "light.danger", "light.secondaryText", "light.tertiaryText"],
     "tokyo-night": ["dark.tertiaryText"],
   };
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
-  assert.deepEqual(files.map((f) => f.slice(0, -5)), Object.keys(NEEDED).sort());
-  for (const f of files) {
-    const name = f.slice(0, -5);
-    const p = parseTheme(name, fs.readFileSync(new URL(f, dir), "utf8"));
+  const { PALETTES } = await import("./theme-palettes.mjs");
+  assert.deepEqual(Object.keys(PALETTES).sort(), Object.keys(NEEDED).sort());
+  for (const [name, palette] of Object.entries(PALETTES)) {
+    const p = parseTheme(name, JSON.stringify(palette));
     assert.equal(p.error, undefined, name);
     assert.deepEqual(p.warnings, [], `${name}: every key read`);
     const { css, adjusted } = themeSheet(p.theme);
