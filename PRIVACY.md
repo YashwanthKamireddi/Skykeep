@@ -62,10 +62,10 @@ Apple's password reset page, open in your browser. On Windows and Linux:
 - **Calendar accounts:** only the Nextcloud or CalDAV servers you add, to keep those calendars
   in step. Their passwords stay in your system's secure store. Nothing of your iCloud is sent
   to them, except an event you put in one of their calendars yourself.
-- **Updates:** a copy installed with the Windows installer (Chocolatey installs that one too),
+- **Updates:** a copy installed with the Windows installer,
   the `.msi` or the AppImage asks GitHub for the latest version about once a day, sending
   nothing about you. You can turn this off in Settings ▸ Software Update. Copies from the
-  Microsoft Store, the Snap Store, Scoop, COPR, the AUR, Flatpak, a `.deb` or an `.rpm` are
+  Microsoft Store, the Snap Store, COPR, the AUR, Flatpak, a `.deb` or an `.rpm` are
   updated by those and never contact GitHub themselves. GitHub, like any website, sees the
   request come from your network address.
 

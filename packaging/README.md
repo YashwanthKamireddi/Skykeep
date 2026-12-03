@@ -7,8 +7,6 @@ Everything that turns a build into something people install.
 | `arch/` | A PKGBUILD that builds the checkout it sits in. |
 | `aur/` | The AUR packages, each in its own folder with its `.SRCINFO`: `skykeep` builds the release's source tarball, `skykeep-bin` installs the release's `.deb`, and `skykeep-git` builds the latest commit. |
 | `flatpak/` | The Flatpak manifest for Flathub, with its own [README](flatpak/README.md). |
-| `chocolatey/` | The Chocolatey package (the release's installer, checked and run silently), with its own [README](chocolatey/README.md). |
-| `scoop/` | The Scoop manifest for a bucket of our own, with its own [README](scoop/README.md). |
 | `copr/` | The Fedora COPR spec, built from source with `../.copr/Makefile`, with its own [README](copr/README.md). |
 | `apps/` | The six per-app launcher entries (Notes, Reminders, Calendar, Contacts, Drive, Photos). |
 | `*.desktop.in`, `*.metainfo.xml` | The main launcher entry and the AppStream data software centres show. |
@@ -24,9 +22,6 @@ Everything that turns a build into something people install.
 release to:
 
 - **Snap Store** (stable): `snap.yml`, built from the `.deb`, started, uploaded.
-- **Chocolatey**: `packages.yml`, packed, installed, uninstalled, then pushed.
-- **Scoop**: `bucket/skykeep.json` in `scoop-bucket` gets the new version, URL and hash,
-  checked against the installer itself, and is pushed.
 - **winget**: a pull request to `microsoft/winget-pkgs` from the owner's fork, made by Komac
   (pinned release, checksum checked) from the NSIS `-setup.exe` only.
 - **Microsoft Store**: `msix.yml` builds the unsigned `.msix` as the `skykeep-msix` artifact of
@@ -39,8 +34,6 @@ Re-run one release: Actions → Stores → Run workflow, with its tag. The secre
 | Secret | What it is |
 |---|---|
 | `SNAPCRAFT_STORE_CREDENTIALS` | `snapcraft export-login` output. |
-| `CHOCOLATEY_API_KEY` | The community.chocolatey.org API key. |
-| `SCOOP_BUCKET_TOKEN` | A fine-grained token: repository access to `scoop-bucket` only, Contents read and write. |
 | `WINGET_TOKEN` | A classic token with the `public_repo` scope (Komac cannot open the pull request with a fine-grained one). |
 
 winget only updates a package it already has, so the first version's pull request must be

@@ -6,7 +6,7 @@
 
 ## Get Skykeep
 
-- **Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54) · [installer](https://github.com/{repo}/releases/download/{tag}/Skykeep-windows-x64-setup.exe) · [MSI](https://github.com/{repo}/releases/download/{tag}/Skykeep-windows-x64.msi) · `choco install skykeep` · [Scoop](https://github.com/YashwanthKamireddi/scoop-bucket)
+- **Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54) · [installer](https://github.com/{repo}/releases/download/{tag}/Skykeep-windows-x64-setup.exe) · [MSI](https://github.com/{repo}/releases/download/{tag}/Skykeep-windows-x64.msi)
 - **Linux:** [Snap Store](https://snapcraft.io/skykeep) · [.deb](https://github.com/{repo}/releases/download/{tag}/Skykeep-linux-amd64.deb) ([ARM](https://github.com/{repo}/releases/download/{tag}/Skykeep-linux-arm64.deb)) · [.rpm](https://github.com/{repo}/releases/download/{tag}/Skykeep-linux-x86_64.rpm) ([ARM](https://github.com/{repo}/releases/download/{tag}/Skykeep-linux-aarch64.rpm)) · [AppImage](https://github.com/{repo}/releases/download/{tag}/Skykeep-linux-x86_64.AppImage) · [Flatpak bundle](https://github.com/{repo}/releases/download/{tag}/Skykeep-linux-x86_64.flatpak) · Fedora: `sudo dnf copr enable yashonfed/skykeep && sudo dnf install skykeep` · Arch: `yay -S skykeep`
 - **Android:** [APK](https://github.com/{repo}/releases/download/{tag}/Skykeep-android.apk), Android 10 or newer
 

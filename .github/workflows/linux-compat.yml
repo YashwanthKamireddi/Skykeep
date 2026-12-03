@@ -47,8 +47,6 @@ jobs:
     uses: ./.github/workflows/packages.yml
     with:
       copr: true
-      windows: false
-      publish: false
 
   # On x86_64 and on 64-bit ARM (Apple Silicon Macs run Linux on aarch64): each architecture's
   # packages, probe and test files as linux-compat-<arch>.

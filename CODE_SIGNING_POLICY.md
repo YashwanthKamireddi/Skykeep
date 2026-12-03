@@ -6,8 +6,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 ## What is signed
 
 Skykeep's Windows programs and installers from GitHub Releases: `skykeep.exe`, the File
-Explorer extension `quince_thumbs.dll`, the `.msi` and the `-setup.exe` installer. Chocolatey
-and Scoop install that same signed installer. The Microsoft Store package is signed by
+Explorer extension `quince_thumbs.dll`, the `.msi` and the `-setup.exe` installer. The Microsoft Store package is signed by
 Microsoft. The Android APK is signed with Skykeep's own key, whose fingerprint the README
 shows.
 

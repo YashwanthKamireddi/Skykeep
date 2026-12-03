@@ -49,7 +49,6 @@ body:
       options:
         - Microsoft Store
         - Windows installer (.exe or .msi)
-        - Scoop, winget or Chocolatey
         - Snap Store
         - Flatpak
         - AppImage
