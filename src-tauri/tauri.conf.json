@@ -59,8 +59,8 @@
         "role": "Viewer"
       }
     ],
-    "shortDescription": "Your iCloud, on this computer",
-    "longDescription": "Skykeep brings Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos to your computer as six real desktop apps. Your library is kept on this machine, so they open instantly, work offline and stay in sync with your iPhone. An independent project, not affiliated with or endorsed by Apple Inc. iCloud is a trademark of Apple Inc.",
+    "shortDescription": "Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos",
+    "longDescription": "Your iPhone's Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as real desktop apps. Skykeep keeps your iCloud on your computer and syncs it both ways with your iPhone, iPad and Mac, on a native Rust engine, not icloud.com in a window. An independent project, not affiliated with or endorsed by Apple Inc. iCloud is a trademark of Apple Inc.",
     "licenseFile": "../LICENSE",
     "homepage": "https://github.com/YashwanthKamireddi/Skykeep",
     "publisher": "Yashwanth Kamireddi",

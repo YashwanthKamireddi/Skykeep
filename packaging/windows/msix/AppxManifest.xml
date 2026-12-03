@@ -33,7 +33,7 @@
   <Properties>
     <DisplayName>Skykeep</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
-    <Description>iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as real Windows apps, in sync with your iPhone. Not affiliated with Apple.</Description>
+    <Description>Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos as real Windows apps, in sync with your iPhone, iPad and Mac. Not affiliated with Apple.</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -52,7 +52,7 @@
 
   <Applications>
     <Application Id="io.github.yashwanthkamireddi.Skykeep" Executable="skykeep.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Skykeep" Description="Your iCloud, on this computer" BackgroundColor="transparent"
+      <uap:VisualElements DisplayName="Skykeep" Description="Your iPhone&apos;s Notes, Reminders, Calendar, Contacts, Drive and Photos" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" />
       </uap:VisualElements>

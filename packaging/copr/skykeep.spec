@@ -17,7 +17,7 @@
 Name:           skykeep
 Version:        0.1.2
 Release:        1%{?dist}
-Summary:        iCloud notes, reminders, calendar, contacts, Drive and photos as desktop apps
+Summary:        Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos as desktop apps
 
 License:        GPL-3.0-only
 URL:            https://github.com/YashwanthKamireddi/Skykeep
