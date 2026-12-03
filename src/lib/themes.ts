@@ -359,6 +359,9 @@ export function layerFloor(layerHex: string, under: [Rgb, Rgb], roles: [string, 
   return Math.ceil(hi * 1000) / 1000;
 }
 
+/** The root marks that say an appearance's window runs the other way (themeSheet): `data-ground-dark="light"`. */
+export const GROUND_ATTRS = { light: "groundLight", dark: "groundDark" } as const;
+
 const block = (selector: string, vars: Record<string, string> | undefined) => {
   if (!vars || Object.keys(vars).length === 0) return "";
   return `${selector} { ${Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join(" ")} }\n`;
@@ -446,11 +449,20 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // The design (themeDesign.ts): shapes on the root for every appearance; fills per appearance,
   // each eased until the theme's text reads on it, and left to Increase Contrast's own firmer
   // fills there; the switch per app, as the accent is.
-  let attrs: Record<string, string> = {};
+  const attrs: Record<string, string> = {};
+  // Which way each appearance's window really runs, said on the root where it isn't the way its
+  // name says: a theme's "dark" can be light (pywal's light mode writes there). What is drawn
+  // for a dark window only (Pure Black, look.ts) is read from this, never from the name.
+  for (const scheme of ["light", "dark"] as const) {
+    const bg = theme[scheme]?.background;
+    if (!bg) continue;
+    const runs = towards(rgb(bg)) === "darker" ? "light" : "dark";
+    if (runs !== scheme) attrs[GROUND_ATTRS[scheme]] = runs;
+  }
   if (theme.design) {
     const d = designSheet(theme.design, { light: ground(theme, "light", extras.light), dark: ground(theme, "dark", extras.dark) });
     adjusted.push(...d.adjusted);
-    attrs = d.attrs;
+    Object.assign(attrs, d.attrs);
     css += block(":root:root:root", d.all);
     for (const scheme of ["light", "dark"] as const) {
       const at = `:root:root:root[data-scheme="${scheme}"]`;
@@ -582,6 +594,23 @@ export interface Found {
 const CACHE = "skykeep.themeCss";
 
 /**
+ * The theme the chosen file last drew, as every window keeps it (CACHE, `theme`): the last
+ * good version for a window that has never read the file whole. One opened while the file is
+ * caught half-saved, or while it can't be read, drew Skykeep's look and dropped the stylesheet
+ * the next window starts from; it now draws what the others do. Read back through the parser,
+ * so what is kept can never be more than a file could say.
+ */
+function keptTheme(file: string): Theme | null {
+  try {
+    const cached = JSON.parse(window.localStorage.getItem(CACHE) ?? "null");
+    if (!cached || cached.file !== file || !cached.theme || typeof cached.theme !== "object") return null;
+    return parseTheme(file, JSON.stringify(cached.theme)).theme;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Any value from a file, as a few characters for a note. `String()` runs an object's own
  * `toString`, which a file can make anything (`{ "toString": 0 }` throws), so a file's objects
  * are named by kind, never asked to describe themselves.
@@ -628,16 +657,19 @@ export function applyThemeFile() {
     const theme = found.find((f) => f.file === chosen)?.drawn ?? null;
     if (theme) ({ css, attrs } = themeSheet(theme));
     try {
-      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs }));
+      // The theme itself too, without its file name (the key says it): the last good version
+      // for a window that opens while the file can't be read (keptTheme).
+      const kept = theme ? (({ file: _, ...rest }) => rest)(theme) : null;
+      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs, theme: kept }));
       else window.localStorage.removeItem(CACHE);
     } catch {
       /* drawn without the head start next time */
     }
   }
   const root = document.documentElement;
-  // The design's marks on the root (themeDesign.ts): each one the theme doesn't set is removed,
-  // so Skykeep's own shape comes back whole.
-  for (const name of DESIGN_ATTRS) {
+  // The design's marks on the root (themeDesign.ts) and which way its windows run: each one the
+  // theme doesn't set is removed, so Skykeep's own shape comes back whole.
+  for (const name of [...DESIGN_ATTRS, ...Object.values(GROUND_ATTRS)]) {
     const v = attrs[name];
     if (typeof v === "string" && v) root.dataset[name] = v;
     else delete root.dataset[name];
@@ -691,7 +723,7 @@ export function readThemes(force = false): Promise<void> {
         } catch {
           parsed = { theme: null, error: { code: "notObject" }, warnings: [] };
         }
-        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? null };
+        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? keptTheme(f.file) };
       });
       // Only once read in full: a read cut short is tried again at the next look.
       lastStamp = stamp;

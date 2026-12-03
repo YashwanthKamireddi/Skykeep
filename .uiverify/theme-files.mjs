@@ -95,6 +95,17 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   const early = await fresh2.evaluate(() => window.__first);
   ok(early[0] === "#202436" && early[1] === 0, `a new window draws the theme at its first paint, before the folder has answered (${early.join(", ")})`);
   await fresh2.close();
+  // A window opened while the file is caught half-saved has never read it whole: it keeps the
+  // last good version every window drew, rather than Skykeep's look, and so does the next one.
+  for (const n of [1, 2]) {
+    const mid = await ctx.newPage();
+    await mid.addInitScript((f) => { window.__themes = f; }, files(["dusk", '{ "schema": 1, "dark": { "backgr']));
+    await mid.goto(BASE, { waitUntil: "networkidle" });
+    await mid.waitForTimeout(600);
+    const [bg, kept] = await mid.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(), localStorage.getItem("skykeep.themeCss") !== null]);
+    ok(bg === "#202436" && kept, `window ${n} opened mid-save draws the last good version and keeps it for the next (${bg}, kept: ${kept})`);
+    await mid.close();
+  }
   // Pure Black keeps its say.
   await page.getByRole("switch", { name: "Pure Black" }).click();
   ok((await token(page, "--bg")) === "#000000" && (await token(page, "--text")) === "#ebe6f7", "Pure Black still blacks out the window; the theme's text stays");
@@ -130,6 +141,28 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.evaluate((f) => { window.__themes = f; }, files(["fog", GREY]));
   await page.waitForTimeout(2600);
   ok((await token(page, "--bg")) === "#3a3a3a", "the theme is kept across a restart");
+  await ctx.close();
+}
+
+{
+  // Pure Black is a dark window made black: it never touches a window that is light, whether
+  // that is Light or a theme whose Dark is light (pywal's light mode writes its colours there).
+  const WAL = { schema: 1, name: "Wal", dark: { background: "#f2efe9", sheet: "#ffffff", text: "#2b2a28", accent: "#7a4b9e" } };
+  const PAPER = { schema: 1, name: "Paper", window: { material: "frosted", tint: 0.6 }, light: { background: "#f6f4ef", sheet: "#ffffff", text: "#1d1b16" } };
+  const { ctx, page } = await fresh({}, (f) => { window.__themes = f; window.__frost = { now: true, chosen: true }; localStorage.setItem("skykeep.theme", "wal"); localStorage.setItem("skykeep.black", "1"); }, null);
+  await page.evaluate((f) => { window.__themes = f; }, files(["wal", WAL], ["paper", PAPER]));
+  await page.waitForTimeout(2300);
+  const black = () => page.evaluate(() => document.documentElement.hasAttribute("data-black"));
+  ok((await token(page, "--bg")) === "#f2efe9" && (await token(page, "--sheet")) === "#ffffff" && !(await black()), `Pure Black leaves a theme whose Dark is light as it is, its dark text on its own light window (${await token(page, "--bg")})`);
+  await choose(page, "Paper");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(400);
+  const alpha = await page.evaluate(() => (getComputedStyle(document.body).backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(",").map(Number) ?? [])[3] ?? 1);
+  ok(!(await black()) && (await page.evaluate(() => document.documentElement.hasAttribute("data-frost"))) && Math.abs(alpha - 0.6) < 0.01, `Pure Black, chosen for Dark, leaves Light's frost (${alpha})`);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await choose(page, "Skykeep");
+  await page.waitForTimeout(200);
+  ok((await black()) && (await token(page, "--bg")) === "#000000", "and in Dark on Skykeep's own window it is black");
   await ctx.close();
 }
 

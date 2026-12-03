@@ -28,6 +28,22 @@ export function takeWaiting(screen: string): Reveal | null {
   return r;
 }
 
+/**
+ * A request carried in a window's address (`?reveal=`), as the backend writes it (apps.rs
+ * `reveal`): the request's JSON as UTF-8, in URL-safe base64 without padding. Null when it is
+ * not one. atob gives the bytes, one character each; read as they are, a search for "Café"
+ * arrived as "CafÃ©", so they are decoded as the UTF-8 they are.
+ */
+export function revealInAddress(asked: string): Reveal | null {
+  try {
+    const bytes = Uint8Array.from(atob(asked.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const r: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return r && typeof r === "object" && typeof (r as Reveal).screen === "string" ? (r as Reveal) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A screen's part: `show` is called with each request meant for it, now or waiting. */
 export function useReveal(screen: string, show: (r: Reveal) => void) {
   const latest = useRef(show);

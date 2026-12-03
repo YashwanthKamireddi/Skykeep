@@ -19,7 +19,7 @@ opens the folder theme files live in:
 
 Save a file there and it shows in the list. Edit the theme in use and Skykeep draws it again
 within two seconds, so you can tune it with the app open beside your editor. A file caught
-half-saved keeps showing its last good version.
+half-saved keeps showing its last good version, in every window, one opened meanwhile too.
 
 ## A theme
 
@@ -78,7 +78,7 @@ aren't part of a theme: they follow your system's text size and Skykeep's zoom.
 ```
 
 A frosted theme makes Skykeep's windows see-through, with your desktop blurring what is behind
-them, as Kestrel, Hyprland or KDE do for other apps. Everything that sits on the window goes
+them where it blurs see-through windows (below). Everything that sits on the window goes
 see-through with it, in the theme's own colours:
 
 - **The window** keeps `tint` of its `background` colour.
@@ -100,9 +100,15 @@ typical dark theme about 0.79).
 
 - **Where:** Linux on Wayland (Hyprland, KDE Plasma, GNOME, COSMIC, Sway…). On X11 and on
   Windows the window stays solid for now.
+- **Blurred:** the window is see-through everywhere above, but blurred only where your desktop
+  blurs see-through windows by itself: Hyprland (`decoration:blur`), SwayFX, Wayfire with its
+  blur plugin. KDE Plasma, GNOME, COSMIC and niri blur only a window that asks them to, which
+  Skykeep doesn't yet, and Sway blurs nothing: there your wallpaper shows through sharp. Leave
+  `tint` out on those desktops: Skykeep then keeps enough of the window's colour for text to
+  read over any wallpaper.
 - **When:** each window is made see-through as it opens: one already open when the theme changes
   follows the next time it opens. There is no setting to turn on.
-- **Solid regardless:** Pure Black, Increase Contrast, Reduce Transparency, and Windows' high
+- **Solid regardless:** Pure Black (in Dark), Increase Contrast, Reduce Transparency, and Windows' high
   contrast.
 
 ### Design
@@ -171,7 +177,9 @@ Skykeep can't read, or a key it doesn't know, is said there too, in your languag
 
 Your other settings keep their say:
 
-- **Pure Black** still blacks out the window in Dark; the theme's text and accent stay.
+- **Pure Black** still blacks out the window in Dark; the theme's text and accent stay. It only
+  ever applies to a dark window: Light keeps its own window (and its frost), and so does a
+  theme whose `dark` colours are light.
 - **Increase Contrast** (your desktop's, or Windows') keeps its own firmer secondary and tertiary
   text, separators and edges; the theme's main text (at 7:1 there), accent (its text shade at 7:1) and red stay.
 - **Match Desktop** is its own choice: it uses Skykeep's window with your desktop's accent. To
