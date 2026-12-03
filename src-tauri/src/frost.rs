@@ -11,8 +11,25 @@
 //!
 //! Where it's made see-through:
 //! - Linux on Wayland. Every Wayland compositor composites, so a see-through window shows what
-//!   is behind it; Hyprland, KDE and others blur it, and where none does the page's tint is
-//!   strong enough for text to read over anything anyway (themes.ts, the floor).
+//!   is behind it. Whether it is also blurred is the compositor's: Skykeep asks for no blur.
+//!   Hyprland (its `decoration:blur`), SwayFX and Wayfire's blur plugin blur every see-through
+//!   window by their own settings. KWin, Mutter (GNOME), COSMIC and niri blur only a window
+//!   that asks, through `ext-background-effect-v1` (staging; KWin 6.7, Mutter 51, COSMIC,
+//!   Hyprland, niri) or KWin's older `org_kde_kwin_blur`; Sway blurs nothing. There the window
+//!   is see-through, unblurred, and a theme that sets no tint gets the floor, at which text
+//!   reads over any wallpaper (themes.ts); one that sets a low tint reads only as well as the
+//!   wallpaper lets it.
+//!
+//!   Asking is possible but not done yet: GTK 3 has no call for either protocol, so the ask
+//!   goes over GDK's own Wayland connection (`gdk_wayland_display_get_wl_display`, the window's
+//!   `gdk_wayland_window_get_wl_surface`, both in gdkwayland-sys, already built) with
+//!   wayland-client and wayland-backend's `client_system` (`Backend::from_foreign_display`)
+//!   and wayland-protocols' `staging` set: `get_background_effect(surface)` and
+//!   `set_blur_region(null region = the whole surface)` once the manager's `capabilities` says
+//!   `blur`, applied at GTK's next commit of the surface; and again on each GTK unmap/map, which
+//!   makes a new surface. That is four crates new to every Linux package (Flatpak's cargo
+//!   sources, the licences list, COPR, AUR, deb, snap) and can only be proven on KWin or Mutter
+//!   with the real window, so it waits for a run there.
 //! - Not on X11: without a compositor a see-through window shows black or garbage, and there is
 //!   no standard way to know whether one runs.
 //! - Not with WebKit's GPU hand-off turned off (`QUINCE_DMABUF=0`), under which see-through

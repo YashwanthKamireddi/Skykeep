@@ -767,12 +767,12 @@
 /* Calendar's question for a repeating event: what it is, then the two answers. */
 
 /* In the dark the text is light, so the same mix lifts it; 61% keeps every colour at 4.5:1. */
-:root[data-scheme="dark"] :is(.cx-block, .cx-bar-event) { color: color-mix(in srgb, var(--cal) 61%, var(--text)); }
+:root[data-ground="dark"] :is(.cx-block, .cx-bar-event) { color: color-mix(in srgb, var(--cal) 61%, var(--text)); }
 
 /* Reminders' words take their list's colour, mixed toward the text to read at 4.5:1 or better on
    the window and a sheet: 46% of the colour in light, 73% in dark. */
 .cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title { color: color-mix(in srgb, var(--cal, var(--text)) 46%, var(--text)); }
-:root[data-scheme="dark"] :is(.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title) { color: color-mix(in srgb, var(--cal, var(--text)) 73%, var(--text)); }
+:root[data-ground="dark"] :is(.cx-reminder, .cx-item.is-reminder .cx-item-title, .cx-pane-reminder .cx-pane-title) { color: color-mix(in srgb, var(--cal, var(--text)) 73%, var(--text)); }
 .cx-reminder.is-done, .cx-item.is-reminder.is-done .cx-item-title { color: var(--text-3); }
 
 /* Go to Date… (⇧⌘T): a small date field under Today. Opaque and drawn at once, as the other

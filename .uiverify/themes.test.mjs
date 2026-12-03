@@ -38,8 +38,8 @@ test("nothing in a theme can become CSS of its own", () => {
   assert.match(css, /--bg: #000000/);
 });
 
-test("on a mid grey window, where nothing reaches 7:1, text takes the shade that reads best", () => {
-  const r = resolve({ background: "#777777", sheet: "#777777", field: "#777777", text: "#888888" }, "dark");
+test("on a mid grey window, where nothing reaches 7:1, Skykeep's own text takes the shade that reads best", () => {
+  const r = resolve({ background: "#777777", sheet: "#777777", field: "#777777" }, "dark");
   const best = Math.max(contrast([0, 0, 0], hexRgb("#777777")), contrast([255, 255, 255], hexRgb("#777777")));
   assert.ok(contrast(hexRgb(r.text["--text"]), hexRgb("#777777")) >= best - 0.01, r.text["--text"]);
   assert.ok(r.adjusted.some((a) => a.key === "dark.text"));
@@ -48,18 +48,35 @@ test("on a mid grey window, where nothing reaches 7:1, text takes the shade that
 test("unreadable text is made to read, and said", () => {
   // Grey on grey: every text colour falls short.
   const r = resolve({ background: "#3a3a3a", sheet: "#404040", text: "#555555", secondaryText: "#4a4a4a", tertiaryText: "#505050" }, "dark");
-  for (const [token, need] of [["--text", 7], ["--text-2", 4.5], ["--text-3", 4.5]]) {
+  for (const [token, need] of [["--text", 4.5], ["--text-2", 4.5], ["--text-3", 4.5]]) {
     for (const bg of ["#3a3a3a", "#404040"]) assert.ok(contrast(hexRgb(r.text[token]), hexRgb(bg)) >= need - 0.01, `${token} ${r.text[token]} on ${bg}`);
   }
   assert.ok(r.adjusted.length >= 3);
   assert.ok(r.adjusted.every((a) => a.from !== a.to));
 });
 
+test("a theme's own text is kept wherever it reads at WCAG AA; Increase Contrast takes it to 7:1", () => {
+  // Catppuccin Latte: its text is 7.1:1 on its window and 6.6:1 on its own sheet.
+  const latte = { background: "#eff1f5", sheet: "#e6e9ef", field: "#ffffff", text: "#4c4f69" };
+  const r = resolve(latte, "light");
+  assert.equal(r.text["--text"], "#4c4f69");
+  assert.deepEqual(r.adjusted, []);
+  for (const bg of ["#eff1f5", "#e6e9ef", "#ffffff"]) assert.ok(contrast(hexRgb(r.firm["--text"]), hexRgb(bg)) >= 7, `${r.firm["--text"]} on ${bg}`);
+  // Below AA it is still moved, and said.
+  assert.ok(resolve({ ...latte, text: "#8c8fa1" }, "light").adjusted.some((a) => a.key === "light.text"));
+});
+
 test("a background alone still keeps Skykeep's text readable on it", () => {
-  // A light background in Dark: Skykeep's light text would vanish, so it is darkened.
+  // A light background in Dark: the window runs light, so what the theme leaves out is Skykeep's
+  // own for a light window (tokens.css under data-ground), its text included: nothing is moved.
   const r = resolve({ background: "#e8e8e8", sheet: "#f4f4f4" }, "dark");
-  assert.ok(contrast(hexRgb(r.text["--text"]), hexRgb("#e8e8e8")) >= 7, r.text["--text"]);
-  assert.ok(r.adjusted.some((a) => a.key === "dark.text"));
+  assert.equal(r.text["--text"], undefined, "Skykeep's light window's text, drawn by tokens.css");
+  assert.deepEqual(r.adjusted, []);
+  for (const bg of ["#e8e8e8", "#f4f4f4"]) assert.ok(contrast(hexRgb("#151a22"), hexRgb(bg)) >= 7);
+  // A dark window in Light, the same the other way.
+  const l = resolve({ background: "#1e1e2e" }, "light");
+  assert.equal(l.text["--text"], undefined);
+  assert.deepEqual(l.adjusted, []);
 });
 
 test("text that already reads is kept exactly", () => {
@@ -123,6 +140,14 @@ test("a dark block with light colours (pywal's light mode) still reads: directio
   const flipped = resolve({ background: "#202020", sheet: "#2a2a2a", text: "#eeeeee", accent: "#3a7bd5" }, "light");
   const s2 = flipped.accent.all["--accent-strong"];
   for (const bg of ["#202020", "#2a2a2a"]) assert.ok(contrast(hexRgb(s2), hexRgb(bg)) >= 4.5, `accent text ${s2} on ${bg}`);
+});
+
+test("which way each appearance's window runs is marked on the root only where it runs against its name", () => {
+  const marks = (t) => themeSheet(ok({ schema: 1, ...t }).theme).attrs;
+  assert.deepEqual(marks({ dark: { background: "#f2efe9" } }), { groundDark: "light" }, "pywal's light mode in the dark block");
+  assert.deepEqual(marks({ light: { background: "#202020" } }), { groundLight: "dark" });
+  assert.deepEqual(marks({ dark: { background: "#1c1a29" }, light: { background: "#fafafa" } }), {}, "a theme that runs as named marks nothing");
+  assert.deepEqual(marks({ dark: { accent: "#3a7bd5" } }), {}, "nor one that leaves the window as Skykeep's");
 });
 
 test("a window set with no field gives fields the theme's sheet, not Skykeep's", () => {
@@ -479,4 +504,36 @@ test("a frosted theme that sets its tint keeps its own text and its hover, press
   assert.match(dark, /--card-fill: color-mix\(in srgb, var\(--text\) 8%, transparent\)/);
   assert.ok(!adjusted.some((a) => a.key === "dark.text" || a.key === "dark.secondaryText"), JSON.stringify(adjusted));
   assert.ok(!/--side-flush/.test(dark), "a sidebar the window's own colour adds no second coat");
+});
+
+test("popular palettes keep their own colours and fills wherever they read (theme-palettes.mjs)", async () => {
+  // What each palette really needs moved: a colour it sets that falls short on its own window,
+  // sheet, field or sidebar (Tokyo Night's comment grey is 2.8:1, Nord's red 3.1:1), or on a
+  // fill its design lays under it (Kestrel's tertiary grey on a selected row of a sheet, 4.4:1),
+  // or, on a dark-only theme in Light, Skykeep's own text on the theme's cards.
+  const NEEDED = {
+    catppuccin: ["light.danger", "light.tertiaryText"],
+    gruvbox: ["dark.danger", "dark.tertiaryText", "light.tertiaryText"],
+    kestrel: ["dark.tertiaryText", "light.design.cards.fill", "light.tertiaryText"],
+    nord: ["dark.danger", "light.danger"],
+    "rose-pine": ["dark.secondaryText", "dark.tertiaryText", "light.danger", "light.secondaryText", "light.tertiaryText"],
+    "tokyo-night": ["dark.tertiaryText"],
+  };
+  const { PALETTES } = await import("./theme-palettes.mjs");
+  assert.deepEqual(Object.keys(PALETTES).sort(), Object.keys(NEEDED).sort());
+  for (const [name, palette] of Object.entries(PALETTES)) {
+    const p = parseTheme(name, JSON.stringify(palette));
+    assert.equal(p.error, undefined, name);
+    assert.deepEqual(p.warnings, [], `${name}: every key read`);
+    const { css, adjusted } = themeSheet(p.theme);
+    assert.deepEqual(adjusted.map((a) => a.key).sort(), NEEDED[name], `${name}: ${JSON.stringify(adjusted)}`);
+    for (const a of adjusted) {
+      // Moved only as far as it needs: never to white or black, never a fill to nothing.
+      assert.ok(a.kind === "design" ? a.to !== "0%" : !["#ffffff", "#000000"].includes(a.to), `${name}: ${JSON.stringify(a)}`);
+    }
+    // A button under the pointer or pressed is never paler than at rest (7%).
+    for (const [, v] of css.matchAll(/--fill-raised-(?:hover|press): color-mix\(in srgb, var\(--text\) ([\d.]+)%/g)) {
+      assert.ok(Number(v) >= 7, `${name}: a raised fill at ${v}%`);
+    }
+  }
 });

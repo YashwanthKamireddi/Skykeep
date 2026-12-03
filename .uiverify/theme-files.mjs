@@ -44,8 +44,8 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
 
 {
   const { ctx, page } = await fresh({}, (f) => { window.__themes = f; }, null);
-  await page.evaluate((f) => { window.__themes = f; }, files(["dusk", DUSK], ["broken", "{ not json"]));
-  await page.waitForTimeout(2300);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["dusk", DUSK], ["broken", "{ not json"]));
+  await page.waitForTimeout(400);
   await picker(page).click();
   const offered = await page.getByRole("option").allInnerTexts();
   ok(offered.map((s) => s.replace("✓", "").trim()).join("|") === "Skykeep|Dusk", `the themes that can be read are offered by name (${offered.join(", ")})`);
@@ -59,16 +59,16 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   ok((await token(page, "--bg")) === "#eef2f7", "a theme with no light colours leaves Light as Skykeep's");
   await page.emulateMedia({ colorScheme: "dark" });
   // Edited on disk.
-  await page.evaluate((f) => { window.__themes = f; }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
-  await page.waitForTimeout(2600);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
+  await page.waitForTimeout(400);
   ok((await token(page, "--bg")) === "#202436", "edited on disk, it is drawn again within seconds");
   // Caught half-saved: the last good version stays, and Settings says what is wrong now.
-  await page.evaluate((f) => { window.__themes = f; }, files(["dusk", '{ "schema": 1, "dark": { "backgr']));
-  await page.waitForTimeout(2600);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["dusk", '{ "schema": 1, "dark": { "backgr']));
+  await page.waitForTimeout(400);
   ok((await token(page, "--bg")) === "#202436", "a theme caught half-saved keeps its last good version on screen");
   ok(/Not valid JSON/.test(await row(page).innerText()), "and Settings says the file can't be read as it is now");
-  await page.evaluate((f) => { window.__themes = f; }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
-  await page.waitForTimeout(2600);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
+  await page.waitForTimeout(400);
   // A new window draws the theme before the folder is even read.
   const fresh2 = await ctx.newPage();
   await fresh2.addInitScript((f) => {
@@ -95,6 +95,17 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   const early = await fresh2.evaluate(() => window.__first);
   ok(early[0] === "#202436" && early[1] === 0, `a new window draws the theme at its first paint, before the folder has answered (${early.join(", ")})`);
   await fresh2.close();
+  // A window opened while the file is caught half-saved has never read it whole: it keeps the
+  // last good version every window drew, rather than Skykeep's look, and so does the next one.
+  for (const n of [1, 2]) {
+    const mid = await ctx.newPage();
+    await mid.addInitScript((f) => { window.__themes = f; }, files(["dusk", '{ "schema": 1, "dark": { "backgr']));
+    await mid.goto(BASE, { waitUntil: "networkidle" });
+    await mid.waitForTimeout(600);
+    const [bg, kept] = await mid.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(), localStorage.getItem("skykeep.themeCss") !== null]);
+    ok(bg === "#202436" && kept, `window ${n} opened mid-save draws the last good version and keeps it for the next (${bg}, kept: ${kept})`);
+    await mid.close();
+  }
   // Pure Black keeps its say.
   await page.getByRole("switch", { name: "Pure Black" }).click();
   ok((await token(page, "--bg")) === "#000000" && (await token(page, "--text")) === "#ebe6f7", "Pure Black still blacks out the window; the theme's text stays");
@@ -112,8 +123,8 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await page.waitForTimeout(200);
   ok((await page.evaluate(() => window.__themesOpened)) === 1, `Themes Folder opens the folder (${await page.evaluate(() => window.__themesOpened)}, ${(await row(page).innerText()).replace(/\n/g, " / ")})`);
   // Removed.
-  await page.evaluate(() => { window.__themes = []; });
-  await page.waitForTimeout(2600);
+  await page.evaluate(() => { window.__themes = []; window.__emit?.("quince://themes"); });
+  await page.waitForTimeout(400);
   ok((await token(page, "--bg")) === "#151a22", "removed from the folder, Skykeep's own look comes back");
   ok(/no longer in the themes folder/.test(await row(page).innerText()), "and Settings says why");
   await ctx.close();
@@ -121,15 +132,65 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
 {
   // Text that wouldn't read.
   const { ctx, page } = await fresh({}, (f) => { window.__themes = f; localStorage.setItem("skykeep.theme", "fog"); }, null);
-  await page.evaluate((f) => { window.__themes = f; }, files(["fog", GREY]));
-  await page.waitForTimeout(2300);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["fog", GREY]));
+  await page.waitForTimeout(400);
   const t2 = await token(page, "--text-2");
   ok(t2 !== "#4a4a4a", `secondary text that wouldn't read on the window is lightened (${t2})`);
   ok(!/made darker or lighter/.test(await row(page).innerText()), "done quietly: nothing for the person to act on is said");
   await page.reload({ waitUntil: "networkidle" });
-  await page.evaluate((f) => { window.__themes = f; }, files(["fog", GREY]));
-  await page.waitForTimeout(2600);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["fog", GREY]));
+  await page.waitForTimeout(400);
   ok((await token(page, "--bg")) === "#3a3a3a", "the theme is kept across a restart");
+  await ctx.close();
+}
+
+{
+  // Pure Black is a dark window made black: it never touches a window that is light, whether
+  // that is Light or a theme whose Dark is light (pywal's light mode writes its colours there).
+  const WAL = { schema: 1, name: "Wal", dark: { background: "#f2efe9", sheet: "#ffffff", text: "#2b2a28", accent: "#7a4b9e" } };
+  const PAPER = { schema: 1, name: "Paper", window: { material: "frosted", tint: 0.6 }, light: { background: "#f6f4ef", sheet: "#ffffff", text: "#1d1b16" } };
+  const { ctx, page } = await fresh({}, (f) => { window.__themes = f; window.__frost = { now: true, chosen: true }; localStorage.setItem("skykeep.theme", "wal"); localStorage.setItem("skykeep.black", "1"); }, null);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["wal", WAL], ["paper", PAPER]));
+  await page.waitForTimeout(400);
+  const black = () => page.evaluate(() => document.documentElement.hasAttribute("data-black"));
+  ok((await token(page, "--bg")) === "#f2efe9" && (await token(page, "--sheet")) === "#ffffff" && !(await black()), `Pure Black leaves a theme whose Dark is light as it is, its dark text on its own light window (${await token(page, "--bg")})`);
+  await choose(page, "Paper");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(400);
+  const alpha = await page.evaluate(() => (getComputedStyle(document.body).backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(",").map(Number) ?? [])[3] ?? 1);
+  ok(!(await black()) && (await page.evaluate(() => document.documentElement.hasAttribute("data-frost"))) && Math.abs(alpha - 0.6) < 0.01, `Pure Black, chosen for Dark, leaves Light's frost (${alpha})`);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await choose(page, "Skykeep");
+  await page.waitForTimeout(200);
+  ok((await black()) && (await token(page, "--bg")) === "#000000", "and in Dark on Skykeep's own window it is black");
+  await ctx.close();
+}
+
+{
+  // A window that runs against its appearance's name is drawn as what it is: what the theme
+  // leaves out (the sheet, the lines, the edges), Increase Contrast's firmer greys and the
+  // controls' own colours are those of a light window on a light one, a dark window on a dark one.
+  const WAL = { schema: 1, name: "Wal", dark: { background: "#f2efe9", text: "#2b2a28", accent: "#7a4b9e" } };
+  const NIGHT = { schema: 1, name: "Night", light: { background: "#1e1e2e", text: "#cdd6f4" } };
+  const { ctx, page } = await fresh({}, (f) => { window.__themes = f; localStorage.setItem("skykeep.theme", "wal"); }, null);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["wal", WAL], ["night", NIGHT]));
+  await page.waitForTimeout(400);
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  // As written or as the build minifies it (0.11 or .11).
+  const num = (v) => v.replace(/ 0\./g, " .");
+  const contrast = (on) => page.evaluate((v) => (v ? document.documentElement.setAttribute("data-contrast", "more") : document.documentElement.removeAttribute("data-contrast")), on);
+  ok((await token(page, "--sheet")) === "#ffffff" && num(await token(page, "--separator")) === "rgba(21, 26, 34, .11)" && (await scheme()) === "light",
+    `a Dark that runs light takes a light window's sheet, lines and controls (${await token(page, "--sheet")}, ${await token(page, "--separator")}, ${await scheme()})`);
+  await contrast(true);
+  ok((await token(page, "--text-2")) === "#333c4a" && num(await token(page, "--separator")) === "rgba(0, 0, 0, .42)",
+    `and Increase Contrast's dark greys and lines, not white ones on a light window (${await token(page, "--text-2")}, ${await token(page, "--separator")})`);
+  await contrast(false);
+  await choose(page, "Night");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(300);
+  await contrast(true);
+  ok((await token(page, "--text-2")) === "#d3dae3" && num(await token(page, "--separator")) === "rgba(255, 255, 255, .45)" && (await scheme()) === "dark",
+    `a Light that runs dark takes Increase Contrast's light greys and lines (${await token(page, "--text-2")}, ${await token(page, "--separator")})`);
   await ctx.close();
 }
 
@@ -148,7 +209,8 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   await ctx.close();
 }
 {
-  // A theme chosen, nothing changing: the folder is only listed, never every file read again.
+  // A theme chosen, nothing changing: the app watches the folder (themes.rs), so a window asks
+  // nothing at all until it says the folder changed, and then reads it once.
   const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
   await ctx.addInitScript((f) => { window.__themes = f; localStorage.setItem("skykeep.theme", "dusk"); }, files(["dusk", DUSK]));
@@ -159,7 +221,11 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   const [reads, stamps] = await page.evaluate(() => [window.__themeReads ?? 0, window.__themeStamps ?? 0]);
   await page.waitForTimeout(5000);
   const [reads2, stamps2] = await page.evaluate(() => [window.__themeReads ?? 0, window.__themeStamps ?? 0]);
-  ok(reads2 === reads && stamps2 > stamps, `with a theme chosen and nothing changing, only the folder's stamp is asked (${reads2 - reads} reads, ${stamps2 - stamps} stamps in 5 s)`);
+  ok(reads2 === reads && stamps2 === stamps, `with a theme chosen and nothing changing, the folder isn't asked at all (${reads2 - reads} reads, ${stamps2 - stamps} stamps in 5 s)`);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["dusk", { ...DUSK, dark: { ...DUSK.dark, background: "#202436" } }]));
+  await page.waitForTimeout(300);
+  const reads3 = await page.evaluate(() => window.__themeReads ?? 0);
+  ok(reads3 === reads2 + 1 && (await token(page, "--bg")) === "#202436", `told the folder changed, it reads it once and draws the change (${reads3 - reads2} reads)`);
   await ctx.close();
 }
 {

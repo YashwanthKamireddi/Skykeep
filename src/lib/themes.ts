@@ -11,18 +11,21 @@
  * same kind of data: a few checked numbers and choices for the shape and states of Skykeep's
  * shared parts, drawn through custom properties and root marks Skykeep's own look already uses.
  *
- * And every theme reads: each text colour is checked against what it sits on (text 7:1,
- * secondary and tertiary text and the red 4.5:1, WCAG 2), the accent's shades are worked out
+ * And every theme reads: each text colour is checked against what it sits on (WCAG 2 AA,
+ * 4.5:1, for every text colour a theme sets; Skykeep's own main text, and the main text under
+ * Increase Contrast, 7:1), the accent's shades are worked out
  * as the desktop's are (palette.ts), and a colour that falls short has only its lightness
  * moved until it reads. What was moved is said in Settings, from and to.
  */
 import { accentShades, contrast, hexRgb, luminance, readableAgainst, rgbHex, type Rgb, type Scheme } from "./palette.ts";
-import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground } from "./themeDesign.ts";
+import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground, type Laid } from "./themeDesign.ts";
 
 export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
 export const SCHEMA = 1;
 export const KEY = "skykeep.theme";
+/** What the app says when the themes folder changed (themes.rs, CHANGED). */
+const CHANGED = "quince://themes";
 
 const COLOUR_KEYS = [
   "background",
@@ -203,9 +206,25 @@ export function parseTheme(file: string, text: string): Parsed {
 }
 
 const rgb = (hex: string) => hexRgb(hex);
+const NONE: Laid = { cards: [], rows: [], controls: [] };
 const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "darker" : "lighter");
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
+/**
+ * Which way an appearance's window really runs: by its own background where the theme sets one
+ * (a theme's "dark" can be light: pywal's light mode writes there), else the appearance's. What
+ * the theme leaves out is Skykeep's own for a window that way, as tokens.css draws it
+ * (data-ground, look.ts), and is read so here.
+ */
+const runsOf = (colours: Colours | undefined, scheme: Scheme): Scheme =>
+  colours?.background ? (towards(rgb(colours.background)) === "darker" ? "light" : "dark") : scheme;
+/**
+ * What the main text must reach: a theme's own text colour is kept wherever it reads at WCAG
+ * AA, 4.5:1, as its secondary text is; Skykeep's own text, drawn on a theme's colours, at 7:1 as
+ * on its own. Held to 7:1, a palette's text was moved by a shade nobody could see (Catppuccin
+ * Latte's at 6.6:1 on its own sheet), and every fill laid under it eased to keep that.
+ */
+export const textNeed = (colours: Colours): number => (colours.text ? 4.5 : 7);
 
 export interface Resolved {
   /** Custom properties for the window and sheets (left to Pure Black in Dark). */
@@ -225,8 +244,9 @@ export interface Resolved {
  * every text, the red and the accent's text; and its rows' hover, press and selection, its
  * segmented tracks and caps, under the three text colours. Text is moved to read on them too.
  */
-export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[]; rows: Rgb[] } = { cards: [], rows: [] }): Resolved {
-  const d = DEFAULTS[scheme];
+export function resolve(colours: Colours, scheme: Scheme, extra: Laid = NONE): Resolved {
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const adjusted: Adjustment[] = [];
   const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
   const bg = rgb(colours.background ?? d.background);
@@ -237,7 +257,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
   const field = rgb(fieldHex);
   const way = towards(bg);
-  const extraSet = extra.cards.length + extra.rows.length > 0;
+  const extraSet = extra.cards.length + extra.rows.length + extra.controls.length > 0;
 
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
@@ -248,7 +268,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   if (sidebar) out.surfaces["--plate-rgb"] = triple(sidebar);
   if (colours.background || colours.sheet) {
     // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
-    if (scheme === "light") {
+    if (runs === "light") {
       const veil = mix(bg, sheet, 0.5);
       out.surfaces["--veil-rgb"] = triple(veil);
       out.surfaces["--veil-sheer-rgb"] = triple(sheet);
@@ -262,31 +282,35 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
     }
   }
 
+  // A colour moved until it reads against everything it is drawn on: the way the window asks
+  // (darker on a light one); where no shade that way reads, the other way, and where neither
+  // does (a mid grey window), the shade that reads best.
+  const readable = (start: Rgb, against: Rgb[], needed: number) => {
+    const least = (c: Rgb) => Math.min(...against.map((bg) => contrast(c, bg)));
+    const first = readableAgainst(start, against, needed, way);
+    const other = readableAgainst(start, against, needed, way === "darker" ? "lighter" : "darker");
+    return least(first) >= needed || least(first) >= least(other) ? first : other;
+  };
   // Each text colour, against everything it is drawn on, read or moved until it reads.
   const check = (key: string, token: string, given: string | undefined, fallback: string, against: Rgb[], needed: number) => {
     if (!given && !surfacesSet && !extraSet) return;
     const start = rgb(given ?? fallback);
-    // Moved the way the window asks (darker on a light one); where no shade that way reads,
-    // the other way, and where neither does (a mid grey window), the shade that reads best.
-    const least = (c: Rgb) => Math.min(...against.map((bg) => contrast(c, bg)));
-    const first = readableAgainst(start, against, needed, way);
-    const other = readableAgainst(start, against, needed, way === "darker" ? "lighter" : "darker");
-    const made = least(first) >= needed || least(first) >= least(other) ? first : other;
-    const hex = rgbHex(made);
+    const hex = rgbHex(readable(start, against, needed));
     if (hex !== rgbHex(start)) adjusted.push({ key: `${scheme}.${key}`, from: rgbHex(start), to: hex, needed });
     if (given || hex !== rgbHex(start)) out.text[token] = hex;
   };
   const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
   const lay = [...extra.cards, ...extra.rows];
-  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay], 7);
+  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay, ...extra.controls], textNeed(colours));
   check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [...on(bg, sheet), ...lay], 4.5);
   check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [...on(bg, sheet), ...lay], 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet, ...extra.cards], 4.5);
   if (colours.separator) out.text["--separator"] = colours.separator;
   // Increase Contrast keeps its own firmer secondary text and edges; the main text and the red
   // stay the theme's (each already checked against the theme's own window, which Increase
-  // Contrast's red, tuned for Skykeep's, never was).
-  if (out.text["--text"]) out.firm["--text"] = out.text["--text"];
+  // Contrast's red, tuned for Skykeep's, never was), the text at 7:1 there, on the surfaces
+  // alone (no design fill is drawn under Increase Contrast).
+  if (out.text["--text"]) out.firm["--text"] = rgbHex(readable(rgb(out.text["--text"]), on(bg, sheet, field), 7));
   if (out.text["--danger"]) out.firm["--danger"] = out.text["--danger"];
 
   const shades = (seed: string, more: boolean) => {
@@ -346,6 +370,9 @@ export function layerFloor(layerHex: string, under: [Rgb, Rgb], roles: [string, 
   return Math.ceil(hi * 1000) / 1000;
 }
 
+/** The root marks that say an appearance's window runs the other way (themeSheet): `data-ground-dark="light"`. */
+export const GROUND_ATTRS = { light: "groundLight", dark: "groundDark" } as const;
+
 const block = (selector: string, vars: Record<string, string> | undefined) => {
   if (!vars || Object.keys(vars).length === 0) return "";
   return `${selector} { ${Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join(" ")} }\n`;
@@ -371,10 +398,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // The fills are laid in the text colour itself, so once text is moved they are worked out
   // again from it, and the text checked on those too, until the text stops moving (a pass or
   // two; text only ever moves away from the window, so it settles).
-  const none = { cards: [], rows: [] };
+  const none = NONE;
   const laid = (scheme: Scheme) => {
     if (!theme.design) return none;
-    let all: { cards: Rgb[]; rows: Rgb[] } = none;
+    let all: Laid = none;
     let was = "";
     for (let pass = 0; pass < 4; pass++) {
       const g = ground(theme, scheme, all);
@@ -382,14 +409,14 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
       if (now === was) break;
       was = now;
       const more = designSurfaces(theme.design, g);
-      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows] };
+      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows], controls: [...all.controls, ...more.controls] };
     }
     return all;
   };
   const extras = { light: laid("light"), dark: laid("dark") };
   for (const scheme of ["light", "dark"] as const) {
     const extra = extras[scheme];
-    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length ? {} : null);
+    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length + extra.controls.length ? {} : null);
     if (!colours) continue;
     const r = resolve(colours, scheme, extra);
     adjusted.push(...r.adjusted);
@@ -433,11 +460,18 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // The design (themeDesign.ts): shapes on the root for every appearance; fills per appearance,
   // each eased until the theme's text reads on it, and left to Increase Contrast's own firmer
   // fills there; the switch per app, as the accent is.
-  let attrs: Record<string, string> = {};
+  const attrs: Record<string, string> = {};
+  // Which way each appearance's window really runs, said on the root where it isn't the way its
+  // name says: a theme's "dark" can be light (pywal's light mode writes there). What Skykeep
+  // draws for a light or a dark window (data-ground, look.ts) is read from this, never the name.
+  for (const scheme of ["light", "dark"] as const) {
+    const runs = runsOf(theme[scheme], scheme);
+    if (runs !== scheme) attrs[GROUND_ATTRS[scheme]] = runs;
+  }
   if (theme.design) {
     const d = designSheet(theme.design, { light: ground(theme, "light", extras.light), dark: ground(theme, "dark", extras.dark) });
     adjusted.push(...d.adjusted);
-    attrs = d.attrs;
+    Object.assign(attrs, d.attrs);
     css += block(":root:root:root", d.all);
     for (const scheme of ["light", "dark"] as const) {
       const at = `:root:root:root[data-scheme="${scheme}"]`;
@@ -476,12 +510,13 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   const colours = theme[scheme];
   if (!colours) return null;
   const r = resolve(colours, scheme);
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const bg = colours.background ?? d.background;
   const text = (token: string, fallback: string) => r.text[token] ?? fallback;
   const accent = r.accent.all?.["--accent-strong"];
   const roles: [string, number][] = [
-    [text("--text", d.text), 7],
+    [text("--text", d.text), textNeed(colours)],
     [text("--text-2", d.secondaryText), 4.5],
     [text("--text-3", d.tertiaryText), 4.5],
     [text("--danger", d.danger), 4.5],
@@ -499,16 +534,17 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
     own.map((c) => alpha * c) as unknown as Rgb,
     own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
   ];
-  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   const plate = asked === undefined ? Math.max(PLATE, layerFloor(rgbHex(glass), under, roles)) : PLATE;
   return { own, alpha, floor, glass, plate, asked: asked !== undefined };
 }
 
 /** One appearance as the design's checks see it: every surface a fill can sit on, every text role. */
-function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[] }): Ground {
+function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
   const colours = theme[scheme] ?? {};
   const r = resolve(colours, scheme, extra);
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const bg = rgb(colours.background ?? d.background);
   const sheet = rgb(colours.sheet ?? d.sheet);
   const f = frostOf(theme, scheme);
@@ -518,7 +554,7 @@ function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[
   // own bar and every other app. Read over white, nothing passed, and every text colour came out
   // white and every hover, press and selection fill 0%: no selection could be seen.
   const window: Rgb[] = f && !f.asked ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
-  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   // The glass as drawn: frosted at its plate over the window's tint, solid at 0.96 (--plate).
   const onWindow = (c: Rgb) => (f ? window.map((w) => mix(w, c, f.plate)) : [mix(bg, c, 0.96)]);
   const sidebar = colours.sidebar ? rgb(colours.sidebar) : null;
@@ -530,11 +566,12 @@ function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[
     sidebarInset: onWindow(glass),
     sidebarFlush: sidebar ? onWindow(sidebar) : window,
     text: rgb(r.text["--text"] ?? colours.text ?? d.text),
+    textNeed: textNeed(colours),
     text2: rgb(r.text["--text-2"] ?? colours.secondaryText ?? d.secondaryText),
     text3: rgb(r.text["--text-3"] ?? colours.tertiaryText ?? d.tertiaryText),
     danger: rgb(r.text["--danger"] ?? colours.danger ?? d.danger),
-    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[scheme]),
-    seeds: { all: seed("accent", OWN_SEEDS[scheme].all), notes: seed("notes", OWN_SEEDS[scheme].notes), calendar: seed("calendar", OWN_SEEDS[scheme].calendar) },
+    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[runs]),
+    seeds: { all: seed("accent", OWN_SEEDS[runs].all), notes: seed("notes", OWN_SEEDS[runs].notes), calendar: seed("calendar", OWN_SEEDS[runs].calendar) },
     surfaces: sidebar ? [bg, sheet, sidebar] : [bg, sheet],
   };
 }
@@ -566,6 +603,23 @@ export interface Found {
  *  first paint, before the folder has been read (a round trip that races the window being
  *  shown, so every window opened in Skykeep's colours, then turned). */
 const CACHE = "skykeep.themeCss";
+
+/**
+ * The theme the chosen file last drew, as every window keeps it (CACHE, `theme`): the last
+ * good version for a window that has never read the file whole. One opened while the file is
+ * caught half-saved, or while it can't be read, drew Skykeep's look and dropped the stylesheet
+ * the next window starts from; it now draws what the others do. Read back through the parser,
+ * so what is kept can never be more than a file could say.
+ */
+function keptTheme(file: string): Theme | null {
+  try {
+    const cached = JSON.parse(window.localStorage.getItem(CACHE) ?? "null");
+    if (!cached || cached.file !== file || !cached.theme || typeof cached.theme !== "object") return null;
+    return parseTheme(file, JSON.stringify(cached.theme)).theme;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Any value from a file, as a few characters for a note. `String()` runs an object's own
@@ -614,16 +668,19 @@ export function applyThemeFile() {
     const theme = found.find((f) => f.file === chosen)?.drawn ?? null;
     if (theme) ({ css, attrs } = themeSheet(theme));
     try {
-      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs }));
+      // The theme itself too, without its file name (the key says it): the last good version
+      // for a window that opens while the file can't be read (keptTheme).
+      const kept = theme ? (({ file: _, ...rest }) => rest)(theme) : null;
+      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs, theme: kept }));
       else window.localStorage.removeItem(CACHE);
     } catch {
       /* drawn without the head start next time */
     }
   }
   const root = document.documentElement;
-  // The design's marks on the root (themeDesign.ts): each one the theme doesn't set is removed,
-  // so Skykeep's own shape comes back whole.
-  for (const name of DESIGN_ATTRS) {
+  // The design's marks on the root (themeDesign.ts) and which way its windows run: each one the
+  // theme doesn't set is removed, so Skykeep's own shape comes back whole.
+  for (const name of [...DESIGN_ATTRS, ...Object.values(GROUND_ATTRS)]) {
     const v = attrs[name];
     if (typeof v === "string" && v) root.dataset[name] = v;
     else delete root.dataset[name];
@@ -677,7 +734,7 @@ export function readThemes(force = false): Promise<void> {
         } catch {
           parsed = { theme: null, error: { code: "notObject" }, warnings: [] };
         }
-        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? null };
+        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? keptTheme(f.file) };
       });
       // Only once read in full: a read cut short is tried again at the next look.
       lastStamp = stamp;
@@ -696,43 +753,61 @@ export function readThemes(force = false): Promise<void> {
 const seen = () => document.visibilityState !== "hidden";
 
 let watchers = 0;
-/** Look every two seconds while asked (Settings open), so a theme being made shows as it is saved. */
+/** Whether this window needs the folder: a theme is chosen, or Settings lists them. */
+const wanted = () => watchers > 0 || storedThemeFile() !== null;
+
+/** The folder read while asked (Settings open), so a theme being made shows as it is saved. */
 export function watchThemes(): () => void {
   watchers++;
   void readThemes(true);
-  const timer = window.setInterval(() => {
-    if (seen()) void readThemes();
-  }, 2000);
+  paceThemes();
   return () => {
     watchers--;
-    window.clearInterval(timer);
+    paceThemes();
   };
 }
 
 /**
- * Every window: the theme drawn at start, read again every two seconds while one is chosen
- * (a theme being edited shows as it is saved), and a choice made in another window followed.
+ * Every window: the theme drawn at start, read again whenever the app says the themes folder
+ * changed (themes.rs watches it for every window: a theme being edited shows as it is saved),
+ * and a choice made in another window followed. Nothing is asked on a timer: a window that
+ * needs no theme, is put away, or sees no change does no work at all.
  */
 export function followThemeFiles() {
-  // No timer at all while no theme is chosen: an idle window wakes for nothing.
+  // Only where the app's word can't be heard (outside the app), the folder is asked every two
+  // seconds while it is needed, as before the app watched it.
   let timer: number | undefined;
+  let heardFromApp = false;
   const pace = () => {
-    const wanted = storedThemeFile() !== null;
-    if (wanted && timer === undefined) {
+    const poll = !heardFromApp && wanted();
+    if (poll && timer === undefined) {
       timer = window.setInterval(() => {
-        if (watchers === 0 && seen()) void readThemes();
+        if (seen()) void readThemes();
       }, 2000);
-    } else if (!wanted && timer !== undefined) {
+    } else if (!poll && timer !== undefined) {
       window.clearInterval(timer);
       timer = undefined;
     }
   };
-  if (storedThemeFile() !== null) void readThemes(true);
-  pace();
   paceThemes = pace;
-  // Shown again after being put away: caught up at once rather than at the next tick.
+  void import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen(CHANGED, () => {
+        // Put away, it catches up when shown (below); the stamp says whether anything is new.
+        if (wanted() && seen()) void readThemes();
+      }),
+    )
+    .then(
+      () => {
+        heardFromApp = true;
+        pace();
+      },
+      () => pace(),
+    );
+  if (storedThemeFile() !== null) void readThemes(true);
+  // Shown again after being put away: caught up at once, if the folder changed meanwhile.
   document.addEventListener("visibilitychange", () => {
-    if (seen() && storedThemeFile() !== null) void readThemes();
+    if (seen() && wanted()) void readThemes();
   });
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === null) {

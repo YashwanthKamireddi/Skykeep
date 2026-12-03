@@ -1,0 +1,56 @@
+# Main's Windows Rust cache, kept current: the compiled dependencies windows.yml's jobs (tests,
+# explorer, build) restore. Only a run on main can save a cache every branch and tag reads, and
+# windows.yml runs on main only by hand, so after a dependency or version change its cache was
+# usually missing or old: 0.1.56's Windows tests compiled everything (39 minutes); 0.1.57,
+# with a cache an hour old, took 26.
+#
+# Builds what the installers build (the thumbnail provider, then the program, no installers)
+# with the same flags and cache key as windows.yml's `build`, and keeps the dependencies.
+# Runs when what they are compiled from changes: the lockfile, a crate's manifest (every release
+# moves the versions), the toolchain, or Windows' setup. Nothing is tested, signed or published
+# here; windows.yml stays the pipeline that proves a build.
+name: Windows cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - crates/*/Cargo.toml
+      - src-tauri/Cargo.toml
+      - probe/Cargo.toml
+      - rust-toolchain.toml
+      - .github/actions/windows-setup/**
+      - .github/workflows/windows-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest commit's cache is worth keeping.
+concurrency:
+  group: windows-cache
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Saved on main only (windows-setup's rule); a dispatch on a branch proves the build alone.
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+      - name: The program, as the installers build it
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: |
+          cargo build --release -p quince-thumbs --locked
+          npx tauri build --config packaging/windows/bundle-windows.json --no-bundle

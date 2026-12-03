@@ -166,6 +166,8 @@ export interface Ground {
   sidebarInset: Rgb[];
   sidebarFlush: Rgb[];
   text: Rgb;
+  /** What the text must reach on a fill (themes.ts textNeed). */
+  textNeed: number;
   text2: Rgb;
   text3: Rgb;
   danger: Rgb;
@@ -185,14 +187,23 @@ export interface DesignSheet {
   adjusted: DesignAdjustment[];
 }
 
+/** What a design lays under text, by what is drawn on it (designSurfaces). */
+export interface Laid {
+  /** Cards: every text, the red and the accent's text. */
+  cards: Rgb[];
+  /** A row's hover, press and selection: the three text colours. */
+  rows: Rgb[];
+  /** A segmented control's track and its chosen cap: the words of its segments, the text. */
+  controls: Rgb[];
+}
+
 /**
  * What a design lays under text, at the strengths asked (in range), for the colour guard
  * (themes.ts resolve) to move text until it reads on them, as it does on the window and a
- * sheet: its cards (under every text, the red and accent text), and its rows' hover, press
- * and selection and a segmented control's track and cap (under the three text colours). Only
- * what the theme sets: Skykeep's own fills are left as they are.
+ * sheet, each under only the text drawn on it (Laid). Only what the theme sets: Skykeep's own
+ * fills are left as they are.
  */
-export function designSurfaces(d: Design, g: Ground): { cards: Rgb[]; rows: Rgb[] } {
+export function designSurfaces(d: Design, g: Ground): Laid {
   const inRange = (v: number | undefined, r: Range) => (v === undefined ? undefined : Math.min(r.max, Math.max(r.min, v)));
   const over = (bases: Rgb[], a: number) => bases.map((b) => mix(b, g.text, a));
   let cards: Rgb[] = [];
@@ -207,14 +218,17 @@ export function designSurfaces(d: Design, g: Ground): { cards: Rgb[]; rows: Rgb[
     const a = inRange(d.states?.[k], DESIGN.states[k]);
     if (a !== undefined) rows.push(...over([...g.window, g.sheet, ...sidebars], a));
   }
+  // A segmented control's words are the text: under the secondary and tertiary text, its track
+  // and cap moved them for nothing (Kestrel's grey moved to near white).
+  const controls: Rgb[] = [];
   const track = inRange(d.segmented?.track, DESIGN.segmented.track);
   const cap = inRange(d.segmented?.cap, DESIGN.segmented.cap);
   if (track !== undefined || cap !== undefined) {
     const tracks = over([...g.window, ...cards], track ?? DESIGN.segmented.track.own);
-    rows.push(...tracks);
-    if (cap !== undefined) rows.push(...tracks.map((t) => mix(t, g.text, cap)));
+    controls.push(...tracks);
+    if (cap !== undefined) controls.push(...tracks.map((t) => mix(t, g.text, cap)));
   }
-  return { cards, rows };
+  return { cards, rows, controls };
 }
 
 /** The root marks a design can set; each one absent is Skykeep's own. */
@@ -280,10 +294,11 @@ export function designSheet(d: Design, grounds: Record<Scheme, Ground>): DesignS
   for (const scheme of ["light", "dark"] as const) {
     const g = grounds[scheme];
     const plain = out.scheme[scheme].plain;
-    const all: [Rgb, number][] = [[g.text, 7], [g.text2, 4.5], [g.text3, 4.5], [g.danger, 4.5], [g.accentText, 4.5]];
-    const rowRoles: [Rgb, number][] = [[g.text, 7], [g.text2, 4.5], [g.text3, 4.5]];
+    const t = g.textNeed;
+    const all: [Rgb, number][] = [[g.text, t], [g.text2, 4.5], [g.text3, 4.5], [g.danger, 4.5], [g.accentText, 4.5]];
+    const rowRoles: [Rgb, number][] = [[g.text, t], [g.text2, 4.5], [g.text3, 4.5]];
     // A quiet button's words: the text, or the red.
-    const buttonRoles: [Rgb, number][] = [[g.text, 7], [g.danger, 4.5]];
+    const buttonRoles: [Rgb, number][] = [[g.text, t], [g.danger, 4.5]];
     const eased = (key: string, asked: number, bases: Rgb[], roles: [Rgb, number][]) => {
       const a = inkCeiling(asked, g.text, bases, roles);
       if (a !== asked) adjusted.push({ key: `${scheme}.design.${key}`, from: pct(asked), to: pct(a), needed: Math.min(...roles.map((r) => r[1])), kind: "design" });
@@ -313,21 +328,24 @@ export function designSheet(d: Design, grounds: Record<Scheme, Ground>): DesignS
     if (selected !== undefined) plain["--fill-selected"] = ink(selected);
     // A control filled at rest (a quiet button, a chip) steps up from its own fill as Skykeep's
     // does: two thirds of a hover and three quarters of a press above it.
+    // Never below the fill at rest, which is drawn whatever the theme says: eased under it, a
+    // button under the pointer went paler than at rest, and at 0 lost its fill altogether.
     const rest = 0.07;
-    if (hover !== undefined) plain["--fill-raised-hover"] = ink(inkCeiling(rest + (hover * 2) / 3, g.text, [...rowsOn, ...cards], buttonRoles));
-    if (press !== undefined) plain["--fill-raised-press"] = ink(inkCeiling(rest + (press * 3) / 4, g.text, [...rowsOn, ...cards], buttonRoles));
+    const raised = (a: number) => Math.max(rest, inkCeiling(a, g.text, [...rowsOn, ...cards], buttonRoles));
+    if (hover !== undefined) plain["--fill-raised-hover"] = ink(raised(rest + (hover * 2) / 3));
+    if (press !== undefined) plain["--fill-raised-press"] = ink(raised(rest + (press * 3) / 4));
     // A segmented control: on the window or in a card; its words on the track, the chosen one's
     // on the cap laid over the track.
     const segOn = [...g.window, ...cards];
     let track: number = G.track.own;
     if (trackAsked !== undefined) {
-      track = eased("segmented.track", trackAsked, segOn, [[g.text, 7], [g.text2, 4.5]]);
+      track = eased("segmented.track", trackAsked, segOn, [[g.text, t]]);
       plain["--seg-track"] = ink(track);
     }
     const tracks = segOn.map((b) => mix(b, g.text, track));
     const chosen = d.segmented?.chosen ?? "raised";
     if (chosen === "sunken" || capAsked !== undefined) {
-      const cap = eased("segmented.cap", capAsked ?? selected ?? S.selected.own, tracks, [[g.text, 7]]);
+      const cap = eased("segmented.cap", capAsked ?? selected ?? S.selected.own, tracks, [[g.text, t]]);
       // Laid over the track (it is drawn on it), so the cap reads as a step up from it.
       plain["--seg-cap"] = ink(cap);
       plain["--seg-cap-shadow"] = chosen === "sunken" ? "inset 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 var(--hairline) rgba(0, 0, 0, 0.08)" : "none";

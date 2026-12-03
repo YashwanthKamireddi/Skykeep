@@ -74,11 +74,27 @@ export function accentRules(seed: Rgb): string {
   return out.join("\n");
 }
 
-/** The look chosen, drawn: Pure Black marked on the root, the accent's rules in one sheet. */
+/**
+ * The look chosen, drawn: which way the window runs and Pure Black marked on the root, the
+ * accent's rules in one sheet.
+ *
+ * `data-ground` is the window's real lightness: the appearance's (data-scheme), unless the theme
+ * says its window for it runs the other way (themes.ts, data-ground-dark="light" for pywal's
+ * light mode). Everything Skykeep draws for a light or a dark window keys on it (tokens.css's
+ * colours a theme leaves out, lines, edges and controls; Increase Contrast's greys, a11y.css),
+ * never on the appearance's name: keyed on the name, a light window took white lines and a
+ * dark sheet. Pure Black is marked only where it applies, on a dark window in Dark: chosen once,
+ * it left Light solid and blacked out a light theme under its own dark text.
+ */
 export function applyLook() {
   const root = document.documentElement;
-  if (storedBlack()) root.dataset.black = "";
-  else delete root.dataset.black;
+  const scheme = root.dataset.scheme === "light" ? "light" : "dark";
+  const ground = (scheme === "dark" ? root.dataset.groundDark : root.dataset.groundLight) ?? scheme;
+  if (root.dataset.ground !== ground) root.dataset.ground = ground;
+  const black = storedBlack() && scheme === "dark" && ground === "dark";
+  if (black) {
+    if (!("black" in root.dataset)) root.dataset.black = "";
+  } else if ("black" in root.dataset) delete root.dataset.black;
   let sheet = document.getElementById("sk-accent") as HTMLStyleElement | null;
   if (!sheet) {
     sheet = document.createElement("style");
@@ -115,6 +131,11 @@ const heardAccent = (value: unknown) => {
 export function followLook() {
   // A theme file chosen or let go of in this window: its accent, or the desktop's.
   onThemes(applyLook);
+  // Light and Dark switched, or a theme whose window runs the other way chosen: the window's
+  // lightness and Pure Black follow in the same task, before the next frame. And once now: the
+  // theme's marks land after the first look.
+  new MutationObserver(applyLook).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme", "data-ground-dark", "data-ground-light"] });
+  applyLook();
   window.addEventListener("storage", (e) => {
     if (e.key === null || KEYS.has(e.key)) applyLook();
   });

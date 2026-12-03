@@ -13,14 +13,14 @@
   <project_license>GPL-3.0-only</project_license>
 
   <name>Skykeep</name>
-  <summary>Use your iCloud, even offline</summary>
+  <summary>Your iPhone's iCloud on the desktop</summary>
 
   <description>
     <p>
-      Skykeep brings your iCloud notes, reminders, calendar, contacts, iCloud Drive and photos
-      to this computer as six real desktop apps, each with its own icon in your launcher. Your
-      library is kept on this machine, so everything opens straight away, even offline, and
-      what you change here reaches your iPhone and your other devices.
+      Skykeep brings your iPhone's Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos
+      to this computer as six real desktop apps, each with its own icon in your launcher. Built
+      on a native Rust engine, not a website in a window, they keep your iCloud on this machine,
+      open straight away and stay in sync with your iPhone, iPad and Mac.
     </p>
     <ul>
       <li>Notes with folders, checklists, tables, drawings and tags</li>
@@ -126,6 +126,11 @@
     <color type="primary" scheme_preference="dark">#0B2A4A</color>
   </branding>
   <releases>
+    <release version="0.1.57" date="2026-12-03">
+      <description>
+        <p>A stability release. Skykeep catches up by itself after the network drops: a sync lost to the network is tried again within seconds and again the moment the network is back, on Linux and now on Windows too, so the apps no longer sit on "Offline, retrying" while the network is up (Calendar could stay behind for up to an hour). If Skykeep ever crashes, it keeps a report you can attach to an issue, in the crashes folder of its data folder and in Settings › Save Diagnostic Report, and on Windows a start that fails says why instead of closing silently; after two starts in a row that don't come up, the next one opens without the iCloud Drive and Photos folders, and on Windows without the graphics card, and says so. Your library is copied before an update changes its layout, so going back to an earlier version keeps everything, including edits still waiting to be sent. Every Windows build is now tested by installing it over the previous release. Theme is now a single choice: Skykeep's own look takes your desktop's accent colour by itself, and a frosted theme's glass looks exactly as your desktop sets it, matching the rest of your desktop, with no separate Frosted Window setting or restart. Also fixed: Calendar's Show Week Numbers turned off stays off after a restart, dragging the Photos scrollbar into a very large month no longer shows a blank area, screen readers hear every label in your language, and a damaged language setting can no longer stop the windows from opening.</p>
+      </description>
+    </release>
     <release version="0.1.56" date="2026-12-03">
       <description>
         <p>Reminders now ring when they should: a reminder set to alert early (30 minutes before, say) rings at that time, and a reminder with a date but no time rings at 9 in the morning, as on a Mac. Alerts carry Complete, Snooze and Remind Me Tomorrow, still work after Skykeep restarts or updates, come back if the desktop's notification service was restarting when they were due, and go away when you complete the reminder on your iPhone. Each notification shows its own app's icon and the tray shows Skykeep's logo at full size, with a plain menu that says Open Skykeep. Notifications, their buttons and the tray menu now follow the language you chose in Skykeep. Themes can now set Skykeep's shape as well as its colours: corner sizes, a sidebar that is part of the window, filled cards, selection and hover strength, switches, segmented controls, title size and weight, and section labels, so a desktop's theme can make Skykeep look like the rest of it; without a theme Skykeep looks exactly as before. Settings is clearer: Desktop Accent Colour says what it does, Notes and Calendar keep their own colours, and Calendar's settings sit under Calendar. The Android app has a new design: large titles, grouped lists, a floating tab bar, the new app icons and the same typeface as the desktop, in light and dark. On Windows, the File Explorer extension now carries its name and version.</p>

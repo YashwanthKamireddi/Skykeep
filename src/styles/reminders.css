@@ -209,8 +209,9 @@
 /* Not `.quiet`: that is the app's quiet button, and borrowing it drew each time-of-day
    heading as a button. */
 .rx-section.is-quiet { color: var(--text-2); font-weight: 600; }
-/* The first heading sits close under the title — only when no rows come before it. */
-.rx-section:first-of-type:not(.rx-rows ~ .rx-section) { margin-top: 4px; }
+/* The first heading sits close under the title — only when no rows come before it. A class,
+   not the heading's place among what is drawn: the list draws only the rows in view. */
+.rx-section.is-top { margin-top: 4px; }
 /* A list's own sections, as Reminders draws them: the name in bold over a hairline that runs
    the width of the rows. */
 .rx-section.is-list-section {
@@ -219,7 +220,7 @@
   border-bottom: var(--hairline) solid var(--separator);
   font-size: var(--t-15);
 }
-.rx-rows:empty + .rx-section.is-list-section { margin-top: 6px; }
+.rx-section.is-list-section.after-empty { margin-top: 6px; }
 .rx-section-name { display: block; width: calc(100% - 14px); margin: 18px 14px 4px 0; font-weight: 700; }
 .rx-add-section { margin: 6px 0 0 30px; font-size: var(--t-13); }
 
@@ -234,16 +235,9 @@
   column-gap: 10px;
   align-items: start;
   /* The 4px either side of the circle's edge, given back by the margin, leave room for its
-     focus ring, which the containment below would otherwise clip. */
+     focus ring. Only the rows in view are in the page at all (lib/windowed). */
   margin-left: -4px;
   padding: 8px 14px 8px 4px;
-  /* A row out of view is neither laid out nor painted, so a list of a thousand costs what the
-     screenful on show costs. Not an animation and nothing for the compositor: the page draws
-     it, as every row here is drawn. Each skipped row holds the height it last had, or a usual
-     row's until it has been seen. Its pickers and menus open in a portal, so the containment
-     this brings clips none of them. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 44px;
 }
 .rx-row::after {
   content: "";

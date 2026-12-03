@@ -53,6 +53,8 @@ import { keepSame, same } from "../lib/same";
 import { useArrivals } from "../lib/arrival";
 import { carryLabel } from "../lib/dragPicture";
 import { keepPlace, keptPlace } from "../lib/place";
+import { useWindowed } from "../lib/windowed";
+import { flushSync } from "react-dom";
 
 /** The built-in views, in iCloud's order, each with its glyph and Skykeep's colour for it (the
  *  same as the Android app's). Each carries white glyphs at 3.5:1 or better. */
@@ -795,17 +797,19 @@ export function RemindersView() {
         // A row ticked from the keyboard hands the keys on to the one below it (or above),
         // rather than dropping them on the page as it goes.
         const keys = row?.contains(document.activeElement) ?? false;
-        const rowsNow = [...document.querySelectorAll<HTMLElement>(".rx-rows .rx-row")];
-        const at = row ? rowsNow.indexOf(row) : -1;
-        const heir = keys ? (rowsNow.slice(at + 1).find((el) => !el.classList.contains("is-leaving")) ?? rowsNow[at - 1]) : null;
-        const heirGuid = heir?.dataset.guid ?? null;
+        // From the reminders in order, not the rows in the page: the one below may not be drawn.
+        const { order, leaving: going } = walk.current;
+        const at = keys ? order.indexOf(guid) : -1;
+        let heirGuid: string | null = null;
+        for (let i = at + 1; at >= 0 && i < order.length && !heirGuid; i++) if (!going.has(order[i])) heirGuid = order[i];
+        if (at >= 0) heirGuid ??= order[at - 1] ?? null;
         const gone = () => {
           setDeparted((was) => new Set(was).add(guid));
           if (heirGuid) {
             requestAnimationFrame(() => {
               const active = document.activeElement;
               if (active && active !== document.body && document.contains(active)) return;
-              document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(heirGuid)}"]`)?.focus();
+              focusRow(heirGuid);
             });
           }
         };
@@ -1186,19 +1190,14 @@ export function RemindersView() {
     if (!sure) return;
     if (openGuid === r.guid) setOpenGuid(null);
     // The focus moves on to the row below, or above, so the keys carry on from there.
-    const rowsNow = [...document.querySelectorAll<HTMLElement>(".rx-rows .rx-row")];
-    const at = rowsNow.findIndex((el) => el.dataset.guid === r.guid);
-    const neighbour = rowsNow[at + 1] ?? rowsNow[at - 1];
-    const next = neighbour?.dataset.guid ?? null;
+    const order = walk.current.order;
+    const at = order.indexOf(r.guid);
+    const next = at < 0 ? null : (order[at + 1] ?? order[at - 1] ?? null);
     // The row goes at once (remove shows it before Apple answers), and the keys with it.
     const rows = items.filter((x) => x.guid === r.guid || x.parentGuid === r.guid);
     void remove(r);
     setUndoable({ reminder: r, rows, at: Date.now() });
-    if (next) {
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(next)}"]`)?.focus(),
-      );
-    }
+    if (next) requestAnimationFrame(() => focusRow(next));
   };
 
   /**
@@ -1315,11 +1314,11 @@ export function RemindersView() {
     if (typing || command || e.altKey) return;
     // Arrows from nowhere in particular start at the first (or last) reminder.
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !target?.closest?.(".rx-row, .rx-side, button, [role]")) {
-      const rows = [...document.querySelectorAll<HTMLElement>(".rx-rows .rx-row")];
-      const pick = e.key === "ArrowDown" ? rows[0] : rows[rows.length - 1];
+      const order = walk.current.order;
+      const pick = e.key === "ArrowDown" ? order[0] : order[order.length - 1];
       if (pick) {
         e.preventDefault();
-        pick.focus();
+        focusRow(pick);
       }
     }
   };
@@ -1879,6 +1878,116 @@ export function RemindersView() {
       }));
   }, [threaded, inList, selection, listById, listSections, searching, clock]);
 
+  /**
+   * The view as lines, for drawing only those in view (lib/windowed): each section's heading,
+   * each reminder's row, and the field for the next reminder below the row it follows. Ten
+   * thousand rows were ten thousand in the page, each made, styled and laid out whenever the
+   * list changed: a list of 1,000 took WebKit most of a second to open, 10,000 five.
+   *
+   * A line's kind is a guess at its height until it is drawn and measured: a heading, or a row
+   * of one, two or three lines (its notes, its date and tags, its place or link).
+   */
+  const lines = useMemo(() => {
+    const keys: string[] = [];
+    const kinds: number[] = [];
+    /** Each section's first line, and after the last the count. */
+    const starts: number[] = [];
+    /** Each reminder's line, by its id. */
+    const at = new Map<string, number>();
+    /** The reminders' ids top to bottom, as the arrows walk them. */
+    const order: string[] = [];
+    /** The line of the field for the next reminder, if one is open. */
+    let next = -1;
+    const anchored = (g: string) => insertAfter !== null && (g === insertAfter.guid || g === insertAfter.was);
+    for (const section of sections) {
+      starts.push(keys.length);
+      if (section.heading) {
+        keys.push(`\u0000section:${section.key}`);
+        kinds.push(inList ? LINE.listHeading : LINE.heading);
+      }
+      section.rows.forEach(({ reminder: r, depth }, i) => {
+        at.set(r.guid, keys.length);
+        order.push(r.guid);
+        keys.push(r.guid);
+        const mark = marks.get(r.guid);
+        const meta = r.dueAt !== null || r.recurFrequency != null || (showListName && listById.has(r.listGuid))
+          || (tagsOf.get(r.guid)?.length ?? 0) > 0 || !!mark?.urgent;
+        const more = (r.notes ? 1 : 0) + (meta ? 1 : 0) + (mark && (mark.location || mark.messaging || mark.url) ? 1 : 0);
+        kinds.push(Math.min(more, 2));
+        // Below the one Return was pressed on, after its subtasks.
+        const below =
+          insertAfter !== null &&
+          (anchored(r.guid) || (depth > 0 && r.parentGuid !== null && anchored(r.parentGuid))) &&
+          !(section.rows[i + 1]?.reminder.parentGuid && anchored(section.rows[i + 1].reminder.parentGuid!));
+        if (below) {
+          next = keys.length;
+          keys.push("\u0000next");
+          kinds.push(LINE.row);
+        }
+      });
+    }
+    starts.push(keys.length);
+    return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next };
+  }, [sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
+  // Drawn wherever the list is scrolled: the open reminder's row, the one with the focus, the
+  // one being dragged, the next reminder's field and the heading being renamed.
+  const keyRow = useRef<string | null>(null);
+  const lineOf = (guid: string | null) => (guid ? (lines.at.get(guid) ?? -1) : -1);
+  const naming = namingSection ? sections.findIndex((s) => s.key === namingSection && s.heading) : -1;
+  const keepLines = [
+    lineOf(openGuid), lineOf(keyRow.current), lineOf(dragging), lines.next, naming >= 0 ? lines.starts[naming] : -1,
+  ];
+  const keepKey = keepLines.join();
+  const keep = useMemo(() => keepLines, [keepKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { parts, span } = useWindowed(mainRef, {
+    count: lines.keys.length,
+    kinds: lines.kinds,
+    keys: lines.keys,
+    scope: `${JSON.stringify(selection)}\u0000${searching}`,
+    estimate: LINE_HEIGHTS,
+    keep,
+  });
+  const drawn = useMemo(() => {
+    const on = new Uint8Array(lines.keys.length);
+    for (const p of parts) if (!("skip" in p)) on.fill(1, p.from, p.to);
+    return on;
+  }, [parts, lines]);
+  /** A redraw, for a row the keys go to that is not drawn: it is, once it is the keys' row. */
+  const [, redraw] = useState(0);
+  /**
+   * The keys to a reminder's row (or its title), drawn first if it is out of view: the arrows
+   * go by the order of the reminders, not by the rows in the page.
+   */
+  const focusRow = (guid: string | null, title?: { caret: number }) => {
+    if (!guid) return;
+    const find = () => document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(guid)}"]`);
+    if (!find()) {
+      keyRow.current = guid;
+      flushSync(() => redraw((n) => n + 1));
+    }
+    const row = find();
+    if (!title) return row?.focus();
+    const field = row?.querySelector<HTMLInputElement>(".rx-title");
+    if (!field) return;
+    field.focus();
+    const at = Math.min(title.caret, field.value.length);
+    field.setSelectionRange(at, at);
+  };
+  // The row with the focus, followed without a draw: kept drawn by the next one (a scroll's), so
+  // scrolling far from it never takes the focus with it.
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return undefined;
+    const onFocus = (e: FocusEvent) => {
+      keyRow.current = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row[data-guid]")?.dataset.guid ?? null;
+    };
+    main.addEventListener("focusin", onFocus);
+    return () => main.removeEventListener("focusin", onFocus);
+  }, []);
+  /** What the keys walk, kept for handlers that run after this draw (a timer, a frame). */
+  const walk = useRef({ order: lines.order, leaving });
+  walk.current = { order: lines.order, leaving };
+
   const countOf = (guid: string) => counts?.lists.find(([g]) => g === guid)?.[1] ?? 0;
   const openList = inList ? (lists.find((l) => l.guid === listGuid) ?? null) : null;
   const smartOpen = smartKind ? SMART.find((x) => x.kind === smartKind) : undefined;
@@ -2047,6 +2156,25 @@ export function RemindersView() {
     toggle, askRemove, rename, indent, outdent, flag, setNotes, setUrl, setDue, setEarly, setRepeat,
     tagAdd, tagRemove, setPriority, moveToList, moveToSection, openTag, setOpenGuid, reorder,
     foldSubtasks,
+    step: (guid, key) => {
+      const order = lines.order;
+      const at = order.indexOf(guid);
+      const to = key === "Home" ? 0 : key === "End" ? order.length - 1 : at + (key === "ArrowDown" ? 1 : -1);
+      focusRow(order[Math.max(0, Math.min(order.length - 1, to))] ?? null);
+    },
+    stepTitle: (guid, down, caret) => {
+      // The field for the next reminder is a stop too; a heading is not.
+      let to = (lines.at.get(guid) ?? -1) + (down ? 1 : -1);
+      while (to >= 0 && to < lines.keys.length && lines.keys[to].startsWith("\u0000section:")) to += down ? 1 : -1;
+      if (to < 0 || to >= lines.keys.length) return false;
+      if (to === lines.next) {
+        const field = document.querySelector<HTMLInputElement>(".rx-next .rx-title");
+        if (!field) return false;
+        field.focus();
+        field.setSelectionRange(Math.min(caret, field.value.length), Math.min(caret, field.value.length));
+      } else focusRow(lines.keys[to], { caret });
+      return true;
+    },
     next: (r) => {
       // Below it in a list, where its order is the list's; elsewhere, at the foot of the view.
       if (inList && !searching && !r.completedAt) setInsertAfter(r);
@@ -2297,58 +2425,46 @@ export function RemindersView() {
           </p>
         )}
 
-        {sections.map((section) => (
-          <Fragment key={section.key}>
-            {section.heading &&
-              (inList && REMINDER_DETAIL_WRITES && namingSection === section.key ? (
-                <input
-                  className="field rx-section-name"
-                  defaultValue={section.heading}
-                  autoFocus
-                  aria-label={t("reminders.renameSection", { name: section.heading })}
-                  onBlur={(e) => {
-                    setNamingSection(null);
-                    const found = listSections.find((x) => x.guid === section.key);
-                    if (found) void renameSection(found, e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (composing(e)) return;
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") {
-                      e.currentTarget.value = section.heading ?? "";
-                      e.currentTarget.blur();
-                    }
-                  }}
-                />
-              ) : (
-                <h2
-                  className={`rx-section${section.dated ? " is-quiet" : ""}${inList ? " is-list-section" : ""}`}
-                  style={section.colour ? { color: section.colour } : undefined}
-                  data-section={inList ? section.key : undefined}
-                  onDoubleClick={
-                    inList && REMINDER_DETAIL_WRITES && !section.key.startsWith(STAND_IN)
-                      ? () => setNamingSection(section.key)
-                      : undefined
-                  }
-                >
-                  {section.heading}
-                </h2>
-              ))}
-            <ul className="rx-rows">
-              {section.rows.flatMap(({ reminder, depth }, i) => {
+        {/* Only the lines in view are drawn, and a screenful either side (lib/windowed); the
+            rest is held as space of their height. Each section is still a list of its own. */}
+        {(() => {
+          const out: React.ReactNode[] = [];
+          let pending = 0;
+          const space = (key: string) => {
+            if (pending > 0) out.push(<div key={key} className="list-skip" aria-hidden="true" style={{ height: pending }} />);
+            pending = 0;
+          };
+          sections.forEach((section, k) => {
+            const from = lines.starts[k];
+            const to = lines.starts[k + 1];
+            let any = from === to;
+            for (let l = from; l < to && !any; l++) any = drawn[l] === 1;
+            if (!any) {
+              pending += span(from, to);
+              return;
+            }
+            const head = section.heading ? from : -1;
+            if (head >= 0 && !drawn[head]) pending += span(head, head + 1);
+            space(`space-${section.key}`);
+            const rows: React.ReactNode[] = [];
+            let gap = 0;
+            const skipped = (key: string) => {
+              if (gap > 0) rows.push(<li key={key} className="list-skip" role="presentation" aria-hidden="true" style={{ height: gap }} />);
+              gap = 0;
+            };
+            section.rows.forEach(({ reminder, depth }, i) => {
+              const line = lines.at.get(reminder.guid)!;
+              if (!drawn[line]) gap += span(line, line + 1);
+              else {
+                skipped(`skip-${reminder.guid}`);
                 const isOpen = openGuid === reminder.guid;
-                // The next reminder's field goes below the one Return was pressed on, after its
-                // subtasks — the same field throughout, keyed apart from the rows, so a row
-                // becoming real under it (its stand-in replaced) never takes what is being typed.
-                const anchored = (g: string) => insertAfter !== null && (g === insertAfter.guid || g === insertAfter.was);
-                const below =
-                  insertAfter !== null &&
-                  (anchored(reminder.guid) || (depth > 0 && reminder.parentGuid !== null && anchored(reminder.parentGuid))) &&
-                  !(section.rows[i + 1]?.reminder.parentGuid && anchored(section.rows[i + 1].reminder.parentGuid!));
-                return [
+                rows.push(
                   <ReminderRow
                     key={reminder.guid}
                     reminder={reminder}
+                    line={line}
+                    place={i + 1}
+                    of={section.rows.length}
                     depth={depth}
                     dated={section.dated}
                     clock={reminder.dueAt === null || reminder.completedAt ? "" : `${today}:${reminder.dueAt * 1000 <= clock ? 1 : 0}`}
@@ -2378,25 +2494,80 @@ export function RemindersView() {
                     kids={depth === 0 ? (kidsOf.get(reminder.guid) ?? 0) : 0}
                     kidsHidden={hiddenSubtasks.has(reminder.guid)}
                   />,
-                  ...(below && insertAfter
-                    ? [
-                        <NextReminder
-                          key="rx-next"
-                          subtask={Boolean(insertAfter.parentGuid)}
-                          onAdd={(text, goOn) => {
-                            const anchor = insertAfter;
-                            if (text.trim()) void addBelow(text, anchor, goOn);
-                            else setInsertAfter(null);
-                          }}
-                          onCancel={() => setInsertAfter(null)}
-                        />,
-                      ]
-                    : []),
-                ];
-              })}
-            </ul>
-          </Fragment>
-        ))}
+                );
+              }
+              // The next reminder's field goes below the one Return was pressed on, after its
+              // subtasks: the same field throughout, keyed apart from the rows, so a row
+              // becoming real under it (its stand-in replaced) never takes what is being typed.
+              // It is always drawn.
+              if (lines.next === line + 1 && insertAfter) {
+                skipped("skip-next");
+                rows.push(
+                  <NextReminder
+                    key="rx-next"
+                    line={line + 1}
+                    subtask={Boolean(insertAfter.parentGuid)}
+                    onAdd={(text, goOn) => {
+                      const anchor = insertAfter;
+                      if (text.trim()) void addBelow(text, anchor, goOn);
+                      else setInsertAfter(null);
+                    }}
+                    onCancel={() => setInsertAfter(null)}
+                  />,
+                );
+              }
+            });
+            skipped("skip-end");
+            // Spaced by a class of its own rather than by what is next to it in the page, which
+            // depends on what is drawn: the first section's heading close under the title, and a
+            // list's section after an empty one close under that one.
+            const place = `${k === 0 ? " is-top" : ""}${k > 0 && sections[k - 1].rows.length === 0 ? " after-empty" : ""}`;
+            out.push(
+              <Fragment key={section.key}>
+                {section.heading && drawn[head] === 1 &&
+                  (inList && REMINDER_DETAIL_WRITES && namingSection === section.key ? (
+                    <input
+                      className="field rx-section-name"
+                      data-line={head}
+                      defaultValue={section.heading}
+                      autoFocus
+                      aria-label={t("reminders.renameSection", { name: section.heading })}
+                      onBlur={(e) => {
+                        setNamingSection(null);
+                        const found = listSections.find((x) => x.guid === section.key);
+                        if (found) void renameSection(found, e.target.value);
+                      }}
+                      onKeyDown={(e) => {
+                        if (composing(e)) return;
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") {
+                          e.currentTarget.value = section.heading ?? "";
+                          e.currentTarget.blur();
+                        }
+                      }}
+                    />
+                  ) : (
+                    <h2
+                      className={`rx-section${section.dated ? " is-quiet" : ""}${inList ? " is-list-section" : ""}${place}`}
+                      data-line={head}
+                      style={section.colour ? { color: section.colour } : undefined}
+                      data-section={inList ? section.key : undefined}
+                      onDoubleClick={
+                        inList && REMINDER_DETAIL_WRITES && !section.key.startsWith(STAND_IN)
+                          ? () => setNamingSection(section.key)
+                          : undefined
+                      }
+                    >
+                      {section.heading}
+                    </h2>
+                  ))}
+                <ul className="rx-rows">{rows}</ul>
+              </Fragment>,
+            );
+          });
+          space("space-foot");
+          return out;
+        })()}
 
         {addRow}
 
@@ -2542,6 +2713,10 @@ export function RemindersView() {
  *  when it acts, so handing them down never changes a row's props. */
 type RowActions = {
   toggle: (r: Reminder) => void;
+  /** The keys from a row to the one above or below, or the first or last (Home, End). */
+  step: (guid: string, key: "ArrowUp" | "ArrowDown" | "Home" | "End") => void;
+  /** From a row's title to the title above or below, the caret where it was; false at an end. */
+  stepTitle: (guid: string, down: boolean, caret: number) => boolean;
   askRemove: (r: Reminder) => Promise<void>;
   rename: (r: Reminder, title: string) => Promise<unknown>;
   indent: (r: Reminder) => Promise<unknown>;
@@ -2590,8 +2765,18 @@ const NO_TAGS: string[] = [];
 const NO_LISTS: ReminderList[] = [];
 const NO_SECTIONS: ReminderSection[] = [];
 
+/** The kinds of line in the list (lib/windowed): a row of one, two or three lines, a heading. */
+const LINE = { row: 0, twoLines: 1, threeLines: 2, heading: 3, listHeading: 4 } as const;
+/** Each kind's height as the CSS draws it at the usual text size, until one is measured. */
+const LINE_HEIGHTS = [37, 55, 72, 44, 51];
+
 type ReminderRowProps = {
   reminder: Reminder;
+  /** Its line in the list (lib/windowed), and where it is in its section, of how many: the rows
+   *  not drawn still count for a screen reader. */
+  line: number;
+  place: number;
+  of: number;
   depth: number;
   /** Under a heading that already says the day, so the row says only the time. */
   dated: boolean;
@@ -2717,7 +2902,7 @@ const AddReminder = memo(function AddReminder({
  * each row the pointer crossed while dragging.
  */
 const ReminderRow = memo(function ReminderRow({
-  reminder, depth, dated, isOpen, marks: rowMarks, tags: rowTags, knownTags, home, showListName, justMoved, waiting,
+  reminder, line, place, of, depth, dated, isOpen, marks: rowMarks, tags: rowTags, knownTags, home, showListName, justMoved, waiting,
   leaving, settling, isDragging, canReorder, inList, act, focused, detailOf, moreOf, lists, sections, section, subtasks,
   kids, kidsHidden,
 }: ReminderRowProps) {
@@ -2765,20 +2950,17 @@ const ReminderRow = memo(function ReminderRow({
       // once confirmed — a reminder deleted here cannot be brought back.
       tabIndex={-1}
       data-guid={reminder.guid}
+      data-line={line}
+      aria-posinset={place}
+      aria-setsize={of}
       // The list's colour for everything on the row drawn in it: the circle, the
       // priority marks.
       style={{ "--tick": colourOf(home) } as React.CSSProperties}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
-        const rows = [...document.querySelectorAll<HTMLElement>(".rx-rows .rx-row")];
-        const at = rows.indexOf(e.currentTarget);
-        const go = (i: number) => rows[Math.max(0, Math.min(rows.length - 1, i))]?.focus();
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
           e.preventDefault();
-          go(at + (e.key === "ArrowDown" ? 1 : -1));
-        } else if (e.key === "Home" || e.key === "End") {
-          e.preventDefault();
-          go(e.key === "Home" ? 0 : rows.length - 1);
+          act.current.step(reminder.guid, e.key);
         } else if (e.key === " ") {
           e.preventDefault();
           act.current.toggle(reminder);
@@ -2908,14 +3090,7 @@ const ReminderRow = memo(function ReminderRow({
                 void Promise.all([renamed, moved]).then(refocus, refocus);
               } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey) {
                 // Up and Down walk the list, keeping where the caret was.
-                const all = [...document.querySelectorAll<HTMLInputElement>(".rx-row .rx-title")];
-                const next = all[all.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)];
-                if (next) {
-                  e.preventDefault();
-                  const caret = e.currentTarget.selectionStart ?? 0;
-                  next.focus();
-                  next.setSelectionRange(Math.min(caret, next.value.length), Math.min(caret, next.value.length));
-                }
+                if (act.current.stepTitle(reminder.guid, e.key === "ArrowDown", e.currentTarget.selectionStart ?? 0)) e.preventDefault();
               }
             }}
           />
@@ -3192,10 +3367,10 @@ const ReminderRow = memo(function ReminderRow({
  * goes on to another; Return or Escape on an empty one ends there, and leaving it with words
  * in it adds them.
  */
-function NextReminder({ subtask, onAdd, onCancel }: { subtask: boolean; onAdd: (text: string, goOn: boolean) => void; onCancel: () => void }) {
+function NextReminder({ line, subtask, onAdd, onCancel }: { line: number; subtask: boolean; onAdd: (text: string, goOn: boolean) => void; onCancel: () => void }) {
   const done = useRef(false);
   return (
-    <li className={`rx-row rx-next${subtask ? " is-subtask" : ""}`}>
+    <li className={`rx-row rx-next${subtask ? " is-subtask" : ""}`} data-line={line}>
       <span className="rx-tick" aria-hidden="true" />
       <div className="rx-text">
         <div className="rx-title-row">
