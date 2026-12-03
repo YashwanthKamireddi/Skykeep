@@ -167,10 +167,10 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   // one made solid stays solid and asks for frosted windows from then on; a desktop that can't
   // keeps it solid. Nothing to choose, nothing to restart.
   const FROST = { ...DUSK, name: "Frost", window: { material: "frosted", tint: 0.42 } };
-  const open = async (frost) => {
+  const open = async (frost, carries = false) => {
     const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
     await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
-    await ctx.addInitScript(([f, fr]) => { window.__themes = f; window.__frost = fr; localStorage.setItem("skykeep.theme", "frost"); }, [files(["frost", FROST]), frost]);
+    await ctx.addInitScript(([f, fr, c]) => { window.__themes = f; window.__frost = fr; window.__carriesTint = c; localStorage.setItem("skykeep.theme", "frost"); }, [files(["frost", FROST]), frost, carries]);
     const page = await ctx.newPage();
     page.on("pageerror", (e) => ok(false, `page error: ${e.message}`));
     await page.goto(BASE, { waitUntil: "networkidle" });
@@ -196,6 +196,33 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
     await page.waitForTimeout(300);
     ok(!(await frosted(page)) && (await bodyAlpha(page)) === 1, "Skykeep's own look draws the window solid at once");
     ok((await page.evaluate(() => window.__frostChosen ?? [])).at(-1) === false, "and windows made from then on are solid");
+    await ctx.close();
+  }
+  {
+    // Let go of a frosted theme while the app is slow to answer, as on a real desktop: every
+    // frame, the page paints its own colour or the window still has its tint to carry. Marked
+    // only once the app answered, the page stayed clear with no tint for some frames and the
+    // desktop's light grey flashed through the window.
+    const { ctx, page } = await open({ now: true, possible: true, chosen: true }, true);
+    await page.evaluate(() => {
+      const inner = window.__TAURI_INTERNALS__;
+      const invoke = inner.invoke.bind(inner);
+      inner.invoke = (cmd, args, opts) =>
+        cmd === "frost_choose" || cmd === "window_tint" ? new Promise((r) => setTimeout(() => r(invoke(cmd, args, opts)), 300)) : invoke(cmd, args, opts);
+      window.__bare = [];
+      const tick = () => {
+        const root = document.documentElement;
+        const clear = getComputedStyle(document.body).backgroundColor.match(/rgba\([^)]*,\s*0\)$/) !== null;
+        const tint = getComputedStyle(root).getPropertyValue("--window-tint").trim();
+        if (clear && !tint) window.__bare.push(performance.now());
+        if (window.__bare.length < 1000 && performance.now() < (window.__until ??= performance.now() + 3000)) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await choose(page, "Skykeep");
+    await page.waitForTimeout(900);
+    const bare = await page.evaluate(() => window.__bare.length);
+    ok(bare === 0, `letting go of a frosted theme, no frame leaves the window unpainted (${bare} did)`);
     await ctx.close();
   }
   {

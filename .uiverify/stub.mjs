@@ -1000,7 +1000,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "photo_play": (window.__plays ??= []).push(args); return null;
         case "video_base": return window.__videoBase ?? null;
         case "video_support": return window.__videoSupport ?? { h264: true, hevc: true, missing: [] };
-        case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return null;
+        // `__carriesTint`: answered as the app answers for a see-through window (main.rs
+        // window_tint), the window carrying a frosted page's tint; otherwise as outside the app.
+        case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return window.__carriesTint ? args.alpha !== undefined && args.alpha < 255 : null;
         case "window_fullscreen": (window.__fullscreen ??= []).push(args.on); return args.on;
         case "photo_download": (window.__downloads ??= []).push(args); return `/home/test/Downloads/IMG_${args.id}.JPG`;
         // Linux's answer (the app put it on the clipboard: nothing back) unless a test hands the

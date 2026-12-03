@@ -63,23 +63,49 @@ async function settleNow() {
   } catch {
     /* outside the app: never frosted */
   }
+  mark();
+}
+
+/**
+ * The root marked frosted, or not, now, in the same task as whatever changed the theme: the
+ * theme's colours and this mark go together, so no frame is drawn with one and not the other.
+ * Marked after the app had answered, a theme let go of left the page clear (still "frosted",
+ * the window carrying the tint) with no tint left to carry: for a few frames nothing painted
+ * the window, and GTK's own light grey flashed through it.
+ */
+function mark() {
+  // Not yet told whether this window was made see-through: left as the first paint drew it
+  // until the app answers (settle), rather than solid for a moment and then frosted.
+  if (state === null) return;
+  const known = storedThemeFile() === null || themesRead();
   // Until the theme is read, a see-through window keeps the frost the theme's cached look drew.
-  const wanted = known ? frostsThisScheme() : state?.chosen === true;
+  const wanted = known ? frostsThisScheme() : state.chosen === true;
   const root = document.documentElement;
-  if (state?.now && wanted && !solidAsked()) root.dataset.frost = "";
-  else delete root.dataset.frost;
+  if (state.now && wanted && !solidAsked()) {
+    root.dataset.frost = "";
+  } else {
+    delete root.dataset.frost;
+    // Solid: the page paints its own colour at once, whatever the window has been told yet.
+    delete root.dataset.nativeTint;
+  }
   for (const fn of heard) fn();
+}
+
+/** Marked now, and the app told after. */
+function follow() {
+  mark();
+  void settle();
 }
 
 /** Every window: settled at start, and again whenever the theme or the system changes. */
 export function followFrost() {
   void settle();
-  onThemes(() => void settle());
+  onThemes(follow);
   window.addEventListener("storage", (e) => {
-    if (e.key === null || e.key === "skykeep.theme") void settle();
+    if (e.key === null || e.key === "skykeep.theme") follow();
   });
-  window.matchMedia?.("(prefers-reduced-transparency: reduce)").addEventListener?.("change", () => void settle());
+  window.matchMedia?.("(prefers-reduced-transparency: reduce)").addEventListener?.("change", follow);
   // Light and Dark switched: a theme may frost one and not the other.
-  new MutationObserver(() => void settle()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme"] });
-  window.matchMedia?.("(forced-colors: active)").addEventListener?.("change", () => void settle());
+  new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme"] });
+  window.matchMedia?.("(forced-colors: active)").addEventListener?.("change", follow);
 }
