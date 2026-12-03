@@ -605,4 +605,37 @@
     <string name="launcher_reminders">Skykeep Pengingat</string>
     <string name="launcher_photos">Skykeep Foto</string>
     <string name="launcher_drive">Skykeep Drive</string>
+
+    <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
+    <string name="report_title">Laporkan Masalah</string>
+    <string name="report_area">Bagian Skykeep</string>
+    <string name="report_area_notes">Catatan</string>
+    <string name="report_area_reminders">Pengingat</string>
+    <string name="report_area_calendar">Kalender</string>
+    <string name="report_area_contacts">Kontak</string>
+    <string name="report_area_drive">iCloud Drive</string>
+    <string name="report_area_photos">Foto</string>
+    <string name="report_area_sign_in">Masuk atau akun</string>
+    <string name="report_area_sync">Sinkronisasi umum</string>
+    <string name="report_area_folders">Folder di pengelola file</string>
+    <string name="report_area_install">Pengaturan, instalasi, atau pembaruan</string>
+    <string name="report_area_other">Lainnya</string>
+    <string name="report_summary">Apa yang terjadi</string>
+    <string name="report_summary_placeholder">Dalam satu kalimat</string>
+    <string name="report_record_title">Rekam saat Anda mengulanginya</string>
+    <string name="report_record_hint">Skykeep mencatat apa yang ditanyakannya ke iCloud dan jawabannya, tidak pernah data Anda, hingga 30 menit.</string>
+    <string name="report_record">Rekam</string>
+    <string name="report_recording">Merekam untuk laporan</string>
+    <string name="report_stop">Hentikan</string>
+    <string name="report_review">Tinjau</string>
+    <string name="report_review_title">Isi laporan</string>
+    <string name="report_review_hint">Persis yang akan disimpan. Nama, alamat, dan nama file dihapus.</string>
+    <string name="report_back">Kembali</string>
+    <string name="report_save">Bagikan dan Buka GitHub</string>
+    <string name="report_saved_android">Lampirkan %1$s ke issue yang terbuka.</string>
+    <string name="report_share_again">Bagikan Laporan Lagi</string>
+    <plurals name="report_minutes_left">
+        <item quantity="one">Sisa 1 menit</item>
+        <item quantity="other">Sisa %1$d menit</item>
+    </plurals>
 </resources>

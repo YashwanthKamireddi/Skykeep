@@ -997,6 +997,19 @@ impl Inner {
                                     Some(now) if now.generation != generation => {
                                         // What Apple has now is what the next send replaces.
                                         now.replaces = Some(sent.item.clone());
+                                        // Sent as a conflicted copy: the file here is that copy
+                                        // from now on, under its name (`became_copy`). Left
+                                        // under its own, the next send went into the copy and
+                                        // renamed it to that name, which Apple refuses while
+                                        // the other device's file has it; tried again, it
+                                        // found the copy changed and made another (#497).
+                                        let copy = sent.item.display_name();
+                                        if sent.conflicted
+                                            && now.name == p.name
+                                            && w.rename_staging(ino, &now.name, &copy).is_ok()
+                                        {
+                                            now.name = copy;
+                                        }
                                         Some(false)
                                     }
                                     Some(_) => {
@@ -1011,6 +1024,12 @@ impl Inner {
                             let _ = me.remote.delete(&sent.item).await;
                             return;
                         };
+                        if sent.conflicted {
+                            me.became_copy(ino, &folder, &sent.item);
+                            if let Some(w) = &me.writes {
+                                w.save();
+                            }
+                        }
                         if done {
                             if let Some(w) = &me.writes {
                                 w.drop_staging(ino);
@@ -1383,6 +1402,28 @@ impl Inner {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .bind(ino, &Inodes::local_item(ino, folder, &scratch));
         Some(taken)
+    }
+
+    /// The file `ino` sent as the conflicted copy `copy` (its folder's file had changed on
+    /// another device): that copy from now on, as the Windows folder makes it
+    /// (cloud_local::become_copy). A program holding it open goes on with the copy, its next
+    /// write goes into the copy, and the other device's file is listed at the name under an
+    /// inode of its own — never written over by this file's next save, nor shown with this
+    /// file's bytes.
+    fn became_copy(&self, ino: u64, folder: &DriveItem, copy: &DriveItem) {
+        // Still waiting to go (written again meanwhile): under the name it waits under.
+        let name = self.pending(ino).map_or_else(
+            || crate::shown_name(&copy.display_name(), crate::Names::HERE),
+            |p| p.name,
+        );
+        let mut inodes = self
+            .inodes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inodes.bind(ino, copy);
+        if let Some(parent) = inodes.ino_of(&folder.drivewsid) {
+            inodes.place(ino, parent, &name);
+        }
     }
 
     fn restage(&self, ino: u64, from: &str, to: &str) -> Result<(), Errno> {
