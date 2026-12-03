@@ -73,6 +73,7 @@ mod push;
 mod recover;
 mod refresh;
 mod reminders_cmds;
+mod report;
 use quince_backup::saving;
 mod send;
 // Skykeep's results in GNOME's and KDE's own search, on the session bus.
@@ -654,6 +655,22 @@ async fn download_reveal(path: String, app: tauri::AppHandle) -> UiResult<()> {
 /// Quince sends nothing anywhere.
 #[tauri::command]
 async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiResult<String> {
+    let out = diagnostic_text(&app, &data, true).await?;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = dir.join(format!(
+        "Skykeep diagnostics {}.txt",
+        jiff::Zoned::now().strftime("%Y-%m-%d %H.%M")
+    ));
+    tokio::fs::write(&path, out)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// The diagnostic report's text: the system (system.rs), each service's last sync and error,
+/// and, with `crashes`, the newest crash reports (Report a Problem carries those as files of
+/// their own).
+async fn diagnostic_text(app: &tauri::AppHandle, data: &Data, crashes: bool) -> UiResult<String> {
     let health = {
         let library = data.0.lock().await;
         library.sync_health().map_err(|e| e.to_string())?
@@ -674,7 +691,7 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
     let mut out = String::new();
     use std::fmt::Write as _;
     let _ = writeln!(out, "Skykeep diagnostic report");
-    for (label, value) in system::facts(&app).await {
+    for (label, value) in system::facts(app).await {
         let _ = writeln!(out, "{label}: {value}");
     }
     let _ = writeln!(out, "Written: {}", jiff::Timestamp::now());
@@ -695,22 +712,71 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
         );
     }
     // The latest crashes, as crash.rs wrote them.
-    let crashes = crash::recent(3);
-    if !crashes.is_empty() {
-        let _ = writeln!(out, "\nLatest crashes ({}):", crashes.len());
-        for c in &crashes {
+    let recent = if crashes {
+        crash::recent(3)
+    } else {
+        Vec::new()
+    };
+    if !recent.is_empty() {
+        let _ = writeln!(out, "\nLatest crashes ({}):", recent.len());
+        for c in &recent {
             let _ = writeln!(out, "\n{}", scrub_lines(c, &scrub));
         }
     }
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    let path = dir.join(format!(
-        "Skykeep diagnostics {}.txt",
-        jiff::Zoned::now().strftime("%Y-%m-%d %H.%M")
-    ));
-    tokio::fs::write(&path, out)
+    Ok(out)
+}
+
+/// Report a Problem's Review: every file the report will hold, made and scrubbed now and kept
+/// for Save (report.rs), so what the person reads is what is saved. `area` is the part's key
+/// (report.rs `AREAS`).
+#[tauri::command]
+async fn report_prepare(
+    area: String,
+    summary: String,
+    app: tauri::AppHandle,
+    data: State<'_, Data>,
+) -> UiResult<Vec<report::Part>> {
+    let diagnostic = diagnostic_text(&app, &data, false).await?;
+    let scrub = report::Scrub::here(&app);
+    let area = report::area_name(&area).to_string();
+    crate::cpu::run(move || report::prepare(report::Words { area, summary }, &diagnostic, &scrub))
         .await
-        .map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Report a Problem's Save: the files Review showed, zipped into the Skykeep folder in
+/// Downloads and shown in the file manager, and the bug form opened, filled in. A recording
+/// for the report ends here.
+#[tauri::command]
+async fn report_save(app: tauri::AppHandle) -> UiResult<report::Saved> {
+    use tauri_plugin_opener::OpenerExt;
+    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    let version = app.package_info().version.to_string();
+    let facts = system::facts(&app).await;
+    let fact = |label: &str| {
+        facts
+            .iter()
+            .find(|(l, _)| *l == label)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let system = [fact("System"), fact("Desktop"), fact("Installed from")]
+        .into_iter()
+        .filter(|v| !v.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let system = report::Scrub::here(&app).text(&system);
+    let (saved, url) =
+        crate::cpu::run(move || report::save(&report::folder(&downloads), &version, &system))
+            .await??;
+    // A recording made for this report has done its work: it ends with the report saved. One
+    // the person started with SKYKEEP_LOG runs on.
+    if diagnostics::status().by == Some(diagnostics::By::Recording) {
+        diagnostics::record_stop();
+    }
+    // Shown and opened as conveniences: the zip is saved whether or not either works.
+    let _ = app.opener().reveal_item_in_dir(&saved.path);
+    let _ = app.opener().open_url(url, None::<&str>);
+    Ok(saved)
 }
 
 /// Settings' Record: diagnostics on while the person makes a problem happen again, for at most
@@ -8476,6 +8542,8 @@ fn main() {
             diagnostics_record_start,
             diagnostics_record_stop,
             diagnostics_record_status,
+            report_prepare,
+            report_save,
             download_reveal,
             note_paragraph,
             note_save,

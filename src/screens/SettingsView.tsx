@@ -11,6 +11,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
 import { UnlockSheet } from "./photos/UnlockSheet";
+import { RecordingBanner, ReportSheet } from "../components/ReportProblem";
 import {
   api,
   EXPORT_CANCELLED,
@@ -27,6 +28,8 @@ import {
   messageOf,
   PHOTO_CACHE,
   photoCacheApi,
+  reportApi,
+  type RecordStatus,
   downloadRecordApi,
   RECORD_WHYS,
   type RecordDay,
@@ -665,6 +668,21 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   const [login, setLogin] = useState<LoginItem | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
   const [licences, setLicences] = useState(false);
+  // Report a Problem's sheet, and its recording, which outlives the sheet: asked again when
+  // Settings opens and when the 30 minutes are up, so the line goes when the backend stops.
+  const [reporting, setReporting] = useState(false);
+  const [recording, setRecording] = useState<RecordStatus | null>(null);
+  useEffect(() => {
+    reportApi.recordStatus().then(setRecording, () => setRecording(null));
+  }, []);
+  useEffect(() => {
+    if (!recording?.on || recording.secondsLeft == null) return;
+    const id = window.setTimeout(
+      () => void reportApi.recordStatus().then(setRecording, () => setRecording(null)),
+      Math.min(recording.secondsLeft, 60) * 1000 + 500,
+    );
+    return () => window.clearTimeout(id);
+  }, [recording]);
   const { report, syncing, refresh } = useSync();
   const notKept = useNotKept();
   const [pane, setPane] = useState<PaneId>("home");
@@ -837,6 +855,12 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
       </nav>
       <div className="prefs-main" ref={mainRef}>
         <div className="prefs-column">
+        {recording?.on && (
+          <RecordingBanner
+            status={recording}
+            onStop={() => void reportApi.recordStop().then(setRecording, (e) => setError(messageOf(e)))}
+          />
+        )}
         <Pane id="home" shown={pane === "home"} title={t("settings.home")} hideTitle>
             <HomeSearch onSummon={() => choose("home")}>
               <div className="prefs-hero">
@@ -1124,6 +1148,15 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   {t("common.save")}
                 </button>
               </div>
+              <div className="settings-row">
+                <span className="settings-label settings-stack">
+                  {t("report.row")}
+                  <span className="settings-hint">{t("report.rowHint")}</span>
+                </span>
+                <button className="quiet" aria-label={t("report.row")} onClick={() => setReporting(true)}>
+                  {t("common.open")}
+                </button>
+              </div>
               {/* Where Skykeep is made, in the open: most who install it from a store never see it. */}
               <div className="settings-row">
                 <span className="settings-label settings-stack">
@@ -1144,6 +1177,17 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
           </Pane>
         </div>
       </div>
+      {reporting && (
+        <ReportSheet
+          recording={recording}
+          onRecord={() => {
+            setReporting(false);
+            reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
+          }}
+          onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
+          onClose={() => setReporting(false)}
+        />
+      )}
       {licences && (
         <Suspense fallback={null}>
           <LicencesSheet onClose={() => setLicences(false)} />

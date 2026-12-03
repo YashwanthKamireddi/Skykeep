@@ -2013,5 +2013,41 @@
     "screenOpenAgain": "Buka {name} Lagi",
     "andMore": "dan {count} lainnya",
     "actionInNotice": "{message}. {action} ada di pemberitahuan."
+  },
+  "report": {
+    "row": "Laporkan Masalah",
+    "rowHint": "Mengumpulkan yang dibutuhkan laporan bug. Tidak ada yang dikirim sampai Anda mempostingnya.",
+    "title": "Laporkan Masalah",
+    "area": "Bagian Skykeep",
+    "areaChoose": "Pilih",
+    "areas": {
+      "notes": "Catatan",
+      "reminders": "Pengingat",
+      "calendar": "Kalender",
+      "contacts": "Kontak",
+      "drive": "iCloud Drive",
+      "photos": "Foto",
+      "signIn": "Masuk atau akun",
+      "sync": "Sinkronisasi umum",
+      "folders": "Folder di pengelola file",
+      "install": "Pengaturan, instalasi, atau pembaruan",
+      "other": "Lainnya"
+    },
+    "summary": "Apa yang terjadi",
+    "summaryPlaceholder": "Dalam satu kalimat",
+    "recordTitle": "Rekam saat Anda mengulanginya",
+    "recordHint": "Skykeep mencatat apa yang ditanyakannya ke iCloud dan jawabannya, tidak pernah data Anda, hingga 30 menit.",
+    "record": "Rekam",
+    "recording": "Merekam untuk laporan",
+    "minutesLeftOne": "Sisa 1 menit",
+    "minutesLeftMany": "Sisa {count} menit",
+    "stop": "Hentikan",
+    "review": "Tinjau",
+    "reviewTitle": "Isi laporan",
+    "reviewHint": "Persis yang akan disimpan. Nama, alamat, dan nama file dihapus.",
+    "back": "Kembali",
+    "save": "Simpan dan Buka GitHub",
+    "savedTitle": "Laporan disimpan",
+    "saved": "Seret {file} dari folder Skykeep di Unduhan ke issue yang terbuka."
   }
 }

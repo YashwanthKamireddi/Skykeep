@@ -2013,5 +2013,41 @@
     "screenOpenAgain": "Open {name} Again",
     "andMore": "and {count} more",
     "actionInNotice": "{message}. {action} is in the notice."
+  },
+  "report": {
+    "row": "Report a Problem",
+    "rowHint": "Gathers what a bug report needs. Nothing is sent until you post it.",
+    "title": "Report a Problem",
+    "area": "Part of Skykeep",
+    "areaChoose": "Choose",
+    "areas": {
+      "notes": "Notes",
+      "reminders": "Reminders",
+      "calendar": "Calendar",
+      "contacts": "Contacts",
+      "drive": "iCloud Drive",
+      "photos": "Photos",
+      "signIn": "Sign-in or account",
+      "sync": "Sync in general",
+      "folders": "Folders in the file manager",
+      "install": "Settings, install or updates",
+      "other": "Something else"
+    },
+    "summary": "What happened",
+    "summaryPlaceholder": "In one sentence",
+    "recordTitle": "Record while you reproduce it",
+    "recordHint": "Skykeep notes what it asks iCloud and what comes back, never your data, for up to 30 minutes.",
+    "record": "Record",
+    "recording": "Recording for a report",
+    "minutesLeftOne": "1 minute left",
+    "minutesLeftMany": "{count} minutes left",
+    "stop": "Stop",
+    "review": "Review",
+    "reviewTitle": "What the report includes",
+    "reviewHint": "Exactly what will be saved. Names, addresses and file names are taken out.",
+    "back": "Back",
+    "save": "Save and Open GitHub",
+    "savedTitle": "Report saved",
+    "saved": "Drag {file} from the Skykeep folder in Downloads into the issue that opened."
   }
 }

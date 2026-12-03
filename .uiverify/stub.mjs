@@ -1237,6 +1237,25 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           return { ...c };
         }
         case "alerts_shown": return window.__alertsShown ?? true;
+        // Report a Problem: the recording's switch, Review's files and Save, counted for the suite.
+        case "diagnostics_record_start": window.__recording = true; return { on: true, by: "recording", secondsLeft: 1800 };
+        case "diagnostics_record_stop": window.__recording = false; return { on: false, by: null, secondsLeft: null };
+        case "diagnostics_record_status": return window.__recording ? { on: true, by: "recording", secondsLeft: 1800 } : { on: false, by: null, secondsLeft: null };
+        case "report_prepare": {
+          window.__reportPrepared = (window.__reportPrepared ?? 0) + 1;
+          window.__reportArgs = args;
+          if (window.__reportFails) throw window.__reportFails;
+          return [
+            { name: "report.txt", text: `Skykeep problem report\nPart of Skykeep: ${args.area === "drive" ? "iCloud Drive" : args.area}\nWhat happened: ${args.summary}\n` },
+            { name: "system.txt", text: "Skykeep diagnostic report\nSkykeep: 0.1.58 (x86_64)\nInstalled from: AppImage\nSystem: Fedora Linux 43" },
+            { name: "diagnostics.log", text: "2026-12-03T21:00:00Z diagnostics on (recording for a report)\n2026-12-03T21:00:02Z ← 200 p01-drivews.icloud.com/retrieveItemDetailsInFolders" },
+            { name: "crash-1.txt", text: "Skykeep 0.1.58 crashed\nThread: main\nWhere: src-tauri/src/outbox.rs:412" },
+          ];
+        }
+        case "report_save":
+          window.__reportSaved = (window.__reportSaved ?? 0) + 1;
+          window.__recording = false;
+          return { path: "/home/user/Downloads/Skykeep/Skykeep report 2026-12-03 21.07.30.zip", fileName: "Skykeep report 2026-12-03 21.07.30.zip" };
         case "diagnostics_save": (window.__diagnostics = (window.__diagnostics ?? 0) + 1); return "/home/user/Downloads/Skykeep diagnostics 2026-10-18 20.00.txt";
         case "account_info": return { name: "Asha Rao", email: "asha@example.com", photoContact: window.__mePhoto ?? null, webAccessAllowed: window.__webAccess ?? true, dataProtection: false, termsUpdateNeeded: Boolean(window.__termsNeeded), repairNeeded: Boolean(window.__repairNeeded) };
         // Asking Apple for the account again: counted, and answering what the test set next.

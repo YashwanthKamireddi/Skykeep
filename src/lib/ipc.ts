@@ -1595,6 +1595,24 @@ export type ICloudStorage = {
   almostFull: boolean;
 };
 
+/** Whether the diagnostics log is on, why, and for how many more seconds (diagnostics.rs). */
+export type RecordStatus = { on: boolean; by: "environment" | "recording" | null; secondsLeft: number | null };
+/** One file of a problem report, word for word as it will be saved (report.rs). */
+export type ReportPart = { name: string; text: string };
+
+/** Report a Problem: recording while it is reproduced, Review, and Save. Nothing is sent. */
+export const reportApi = {
+  recordStart: () => invoke<RecordStatus>("diagnostics_record_start"),
+  recordStop: () => invoke<RecordStatus>("diagnostics_record_stop"),
+  recordStatus: () => invoke<RecordStatus>("diagnostics_record_status"),
+  /** Every file the report will hold, made and kept for Save. `area` is the part's key (AREAS). */
+  prepare: (area: string, summary: string) => invoke<ReportPart[]>("report_prepare", { area, summary }),
+  /** The files Review showed, zipped into Downloads › Skykeep; the bug form opens, filled in. */
+  save: () => invoke<{ path: string; fileName: string }>("report_save"),
+  /** Show the saved zip in the file manager. */
+  reveal: (path: string) => invoke<void>("download_reveal", { path }),
+};
+
 export const backupApi = {
   status: () => invoke<BackupStatus>("backup_status"),
   /** On into `folder` (from the folder dialog), or off with `null`; the Hidden album, iCloud Drive. */

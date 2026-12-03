@@ -178,6 +178,11 @@ pub fn status() -> Status {
     status_of(log.switch, Instant::now())
 }
 
+/// The log file, once the data folder is known: Report a Problem carries its end.
+pub fn path() -> Option<PathBuf> {
+    lock().path.clone()
+}
+
 fn turn_on(by: By) -> Status {
     let now = Instant::now();
     let mut log = lock();

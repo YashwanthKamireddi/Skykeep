@@ -2013,5 +2013,41 @@
     "screenOpenAgain": "Rouvrir {name}",
     "andMore": "et {count} de plus",
     "actionInNotice": "{message}. {action} se trouve dans l’information."
+  },
+  "report": {
+    "row": "Signaler un problème",
+    "rowHint": "Rassemble ce dont un rapport de bug a besoin. Rien n’est envoyé tant que vous ne le publiez pas.",
+    "title": "Signaler un problème",
+    "area": "Partie de Skykeep",
+    "areaChoose": "Choisir",
+    "areas": {
+      "notes": "Notes",
+      "reminders": "Rappels",
+      "calendar": "Calendrier",
+      "contacts": "Contacts",
+      "drive": "iCloud Drive",
+      "photos": "Photos",
+      "signIn": "Connexion ou compte",
+      "sync": "Synchronisation en général",
+      "folders": "Dossiers dans le gestionnaire de fichiers",
+      "install": "Réglages, installation ou mises à jour",
+      "other": "Autre chose"
+    },
+    "summary": "Ce qui s’est passé",
+    "summaryPlaceholder": "En une phrase",
+    "recordTitle": "Enregistrer pendant que vous le reproduisez",
+    "recordHint": "Skykeep note ce qu’il demande à iCloud et ce qui revient, jamais vos données, pendant 30 minutes au plus.",
+    "record": "Enregistrer",
+    "recording": "Enregistrement pour un rapport",
+    "minutesLeftOne": "Encore 1 minute",
+    "minutesLeftMany": "Encore {count} minutes",
+    "stop": "Arrêter",
+    "review": "Vérifier",
+    "reviewTitle": "Ce que contient le rapport",
+    "reviewHint": "Exactement ce qui sera enregistré. Les noms, adresses et noms de fichiers sont retirés.",
+    "back": "Retour",
+    "save": "Enregistrer et ouvrir GitHub",
+    "savedTitle": "Rapport enregistré",
+    "saved": "Glissez {file} du dossier Skykeep dans Téléchargements vers l’issue qui s’est ouverte."
   }
 }
