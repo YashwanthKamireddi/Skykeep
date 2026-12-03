@@ -6295,17 +6295,39 @@ fn spawn_auto_sync(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
             keep_signed_in(&app, &client).await;
             let data = app.state::<Data>();
             let calendar = calendar_read.is_none_or(|at| at.elapsed() >= CALENDAR_SAFETY_NET);
-            if calendar {
-                calendar_read = Some(std::time::Instant::now());
-            }
+            let asked_at = std::time::Instant::now();
             let mut result = refresh::routine(&client, &data.0, calendar).await;
             again_if_renewed(&app, &client, &data.0, &mut result, false).await;
+            if calendar {
+                calendar_read = calendar_read_after(&result, asked_at, calendar_read);
+            }
             data_access::after_pass(&app, &client).await;
             alerts::changed();
             warm_contact_photos(app.clone());
             app.emit(SYNCED, told(&result)).ok();
         }
     });
+}
+
+/// When the timer's whole read of the calendar counts as done, after a pass that asked for it
+/// at `asked_at`: then, unless the calendar failed, which leaves it due at the next tick. Its
+/// watch never reads the calendar for a failure (its first answer only seeds what it compares
+/// against), so a read lost to a network not up yet, marked done all the same, left Calendar
+/// saying it was offline for the hour until the next safety net while every other app synced.
+fn calendar_read_after(
+    result: &refresh::Refresh,
+    asked_at: std::time::Instant,
+    before: Option<std::time::Instant>,
+) -> Option<std::time::Instant> {
+    let failed = result
+        .services
+        .iter()
+        .any(|r| r.service == "calendar" && r.outcome == refresh::Outcome::Failed);
+    if failed {
+        before
+    } else {
+        Some(asked_at)
+    }
 }
 
 /// A finished pass as the screens are told it at the end: its report and freshness, with
@@ -8536,6 +8558,41 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+
+    /// The timer's whole read of the calendar counts as done only when it did not fail: one
+    /// lost to a network not up yet is asked again at the next tick, not an hour later.
+    #[test]
+    fn a_failed_calendar_read_is_due_again_at_the_next_tick() {
+        use std::time::{Duration, Instant};
+        let pass = |outcome| super::refresh::Refresh {
+            services: vec![super::refresh::ServiceReport {
+                outcome,
+                ..quince_sync::pass::unavailable("calendar")
+            }],
+            as_of: None,
+            took_ms: 0,
+            changed: None,
+            items: None,
+            generation: 0,
+        };
+        let asked = Instant::now();
+        let long_ago = asked.checked_sub(Duration::from_secs(2 * 60 * 60));
+        let failed = pass(super::refresh::Outcome::Failed);
+        assert_eq!(super::calendar_read_after(&failed, asked, None), None);
+        assert_eq!(
+            super::calendar_read_after(&failed, asked, long_ago),
+            long_ago,
+            "still due"
+        );
+        let read = pass(super::refresh::Outcome::Ok);
+        assert_eq!(super::calendar_read_after(&read, asked, None), Some(asked));
+        // Unavailable or waiting on an approval is not a failure to try again for.
+        let paused = pass(super::refresh::Outcome::Paused);
+        assert_eq!(
+            super::calendar_read_after(&paused, asked, long_ago),
+            Some(asked)
+        );
+    }
 
     /// A window's title bar is never carried from one session to the next: taken off under
     /// Hyprland, it stayed off in GNOME and Plasma. Under a tiling compositor nothing it sizes
