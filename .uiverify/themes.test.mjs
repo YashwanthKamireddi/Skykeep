@@ -56,10 +56,16 @@ test("unreadable text is made to read, and said", () => {
 });
 
 test("a background alone still keeps Skykeep's text readable on it", () => {
-  // A light background in Dark: Skykeep's light text would vanish, so it is darkened.
+  // A light background in Dark: the window runs light, so what the theme leaves out is Skykeep's
+  // own for a light window (tokens.css under data-ground), its text included: nothing is moved.
   const r = resolve({ background: "#e8e8e8", sheet: "#f4f4f4" }, "dark");
-  assert.ok(contrast(hexRgb(r.text["--text"]), hexRgb("#e8e8e8")) >= 7, r.text["--text"]);
-  assert.ok(r.adjusted.some((a) => a.key === "dark.text"));
+  assert.equal(r.text["--text"], undefined, "Skykeep's light window's text, drawn by tokens.css");
+  assert.deepEqual(r.adjusted, []);
+  for (const bg of ["#e8e8e8", "#f4f4f4"]) assert.ok(contrast(hexRgb("#151a22"), hexRgb(bg)) >= 7);
+  // A dark window in Light, the same the other way.
+  const l = resolve({ background: "#1e1e2e" }, "light");
+  assert.equal(l.text["--text"], undefined);
+  assert.deepEqual(l.adjusted, []);
 });
 
 test("text that already reads is kept exactly", () => {

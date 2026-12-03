@@ -156,6 +156,34 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
 }
 
 {
+  // A window that runs against its appearance's name is drawn as what it is: what the theme
+  // leaves out (the sheet, the lines, the edges), Increase Contrast's firmer greys and the
+  // controls' own colours are those of a light window on a light one, a dark window on a dark one.
+  const WAL = { schema: 1, name: "Wal", dark: { background: "#f2efe9", text: "#2b2a28", accent: "#7a4b9e" } };
+  const NIGHT = { schema: 1, name: "Night", light: { background: "#1e1e2e", text: "#cdd6f4" } };
+  const { ctx, page } = await fresh({}, (f) => { window.__themes = f; localStorage.setItem("skykeep.theme", "wal"); }, null);
+  await page.evaluate((f) => { window.__themes = f; }, files(["wal", WAL], ["night", NIGHT]));
+  await page.waitForTimeout(2300);
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  // As written or as the build minifies it (0.11 or .11).
+  const num = (v) => v.replace(/ 0\./g, " .");
+  const contrast = (on) => page.evaluate((v) => (v ? document.documentElement.setAttribute("data-contrast", "more") : document.documentElement.removeAttribute("data-contrast")), on);
+  ok((await token(page, "--sheet")) === "#ffffff" && num(await token(page, "--separator")) === "rgba(21, 26, 34, .11)" && (await scheme()) === "light",
+    `a Dark that runs light takes a light window's sheet, lines and controls (${await token(page, "--sheet")}, ${await token(page, "--separator")}, ${await scheme()})`);
+  await contrast(true);
+  ok((await token(page, "--text-2")) === "#333c4a" && num(await token(page, "--separator")) === "rgba(0, 0, 0, .42)",
+    `and Increase Contrast's dark greys and lines, not white ones on a light window (${await token(page, "--text-2")}, ${await token(page, "--separator")})`);
+  await contrast(false);
+  await choose(page, "Night");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(300);
+  await contrast(true);
+  ok((await token(page, "--text-2")) === "#d3dae3" && num(await token(page, "--separator")) === "rgba(255, 255, 255, .45)" && (await scheme()) === "dark",
+    `a Light that runs dark takes Increase Contrast's light greys and lines (${await token(page, "--text-2")}, ${await token(page, "--separator")})`);
+  await ctx.close();
+}
+
+{
   // No theme chosen, Settings closed: the folder isn't read at all, so an idle window wakes for nothing.
   const ctx = await b.newContext({ viewport: { width: 1200, height: 800 }, colorScheme: "dark" });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });

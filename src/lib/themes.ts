@@ -206,6 +206,14 @@ const rgb = (hex: string) => hexRgb(hex);
 const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "darker" : "lighter");
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
+/**
+ * Which way an appearance's window really runs: by its own background where the theme sets one
+ * (a theme's "dark" can be light: pywal's light mode writes there), else the appearance's. What
+ * the theme leaves out is Skykeep's own for a window that way, as tokens.css draws it
+ * (data-ground, look.ts), and is read so here.
+ */
+const runsOf = (colours: Colours | undefined, scheme: Scheme): Scheme =>
+  colours?.background ? (towards(rgb(colours.background)) === "darker" ? "light" : "dark") : scheme;
 
 export interface Resolved {
   /** Custom properties for the window and sheets (left to Pure Black in Dark). */
@@ -226,7 +234,8 @@ export interface Resolved {
  * segmented tracks and caps, under the three text colours. Text is moved to read on them too.
  */
 export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[]; rows: Rgb[] } = { cards: [], rows: [] }): Resolved {
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const adjusted: Adjustment[] = [];
   const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
   const bg = rgb(colours.background ?? d.background);
@@ -248,7 +257,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   if (sidebar) out.surfaces["--plate-rgb"] = triple(sidebar);
   if (colours.background || colours.sheet) {
     // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
-    if (scheme === "light") {
+    if (runs === "light") {
       const veil = mix(bg, sheet, 0.5);
       out.surfaces["--veil-rgb"] = triple(veil);
       out.surfaces["--veil-sheer-rgb"] = triple(sheet);
@@ -438,12 +447,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // fills there; the switch per app, as the accent is.
   const attrs: Record<string, string> = {};
   // Which way each appearance's window really runs, said on the root where it isn't the way its
-  // name says: a theme's "dark" can be light (pywal's light mode writes there). What is drawn
-  // for a dark window only (Pure Black, look.ts) is read from this, never from the name.
+  // name says: a theme's "dark" can be light (pywal's light mode writes there). What Skykeep
+  // draws for a light or a dark window (data-ground, look.ts) is read from this, never the name.
   for (const scheme of ["light", "dark"] as const) {
-    const bg = theme[scheme]?.background;
-    if (!bg) continue;
-    const runs = towards(rgb(bg)) === "darker" ? "light" : "dark";
+    const runs = runsOf(theme[scheme], scheme);
     if (runs !== scheme) attrs[GROUND_ATTRS[scheme]] = runs;
   }
   if (theme.design) {
@@ -482,7 +489,8 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   const colours = theme[scheme];
   if (!colours) return null;
   const r = resolve(colours, scheme);
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const bg = colours.background ?? d.background;
   const text = (token: string, fallback: string) => r.text[token] ?? fallback;
   const accent = r.accent.all?.["--accent-strong"];
@@ -505,7 +513,7 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
     own.map((c) => alpha * c) as unknown as Rgb,
     own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
   ];
-  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   const plate = asked === undefined ? Math.max(PLATE, layerFloor(rgbHex(glass), under, roles)) : PLATE;
   return { own, alpha, floor, glass, plate };
 }
@@ -514,12 +522,13 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
 function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[] }): Ground {
   const colours = theme[scheme] ?? {};
   const r = resolve(colours, scheme, extra);
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const bg = rgb(colours.background ?? d.background);
   const sheet = rgb(colours.sheet ?? d.sheet);
   const f = frostOf(theme, scheme);
   const window: Rgb[] = f ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
-  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   // The glass as drawn: frosted at its plate over the window's tint, solid at 0.96 (--plate).
   const onWindow = (c: Rgb) => (f ? window.map((w) => mix(w, c, f.plate)) : [mix(bg, c, 0.96)]);
   const sidebar = colours.sidebar ? rgb(colours.sidebar) : null;
@@ -534,8 +543,8 @@ function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[
     text2: rgb(r.text["--text-2"] ?? colours.secondaryText ?? d.secondaryText),
     text3: rgb(r.text["--text-3"] ?? colours.tertiaryText ?? d.tertiaryText),
     danger: rgb(r.text["--danger"] ?? colours.danger ?? d.danger),
-    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[scheme]),
-    seeds: { all: seed("accent", OWN_SEEDS[scheme].all), notes: seed("notes", OWN_SEEDS[scheme].notes), calendar: seed("calendar", OWN_SEEDS[scheme].calendar) },
+    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[runs]),
+    seeds: { all: seed("accent", OWN_SEEDS[runs].all), notes: seed("notes", OWN_SEEDS[runs].notes), calendar: seed("calendar", OWN_SEEDS[runs].calendar) },
     surfaces: sidebar ? [bg, sheet, sidebar] : [bg, sheet],
   };
 }
