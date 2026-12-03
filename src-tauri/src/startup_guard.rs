@@ -71,6 +71,15 @@ pub fn failed(error: &dyn std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+/// A start ended by a panic (crash.rs): said on Windows, where there is no console; elsewhere
+/// the panic's own message is already on stderr.
+pub fn crashed(message: &str) {
+    #[cfg(windows)]
+    tell(message);
+    #[cfg(not(windows))]
+    let _ = message;
+}
+
 /// The window could not be made: said, rather than a Skykeep that runs with nothing to see.
 pub fn no_window(error: &dyn std::fmt::Display) {
     #[cfg(windows)]

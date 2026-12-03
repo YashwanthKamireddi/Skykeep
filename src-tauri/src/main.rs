@@ -21,6 +21,7 @@ mod clipboard;
 mod contacts_cmds;
 mod contacts_merge;
 mod cpu;
+mod crash;
 mod data_access;
 mod dav;
 mod diagnostics;
@@ -724,6 +725,14 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
                 .unwrap_or_default()
         );
     }
+    // The latest crashes, as crash.rs wrote them.
+    let crashes = crash::recent(3);
+    if !crashes.is_empty() {
+        let _ = writeln!(out, "\nLatest crashes ({}):", crashes.len());
+        for c in &crashes {
+            let _ = writeln!(out, "\n{}", scrub_lines(c, &scrub));
+        }
+    }
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
     let path = dir.join(format!(
         "Skykeep diagnostics {}.txt",
@@ -733,6 +742,11 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
         .await
         .map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// `scrub` line by line, so a crash report keeps its shape.
+fn scrub_lines(text: &str, scrub: &dyn Fn(&str) -> String) -> String {
+    text.lines().map(scrub).collect::<Vec<_>>().join("\n")
 }
 
 /// What a note's attachment is, to draw it where it sits. Asked of Apple once and kept in the
@@ -7069,6 +7083,7 @@ fn show_window(app: &tauri::AppHandle) -> bool {
     login::shown();
     if let Some(window) = app.get_webview_window("main") {
         timing::mark("main shown");
+        crash::started();
         // Asked for: shown now, and what its page decides once drawn no longer applies.
         first_show::settle("main");
         window.show().ok();
@@ -7626,6 +7641,9 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 fn main() {
     // First, before any thread: how freed memory goes back to the system (#11).
     return_freed_memory();
+    // Every panic written down from the first line on, where the person can find it: a release
+    // build has no console to print one to (crash.rs).
+    crash::install();
     enough_open_files();
     // Another program reading Reminders, Calendar or Notes (`--reminders-today`, cli.rs): the
     // answer from the library on disk, and this launch ends before anything else starts.
@@ -8090,6 +8108,7 @@ fn main() {
                     opened.salvaged
                 );
             }
+            crash::settle(&dir);
             let mut library = opened.library;
             // Settings' Time Format, for the alerts this side writes before any window loads.
             hour_cycle::remember(
@@ -8237,6 +8256,11 @@ fn main() {
             }
             show_when_ready(app.handle());
             timing::mark("setup done");
+            // Started hidden (at login, or for desktop search) no window comes to mark the start
+            // done: setup finished is the start finished.
+            if login::background() || login::search_only() {
+                crash::started();
+            }
             // Photos uploads a quit left half done carry on.
             photos::work(app.handle().clone());
             Ok(())
