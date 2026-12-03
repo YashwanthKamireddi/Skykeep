@@ -37,7 +37,9 @@ const KEY = "quince.language";
 /** The languages in the picker's order. */
 export const LANGUAGES = Object.keys(LOCALES) as ResolvedLanguage[];
 
-const isLanguage = (s: string | null): s is ResolvedLanguage => s !== null && s in LOCALES;
+// Own keys only: `in` also finds what every object inherits, so a stored "constructor" or
+// "__proto__" passed as a language and Calendar failed to draw on "Invalid language tag".
+const isLanguage = (s: string | null): s is ResolvedLanguage => s !== null && Object.prototype.hasOwnProperty.call(LOCALES, s);
 
 /** The languages read so far: English always, another once this window has asked for it. */
 const loaded: Partial<Record<ResolvedLanguage, object>> = { en };
