@@ -102,6 +102,9 @@ windows = { version = "0.62", features = [
     # one is taken back once its reminder is done elsewhere.
     "Data_Xml_Dom",
     "UI_Notifications",
+    # What Windows recorded of a run that ended without quitting (win_events.rs): the Event Log
+    # API, Event Viewer's own reader.
+    "Win32_System_EventLog",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
