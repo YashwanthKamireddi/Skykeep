@@ -19,7 +19,7 @@
 //! a new photo and the one under it goes back to iCloud's copy (`save_as_new_photo`).
 
 use crate::cloud::{folder_item, identity_of, placeholder_state, renew_unless_changed};
-use crate::vacated::{Left, Vacated};
+use crate::vacated::{same_place, Left, Vacated};
 use crate::writes::{send, stays_local, SETTLE};
 use crate::Remote;
 use quince_core::drive::DriveItem;
@@ -228,12 +228,15 @@ async fn settle_and_send(
 /// When a path goes again after a send, if it does: a save made while it went goes after the
 /// usual settle, as any save does (it waited the 25 seconds meant for Apple being unable to
 /// take a file, so a save typed during an upload reached iCloud half a minute late). Apple
-/// unable to take it: in 25 seconds; the file itself stays as it is. Apple's last word on these
-/// bytes: not again — the file written again comes back through the watcher and goes afresh.
+/// unable to take it: in 25 seconds; the file itself stays as it is. A conflicted copy the file
+/// has still to become, while a program holds it: every `HELD`, sending nothing. Apple's last
+/// word on these bytes: not again — the file written again comes back through the watcher and
+/// goes afresh.
 fn again_at(went: &Result<Went, crate::Failed>, now: Instant) -> Option<Instant> {
     match went {
         Ok(Went::Done) => None,
         Ok(Went::ChangedMeanwhile) => Some(now),
+        Ok(Went::Held) => Some(now + HELD),
         Err(e) if e.settled => None,
         Err(_) => Some(now + std::time::Duration::from_secs(25)),
     }
@@ -246,7 +249,13 @@ enum Went {
     Done,
     /// Sent, and saved again while it went: the newer save is still to go.
     ChangedMeanwhile,
+    /// Sent as a conflicted copy, and open in a program that lets no one change the file (Word):
+    /// it becomes that copy once the program lets go of it (`become_copy`).
+    Held,
 }
+
+/// How often a file a program holds is looked at again, to finish what it was waiting for.
+const HELD: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// One path made Apple's: a new folder made there, a new or saved file sent.
 async fn sync_path(
@@ -263,7 +272,13 @@ async fn sync_path(
     else {
         return Ok(Went::Done);
     };
-    if scratch(&name) || !path.exists() {
+    if scratch(&name) {
+        return Ok(Went::Done);
+    }
+    if !path.exists() {
+        // Gone: a conflicted copy it still owed is its own file at Apple, and nothing made at
+        // this name later is taken for it.
+        Owed::settled(staging, path);
         return Ok(Went::Done);
     }
     let state = placeholder_state(path);
@@ -300,6 +315,11 @@ async fn sync_path(
             Box::pin(sync_path(remote, staging, &entry.path(), add_only, vacated)).await?;
         }
         return Ok(Went::Done);
+    }
+    if !add_only {
+        if let Some(owed) = Owed::find(staging, path) {
+            return become_copy(remote, staging, path, owed, vacated).await;
+        }
     }
     let edited_here = matches!(&state, Some((st, _)) if *st != CF_IN_SYNC_STATE_IN_SYNC);
     if add_only && edited_here {
@@ -370,39 +390,134 @@ async fn sync_path(
     if let Some(c) = &claimed {
         let_go_of_moved(remote, staging, c, add_only, vacated).await;
     }
+    if sent.conflicted {
+        // Apple's file had changed elsewhere: ours went beside it as a conflicted copy, and the
+        // file here is that copy from now on, whatever happens next (`become_copy`).
+        let owed = Owed {
+            item: sent.item,
+            sent: before,
+        };
+        owed.write_down(staging, path);
+        return Box::pin(become_copy(remote, staging, path, owed, vacated)).await;
+    }
     if stamp(path) != Some(before) {
         // Changed while it was being sent: it goes again, as it is now — over the version just
         // sent, which is ours. Left naming the version before it, the next send found Apple's
         // file "changed elsewhere" (it was this send) and put a conflicted copy beside it: an
         // app saving every few seconds (Obsidian, #169) made a new copy each time a save landed
         // during an upload. So the file now names what was sent, and goes again once it settles.
-        if !sent.conflicted && !add_only {
+        if !add_only {
             remember_sent(path, &sent.item, state.is_some()).map_err(|e| e.to_string())?;
             vacated.read(path, &sent.item);
         }
         return Ok(Went::ChangedMeanwhile);
     }
-    let mut here = path.to_path_buf();
-    if sent.conflicted {
-        // Apple's file had changed elsewhere: ours went beside it, under its conflicted name,
-        // and is named so here too; Apple's comes down in its place with the next listing.
-        here = path.with_file_name(sent.item.display_name());
-        std::fs::rename(path, &here).map_err(|e| e.to_string())?;
-    }
     // A placeholder already (written in place, or one a save renamed here) has its identity
-    // moved to what was sent, conflicted copy or not: converting a placeholder fails, which left
-    // a conflicted copy still naming the file it clashed with, so its next look clashed again,
-    // a copy of a copy every round without end (#265, seen on Windows 11).
+    // moved to what was sent: converting a placeholder fails.
     if state.is_some() {
-        update(&here, &sent.item).map_err(|e| e.to_string())?;
+        update(path, &sent.item).map_err(|e| e.to_string())?;
     } else {
-        convert(&here, Some(&sent.item)).map_err(|e| e.to_string())?;
+        convert(path, Some(&sent.item)).map_err(|e| e.to_string())?;
     }
     if !add_only {
         // The bytes here are this version now: a save replacing the file next goes over it.
-        vacated.read(&here, &sent.item);
+        vacated.read(path, &sent.item);
     }
     Ok(Went::Done)
+}
+
+/// A conflicted copy sent from a file here, which that file has still to become: Apple's id and
+/// name for it, and the file's stamp when it went. Written down in `staging` (by the file's
+/// path) before anything else is done, so a step that has to wait — Word holding the file,
+/// which lets no one rename it while it is open — or a restart never loses it.
+///
+/// Lost, the file went on naming Apple's version it was read at, so every next look found that
+/// changed elsewhere again and sent the file as one more conflicted copy: ten copies of one
+/// Word document at once (#497), one each time the file changed during a send, or every 25
+/// seconds while Word held it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Owed {
+    item: DriveItem,
+    sent: Stamp,
+}
+
+impl Owed {
+    /// Where the copy owed by the file at `path` is written down: Windows names ignore case.
+    fn receipt(staging: &Path, path: &Path) -> PathBuf {
+        let lower = PathBuf::from(path.to_string_lossy().to_lowercase());
+        staging.join(format!("copy-{:016x}", key_of(&lower)))
+    }
+
+    fn find(staging: &Path, path: &Path) -> Option<Owed> {
+        let bytes = std::fs::read(Self::receipt(staging, path)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    fn write_down(&self, staging: &Path, path: &Path) {
+        let written = std::fs::create_dir_all(staging)
+            .and_then(|()| {
+                serde_json::to_vec(self)
+                    .map_err(std::io::Error::other)
+                    .and_then(|b| std::fs::write(Self::receipt(staging, path), b))
+            })
+            .map_err(|e| e.to_string());
+        if let Err(e) = written {
+            // Still made the copy now, if nothing has to wait.
+            crate::note_about(
+                &format!("writing down a conflicted copy: {e}"),
+                &path.display().to_string(),
+            );
+        }
+    }
+
+    fn settled(staging: &Path, path: &Path) {
+        let _ = std::fs::remove_file(Self::receipt(staging, path));
+    }
+}
+
+/// The file at `path` made the conflicted copy it was sent as: Apple's id for the copy first,
+/// then the copy's name (Apple's file comes down at the old name with the next listing). Its
+/// identity goes first so the rename is the copy's own: never taken for a rename of Apple's
+/// file, nor its old name for a save going into it. Unchanged since it went, it is in sync;
+/// saved again since, that save goes on into the copy at once — never into Apple's file, and
+/// never as another copy. Held open by a program that lets no one change it (Word), it is
+/// tried again shortly, sending nothing meanwhile.
+async fn become_copy(
+    remote: &dyn Remote,
+    staging: &Path,
+    path: &Path,
+    owed: Owed,
+    vacated: &Vacated,
+) -> Result<Went, crate::Failed> {
+    let copy = &owed.item;
+    let state = placeholder_state(path);
+    let ours = identity_of(path).is_some_and(|i| i.drivewsid == copy.drivewsid);
+    if matches!(&state, Some((s, _)) if *s == CF_IN_SYNC_STATE_IN_SYNC) && !ours {
+        // Another file in sync at the name (Apple's, come down since the copy was made): the
+        // copy is a file of its own already, and this one is looked at as any other.
+        Owed::settled(staging, path);
+        return Box::pin(sync_path(remote, staging, path, false, vacated)).await;
+    }
+    if state.is_none() {
+        // A save that replaced the file while the copy waited (Word's dance): it is the copy's
+        // next version, and the Apple file its placeholder stood for is left as it is — never
+        // deleted or renamed for the delete or rename that save made.
+        let _ = vacated.take(path, Instant::now());
+    }
+    if !ours && remember_sent(path, copy, state.is_some()).is_err() {
+        return Ok(Went::Held);
+    }
+    let here = path.with_file_name(copy.display_name());
+    if !same_place(path, &here) && std::fs::rename(path, &here).is_err() {
+        return Ok(Went::Held);
+    }
+    Owed::settled(staging, path);
+    if stamp(&here) == Some(owed.sent) {
+        update(&here, copy).map_err(|e| e.to_string())?;
+        vacated.read(&here, copy);
+        return Ok(Went::Done);
+    }
+    Box::pin(sync_path(remote, staging, &here, false, vacated)).await
 }
 
 /// The Apple file a plain file at `path` is the next version of, when no delete or rename was
@@ -541,7 +656,7 @@ fn key_of(path: &Path) -> u64 {
 }
 
 /// When and how long: what tells a file changed under us.
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Stamp(u64, u128);
 
 fn stamp(path: &Path) -> Option<Stamp> {
@@ -737,6 +852,7 @@ mod tests {
         let now = Instant::now();
         assert_eq!(again_at(&Ok(Went::ChangedMeanwhile), now), Some(now));
         assert_eq!(again_at(&Ok(Went::Done), now), None);
+        assert_eq!(again_at(&Ok(Went::Held), now), Some(now + HELD));
         assert_eq!(
             again_at(&Err("Apple busy".into()), now),
             Some(now + std::time::Duration::from_secs(25))
