@@ -77,6 +77,20 @@ pub(crate) async fn sleep_or_wake(wait: Duration, woken: &mut watch::Receiver<u6
     }
 }
 
+/// The wait after a watch's request failed: doubling from five seconds to five minutes, or
+/// ended by a [`wake`] (the network back, a window to the front), which starts the backoff over.
+/// True when woken: the watch asks again at once. Slept out whatever happened, a watch that had
+/// backed off to five minutes while the network was down went on waiting that long after it
+/// came back.
+async fn back_off(backoff: &mut Duration, woken: &mut watch::Receiver<u64>) -> bool {
+    if sleep_or_wake(*backoff, woken).await {
+        *backoff = Duration::from_secs(5);
+        return true;
+    }
+    *backoff = (*backoff * 2).min(Duration::from_secs(5 * 60));
+    false
+}
+
 /// Where a pass of one service is asked for: the refresher's queue, once it runs.
 static ASK: std::sync::OnceLock<mpsc::UnboundedSender<&'static str>> = std::sync::OnceLock::new();
 
@@ -148,8 +162,11 @@ async fn watch_contacts(
     let mut tokens: Option<quince_icloud::contacts::Tokens> = None;
     let mut backoff = Duration::from_secs(5);
     let mut woken = WAKE.subscribe();
+    let mut again_now = false;
     loop {
-        sleep_or_wake(look_every(presence_for(&app, CONTACTS_WINDOWS)), &mut woken).await;
+        if !std::mem::take(&mut again_now) {
+            sleep_or_wake(look_every(presence_for(&app, CONTACTS_WINDOWS)), &mut woken).await;
+        }
         let session = {
             let guard = client.lock().await;
             let s = guard.session();
@@ -184,8 +201,7 @@ async fn watch_contacts(
             Err(e) => {
                 quiet!("contacts watch: {e}");
                 tokens = None;
-                tokio::time::sleep(backoff).await;
-                backoff = (backoff * 2).min(Duration::from_secs(5 * 60));
+                again_now = back_off(&mut backoff, &mut woken).await;
             }
         }
     }
@@ -289,8 +305,11 @@ async fn watch_calendar(
     let mut seeded = false;
     let mut backoff = Duration::from_secs(5);
     let mut woken = WAKE.subscribe();
+    let mut again_now = false;
     loop {
-        sleep_or_wake(look_every(presence_for(&app, CALENDAR_WINDOWS)), &mut woken).await;
+        if !std::mem::take(&mut again_now) {
+            sleep_or_wake(look_every(presence_for(&app, CALENDAR_WINDOWS)), &mut woken).await;
+        }
         let session = {
             let guard = client.lock().await;
             let s = guard.session();
@@ -323,8 +342,7 @@ async fn watch_calendar(
             }
             Err(e) => {
                 quiet!("calendar watch: {e}");
-                tokio::time::sleep(backoff).await;
-                backoff = (backoff * 2).min(Duration::from_secs(5 * 60));
+                again_now = back_off(&mut backoff, &mut woken).await;
             }
         }
     }
@@ -740,6 +758,20 @@ fn due(next: &[Instant], now: Instant, every: bool) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A watch backed off to five minutes asks again as soon as it is woken (the network back),
+    /// starting its backoff over; slept out, the backoff doubles.
+    #[tokio::test]
+    async fn a_wake_ends_a_watchs_backoff() {
+        let (tx, mut woken) = watch::channel(0u64);
+        let mut backoff = Duration::from_secs(5 * 60);
+        tx.send_modify(|n| *n += 1);
+        assert!(back_off(&mut backoff, &mut woken).await, "woken at once");
+        assert_eq!(backoff, Duration::from_secs(5));
+        let mut short = Duration::from_millis(1);
+        assert!(!back_off(&mut short, &mut woken).await);
+        assert_eq!(short, Duration::from_millis(2));
+    }
 
     #[test]
     fn each_container_is_its_service() {
