@@ -93,18 +93,17 @@ see-through with it, in the theme's own colours:
 - **Menus, popovers, sheets and fields** keep their own solid material, so text never sits over
   text.
 
-`tint` is how much of the window's own colour stays over what is behind, from 0 to 1. Skykeep
-raises it to the least at which every text colour still reads over any wallpaper, white or
-black, blurred or not (for a typical dark theme about 0.79), so frosted can't make Skykeep
-unreadable. The glass of the sidebars is checked the same way, laid over the window, and raised
-where a theme's text would need it.
+`tint` is how much of the window's own colour stays over what is behind, from 0 to 1, kept
+exactly as the theme sets it, as your desktop's own windows keep theirs. Left out, Skykeep uses
+the least tint at which every text colour still reads over any wallpaper, white or black (for a
+typical dark theme about 0.79).
 
 - **Where:** Linux on Wayland (Hyprland, KDE Plasma, GNOME, COSMIC, Sway…). On X11 and on
   Windows the window stays solid for now.
-- **When:** a window is made see-through as it opens, so turning frosted on or off takes effect
-  when Skykeep starts again; Settings offers **Restart**.
+- **When:** each window is made see-through as it opens: one already open when the theme changes
+  follows the next time it opens. There is no setting to turn on.
 - **Solid regardless:** Pure Black, Increase Contrast, Reduce Transparency, and Windows' high
-  contrast. **Settings › General › Frosted Window › Off** keeps it solid too.
+  contrast.
 
 ### Design
 

@@ -580,6 +580,9 @@ async fn run(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str])
     if session_wide(&reports) {
         client.lock().await.session_refused(generation);
     }
+    // A service that failed for want of a network is asked again soon, and at once when the
+    // network comes back, rather than at the next timer, push or focus that happens to ask.
+    crate::push::passes_done(&reports);
 
     let as_of = as_of(data, &reports).await;
     let changed: Vec<_> = reports
@@ -681,6 +684,7 @@ pub async fn status(data: &LibraryLock) -> Refresh {
                 changed: false,
                 items: None,
                 more: false,
+                passing: false,
             }
         })
         .collect();

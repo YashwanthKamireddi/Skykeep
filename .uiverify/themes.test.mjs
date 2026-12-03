@@ -132,15 +132,21 @@ test("a window set with no field gives fields the theme's sheet, not Skykeep's",
 
 import { frostFloor } from "../src/lib/themes.ts";
 
-test("a frosted window keeps enough of its colour for every text to read over any wallpaper", () => {
+test("a frosted window keeps the tint its theme sets, exactly, as the desktop's own windows do", () => {
   const p = ok({ schema: 1, window: { material: "frosted", tint: 0.3 }, dark: { background: "#1c1a29", text: "#ebe6f7" } });
   assert.equal(p.error, undefined);
   assert.deepEqual(p.theme.window, { material: "frosted", tint: 0.3 });
   const { css } = themeSheet(p.theme);
+  assert.match(css, /\[data-scheme="dark"\]\[data-frost\]:not\(\[data-black\]\):not\(\[data-contrast="more"\]\) \{ --window-tint: rgba\(28, 26, 41, 0\.300\); --plate: rgba\([\d, ]+, 0\.400\)/);
+});
+
+test("a frosted window whose theme sets no tint keeps enough of its colour for every text to read over any wallpaper", () => {
+  const p = ok({ schema: 1, window: { material: "frosted" }, dark: { background: "#1c1a29", text: "#ebe6f7" } });
+  assert.equal(p.error, undefined);
+  const { css } = themeSheet(p.theme);
   const m = css.match(/\[data-scheme="dark"\]\[data-frost\]:not\(\[data-black\]\):not\(\[data-contrast="more"\]\) \{ --window-tint: rgba\(28, 26, 41, ([\d.]+)\)/);
   assert.ok(m, css);
   const alpha = Number(m[1]);
-  assert.ok(alpha > 0.3 && alpha < 1, `asked 0.3, raised to the floor: ${alpha}`);
   // Composited over pure white and pure black at that alpha, every text role still reads: the
   // theme's text, and Skykeep's own secondary, tertiary and red, which it left as they are.
   const roles = [["#ebe6f7", 7], ["#b4bdc9", 4.5], ["#9aa4b2", 4.5], ["#ff6b6b", 4.5]];
@@ -181,12 +187,13 @@ test("a window the theme doesn't describe properly is said and read as solid; co
 
 import { layerFloor } from "../src/lib/themes.ts";
 
-test("a frosted window's sidebars and covers are see-through, from the theme's own colours, and every text on them reads", () => {
+test("a frosted window with no tint set: its sidebars and covers are see-through, from the theme's own colours, and every text on them reads", () => {
   // Kestrel's colours, as it writes them; Skykeep's own in either appearance; a light theme.
   const kestrel = { background: "#000000", sheet: "#141414", field: "#272727", separator: "#2e2e2e", text: "#f5f5f5", accent: "#69b2ff" };
   const paper = { background: "#f6f4ef", sheet: "#ffffff", text: "#1d1b16", accent: "#2a6fdb" };
   for (const [scheme, colours] of [["dark", kestrel], ["light", {}], ["dark", {}], ["light", paper]]) {
-    const { css } = themeSheet(ok({ schema: 1, window: { material: "frosted", tint: 0.42 }, [scheme]: colours }).theme);
+    // No tint set: the floor, at which every text reads on everything laid on the window.
+    const { css } = themeSheet(ok({ schema: 1, window: { material: "frosted" }, [scheme]: colours }).theme);
     const line = css.split("\n").find((l) => l.includes(`[data-scheme="${scheme}"][data-frost]`));
     const rgba = (name) => {
       const m = new RegExp(`${name}: rgba\\((\\d+), (\\d+), (\\d+), ([\\d.]+)\\)`).exec(line);

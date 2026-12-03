@@ -6740,7 +6740,7 @@ fn smooth_video() {
 #[tauri::command]
 fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3], alpha: Option<u8>) -> UiResult<bool> {
     let [r, g, b] = rgb;
-    if !frost::on(window.app_handle()) {
+    if !frost::is(window.label()) {
         window
             .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
             .map_err(|e| e.to_string())?;
@@ -7073,7 +7073,7 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         .find(|w| w.label == "main")?
         .clone();
     // See-through when this run's windows are frosted (frost.rs): decided as it is made.
-    let frosted = frost::on(app);
+    let frosted = frost::make(app, "main");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
         .map(|b| b.transparent(frosted))
         .and_then(tauri::WebviewWindowBuilder::build)
@@ -8308,7 +8308,6 @@ fn main() {
             themes::themes_read,
             frost::frost_state,
             frost::frost_choose,
-            frost::frost_restart,
             themes::themes_stamp,
             themes::themes_open,
             appearance::window_theme,

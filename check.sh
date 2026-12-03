@@ -267,6 +267,8 @@ pooled "webkit: unsent"    env ENGINE=webkit node .uiverify/outbox-pending.mjs
 pooled "webkit: photos"    env ENGINE=webkit node .uiverify/photos.mjs
 pooled "app windows"       node .uiverify/app-window.mjs
 pooled "webkit: app windows" env ENGINE=webkit node .uiverify/app-window.mjs
+pooled "old storage"       node .uiverify/old-storage.mjs
+pooled "webkit: old storage" env ENGINE=webkit node .uiverify/old-storage.mjs
 pooled "new event"         node .uiverify/calendar-new-event.mjs
 pooled "webkit: new event" env ENGINE=webkit node .uiverify/calendar-new-event.mjs
 pooled "notes attach"      node .uiverify/notes-attach-feedback.mjs

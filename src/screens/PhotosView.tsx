@@ -887,9 +887,14 @@ const Month = memo(function Month({
       holdNow.current();
       if (!on) return;
       // Not begun yet: built from the side the view is on. Its top above the view's top, the
-      // view is at (or coming up from) its lower part.
+      // view is at (or coming up from) its lower part. Jumped into the middle of a month taller
+      // than many screens (the scrollbar dragged), from whichever end is nearer the view: from
+      // its foot whenever its top was above, a month of thousands showed a blank block for
+      // tens of seconds while the rows below the view were built first.
       if (builtNow.current === 0 && root) {
-        const side = el.getBoundingClientRect().top < root.getBoundingClientRect().top;
+        const box = el.getBoundingClientRect();
+        const view = root.getBoundingClientRect();
+        const side = box.top < view.top && box.bottom - view.bottom < view.top - box.top;
         if (side !== tailNow.current) {
           tailNow.current = side;
           setTail(side);

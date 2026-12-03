@@ -504,8 +504,8 @@ fn make(app: &AppHandle, key: &str, asking: &str) {
     .title(name)
     .inner_size(1040.0, 720.0)
     .min_inner_size(480.0, 400.0)
-    // See-through when this run's windows are frosted (frost.rs): decided as it is made.
-    .transparent(crate::frost::on(app))
+    // See-through when the theme asks for frosted (frost.rs): decided as it is made.
+    .transparent(crate::frost::make(app, &label(key)))
     // Shown by its own window_ready, once it has drawn: never a blank frame.
     .visible(false)
     .build();

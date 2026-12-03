@@ -197,7 +197,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("skykeep-crashes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for i in 0..(KEEP + 3) {
-            std::fs::write(dir.join(format!("crash-{:010}-000000000.txt", 1000 + i)), "x").unwrap();
+            std::fs::write(
+                dir.join(format!("crash-{:010}-000000000.txt", 1000 + i)),
+                "x",
+            )
+            .unwrap();
         }
         std::fs::write(dir.join("other.txt"), "not a report").unwrap();
         assert_eq!(reports(&dir).len(), KEEP + 3);
