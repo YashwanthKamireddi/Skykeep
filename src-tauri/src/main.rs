@@ -8156,6 +8156,8 @@ fn main() {
             outbox::start(app.handle().clone());
             appearance::watch(app.handle().clone());
             hour_cycle::watch(app.handle().clone());
+            // The themes folder: every window told when a theme is added, removed or saved.
+            themes::watch(app.handle());
             // Skykeep's own updates: how it was installed decides whether it updates itself.
             app.manage(updates::Updates::new(
                 updates::this_install(app.handle()),

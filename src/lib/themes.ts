@@ -23,6 +23,8 @@ export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
 export const SCHEMA = 1;
 export const KEY = "skykeep.theme";
+/** What the app says when the themes folder changed (themes.rs, CHANGED). */
+const CHANGED = "quince://themes";
 
 const COLOUR_KEYS = [
   "background",
@@ -696,43 +698,61 @@ export function readThemes(force = false): Promise<void> {
 const seen = () => document.visibilityState !== "hidden";
 
 let watchers = 0;
-/** Look every two seconds while asked (Settings open), so a theme being made shows as it is saved. */
+/** Whether this window needs the folder: a theme is chosen, or Settings lists them. */
+const wanted = () => watchers > 0 || storedThemeFile() !== null;
+
+/** The folder read while asked (Settings open), so a theme being made shows as it is saved. */
 export function watchThemes(): () => void {
   watchers++;
   void readThemes(true);
-  const timer = window.setInterval(() => {
-    if (seen()) void readThemes();
-  }, 2000);
+  paceThemes();
   return () => {
     watchers--;
-    window.clearInterval(timer);
+    paceThemes();
   };
 }
 
 /**
- * Every window: the theme drawn at start, read again every two seconds while one is chosen
- * (a theme being edited shows as it is saved), and a choice made in another window followed.
+ * Every window: the theme drawn at start, read again whenever the app says the themes folder
+ * changed (themes.rs watches it for every window: a theme being edited shows as it is saved),
+ * and a choice made in another window followed. Nothing is asked on a timer: a window that
+ * needs no theme, is put away, or sees no change does no work at all.
  */
 export function followThemeFiles() {
-  // No timer at all while no theme is chosen: an idle window wakes for nothing.
+  // Only where the app's word can't be heard (outside the app), the folder is asked every two
+  // seconds while it is needed, as before the app watched it.
   let timer: number | undefined;
+  let heardFromApp = false;
   const pace = () => {
-    const wanted = storedThemeFile() !== null;
-    if (wanted && timer === undefined) {
+    const poll = !heardFromApp && wanted();
+    if (poll && timer === undefined) {
       timer = window.setInterval(() => {
-        if (watchers === 0 && seen()) void readThemes();
+        if (seen()) void readThemes();
       }, 2000);
-    } else if (!wanted && timer !== undefined) {
+    } else if (!poll && timer !== undefined) {
       window.clearInterval(timer);
       timer = undefined;
     }
   };
-  if (storedThemeFile() !== null) void readThemes(true);
-  pace();
   paceThemes = pace;
-  // Shown again after being put away: caught up at once rather than at the next tick.
+  void import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen(CHANGED, () => {
+        // Put away, it catches up when shown (below); the stamp says whether anything is new.
+        if (wanted() && seen()) void readThemes();
+      }),
+    )
+    .then(
+      () => {
+        heardFromApp = true;
+        pace();
+      },
+      () => pace(),
+    );
+  if (storedThemeFile() !== null) void readThemes(true);
+  // Shown again after being put away: caught up at once, if the folder changed meanwhile.
   document.addEventListener("visibilitychange", () => {
-    if (seen() && storedThemeFile() !== null) void readThemes();
+    if (seen() && wanted()) void readThemes();
   });
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === null) {
