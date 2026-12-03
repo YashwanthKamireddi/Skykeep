@@ -443,7 +443,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
       const at = `:root:root:root[data-scheme="${scheme}"]`;
       const plain = { ...d.scheme[scheme].plain };
       // A flush sidebar is the window itself, or the theme's own sidebar colour where it sets one.
-      if (theme.design.sidebar === "flush" && theme[scheme]?.sidebar) plain["--side-flush"] = "var(--plate)";
+      // A sidebar colour that is the window's own adds nothing: laid on the frosted window, it
+      // was a second coat, a darker band where the theme asked for none.
+      const own = theme[scheme]?.sidebar;
+      if (theme.design.sidebar === "flush" && own && own !== (theme[scheme]?.background ?? DEFAULTS[scheme].background)) plain["--side-flush"] = "var(--plate)";
       css += block(`${at}:not([data-contrast="more"])`, plain);
       css += block(`${at}${others}`, d.scheme[scheme].parts.all);
       for (const app of ["notes", "calendar"] as const) css += block(`${at}[data-app="${app}"]`, d.scheme[scheme].parts[app]);
@@ -454,6 +457,9 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
 
 interface Frost {
   own: Rgb;
+  /** The theme set the tint itself: its desktop, which blurs and tones what is behind, answers
+   * for what shows through, so the theme's colours are read as they are drawn there. */
+  asked: boolean;
   /** How much of the window's colour is kept, and the least at which text reads. */
   alpha: number;
   floor: number;
@@ -495,7 +501,7 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   ];
   const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
   const plate = asked === undefined ? Math.max(PLATE, layerFloor(rgbHex(glass), under, roles)) : PLATE;
-  return { own, alpha, floor, glass, plate };
+  return { own, alpha, floor, glass, plate, asked: asked !== undefined };
 }
 
 /** One appearance as the design's checks see it: every surface a fill can sit on, every text role. */
@@ -506,7 +512,12 @@ function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[
   const bg = rgb(colours.background ?? d.background);
   const sheet = rgb(colours.sheet ?? d.sheet);
   const f = frostOf(theme, scheme);
-  const window: Rgb[] = f ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
+  // A frosted window whose theme set no tint is read at its worst, its tint over black and over
+  // white. One whose theme set it is read as the theme's own window colour: the desktop that
+  // wrote the theme blurs and tones what is behind (Kestrel, KDE, Hyprland), as it does for its
+  // own bar and every other app. Read over white, nothing passed, and every text colour came out
+  // white and every hover, press and selection fill 0%: no selection could be seen.
+  const window: Rgb[] = f && !f.asked ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
   const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
   // The glass as drawn: frosted at its plate over the window's tint, solid at 0.96 (--plate).
   const onWindow = (c: Rgb) => (f ? window.map((w) => mix(w, c, f.plate)) : [mix(bg, c, 0.96)]);

@@ -464,3 +464,19 @@ test("three desktops' themes (Kestrel, libadwaita, Breeze) are read whole, every
     assert.deepEqual(adjusted.filter((a) => a.kind === "design" && !a.key.includes(".design.")), [], `${name}: nothing out of range`);
   }
 });
+
+test("a frosted theme that sets its tint keeps its own text and its hover, press and selection fills", () => {
+  // Kestrel's theme as it writes it: glass at 0.42, neutral states, a flush sidebar the window's colour.
+  const kestrel = ok({
+    schema: 1, window: { material: "frosted", tint: 0.42 },
+    dark: { background: "#000000", sheet: "#141414", field: "#272727", sidebar: "#000000", text: "#f5f5f5", secondaryText: "#cacaca", tertiaryText: "#929292", accent: "#69b2ff" },
+    design: { sidebar: "flush", cards: { style: "filled", fill: 0.08 }, states: { hover: 0.08, press: 0.14, selected: 0.14, selection: "neutral" } },
+  });
+  const { css, adjusted } = themeSheet(kestrel.theme);
+  const dark = css.split("\n").filter((l) => l.includes('[data-scheme="dark"]')).join("\n");
+  assert.match(dark, /--fill-selected: color-mix\(in srgb, var\(--text\) 14%, transparent\)/, "selection is seen");
+  assert.match(dark, /--fill-hover: color-mix\(in srgb, var\(--text\) 8%, transparent\)/);
+  assert.match(dark, /--card-fill: color-mix\(in srgb, var\(--text\) 8%, transparent\)/);
+  assert.ok(!adjusted.some((a) => a.key === "dark.text" || a.key === "dark.secondaryText"), JSON.stringify(adjusted));
+  assert.ok(!/--side-flush/.test(dark), "a sidebar the window's own colour adds no second coat");
+});
