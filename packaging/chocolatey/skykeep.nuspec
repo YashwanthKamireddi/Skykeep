@@ -16,8 +16,8 @@
     <docsUrl>https://github.com/YashwanthKamireddi/Skykeep#readme</docsUrl>
     <bugTrackerUrl>https://github.com/YashwanthKamireddi/Skykeep/issues</bugTrackerUrl>
     <tags>skykeep icloud icloud-drive icloud-photos icloud-calendar apple-notes apple-reminders iphone notes reminders calendar contacts photos sync offline foss</tags>
-    <summary>iCloud Notes, Reminders, Calendar, Contacts, Drive and Photos as real Windows apps, in sync with your iPhone.</summary>
-    <description><![CDATA[Skykeep brings Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos to Windows as six real apps, each with its own Start menu entry and taskbar button. Your library is kept on your PC, so everything opens instantly, works offline and stays in sync with your iPhone.
+    <summary>Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos as real Windows apps, in sync with your iPhone, iPad and Mac.</summary>
+    <description><![CDATA[Skykeep brings your iPhone's Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos to Windows as six real apps, each with its own Start menu entry and taskbar button. Built on a native Rust engine, not a website in a window, they keep your iCloud on your PC, open instantly and stay in sync with your iPhone, iPad and Mac.
 
 - Notes with folders, checklists, tables, drawings and tags
 - Reminders with smart lists, subtasks and alerts

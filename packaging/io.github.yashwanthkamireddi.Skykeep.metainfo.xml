@@ -13,14 +13,14 @@
   <project_license>GPL-3.0-only</project_license>
 
   <name>Skykeep</name>
-  <summary>Use your iCloud, even offline</summary>
+  <summary>Your iPhone's iCloud on the desktop</summary>
 
   <description>
     <p>
-      Skykeep brings your iCloud notes, reminders, calendar, contacts, iCloud Drive and photos
-      to this computer as six real desktop apps, each with its own icon in your launcher. Your
-      library is kept on this machine, so everything opens straight away, even offline, and
-      what you change here reaches your iPhone and your other devices.
+      Skykeep brings your iPhone's Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos
+      to this computer as six real desktop apps, each with its own icon in your launcher. Built
+      on a native Rust engine, not a website in a window, they keep your iCloud on this machine,
+      open straight away and stay in sync with your iPhone, iPad and Mac.
     </p>
     <ul>
       <li>Notes with folders, checklists, tables, drawings and tags</li>
