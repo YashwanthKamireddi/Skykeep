@@ -594,7 +594,15 @@ export function CalendarView() {
       writeJson(FOLDED_KEY, [...next]);
       return next;
     });
-  const [weekNumbers, setWeekNumbersState] = useState<boolean>(() => readJson(WEEK_NUMBERS_KEY, false));
+  // Read as the one value it is: through readJson, a stored `false` was spread into an object,
+  // `{}`, which is truthy, so week numbers came back on at every start once turned off.
+  const [weekNumbers, setWeekNumbersState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(WEEK_NUMBERS_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const setWeekNumbers = (on: boolean) => {
     setWeekNumbersState(on);
     writeJson(WEEK_NUMBERS_KEY, on);
