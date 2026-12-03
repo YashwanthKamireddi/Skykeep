@@ -388,13 +388,28 @@ jobs:
           # The key flows, one or two per app: the window's security policy, accessibility,
           # sign-out, Skykeep's window and each app's own, and an instant write in each app.
           # scripts/check.sh refuses a name here that is not a suite it runs.
-          suites="csp a11y boundary signout notes-compose notes-instant reminders-add-done
-                  reminders-instant calendar-edits contacts-select drive-nav photos settings
-                  app-window side-pane updates device-approval footer-refresh photos-open-on-newest photos-sort-hints
-                  photos-sweep-whole open-items"
+          # Two at a time, half the runner's cores, as scripts/check.sh pools these same suites
+          # (none of them measures time). The longest first, so the other lane fills in beside
+          # them: a11y alone is over two minutes; one by one they took 6.3 minutes (3 Dec).
+          suites="a11y photos-open-on-newest side-pane open-items photos device-approval csp
+                  updates app-window drive-nav footer-refresh calendar-edits notes-compose settings
+                  reminders-instant photos-sweep-whole contacts-select reminders-add-done
+                  photos-sort-hints boundary signout notes-instant"
+          lanes=$(( $(nproc) / 2 )); [ "$lanes" -ge 1 ] || lanes=1
+          running=()
+          for t in $suites; do
+            while :; do
+              live=(); for p in "${running[@]}"; do kill -0 "$p" 2>/dev/null && live+=("$p"); done
+              running=("${live[@]}"); [ "${#running[@]}" -lt "$lanes" ] && break
+              wait -n "${running[@]}" 2>/dev/null || true
+            done
+            ( rc=0; node ".uiverify/$t.mjs" >"$shots/$t.log" 2>&1 || rc=$?; echo "$rc" >"$shots/$t.rc" ) &
+            running+=($!)
+          done
+          wait "${running[@]}" 2>/dev/null || true
           failed=()
           for t in $suites; do
-            if node ".uiverify/$t.mjs" >"$shots/$t.log" 2>&1; then
+            if [ "$(cat "$shots/$t.rc" 2>/dev/null)" = 0 ]; then
               echo "ok   $t"
             else
               echo "FAIL $t"; failed+=("$t"); sed 's/^/    /' "$shots/$t.log" | tail -40
