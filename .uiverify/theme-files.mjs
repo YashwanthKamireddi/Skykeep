@@ -173,8 +173,8 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   const WAL = { schema: 1, name: "Wal", dark: { background: "#f2efe9", text: "#2b2a28", accent: "#7a4b9e" } };
   const NIGHT = { schema: 1, name: "Night", light: { background: "#1e1e2e", text: "#cdd6f4" } };
   const { ctx, page } = await fresh({}, (f) => { window.__themes = f; localStorage.setItem("skykeep.theme", "wal"); }, null);
-  await page.evaluate((f) => { window.__themes = f; }, files(["wal", WAL], ["night", NIGHT]));
-  await page.waitForTimeout(2300);
+  await page.evaluate((f) => { window.__themes = f; window.__emit?.("quince://themes"); }, files(["wal", WAL], ["night", NIGHT]));
+  await page.waitForTimeout(400);
   const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   // As written or as the build minifies it (0.11 or .11).
   const num = (v) => v.replace(/ 0\./g, " .");
