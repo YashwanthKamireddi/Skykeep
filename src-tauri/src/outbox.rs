@@ -561,9 +561,32 @@ fn connman_online(state: &str) -> bool {
 }
 
 /// Send what waits the moment the network comes back, rather than on the next backoff tick:
-/// NetworkManager's `StateChanged`, or connman's `State`, on the system bus. Where neither
-/// runs, the window's `online` event does the same ([`outbox_wake`]).
+/// NetworkManager's `StateChanged`, or connman's `State`, on the system bus; on Windows, any
+/// change of this computer's addresses (Wi-Fi joined, a cable or a phone's hotspot plugged in).
+/// Where none of those is heard, the window's `online` event does the same ([`outbox_wake`]),
+/// but only while a window is open: Skykeep in the tray has none.
 fn watch_network() {
+    #[cfg(windows)]
+    std::thread::Builder::new()
+        .name("network-watch".into())
+        .spawn(|| loop {
+            use windows::Win32::NetworkManagement::IpHelper::NotifyAddrChange;
+            // SAFETY: with no handle and no OVERLAPPED the call is synchronous: it blocks this
+            // thread of its own until an address on any interface changes, and touches nothing
+            // of ours.
+            let status = unsafe { NotifyAddrChange(std::ptr::null_mut(), std::ptr::null()) };
+            if status != 0 {
+                // Refused (no IP Helper service): the window's `online` and the timers remain.
+                return;
+            }
+            // A change is often an address lost before one gained (a network switched): the
+            // look after it finds out which; one that finds the network still away costs a
+            // failed request and its backoff, as before.
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            kick();
+            crate::push::wake();
+        })
+        .ok();
     #[cfg(target_os = "linux")]
     tauri::async_runtime::spawn(async {
         use futures_util::StreamExt;
