@@ -193,7 +193,11 @@ fn snapshot(conn: &Connection, version: u32) {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let v = name.strip_prefix("library.pre-v")?.strip_suffix(".db")?.parse().ok()?;
+            let v = name
+                .strip_prefix("library.pre-v")?
+                .strip_suffix(".db")?
+                .parse()
+                .ok()?;
             Some((v, e.path()))
         })
         .collect();
@@ -761,9 +765,16 @@ mod tests {
         migrate_with(&mut conn, &["CREATE TABLE a (x);"], &[]).unwrap();
         // A new library has nothing to keep.
         assert!(!dir.path().join("library.pre-v0.db").exists());
-        migrate_with(&mut conn, &["CREATE TABLE a (x);", "CREATE TABLE b (x);"], &[]).unwrap();
+        migrate_with(
+            &mut conn,
+            &["CREATE TABLE a (x);", "CREATE TABLE b (x);"],
+            &[],
+        )
+        .unwrap();
         let copy = Connection::open(dir.path().join("library.pre-v1.db")).unwrap();
-        let version: u32 = copy.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        let version: u32 = copy
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(version, 1);
         let tables: Vec<String> = copy
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")

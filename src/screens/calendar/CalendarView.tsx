@@ -594,7 +594,15 @@ export function CalendarView() {
       writeJson(FOLDED_KEY, [...next]);
       return next;
     });
-  const [weekNumbers, setWeekNumbersState] = useState<boolean>(() => readJson(WEEK_NUMBERS_KEY, false));
+  // Read as the one value it is: through readJson, a stored `false` was spread into an object,
+  // `{}`, which is truthy, so week numbers came back on at every start once turned off.
+  const [weekNumbers, setWeekNumbersState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(WEEK_NUMBERS_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const setWeekNumbers = (on: boolean) => {
     setWeekNumbersState(on);
     writeJson(WEEK_NUMBERS_KEY, on);
@@ -3450,14 +3458,14 @@ function When({
     <span className="cx-when">
       <input
         type="date"
-        aria-label={`${label} date`}
+        aria-label={t("calendar.whenDate", { label })}
         value={day}
         readOnly={!editable}
         onChange={(e) => e.target.value && onChange(at_(e.target.value, allDay ? 0 : w.h, allDay ? 0 : w.min))}
       />
       {!allDay && (
         <TimeField
-          label={`${label} time`}
+          label={t("calendar.whenTime", { label })}
           hours={w.h}
           minutes={w.min}
           disabled={!editable}

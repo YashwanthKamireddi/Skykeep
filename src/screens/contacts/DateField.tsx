@@ -77,7 +77,7 @@ export function DateField({ value, onChange, label, autoFocus, compact }: {
       inputMode="numeric"
       autoComplete="off"
       placeholder={key === "day" ? t("contacts.day") : t("contacts.year")}
-      aria-label={`${label}, ${key}`}
+      aria-label={t(key === "day" ? "contacts.fieldDay" : "contacts.fieldYear", { label })}
       value={parts[key] ?? ""}
       autoFocus={autoFocus && key === "day"}
       onChange={(e) => {

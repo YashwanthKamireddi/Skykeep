@@ -1253,6 +1253,8 @@
     "location": "Ort",
     "starts": "Beginn",
     "ends": "Ende",
+    "whenDate": "{label}, Datum",
+    "whenTime": "{label}, Uhrzeit",
     "alert": "Hinweis",
     "secondAlert": "Zweiter Hinweis",
     "showAsRow": "Zeigen als",
@@ -1446,6 +1448,8 @@
     "month": "Monat",
     "year": "Jahr",
     "fieldMonth": "{label}, Monat",
+    "fieldDay": "{label}, Tag",
+    "fieldYear": "{label}, Jahr",
     "photo": {
       "aria": "Kontaktfoto",
       "title": "Kontaktfoto",
