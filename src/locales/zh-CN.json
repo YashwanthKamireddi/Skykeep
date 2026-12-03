@@ -1269,6 +1269,8 @@
     "location": "地点",
     "starts": "开始",
     "ends": "结束",
+    "whenDate": "{label}，日期",
+    "whenTime": "{label}，时间",
     "alert": "提醒",
     "secondAlert": "第二个提醒",
     "showAsRow": "显示为",
@@ -1462,6 +1464,8 @@
     "month": "月",
     "year": "年",
     "fieldMonth": "{label}，月",
+    "fieldDay": "{label}，日",
+    "fieldYear": "{label}，年",
     "photo": {
       "aria": "联系人照片",
       "title": "联系人照片",

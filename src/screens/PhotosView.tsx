@@ -524,7 +524,7 @@ const Tile = memo(function Tile({
           </span>
         )}
         {left && <span className={`px-badge px-left${soon ? " is-soon" : ""}`}>{left}</span>}
-        {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={`${photo.rating} stars`}>{photo.rating}★</span>}
+        {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={t(photo.rating === 1 ? "photos.starOne" : "photos.starMany", { count: photo.rating ?? 0 })}>{photo.rating}★</span>}
         {photo.favorite && <Heart className="px-heart" size={13} strokeWidth={0} fill="currentColor" aria-label={t("ui.favorite")} />}
       </span>
     </button>
@@ -4160,7 +4160,7 @@ export function PhotosView() {
                       className="px-full-btn"
                       aria-label={shown.favorite ? t("photos.unfavorite") : t("photos.favorite")}
                       aria-pressed={shown.favorite}
-                      title={shown.favorite ? "Unfavorite (.)" : "Favorite (.)"}
+                      title={`${shown.favorite ? t("photos.unfavorite") : t("photos.favorite")} (.)`}
                       onClick={() => void change(shown, "favorite", !shown.favorite)}
                     >
                       <Heart size={17} fill={shown.favorite ? "currentColor" : "none"} />
@@ -4226,7 +4226,7 @@ export function PhotosView() {
                     className="tool px-cap"
                     aria-label={shown.favorite ? t("photos.unfavorite") : t("photos.favorite")}
                     aria-pressed={shown.favorite}
-                    title={shown.favorite ? "Unfavorite (.)" : "Favorite (.)"}
+                    title={`${shown.favorite ? t("photos.unfavorite") : t("photos.favorite")} (.)`}
                     onClick={() => void change(shown, "favorite", !shown.favorite)}
                   >
                     <Heart size={17} fill={shown.favorite ? "currentColor" : "none"} />

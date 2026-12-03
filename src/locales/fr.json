@@ -1269,6 +1269,8 @@
     "location": "Lieu",
     "starts": "Début",
     "ends": "Fin",
+    "whenDate": "{label}, date",
+    "whenTime": "{label}, heure",
     "alert": "Alerte",
     "secondAlert": "Deuxième alerte",
     "showAsRow": "afficher comme",
@@ -1462,6 +1464,8 @@
     "month": "Mois",
     "year": "Année",
     "fieldMonth": "{label}, mois",
+    "fieldDay": "{label}, jour",
+    "fieldYear": "{label}, année",
     "photo": {
       "aria": "Photo du contact",
       "title": "Photo du contact",

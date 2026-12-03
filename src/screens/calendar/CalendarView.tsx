@@ -3450,14 +3450,14 @@ function When({
     <span className="cx-when">
       <input
         type="date"
-        aria-label={`${label} date`}
+        aria-label={t("calendar.whenDate", { label })}
         value={day}
         readOnly={!editable}
         onChange={(e) => e.target.value && onChange(at_(e.target.value, allDay ? 0 : w.h, allDay ? 0 : w.min))}
       />
       {!allDay && (
         <TimeField
-          label={`${label} time`}
+          label={t("calendar.whenTime", { label })}
           hours={w.h}
           minutes={w.min}
           disabled={!editable}
