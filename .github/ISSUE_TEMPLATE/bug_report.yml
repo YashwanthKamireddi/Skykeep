@@ -12,9 +12,18 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what you saw instead. Steps that make it happen again help most. A screenshot or short recording helps too.
+      description: What you did, what you expected, and what you saw instead. A screenshot or short recording helps too.
     validations:
       required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      description: What to do, from opening Skykeep, so it happens again. Leave it as it is if you aren't sure.
+      value: |
+        1.
+        2.
+        3.
   - type: dropdown
     id: app
     attributes:
@@ -78,8 +87,5 @@ body:
     id: log
     attributes:
       label: Log (optional)
-      description: |
-        Desktop: Settings → Save Diagnostic Report (version, system and each service's last sync) is a good start. For sign-in or sync problems, quit Skykeep, start it with `SKYKEEP_LOG=1 skykeep` (PowerShell: `$env:SKYKEEP_LOG=1`, then `skykeep.exe`), make the problem happen, and attach `diagnostics.log`. Skykeep prints where it is when it starts.
-        Android: `adb logcat -s Skykeep` while the problem happens.
-        Both logs leave out passwords, tokens, ids and your data, but read yours before posting and remove anything you'd rather not share.
+      description: Settings › Report a Problem fills this in. If Skykeep won't open, attach the newest file from the Skykeep folder in Downloads.
       render: text
