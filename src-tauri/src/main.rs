@@ -20,6 +20,8 @@ mod cli;
 mod clipboard;
 mod contacts_cmds;
 mod contacts_merge;
+#[cfg(any(target_os = "linux", test))]
+mod coredumps;
 mod cpu;
 mod crash;
 mod data_access;
@@ -8138,13 +8140,20 @@ fn main() {
             }
             crash::settle(&dir);
             crash::begin();
-            // The run before ended without quitting: what Windows recorded of it, kept as a
-            // crash note (win_events.rs).
+            // The run before ended without quitting: what the system recorded of it, kept as a
+            // crash note. On Windows, its event log (win_events.rs).
             #[cfg(windows)]
             if let (Some(since), Some(folder)) =
                 (crash::unclean_since_start(), crash::notes_folder())
             {
                 win_events::note_after_unclean(folder, since);
+            }
+            // On Linux, what systemd-coredump and the journal recorded of it (coredumps.rs).
+            #[cfg(target_os = "linux")]
+            if let (Some(since), Some(folder)) =
+                (crash::unclean_since_start(), crash::notes_folder())
+            {
+                coredumps::note_after_unclean(folder, since);
             }
             let mut library = opened.library;
             // Settings' Time Format, for the alerts this side writes before any window loads.

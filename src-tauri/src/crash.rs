@@ -116,14 +116,14 @@ fn unclean_since(failed: u32, running: Option<i64>) -> Option<i64> {
 
 /// When the run before this one started, if it ended without quitting: what the system recorded
 /// of its end is read from then on (win_events.rs).
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn unclean_since_start() -> Option<i64> {
     UNCLEAN_SINCE.get().copied().flatten()
 }
 
 /// The crashes folder, where crash notes from the system's own records are kept beside panic
 /// reports, and read with them (`recent`).
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn notes_folder() -> Option<PathBuf> {
     folder()
 }
