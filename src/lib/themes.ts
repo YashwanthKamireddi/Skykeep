@@ -568,6 +568,23 @@ export interface Found {
 const CACHE = "skykeep.themeCss";
 
 /**
+ * The theme the chosen file last drew, as every window keeps it (CACHE, `theme`): the last
+ * good version for a window that has never read the file whole. One opened while the file is
+ * caught half-saved, or while it can't be read, drew Skykeep's look and dropped the stylesheet
+ * the next window starts from; it now draws what the others do. Read back through the parser,
+ * so what is kept can never be more than a file could say.
+ */
+function keptTheme(file: string): Theme | null {
+  try {
+    const cached = JSON.parse(window.localStorage.getItem(CACHE) ?? "null");
+    if (!cached || cached.file !== file || !cached.theme || typeof cached.theme !== "object") return null;
+    return parseTheme(file, JSON.stringify(cached.theme)).theme;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Any value from a file, as a few characters for a note. `String()` runs an object's own
  * `toString`, which a file can make anything (`{ "toString": 0 }` throws), so a file's objects
  * are named by kind, never asked to describe themselves.
@@ -614,7 +631,10 @@ export function applyThemeFile() {
     const theme = found.find((f) => f.file === chosen)?.drawn ?? null;
     if (theme) ({ css, attrs } = themeSheet(theme));
     try {
-      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs }));
+      // The theme itself too, without its file name (the key says it): the last good version
+      // for a window that opens while the file can't be read (keptTheme).
+      const kept = theme ? (({ file: _, ...rest }) => rest)(theme) : null;
+      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs, theme: kept }));
       else window.localStorage.removeItem(CACHE);
     } catch {
       /* drawn without the head start next time */
@@ -677,7 +697,7 @@ export function readThemes(force = false): Promise<void> {
         } catch {
           parsed = { theme: null, error: { code: "notObject" }, warnings: [] };
         }
-        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? null };
+        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? keptTheme(f.file) };
       });
       // Only once read in full: a read cut short is tried again at the next look.
       lastStamp = stamp;

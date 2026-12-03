@@ -95,6 +95,17 @@ const row = (p) => p.locator(".settings-row").filter({ has: p.getByRole("button"
   const early = await fresh2.evaluate(() => window.__first);
   ok(early[0] === "#202436" && early[1] === 0, `a new window draws the theme at its first paint, before the folder has answered (${early.join(", ")})`);
   await fresh2.close();
+  // A window opened while the file is caught half-saved has never read it whole: it keeps the
+  // last good version every window drew, rather than Skykeep's look, and so does the next one.
+  for (const n of [1, 2]) {
+    const mid = await ctx.newPage();
+    await mid.addInitScript((f) => { window.__themes = f; }, files(["dusk", '{ "schema": 1, "dark": { "backgr']));
+    await mid.goto(BASE, { waitUntil: "networkidle" });
+    await mid.waitForTimeout(600);
+    const [bg, kept] = await mid.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(), localStorage.getItem("skykeep.themeCss") !== null]);
+    ok(bg === "#202436" && kept, `window ${n} opened mid-save draws the last good version and keeps it for the next (${bg}, kept: ${kept})`);
+    await mid.close();
+  }
   // Pure Black keeps its say.
   await page.getByRole("switch", { name: "Pure Black" }).click();
   ok((await token(page, "--bg")) === "#000000" && (await token(page, "--text")) === "#ebe6f7", "Pure Black still blacks out the window; the theme's text stays");
