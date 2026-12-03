@@ -33,4 +33,4 @@ cargo nextest run -p quince-auth
 `tests/` runs the sign-in flows against `wiremock`. The `loopback` feature, which treats this
 computer as Apple's, is turned on only for this crate's own tests. `tests/apple_only.rs` guards
 the network lock. The real-keyring test is `#[ignore]` and runs inside the throwaway
-gnome-keyring that `check.sh` and CI set up.
+gnome-keyring that `scripts/check.sh` and CI set up.

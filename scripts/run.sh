@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Skykeep and open it. Nothing else — no dev server, no watch mode.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 # Rust installs itself here but only adds it to the PATH of shells it knows how to edit,
 # which is not every shell. Adding it unconditionally means this works from any of them.

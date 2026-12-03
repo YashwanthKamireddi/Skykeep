@@ -4,7 +4,7 @@
 // each with its own licence file, and the C libraries a build links in that are neither
 // (packaging/licences/extra.json: libheif and what it brings in the Windows build). Run when dependencies change and the result committed: the
 // build only reads the file, so Flatpak, COPR, the AUR and every CI build need no cargo-about,
-// and the release (tag.yml) and the local gate (check.sh) run this again and refuse a list that
+// and the release (tag.yml) and the local gate (scripts/check.sh) run this again and refuse a list that
 // differs. It fails, writing nothing, on a licence about.toml does not accept, a package with no
 // licence file, or a package in the window's bundle that the list does not name.
 import { execFile } from "node:child_process";

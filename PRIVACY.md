@@ -70,7 +70,7 @@ Apple's password reset page, open in your browser. On Windows and Linux:
   request come from your network address.
 
 Settings ▸ What Skykeep Talks To lists every address your copy can reach, and
-[SECURITY.md](SECURITY.md) shows the code that holds it to that.
+[SECURITY.md](.github/SECURITY.md) shows the code that holds it to that.
 
 ## Logs and diagnostics
 

@@ -1,5 +1,5 @@
 # Every file this repository publishes, as extended regular expressions (whole path). A tracked
-# file matching none of these fails CI, the local gate (check.sh) and the release: a broad
+# file matching none of these fails CI, the local gate (scripts/check.sh) and the release: a broad
 # `git add` once published another app's installer (install-arch.sh) and every local note in
 # docs/. Add a line here only for something meant to be public.
 \.github/.*
@@ -20,11 +20,10 @@ docs/theming\.md
 docs/theme\.schema\.json
 docs/themes/.*\.json
 (\.gitignore|\.gitleaks\.toml|\.gitleaksignore)
-(ARCHITECTURE|README|SECURITY|PRIVACY|CODE_SIGNING_POLICY)\.md
+(ARCHITECTURE|README|PRIVACY|CODE_SIGNING_POLICY)\.md
 LICENSE
 (Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|about\.toml|deny\.toml)
 (package\.json|package-lock\.json|tsconfig\.json|vite\.config\.ts|index\.html)
-(check\.sh|run\.sh)
-scripts/.*\.mjs
+scripts/.*\.(mjs|sh)
 \.config/nextest\.toml
 android/.*

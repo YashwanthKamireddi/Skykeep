@@ -181,7 +181,7 @@ same commands. A screen once opened stays mounted while another is in front.
 
 - **Commands** are in `main.rs` and the `*_cmds.rs` files. Their TypeScript types and wrappers
   are in `src/lib/ipc.ts`.
-- **The window is untrusted.** It serves its own built bundle (no dev server; `check.sh`
+- **The window is untrusted.** It serves its own built bundle (no dev server; `scripts/check.sh`
   refuses a `devUrl`), its content policy lets it reach only the engine, a file path it names
   must have been handed over by the person (`grants.rs`), and links are filtered before the
   system opener sees them (`links.rs`).

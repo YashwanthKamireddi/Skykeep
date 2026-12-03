@@ -8,7 +8,7 @@
 
 
 **Checklist**
-- [ ] `./check.sh` passes, or at least the steps for what I touched
+- [ ] `scripts/check.sh` passes, or at least the steps for what I touched
 - [ ] Android changes: `./gradlew assembleDebug testDebugUnitTest` in `android/`
 - [ ] A new test fails without this change (for a bug fix or new behaviour)
 - [ ] Screen changes: suites run in Chromium and WebKit; before/after screenshots in light and dark below
