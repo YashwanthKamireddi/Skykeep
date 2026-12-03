@@ -262,7 +262,7 @@
 }
 /* The background is its own layer, so it can come up while the photo stays solid. */
 .px-backdrop { position: absolute; inset: 0; z-index: -1; background: var(--bg); }
-:root[data-scheme="dark"] .px-backdrop { background: #0b0b0c; }
+:root[data-ground="dark"] .px-backdrop { background: #0b0b0c; }
 /* A frosted window: the photo over the window's own frost, as everything else in it is, rather
    than on a solid sheet. The grid behind is already left unpainted (data-behind); the header,
    which floats over the grid, goes with it, or its title would show through beside the photo. */

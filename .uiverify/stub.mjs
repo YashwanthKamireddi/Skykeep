@@ -713,7 +713,17 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         }
         case "notes_in":
           // A suite's own notes (`window.__notesExtra`), their formatting in `__savedRuns`.
-          for (const n of window.__notesExtra ?? []) if (!noteList.some((x) => x.guid === n.guid)) noteList.unshift({ ...n });
+          // Looked up in a set: searched note by note, a long list (long-lists.mjs) took the stub seconds.
+          if (window.__notesExtra?.length) {
+            const have = new Set(noteList.map((x) => x.guid));
+            // Each before the last, as one unshift at a time put them, in one pass.
+            const added = window.__notesExtra.filter((n) => !have.has(n.guid)).map((n) => ({ ...n })).reverse();
+            if (added.length) {
+              const all = added.concat(noteList);
+              noteList.length = 0;
+              for (const n of all) noteList.push(n);
+            }
+          }
           // Opt-in: a note holding a table, as a phone makes one.
           if (window.__mediaNote && !noteList.some((n) => n.guid === "nM"))
             noteList.unshift({ guid: "nM", folderGuid: "f1", title: "Trip", snippet: "", body: "Trip\n\uFFFC\n\uFFFC\nend",

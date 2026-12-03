@@ -18,8 +18,9 @@ opens the folder theme files live in:
 | Windows: any installer, the Microsoft Store too | `Documents\Skykeep\Themes\` |
 
 Save a file there and it shows in the list. Edit the theme in use and Skykeep draws it again
-within two seconds, so you can tune it with the app open beside your editor. A file caught
-half-saved keeps showing its last good version, in every window, one opened meanwhile too.
+as soon as it is saved (Skykeep watches the folder, and the file a theme links to), so you can
+tune it with the app open beside your editor. A file caught half-saved keeps showing its last
+good version, in every window, one opened meanwhile too.
 
 ## A theme
 

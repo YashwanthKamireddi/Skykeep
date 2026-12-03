@@ -35,6 +35,7 @@ import { onFlush } from "../lib/flush";
 import { composing as imeComposing } from "../lib/keys";
 import { keepSame, same } from "../lib/same";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
+import { useWindowed } from "../lib/windowed";
 import { useArrivals } from "../lib/arrival";
 import { foundRanges, queryWords } from "./notes/found";
 import { useI18n } from "../lib/i18n";
@@ -114,6 +115,7 @@ function fitFolders(aside: HTMLElement | null): number | null {
  */
 const NoteRows = memo(function NoteRows({
   sections,
+  open,
   chosen,
   rowsRef,
   onPick,
@@ -122,6 +124,8 @@ const NoteRows = memo(function NoteRows({
   pictures,
 }: {
   sections: Section[];
+  /** The open note: its row is drawn wherever the list is scrolled, for the arrows. */
+  open: string | null;
   /** The open note, as each row asks it. */
   chosen: Chosen;
   rowsRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -134,26 +138,83 @@ const NoteRows = memo(function NoteRows({
   pictures: Record<string, string>;
 }) {
   const { t } = useI18n();
+  // Only the rows in view are drawn (lib/windowed): 10,000 notes were 10,000 rows in the page,
+  // made, styled and watched on every open. A line is a row, or the first row of a section with
+  // its heading above it (the first section's heading has no margin over it: a kind of its own).
+  const lines = useMemo(() => {
+    const count = sections.reduce((n, s) => n + s.notes.length, 0);
+    const kinds = new Uint8Array(count);
+    const at = new Map<string, number>();
+    const starts: number[] = [];
+    let line = 0;
+    sections.forEach((section, k) => {
+      starts.push(line);
+      if (section.notes.length) kinds[line] = k === 0 ? 2 : 1;
+      for (const note of section.notes) at.set(note.guid, line++);
+    });
+    return { kinds, at, starts, count };
+  }, [sections]);
+  const openLine = open ? lines.at.get(open) ?? -1 : -1;
+  const keep = useMemo(() => [openLine], [openLine]);
+  const { parts, span } = useWindowed(rowsRef, { count: lines.count, kinds: lines.kinds, estimate: [52, 82, 80], keep });
+  const drawn = useMemo(() => {
+    const on = new Uint8Array(lines.count);
+    for (const p of parts) if (!("skip" in p)) on.fill(1, p.from, p.to);
+    return on;
+  }, [parts, lines.count]);
+  const out: React.ReactNode[] = [];
+  let pending = 0;
+  const flush = (key: string) => {
+    if (pending > 0) out.push(<div key={key} className="list-skip" aria-hidden="true" style={{ height: pending }} />);
+    pending = 0;
+  };
+  sections.forEach((section, k) => {
+    const first = lines.starts[k];
+    const count = section.notes.length;
+    let any = false;
+    for (let i = first; i < first + count; i++) if (drawn[i]) { any = true; break; }
+    if (!any) {
+      pending += span(first, first + count);
+      return;
+    }
+    flush(`skip-before-${section.key}`);
+    const rows: React.ReactNode[] = [];
+    let gap = 0;
+    section.notes.forEach((note, i) => {
+      const n = first + i;
+      if (!drawn[n]) {
+        gap += span(n, n + 1);
+        return;
+      }
+      if (gap > 0) rows.push(<div key={`skip-${note.guid}`} className="list-skip" aria-hidden="true" style={{ height: gap }} />);
+      gap = 0;
+      rows.push(
+        <NoteRow
+          key={note.guid}
+          note={note}
+          line={i === 0 ? undefined : n}
+          place={n + 1}
+          of={lines.count}
+          chosen={chosen}
+          picture={pictures[note.guid] ?? null}
+          onPick={onPick}
+          onMenu={onMenu}
+          found={found}
+        />,
+      );
+    });
+    if (gap > 0) rows.push(<div key={`skip-end-${section.key}`} className="list-skip" aria-hidden="true" style={{ height: gap }} />);
+    out.push(
+      <Fragment key={section.key}>
+        {drawn[first] ? <div className="notes-section" aria-hidden="true" data-line={first}>{section.heading}</div> : null}
+        <div role="group" aria-label={section.heading}>{rows}</div>
+      </Fragment>,
+    );
+  });
+  flush("skip-foot");
   return (
     <div className="note-rows" ref={rowsRef} role="listbox" aria-label={t("sidebar.notes")} data-rows="">
-      {sections.map((section) => (
-        <Fragment key={section.key}>
-          <div className="notes-section" aria-hidden="true">{section.heading}</div>
-          <div role="group" aria-label={section.heading}>
-          {section.notes.map((note) => (
-            <NoteRow
-              key={note.guid}
-              note={note}
-              chosen={chosen}
-              picture={pictures[note.guid] ?? null}
-              onPick={onPick}
-              onMenu={onMenu}
-              found={found}
-            />
-          ))}
-          </div>
-        </Fragment>
-      ))}
+      {out}
     </div>
   );
 });
@@ -168,6 +229,9 @@ const NoteRows = memo(function NoteRows({
  */
 const NoteRow = memo(function NoteRow({
   note,
+  line,
+  place,
+  of,
   chosen,
   picture,
   onPick,
@@ -175,6 +239,11 @@ const NoteRow = memo(function NoteRow({
   found,
 }: {
   note: Note;
+  /** Its line's index, when no heading begins its line (lib/windowed measures from it). */
+  line?: number;
+  /** Where it is in the list, and of how many: the rows not drawn still count (ARIA). */
+  place: number;
+  of: number;
   chosen: Chosen;
   picture: string | null;
   onPick: (note: Note, e: React.MouseEvent) => void;
@@ -188,6 +257,9 @@ const NoteRow = memo(function NoteRow({
       className="note-row"
       role="option"
       data-guid={note.guid}
+      data-line={line}
+      aria-posinset={place}
+      aria-setsize={of}
       aria-selected={selected}
       onClick={(e) => onPick(note, e)}
       // Its menu where the pointer is; from the keys, which have no pointer, under the row, as
@@ -1814,7 +1886,7 @@ export function NotesView() {
 
         {/* One list box of notes, a group per heading: the open note is its selected option.
             The heading is drawn for the eye; the group's name says it to a screen reader. */}
-        <NoteRows sections={sections} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
+        <NoteRows sections={sections} open={openGuid} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
         {noteMenu && open?.guid === noteMenu.guid && !open.locked && !shared && (
           <RowMenu
             at={noteMenu}

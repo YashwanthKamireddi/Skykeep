@@ -325,14 +325,16 @@
    under white). */
 :root[data-app="calendar"] { --accent: #e0313f; --accent-strong: #c8323a; --accent-deep: #c8323a; }
 
-/* Dark: drawn when data-scheme says so, which theme.ts sets from the choice in Settings or,
-   for Automatic, from the system's appearance. The engine's own controls (date fields,
-   scrollbars) follow it too. */
-:root[data-scheme="light"] { color-scheme: light; }
-:root[data-scheme="dark"] { color-scheme: dark; --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; }
-:root[data-scheme="dark"][data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
-:root[data-scheme="dark"][data-app="calendar"] { --accent: #ff6b70; --accent-strong: #ff6b70; --accent-deep: #c8323a; }
-:root[data-scheme="dark"] {
+/* Dark: drawn on a dark window, data-ground (look.ts): the appearance, which theme.ts sets from
+   the choice in Settings or, for Automatic, from the system's, unless a theme's window for it
+   runs the other way (pywal's light mode writes light colours into "dark"). What the theme
+   leaves out is then a light window's, not a dark sheet and white lines on a light window. The
+   engine's own controls (date fields, scrollbars) follow it too. */
+:root[data-ground="light"] { color-scheme: light; }
+:root[data-ground="dark"] { color-scheme: dark; --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; }
+:root[data-ground="dark"][data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
+:root[data-ground="dark"][data-app="calendar"] { --accent: #ff6b70; --accent-strong: #ff6b70; --accent-deep: #c8323a; }
+:root[data-ground="dark"] {
     --bg: #151a22;
     --sheet: #1e242e;
     --text: #eef2f7;

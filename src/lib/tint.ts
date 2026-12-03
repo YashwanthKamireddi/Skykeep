@@ -56,5 +56,5 @@ export function keepTinted() {
   const now = () => tintFrom(document.body);
   now();
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", now);
-  new MutationObserver(now).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme", "data-contrast", "data-black", "data-frost", "data-theme-file", "data-theme-rev", "class", "style"] });
+  new MutationObserver(now).observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme", "data-ground", "data-contrast", "data-black", "data-frost", "data-theme-file", "data-theme-rev", "class", "style"] });
 }

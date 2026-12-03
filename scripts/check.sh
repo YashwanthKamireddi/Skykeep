@@ -23,7 +23,7 @@ names=() pids=() later=()
 # Also alone: photos-strip opens a 2,000-photo library (under six browsers its window took past
 # 30 s to appear), and contacts-lists times "at once" in both modes (9 and 10 Nov, each failed
 # only in the pool and passed 3 of 3 alone).
-timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*) return 0 ;; esac; return 1; }
+timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
@@ -279,6 +279,8 @@ pooled "notes attach"      node .uiverify/notes-attach-feedback.mjs
 pooled "webkit: notes attach" env ENGINE=webkit node .uiverify/notes-attach-feedback.mjs
 pooled "webkit: albums"    env ENGINE=webkit node .uiverify/photos-albums.mjs
 pooled "webkit: at scale"  env ENGINE=webkit node .uiverify/photos-scale.mjs
+pooled "photos: into a long month"  node .uiverify/photos-month-middle.mjs
+pooled "webkit: into a long month"  env ENGINE=webkit node .uiverify/photos-month-middle.mjs
 pooled "webkit: drag"      env ENGINE=webkit node .uiverify/photos-drag.mjs
 pooled "webkit: drag pictures" env ENGINE=webkit node .uiverify/drag-picture.mjs
 # As Skykeep's window is on Windows, where no drag event of the engine's reaches the page.

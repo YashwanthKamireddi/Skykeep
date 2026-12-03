@@ -46,8 +46,9 @@
 }
 :root:root:root[data-contrast="more"][data-app="calendar"] { --accent-strong: #a4222b; }
 :root:root:root[data-contrast="more"][data-app="notes"] { --accent-strong: #6a4a00; }
-/* Dark under Increase Contrast: the same, lifted toward white. */
-:root:root:root[data-contrast="more"][data-scheme="dark"] {
+/* A dark window under Increase Contrast (data-ground, look.ts: a theme's window as it really
+   runs, whatever its appearance is named): the same, lifted toward white. */
+:root:root:root[data-contrast="more"][data-ground="dark"] {
   --text-2: #d3dae3;
   --text-3: #c2cad5;
   --separator: rgba(255, 255, 255, 0.45);
@@ -60,8 +61,8 @@
   --accent-strong: #5ab0ff;
   --danger: #ff9999;
 }
-:root:root:root[data-contrast="more"][data-scheme="dark"][data-app="calendar"] { --accent-strong: #ff8a8e; }
-:root:root:root[data-contrast="more"][data-scheme="dark"][data-app="notes"] { --accent-strong: #f2b33d; }
+:root:root:root[data-contrast="more"][data-ground="dark"][data-app="calendar"] { --accent-strong: #ff8a8e; }
+:root:root:root[data-contrast="more"][data-ground="dark"][data-app="notes"] { --accent-strong: #f2b33d; }
 /* Floating surfaces and toolbar capsules: a drawn edge, not only a shadow. */
 :root[data-contrast="more"] :is(.modal-sheet, .popover, .toast, .row-menu, .picker-menu, .cx-popover, .cx-zones, .format-panel, .upload-menu, .upload-tray, .px-info, .px-jump, .toolbar-group) {
   outline: 1px solid var(--veil-edge);

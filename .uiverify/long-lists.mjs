@@ -10,6 +10,8 @@ import { engine, engineName } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
 
 const SIZES = (process.env.SIZES ?? "50000").split(",").map(Number);
+// Which lists: all by default, or some (LISTS=notes,drive).
+const LISTS = (process.env.LISTS ?? "drive,contacts,notes").split(",");
 const BUDGET = Number(process.env.BUDGET ?? 250);
 const URL = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 let failures = 0;
@@ -77,7 +79,7 @@ const inView = (page, sel, list) => page.evaluate(([sel, list]) => {
 
 for (const n of SIZES) {
   // ---- Drive: a folder of n files.
-  {
+  if (LISTS.includes("drive")) {
     const { ctx, page } = await open(n, "driveFixture", (count) => {
       window.__driveExtra = Array.from({ length: count }, (_, i) => ({
         drivewsid: `FILE::bulk${i}`, parentId: null, name: `Scan ${String(i).padStart(6, "0")}`, extension: "pdf",
@@ -114,7 +116,7 @@ for (const n of SIZES) {
     await ctx.close();
   }
   // ---- Contacts: an address book of n cards.
-  {
+  if (LISTS.includes("contacts")) {
     const { ctx, page } = await open(n, "contactsFixture", (count) => {
       const first = ["Asha", "Ben", "Chen", "Dara", "Eli", "Farah", "Gus", "Hana", "Ivo", "Jun", "Kai", "Lena", "Mo", "Nia", "Omar", "Priya", "Quinn", "Rosa", "Sam", "Tara", "Uma", "Vik", "Wen", "Xia", "Yara", "Zed"];
       window.__contactsExtra = Array.from({ length: count }, (_, i) => ({
@@ -153,6 +155,51 @@ for (const n of SIZES) {
     console.log(`  Contacts rows in the document: ${book.drawn} of ${book.said}`);
     ok(book.said === n + 4, `Contacts: every person is counted for assistive technology (${book.said})`);
     ok(book.drawn < 300, `Contacts: only the rows near the view are drawn (${book.drawn})`);
+    await ctx.close();
+  }
+  // ---- Notes: n notes in one folder, one every six hours, under Today, Previous 7 Days and a
+  // heading for each month, as Notes groups them.
+  if (LISTS.includes("notes")) {
+    const { ctx, page } = await open(n, "notesFixture", (count) => {
+      const now = Math.floor(Date.now() / 1000);
+      window.__notesExtra = Array.from({ length: count }, (_, i) => ({
+        guid: `bulk${i}`, folderGuid: "f1", title: `Note ${String(i).padStart(6, "0")}`, snippet: "A line of it",
+        body: null, locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: now - 600 - i * 21600, etag: null,
+      }));
+    });
+    const t0 = Date.now();
+    await openScreen(page, "Notes");
+    await page.locator(".note-row").first().waitFor();
+    const first = Date.now() - t0;
+    await page.waitForTimeout(1000);
+    say("Notes: open", n, { took: first, worst: await page.evaluate(() => window.__frames.worstEver) });
+    say("Notes: to the foot", n, await timed(page, () => { const l = document.querySelector(".note-rows"); l.scrollTop = l.scrollHeight; }));
+    ok(await inView(page, `.note-row[data-guid="bulk${n - 1}"]`, ".note-rows"), `Notes: the foot shows the oldest note (${n.toLocaleString("en")})`);
+    // Halfway, every heading drawn there sits right over its own first note.
+    await page.evaluate(() => { const l = document.querySelector(".note-rows"); l.scrollTop = l.scrollHeight / 2; });
+    await page.waitForTimeout(200);
+    const tidy = await page.evaluate(() => [...document.querySelectorAll(".notes-section")].every((h) => {
+      const row = h.nextElementSibling?.querySelector(".note-row");
+      return !!row && Math.abs(row.getBoundingClientRect().top - h.getBoundingClientRect().bottom - 2) < 1.5;
+    }));
+    ok(tidy, "Notes: each heading drawn sits over its first note");
+    say("Notes: back to the top", n, await timed(page, () => { document.querySelector(".note-rows").scrollTop = 0; }));
+    await page.locator(".note-row").first().click();
+    await page.locator(".note-row").first().focus();
+    say("Notes: arrow down", n, await timed(page, () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))));
+    // Thirty down: the open note's row is drawn, in view, with the focus.
+    for (let k = 0; k < 30; k++) await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(200);
+    const focused = await page.evaluate(() => document.activeElement?.closest?.(".note-row")?.getAttribute("aria-selected"));
+    ok(focused === "true", "Notes: the arrows keep the open note's row in the page, with the focus");
+    ok(await inView(page, '.note-row[aria-selected="true"]', ".note-rows"), "Notes: and in view");
+    const notes = await page.evaluate(() => ({
+      said: Number(document.querySelector(".note-row")?.getAttribute("aria-setsize") ?? NaN),
+      drawn: document.querySelectorAll(".note-rows .note-row").length,
+    }));
+    console.log(`  Notes rows in the document: ${notes.drawn} of ${notes.said}`);
+    ok(notes.said >= n, `Notes: every note is counted for assistive technology (${notes.said})`);
+    ok(notes.drawn < 300, `Notes: only the rows near the view are drawn (${notes.drawn})`);
     await ctx.close();
   }
 }

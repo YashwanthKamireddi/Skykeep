@@ -84,7 +84,7 @@ const report = (name, m, limit) => {
       guid: "bulk" + i, folderGuid: "f1", title: "Note number " + (i + 1), snippet: "A line of what it says",
       body: null, locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1780000000 - i * 600, etag: null }))];`);
   await openScreen(page, "Notes");
-  await page.waitForFunction((n) => document.querySelectorAll(".note-row").length >= n, N, { timeout: 20000 });
+  await page.waitForFunction((n) => Number(document.querySelector(".note-row")?.getAttribute("aria-setsize")) >= n, N, { timeout: 20000 });
   await page.locator(".note-row").first().click();
   await page.locator(".note-row").first().focus();
   await page.waitForTimeout(300);

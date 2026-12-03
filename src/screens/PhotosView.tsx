@@ -694,6 +694,9 @@ const Month = memo(function Month({
   // start, a month at the foot showed its newest rows last, and only once every photo from its
   // start was here (#186).
   const [metFromBelow, setTail] = useState(eager && fromEnd);
+  // Jumped into well inside it (the scrollbar dragged to the middle of a month many screens
+  // tall): the first of the rows the view was on, and it is built outward from there.
+  const [from, setFrom] = useState<number | null>(null);
   // A month the view opens on follows the end it opens at, whatever the order was when it was
   // made (the sort turned while it stayed on screen); any other, the side it was met from.
   const tail = eager ? fromEnd : metFromBelow;
@@ -887,17 +890,29 @@ const Month = memo(function Month({
       holdNow.current();
       if (!on) return;
       // Not begun yet: built from the side the view is on. Its top above the view's top, the
-      // view is at (or coming up from) its lower part. Jumped into the middle of a month taller
-      // than many screens (the scrollbar dragged), from whichever end is nearer the view: from
-      // its foot whenever its top was above, a month of thousands showed a blank block for
-      // tens of seconds while the rows below the view were built first.
+      // view is at (or coming up from) its lower part. From its foot whenever its top was above,
+      // a month of thousands showed a blank block for tens of seconds while the rows below the
+      // view were built first. Jumped into well inside a month taller than many screens (the
+      // scrollbar dragged), from the rows in view outward: built from the nearer end, the
+      // middle of 20,000 photos waited while 10,000 were built before it.
       if (builtNow.current === 0 && root) {
         const box = el.getBoundingClientRect();
         const view = root.getBoundingClientRect();
-        const side = box.top < view.top && box.bottom - view.bottom < view.top - box.top;
-        if (side !== tailNow.current) {
-          tailNow.current = side;
-          setTail(side);
+        if (box.top < view.top - view.height && box.bottom > view.bottom + view.height) {
+          const area = photosArea(el);
+          const rows = Math.ceil(itemsNow.current.length / step.current);
+          const row = Math.floor(((view.top - area.top) / area.height) * rows);
+          setFrom(Math.max(0, Math.min(rows - 1, row)) * step.current);
+          if (tailNow.current) {
+            tailNow.current = false;
+            setTail(false);
+          }
+        } else {
+          const side = box.top < view.top && box.bottom - view.bottom < view.top - box.top;
+          if (side !== tailNow.current) {
+            tailNow.current = side;
+            setTail(side);
+          }
         }
       }
       setNear(true);
@@ -931,26 +946,38 @@ const Month = memo(function Month({
   // one from its start is here: opened at its foot (where Photos opens, on the newest), a month
   // of 4,000 screenshots waited for all of them in order, a blank block, for longer than the
   // store could hold them (photos-dense-months). Those not here yet are plain boxes, as below.
-  const upTo = (showing.current || items.length > KEEP) && here > 0 ? built : Math.min(built, ready);
-  // On whole rows of the finished grid: from its start, whole rows; from its end, everything
-  // after the first whole row boundary that leaves `upTo` shown, so no tile moves when the rest
-  // is built in above it.
-  const shownCount =
-    upTo >= items.length
-      ? items.length
-      : tail
-      ? items.length - Math.ceil((items.length - upTo) / across) * across
-      : Math.floor(upTo / across) * across;
-  const live = shownCount > 0;
-  const shownItems = shownCount >= items.length ? items : tail ? items.slice(items.length - shownCount) : items.slice(0, shownCount);
-  const rest =
-    shownCount < items.length ? (
-      // Not built yet (far from the screen): one block as tall as its rows will be, its tiles
-      // painted on it as plain boxes, so a fast scroll shows photos on their way — never an
-      // empty page. One element, not one a photo: a box each was 20,000 on a large library,
-      // and every focus and every frame paid for them (photos-scale). Above the rows built when
-      // the month is seen from its end.
-      <div className="px-later" aria-hidden="true" style={{ "--n": items.length - shownCount } as React.CSSProperties}>
+  // Built outward from inside, it shows as it is built: what it shows first is in the middle,
+  // never a run from its start.
+  const midway = from !== null && !tail;
+  const upTo = (showing.current || items.length > KEEP || midway) && here > 0 ? built : Math.min(built, ready);
+  // What is shown, `lo` to before `hi`, on whole rows of the finished grid, so no tile moves
+  // when the rest is built in around it: from its start, whole rows; from its end, everything
+  // after the first whole row boundary that leaves `upTo` shown; from inside, half the rows
+  // above where the view was and half from there down, the rest taken on the other side once
+  // one end is reached.
+  const n = items.length;
+  let lo = 0;
+  let hi = n;
+  if (upTo < n) {
+    const rows = Math.floor(upTo / across);
+    if (midway) {
+      // On a row of the grid as it is now: the zoom may have changed since it was met.
+      lo = Math.max(0, Math.floor(from / across) * across - Math.floor(rows / 2) * across);
+      hi = Math.min(n, lo + rows * across);
+      if (hi === n) lo = Math.max(0, Math.ceil((n - rows * across) / across) * across);
+    } else if (tail) lo = Math.min(n, Math.ceil((n - upTo) / across) * across);
+    else hi = rows * across;
+  }
+  const live = hi > lo;
+  const shownItems = lo === 0 && hi === n ? items : items.slice(lo, hi);
+  // Not built yet (far from the screen): one block as tall as its rows will be, its tiles
+  // painted on it as plain boxes, so a fast scroll shows photos on their way — never an empty
+  // page. One element, not one a photo: a box each was 20,000 on a large library, and every
+  // focus and every frame paid for them (photos-scale). Above the rows built when the month is
+  // seen from its end, below them from its start, and both sides when built from inside.
+  const later = (count: number) =>
+    count > 0 ? (
+      <div className="px-later" aria-hidden="true" style={{ "--n": count } as React.CSSProperties}>
         <i className="px-later-in" />
       </div>
     ) : null;
@@ -958,7 +985,7 @@ const Month = memo(function Month({
   return (
     <section ref={ref} className="px-month" aria-label={label || undefined} data-month={month || undefined}>
       {label && <h2 className="px-month-title">{label}</h2>}
-      {tail && rest}
+      {later(live ? lo : 0)}
       {live && (
         <div className="px-grid" role="listbox" aria-multiselectable="true" aria-label={label || "Photos"}>
           {shownItems.map(({ id, index }) => {
@@ -983,7 +1010,7 @@ const Month = memo(function Month({
           })}
         </div>
       )}
-      {!tail && rest}
+      {later(live ? n - hi : n)}
     </section>
   );
 }, sameMonth);

@@ -24,6 +24,8 @@ export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
 export const SCHEMA = 1;
 export const KEY = "skykeep.theme";
+/** What the app says when the themes folder changed (themes.rs, CHANGED). */
+const CHANGED = "quince://themes";
 
 const COLOUR_KEYS = [
   "background",
@@ -209,6 +211,14 @@ const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "dark
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
 /**
+ * Which way an appearance's window really runs: by its own background where the theme sets one
+ * (a theme's "dark" can be light: pywal's light mode writes there), else the appearance's. What
+ * the theme leaves out is Skykeep's own for a window that way, as tokens.css draws it
+ * (data-ground, look.ts), and is read so here.
+ */
+const runsOf = (colours: Colours | undefined, scheme: Scheme): Scheme =>
+  colours?.background ? (towards(rgb(colours.background)) === "darker" ? "light" : "dark") : scheme;
+/**
  * What the main text must reach: a theme's own text colour is kept wherever it reads at WCAG
  * AA, 4.5:1, as its secondary text is; Skykeep's own text, drawn on a theme's colours, at 7:1 as
  * on its own. Held to 7:1, a palette's text was moved by a shade nobody could see (Catppuccin
@@ -235,7 +245,8 @@ export interface Resolved {
  * segmented tracks and caps, under the three text colours. Text is moved to read on them too.
  */
 export function resolve(colours: Colours, scheme: Scheme, extra: Laid = NONE): Resolved {
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const adjusted: Adjustment[] = [];
   const out: Resolved = { surfaces: {}, text: {}, firm: {}, accent: {}, accentMore: {}, adjusted };
   const bg = rgb(colours.background ?? d.background);
@@ -257,7 +268,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: Laid = NONE): R
   if (sidebar) out.surfaces["--plate-rgb"] = triple(sidebar);
   if (colours.background || colours.sheet) {
     // The glass, from the same surfaces, as tokens.css tints Skykeep's own.
-    if (scheme === "light") {
+    if (runs === "light") {
       const veil = mix(bg, sheet, 0.5);
       out.surfaces["--veil-rgb"] = triple(veil);
       out.surfaces["--veil-sheer-rgb"] = triple(sheet);
@@ -451,12 +462,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // fills there; the switch per app, as the accent is.
   const attrs: Record<string, string> = {};
   // Which way each appearance's window really runs, said on the root where it isn't the way its
-  // name says: a theme's "dark" can be light (pywal's light mode writes there). What is drawn
-  // for a dark window only (Pure Black, look.ts) is read from this, never from the name.
+  // name says: a theme's "dark" can be light (pywal's light mode writes there). What Skykeep
+  // draws for a light or a dark window (data-ground, look.ts) is read from this, never the name.
   for (const scheme of ["light", "dark"] as const) {
-    const bg = theme[scheme]?.background;
-    if (!bg) continue;
-    const runs = towards(rgb(bg)) === "darker" ? "light" : "dark";
+    const runs = runsOf(theme[scheme], scheme);
     if (runs !== scheme) attrs[GROUND_ATTRS[scheme]] = runs;
   }
   if (theme.design) {
@@ -501,7 +510,8 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   const colours = theme[scheme];
   if (!colours) return null;
   const r = resolve(colours, scheme);
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const bg = colours.background ?? d.background;
   const text = (token: string, fallback: string) => r.text[token] ?? fallback;
   const accent = r.accent.all?.["--accent-strong"];
@@ -524,7 +534,7 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
     own.map((c) => alpha * c) as unknown as Rgb,
     own.map((c) => alpha * c + (1 - alpha) * 255) as unknown as Rgb,
   ];
-  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   const plate = asked === undefined ? Math.max(PLATE, layerFloor(rgbHex(glass), under, roles)) : PLATE;
   return { own, alpha, floor, glass, plate, asked: asked !== undefined };
 }
@@ -533,7 +543,8 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
 function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
   const colours = theme[scheme] ?? {};
   const r = resolve(colours, scheme, extra);
-  const d = DEFAULTS[scheme];
+  const runs = runsOf(colours, scheme);
+  const d = DEFAULTS[runs];
   const bg = rgb(colours.background ?? d.background);
   const sheet = rgb(colours.sheet ?? d.sheet);
   const f = frostOf(theme, scheme);
@@ -543,7 +554,7 @@ function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
   // own bar and every other app. Read over white, nothing passed, and every text colour came out
   // white and every hover, press and selection fill 0%: no selection could be seen.
   const window: Rgb[] = f && !f.asked ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
-  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[scheme]) as unknown as Rgb;
+  const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   // The glass as drawn: frosted at its plate over the window's tint, solid at 0.96 (--plate).
   const onWindow = (c: Rgb) => (f ? window.map((w) => mix(w, c, f.plate)) : [mix(bg, c, 0.96)]);
   const sidebar = colours.sidebar ? rgb(colours.sidebar) : null;
@@ -559,8 +570,8 @@ function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
     text2: rgb(r.text["--text-2"] ?? colours.secondaryText ?? d.secondaryText),
     text3: rgb(r.text["--text-3"] ?? colours.tertiaryText ?? d.tertiaryText),
     danger: rgb(r.text["--danger"] ?? colours.danger ?? d.danger),
-    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[scheme]),
-    seeds: { all: seed("accent", OWN_SEEDS[scheme].all), notes: seed("notes", OWN_SEEDS[scheme].notes), calendar: seed("calendar", OWN_SEEDS[scheme].calendar) },
+    accentText: rgb(r.accent.all?.["--accent-strong"] ?? OWN_ACCENT_TEXT[runs]),
+    seeds: { all: seed("accent", OWN_SEEDS[runs].all), notes: seed("notes", OWN_SEEDS[runs].notes), calendar: seed("calendar", OWN_SEEDS[runs].calendar) },
     surfaces: sidebar ? [bg, sheet, sidebar] : [bg, sheet],
   };
 }
@@ -742,43 +753,61 @@ export function readThemes(force = false): Promise<void> {
 const seen = () => document.visibilityState !== "hidden";
 
 let watchers = 0;
-/** Look every two seconds while asked (Settings open), so a theme being made shows as it is saved. */
+/** Whether this window needs the folder: a theme is chosen, or Settings lists them. */
+const wanted = () => watchers > 0 || storedThemeFile() !== null;
+
+/** The folder read while asked (Settings open), so a theme being made shows as it is saved. */
 export function watchThemes(): () => void {
   watchers++;
   void readThemes(true);
-  const timer = window.setInterval(() => {
-    if (seen()) void readThemes();
-  }, 2000);
+  paceThemes();
   return () => {
     watchers--;
-    window.clearInterval(timer);
+    paceThemes();
   };
 }
 
 /**
- * Every window: the theme drawn at start, read again every two seconds while one is chosen
- * (a theme being edited shows as it is saved), and a choice made in another window followed.
+ * Every window: the theme drawn at start, read again whenever the app says the themes folder
+ * changed (themes.rs watches it for every window: a theme being edited shows as it is saved),
+ * and a choice made in another window followed. Nothing is asked on a timer: a window that
+ * needs no theme, is put away, or sees no change does no work at all.
  */
 export function followThemeFiles() {
-  // No timer at all while no theme is chosen: an idle window wakes for nothing.
+  // Only where the app's word can't be heard (outside the app), the folder is asked every two
+  // seconds while it is needed, as before the app watched it.
   let timer: number | undefined;
+  let heardFromApp = false;
   const pace = () => {
-    const wanted = storedThemeFile() !== null;
-    if (wanted && timer === undefined) {
+    const poll = !heardFromApp && wanted();
+    if (poll && timer === undefined) {
       timer = window.setInterval(() => {
-        if (watchers === 0 && seen()) void readThemes();
+        if (seen()) void readThemes();
       }, 2000);
-    } else if (!wanted && timer !== undefined) {
+    } else if (!poll && timer !== undefined) {
       window.clearInterval(timer);
       timer = undefined;
     }
   };
-  if (storedThemeFile() !== null) void readThemes(true);
-  pace();
   paceThemes = pace;
-  // Shown again after being put away: caught up at once rather than at the next tick.
+  void import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen(CHANGED, () => {
+        // Put away, it catches up when shown (below); the stamp says whether anything is new.
+        if (wanted() && seen()) void readThemes();
+      }),
+    )
+    .then(
+      () => {
+        heardFromApp = true;
+        pace();
+      },
+      () => pace(),
+    );
+  if (storedThemeFile() !== null) void readThemes(true);
+  // Shown again after being put away: caught up at once, if the folder changed meanwhile.
   document.addEventListener("visibilitychange", () => {
-    if (seen() && storedThemeFile() !== null) void readThemes();
+    if (seen() && wanted()) void readThemes();
   });
   window.addEventListener("storage", (e) => {
     if (e.key === KEY || e.key === null) {
