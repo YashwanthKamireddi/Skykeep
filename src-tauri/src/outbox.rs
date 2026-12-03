@@ -540,7 +540,7 @@ async fn send_event(
 
 /// Whether a change in connectivity is the network coming back: online now, and not known to
 /// be online before. `was` is updated to now.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn came_online(was: &mut Option<bool>, online: bool) -> bool {
     let back = online && *was != Some(true);
     *was = Some(online);
@@ -562,10 +562,53 @@ fn connman_online(state: &str) -> bool {
 
 /// Send what waits the moment the network comes back, rather than on the next backoff tick:
 /// NetworkManager's `StateChanged`, or connman's `State`, on the system bus; on Windows, any
-/// change of this computer's addresses (Wi-Fi joined, a cable or a phone's hotspot plugged in).
-/// Where none of those is heard, the window's `online` event does the same ([`outbox_wake`]),
-/// but only while a window is open: Skykeep in the tray has none.
+/// change of this computer's addresses (Wi-Fi joined, a cable or a phone's hotspot plugged in);
+/// on macOS, System Configuration's reachability of the internet changing. Where none of those
+/// is heard, the window's `online` event does the same ([`outbox_wake`]), but only while a
+/// window is open: Skykeep in the tray has none.
 fn watch_network() {
+    // The default route (0.0.0.0), as Apple's own Reachability watches "the internet": told on
+    // a run loop of its own thread whenever it changes. Reachable without a connection still to
+    // be made (a VPN on demand, a dial-up) counts as back. NWPathMonitor says the same, but has
+    // no binding in the crates this build already compiles; System Configuration has
+    // (system-configuration, which reqwest brings for the proxies).
+    #[cfg(target_os = "macos")]
+    std::thread::Builder::new()
+        .name("network-watch".into())
+        .spawn(|| {
+            use core_foundation::runloop::{kCFRunLoopCommonModes, CFRunLoop};
+            use system_configuration::network_reachability::{
+                ReachabilityFlags, SCNetworkReachability,
+            };
+            let mut reach =
+                SCNetworkReachability::from(std::net::SocketAddr::from(([0, 0, 0, 0], 0)));
+            let was = std::sync::Mutex::new(None);
+            let heard = reach.set_callback(move |flags: ReachabilityFlags| {
+                let online = flags.contains(ReachabilityFlags::REACHABLE)
+                    && !flags.contains(ReachabilityFlags::CONNECTION_REQUIRED);
+                let mut was = was
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if came_online(&mut was, online) {
+                    kick();
+                    crate::push::wake();
+                }
+            });
+            if heard.is_err() {
+                // Refused: the window's `online` and the timers remain, as elsewhere.
+                return;
+            }
+            // SAFETY: kCFRunLoopCommonModes is a run loop mode Core Foundation defines for the
+            // life of the process, never null; the run loop is this thread's own.
+            let scheduled = unsafe {
+                reach.schedule_with_runloop(&CFRunLoop::get_current(), kCFRunLoopCommonModes)
+            };
+            if scheduled.is_err() {
+                return;
+            }
+            CFRunLoop::run_current();
+        })
+        .ok();
     #[cfg(windows)]
     std::thread::Builder::new()
         .name("network-watch".into())

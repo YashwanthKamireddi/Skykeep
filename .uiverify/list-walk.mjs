@@ -68,7 +68,8 @@ const report = (name, m, limit) => {
       guid: "m" + i, firstName: "Person" + i, lastName: letters[i % 26] + "name" + i, company: null, isCompany: false,
       birthday: null, notes: null, etag: null, methods: [] }))];`);
   await openScreen(page, "Contacts");
-  await page.waitForFunction((n) => document.querySelectorAll(".contact-row").length >= n, N, { timeout: 20000 });
+  // Drawn as the window sees it (lib/windowed): the whole list is counted on its rows.
+  await page.waitForFunction((n) => Number(document.querySelector(".contact-row")?.getAttribute("aria-setsize")) >= n, N, { timeout: 20000 });
   await page.locator(".contact-row").first().click();
   await page.waitForTimeout(300);
   report(`Contacts, ${N} people`, await walk(page, '.contact-row[aria-selected="true"]'), 40);
@@ -99,7 +100,7 @@ const report = (name, m, limit) => {
       drivewsid: "FILE::bulk" + i, parentId: null, name: "Scan " + String(i).padStart(4, "0"), extension: "pdf",
       kind: "FILE", size: 1000 + i, childCount: null, createdAt: 1780000000, modifiedAt: 1780000000 + i, etag: "e" + i }))];`);
   await openScreen(page, "Drive");
-  await page.waitForFunction((n) => document.querySelectorAll(".drive-row-hit").length >= n, N, { timeout: 20000 });
+  await page.waitForFunction((n) => Number(document.querySelector(".drive-rows > li[data-id]")?.getAttribute("aria-setsize")) >= n, N, { timeout: 20000 });
   await page.locator("button.drive-row-hit").first().click();
   await page.waitForTimeout(300);
   report(`Drive, ${N} files`, await walk(page, '.drive-row-hit[aria-pressed="true"]'), 40);

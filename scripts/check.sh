@@ -23,7 +23,7 @@ names=() pids=() later=()
 # Also alone: photos-strip opens a 2,000-photo library (under six browsers its window took past
 # 30 s to appear), and contacts-lists times "at once" in both modes (9 and 10 Nov, each failed
 # only in the pool and passed 3 of 3 alone).
-timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*) return 0 ;; esac; return 1; }
+timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
@@ -232,6 +232,8 @@ pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs
 pooled "contacts order"    node .uiverify/contacts-order.mjs
 pooled "contacts CJK names" node .uiverify/contacts-cjk-names.mjs
 pooled "contacts lists"    node .uiverify/contacts-lists.mjs
+pooled "long lists"        node .uiverify/long-lists.mjs
+pooled "webkit: long lists" env ENGINE=webkit node .uiverify/long-lists.mjs
 pooled "drive keys"        node .uiverify/drive-keys.mjs
 pooled "drive drag"        node .uiverify/drive-drag.mjs
 pooled "drive recents"     node .uiverify/drive-recents.mjs

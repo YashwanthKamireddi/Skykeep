@@ -1088,12 +1088,18 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             ...(c.methods ?? []).filter((m) => m.kind === "phone").map((m) => m.value.replace(/\D/g, "")).filter((d) => d.length >= 7).map((d) => `phone:${d.slice(-10)}`),
             ...(c.methods ?? []).filter((m) => m.kind === "email").map((m) => `email:${m.value.trim().toLowerCase()}`),
           ];
+          // Each card joins the first group holding any of its keys. Found through a map from
+          // key to the first group holding it: searched group by group, a long fixture
+          // (long-lists.mjs) took the stub seconds, and the suite timed the stub.
           const groups = [];
+          const firstWith = new Map();
           for (const c of contactList) {
             const mine = keys(c);
-            const g = groups.find((x) => x.keys.some((k) => mine.includes(k)));
-            if (g) { g.guids.push(c.guid); for (const k of mine) if (g.keys.includes(k)) g.shared.add(k.split(":")[0]); g.keys.push(...mine); }
-            else groups.push({ guids: [c.guid], keys: mine, shared: new Set() });
+            let g = null;
+            for (const k of mine) { const x = firstWith.get(k); if (x && (!g || x.at < g.at)) g = x; }
+            if (g) { g.guids.push(c.guid); for (const k of mine) if (g.keys.has(k)) g.shared.add(k.split(":")[0]); }
+            else groups.push((g = { at: groups.length, guids: [c.guid], keys: new Set(), shared: new Set() }));
+            for (const k of mine) { g.keys.add(k); if (!firstWith.has(k)) firstWith.set(k, g); }
           }
           return groups.filter((g) => g.guids.length > 1).map((g) => ({ guids: g.guids, reasons: ["name", "phone", "email"].filter((r) => g.shared.has(r)) }));
         }
