@@ -2300,17 +2300,22 @@ fn a_conflict_saved_again_while_it_goes_is_still_one_copy() {
     use std::io::Write;
     let s = Saves::start("conflict-busy");
     s.changed_elsewhere();
-    // Each send takes three seconds, and the app writes again during each of the first three.
+    // Each send takes three seconds, and the app saves again during each of the first three.
     s.apple
         .slow
         .store(3000, std::sync::atomic::Ordering::SeqCst);
-    // Held open the whole time, as an editor does; renaming the file is allowed under it.
-    let mut f = std::fs::OpenOptions::new()
-        .append(true)
-        .open(s.place.join("Report.docx"))
-        .unwrap();
-    f.write_all(b"save 0\r\n").unwrap();
-    f.flush().unwrap();
+    // The app saves the document it has open, under whatever name it has now (a write through
+    // a handle kept open is told of only once it is closed).
+    let save = |what: &str| {
+        let here = dir(&s.place);
+        assert_eq!(here.len(), 1, "one file here: {here:?}");
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(s.place.join(&here[0]))
+            .unwrap();
+        f.write_all(what.as_bytes()).unwrap();
+    };
+    save("save 0\r\n");
     for round in 1..=3 {
         for _ in 0..150 {
             if s.said().len() >= round {
@@ -2323,10 +2328,8 @@ fn a_conflict_saved_again_while_it_goes_is_still_one_copy() {
             "send {round} never came: {:?}",
             s.said()
         );
-        f.write_all(format!("save {round}\r\n").as_bytes()).unwrap();
-        f.flush().unwrap();
+        save(&format!("save {round}\r\n"));
     }
-    drop(f);
     let said = s.said_once_quiet(std::time::Duration::from_secs(8));
     s.became_one_copy(&said);
 }
@@ -2337,20 +2340,25 @@ fn a_conflict_saved_again_while_it_goes_is_still_one_copy() {
 /// was sent again as another copy for as long as Word held it (#497).
 #[test]
 fn a_conflict_found_while_word_holds_the_file_is_one_copy() {
-    use std::io::{Seek, Write};
+    use std::io::Write;
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_SHARE_READ: u32 = 1;
     let s = Saves::start("conflict-held");
     s.changed_elsewhere();
-    let mut word = std::fs::OpenOptions::new()
+    // Saved (a write through a handle kept open is told of only once it is closed), then
+    // opened again at once and held, as Word holds a document it has just saved.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(s.place.join("Report.docx"))
+        .unwrap()
+        .write_all(b"saved in Word\r\n")
+        .unwrap();
+    let word = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .share_mode(FILE_SHARE_READ)
         .open(s.place.join("Report.docx"))
         .unwrap();
-    word.seek(std::io::SeekFrom::End(0)).unwrap();
-    word.write_all(b"saved in Word\r\n").unwrap();
-    word.flush().unwrap();
     s.wait("upload Report (conflicted copy ");
     // Held for longer than any try again.
     std::thread::sleep(std::time::Duration::from_secs(35));
