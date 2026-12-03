@@ -713,6 +713,25 @@ async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiRes
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Settings' Record: diagnostics on while the person makes a problem happen again, for at most
+/// `diagnostics::RECORD_FOR` and never past this run (diagnostics.rs).
+#[tauri::command]
+fn diagnostics_record_start() -> diagnostics::Status {
+    diagnostics::record_start()
+}
+
+/// Settings' Stop: diagnostics off now.
+#[tauri::command]
+fn diagnostics_record_stop() -> diagnostics::Status {
+    diagnostics::record_stop()
+}
+
+/// Whether diagnostics are on, why, and for how much longer.
+#[tauri::command]
+fn diagnostics_record_status() -> diagnostics::Status {
+    diagnostics::status()
+}
+
 /// `scrub` line by line, so a crash report keeps its shape.
 fn scrub_lines(text: &str, scrub: &dyn Fn(&str) -> String) -> String {
     text.lines().map(scrub).collect::<Vec<_>>().join("\n")
@@ -8454,6 +8473,9 @@ fn main() {
             note_pictures,
             note_attachment_open,
             diagnostics_save,
+            diagnostics_record_start,
+            diagnostics_record_stop,
+            diagnostics_record_status,
             download_reveal,
             note_paragraph,
             note_save,
