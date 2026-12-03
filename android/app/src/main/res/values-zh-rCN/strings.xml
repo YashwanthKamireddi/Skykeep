@@ -605,4 +605,37 @@
     <string name="launcher_reminders">Skykeep提醒事项</string>
     <string name="launcher_photos">Skykeep照片</string>
     <string name="launcher_drive">Skykeep云盘</string>
+
+    <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
+    <string name="report_title">报告问题</string>
+    <string name="report_area">Skykeep 的部分</string>
+    <string name="report_area_notes">备忘录</string>
+    <string name="report_area_reminders">提醒事项</string>
+    <string name="report_area_calendar">日历</string>
+    <string name="report_area_contacts">通讯录</string>
+    <string name="report_area_drive">iCloud 云盘</string>
+    <string name="report_area_photos">照片</string>
+    <string name="report_area_sign_in">登录或账户</string>
+    <string name="report_area_sync">同步（总体）</string>
+    <string name="report_area_folders">文件管理器中的文件夹</string>
+    <string name="report_area_install">设置、安装或更新</string>
+    <string name="report_area_other">其他</string>
+    <string name="report_summary">发生了什么</string>
+    <string name="report_summary_placeholder">用一句话描述</string>
+    <string name="report_record_title">在重现问题时记录</string>
+    <string name="report_record_hint">Skykeep 会记录它向 iCloud 发出的请求及返回的结果，最长 30 分钟，绝不记录你的数据。</string>
+    <string name="report_record">记录</string>
+    <string name="report_recording">正在为报告记录</string>
+    <string name="report_stop">停止</string>
+    <string name="report_review">检查</string>
+    <string name="report_review_title">报告包含的内容</string>
+    <string name="report_review_hint">这正是将要保存的内容。姓名、地址和文件名已被移除。</string>
+    <string name="report_back">返回</string>
+    <string name="report_save">共享并打开 GitHub</string>
+    <string name="report_saved_android">将 %1$s 添加到已打开的 issue 中。</string>
+    <string name="report_share_again">再次共享报告</string>
+    <plurals name="report_minutes_left">
+        <item quantity="one">还剩 1 分钟</item>
+        <item quantity="other">还剩 %1$d 分钟</item>
+    </plurals>
 </resources>

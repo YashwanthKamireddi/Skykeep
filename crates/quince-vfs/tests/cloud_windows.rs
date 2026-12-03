@@ -1874,9 +1874,16 @@ fn room_is_made_from_files_not_kept_or_open() {
 struct Drive {
     files: std::sync::Mutex<Vec<DriveItem>>,
     log: std::sync::Mutex<Vec<String>>,
+    /// How long an upload or a replacement takes, in milliseconds: long enough, when set, for
+    /// the app to write again while one is on its way.
+    slow: std::sync::atomic::AtomicU64,
 }
 
 impl Drive {
+    fn slow(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.slow.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
     fn said(&self, what: String) {
         self.log.lock().unwrap().push(what);
     }
@@ -1894,11 +1901,16 @@ impl Remote for Drive {
         let mut sent = file(&format!("up-{name}"), stem, ext, len);
         sent.parent_id = Some(folder.drivewsid.clone());
         self.files.lock().unwrap().push(sent.clone());
-        quince_vfs::sends(async move { Ok(sent) })
+        let slow = self.slow();
+        quince_vfs::sends(async move {
+            tokio::time::sleep(slow).await;
+            Ok(sent)
+        })
     }
     fn replace(&self, item: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
         let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
         self.said(format!("replace {} {len}", item.display_name()));
+        let slow = self.slow();
         let mut files = self.files.lock().unwrap();
         let now = match files.iter_mut().find(|f| f.drivewsid == item.drivewsid) {
             Some(f) if f.etag == item.etag => {
@@ -1908,7 +1920,10 @@ impl Remote for Drive {
             }
             _ => None,
         };
-        quince_vfs::sends(async move { Ok(now) })
+        quince_vfs::sends(async move {
+            tokio::time::sleep(slow).await;
+            Ok(now)
+        })
     }
     fn rename(&self, item: &DriveItem, name: &str) -> Fut<()> {
         self.said(format!("rename {} {name}", item.display_name()));
@@ -1984,6 +1999,7 @@ impl Saves {
         let apple = Arc::new(Drive {
             files: std::sync::Mutex::new(vec![file("rep", "Report", "docx", 5)]),
             log: std::sync::Mutex::default(),
+            slow: std::sync::atomic::AtomicU64::new(0),
         });
         let id = cloud::sync_root_id(&format!("{tag}{}", std::process::id())).unwrap();
         let shown = Shown {
@@ -2211,6 +2227,186 @@ fn a_file_written_in_place_over_a_change_elsewhere_is_one_conflicted_copy() {
         1,
         "one copy, never a copy of a copy: {said:?}"
     );
+}
+
+impl Saves {
+    /// Another device saved Report.docx after it was read here.
+    fn changed_elsewhere(&self) {
+        let mut files = self.apple.files.lock().unwrap();
+        files[0].etag = Some("e2".into());
+        files[0].size = Some(7);
+    }
+
+    /// Every call Apple heard once nothing more has come for `quiet`.
+    fn said_once_quiet(&self, quiet: std::time::Duration) -> Vec<String> {
+        let mut said = self.said();
+        loop {
+            std::thread::sleep(quiet);
+            let now = self.said();
+            if now == said {
+                return said;
+            }
+            said = now;
+        }
+    }
+
+    /// One conflicted copy at Apple and only that, with Apple's Report.docx left as the other
+    /// device saved it, the file here become that copy (its name and its identity) and holding
+    /// what the copy at Apple holds.
+    fn became_one_copy(&self, said: &[String]) {
+        println!("Apple heard: {said:?}");
+        let copies = said
+            .iter()
+            .filter(|l| l.starts_with("upload Report (conflicted copy "))
+            .count();
+        assert_eq!(copies, 1, "one conflict, one copy: {said:?}");
+        assert!(
+            said.iter()
+                .all(|l| l.starts_with("upload Report (conflicted copy ")
+                    || l.starts_with("replace Report (conflicted copy ")),
+            "later saves go into the copy, never Apple's file, never renamed or deleted: {said:?}"
+        );
+        let at_apple = self.at_apple();
+        assert_eq!(at_apple.len(), 2, "theirs and one copy: {at_apple:?}");
+        let theirs = at_apple.iter().find(|i| i.drivewsid == REPORT).unwrap();
+        assert_eq!(
+            (theirs.etag.as_deref(), theirs.size),
+            (Some("e2"), Some(7)),
+            "theirs untouched"
+        );
+        let copy = at_apple.iter().find(|i| i.drivewsid != REPORT).unwrap();
+        let here = self.place.join(copy.display_name());
+        assert_eq!(
+            cloud::identity_of(&here).map(|i| i.drivewsid),
+            Some(copy.drivewsid.clone()),
+            "the file here is the copy: {:?}",
+            dir(&self.place)
+        );
+        assert_eq!(
+            copy.size,
+            Some(std::fs::metadata(&here).unwrap().len() as i64),
+            "the copy at Apple has the last save"
+        );
+    }
+}
+
+/// A real conflict saved again and again while it goes (#497: an app holding the file and
+/// writing to it, ten copies of one Word document at once): exactly one conflicted copy, and
+/// every later save goes into that copy. Before, a conflicted send the file changed during
+/// left the file naming Apple's version it was read at, so each next send clashed again and
+/// put another copy beside it, for as long as the file kept changing.
+#[test]
+fn a_conflict_saved_again_while_it_goes_is_still_one_copy() {
+    let s = Saves::start("conflict-busy");
+    s.changed_elsewhere();
+    // Each send takes three seconds, and the app saves again during each of the first three.
+    s.apple
+        .slow
+        .store(3000, std::sync::atomic::Ordering::SeqCst);
+    // The app (another process: Skykeep's own writes never mark a file out of sync) saves the
+    // document it has open, under whatever name it has now.
+    let save = |what: &str| {
+        let here = dir(&s.place);
+        assert_eq!(here.len(), 1, "one file here: {here:?}");
+        // A space before >>: "save 0>>" is cmd's redirect of handle 0.
+        s.cmd(&format!("echo {what} >> \"{}\"", here[0]));
+    };
+    save("save 0");
+    for round in 1..=3 {
+        for _ in 0..150 {
+            if s.said().len() >= round {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(
+            s.said().len() >= round,
+            "send {round} never came: {:?}",
+            s.said()
+        );
+        save(&format!("save {round}"));
+    }
+    let said = s.said_once_quiet(std::time::Duration::from_secs(8));
+    s.became_one_copy(&said);
+}
+
+/// A real conflict found while Word still has the file open (it lets others read it, never
+/// rename it): one conflicted copy, sent once. The file becomes that copy once Word lets go of
+/// it. Before, the rename failed, the send was counted as failed, and every 25 seconds the file
+/// was sent again as another copy for as long as Word held it (#497).
+#[test]
+fn a_conflict_found_while_word_holds_the_file_is_one_copy() {
+    let s = Saves::start("conflict-held");
+    s.changed_elsewhere();
+    // Word, another process: the document saved, then opened again at once and held, letting
+    // others only read it, as Word holds a document it has just saved.
+    let path = s.place.join("Report.docx");
+    let mut word = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!(
+                "[System.IO.File]::AppendAllText('{p}', 'saved in Word'); \
+                 $held = [System.IO.File]::Open('{p}', 'Open', 'ReadWrite', 'Read'); \
+                 Start-Sleep -Seconds 600",
+                p = path.display()
+            ),
+        ])
+        .spawn()
+        .unwrap();
+    s.wait("upload Report (conflicted copy ");
+    // Held for longer than any try again.
+    std::thread::sleep(std::time::Duration::from_secs(35));
+    let held = s.said();
+    // Word closes the document.
+    let _ = word.kill();
+    let _ = word.wait();
+    assert_eq!(held.len(), 1, "one send while Word holds it: {held:?}");
+    let mut became = false;
+    for _ in 0..60 {
+        if dir(&s.place).iter().any(|n| n.contains("conflicted copy")) {
+            became = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    assert!(became, "never became the copy: {:?}", dir(&s.place));
+    let said = s.said_once_quiet(std::time::Duration::from_secs(6));
+    s.became_one_copy(&said);
+    assert_eq!(said.len(), 1, "nothing more to send: {said:?}");
+}
+
+/// Word opening a document and closing it unchanged: the file opened for writing and held, its
+/// owner file "~$port.docx" made beside it and deleted again. Nothing goes to Apple.
+#[test]
+fn a_file_only_opened_in_word_sends_nothing() {
+    let s = Saves::start("open-only");
+    let (path, owner) = (s.place.join("Report.docx"), s.place.join("~$port.docx"));
+    let out = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            &format!(
+                "$held = [System.IO.File]::Open('{p}', 'Open', 'ReadWrite', 'Read'); \
+                 $read = New-Object byte[] 64; [void]$held.Read($read, 0, 64); \
+                 [System.IO.File]::WriteAllText('{o}', 'owner'); \
+                 Start-Sleep -Seconds 5; $held.Close(); Remove-Item -LiteralPath '{o}'",
+                p = path.display(),
+                o = owner.display()
+            ),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let said = s.said_once_quiet(std::time::Duration::from_secs(6));
+    assert!(said.is_empty(), "opening sent something: {said:?}");
+    assert_eq!(dir(&s.place), ["Report.docx"]);
 }
 
 /// A file deleted here, with nothing saved in its place, is still deleted at Apple (into

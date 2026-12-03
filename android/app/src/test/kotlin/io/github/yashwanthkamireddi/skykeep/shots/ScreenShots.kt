@@ -13,6 +13,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.yashwanthkamireddi.skykeep.R
@@ -181,6 +183,18 @@ abstract class ScreenShots(private val scheme: String) {
   }
 
   @Test fun photosEmpty() { show { PhotosPage(DemoEngine(empty = true)) }; shot("19-photos-empty") }
+
+  @Test fun report() {
+    show { io.github.yashwanthkamireddi.skykeep.ui.ReportPage {} }
+    tap(text(R.string.report_area_drive))
+    rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("A folder with spaces won't open")
+    shot("22-report")
+    // Review sits below the fold; the list composes it once scrolled to.
+    rule.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst()
+      .performScrollToNode(hasText(text(R.string.report_review)))
+    shot("23-report-record")
+    tap(text(R.string.report_review)); waitFor("report.txt"); shot("24-report-review")
+  }
 
   @Test fun drive() { show { DrivePage(DemoEngine()) }; waitFor("Documents"); shot("20-drive") }
 
