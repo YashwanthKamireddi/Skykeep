@@ -35,6 +35,15 @@ await page.reload({ waitUntil: "networkidle" });
 await openScreen(page, "Calendar");
 await page.waitForTimeout(300);
 ok(await page.locator(".cx-head-week").innerText() !== "", "remembered after a restart");
+// Turned off, it stays off after a restart too (a stored `false` once read back as on).
+await page.getByRole("button", { name: "More", exact: true }).click();
+await page.getByRole("menuitemcheckbox", { name: "Show Week Numbers" }).click();
+await page.waitForTimeout(200);
+ok(await page.locator(".cx-head-week").innerText() === "", "turned off, Week shows no number");
+await page.reload({ waitUntil: "networkidle" });
+await openScreen(page, "Calendar");
+await page.waitForTimeout(300);
+ok(await page.locator(".cx-head-week").innerText() === "", "and stays off after a restart");
 
 // Groups fold, and show or hide all their calendars.
 const side = page.getByRole("complementary", { name: "Calendars" });

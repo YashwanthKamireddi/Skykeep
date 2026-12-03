@@ -27,7 +27,9 @@ const KEYS = [
   ...APPS.flatMap((a) => [`quince.${a}.place`, `skykeep.sidebar.${a}`, `skykeep.float.${a}`]),
 ];
 // Broken JSON, each JSON type, and objects of shapes the readers don't expect.
-const VALUES = ["{", "null", "-1", '"x"', "true", "[1,null]", "{}",
+// Names every object inherits too ("constructor", "__proto__"): a check by `in` took them for a
+// language, and Calendar failed to draw.
+const VALUES = ["{", "null", "-1", '"x"', "true", "[1,null]", "{}", "constructor", "__proto__",
   '{"container":5,"item":3,"timed":5,"allDay":"x","by":7,"file":"x","css":5,"attrs":"x","library":"taken","recents":{"by":5}}'];
 
 const draws = async (page) => page.waitForFunction(() => (document.getElementById("root")?.textContent ?? "").trim().length > 0,

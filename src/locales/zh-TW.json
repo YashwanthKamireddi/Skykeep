@@ -1253,6 +1253,8 @@
     "location": "位置",
     "starts": "開始",
     "ends": "結束",
+    "whenDate": "{label}，日期",
+    "whenTime": "{label}，時間",
     "alert": "提示",
     "secondAlert": "第二個提示",
     "showAsRow": "顯示為",
@@ -1446,6 +1448,8 @@
     "month": "月",
     "year": "年",
     "fieldMonth": "{label}，月",
+    "fieldDay": "{label}，日",
+    "fieldYear": "{label}，年",
     "photo": {
       "aria": "聯絡人照片",
       "title": "聯絡人照片",

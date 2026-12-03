@@ -124,7 +124,7 @@ const Row = memo(function Row({ u, cancel }: { u: UploadEvent; cancel: (ids: str
         )}
         {(u.state === "sending" || u.state === "verifying") && <Spinner label={t("photos.uploading")} />}
         {u.state === "done" && <Check className="px-up-ok" size={15} strokeWidth={2.4} aria-label={t("photos.uploaded")} />}
-        {u.state === "failed" && <Info className="px-up-why" size={15} strokeWidth={2} aria-label={u.error ?? "Not uploaded"} />}
+        {u.state === "failed" && <Info className="px-up-why" size={15} strokeWidth={2} aria-label={u.error ?? t("photos.notUploaded")} />}
       </span>
     </li>
   );

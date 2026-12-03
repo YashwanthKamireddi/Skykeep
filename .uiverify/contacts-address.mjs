@@ -156,5 +156,22 @@ for (const scheme of ["light", "dark"]) {
     `its address goes as one addition, to the card's new id  ${JSON.stringify(fresh.edit)}`);
   await ctx.close();
 }
+// In German every part of the editor is named in German, the street too (it alone was named
+// in English).
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(() => window.localStorage.setItem("quince.language", "de"));
+  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null,
+    calendarFixture: false, notesFixture: false, contactsFixture: true, driveFixture: false, remindersFixture: false });
+  const page = await ctx.newPage();
+  await page.goto(URL, { waitUntil: "networkidle" });
+  await openScreen(page, "Contacts");
+  await page.locator(".contact-row", { hasText: "Zoya" }).click();
+  await page.locator(".contact-detail .contact-postal").first().waitFor();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  await page.getByLabel("Ort, Adresse 1").waitFor();
+  ok(await page.getByLabel("Straße, Adresse 1").count() === 1, `the street is named in German  [${await page.locator(".contact-address-street").first().getAttribute("aria-label")}]`);
+  await ctx.close();
+}
 await b.close();
 process.exitCode = failures === 0 ? 0 : 1;

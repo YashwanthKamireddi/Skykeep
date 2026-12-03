@@ -57,7 +57,9 @@ fn chosen(app: &tauri::AppHandle) -> bool {
 /// the window's own questions (`is`, `frost_state`).
 pub fn make(app: &tauri::AppHandle, label: &str) -> bool {
     let on = chosen(app) && possible();
-    let mut made = MADE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut made = MADE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let made = made.get_or_insert_with(HashSet::new);
     if on {
         made.insert(label.to_string());

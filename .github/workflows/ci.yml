@@ -2,7 +2,8 @@
 #   published — what the repository tracks, the workflows' wiring, the Flatpak's sources, and
 #          no secret in any commit;
 #   rust — cargo fmt, clippy with warnings as errors, and the real tests (libraries, the app
-#          and test files; the probe examples are live tools, not tests);
+#          and test files; the probe examples are live tools, not tests), on every pull request
+#          that changes Rust;
 #   android — the engine for the phone, the app built and its unit tests run (job below);
 #   web  — npm ci, the type check, the production build, the model tests, and a smoke run of
 #          the key interface suites in Chromium against `vite preview`.
@@ -111,6 +112,7 @@ jobs:
       docs: ${{ steps.files.outputs.docs }}
       android: ${{ steps.files.outputs.android }}
       web: ${{ steps.files.outputs.web }}
+      rust: ${{ steps.files.outputs.rust }}
       lockfiles: ${{ steps.files.outputs.lockfiles }}
     steps:
       - id: files
@@ -122,6 +124,7 @@ jobs:
           docs=false
           android=true
           web=true
+          rust=true
           lockfiles=false
           if [ -n "$PR" ]; then
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
@@ -133,6 +136,10 @@ jobs:
             always='^\.github/workflows/ci\.yml$'
             grep -qE "$always|^android/|^crates/(quince-(auth|icloud|core|media|sync|vfs|thumbs|mobile)|uniffi-bindgen)/|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$" <<< "$files" || android=false
             grep -qE "$always|^src/|^\.uiverify/|^package(-lock)?\.json$|^index\.html$|^vite\.config|^tsconfig" <<< "$files" || web=false
+            # Rust only for Rust: a pull request that changes no crate, the app's Rust or its
+            # toolchain can't break fmt, clippy or the tests. One that does is checked here, not
+            # first at the release (#447 reached main unformatted when no pull request ran it).
+            grep -qE "$always|^crates/|^src-tauri/|^probe/|^uniffi-bindgen/|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^deny\.toml$|^clippy\.toml$|^rustfmt\.toml$" <<< "$files" || rust=false
             # A dependency added or moved: the licence list is checked in the PR that moved it,
             # not first at the release (0.1.31's PR met five crates #160 and #170 brought).
             grep -qE '^(Cargo|package-lock)\.(lock|json)$' <<< "$files" && lockfiles=true
@@ -152,6 +159,7 @@ jobs:
           echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"
           echo "android=$android" | tee -a "$GITHUB_OUTPUT"
           echo "web=$web" | tee -a "$GITHUB_OUTPUT"
+          echo "rust=$rust" | tee -a "$GITHUB_OUTPUT"
           echo "lockfiles=$lockfiles" | tee -a "$GITHUB_OUTPUT"
 
   languages:
@@ -176,7 +184,7 @@ jobs:
   # minutes fetching Ubuntu's packages from a slow mirror on 18–19 Nov and held merges behind it.
   rust:
     needs: scope
-    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.full == 'true' && (github.event_name == 'workflow_dispatch' || needs.scope.outputs.rust == 'true')
     strategy:
       fail-fast: false
       matrix:

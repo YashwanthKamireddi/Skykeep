@@ -1253,6 +1253,8 @@
     "location": "Lokasi",
     "starts": "Mulai",
     "ends": "Berakhir",
+    "whenDate": "{label}, tanggal",
+    "whenTime": "{label}, waktu",
     "alert": "Peringatan",
     "secondAlert": "Peringatan kedua",
     "showAsRow": "tampilkan sebagai",
@@ -1446,6 +1448,8 @@
     "month": "Bulan",
     "year": "Tahun",
     "fieldMonth": "{label}, bulan",
+    "fieldDay": "{label}, hari",
+    "fieldYear": "{label}, tahun",
     "photo": {
       "aria": "Foto kontak",
       "title": "Foto Kontak",
