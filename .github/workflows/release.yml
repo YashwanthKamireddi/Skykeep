@@ -67,6 +67,10 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # Build provenance (below): a short-lived signing identity for this run, and the right to
+      # record the attestation. Nothing else uses them.
+      id-token: write
+      attestations: write
     steps:
       # For the tag's own message, which becomes the update's notes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,6 +174,21 @@ jobs:
           name="Skykeep-${GITHUB_REF_NAME#v}-x86_64.flatpak"
           mv "$found" "dist/flatpak-release/$name"
           (cd dist/flatpak-release && sha256sum "$name" > SHA256SUMS-flatpak.txt && cat SHA256SUMS-flatpak.txt)
+      # Build provenance: GitHub signs a statement that each file was built by this repository's
+      # release workflow, from this tag's commit, on GitHub's own runners. Anyone can check a
+      # download against it: `gh attestation verify <file> -R YashwanthKamireddi/Skykeep`. So
+      # "it was built from the public code" is something a person can verify, not take on trust.
+      - name: Build provenance for every file people download
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/**/*.deb
+            dist/**/*.rpm
+            dist/**/*.AppImage
+            dist/**/*.flatpak
+            dist/**/*.msi
+            dist/**/*-setup.exe
+            dist/**/*-android.apk
       # The first run makes the draft; a re-run (a platform added later) adds its files to the
       # same release and replaces latest.json and the checksum lists, which now name it too. A
       # re-run that brings the APK also adds its Android section to the notes: the first run had
