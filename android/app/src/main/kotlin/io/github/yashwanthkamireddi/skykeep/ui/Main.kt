@@ -110,10 +110,10 @@ internal enum class Tab(@androidx.annotation.StringRes val label: Int, val icon:
 }
 
 /** A page opened from Home rather than the bar: Contacts' or Calendar's settings. */
-private enum class Page { Contacts, Calendar, Settings, Licences }
+private enum class Page { Contacts, Calendar, Settings, Licences, Report }
 
 /** How deep a page sits under Home, for the direction a change slides. */
-private fun Page?.depth() = when (this) { null -> 0; Page.Licences -> 2; else -> 1 }
+private fun Page?.depth() = when (this) { null -> 0; Page.Licences, Page.Report -> 2; else -> 1 }
 
 /**
  * Skykeep once set up. The using happens in the phone's own Contacts and Calendar apps and in the
@@ -176,9 +176,10 @@ fun MainScreens(
             Tab.Home -> Pushed(page, depth = { it.depth() }) { p ->
               when (p) {
                 Page.Licences -> LicencesPage { page = Page.Settings }
+                Page.Report -> ReportPage { page = Page.Settings }
                 Page.Contacts -> ContactsPage(account) { page = null }
                 Page.Calendar -> AppTheme(Palette.App.Calendar) { CalendarPage(account) { page = null } }
-                Page.Settings -> SettingsPage(engine, account, onSignedOut, onBack = { page = null }) { page = Page.Licences }
+                Page.Settings -> SettingsPage(engine, account, onSignedOut, onBack = { page = null }, onReport = { page = Page.Report }) { page = Page.Licences }
                 null -> Home(engine, account, sync, asked, onSync = ::now, onOpen = { page = it }, onTab = { tab = it; page = null }, onSignIn = onSignedOut)
               }
             }
@@ -656,7 +657,7 @@ private fun SyncSwitch(account: Account?, authority: String, title: String, deta
 }
 
 @Composable
-private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account: Account?, onSignedOut: () -> Unit, onBack: () -> Unit, onLicences: () -> Unit) {
+private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account: Account?, onSignedOut: () -> Unit, onBack: () -> Unit, onReport: () -> Unit, onLicences: () -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   // Off unless turned on; from that moment on, never the whole camera roll at once unless asked.
@@ -697,7 +698,26 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
   var working by remember { mutableStateOf(false) }
   var trouble by remember { mutableStateOf<String?>(null) }
 
+  // Report a Problem's recording outlives its page, as on the desktop: said here, with Stop.
+  var recording by remember { mutableStateOf(ProblemReport.recordingSince(context)) }
+  androidx.compose.runtime.LaunchedEffect(recording) {
+    while (recording != null) { kotlinx.coroutines.delay(15_000); recording = ProblemReport.recordingSince(context) }
+  }
+
   SubPage(stringResource(R.string.settings), onBack) {
+    recording?.let { since ->
+      item(key = "recording") {
+        val left = ((ProblemReport.RECORD_FOR_MS - (System.currentTimeMillis() - since)) / 60_000 + 1).toInt().coerceAtLeast(1)
+        Group {
+          ListRow(
+            stringResource(R.string.report_recording),
+            detail = pluralStringResource(R.plurals.report_minutes_left, left, left),
+            trailing = { SecondaryButton(stringResource(R.string.report_stop), onClick = { ProblemReport.stopRecording(context); recording = null }) },
+          )
+        }
+        Spacer(Modifier.height(Space.group))
+      }
+    }
     item(key = "account") {
       Group { Box(Modifier.fillMaxWidth().padding(16.dp)) { AccountRow(engine, account, size = 56) } }
     }
@@ -777,6 +797,8 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         ListRow(stringResource(R.string.main_source_code), chevron = true, onClick = {
           context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YashwanthKamireddi/Skykeep")))
         })
+        RowDivider()
+        ListRow(stringResource(R.string.report_title), chevron = true, onClick = onReport)
         RowDivider()
         ListRow(stringResource(R.string.licences_title), chevron = true, onClick = onLicences)
       }

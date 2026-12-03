@@ -647,4 +647,37 @@
     <string name="launcher_reminders">Skykeep Erinnerungen</string>
     <string name="launcher_photos">Skykeep Fotos</string>
     <string name="launcher_drive">Skykeep Drive</string>
+
+    <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
+    <string name="report_title">Problem melden</string>
+    <string name="report_area">Bereich von Skykeep</string>
+    <string name="report_area_notes">Notizen</string>
+    <string name="report_area_reminders">Erinnerungen</string>
+    <string name="report_area_calendar">Kalender</string>
+    <string name="report_area_contacts">Kontakte</string>
+    <string name="report_area_drive">iCloud Drive</string>
+    <string name="report_area_photos">Fotos</string>
+    <string name="report_area_sign_in">Anmeldung oder Account</string>
+    <string name="report_area_sync">Synchronisierung allgemein</string>
+    <string name="report_area_folders">Ordner im Dateimanager</string>
+    <string name="report_area_install">Einstellungen, Installation oder Updates</string>
+    <string name="report_area_other">Etwas anderes</string>
+    <string name="report_summary">Was ist passiert</string>
+    <string name="report_summary_placeholder">In einem Satz</string>
+    <string name="report_record_title">Aufzeichnen, während du es nachstellst</string>
+    <string name="report_record_hint">Skykeep notiert bis zu 30 Minuten lang, was es iCloud fragt und was zurückkommt, nie deine Daten.</string>
+    <string name="report_record">Aufzeichnen</string>
+    <string name="report_recording">Aufzeichnung für einen Bericht</string>
+    <string name="report_stop">Stoppen</string>
+    <string name="report_review">Prüfen</string>
+    <string name="report_review_title">Was der Bericht enthält</string>
+    <string name="report_review_hint">Genau das wird gespeichert. Namen, Adressen und Dateinamen sind entfernt.</string>
+    <string name="report_back">Zurück</string>
+    <string name="report_save">Teilen und GitHub öffnen</string>
+    <string name="report_saved_android">Füge %1$s dem geöffneten Issue hinzu.</string>
+    <string name="report_share_again">Bericht erneut teilen</string>
+    <plurals name="report_minutes_left">
+        <item quantity="one">Noch 1 Minute</item>
+        <item quantity="other">Noch %1$d Minuten</item>
+    </plurals>
 </resources>

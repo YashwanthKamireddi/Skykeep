@@ -647,4 +647,37 @@
     <string name="launcher_reminders">Skykeep Rappels</string>
     <string name="launcher_photos">Skykeep Photos</string>
     <string name="launcher_drive">Skykeep Drive</string>
+
+    <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
+    <string name="report_title">Signaler un problème</string>
+    <string name="report_area">Partie de Skykeep</string>
+    <string name="report_area_notes">Notes</string>
+    <string name="report_area_reminders">Rappels</string>
+    <string name="report_area_calendar">Calendrier</string>
+    <string name="report_area_contacts">Contacts</string>
+    <string name="report_area_drive">iCloud Drive</string>
+    <string name="report_area_photos">Photos</string>
+    <string name="report_area_sign_in">Connexion ou compte</string>
+    <string name="report_area_sync">Synchronisation en général</string>
+    <string name="report_area_folders">Dossiers dans le gestionnaire de fichiers</string>
+    <string name="report_area_install">Réglages, installation ou mises à jour</string>
+    <string name="report_area_other">Autre chose</string>
+    <string name="report_summary">Ce qui s’est passé</string>
+    <string name="report_summary_placeholder">En une phrase</string>
+    <string name="report_record_title">Enregistrer pendant que vous le reproduisez</string>
+    <string name="report_record_hint">Skykeep note ce qu’il demande à iCloud et ce qui revient, jamais vos données, pendant 30 minutes au plus.</string>
+    <string name="report_record">Enregistrer</string>
+    <string name="report_recording">Enregistrement pour un rapport</string>
+    <string name="report_stop">Arrêter</string>
+    <string name="report_review">Vérifier</string>
+    <string name="report_review_title">Ce que contient le rapport</string>
+    <string name="report_review_hint">Exactement ce qui sera enregistré. Les noms, adresses et noms de fichiers sont retirés.</string>
+    <string name="report_back">Retour</string>
+    <string name="report_save">Partager et ouvrir GitHub</string>
+    <string name="report_saved_android">Joignez %1$s à l’issue qui s’est ouverte.</string>
+    <string name="report_share_again">Partager à nouveau le rapport</string>
+    <plurals name="report_minutes_left">
+        <item quantity="one">Encore 1 minute</item>
+        <item quantity="other">Encore %1$d minutes</item>
+    </plurals>
 </resources>
