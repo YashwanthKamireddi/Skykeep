@@ -91,6 +91,8 @@ mod taskbar;
 mod timing;
 mod updates;
 mod video;
+#[cfg(any(windows, test))]
+mod win_events;
 mod words;
 
 use quince_auth::{Client, SignInOutcome, TwoFactorOptions};
@@ -6985,8 +6987,10 @@ static LAUNCHED_AS_APP: AtomicBool = AtomicBool::new(false);
 /// at once: called on the main thread, as the tray's menu is on Windows, waiting there would
 /// have kept the pages' answers (which come through the main loop) from ever arriving.
 fn shutdown(app: &tauri::AppHandle, code: i32) {
-    // Quit, by the person or the system: not a start that failed (crash.rs).
+    // Quit, by the person or the system: not a start that failed, nor a run that ended without
+    // quitting (crash.rs).
     crash::came_up();
+    crash::ended();
     let leaving = app.clone();
     let spawned = std::thread::Builder::new()
         .name("quit".into())
@@ -8188,6 +8192,14 @@ fn main() {
             }
             crash::settle(&dir);
             crash::begin();
+            // The run before ended without quitting: what Windows recorded of it, kept as a
+            // crash note (win_events.rs).
+            #[cfg(windows)]
+            if let (Some(since), Some(folder)) =
+                (crash::unclean_since_start(), crash::notes_folder())
+            {
+                win_events::note_after_unclean(folder, since);
+            }
             let mut library = opened.library;
             // Settings' Time Format, for the alerts this side writes before any window loads.
             hour_cycle::remember(

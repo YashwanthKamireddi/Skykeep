@@ -50,6 +50,14 @@ const DOWNLOADS_FOLDER: &str = "Skykeep";
 /// Whether this run is a safe start (`begin`).
 static SAFE: AtomicBool = AtomicBool::new(false);
 
+/// Written as a run starts (the start's time, in seconds), removed as it quits (`ended`): found
+/// by the next start, the run before ended without quitting: a crash beyond the panic hook, in
+/// native code or WebView2, or the process killed.
+const RUNNING: &str = "running";
+
+/// When the run before this one started, when it ended without quitting (`begin`).
+static UNCLEAN_SINCE: OnceLock<Option<i64>> = OnceLock::new();
+
 /// Every panic written down from now on, each before whatever ran for panics until now (the
 /// standard message on stderr, and anything set earlier).
 pub fn install() {
@@ -98,8 +106,47 @@ pub fn begin() {
     let next = if safe { 0 } else { before.saturating_add(1) };
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(&path, next.to_string());
+    // The run before ended uncleanly if it never came up, or never quit.
+    let running = dir.join(RUNNING);
+    let since = std::fs::read_to_string(&running)
+        .ok()
+        .map(|s| s.trim().parse::<i64>().unwrap_or(0));
+    let _ = UNCLEAN_SINCE.set(unclean_since(before, since));
+    let _ = std::fs::write(&running, jiff::Timestamp::now().as_second().to_string());
     if safe {
         crate::startup_guard::safe_start(&dir);
+    }
+}
+
+/// When the run before started, if it ended uncleanly: it never came up (`failed` starts in a
+/// row), or its `running` mark (holding its start's time, `0` when unreadable) was still there.
+/// `Some(0)` when that time is not known.
+fn unclean_since(failed: u32, running: Option<i64>) -> Option<i64> {
+    match (failed, running) {
+        (_, Some(at)) => Some(at),
+        (0, None) => None,
+        (_, None) => Some(0),
+    }
+}
+
+/// When the run before this one started, if it ended without quitting: what the system recorded
+/// of its end is read from then on (win_events.rs).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn unclean_since_start() -> Option<i64> {
+    UNCLEAN_SINCE.get().copied().flatten()
+}
+
+/// The crashes folder, where crash notes from the system's own records are kept beside panic
+/// reports, and read with them (`recent`).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn notes_folder() -> Option<PathBuf> {
+    folder()
+}
+
+/// Skykeep quit, by the person or the system: the next start finds no `running` mark.
+pub fn ended() {
+    if let Some(dir) = folder() {
+        let _ = std::fs::remove_file(dir.join(RUNNING));
     }
 }
 
@@ -342,6 +389,22 @@ mod tests {
         assert!(!safe_after(1));
         assert!(safe_after(2));
         assert!(safe_after(9));
+    }
+
+    #[test]
+    fn a_run_that_never_quit_or_never_came_up_is_unclean() {
+        assert_eq!(unclean_since(0, None), None, "quit cleanly");
+        assert_eq!(
+            unclean_since(0, Some(1_796_234_000)),
+            Some(1_796_234_000),
+            "never quit"
+        );
+        assert_eq!(unclean_since(1, None), Some(0), "never came up");
+        assert_eq!(
+            unclean_since(2, Some(0)),
+            Some(0),
+            "an unreadable mark is still a mark"
+        );
     }
 
     #[test]
