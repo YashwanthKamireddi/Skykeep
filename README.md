@@ -75,7 +75,7 @@ Skykeep signs in the way icloud.com does, with your password and two-factor code
 - **Locked to Apple.** The engine's DNS resolver cannot look up a host that isn't Apple's. Nextcloud and CalDAV calendars you add sit on a connection locked to your own server.
 - **Open and signed.** Open source and built in public, with checksums and signature-checked updates. The Microsoft Store build is signed by Microsoft.
 
-[SECURITY.md](SECURITY.md) shows the code behind each point.
+[SECURITY.md](.github/SECURITY.md) shows the code behind each point.
 
 ## Engineering
 

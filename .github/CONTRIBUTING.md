@@ -52,7 +52,7 @@ sudo zypper install gcc gcc-c++ make nodejs-default npm-default \
 
 The appindicator package is only needed for `npx tauri build`. The Linux tray uses ksni, but
 tauri-cli sees the `tray-icon` feature the Windows build asks for and stops with "Can't detect
-any appindicator library" without it. `./run.sh`, `cargo build` and `./check.sh` don't need it.
+any appindicator library" without it. `scripts/run.sh`, `cargo build` and `scripts/check.sh` don't need it.
 
 A few Rust tests decode real media, so they also need the codecs, not only the headers. On
 Debian and Ubuntu that is `gstreamer1.0-plugins-good gstreamer1.0-libav libheif-plugin-libde265`
@@ -110,7 +110,7 @@ bindings and licence file are ignored by git; never commit them.
 ## Build and run
 
 ```sh
-./run.sh
+scripts/run.sh
 ```
 
 builds the interface (`npm run build`) and the app (`cargo build -p quince-app`), then opens
@@ -148,7 +148,7 @@ cd android
 ### The gate
 
 ```sh
-./check.sh
+scripts/check.sh
 ```
 
 runs everything a change has to pass, in parallel: the Rust lane beside the web lane, browser
@@ -168,7 +168,7 @@ What it runs, and how to run each part alone:
 | Rust lints | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Rust tests | `cargo nextest run --workspace --lib --bins --tests --profile ci` |
 | Windows code compiles | `cargo check --workspace --tests --target x86_64-pc-windows-gnu` |
-| Keyring against a throwaway gnome-keyring | `cargo test -p quince-auth --lib secret_service -- --ignored` (inside the private bus `check.sh` sets up) |
+| Keyring against a throwaway gnome-keyring | `cargo test -p quince-auth --lib secret_service -- --ignored` (inside the private bus `scripts/check.sh` sets up) |
 | TypeScript | `npx tsc --noEmit` |
 | Model tests | `node --test .uiverify/*.test.mjs` |
 | Frontend build | `npm run build` |
@@ -198,8 +198,8 @@ ENGINE=msedge node .uiverify/menus.mjs             # Edge, on Windows
 ```
 
 When you change a screen, run its suites in Chromium and WebKit. When you add behaviour, add
-or extend a suite and list it in `check.sh`. CI runs a smaller list (`suites=` in `ci.yml`),
-and `check.sh` fails if CI names a suite it doesn't run itself.
+or extend a suite and list it in `scripts/check.sh`. CI runs a smaller list (`suites=` in `ci.yml`),
+and `scripts/check.sh` fails if CI names a suite it doesn't run itself.
 
 **A test must fail without its fix.** Before calling a bug fixed, check that the new test fails
 on the old code.
@@ -286,7 +286,7 @@ fails otherwise.
 ## What is published
 
 [`published-paths`](published-paths) lists, as extended regular expressions, every path this
-repository may track. CI, `check.sh` and the release fail on any tracked file outside it. It
+repository may track. CI, `scripts/check.sh` and the release fail on any tracked file outside it. It
 exists because a broad `git add` once published files that were never meant to be public.
 
 - Stage explicit paths. Don't use `git add -A` or `git add .`.
@@ -336,7 +336,7 @@ CI: every commit on main keeps its own run; only a pull request's older run is c
 Pull requests:
 
 1. Branch from `main` and keep the change focused.
-2. Run `./check.sh`, or at least the steps for what you touched, until it is green. Android
+2. Run `scripts/check.sh`, or at least the steps for what you touched, until it is green. Android
    changes: `./gradlew assembleDebug testDebugUnitTest` too.
 3. Fill in the template: what and why, how you checked it, and before/after screenshots in
    light and dark for UI changes.

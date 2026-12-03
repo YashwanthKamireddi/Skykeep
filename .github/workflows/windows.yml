@@ -9,7 +9,7 @@
 #      upgrade — beside it: the latest published release installed and run, then this build
 #              installed over it and started twice, as an update meets people;
 #   ui       — every interface suite in Edge, only when asked for: Edge is the Chromium engine
-#              check.sh runs every suite in, and ci.yml the key ones on each push.
+#              scripts/check.sh runs every suite in, and ci.yml the key ones on each push.
 # Run by hand (Actions → Windows build → Run workflow) or by a release (release.yml); never on
 # every push.
 name: Windows build

@@ -258,7 +258,7 @@ jobs:
         run: cargo nextest run ${{ steps.scope.outputs.sel }} --locked --profile ci
         env:
           TZ: America/Chicago
-      # The keyring code against a real, throwaway gnome-keyring on a private bus (check.sh's
+      # The keyring code against a real, throwaway gnome-keyring on a private bus (scripts/check.sh's
       # "real keyring"): what the keyring crate saved reads with ours, and a burst is survived.
       # The ignored tests below run through nextest with the suite's own selection, so they
       # reuse its binaries: `cargo test` built examples and doc tests again (3.6 min, 11 Nov).
@@ -379,7 +379,7 @@ jobs:
           echo "preview up"
           # The key flows, one or two per app: the window's security policy, accessibility,
           # sign-out, Skykeep's window and each app's own, and an instant write in each app.
-          # check.sh refuses a name here that is not a suite it runs.
+          # scripts/check.sh refuses a name here that is not a suite it runs.
           suites="csp a11y boundary signout notes-compose notes-instant reminders-add-done
                   reminders-instant calendar-edits contacts-select drive-nav photos settings
                   app-window side-pane updates device-approval footer-refresh photos-open-on-newest photos-sort-hints

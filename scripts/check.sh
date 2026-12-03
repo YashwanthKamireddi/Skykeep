@@ -2,7 +2,7 @@
 # Everything that has to be true before a change is worth keeping.
 # One command, so "is it broken?" is answerable rather than a matter of trust.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 fail=0
@@ -64,7 +64,7 @@ step "licence list current" licences_current
 ci_suites() {
   local t missing=0
   for t in $(sed -n '/suites="/,/"/p' .github/workflows/ci.yml | tr -d '"' | sed 's/.*suites=//'); do
-    grep -q "\.uiverify/$t\.mjs" check.sh || { echo "CI runs $t, which this gate does not"; missing=1; }
+    grep -q "\.uiverify/$t\.mjs" scripts/check.sh || { echo "CI runs $t, which this gate does not"; missing=1; }
   done
   return $missing
 }
