@@ -5,27 +5,38 @@
 # releases: 0.1.56's Windows tests compiled everything from nothing (39 minutes). On 3 Dec, 37
 # closed pull requests held 1.1 GB.
 #
-# pull_request_target, so a fork's pull request gets a token that can delete too. Nothing of the
-# pull request is checked out or run: the job only lists and deletes caches by ref.
+# Swept daily from main, rather than as each pull request closes: GitHub refuses
+# `pull_request_target` on a public repository unless its Actions policy is loosened (every run
+# of the first version was a startup failure), and a plain `pull_request` event gets no token that
+# can delete for a fork's pull request. Nothing of any pull request is checked out or run: the job
+# lists the caches made for pull requests and deletes those whose pull request is closed.
 name: Pull request caches
 
 on:
-  pull_request_target:
-    types: [closed]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   actions: write
+  pull-requests: read
 
 jobs:
-  delete:
+  sweep:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Delete this pull request's caches
+      - name: Delete the caches of closed pull requests
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: refs/pull/${{ github.event.pull_request.number }}/merge
         run: |
-          ids=$(gh cache list -R "$GITHUB_REPOSITORY" --ref "$REF" --limit 100 --json id --jq '.[].id')
-          for id in $ids; do gh cache delete "$id" -R "$GITHUB_REPOSITORY"; done
-          echo "deleted $(wc -w <<< "$ids") cache(s) of $REF"
+          gone=0
+          for ref in $(gh cache list -R "$GITHUB_REPOSITORY" --limit 1000 --json ref --jq '.[].ref' | grep -E '^refs/pull/[0-9]+/merge$' | sort -u); do
+            n=${ref#refs/pull/}; n=${n%/merge}
+            state=$(gh pr view "$n" -R "$GITHUB_REPOSITORY" --json state --jq .state 2>/dev/null || echo UNKNOWN)
+            [ "$state" = OPEN ] && continue
+            for id in $(gh cache list -R "$GITHUB_REPOSITORY" --ref "$ref" --limit 100 --json id --jq '.[].id'); do
+              gh cache delete "$id" -R "$GITHUB_REPOSITORY" && gone=$((gone + 1))
+            done
+          done
+          echo "deleted $gone cache(s) of closed pull requests"
