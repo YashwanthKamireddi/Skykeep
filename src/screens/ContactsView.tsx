@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t, useI18n, type Key } from "../lib/i18n";
 import { familyFirst, personName as ordered } from "../lib/names";
 import { AppFoot } from "../components/AppFoot";
@@ -43,6 +43,7 @@ import { usePending } from "../lib/pending";
 import { composing } from "../lib/keys";
 import { firstContact, letterOf, onSortByChange, search as searchBook, sortBy, sortedContacts } from "./contacts/search";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
+import { useWindowed, type Part } from "../lib/windowed";
 import { useArrivals } from "../lib/arrival";
 import { copyText } from "../lib/clipboard";
 import { carryLabel } from "../lib/dragPicture";
@@ -902,6 +903,31 @@ export function ContactsView() {
     return { contact: c, letter, starts: i === 0 || letterOf(all[i - 1]) !== letter };
   }), [sorted]);
   const rowsRef = useRef<HTMLUListElement | null>(null);
+  /** The row a drag began on, drawn wherever the list scrolls so its drag ends where it began. */
+  const [dragFrom, setDragFrom] = useState<string | null>(null);
+  // Only the rows in view are drawn (lib/windowed). A row under its letter is one line with it,
+  // a line of its own height; the open card's row and the dragged one are drawn wherever the
+  // list is, for the arrows and the drag.
+  const lines = useMemo(() => {
+    const kinds = new Uint8Array(lettered.length);
+    const heads: number[] = [];
+    const at = new Map<string, number>();
+    lettered.forEach((r, i) => {
+      if (r.starts) (kinds[i] = 1), heads.push(i);
+      at.set(r.contact.guid, i);
+    });
+    return { kinds, heads, at };
+  }, [lettered]);
+  const openLine = openGuid ? lines.at.get(openGuid) ?? -1 : -1;
+  const dragLine = dragFrom ? lines.at.get(dragFrom) ?? -1 : -1;
+  const keepLines = useMemo(() => [openLine, dragLine], [openLine, dragLine]);
+  const { parts, scrollToLine } = useWindowed(rowsRef, {
+    count: lettered.length,
+    kinds: lines.kinds,
+    heads: lines.heads,
+    estimate: [38, 70],
+    keep: keepLines,
+  });
   // A card made on the phone, landing in the list on screen, fades in (lib/arrival).
   const contactIds = useMemo(() => contacts.map((c) => c.guid), [contacts]);
   useArrivals(rowsRef, contactIds, `${list}\u0000${query.trim()}`, outbox.waiting.size > 0);
@@ -956,9 +982,11 @@ export function ContactsView() {
         const carried = picked.includes(contact.guid) ? picked : [contact.guid];
         carryLabel(e, displayName(contact), carried.length);
         setDragging(carried);
+        setDragFrom(contact.guid);
       },
       dragEnd: () => {
         setDragging(null);
+        setDragFrom(null);
         setDropOn(null);
       },
       menu: (contact, e) => {
@@ -984,9 +1012,8 @@ export function ContactsView() {
     return () => watch.disconnect();
   }, [sorted]);
   const jumpTo = (letter: string) => {
-    const list = rowsRef.current;
-    const head = list?.querySelector<HTMLElement>(`.contact-letter[data-letter="${CSS.escape(letter)}"]`);
-    if (list && head) list.scrollTop = head.offsetTop;
+    const line = lettered.findIndex((r) => r.starts && r.letter === letter);
+    if (line >= 0) scrollToLine(line);
   };
 
   // The keys Contacts on the Mac answers (Ctrl in place of Command here): ⌘N a new card, ⇧⌘N
@@ -1256,6 +1283,7 @@ export function ContactsView() {
         >
           <ContactRows
             lettered={lettered}
+            parts={parts}
             byFirst={byFirst}
             chosen={chosen}
             me={me}
@@ -1844,8 +1872,10 @@ type RowActions = {
  * arrow press in an address book of thousands draws the two rows it moved between, without
  * making every row anew to find them.
  */
-const ContactRows = memo(function ContactRows({ lettered, chosen, me, draggable, waiting, actions, byFirst }: {
+const ContactRows = memo(function ContactRows({ lettered, parts, chosen, me, draggable, waiting, actions, byFirst }: {
   lettered: { contact: Contact; letter: string; starts: boolean }[];
+  /** The lines drawn and the space held for those not (lib/windowed). */
+  parts: Part[];
   /** Sort By First Name: each name bolds its first name. */
   byFirst: boolean;
   chosen: Chosen;
@@ -1854,35 +1884,48 @@ const ContactRows = memo(function ContactRows({ lettered, chosen, me, draggable,
   waiting: Set<string>;
   actions: RowActions;
 }) {
-  return (
-    <>
-      {lettered.map(({ contact, letter, starts }) => (
-        <Fragment key={contact.guid}>
-          {starts && (
-            <li className="contact-letter" data-letter={letter} role="presentation" aria-hidden="true">{letter}</li>
-          )}
-          <ContactRow
-            contact={contact}
-            chosen={chosen}
-            mine={me === contact.guid}
-            draggable={draggable}
-            waiting={waiting.has(contact.guid)}
-            actions={actions}
-            byFirst={byFirst}
-          />
-        </Fragment>
-      ))}
-    </>
-  );
+  const drawn: React.ReactNode[] = [];
+  for (const part of parts) {
+    if ("skip" in part) {
+      drawn.push(<li key={part.key} className="list-skip" role="presentation" aria-hidden="true" style={{ height: part.skip }} />);
+      continue;
+    }
+    for (let i = part.from; i < part.to; i++) {
+      const { contact, letter, starts } = lettered[i];
+      // The line's first element carries its index: the letter, or the row with none.
+      if (starts) drawn.push(<li key={`letter${contact.guid}`} className="contact-letter" data-letter={letter} data-line={i} role="presentation" aria-hidden="true">{letter}</li>);
+      drawn.push(
+        <ContactRow
+          key={contact.guid}
+          contact={contact}
+          line={starts ? undefined : i}
+          place={i + 1}
+          of={lettered.length}
+          chosen={chosen}
+          mine={me === contact.guid}
+          draggable={draggable}
+          waiting={waiting.has(contact.guid)}
+          actions={actions}
+          byFirst={byFirst}
+        />,
+      );
+    }
+  }
+  return <>{drawn}</>;
 });
 
 /**
  * One person in the list. Drawn again only when what it shows changes — its name, its picture,
  * whether it is selected — so a click or a key in a long address book touches two rows, not
- * every one. The layout of a row off screen is skipped too (content-visibility, in the CSS).
+ * every one. Rows off screen are not drawn at all (lib/windowed).
  */
-const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, waiting, actions, byFirst }: {
+const ContactRow = memo(function ContactRow({ contact, line, place, of, chosen, mine, draggable, waiting, actions, byFirst }: {
   contact: Contact;
+  /** Its line's index, when no letter heads it (lib/windowed measures from it). */
+  line?: number;
+  /** Where it is in the list, and of how many: the rows not drawn still count (ARIA). */
+  place: number;
+  of: number;
   byFirst: boolean;
   chosen: Chosen;
   mine: boolean;
@@ -1895,6 +1938,7 @@ const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, 
   return (
     <li
       role="presentation"
+      data-line={line}
       // Dragged onto a list, a person joins it — as in Contacts on the Mac.
       draggable={draggable}
       onDragStart={(e) => actions.dragStart(contact, e)}
@@ -1906,6 +1950,8 @@ const ContactRow = memo(function ContactRow({ contact, chosen, mine, draggable, 
         role="option"
         data-guid={contact.guid}
         aria-selected={current}
+        aria-posinset={place}
+        aria-setsize={of}
         onClick={(e) => actions.click(contact, e)}
       >
         <Avatar contact={contact} />

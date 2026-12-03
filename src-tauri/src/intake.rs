@@ -261,10 +261,13 @@ pub fn capture(app: &AppHandle, kind: &'static str) {
         w.set_focus().ok();
         return;
     }
-    let made = WebviewWindowBuilder::new(
+    let made = crate::crash::window(
+        WebviewWindowBuilder::new(
+            app,
+            CAPTURE_WINDOW,
+            WebviewUrl::App(format!("index.html?capture={kind}").into()),
+        ),
         app,
-        CAPTURE_WINDOW,
-        WebviewUrl::App(format!("index.html?capture={kind}").into()),
     )
     .title(if kind == "note" {
         "New Note"

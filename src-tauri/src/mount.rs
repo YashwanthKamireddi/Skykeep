@@ -897,6 +897,11 @@ fn slot(which: Which) -> usize {
 /// more, a few seconds apart, behind the start (at login the system's file manager may not be
 /// ready to take a folder yet); launch never waits on those.
 pub fn resume(app: &AppHandle) {
+    // A safe start, after starts that kept failing (crash.rs): the folders, which live inside
+    // the system's file manager, stay down this run and come back with the next.
+    if crate::crash::safe() {
+        return;
+    }
     for which in [Which::Drive, Which::Photos] {
         if !wanted(app, which) || try_up(app, which) {
             continue;

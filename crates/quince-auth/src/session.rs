@@ -764,18 +764,42 @@ impl Secrets for KeyFile {
 /// it is refused with access denied (5), a sharing violation (32) or a lock violation (33).
 /// The same numbers mean other things elsewhere, so only on Windows.
 fn rename_held(from: &Path, to: &Path) -> std::io::Result<()> {
-    let step = std::time::Duration::from_millis(50);
-    let mut tries = 0;
-    loop {
-        match std::fs::rename(from, to) {
-            Err(e)
-                if cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33)) && tries < 20 =>
-            {
-                tries += 1;
-                std::thread::sleep(step);
+    retry_held(
+        || std::fs::rename(from, to),
+        |e| cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33)),
+    )
+}
+
+/// `act` until it is not `held`, for up to twenty more tries 50 ms apart.
+///
+/// The cookies are written from the async commands, under the client's lock: the waits slept
+/// a worker of the async runtime for up to a second, and every task queued on it (another
+/// window's command, a sync's next step) waited with it. Waiting is handed to the runtime as
+/// blocking work instead (`block_in_place`), so its other tasks move to another thread. A
+/// runtime of one thread can't hand them over, and outside one there is nothing to hand.
+fn retry_held(
+    act: impl Fn() -> std::io::Result<()>,
+    held: impl Fn(&std::io::Error) -> bool,
+) -> std::io::Result<()> {
+    match act() {
+        Err(e) if held(&e) => {}
+        done => return done,
+    }
+    let wait = || {
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            match act() {
+                Err(e) if held(&e) => {}
+                done => return done,
             }
-            done => return done,
         }
+        act()
+    };
+    match tokio::runtime::Handle::try_current() {
+        Ok(rt) if rt.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(wait)
+        }
+        _ => wait(),
     }
 }
 
@@ -1117,6 +1141,92 @@ impl Store {
 }
 
 /// Signing out with the keyring locked: the person stays signed out.
+#[cfg(test)]
+mod held_tests {
+    use super::retry_held;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    /// A rename Windows keeps refusing for most of a second must not stall the async runtime:
+    /// on a runtime of one worker, a task beside it still runs while it waits.
+    #[test]
+    fn waiting_on_a_held_file_leaves_the_runtime_running() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_time()
+            .build()
+            .unwrap();
+        let ticks = Arc::new(AtomicUsize::new(0));
+        rt.block_on(async {
+            let counted = ticks.clone();
+            let beside = tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    counted.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+            // Let it start, then hold the one worker in a write refused 15 times (750 ms).
+            tokio::task::yield_now().await;
+            let held = tokio::spawn(async {
+                let tries = AtomicUsize::new(0);
+                let before = std::time::Instant::now();
+                let done = retry_held(
+                    || {
+                        if tries.fetch_add(1, Ordering::Relaxed) < 15 {
+                            Err(std::io::Error::from_raw_os_error(32))
+                        } else {
+                            Ok(())
+                        }
+                    },
+                    |e| e.raw_os_error() == Some(32),
+                );
+                (done.is_ok(), before.elapsed())
+            });
+            let seen_at_start = ticks.load(Ordering::Relaxed);
+            let (ok, took) = held.await.unwrap();
+            let during = ticks.load(Ordering::Relaxed) - seen_at_start;
+            beside.abort();
+            assert!(ok, "the rename went through once the file was let go");
+            assert!(
+                took >= std::time::Duration::from_millis(700),
+                "it waited ({took:?})"
+            );
+            assert!(
+                during >= 20,
+                "the task beside it ran {during} times while it waited"
+            );
+        });
+    }
+
+    /// Outside a runtime, and on one of a single thread, it waits in place (no panic).
+    #[test]
+    fn waits_in_place_where_there_is_nothing_to_hand_over() {
+        let tries = AtomicUsize::new(0);
+        let once = || {
+            if tries.fetch_add(1, Ordering::Relaxed) == 0 {
+                Err(std::io::Error::from_raw_os_error(32))
+            } else {
+                Ok(())
+            }
+        };
+        assert!(retry_held(once, |e| e.raw_os_error() == Some(32)).is_ok());
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let tries = AtomicUsize::new(0);
+        let once = || {
+            if tries.fetch_add(1, Ordering::Relaxed) == 0 {
+                Err(std::io::Error::from_raw_os_error(32))
+            } else {
+                Ok(())
+            }
+        };
+        assert!(rt
+            .block_on(async { retry_held(once, |e| e.raw_os_error() == Some(32)) })
+            .is_ok());
+    }
+}
+
 #[cfg(test)]
 mod sign_out_tests {
     use super::*;

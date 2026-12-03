@@ -1,7 +1,8 @@
 # Skykeep for Windows, proven on Windows before anyone downloads it:
-#   1. tests — the whole test suite in release mode with the real Credential Manager, and
-#              iCloud Drive in File Explorer, on its own machine;
-#      build — at the same time, on another: the .msi and the per-user .exe installer;
+#   1. tests — the whole test suite in release mode with the real Credential Manager, on its
+#              own machine;
+#      explorer — at the same time, on another: iCloud Drive in File Explorer;
+#      build — at the same time, on a third: the .msi and the per-user .exe installer;
 #   2. smoke — the .exe installed silently, Skykeep launched, its window seen on screen, and a
 #              screenshot kept, so an installer that cannot even start is never handed over;
 #              then each app's Start-menu entry and window checked for its own app ID, the jump
@@ -69,7 +70,7 @@ env:
 jobs:
   # The whole test suite on Windows, beside the build rather than before it: the two compile
   # the same crates on two machines at once (13.6 and 6.8 minutes one after the other, 11 Nov).
-  # The run, and so a release, succeeds only if both do.
+  # The run, and so a release, succeeds only if all three (tests, explorer, build) do.
   tests:
     if: ${{ inputs.test_first }}
     runs-on: windows-latest
@@ -81,17 +82,6 @@ jobs:
       - uses: ./.github/actions/windows-setup
         with:
           save: ${{ github.ref == 'refs/heads/main' && inputs.ref == '' }}
-      # iCloud Drive in File Explorer on this Windows: a cloud folder registered, listed and
-      # read by another process, its output shown (whether the shell took the registration).
-      # With the thumbnail provider (crates/quince-thumbs) built first: the test registers it for
-      # its Photos folder and asks for a thumbnail as Explorer does. The installers ship it.
-      - name: iCloud Drive in File Explorer
-        env:
-          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
-          SKYKEEP_THUMBS_DLL: ${{ github.workspace }}\target\release\quince_thumbs.dll
-        run: |
-          cargo build --release -p quince-thumbs --locked
-          cargo test --release -p quince-vfs --test cloud_windows --locked -- --nocapture --test-threads=1
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest
@@ -99,7 +89,7 @@ jobs:
         # In release mode, with the build's flags, so both jobs share one cache; tests only (the
         # probe examples are live tools for Linux, not tests). nextest, with the ci-windows
         # profile (.config/nextest.toml): every core, hung tests stopped, the slow named; the
-        # scale tests run on Linux and the Explorer test in its own step above. The phone's engine
+        # scale tests run on Linux and the Explorer test in its own job below. The phone's engine
         # (quince-mobile), its Kotlin bindings writer (uniffi-bindgen) and the Linux probe never
         # run on Windows and nothing on the desktop builds on them: they were about 6 of this
         # step's minutes, the slowest part of every release, and Linux CI tests them on every
@@ -109,6 +99,34 @@ jobs:
         run: >-
           cargo nextest run --release --workspace --exclude quince-mobile --exclude uniffi-bindgen
           --exclude quince-probe --lib --bins --tests --locked --profile ci-windows
+
+  # iCloud Drive in File Explorer on this Windows: a cloud folder registered, listed and read by
+  # another process, its output shown (whether the shell took the registration). With the
+  # thumbnail provider (crates/quince-thumbs) built first: the test registers it for its Photos
+  # folder and asks for a thumbnail as Explorer does. The installers ship it.
+  # Its own machine, beside `tests`: one test at a time (it registers real sync roots), and two of
+  # them wait over a minute on purpose, so it ran five minutes, plus its build, in front of the
+  # whole suite's compile (8.7 of the release's 39 minutes, 0.1.56). It compiles two crates.
+  explorer:
+    if: ${{ inputs.test_first }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # Never saves: it compiles two crates, and shares `tests` and `build`'s cache key, so a
+      # save from here (it finishes first) would leave their next runs almost nothing.
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: "false"
+      - name: iCloud Drive in File Explorer
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+          SKYKEEP_THUMBS_DLL: ${{ github.workspace }}\target\release\quince_thumbs.dll
+        run: |
+          cargo build --release -p quince-thumbs --locked
+          cargo test --release -p quince-vfs --test cloud_windows --locked -- --nocapture --test-threads=1
 
   build:
     runs-on: windows-latest
@@ -416,8 +434,13 @@ jobs:
               $shown = [bool](Select-String -Path $err -Pattern "main shown" -Quiet -ErrorAction SilentlyContinue)
             }
             if (-not $shown) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] no window after 60 s" }
-            Start-Sleep -Seconds 10
+            # Past crash.rs's UP_AFTER (15 s): a start that stays up this long counts as one that
+            # came up, and its count of failed starts is cleared. Stopped sooner, every start of
+            # this check counted as failing, and the third would have been a safe start.
+            Start-Sleep -Seconds 18
             if ($p.HasExited) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] Skykeep closed by itself (code $($p.ExitCode))" }
+            $starts = "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes\starts"
+            if (Test-Path $starts) { throw "[$label] a start that came up still counts as failing ($(Get-Content $starts))" }
             "[$label] Skykeep $($exe.VersionInfo.ProductVersion): window up, still running"
             Stop-Process -Id $p.Id -Force
             Start-Sleep -Seconds 3
@@ -427,7 +450,8 @@ jobs:
           Start-Process $new.FullName -ArgumentList "/S" -Wait
           Start-Checked "this build, first start over it"
           Start-Checked "this build, second start"
-          $crashes = Get-ChildItem "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes" -ErrorAction SilentlyContinue
+          # Crash reports only: the folder also keeps crash.rs's count of failed starts.
+          $crashes = Get-ChildItem "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes" -Filter "crash-*.txt" -ErrorAction SilentlyContinue
           if ($crashes) { $crashes | ForEach-Object { Get-Content $_.FullName }; throw "Skykeep wrote crash reports during the update" }
 
   smoke:

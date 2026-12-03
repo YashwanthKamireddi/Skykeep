@@ -13,7 +13,7 @@ import { AccountCard } from "../components/Account";
 import { AppFootContext } from "../components/AppFoot";
 import { useFloatOnTop } from "../components/FloatOnTop";
 import { useSidePane } from "../components/SidePane";
-import { reveal, takeWaiting, type Reveal } from "../lib/reveal";
+import { reveal, revealInAddress, takeWaiting, type Reveal } from "../lib/reveal";
 import { appName, rich, useI18n } from "../lib/i18n";
 
 /*
@@ -204,14 +204,11 @@ if (new URLSearchParams(window.location.search).get("new") === "event") startNew
 // (apps.rs `app_reveal`): taken as the desktop's search hands one over.
 {
   const asked = new URLSearchParams(window.location.search).get("reveal");
-  if (asked) {
-    try {
-      const r = JSON.parse(atob(asked.replace(/-/g, "+").replace(/_/g, "/"))) as Reveal;
-      revealedScreen = r.screen;
-      reveal(r);
-    } catch {
-      // A request that can't be read opens the app as asked, at its start.
-    }
+  // A request that can't be read opens the app as asked, at its start.
+  const r = asked ? revealInAddress(asked) : null;
+  if (r) {
+    revealedScreen = r.screen;
+    reveal(r);
   }
 }
 void listenHere(NEW_EVENT, startNewEvent).catch(() => {});

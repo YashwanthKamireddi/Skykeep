@@ -6931,6 +6931,8 @@ static LAUNCHED_AS_APP: AtomicBool = AtomicBool::new(false);
 /// at once: called on the main thread, as the tray's menu is on Windows, waiting there would
 /// have kept the pages' answers (which come through the main loop) from ever arriving.
 fn shutdown(app: &tauri::AppHandle, code: i32) {
+    // Quit, by the person or the system: not a start that failed (crash.rs).
+    crash::came_up();
     let leaving = app.clone();
     let spawned = std::thread::Builder::new()
         .name("quit".into())
@@ -7075,7 +7077,7 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     // See-through when this run's windows are frosted (frost.rs): decided as it is made.
     let frosted = frost::make(app, "main");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
-        .map(|b| b.transparent(frosted))
+        .map(|b| crash::window(b.transparent(frosted), app))
         .and_then(tauri::WebviewWindowBuilder::build)
     {
         Ok(window) => window,
@@ -8131,6 +8133,7 @@ fn main() {
                 );
             }
             crash::settle(&dir);
+            crash::begin();
             let mut library = opened.library;
             // Settings' Time Format, for the alerts this side writes before any window loads.
             hour_cycle::remember(

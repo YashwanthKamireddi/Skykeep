@@ -478,3 +478,51 @@ test("three desktops' themes (Kestrel, libadwaita, Breeze) are read whole, every
     assert.deepEqual(adjusted.filter((a) => a.kind === "design" && !a.key.includes(".design.")), [], `${name}: nothing out of range`);
   }
 });
+
+test("a frosted theme that sets its tint keeps its own text and its hover, press and selection fills", () => {
+  // Kestrel's theme as it writes it: glass at 0.42, neutral states, a flush sidebar the window's colour.
+  const kestrel = ok({
+    schema: 1, window: { material: "frosted", tint: 0.42 },
+    dark: { background: "#000000", sheet: "#141414", field: "#272727", sidebar: "#000000", text: "#f5f5f5", secondaryText: "#cacaca", tertiaryText: "#929292", accent: "#69b2ff" },
+    design: { sidebar: "flush", cards: { style: "filled", fill: 0.08 }, states: { hover: 0.08, press: 0.14, selected: 0.14, selection: "neutral" } },
+  });
+  const { css, adjusted } = themeSheet(kestrel.theme);
+  const dark = css.split("\n").filter((l) => l.includes('[data-scheme="dark"]')).join("\n");
+  assert.match(dark, /--fill-selected: color-mix\(in srgb, var\(--text\) 14%, transparent\)/, "selection is seen");
+  assert.match(dark, /--fill-hover: color-mix\(in srgb, var\(--text\) 8%, transparent\)/);
+  assert.match(dark, /--card-fill: color-mix\(in srgb, var\(--text\) 8%, transparent\)/);
+  assert.ok(!adjusted.some((a) => a.key === "dark.text" || a.key === "dark.secondaryText"), JSON.stringify(adjusted));
+  assert.ok(!/--side-flush/.test(dark), "a sidebar the window's own colour adds no second coat");
+});
+
+test("popular palettes keep their own colours and fills wherever they read (theme-palettes.mjs)", async () => {
+  // What each palette really needs moved: a colour it sets that falls short on its own window,
+  // sheet, field or sidebar (Tokyo Night's comment grey is 2.8:1, Nord's red 3.1:1), or on a
+  // fill its design lays under it (Kestrel's tertiary grey on a selected row of a sheet, 4.4:1),
+  // or, on a dark-only theme in Light, Skykeep's own text on the theme's cards.
+  const NEEDED = {
+    catppuccin: ["light.danger", "light.tertiaryText", "light.text"],
+    gruvbox: ["dark.danger", "dark.tertiaryText", "light.tertiaryText"],
+    kestrel: ["dark.tertiaryText", "light.design.cards.fill", "light.tertiaryText"],
+    nord: ["dark.danger", "light.danger"],
+    "rose-pine": ["dark.secondaryText", "dark.tertiaryText", "light.danger", "light.secondaryText", "light.tertiaryText", "light.text"],
+    "tokyo-night": ["dark.tertiaryText"],
+  };
+  const { PALETTES } = await import("./theme-palettes.mjs");
+  assert.deepEqual(Object.keys(PALETTES).sort(), Object.keys(NEEDED).sort());
+  for (const [name, palette] of Object.entries(PALETTES)) {
+    const p = parseTheme(name, JSON.stringify(palette));
+    assert.equal(p.error, undefined, name);
+    assert.deepEqual(p.warnings, [], `${name}: every key read`);
+    const { css, adjusted } = themeSheet(p.theme);
+    assert.deepEqual(adjusted.map((a) => a.key).sort(), NEEDED[name], `${name}: ${JSON.stringify(adjusted)}`);
+    for (const a of adjusted) {
+      // Moved only as far as it needs: never to white or black, never a fill to nothing.
+      assert.ok(a.kind === "design" ? a.to !== "0%" : !["#ffffff", "#000000"].includes(a.to), `${name}: ${JSON.stringify(a)}`);
+    }
+    // A button under the pointer or pressed is never paler than at rest (7%).
+    for (const [, v] of css.matchAll(/--fill-raised-(?:hover|press): color-mix\(in srgb, var\(--text\) ([\d.]+)%/g)) {
+      assert.ok(Number(v) >= 7, `${name}: a raised fill at ${v}%`);
+    }
+  }
+});

@@ -17,7 +17,7 @@
  * moved until it reads. What was moved is said in Settings, from and to.
  */
 import { accentShades, contrast, hexRgb, luminance, readableAgainst, rgbHex, type Rgb, type Scheme } from "./palette.ts";
-import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground } from "./themeDesign.ts";
+import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, parseDesign, type Design, type DesignNote, type Ground, type Laid } from "./themeDesign.ts";
 
 export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
@@ -203,6 +203,7 @@ export function parseTheme(file: string, text: string): Parsed {
 }
 
 const rgb = (hex: string) => hexRgb(hex);
+const NONE: Laid = { cards: [], rows: [], controls: [] };
 const towards = (bg: Rgb): "darker" | "lighter" => (luminance(bg) > 0.18 ? "darker" : "lighter");
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const triple = (c: Rgb) => c.map((v) => Math.round(v)).join(" ");
@@ -233,7 +234,7 @@ export interface Resolved {
  * every text, the red and the accent's text; and its rows' hover, press and selection, its
  * segmented tracks and caps, under the three text colours. Text is moved to read on them too.
  */
-export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[]; rows: Rgb[] } = { cards: [], rows: [] }): Resolved {
+export function resolve(colours: Colours, scheme: Scheme, extra: Laid = NONE): Resolved {
   const runs = runsOf(colours, scheme);
   const d = DEFAULTS[runs];
   const adjusted: Adjustment[] = [];
@@ -246,7 +247,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   const fieldHex = colours.field ?? (surfacesSet ? (colours.sheet ?? colours.background ?? d.field) : d.field);
   const field = rgb(fieldHex);
   const way = towards(bg);
-  const extraSet = extra.cards.length + extra.rows.length > 0;
+  const extraSet = extra.cards.length + extra.rows.length + extra.controls.length > 0;
 
   if (colours.background) out.surfaces["--bg"] = colours.background;
   if (colours.sheet) out.surfaces["--sheet"] = colours.sheet;
@@ -287,7 +288,7 @@ export function resolve(colours: Colours, scheme: Scheme, extra: { cards: Rgb[];
   };
   const on = (...c: Rgb[]) => (sidebar ? [...c, sidebar] : c);
   const lay = [...extra.cards, ...extra.rows];
-  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay], 7);
+  check("text", "--text", colours.text, d.text, [...on(bg, sheet, field), ...lay, ...extra.controls], 7);
   check("secondaryText", "--text-2", colours.secondaryText, d.secondaryText, [...on(bg, sheet), ...lay], 4.5);
   check("tertiaryText", "--text-3", colours.tertiaryText, d.tertiaryText, [...on(bg, sheet), ...lay], 4.5);
   check("danger", "--danger", colours.danger, d.danger, [bg, sheet, ...extra.cards], 4.5);
@@ -383,10 +384,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   // The fills are laid in the text colour itself, so once text is moved they are worked out
   // again from it, and the text checked on those too, until the text stops moving (a pass or
   // two; text only ever moves away from the window, so it settles).
-  const none = { cards: [], rows: [] };
+  const none = NONE;
   const laid = (scheme: Scheme) => {
     if (!theme.design) return none;
-    let all: { cards: Rgb[]; rows: Rgb[] } = none;
+    let all: Laid = none;
     let was = "";
     for (let pass = 0; pass < 4; pass++) {
       const g = ground(theme, scheme, all);
@@ -394,14 +395,14 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
       if (now === was) break;
       was = now;
       const more = designSurfaces(theme.design, g);
-      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows] };
+      all = { cards: [...all.cards, ...more.cards], rows: [...all.rows, ...more.rows], controls: [...all.controls, ...more.controls] };
     }
     return all;
   };
   const extras = { light: laid("light"), dark: laid("dark") };
   for (const scheme of ["light", "dark"] as const) {
     const extra = extras[scheme];
-    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length ? {} : null);
+    const colours = theme[scheme] ?? (extra.cards.length + extra.rows.length + extra.controls.length ? {} : null);
     if (!colours) continue;
     const r = resolve(colours, scheme, extra);
     adjusted.push(...r.adjusted);
@@ -462,7 +463,10 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
       const at = `:root:root:root[data-scheme="${scheme}"]`;
       const plain = { ...d.scheme[scheme].plain };
       // A flush sidebar is the window itself, or the theme's own sidebar colour where it sets one.
-      if (theme.design.sidebar === "flush" && theme[scheme]?.sidebar) plain["--side-flush"] = "var(--plate)";
+      // A sidebar colour that is the window's own adds nothing: laid on the frosted window, it
+      // was a second coat, a darker band where the theme asked for none.
+      const own = theme[scheme]?.sidebar;
+      if (theme.design.sidebar === "flush" && own && own !== (theme[scheme]?.background ?? DEFAULTS[scheme].background)) plain["--side-flush"] = "var(--plate)";
       css += block(`${at}:not([data-contrast="more"])`, plain);
       css += block(`${at}${others}`, d.scheme[scheme].parts.all);
       for (const app of ["notes", "calendar"] as const) css += block(`${at}[data-app="${app}"]`, d.scheme[scheme].parts[app]);
@@ -473,6 +477,9 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
 
 interface Frost {
   own: Rgb;
+  /** The theme set the tint itself: its desktop, which blurs and tones what is behind, answers
+   * for what shows through, so the theme's colours are read as they are drawn there. */
+  asked: boolean;
   /** How much of the window's colour is kept, and the least at which text reads. */
   alpha: number;
   floor: number;
@@ -515,11 +522,11 @@ function frostOf(theme: Theme, scheme: Scheme): Frost | null {
   ];
   const glass = ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   const plate = asked === undefined ? Math.max(PLATE, layerFloor(rgbHex(glass), under, roles)) : PLATE;
-  return { own, alpha, floor, glass, plate };
+  return { own, alpha, floor, glass, plate, asked: asked !== undefined };
 }
 
 /** One appearance as the design's checks see it: every surface a fill can sit on, every text role. */
-function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[] }): Ground {
+function ground(theme: Theme, scheme: Scheme, extra?: Laid): Ground {
   const colours = theme[scheme] ?? {};
   const r = resolve(colours, scheme, extra);
   const runs = runsOf(colours, scheme);
@@ -527,7 +534,12 @@ function ground(theme: Theme, scheme: Scheme, extra?: { cards: Rgb[]; rows: Rgb[
   const bg = rgb(colours.background ?? d.background);
   const sheet = rgb(colours.sheet ?? d.sheet);
   const f = frostOf(theme, scheme);
-  const window: Rgb[] = f ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
+  // A frosted window whose theme set no tint is read at its worst, its tint over black and over
+  // white. One whose theme set it is read as the theme's own window colour: the desktop that
+  // wrote the theme blurs and tones what is behind (Kestrel, KDE, Hyprland), as it does for its
+  // own bar and every other app. Read over white, nothing passed, and every text colour came out
+  // white and every hover, press and selection fill 0%: no selection could be seen.
+  const window: Rgb[] = f && !f.asked ? [mix([0, 0, 0], f.own, f.alpha), mix([255, 255, 255], f.own, f.alpha)] : [bg];
   const glass = f?.glass ?? ((r.surfaces["--plate-rgb"] ?? r.surfaces["--veil-rgb"])?.split(" ").map(Number) ?? VEIL[runs]) as unknown as Rgb;
   // The glass as drawn: frosted at its plate over the window's tint, solid at 0.96 (--plate).
   const onWindow = (c: Rgb) => (f ? window.map((w) => mix(w, c, f.plate)) : [mix(bg, c, 0.96)]);
@@ -578,6 +590,23 @@ export interface Found {
 const CACHE = "skykeep.themeCss";
 
 /**
+ * The theme the chosen file last drew, as every window keeps it (CACHE, `theme`): the last
+ * good version for a window that has never read the file whole. One opened while the file is
+ * caught half-saved, or while it can't be read, drew Skykeep's look and dropped the stylesheet
+ * the next window starts from; it now draws what the others do. Read back through the parser,
+ * so what is kept can never be more than a file could say.
+ */
+function keptTheme(file: string): Theme | null {
+  try {
+    const cached = JSON.parse(window.localStorage.getItem(CACHE) ?? "null");
+    if (!cached || cached.file !== file || !cached.theme || typeof cached.theme !== "object") return null;
+    return parseTheme(file, JSON.stringify(cached.theme)).theme;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Any value from a file, as a few characters for a note. `String()` runs an object's own
  * `toString`, which a file can make anything (`{ "toString": 0 }` throws), so a file's objects
  * are named by kind, never asked to describe themselves.
@@ -624,7 +653,10 @@ export function applyThemeFile() {
     const theme = found.find((f) => f.file === chosen)?.drawn ?? null;
     if (theme) ({ css, attrs } = themeSheet(theme));
     try {
-      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs }));
+      // The theme itself too, without its file name (the key says it): the last good version
+      // for a window that opens while the file can't be read (keptTheme).
+      const kept = theme ? (({ file: _, ...rest }) => rest)(theme) : null;
+      if (css || Object.keys(attrs).length) window.localStorage.setItem(CACHE, JSON.stringify({ file: chosen, css, attrs, theme: kept }));
       else window.localStorage.removeItem(CACHE);
     } catch {
       /* drawn without the head start next time */
@@ -687,7 +719,7 @@ export function readThemes(force = false): Promise<void> {
         } catch {
           parsed = { theme: null, error: { code: "notObject" }, warnings: [] };
         }
-        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? null };
+        return { file: f.file, parsed, drawn: parsed.theme ?? before.get(f.file) ?? keptTheme(f.file) };
       });
       // Only once read in full: a read cut short is tried again at the next look.
       lastStamp = stamp;

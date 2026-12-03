@@ -1000,7 +1000,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "photo_play": (window.__plays ??= []).push(args); return null;
         case "video_base": return window.__videoBase ?? null;
         case "video_support": return window.__videoSupport ?? { h264: true, hevc: true, missing: [] };
-        case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return null;
+        // `__carriesTint`: answered as the app answers for a see-through window (main.rs
+        // window_tint), the window carrying a frosted page's tint; otherwise as outside the app.
+        case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return window.__carriesTint ? args.alpha !== undefined && args.alpha < 255 : null;
         case "window_fullscreen": (window.__fullscreen ??= []).push(args.on); return args.on;
         case "photo_download": (window.__downloads ??= []).push(args); return `/home/test/Downloads/IMG_${args.id}.JPG`;
         // Linux's answer (the app put it on the clipboard: nothing back) unless a test hands the
@@ -1086,12 +1088,18 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             ...(c.methods ?? []).filter((m) => m.kind === "phone").map((m) => m.value.replace(/\D/g, "")).filter((d) => d.length >= 7).map((d) => `phone:${d.slice(-10)}`),
             ...(c.methods ?? []).filter((m) => m.kind === "email").map((m) => `email:${m.value.trim().toLowerCase()}`),
           ];
+          // Each card joins the first group holding any of its keys. Found through a map from
+          // key to the first group holding it: searched group by group, a long fixture
+          // (long-lists.mjs) took the stub seconds, and the suite timed the stub.
           const groups = [];
+          const firstWith = new Map();
           for (const c of contactList) {
             const mine = keys(c);
-            const g = groups.find((x) => x.keys.some((k) => mine.includes(k)));
-            if (g) { g.guids.push(c.guid); for (const k of mine) if (g.keys.includes(k)) g.shared.add(k.split(":")[0]); g.keys.push(...mine); }
-            else groups.push({ guids: [c.guid], keys: mine, shared: new Set() });
+            let g = null;
+            for (const k of mine) { const x = firstWith.get(k); if (x && (!g || x.at < g.at)) g = x; }
+            if (g) { g.guids.push(c.guid); for (const k of mine) if (g.keys.has(k)) g.shared.add(k.split(":")[0]); }
+            else groups.push((g = { at: groups.length, guids: [c.guid], keys: new Set(), shared: new Set() }));
+            for (const k of mine) { g.keys.add(k); if (!firstWith.has(k)) firstWith.set(k, g); }
           }
           return groups.filter((g) => g.guids.length > 1).map((g) => ({ guids: g.guids, reasons: ["name", "phone", "email"].filter((r) => g.shared.has(r)) }));
         }

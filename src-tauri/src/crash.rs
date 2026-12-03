@@ -8,6 +8,12 @@
 //! and one that ends a start on Windows before the window is up says so in a message box, with
 //! where the report is. Settings › Save Diagnostic Report carries the latest few.
 //!
+//! A start that keeps failing is caught too: two in a row that never came up (no window, or
+//! gone within seconds of it) make the next a safe one, without the iCloud Drive and Photos
+//! folders, the parts of Skykeep that live inside the system's file manager, and on Windows with
+//! its windows drawn without the graphics card (`window`), so Skykeep opens and says what
+//! happened rather than crashing again. The start after that is a normal one.
+//!
 //! Nothing is sent anywhere. A panic's message can quote what it was working on (a file's name,
 //! say): the report stays on this computer until the person reads it and chooses to post it.
 
@@ -27,6 +33,15 @@ static DIR: OnceLock<PathBuf> = OnceLock::new();
 /// Whether the first window is up: before then, a panic on the main thread is a start that
 /// failed, and on Windows it is said in a message box.
 static STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Starts in a row that never came up, kept in the crashes folder.
+const STARTS: &str = "starts";
+
+/// A start this long past its first window is a start that came up.
+const UP_AFTER: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Whether this run is a safe start (`begin`).
+static SAFE: AtomicBool = AtomicBool::new(false);
 
 /// Every panic written down from now on, each before whatever ran for panics until now (the
 /// standard message on stderr, and anything set earlier).
@@ -53,9 +68,82 @@ pub fn settle(dir: &Path) {
     let _ = DIR.set(dir.to_path_buf());
 }
 
-/// The first window is up: a panic from here on is not a failed start.
+/// This start counted, in the primary Skykeep only (a second launch handed to the running one
+/// never reaches here). Two before it that never came up make this a safe start, said once.
+pub fn begin() {
+    let Some(dir) = folder() else { return };
+    let path = dir.join(STARTS);
+    let before = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .unwrap_or(0);
+    let safe = safe_after(before);
+    SAFE.store(safe, Ordering::SeqCst);
+    // A safe start counts afresh: the one after it is a normal start, whatever this one does.
+    let next = if safe { 0 } else { before.saturating_add(1) };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&path, next.to_string());
+    if safe {
+        crate::startup_guard::safe_start(&dir);
+    }
+}
+
+/// Whether a start after `failed` starts in a row that never came up is a safe one.
+fn safe_after(failed: u32) -> bool {
+    failed >= 2
+}
+
+/// Every window of a safe start on Windows drawn without the graphics card. A WebView2 that
+/// dies on a graphics driver ends the process natively, beyond any panic report, on every start
+/// alike; without the GPU it draws in software and stays up. Every window of the run gets the
+/// same arguments, and a data folder of its own: WebView2 refuses windows that ask for different
+/// arguments over one folder. That folder starts empty, so this one run shows the interface's
+/// first-run state (the library, the session and the settings kept by the app are untouched).
+pub fn window<'a, M: tauri::Manager<tauri::Wry>>(
+    builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, M>,
+    app: &tauri::AppHandle,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, M> {
+    #[cfg(windows)]
+    if safe() {
+        use tauri::Manager;
+        let builder = builder.additional_browser_args(
+            // wry's own defaults, which these arguments replace, then the GPU off.
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+             --disable-gpu --disable-gpu-compositing",
+        );
+        return match app.path().app_local_data_dir() {
+            Ok(dir) => builder.data_directory(dir.join("EBWebView-safe")),
+            Err(_) => builder,
+        };
+    }
+    let _ = app;
+    builder
+}
+
+/// Whether this run is a safe start: the folders stay down (mount.rs).
+pub fn safe() -> bool {
+    SAFE.load(Ordering::SeqCst)
+}
+
+/// The first window is up: a panic from here on is not a failed start, and once it has stayed
+/// up a little the start counts as one that came up.
 pub fn started() {
-    STARTED.store(true, Ordering::SeqCst);
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("start-came-up".into())
+        .spawn(|| {
+            std::thread::sleep(UP_AFTER);
+            came_up();
+        });
+}
+
+/// Skykeep quit by the person (or came up): no start in a row is failing.
+pub fn came_up() {
+    if let Some(dir) = folder() {
+        let _ = std::fs::remove_file(dir.join(STARTS));
+    }
 }
 
 /// The newest reports, newest first, at most `n`: their text, for the diagnostic report.
@@ -190,6 +278,14 @@ mod tests {
         assert_eq!(message(owned.as_ref()), "formatted 3");
         let other: Box<dyn std::any::Any + Send> = Box::new(7_u8);
         assert_eq!(message(other.as_ref()), "a panic without a message");
+    }
+
+    #[test]
+    fn the_third_start_after_two_that_never_came_up_is_a_safe_one() {
+        assert!(!safe_after(0));
+        assert!(!safe_after(1));
+        assert!(safe_after(2));
+        assert!(safe_after(9));
     }
 
     #[test]
