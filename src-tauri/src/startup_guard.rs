@@ -84,7 +84,8 @@ pub fn crashed(message: &str) {
 pub fn safe_start(crashes: &std::path::Path) {
     let text = format!(
         "Skykeep didn't start properly the last two times, so this time it starts without the \
-         iCloud Drive and Photos folders. They come back the next time Skykeep starts.\n\nA \
+         iCloud Drive and Photos folders, and on Windows without the graphics card. Both come \
+         back the next time Skykeep starts.\n\nA \
          report of what happened is in:\n{}\n\nPlease attach it to a report at \
          github.com/YashwanthKamireddi/Skykeep/issues.",
         crashes.display()

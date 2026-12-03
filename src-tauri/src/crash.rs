@@ -10,8 +10,9 @@
 //!
 //! A start that keeps failing is caught too: two in a row that never came up (no window, or
 //! gone within seconds of it) make the next a safe one, without the iCloud Drive and Photos
-//! folders, the parts of Skykeep that live inside the system's file manager, so Skykeep opens
-//! and says what happened rather than crashing again. The start after that is a normal one.
+//! folders, the parts of Skykeep that live inside the system's file manager, and on Windows with
+//! its windows drawn without the graphics card (`window`), so Skykeep opens and says what
+//! happened rather than crashing again. The start after that is a normal one.
 //!
 //! Nothing is sent anywhere. A panic's message can quote what it was working on (a file's name,
 //! say): the report stays on this computer until the person reads it and chooses to post it.
@@ -90,6 +91,33 @@ pub fn begin() {
 /// Whether a start after `failed` starts in a row that never came up is a safe one.
 fn safe_after(failed: u32) -> bool {
     failed >= 2
+}
+
+/// Every window of a safe start on Windows drawn without the graphics card. A WebView2 that
+/// dies on a graphics driver ends the process natively, beyond any panic report, on every start
+/// alike; without the GPU it draws in software and stays up. Every window of the run gets the
+/// same arguments, and a data folder of its own: WebView2 refuses windows that ask for different
+/// arguments over one folder. That folder starts empty, so this one run shows the interface's
+/// first-run state (the library, the session and the settings kept by the app are untouched).
+pub fn window<'a, M: tauri::Manager<tauri::Wry>>(
+    builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, M>,
+    app: &tauri::AppHandle,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, M> {
+    #[cfg(windows)]
+    if safe() {
+        use tauri::Manager;
+        let builder = builder.additional_browser_args(
+            // wry's own defaults, which these arguments replace, then the GPU off.
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+             --disable-gpu --disable-gpu-compositing",
+        );
+        return match app.path().app_local_data_dir() {
+            Ok(dir) => builder.data_directory(dir.join("EBWebView-safe")),
+            Err(_) => builder,
+        };
+    }
+    let _ = app;
+    builder
 }
 
 /// Whether this run is a safe start: the folders stay down (mount.rs).
