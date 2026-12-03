@@ -16,6 +16,7 @@
 //! The log hears one line when the channel goes down and one when it is back. The timed
 //! pass stays as the floor beneath both, for anything that went missing.
 
+use crate::refresh::{Outcome, ServiceReport};
 use crate::{alerts, refresh, Data, SYNCED};
 use quince_auth::Client;
 use quince_icloud::courier::{self, Courier, Failure, Identity};
@@ -88,6 +89,12 @@ static LATER: LazyLock<std::sync::Mutex<Vec<&'static str>>> =
 /// is still preparing), looked at again rather than waited on for a push that may not come.
 /// One look at a time is set for a service.
 pub(crate) fn again_in(service: &'static str, after: Duration) {
+    look_in(service, after, false);
+}
+
+/// A pass of `service` in `after`, or at a [`wake`] before then when `woken` says so. One look
+/// at a time is set for a service.
+fn look_in(service: &'static str, after: Duration, woken: bool) {
     {
         let mut later = LATER
             .lock()
@@ -104,8 +111,14 @@ pub(crate) fn again_in(service: &'static str, after: Duration) {
             .retain(|s| *s != service);
         return;
     };
+    // Subscribed now, so a wake between here and the task starting still counts.
+    let mut wakes = WAKE.subscribe();
     rt.spawn(async move {
-        tokio::time::sleep(after).await;
+        if woken {
+            sleep_or_wake(after, &mut wakes).await;
+        } else {
+            tokio::time::sleep(after).await;
+        }
         LATER
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -114,6 +127,59 @@ pub(crate) fn again_in(service: &'static str, after: Duration) {
             ask.send(service).ok();
         }
     });
+}
+
+/// The services whose last pass failed for a passing reason (the network), each with how many
+/// times in a row.
+static FAILING: LazyLock<std::sync::Mutex<Vec<(&'static str, u32)>>> =
+    LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+
+/// After a pass: each service that failed for want of a network is passed again soon, sooner
+/// still when the network comes back (a [`wake`]); one that did anything else is let be.
+///
+/// Before, nothing asked again for a failed pass: the watches and the CloudKit poll only seed
+/// what they compare on their first answer after the network returns, so a service whose pass
+/// failed at startup (no DNS yet after login) said "Offline, retrying" until the five-minute
+/// timer, and Calendar, which the timer reads once an hour, for up to an hour.
+pub(crate) fn passes_done(reports: &[ServiceReport]) {
+    for report in reports {
+        let again = {
+            let mut failing = FAILING
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            note_pass(&mut failing, report)
+        };
+        if let Some(after) = again {
+            look_in(report.service, after, true);
+        }
+    }
+}
+
+/// [`passes_done`]'s bookkeeping for one report: how long until the service is passed again, or
+/// `None` when it need not be. Ten seconds after the first failure, doubling to five minutes.
+fn note_pass(failing: &mut Vec<(&'static str, u32)>, report: &ServiceReport) -> Option<Duration> {
+    let at = failing.iter().position(|(s, _)| *s == report.service);
+    if !(report.outcome == Outcome::Failed && report.passing) {
+        if let Some(at) = at {
+            failing.remove(at);
+        }
+        return None;
+    }
+    let times = match at {
+        Some(at) => {
+            failing[at].1 = failing[at].1.saturating_add(1);
+            failing[at].1
+        }
+        None => {
+            failing.push((report.service, 1));
+            1
+        }
+    };
+    Some(doubling(
+        Duration::from_secs(10),
+        times,
+        Duration::from_secs(5 * 60),
+    ))
 }
 
 /// The services with a later look set now.
@@ -740,6 +806,39 @@ fn due(next: &[Instant], now: Instant, every: bool) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pass lost to the network is passed again ten seconds on, doubling to five minutes;
+    /// anything else (it went well, Apple refused, it waits on an approval) starts it over and
+    /// sets no look.
+    #[test]
+    fn a_pass_lost_to_the_network_is_passed_again_soon() {
+        let report = |outcome, passing| ServiceReport {
+            outcome,
+            passing,
+            ..quince_sync::pass::unavailable("calendar")
+        };
+        let offline = report(Outcome::Failed, true);
+        let mut failing = Vec::new();
+        let waits: Vec<u64> = (0..7)
+            .map(|_| note_pass(&mut failing, &offline).unwrap().as_secs())
+            .collect();
+        assert_eq!(waits, [10, 20, 40, 80, 160, 300, 300]);
+        assert_eq!(note_pass(&mut failing, &report(Outcome::Ok, false)), None);
+        assert!(failing.is_empty(), "back: counted afresh");
+        assert_eq!(
+            note_pass(&mut failing, &offline),
+            Some(Duration::from_secs(10))
+        );
+        assert_eq!(
+            note_pass(&mut failing, &report(Outcome::Failed, false)),
+            None,
+            "Apple refusing is left to the timer"
+        );
+        assert_eq!(
+            note_pass(&mut failing, &report(Outcome::Paused, false)),
+            None
+        );
+    }
 
     #[test]
     fn each_container_is_its_service() {
