@@ -10,7 +10,7 @@
  * past 30 s.
  *
  * The scroller is the list itself (its own overflow), and each line's first element is a direct
- * child of it carrying `data-line` = its index. A line is a row, a line of a grid's tiles, or a
+ * descendant of it carrying `data-line` = its index. A line is a row, a line of a grid's tiles, or a
  * row with the letter heading above it. Lines are one height for each `kind` (0, or 1 for a
  * line with a heading), as the CSS draws them; those heights are read from the lines drawn, so
  * a narrow window's two-line rows or a larger text size are followed without being told.
@@ -33,6 +33,8 @@ const NONE: readonly number[] = [];
 
 export interface Windowed {
   parts: Part[];
+  /** How tall the lines from `from` to before `to` are held: the space a list draws for them. */
+  span(from: number, to: number): number;
   /** Scroll so line `i` is at the top (or the middle), and draw it now. */
   scrollToLine(i: number, block?: "start" | "center"): void;
 }
@@ -62,7 +64,10 @@ export function useWindowed(
   /** Where each line begins, from line 0: at[i], with at[count] the end of the last. */
   const at = useMemo(() => {
     const out = new Float64Array(count + 1);
-    for (let i = 0; i < count; i++) out[i + 1] = out[i] + (pitch[kinds ? kinds[i] : 0] ?? pitch[0]);
+    // Typed and hoisted: run again for every change of a height, over every line.
+    const each = Float64Array.from(pitch);
+    if (!kinds) for (let i = 0; i < count; i++) out[i + 1] = out[i] + each[0];
+    else for (let i = 0; i < count; i++) out[i + 1] = out[i] + each[kinds[i]];
     return out;
   }, [count, kinds, pitch]);
 
@@ -164,7 +169,8 @@ export function useWindowed(
     geo.current.gap = /grid|flex/.test(style.display) ? parseFloat(style.rowGap) || 0 : 0;
     const box = el.getBoundingClientRect();
     const base = box.top + el.clientTop - el.scrollTop;
-    const lines = el.querySelectorAll<HTMLElement>(":scope > [data-line]");
+    // Anywhere inside it: Notes' rows sit in a group for each section.
+    const lines = el.querySelectorAll<HTMLElement>("[data-line]");
     // Each kind's height is the middle of those measured: a line unlike the rest (a row being
     // renamed is a field, a little taller) neither moves the others nor makes the heights
     // swing between two draws for ever.
@@ -197,7 +203,8 @@ export function useWindowed(
     flushSync(() => setView({ top: el.scrollTop, height: el.clientHeight, width: el.clientWidth }));
   }, [scroller, count, at]);
 
-  return { parts, scrollToLine };
+  const span = useCallback((from: number, to: number) => at[Math.min(to, count)] - at[Math.max(0, from)], [at, count]);
+  return { parts, span, scrollToLine };
 }
 
 /**

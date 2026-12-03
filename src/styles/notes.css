@@ -51,13 +51,15 @@
    with its notes: held at the top it needed an opaque band of its own, and over the pane's
    glass that band showed as a stripe of a different grey. */
 .notes-section {
-  margin: 14px 0 2px;
-  padding: 4px 10px;
+  /* The space over it is its own (padding, not margin): the list draws only the rows in view
+     (lib/windowed), and counts a heading's line from the heading's top. */
+  margin: 0 0 2px;
+  padding: 18px 10px 4px;
   color: var(--text);
   font-size: var(--t-13);
   font-weight: 700;
 }
-.notes-section:first-child { margin-top: 0; }
+.notes-section:first-child { padding-top: 4px; }
 
 /* Two lines — title, then date and snippet — and, for a note with a picture, that picture
    small at the end, across both (`.note-row-thumb`). A grid so the picture takes a column of
@@ -76,13 +78,6 @@
   font: inherit;
   text-align: left;
   cursor: default;
-  /* A row out of view is neither laid out nor painted, as Reminders' rows are: with 20,000
-     notes every row was laid out on every change to the list. Each skipped row holds the
-     height it last had, or a usual row's until it has been seen. Its hairline and selection
-     bar are inset shadows and its focus ring sits inside it, so the paint containment this
-     brings clips none of them. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 52px;
 }
 /* Rows are separated by a hairline that stops short of the selected row, above it and
    below it, as in Notes. */
