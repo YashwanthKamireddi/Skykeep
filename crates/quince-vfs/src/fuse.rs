@@ -705,15 +705,13 @@ impl Inner {
             if let Some(r) = &p.replaces {
                 items.retain(|i| i.drivewsid != r.drivewsid);
             }
-            // Its own inode keeps the name it is being written under.
+            // Its own inode keeps the name it is being written under, and is the file listed:
+            // Apple's item of the same identity is never listed beside it. Whatever identity
+            // that is — a new file's own once Apple has it, bound to its inode as the upload
+            // lands but still being written here until it is let go of: listed only while it
+            // had a LOCAL:: one, the folder showed it twice in between.
             if let Some(it) = inodes.item(*pino).cloned() {
-                if it.drivewsid.starts_with("LOCAL::")
-                    || p.replaces
-                        .as_ref()
-                        .is_some_and(|r| r.drivewsid == it.drivewsid)
-                {
-                    items.retain(|i| i.drivewsid != it.drivewsid);
-                }
+                items.retain(|i| i.drivewsid != it.drivewsid);
             }
         }
         let mut out: Vec<(String, u64, DriveItem)> = named(&items)
