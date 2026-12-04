@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -58,7 +59,8 @@ private enum class Step { Describe, Review, Saved }
  * Settings › Report a Problem: the desktop's three steps on the phone (ProblemReport). Describe
  * what happened and, if it helps, record while making it happen again (the page can be left
  * while recording; Settings shows the recording with Stop); Review every word that will be
- * included; then the zip goes to the share sheet and the bug form opens, filled in.
+ * included; then the zip goes to the share sheet and, once the person is back from it, the bug
+ * form opens, filled in.
  */
 @Composable
 internal fun ReportPage(onBack: () -> Unit) {
@@ -68,15 +70,62 @@ internal fun ReportPage(onBack: () -> Unit) {
   var area by rememberSaveable { mutableStateOf(-1) }
   var summary by rememberSaveable { mutableStateOf("") }
   var step by rememberSaveable { mutableStateOf(Step.Describe) }
+  // Not saved with the page: a log of up to 2 MB is past what Android keeps for a page (its
+  // saved state, about 1 MB, would crash the app). A page made again, after a rotation or a new
+  // language or with Skykeep's process gone, gathers them again below, and Review shows those.
   var parts by remember { mutableStateOf<List<ProblemReport.Part>>(emptyList()) }
   var saved by rememberSaveable { mutableStateOf("") }
+  // The bug form's address, and whether it is still to open when the person is back from sharing.
+  var form by rememberSaveable { mutableStateOf("") }
+  var formPending by rememberSaveable { mutableStateOf(false) }
+  var trouble by rememberSaveable { mutableStateOf<String?>(null) }
   var since by remember { mutableStateOf(ProblemReport.recordingSince(context)) }
   var busy by remember { mutableStateOf(false) }
   // A recording past its 30 minutes ends while the page is open too.
   LaunchedEffect(since) {
     while (since != null) { delay(15_000); since = ProblemReport.recordingSince(context) }
   }
-  val ready = area >= 0 && summary.isNotBlank()
+  val ready = area in ProblemReport.AREAS.indices && summary.isNotBlank()
+  suspend fun gather() {
+    busy = true
+    parts = withContext(Dispatchers.IO) {
+      ProblemReport.parts(
+        ProblemReport.AREAS[area], summary, ProblemReport.facts(context),
+        ProblemReport.log(ProblemReport.recordingSince(context)), ProblemReport.crashes(context),
+        Scrub(context.applicationInfo.dataDir),
+      )
+    }
+    busy = false
+  }
+  // Review made again without its parts (see above): gathered again, or back to Describe if
+  // what was written is gone too.
+  LaunchedEffect(step, parts.isEmpty()) {
+    if (step == Step.Review && parts.isEmpty()) if (ready) gather() else step = Step.Describe
+  }
+  fun openForm() {
+    try {
+      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(form)))
+    } catch (_: ActivityNotFoundException) {
+      trouble = context.getString(R.string.report_no_browser)
+    }
+  }
+  fun share(file: java.io.File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
+    val send = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, file.name))
+  }
+  // The share sheet first, then the form: opened when Skykeep is in front again, so the sheet
+  // never hides it. Watching from the page's start, so a resume caught up on registering only
+  // opens a form still pending from before the page was made again.
+  val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+  androidx.compose.runtime.DisposableEffect(lifecycle) {
+    val back = androidx.lifecycle.LifecycleEventObserver { _, e ->
+      if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && formPending) { formPending = false; openForm() }
+    }
+    lifecycle.addObserver(back)
+    onDispose { lifecycle.removeObserver(back) }
+  }
 
   TitledList(
     title = stringResource(if (step == Step.Review) R.string.report_review_title else R.string.report_title),
@@ -134,18 +183,8 @@ internal fun ReportPage(onBack: () -> Unit) {
         item(key = "go") {
           Spacer(Modifier.height(Space.group))
           PrimaryButton(stringResource(R.string.report_review), enabled = ready, busy = busy, modifier = Modifier.padding(horizontal = Space.page), onClick = {
-            busy = true
-            scope.launch {
-              parts = withContext(Dispatchers.IO) {
-                ProblemReport.parts(
-                  ProblemReport.AREAS[area], summary, ProblemReport.facts(context),
-                  ProblemReport.log(ProblemReport.recordingSince(context)), ProblemReport.crashes(context),
-                  Scrub(context.applicationInfo.dataDir),
-                )
-              }
-              busy = false
-              step = Step.Review
-            }
+            trouble = null
+            scope.launch { gather(); step = Step.Review }
           })
         }
       }
@@ -170,29 +209,45 @@ internal fun ReportPage(onBack: () -> Unit) {
         item(key = "save") {
           Spacer(Modifier.height(Space.group))
           Column(Modifier.padding(horizontal = Space.page), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton(stringResource(R.string.report_save), busy = busy, onClick = {
+            // Only what Review shows is saved: never while it is still being gathered.
+            PrimaryButton(stringResource(R.string.report_save), enabled = parts.isNotEmpty() && ready, busy = busy, onClick = {
+              val shown = parts
+              val report = shown.firstOrNull() ?: return@PrimaryButton
               busy = true
+              trouble = null
               scope.launch {
                 val name = "Skykeep report " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.ROOT).format(java.util.Date()) + ".zip"
-                val file = withContext(Dispatchers.IO) { ProblemReport.save(context, parts, name) }
-                val facts = parts.getOrNull(1)?.text.orEmpty()
+                val file = try {
+                  withContext(Dispatchers.IO) { ProblemReport.save(context, shown, name) }
+                } catch (e: Exception) {
+                  // A full phone or a cache Android cleared: said on the page, the report kept.
+                  if (e is kotlinx.coroutines.CancellationException) throw e
+                  trouble = context.getString(R.string.report_save_failed, e.localizedMessage ?: e.javaClass.simpleName)
+                  null
+                } finally {
+                  busy = false
+                }
+                if (file == null) return@launch
+                val facts = shown.getOrNull(1)?.text.orEmpty()
                 val fact = { label: String -> facts.lines().firstNotNullOfOrNull { it.removePrefix("$label: ").takeIf { v -> v != it } } ?: "" }
-                val url = ProblemReport.issueUrl(
-                  ProblemReport.AREAS[area], parts.first().text, fact("Skykeep"),
+                form = ProblemReport.issueUrl(
+                  ProblemReport.AREAS[area], report.text, fact("Skykeep"),
                   "Android ${fact("Android")}, ${fact("Phone")}", name,
                 )
-                busy = false
                 saved = name
                 step = Step.Saved
                 ProblemReport.stopRecording(context)
                 since = null
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
-                val share = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
-                  .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(Intent.createChooser(share, name))
+                try {
+                  formPending = true
+                  share(file)
+                } catch (_: ActivityNotFoundException) {
+                  formPending = false
+                  openForm()
+                }
               }
             })
+            trouble?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             SecondaryButton(stringResource(R.string.report_back), onClick = { step = Step.Describe }, modifier = Modifier.fillMaxWidth())
           }
         }
@@ -205,17 +260,19 @@ internal fun ReportPage(onBack: () -> Unit) {
               modifier = Modifier.padding(16.dp),
             )
           }
+          trouble?.let { GroupFooter(it) }
         }
         item(key = "again") {
           Spacer(Modifier.height(Space.group))
           Group {
             ListRow(stringResource(R.string.report_share_again), titleColor = MaterialTheme.colorScheme.primary, onClick = {
               val file = java.io.File(java.io.File(context.cacheDir, "share"), saved)
-              if (file.isFile) {
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), saved))
-              }
+              if (file.isFile) runCatching { share(file) }
             })
+            if (form.isNotEmpty()) {
+              RowDivider()
+              ListRow(stringResource(R.string.report_open_form), titleColor = MaterialTheme.colorScheme.primary, onClick = { trouble = null; openForm() })
+            }
           }
         }
       }

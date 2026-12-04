@@ -676,6 +676,9 @@
     <string name="report_save">Partager et ouvrir GitHub</string>
     <string name="report_saved_android">Joignez %1$s à l’issue qui s’est ouverte.</string>
     <string name="report_share_again">Partager à nouveau le rapport</string>
+    <string name="report_open_form">Ouvrir le formulaire de bug</string>
+    <string name="report_save_failed">Impossible d’enregistrer le rapport : %1$s</string>
+    <string name="report_no_browser">Aucune app de ce téléphone ne peut ouvrir le formulaire de bug de GitHub.</string>
     <plurals name="report_minutes_left">
         <item quantity="one">Encore 1 minute</item>
         <item quantity="other">Encore %1$d minutes</item>

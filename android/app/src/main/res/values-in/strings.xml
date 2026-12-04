@@ -634,6 +634,9 @@
     <string name="report_save">Bagikan dan Buka GitHub</string>
     <string name="report_saved_android">Lampirkan %1$s ke issue yang terbuka.</string>
     <string name="report_share_again">Bagikan Laporan Lagi</string>
+    <string name="report_open_form">Buka Formulir Bug</string>
+    <string name="report_save_failed">Tidak dapat menyimpan laporan: %1$s</string>
+    <string name="report_no_browser">Tidak ada app di ponsel ini yang dapat membuka formulir bug GitHub.</string>
     <plurals name="report_minutes_left">
         <item quantity="one">Sisa 1 menit</item>
         <item quantity="other">Sisa %1$d menit</item>

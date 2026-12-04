@@ -752,6 +752,10 @@
     <string name="report_save">Share and Open GitHub</string>
     <string name="report_saved_android">Attach %1$s to the issue that opened.</string>
     <string name="report_share_again">Share the Report Again</string>
+    <string name="report_open_form">Open the Bug Form</string>
+    <!-- %1$s is Android's reason, such as there being no space left. -->
+    <string name="report_save_failed">Couldn\'t save the report: %1$s</string>
+    <string name="report_no_browser">No app on this phone can open GitHub\'s bug form.</string>
     <plurals name="report_minutes_left">
         <item quantity="one">1 minute left</item>
         <item quantity="other">%1$d minutes left</item>
