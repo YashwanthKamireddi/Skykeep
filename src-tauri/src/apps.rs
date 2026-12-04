@@ -496,13 +496,10 @@ fn make(app: &AppHandle, key: &str, asking: &str) {
         return;
     };
     crate::timing::mark(format_args!("app {key} asked"));
-    let made = crate::crash::window(
-        WebviewWindowBuilder::new(
-            app,
-            label(key),
-            WebviewUrl::App(format!("index.html?app={key}{asking}").into()),
-        ),
+    let made = WebviewWindowBuilder::new(
         app,
+        label(key),
+        WebviewUrl::App(format!("index.html?app={key}{asking}").into()),
     )
     .title(name)
     .inner_size(1040.0, 720.0)

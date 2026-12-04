@@ -7137,7 +7137,7 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     // See-through when this run's windows are frosted (frost.rs): decided as it is made.
     let frosted = frost::make(app, "main");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
-        .map(|b| crash::window(b.transparent(frosted), app))
+        .map(|b| b.transparent(frosted))
         .and_then(tauri::WebviewWindowBuilder::build)
     {
         Ok(window) => window,

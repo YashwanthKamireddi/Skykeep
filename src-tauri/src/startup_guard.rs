@@ -80,25 +80,6 @@ pub fn crashed(message: &str) {
     let _ = message;
 }
 
-/// A safe start (crash.rs): said once, where the person will see it before the window.
-pub fn safe_start(crashes: &std::path::Path) {
-    let text = format!(
-        "Skykeep didn't start properly the last two times, so this time it starts without the \
-         iCloud Drive and Photos folders, and on Windows without the graphics card. Both come \
-         back the next time Skykeep starts.\n\nA \
-         report of what happened is in:\n{}\n\nPlease attach it to a report at \
-         github.com/YashwanthKamireddi/Skykeep/issues.",
-        crashes.display()
-    );
-    eprintln!("{text}");
-    let _ = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("Skykeep")
-        .set_description(&text)
-        .set_buttons(rfd::MessageButtons::Ok)
-        .show();
-}
-
 /// The window could not be made: said, rather than a Skykeep that runs with nothing to see.
 pub fn no_window(error: &dyn std::fmt::Display) {
     #[cfg(windows)]

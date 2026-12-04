@@ -446,8 +446,8 @@ jobs:
             }
             if (-not $shown) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] no window after 60 s" }
             # Past crash.rs's UP_AFTER (15 s): a start that stays up this long counts as one that
-            # came up, and its count of failed starts is cleared. Stopped sooner, every start of
-            # this check counted as failing, and the third would have been a safe start.
+            # came up, and its count of failed starts is cleared (the next start would otherwise
+            # keep a crash note for it).
             Start-Sleep -Seconds 18
             if ($p.HasExited) { Get-Content $err -ErrorAction SilentlyContinue; throw "[$label] Skykeep closed by itself (code $($p.ExitCode))" }
             $starts = "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes\starts"
