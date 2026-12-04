@@ -221,9 +221,11 @@ Notes, Reminders, Drive and Photos open only to a full sign-in with two-factor, 
 </details>
 
 <details>
-<summary>How do I send a diagnostics log?</summary>
+<summary>How do I report a problem?</summary>
 
-Quit Skykeep and start it with `SKYKEEP_LOG=1 skykeep` (Windows PowerShell: `$env:SKYKEEP_LOG=1`, then `skykeep.exe`). It writes `diagnostics.log` in its data folder with the addresses it asked and Apple's answer codes, never passwords, tokens or anything from your library. Attach it to a [bug report](https://github.com/YashwanthKamireddi/Skykeep/issues/new?template=bug_report.yml).
+In Skykeep, open Settings › Software Update › Report a Problem (on Android: Settings › About). Say what went wrong, and if you can, turn on recording while you make it happen again. Skykeep saves a zip to `Downloads/Skykeep` (on Android it hands it to the share sheet) and opens a bug report with your details filled in; drag the zip into it. The zip holds your Skykeep version and system, recent crash notes, and the log of the addresses Skykeep asked with Apple's answer codes. Your name, email and file names are taken out, and passwords, tokens and your library's contents are never in it. You can read every file before it is saved, and nothing is sent until you post it.
+
+If Skykeep won't open at all, it leaves `Skykeep crash <date>.txt` in `Downloads/Skykeep`. Attach that to a [bug report](https://github.com/YashwanthKamireddi/Skykeep/issues/new?template=bug_report.yml).
 </details>
 
 ## Contributing
