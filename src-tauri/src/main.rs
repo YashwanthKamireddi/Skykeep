@@ -641,7 +641,7 @@ async fn note_pictures(
 #[tauri::command]
 async fn download_reveal(path: String, app: tauri::AppHandle) -> UiResult<()> {
     use tauri_plugin_opener::OpenerExt;
-    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    let downloads = downloads(&app)?;
     let downloads = std::fs::canonicalize(&downloads).map_err(|e| e.to_string())?;
     let file =
         std::fs::canonicalize(&path).map_err(|_| "That file isn’t there any more.".to_string())?;
@@ -660,7 +660,10 @@ async fn download_reveal(path: String, app: tauri::AppHandle) -> UiResult<()> {
 #[tauri::command]
 async fn diagnostics_save(app: tauri::AppHandle, data: State<'_, Data>) -> UiResult<String> {
     let out = diagnostic_text(&app, &data, true).await?;
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let dir = downloads(&app)?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| e.to_string())?;
     let path = dir.join(format!(
         "Skykeep diagnostics {}.txt",
         jiff::Zoned::now().strftime("%Y-%m-%d %H.%M")
@@ -722,9 +725,12 @@ async fn diagnostic_text(app: &tauri::AppHandle, data: &Data, crashes: bool) -> 
         Vec::new()
     };
     if !recent.is_empty() {
+        // A crash's text can quote the home folder, the user's name and a file it was working
+        // on: taken out as Report a Problem takes them out of the same reports.
+        let person = report::Scrub::here(app);
         let _ = writeln!(out, "\nLatest crashes ({}):", recent.len());
         for c in &recent {
-            let _ = writeln!(out, "\n{}", scrub_lines(c, &scrub));
+            let _ = writeln!(out, "\n{}", person.text(&scrub_lines(c, &scrub)));
         }
     }
     Ok(out)
@@ -753,7 +759,7 @@ async fn report_prepare(
 #[tauri::command]
 async fn report_save(app: tauri::AppHandle) -> UiResult<report::Saved> {
     use tauri_plugin_opener::OpenerExt;
-    let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+    let downloads = downloads(&app)?;
     let version = app.package_info().version.to_string();
     let facts = system::facts(&app).await;
     let fact = |label: &str| {
@@ -4735,10 +4741,7 @@ async fn contacts_export(
         quince_icloud::contacts::export_vcards(&http, &root, params, &tokens, &guids, &file_name)
             .await
             .map_err(|e| e.to_string())?;
-    let downloads = app
-        .path()
-        .download_dir()
-        .map_err(|_| "Couldn't find your Downloads folder.".to_string())?;
+    let downloads = downloads(&app)?;
     // A name fit for a file: no folders, streams or devices smuggled in, never empty.
     let clean = if file_name.trim().trim_end_matches(".vcf").is_empty() {
         "iCloud vCards.vcf"
@@ -5006,10 +5009,7 @@ async fn drive_download(
             (client.http().clone(), root, client.service_params())
         };
 
-        let downloads = app
-            .path()
-            .download_dir()
-            .map_err(|_| "Couldn't find your Downloads folder.".to_string())?;
+        let downloads = downloads(&app)?;
         // The name is whoever shared the folder's to choose (a `..\\` or a `C:` in it would reach
         // out of Downloads on Windows): saved as one plain name in Downloads, or not at all.
         tokio::fs::create_dir_all(&downloads)
@@ -5134,10 +5134,7 @@ async fn drive_download_items(
             .service_url("docws")
             .ok_or("Apple hasn't offered downloads for this account.")?
     };
-    let downloads = app
-        .path()
-        .download_dir()
-        .map_err(|_| "Couldn't find your Downloads folder.".to_string())?;
+    let downloads = downloads(&app)?;
     tokio::fs::create_dir_all(&downloads)
         .await
         .map_err(|e| e.to_string())?;
@@ -7730,6 +7727,16 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// The Downloads folder: the system's, or where it names none (crash.rs `downloads_fallback`),
+/// the one in the home folder.
+pub fn downloads(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .download_dir()
+        .ok()
+        .or_else(crash::downloads_fallback)
+        .ok_or_else(|| "Couldn't find your Downloads folder.".to_string())
 }
 
 /// Every command the windows can call, named once: the invoke handler is made from this list

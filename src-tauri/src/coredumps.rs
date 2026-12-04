@@ -5,11 +5,11 @@
 //! user may read without root.
 //!
 //! On the start after a run that ended without quitting (crash.rs `unclean_since_start`), the
-//! journal from that run's start, two days at most, is read through libsystemd's sd-journal API — loaded when it is there, so Skykeep
-//! needs no libsystemd to start — for Skykeep's own core-dump records, each kept once as a crash
-//! note in the crashes folder. Without such a record, the last lines Skykeep itself wrote to the
-//! journal before the unclean end are kept instead. In Flatpak and Snap, or on a system without
-//! systemd, the journal is not there to read, and nothing is noted.
+//! journal from that run's start, two days at most, is read through libsystemd's sd-journal API
+//! — loaded when it is there, so Skykeep needs no libsystemd to start — for Skykeep's own
+//! core-dump records, each kept once as a crash note in the crashes folder. Without one, nothing
+//! is noted (`Found`). In Flatpak and Snap, or on a system without systemd, the journal is not
+//! there to read, and nothing is noted.
 
 /// The program names a core dump of Skykeep carries: the packages' and a source build's.
 const PROGRAMS: [&str; 2] = ["skykeep", "quince-app"];
@@ -78,12 +78,13 @@ fn first_trace(message: &str) -> Vec<String> {
         .collect()
 }
 
-/// Skykeep's records in the journal: its core dumps of the last two days, newest first, or,
-/// with none, what it wrote to the journal last.
+/// Skykeep's core dumps in the journal, of the last two days, newest first. With none, nothing
+/// is noted: a run also ends without quitting when the power goes or the session is ended, and
+/// the journal lines it last wrote said nothing of a crash, yet were filed as one, pushing real
+/// reports out of the few a bug report carries.
 #[cfg(target_os = "linux")]
 pub enum Found {
     Dumps(Vec<Dump>),
-    Lines { usec: u64, lines: Vec<String> },
     Nothing,
 }
 
@@ -118,36 +119,10 @@ pub fn read(since_run: i64) -> Found {
             });
         });
     }
-    if !dumps.is_empty() {
-        return Found::Dumps(dumps);
-    }
-    let mut lines = Vec::new();
-    let mut newest = 0;
-    for program in PROGRAMS {
-        if !journal.matches(&[&format!("_COMM={program}"), &format!("_UID={uid}")]) {
-            continue;
-        }
-        journal.each_newest_first(since, MOST_LINES, |entry| {
-            let usec: u64 = entry("__REALTIME")
-                .and_then(|t| t.parse().ok())
-                .unwrap_or(0);
-            newest = newest.max(usec);
-            if let Some(m) = entry("MESSAGE") {
-                lines.push(m);
-            }
-        });
-        if !lines.is_empty() {
-            break;
-        }
-    }
-    lines.reverse();
-    if lines.is_empty() {
+    if dumps.is_empty() {
         Found::Nothing
     } else {
-        Found::Lines {
-            usec: newest,
-            lines,
-        }
+        Found::Dumps(dumps)
     }
 }
 
@@ -179,14 +154,6 @@ pub fn note_after_unclean(dir: std::path::PathBuf, since: i64) {
                         write(d.file_name(), d.note());
                     }
                 }
-                Found::Lines { usec, lines } => write(
-                    format!("crash-{}-999999999.txt", usec / 1_000_000),
-                    format!(
-                        "Skykeep ended without a panic report, and no core dump was recorded.\n\
-                         Its last lines in the journal:\n{}\n",
-                        lines.join("\n")
-                    ),
-                ),
                 Found::Nothing => {}
             }
         });
@@ -388,7 +355,6 @@ mod tests {
     fn reading_the_journal_never_fails() {
         match read(0) {
             Found::Dumps(d) => assert!(d.iter().all(|d| ours(&d.exe))),
-            Found::Lines { lines, .. } => assert!(lines.len() <= MOST_LINES),
             Found::Nothing => {}
         }
     }

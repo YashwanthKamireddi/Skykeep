@@ -191,6 +191,13 @@ fn turn_on(by: By) -> Status {
         return status_of(log.switch, now);
     };
     let was = log.switch.at(now);
+    // A recording for a report starts the log afresh: it carries this recording, never lines
+    // from an earlier one or an earlier version (they were kept, up to 4 MB, and went into the
+    // next report unasked).
+    if !was.on() && matches!(by, By::Recording) {
+        log.file = None;
+        let _ = std::fs::remove_file(&path);
+    }
     log.switch = was.start(by, now);
     if log.file.is_none() {
         log.file = open(&path);
@@ -365,5 +372,12 @@ mod tests {
         assert!(text.contains("during"), "{text}");
         assert!(text.contains("diagnostics off: stopped"), "{text}");
         assert!(!text.contains("after"), "{text}");
+        // The next recording starts the log afresh: nothing of this one goes with it.
+        record_start();
+        note("second");
+        record_stop();
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(!text.contains("during"), "{text}");
+        assert!(text.contains("second"), "{text}");
     }
 }

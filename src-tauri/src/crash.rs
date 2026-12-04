@@ -39,9 +39,6 @@ const STARTS: &str = "starts";
 /// A start this long past its first window is a start that came up.
 const UP_AFTER: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// Whether this run came up: its window stayed up `UP_AFTER`, or it quit (`came_up`).
-static UP: AtomicBool = AtomicBool::new(false);
-
 /// The folder in Downloads a report of a Skykeep that won't open goes to.
 const DOWNLOADS_FOLDER: &str = "Skykeep";
 
@@ -67,15 +64,19 @@ pub fn install() {
             .unwrap_or_default();
         let text = report(thread, &message, &place);
         let saved = save(&text);
-        // A run that hasn't come up is a Skykeep that won't open: its report goes where the
-        // person will find it, too (the bug form says where).
-        let shown = if UP.load(Ordering::SeqCst) {
-            None
-        } else {
+        // A start that failed — a panic on the main thread before the first window — is a
+        // Skykeep that won't open: its report goes where the person will find it too (the bug
+        // form says where). A panic elsewhere is caught (a command, a Drive folder request)
+        // or ends its own thread, and Skykeep goes on: it is not one, and the copy that said
+        // "Skykeep couldn't start" was untrue.
+        let failed_start = thread == "main" && !STARTED.load(Ordering::SeqCst);
+        let shown = if failed_start {
             save_to_downloads(&text)
+        } else {
+            None
         };
         before(info);
-        if thread == "main" && !STARTED.load(Ordering::SeqCst) {
+        if failed_start {
             startup_guard_said(&message, &place, shown.as_deref().or(saved.as_deref()));
         }
     }));
@@ -168,7 +169,6 @@ pub fn started() {
 
 /// Skykeep quit by the person (or came up): no start in a row is failing.
 pub fn came_up() {
-    UP.store(true, Ordering::SeqCst);
     if let Some(dir) = folder() {
         let _ = std::fs::remove_file(dir.join(STARTS));
     }
@@ -227,12 +227,26 @@ fn save(text: &str) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Downloads where the system names none: on Linux the folder is read from
+/// `~/.config/user-dirs.dirs`, which a minimal desktop (Hyprland, sway without
+/// xdg-user-dirs) never writes, and every save to Downloads failed there. A Snap's `$HOME` is
+/// its own folder, so the person's real one (`SNAP_REAL_HOME`) is used. Made when it is used.
+pub fn downloads_fallback() -> Option<PathBuf> {
+    std::env::var_os("SNAP_REAL_HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .or_else(dirs::home_dir)
+        .map(|home| home.join("Downloads"))
+}
+
 /// A copy of a report in the Skykeep folder in Downloads, for a Skykeep that won't open: the one
 /// file the bug form asks for then. The home folder and the user's name are taken out (plain
 /// replacements: this runs inside a panic, where nothing may panic again); a file's name that the
 /// panic's message quotes is not, so the file says to read it first. Answers where.
 fn save_to_downloads(text: &str) -> Option<PathBuf> {
-    let dir = dirs::download_dir()?.join(DOWNLOADS_FOLDER);
+    let dir = dirs::download_dir()
+        .or_else(downloads_fallback)?
+        .join(DOWNLOADS_FOLDER);
     std::fs::create_dir_all(&dir).ok()?;
     let at = jiff::Timestamp::now();
     let path = dir.join(format!(

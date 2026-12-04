@@ -24,9 +24,12 @@ pub const LOG_TAIL: usize = 2 * 1024 * 1024;
 const CRASHES: usize = 3;
 
 /// GitHub's address for a new issue from the bug form. Its URL is kept under this many
-/// characters: past about 8,000, GitHub refuses to open it.
+/// characters: GitHub refuses past about 8,000, and on Windows an address handed to the shell
+/// past about 2,000 (INTERNET_MAX_URL_LENGTH, 2,083) may never reach the browser, the form not
+/// opening at all — a summary of a hundred Chinese characters is past that, each one nine
+/// characters escaped. The zip carries everything; the address only fills the form in.
 const NEW_ISSUE: &str = "https://github.com/YashwanthKamireddi/Skykeep/issues/new";
-const URL_MOST: usize = 7_500;
+const URL_MOST: usize = 2_000;
 
 /// One file of the zip, as Review shows it.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -86,8 +89,13 @@ impl Scrub {
                     .to_string()
             })
             .filter(|h| h.len() > 1);
-        // A name of one or two letters would turn every such word into <user>.
-        let user = user.map(str::to_string).filter(|u| u.chars().count() >= 3);
+        // A name of one or two Latin letters would turn every such word into <user>; two
+        // characters of a script written without spaces (张伟, 李明: the usual length of a
+        // Chinese name) are the name itself, and are taken out like any other.
+        let user = user.map(str::to_string).filter(|u| {
+            let n = u.chars().count();
+            n >= 3 || (n == 2 && !u.is_ascii())
+        });
         Self { home, user }
     }
 
@@ -493,10 +501,12 @@ pub struct Saved {
 /// Save: the files Review showed, zipped into `folder` (made if missing), and their issue
 /// address. Fails when Review was not shown first.
 pub fn save(folder: &Path, version: &str, system: &str) -> Result<(Saved, String), String> {
+    // Kept until the zip is written: a Save that fails (Downloads read-only, the disk full)
+    // can be pressed again once that is put right, without going back to Review.
     let (words, made) = PREPARED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take()
+        .clone()
         .ok_or("Review the report first.")?;
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let now = jiff::Zoned::now();
@@ -510,6 +520,10 @@ pub fn save(folder: &Path, version: &str, system: &str) -> Result<(Saved, String
     let part = path.with_extension("part");
     std::fs::write(&part, bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    PREPARED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
     let report = made.first().map(|p| p.text.as_str()).unwrap_or_default();
     let url = issue_url(&words, report, version, system, &name);
     Ok((
@@ -664,6 +678,15 @@ mod tests {
     }
 
     #[test]
+    fn a_two_character_chinese_name_is_taken_out_and_two_latin_letters_are_not() {
+        let s = Scrub::new(Some(Path::new("C:\\Users\\张伟")), Some("张伟"));
+        let out = s.text("hello 张伟, opened C:\\Users\\张伟\\Desktop");
+        assert!(!out.contains("张伟"), "{out}");
+        let latin = Scrub::new(None, Some("ma"));
+        assert_eq!(latin.text("src/main.rs"), "src/main.rs");
+    }
+
+    #[test]
     fn nothing_of_the_persons_is_left() {
         let s = scrub();
         let out = s.text(
@@ -738,7 +761,9 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../.github/ISSUE_TEMPLATE/bug_report.yml"
         ))
-        .unwrap();
+        .unwrap()
+        // Checked out on Windows with CRLF line ends.
+        .replace("\r\n", "\n");
         for (_, name) in AREAS {
             assert!(
                 form.contains(&format!("        - {name}\n")),
@@ -871,6 +896,11 @@ mod tests {
                 &scrub(),
             ),
         );
+        // A Save that fails (here a folder that cannot be made, under a file) can be pressed
+        // again: what Review showed is still there.
+        let blocked = downloads.path().join("a file");
+        std::fs::write(&blocked, "x").unwrap();
+        assert!(save(&blocked.join("Skykeep"), "0.1.58", "x").is_err());
         let (saved, url) = save(&folder(downloads.path()), "0.1.58", "Fedora Linux 43").unwrap();
         assert!(
             saved.file_name.starts_with("Skykeep report ") && saved.file_name.ends_with(".zip")

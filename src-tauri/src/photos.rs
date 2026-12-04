@@ -2678,10 +2678,7 @@ pub async fn photo_download(
         let video = photo.kind == quince_core::photos::Kind::Video;
         let (url, name) = quince_icloud::photos::download_choice(&asset, &master, want, video)
             .ok_or("iCloud has no file of that kind for this photo.")?;
-        let dir = app
-            .path()
-            .download_dir()
-            .map_err(|_| "There is no Downloads folder to save to.")?;
+        let dir = crate::downloads(&app)?;
         // A shared album's file names are other people's: one plain name in Downloads, or none.
         tokio::fs::create_dir_all(&dir)
             .await
