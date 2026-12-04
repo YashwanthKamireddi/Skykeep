@@ -625,8 +625,11 @@ fn write_secret(
         return Err("the sign-in is too large to keep".into());
     }
     // What the head names now, to be let go of once the new one is in place. A damaged head
-    // names nothing to keep.
-    let before = match k.get(name)?.map(head_of) {
+    // names nothing to keep, and neither does one that cannot be read (a Windows entry that is
+    // not UTF-16, Android's file under a Keystore key since replaced): it is written over. Read
+    // with `?`, it failed every save, a sign-in Apple had just accepted included, and every
+    // sign-out, for good.
+    let before = match k.get(name).ok().flatten().map(head_of) {
         Some(Ok(Head::Parts(generation, n))) => Some((generation, n)),
         _ => None,
     };
@@ -639,35 +642,39 @@ fn write_secret(
         }
         k.set(name, &format!("{PARTS}g{generation}:{}", parts.len()))?;
     }
-    // The generation before, and parts left under the names used before generations.
+    // The generation before, and parts left under the names used before generations: the new
+    // session is whole already, so one that will not go is left behind (it is never read: the
+    // head names only the new generation) rather than failing the save.
     if let Some((Some(old), n)) = before {
         for i in 1..=n {
-            k.delete(&generation_part(name, old, i))?;
+            let _ = k.delete(&generation_part(name, old, i));
         }
     }
+    forget_old_parts(k, name);
+    Ok(())
+}
+
+/// The parts kept under the names used before generations, let go of: up to the first that is
+/// not there. One that cannot be read is still there, and goes too.
+fn forget_old_parts(k: &dyn Secrets, name: &str) {
     for i in 1..=MOST_PARTS {
-        if k.get(&part_name(name, i))?.is_none() {
+        if matches!(k.get(&part_name(name, i)), Ok(None)) {
             break;
         }
-        k.delete(&part_name(name, i))?;
+        let _ = k.delete(&part_name(name, i));
     }
-    Ok(())
 }
 
 /// Forget the secret under `name`, and every part of it.
 fn delete_secret(k: &dyn Secrets, name: &str) -> Result<(), String> {
-    if let Some(Ok(Head::Parts(Some(generation), n))) = k.get(name)?.map(head_of) {
+    // A head that cannot be read names no parts, and is deleted all the same (`write_secret`).
+    if let Some(Ok(Head::Parts(Some(generation), n))) = k.get(name).ok().flatten().map(head_of) {
         for i in 1..=n {
             k.delete(&generation_part(name, generation, i))?;
         }
     }
     k.delete(name)?;
-    for i in 1..=MOST_PARTS {
-        if k.get(&part_name(name, i))?.is_none() {
-            break;
-        }
-        k.delete(&part_name(name, i))?;
-    }
+    forget_old_parts(k, name);
     Ok(())
 }
 
@@ -1573,6 +1580,47 @@ mod parts_tests {
             self.0.borrow_mut().remove(name);
             Ok(())
         }
+    }
+
+    /// A keyring whose entries under `bad` cannot be read, as a Windows entry that is not UTF-16
+    /// or an Android file under a replaced Keystore key cannot.
+    struct Unreadable(Memory, Vec<&'static str>);
+    impl Secrets for Unreadable {
+        fn get(&self, name: &str) -> Result<Option<String>, String> {
+            if self.1.contains(&name) && self.0 .0.borrow().contains_key(name) {
+                return Err("unreadable".into());
+            }
+            self.0.get(name)
+        }
+        fn set(&self, name: &str, value: &str) -> Result<(), String> {
+            self.0.set(name, value)
+        }
+        fn delete(&self, name: &str) -> Result<(), String> {
+            self.0.delete(name)
+        }
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_read_is_written_over_and_deleted_not_a_lock() {
+        let k = Unreadable(Memory::default(), vec!["s", "s#1"]);
+        k.0 .0.borrow_mut().insert("s".into(), "garbled".into());
+        k.0 .0
+            .borrow_mut()
+            .insert("s#1".into(), "garbled part".into());
+        // A new sign-in is kept over it…
+        write_secret(&k, "s", "fresh session", Some(1000)).unwrap();
+        assert_eq!(
+            k.0 .0.borrow().get("s").map(String::as_str),
+            Some("fresh session")
+        );
+        assert!(
+            !k.0 .0.borrow().contains_key("s#1"),
+            "the unreadable old part goes"
+        );
+        // …and signing out deletes one too.
+        k.0 .0.borrow_mut().insert("s".into(), "garbled".into());
+        delete_secret(&k, "s").unwrap();
+        assert!(k.0 .0.borrow().is_empty());
     }
 
     #[test]

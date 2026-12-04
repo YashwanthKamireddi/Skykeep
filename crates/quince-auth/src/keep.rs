@@ -111,6 +111,7 @@ impl Client {
         let gap = if urgent { RENEW_GAP_NOW } else { RENEW_GAP };
         let due = !self.keeping.tried_at.is_some_and(|at| at.elapsed() < gap);
         if self.keeping.doubt && due {
+            let tried_before = self.keeping.tried_at;
             self.keeping.tried_at = Some(Instant::now());
             // Only the cookies traded: taken, alive. Any other answer leaves the session as it is,
             // the doubt standing for the next try, and the look every pass makes (`/validate`, then
@@ -126,12 +127,15 @@ impl Client {
                     }
                     self.settle(Kept::Alive)
                 }
-                // Out of reach, busy or asking to wait: nothing known, the doubt stands.
-                Err(
-                    crate::Error::Network(_)
-                    | crate::Error::Unavailable(_)
-                    | crate::Error::RateLimited,
-                ) => Kept::Away,
+                // Out of reach: Apple was never asked, so the gap is not spent — the next pass
+                // tries again, as the network comes back (Wi-Fi flapping at wake). Spent, the
+                // services said "sign in again" on stale cookies for up to ten minutes.
+                Err(crate::Error::Network(_)) => {
+                    self.keeping.tried_at = tried_before;
+                    Kept::Away
+                }
+                // Busy or asking to wait: Apple answered, and is given its gap. The doubt stands.
+                Err(crate::Error::Unavailable(_) | crate::Error::RateLimited) => Kept::Away,
                 // Any other answer: the look every pass makes decides, now, as it always has
                 // (`/validate`, and when that fails the resume with the kept password).
                 // The doubt goes with it: that look has had its say, and Apple is not asked to
@@ -289,5 +293,32 @@ impl Client {
             RENEW_GAP
         };
         self.keeping.doubt && !self.keeping.tried_at.is_some_and(|at| at.elapsed() < gap)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Client, Endpoints, Kept, Store};
+
+    /// A renewal that never reached Apple (nothing listening) leaves the gap unspent: the next
+    /// pass tries again rather than waiting ten minutes on stale cookies.
+    #[tokio::test]
+    async fn a_renewal_lost_to_the_network_is_tried_again_at_the_next_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut client = Client::with(
+            dir.path(),
+            Endpoints::at("http://127.0.0.1:9"),
+            Store::file(dir.path()).unwrap(),
+        )
+        .unwrap();
+        client.session.webservices = Some(serde_json::json!({}));
+        client.session.session_token = Some("token".into());
+        client.keeping.doubt = true;
+        assert_eq!(client.ensure_session().await, Kept::Away);
+        assert!(client.keeping.doubt, "nothing known: the doubt stands");
+        assert!(
+            client.keeping.tried_at.is_none(),
+            "Apple was never asked: the gap is not spent"
+        );
     }
 }

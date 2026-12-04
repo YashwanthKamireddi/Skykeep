@@ -85,14 +85,21 @@ pub fn library_export_cancel() {
 
 /// Show the last finished export in the file manager — that folder only, never a path the page
 /// names.
+///
+/// Off the main thread: on Linux the file manager is asked over D-Bus and waited for, which can
+/// take seconds while it starts, and on the main thread every window waited with it.
 #[tauri::command]
-pub fn library_export_reveal(app: tauri::AppHandle) -> UiResult<()> {
+pub async fn library_export_reveal(app: tauri::AppHandle) -> UiResult<()> {
     use tauri_plugin_opener::OpenerExt;
     let last = LAST.lock().ok().and_then(|l| l.clone());
     let path = last
         .filter(|p| p.is_dir())
         .ok_or_else(|| "That export isn’t there any more.".to_string())?;
-    app.opener()
-        .reveal_item_in_dir(&path)
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        app.opener()
+            .reveal_item_in_dir(&path)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

@@ -11,6 +11,14 @@
 
 use std::path::{Path, PathBuf};
 
+/// The command line, each argument as text. `std::env::args` panics on one that is not valid
+/// Unicode (a file opened from the file manager with a name in a legacy encoding on Linux, an
+/// unpaired surrogate on Windows), and that panic ended the launch before anything opened; such
+/// an argument is read with its unreadable bytes replaced instead.
+pub fn args() -> impl Iterator<Item = String> {
+    std::env::args_os().map(|a| a.to_string_lossy().into_owned())
+}
+
 use quince_core::Library;
 use serde::Serialize;
 

@@ -45,8 +45,11 @@ pub const SEARCH_FLAG: &str = "--search-provider";
 
 /// Read once at launch, from the command line.
 pub fn note_launch() {
-    BACKGROUND.store(std::env::args().any(|a| a == FLAG), Ordering::SeqCst);
-    SEARCH_ONLY.store(std::env::args().any(|a| a == SEARCH_FLAG), Ordering::SeqCst);
+    BACKGROUND.store(crate::cli::args().any(|a| a == FLAG), Ordering::SeqCst);
+    SEARCH_ONLY.store(
+        crate::cli::args().any(|a| a == SEARCH_FLAG),
+        Ordering::SeqCst,
+    );
 }
 
 /// Whether this run was started at login, hidden.

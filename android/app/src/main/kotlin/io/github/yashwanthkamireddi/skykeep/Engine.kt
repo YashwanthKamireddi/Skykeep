@@ -11,10 +11,21 @@ import uniffi.quince_mobile.start
 object Engine {
   @Volatile private var account: Account? = null
 
+  /**
+   * Whether the engine has its secret store. Given once per process: the engine refuses a
+   * second, so an Account that failed to open (storage full, say) and was asked for again
+   * failed for good on "already given" until the process ended — the app, widgets and
+   * Android's syncs alike.
+   */
+  private var started = false
+
   fun account(context: Context): Account = account ?: synchronized(this) {
     account ?: run {
       val app = context.applicationContext
-      start(KeystoreSecrets(app))
+      if (!started) {
+        start(KeystoreSecrets(app))
+        started = true
+      }
       Account(app.filesDir.resolve("account").path).also {
         it.driveParts(app)
         account = it

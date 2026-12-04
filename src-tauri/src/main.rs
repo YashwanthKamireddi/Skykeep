@@ -5061,8 +5061,11 @@ struct UnfinishedDownload {
 
 /// Downloads into Downloads that did not finish — cancelled, stopped short, or cut off by
 /// quitting — oldest first.
+///
+/// Async, so its disk reads (the journal, each saved path) run off the main thread, where a
+/// slow or disconnected Downloads volume would hold every window still.
 #[tauri::command]
-fn drive_downloads_unfinished(app: tauri::AppHandle) -> Vec<UnfinishedDownload> {
+async fn drive_downloads_unfinished(app: tauri::AppHandle) -> Vec<UnfinishedDownload> {
     let running = downloads_by_key()
         .lock()
         .map(|k| k.clone())
@@ -5088,7 +5091,7 @@ fn drive_downloads_unfinished(app: tauri::AppHandle) -> Vec<UnfinishedDownload> 
 /// Let an unfinished download go: it is no longer offered, and downloading the same again
 /// starts afresh. What it saved stays where it is.
 #[tauri::command]
-fn drive_download_forget(app: tauri::AppHandle, key: String) {
+async fn drive_download_forget(app: tauri::AppHandle, key: String) {
     download_journal(&app).forget(&key);
 }
 
@@ -7031,6 +7034,13 @@ fn wind_down(app: &tauri::AppHandle) {
         for w in app.webview_windows().values() {
             w.hide().ok();
         }
+        // The quick exit skips the tray's own removal: on Windows its icon stayed in the
+        // notification area, dead, until the pointer passed over it. Hidden now, it is gone.
+        // (On Linux the tray is ksni's, which goes with the process's D-Bus connection.)
+        #[cfg(not(target_os = "linux"))]
+        if let Some(tray) = app.tray_by_id("quince") {
+            tray.set_visible(false).ok();
+        }
         cpu::stop();
         mount::release_within(Duration::from_secs(3));
     }
@@ -8012,14 +8022,14 @@ fn main() {
     // Another program reading Reminders, Calendar or Notes (`--reminders-today`, cli.rs): the
     // answer from the library on disk, and this launch ends before anything else starts.
     // A create asked for wrongly is refused here too, before a Skykeep is started for it.
-    let args: Vec<String> = std::env::args().collect();
+    let args: Vec<String> = crate::cli::args().collect();
     if let Some(code) = cli::answer(&args).or_else(|| cli::refused(&args)) {
         std::process::exit(code);
     }
     // The uninstaller's last word (packaging/windows/installer-hooks.nsh): iCloud Drive no
     // longer a cloud folder in File Explorer. Nothing else is started.
     #[cfg(windows)]
-    if std::env::args().any(|a| a == "--forget-cloud-folders") {
+    if crate::cli::args().any(|a| a == "--forget-cloud-folders") {
         mount::forget_on_uninstall();
         return;
     }
@@ -8567,10 +8577,13 @@ fn main() {
                     // and Skykeep goes on; the hook runs before any catch, and unmounted both
                     // folders for each of those, the very request the catch was there to
                     // survive included.
-                    if std::thread::current().name() == Some("main") {
-                        mount::release();
-                    }
+                    // The report is written first (crash.rs, in `before`), and the folders
+                    // are given at most three seconds: a folder busy in the file manager is
+                    // detached rather than waited on, so the crash is never a hang.
                     before(info);
+                    if std::thread::current().name() == Some("main") {
+                        mount::release_within(std::time::Duration::from_secs(3));
+                    }
                 }));
             }
             app.manage(Occasions {
@@ -8619,7 +8632,7 @@ fn main() {
             if let Err(e) = build_tray(app) {
                 quiet!("no tray on this desktop, so closing the window quits: {e}");
             }
-            let launched: Vec<String> = std::env::args().collect();
+            let launched: Vec<String> = crate::cli::args().collect();
             let here = std::env::current_dir().unwrap_or_default();
             // Started to open a file, or for a quick capture: that window is what shows.
             if intake::arrived(app.handle(), &launched, &here, true) {

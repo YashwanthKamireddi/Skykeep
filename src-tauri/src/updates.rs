@@ -820,7 +820,7 @@ fn relaunch(app: &AppHandle) {
 /// Started by an update (`--updated=<pid>`): wait, briefly, for the version that started this
 /// one to finish exiting. Called first thing in `main`.
 pub fn after_update() {
-    let Some(pid) = std::env::args().find_map(|a| {
+    let Some(pid) = crate::cli::args().find_map(|a| {
         a.strip_prefix("--updated=")
             .and_then(|p| p.parse::<u32>().ok())
     }) else {

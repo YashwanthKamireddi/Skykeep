@@ -901,7 +901,7 @@ mod instance {
             Some("org.SingleInstance.DBus"),
             "ExecuteCallback",
             &(
-                std::env::args().collect::<Vec<String>>(),
+                crate::cli::args().collect::<Vec<String>>(),
                 cwd.to_str().unwrap_or_default(),
             ),
         );
@@ -921,8 +921,15 @@ mod instance {
         #[link(name = "user32")]
         extern "system" {
             pub fn FindWindowW(class: *const u16, window: *const u16) -> *mut c_void;
-            pub fn SendMessageW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize)
-                -> isize;
+            pub fn SendMessageTimeoutW(
+                hwnd: *mut c_void,
+                msg: u32,
+                wparam: usize,
+                lparam: isize,
+                flags: u32,
+                timeout_ms: u32,
+                result: *mut usize,
+            ) -> isize;
             pub fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
             pub fn AllowSetForegroundWindow(pid: u32) -> i32;
         }
@@ -955,7 +962,7 @@ mod instance {
             return;
         }
         let cwd = std::env::current_dir().unwrap_or_default();
-        let args = std::env::args().collect::<Vec<String>>().join("|");
+        let args = crate::cli::args().collect::<Vec<String>>().join("|");
         let data = format!("{}|{args}\0", cwd.to_str().unwrap_or_default());
         let cds = win::CopyData {
             data: SINGLE_INSTANCE_DATA,
@@ -969,7 +976,21 @@ mod instance {
             if pid != 0 {
                 win::AllowSetForegroundWindow(pid);
             }
-            win::SendMessageW(hwnd, WM_COPYDATA, 0, std::ptr::addr_of!(cds) as isize);
+            // Bounded, as Linux's hand-off is (five seconds): a running Skykeep whose main
+            // thread is busy (a long library update at start) or hung kept this launch waiting
+            // with no window, for good. Given up on, this launch ends; the running one is
+            // still there.
+            const SMTO_ABORTIFHUNG: u32 = 0x0002;
+            let mut answer = 0usize;
+            win::SendMessageTimeoutW(
+                hwnd,
+                WM_COPYDATA,
+                0,
+                std::ptr::addr_of!(cds) as isize,
+                SMTO_ABORTIFHUNG,
+                5_000,
+                &mut answer,
+            );
         }
     }
 

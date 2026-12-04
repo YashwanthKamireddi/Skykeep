@@ -38,9 +38,18 @@ pub struct VideoSupport {
     pub missing: Vec<&'static str>,
 }
 
+/// Off the main thread: GStreamer's first start scans every plugin when its registry cache is
+/// missing (a fresh Flatpak or Snap, a GStreamer upgrade), seconds that held every window still.
 #[tauri::command]
-pub fn video_support() -> VideoSupport {
-    support()
+pub async fn video_support() -> VideoSupport {
+    tauri::async_runtime::spawn_blocking(support)
+        .await
+        // Only a panic in the check gets here: said as GStreamer missing, as a failed start is.
+        .unwrap_or_else(|_| VideoSupport {
+            h264: false,
+            hevc: false,
+            missing: vec!["gstreamer"],
+        })
 }
 
 #[cfg(target_os = "linux")]
