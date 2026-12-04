@@ -343,7 +343,21 @@ pub async fn as_of(data: &LibraryLock, reports: &[ServiceReport]) -> Option<i64>
         .flatten()
 }
 
-async fn run(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]) -> Refresh {
+/// A pass, its state on the heap. Every service's request and decoding are held across its
+/// awaits, about 45 KB in a release build; awaited in place, that weight was in every caller's
+/// future, and in a window's sync command four times over by the time Tauri had wrapped it
+/// (275 KB), copied through the frames of the main thread that starts it. On Windows' 1 MiB
+/// main stack that ended Skykeep with a stack overflow as the first sync began (#434, #444,
+/// #512). Boxed, a caller holds a pointer (tests: `command_futures`).
+fn run<'a>(
+    client: &'a Arc<Mutex<Client>>,
+    data: &'a LibraryLock,
+    services: &'a [&'a str],
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Refresh> + Send + 'a>> {
+    Box::pin(pass(client, data, services))
+}
+
+async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]) -> Refresh {
     let wanted = |service: &str| services.contains(&service);
     let started = std::time::Instant::now();
     let ctx = context(client).await;

@@ -213,6 +213,17 @@ jobs:
             ForEach-Object Value | Sort-Object -Unique
           if ($found) { throw "skykeep.exe imports $($found -join ', '): it would not start on a PC without the Visual C++ Redistributable" }
           "skykeep.exe imports no Visual C++ runtime DLL"
+      - name: The main thread has the stack Linux and macOS give it (#512)
+        shell: pwsh
+        run: |
+          # The PE header's SizeOfStackReserve: 72 bytes into a 64-bit program's optional
+          # header, which starts 24 bytes after the "PE" signature that e_lfanew (0x3C) points at.
+          # 1 MiB, Windows' default, overflowed on the commands' futures (src-tauri/build.rs).
+          $bytes = [IO.File]::ReadAllBytes("target/release/skykeep.exe")
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $reserve = [BitConverter]::ToUInt64($bytes, $pe + 24 + 72)
+          if ($reserve -lt 8MB) { throw "skykeep.exe reserves $reserve bytes of main-thread stack, not 8 MiB" }
+          "skykeep.exe reserves $($reserve / 1MB) MiB of main-thread stack"
       # ---- Authenticode, through SignPath (docs/signing-windows.md). Two requests, each approved
       # in SignPath: the program (one copy per installer, each already carrying its installer's
       # mark, so tauri never rewrites a signed file), then the installers made from them.
