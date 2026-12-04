@@ -345,7 +345,7 @@ jobs:
           prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^")
           # Skykeep updates itself, but not one the fix is for that cannot start: the release
           # page is named too.
-          note="Fixed in $v. Skykeep updates itself; if it can't start, install $v from https://github.com/$REPO/releases/tag/$GITHUB_REF_NAME or the Microsoft Store."
+          note="Fixed in $v. Skykeep updates itself; if it can't start, install $v from https://github.com/$REPO/releases/tag/$GITHUB_REF_NAME. Microsoft Store copies get it once the Store publishes it, usually within a few days."
           { git log --format=%s "$prev..$GITHUB_REF_NAME" | grep -oE '\(#[0-9]+\)$' || true; } |
             tr -dc '0-9\n' | sort -un | while read -r pr; do
               gh pr view "$pr" --repo "$REPO" --json closingIssuesReferences \
