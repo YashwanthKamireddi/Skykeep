@@ -7,7 +7,7 @@
 # package steps are kept identical to these (`skykeep-bin` repackages the release's .deb).
 
 pkgname=skykeep
-pkgver=0.1.58
+pkgver=0.1.59
 pkgrel=1
 pkgdesc="Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos as desktop apps"
 arch=('x86_64' 'aarch64')
