@@ -2,10 +2,9 @@
  * The rules Notes' list and editor follow, kept apart from drawing them so they can be tested.
  */
 import type { Note } from "../../lib/ipc";
-import { dateText, timeText } from "../../lib/when.ts";
+import { dateText, midnight, timeText } from "../../lib/when.ts";
 import { t } from "../../lib/i18n.ts";
 
-const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const daysBetween = (from: Date, to: Date) =>
   Math.round((midnight(to).getTime() - midnight(from).getTime()) / 864e5);
 

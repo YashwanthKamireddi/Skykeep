@@ -34,7 +34,7 @@ import { RowMenu, type MenuEntry } from "../components/RowMenu";
 import { pickOpen } from "../lib/pick";
 import { useReveal } from "../lib/reveal";
 import { FIRST_LABEL, OFFERED, labelText, offeredMatch, profileHref } from "../lib/contactLabels";
-import { refusedLink, outsideHref } from "../lib/links";
+import { mapsHref, refusedLink, outsideHref } from "../lib/links";
 import { DateField, dateWords } from "./contacts/DateField";
 import { PhotoSheet } from "./contacts/PhotoSheet";
 import { DuplicatesBanner, DuplicatesView } from "./contacts/Duplicates";
@@ -2160,8 +2160,6 @@ function formatAddress(a: PostalAddress): string {
   }
   return lines.join("\n");
 }
-/** The address on one line, for a map to search for. */
-const mapsHref = (text: string) => `geo:0,0?q=${encodeURIComponent(text.split("\n").join(", "))}`;
 
 /** The parts the editor shows, in the order Tab walks them. */
 const ADDRESS_PARTS = ["street", "city", "state", "postalCode", "country"] as const;

@@ -2,7 +2,7 @@ import { toast, dismissToast, useErrorToast } from "../../components/Toast";
 import { t, activeLanguage, useI18n, type Key } from "../../lib/i18n";
 import { useHourCycle } from "../../lib/hourCycle";
 import { AppFoot } from "../../components/AppFoot";
-import { refusedLink, outsideHref } from "../../lib/links";
+import { mapsHref, refusedLink, outsideHref } from "../../lib/links";
 import { follow } from "../../lib/follow";
 import { ConfirmSheet, useConfirm } from "../../components/Confirm";
 import { EmptyState } from "../../components/EmptyState";
@@ -48,7 +48,6 @@ import {
   daysOf,
   hourLabel,
   instantIn,
-  midnight,
   isWeekend,
   monthDays,
   onWeekChange,
@@ -67,7 +66,7 @@ import {
   zoneName,
   meetingOf,
 } from "./model";
-import { dateLocale, dateText, timeText } from "../../lib/when";
+import { dateLocale, dateText, midnight, pad2, timeText } from "../../lib/when";
 import { reveal, useReveal } from "../../lib/reveal";
 import { composing } from "../../lib/keys";
 
@@ -254,8 +253,6 @@ const REFRESHES = [
   { minutes: 0, label: "calendar.refresh.asked" as Key },
 ];
 
-/** A place, for the map app this computer opens `geo:` links with. */
-const mapsHref = (place: string) => `geo:0,0?q=${encodeURIComponent(place.split("\n").join(", "))}`;
 
 /** An event's guests and their answers, as Calendar lists them: read from Apple when the event
  *  opens; nothing shown for an event with none, or before the answer comes. */
@@ -470,15 +467,14 @@ function sameMap<V>(was: Map<string, V>, next: Map<string, V>): Map<string, V> {
   return was;
 }
 
-/** `YYYY-MM-DDTHH:mm` and `YYYY-MM-DD` for the date inputs, in local time. */
-const pad = (n: number) => String(n).padStart(2, "0");
 /** The zone an event's times are read in: its own, or this computer's (all-day events are
  * dates, not instants, and read here). */
 const zoneOf = (d: { allDay: boolean; timezone: string | null }) => (d.allDay || !d.timezone ? ZONE : d.timezone);
+/** `YYYY-MM-DDTHH:mm` and `YYYY-MM-DD` for the date inputs, in local time. */
 const toLocalInput = (s: number, dateOnly: boolean) => {
   const d = dateOf(s);
-  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  return dateOnly ? day : `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const day = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return dateOnly ? day : `${day}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
 const weekdayShort = (d: Date) => dateText(d, { weekday: "short" });
@@ -3449,7 +3445,7 @@ function When({
   onChange: (s: number) => void;
 }) {
   const w = wallIn(zone, at);
-  const day = `${w.y}-${pad(w.m)}-${pad(w.d)}`;
+  const day = `${w.y}-${pad2(w.m)}-${pad2(w.d)}`;
   const at_ = (date: string, h: number, min: number) => {
     const [y, m, d] = date.split("-").map(Number);
     return instantIn(zone, { y, m, d, h, min });
@@ -3739,7 +3735,6 @@ function RepeatRows({ draft, editable, onChange }: {
   // The week as the calendar lays it out, from its first day.
   const firstDay = startOfWeek(new Date()).getDay();
   const week = Array.from({ length: 7 }, (_, i) => codeOf((firstDay + i) % 7));
-  const pad2 = (n: number) => String(n).padStart(2, "0");
   const startIso = `${start.y}-${pad2(start.m)}-${pad2(start.d)}`;
   const unit = rule ? ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[rule.freq] : "day";
   const toggle = <T,>(list: T[], value: T, own: T) =>

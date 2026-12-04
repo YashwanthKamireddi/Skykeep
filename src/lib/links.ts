@@ -18,6 +18,9 @@ const OUTSIDE_SCHEMES = ["http:", "https:", "mailto:", "tel:", "geo:"] as const;
 /** What a link Skykeep will not open says, in the interface's language. */
 export const refusedLink = () => t("common.refusedLink");
 
+/** A place or an address on one line, for the map app this computer opens `geo:` links with. */
+export const mapsHref = (place: string) => `geo:0,0?q=${encodeURIComponent(place.split("\n").join(", "))}`;
+
 /** A link to another note asked to be followed: the Notes screen (NotesView) opens it. */
 export const OPEN_NOTE_EVENT = "quince:open-note";
 

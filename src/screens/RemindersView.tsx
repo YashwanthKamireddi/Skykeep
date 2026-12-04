@@ -1,4 +1,4 @@
-import { dateLocale, dateText, dayOf, timeText, useClock } from "../lib/when";
+import { dateLocale, dateText, dayOf, pad2, timeText, useClock } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
@@ -1295,7 +1295,6 @@ export function RemindersView() {
       const r = chosen();
       if (!r || r.guid.startsWith(STAND_IN)) return;
       const now = new Date();
-      const pad2 = (n: number) => String(n).padStart(2, "0");
       const day = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
       const w = r.dueAt !== null && !r.allDay ? wallIn(zoneOf(r), r.dueAt) : null;
       void setDue(r, day, w ? `${pad2(w.h)}:${pad2(w.min)}` : null);
@@ -1487,7 +1486,6 @@ export function RemindersView() {
     // into Flagged it is flagged — so it stays where it was typed, rather than vanishing.
     const kind = selection.type === "smart" ? selection.kind : null;
     const today = new Date();
-    const pad2 = (n: number) => String(n).padStart(2, "0");
     const todayKey = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
     const keyOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
     const viewImplied: { dueAt?: number; allDay?: boolean; flagged?: boolean } =
@@ -3534,9 +3532,8 @@ function ListInfo({ list, onClose, onDone }: {
 function DueField({ reminder, onChange }: { reminder: Reminder; onChange: (day: string, time: string | null) => void }) {
   // Read on the clock of the reminder's own zone, where it has one.
   const w = reminder.dueAt === null ? null : reminder.allDay ? localWall(reminder.dueAt) : wallIn(zoneOf(reminder), reminder.dueAt);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const day = w ? `${w.y}-${pad(w.m)}-${pad(w.d)}` : "";
-  const time = w && !reminder.allDay ? `${pad(w.h)}:${pad(w.min)}` : null;
+  const day = w ? `${w.y}-${pad2(w.m)}-${pad2(w.d)}` : "";
+  const time = w && !reminder.allDay ? `${pad2(w.h)}:${pad2(w.min)}` : null;
   return (
     <div className="rx-field">
       <span>{t("reminders.date")}</span>
@@ -3568,7 +3565,7 @@ function DueField({ reminder, onChange }: { reminder: Reminder; onChange: (day: 
             label={t("reminders.timeOfDayFor", { title: reminder.title })}
             hours={w.h}
             minutes={w.min}
-            onChange={(h, m) => onChange(day, `${pad(h)}:${pad(m)}`)}
+            onChange={(h, m) => onChange(day, `${pad2(h)}:${pad2(m)}`)}
           />
         )}
       </div>
@@ -3881,9 +3878,8 @@ function RepeatField({ reminder, rule, onChange }: {
   const custom = repeating && (customOpen || key === "custom");
   const dated = reminder.dueAt !== null;
   const zone = zoneOf(reminder);
-  const pad = (n: number) => String(n).padStart(2, "0");
   const endWall = endAt === null ? null : wallIn(zone, endAt);
-  const endDay = endWall ? `${endWall.y}-${pad(endWall.m)}-${pad(endWall.d)}` : "";
+  const endDay = endWall ? `${endWall.y}-${pad2(endWall.m)}-${pad2(endWall.d)}` : "";
   const [typed, setTyped] = useState(String(interval));
   useEffect(() => setTyped(String(interval)), [interval, reminder.guid]);
   const commitEvery = (raw: string) => {
@@ -4036,7 +4032,7 @@ function RepeatField({ reminder, rule, onChange }: {
                 if (v === "date" && endAt === null && due) {
                   // A month on from the day it is due, to start from.
                   const at = new Date(Date.UTC(due.y, due.m, due.d));
-                  onChange({ frequency, interval }, endOfDayIn(`${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`, zone), days);
+                  onChange({ frequency, interval }, endOfDayIn(`${at.getUTCFullYear()}-${pad2(at.getUTCMonth() + 1)}-${pad2(at.getUTCDate())}`, zone), days);
                 }
               }}
             />
@@ -4047,7 +4043,7 @@ function RepeatField({ reminder, rule, onChange }: {
                 aria-label={t("reminders.endRepeatDateFor", { title: reminder.title })}
                 defaultValue={endDay}
                 key={`e${endAt}`}
-                min={due ? `${due.y}-${pad(due.m)}-${pad(due.d)}` : undefined}
+                min={due ? `${due.y}-${pad2(due.m)}-${pad2(due.d)}` : undefined}
                 onBlur={(e) => e.target.value && e.target.value !== endDay && onChange({ frequency, interval }, endOfDayIn(e.target.value, zone), days)}
               />
             )}
