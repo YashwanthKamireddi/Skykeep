@@ -17,12 +17,6 @@ export interface FrostState {
 }
 
 let state: FrostState | null = null;
-const heard = new Set<() => void>();
-export const frostState = () => state;
-export function onFrost(fn: () => void): () => void {
-  heard.add(fn);
-  return () => heard.delete(fn);
-}
 
 /** Whether frosted is wanted now: the theme in use asks for it. */
 export function frostWanted(): boolean {
@@ -88,7 +82,6 @@ function mark() {
     // Solid: the page paints its own colour at once, whatever the window has been told yet.
     delete root.dataset.nativeTint;
   }
-  for (const fn of heard) fn();
 }
 
 /** Marked now, and the app told after. */
