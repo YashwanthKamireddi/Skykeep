@@ -6481,7 +6481,7 @@ async fn contact_photo(
     let crop = photo.crop.as_deref().and_then(quince_media::Crop::parse);
     let drawn = tokio::task::spawn_blocking(move || quince_media::avatar(&bytes, crop, AVATAR_PX))
         .await?
-        .map_err(|e| format!("that picture could not be read: {e}"))?;
+        .map_err(|e| Unreadable(format!("that picture could not be read: {e}")))?;
 
     if let Some(path) = &cached {
         if let Some(parent) = path.parent() {
@@ -6497,9 +6497,38 @@ async fn contact_photo(
     })
 }
 
+/// A contact's picture that came but cannot be drawn: the same bytes will not read any better
+/// next time.
+#[derive(Debug)]
+struct Unreadable(String);
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unreadable {}
+
+/// Whether a picture failed for good: Apple no longer has it, or what it sent cannot be drawn.
+/// Anything else — offline, a lapsed session, a busy server — passes, and it is asked again.
+fn lasting_failure(e: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    e.is::<Unreadable>()
+        || matches!(
+            e.downcast_ref::<quince_icloud::Error>(),
+            Some(quince_icloud::Error::NotFound)
+        )
+}
+
+/// The pictures, by contact and signature, that failed for good this run: warming after every
+/// sync pass asked Apple for each of them again, every few minutes, for as long as the app ran.
+/// A new picture (a new signature) is tried afresh.
+static FACES_FAILED: std::sync::Mutex<std::collections::BTreeSet<(String, String)>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
 /// Fetch, in the background, every contact photo not yet on disk, so a face is already here
 /// when its row is drawn rather than fetched from Apple as it scrolls into view. Three at a
-/// time; one that fails is simply tried again after the next sync.
+/// time; one that fails is tried again after the next sync, unless it failed for good.
 pub fn warm_contact_photos(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Who has a picture, and which — not every card whole with every method, under the
@@ -6511,21 +6540,28 @@ pub fn warm_contact_photos(app: tauri::AppHandle) {
             .await
             .unwrap_or_default();
         let dir = state_dir(&app);
-        let wanted: Vec<String> = tauri::async_runtime::spawn_blocking(move || {
+        let wanted: Vec<(String, String)> = tauri::async_runtime::spawn_blocking(move || {
+            let failed = FACES_FAILED.lock().map(|f| f.clone()).unwrap_or_default();
             pictured
                 .into_iter()
+                .filter(|face| !failed.contains(face))
                 .filter(|(guid, sig)| !photo_path(&dir, guid, sig).exists())
-                .map(|(guid, _)| guid)
                 .collect()
         })
         .await
         .unwrap_or_default();
         use futures_util::StreamExt;
         futures_util::stream::iter(wanted)
-            .for_each_concurrent(3, |guid| {
+            .for_each_concurrent(3, |face| {
                 let app = app.clone();
                 async move {
-                    let _ = contact_photo(&app, &guid).await;
+                    if let Err(e) = contact_photo(&app, &face.0).await {
+                        if lasting_failure(e.as_ref()) {
+                            if let Ok(mut failed) = FACES_FAILED.lock() {
+                                failed.insert(face);
+                            }
+                        }
+                    }
                 }
             })
             .await;
@@ -8579,6 +8615,23 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+
+    /// A contact's picture Apple no longer has, or one that cannot be drawn, is not asked for
+    /// again after every sync; one lost to the network or a lapsed session is.
+    #[test]
+    fn only_a_picture_gone_for_good_stops_being_asked_for() {
+        type Failure = Box<dyn std::error::Error + Send + Sync>;
+        let gone: Failure = Box::new(quince_icloud::Error::NotFound);
+        let unreadable: Failure = Box::new(super::Unreadable("bad bytes".into()));
+        let lapsed: Failure = Box::new(quince_icloud::Error::ReauthRequired);
+        let refused: Failure = Box::new(quince_icloud::Error::Protocol("401".into()));
+        let other: Failure = "that contact has no picture".into();
+        assert!(super::lasting_failure(gone.as_ref()));
+        assert!(super::lasting_failure(unreadable.as_ref()));
+        assert!(!super::lasting_failure(lapsed.as_ref()));
+        assert!(!super::lasting_failure(refused.as_ref()));
+        assert!(!super::lasting_failure(other.as_ref()));
+    }
 
     /// The timer's whole read of the calendar counts as done only when it did not fail: one
     /// lost to a network not up yet is asked again at the next tick, not an hour later.
