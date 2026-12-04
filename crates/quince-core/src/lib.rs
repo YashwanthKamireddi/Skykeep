@@ -320,8 +320,24 @@ impl Library {
                 if !snapshot.exists() {
                     return Err(Error::Newer { found, known });
                 }
-                let aside = set_aside(dir, &format!("from-v{found}"))?;
-                std::fs::copy(&snapshot, dir.join("library.db"))?;
+                // The copy is made beside it first: a copy that fails (the disk full, the
+                // snapshot unreadable) has moved nothing, and the newer library is still in
+                // place. Made after the newer one was moved aside, a failed copy left no
+                // library at all, and the next start a new, empty one with the newer library's
+                // waiting edits never carried over.
+                let restoring = dir.join("library.restoring.db");
+                if let Err(e) = std::fs::copy(&snapshot, &restoring) {
+                    let _ = std::fs::remove_file(&restoring);
+                    return Err(e.into());
+                }
+                let aside = match set_aside(dir, &format!("from-v{found}")) {
+                    Ok(aside) => aside,
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&restoring);
+                        return Err(e);
+                    }
+                };
+                std::fs::rename(&restoring, dir.join("library.db"))?;
                 let mut library = Self::open(dir)?;
                 // The snapshot's queue is stale: what it holds was sent or still waits in the
                 // newer library. Only the newer library's is kept, or an edit sent since would be
@@ -830,6 +846,26 @@ mod tests {
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(queued, ["made-since"]);
+    }
+
+    #[test]
+    fn a_snapshot_that_cannot_be_copied_leaves_the_newer_library_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let known = u32::try_from(schema::MIGRATIONS.len()).unwrap();
+        drop(Library::open(dir.path()).unwrap());
+        Connection::open(dir.path().join("library.db"))
+            .unwrap()
+            .pragma_update(None, "user_version", known + 1)
+            .unwrap();
+        // A snapshot that cannot be copied: a folder under its name.
+        std::fs::create_dir(dir.path().join(format!("library.pre-v{known}.db"))).unwrap();
+        assert!(Library::open_or_recover(dir.path()).is_err());
+        let still: u32 = Connection::open(dir.path().join("library.db"))
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(still, known + 1, "the newer library is where it was");
+        assert!(!dir.path().join("library.restoring.db").exists());
     }
 
     #[test]
