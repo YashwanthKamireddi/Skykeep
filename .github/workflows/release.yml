@@ -343,7 +343,9 @@ jobs:
           set -euo pipefail
           v="${GITHUB_REF_NAME#v}"
           prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^")
-          note="Fixed in $v — Skykeep updates itself."
+          # Skykeep updates itself, but not one the fix is for that cannot start: the release
+          # page is named too.
+          note="Fixed in $v. Skykeep updates itself; if it can't start, install $v from https://github.com/$REPO/releases/tag/$GITHUB_REF_NAME or the Microsoft Store."
           { git log --format=%s "$prev..$GITHUB_REF_NAME" | grep -oE '\(#[0-9]+\)$' || true; } |
             tr -dc '0-9\n' | sort -un | while read -r pr; do
               gh pr view "$pr" --repo "$REPO" --json closingIssuesReferences \
