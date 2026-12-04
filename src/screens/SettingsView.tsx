@@ -11,7 +11,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
 import { UnlockSheet } from "./photos/UnlockSheet";
-import { RecordingBanner, ReportSheet } from "../components/ReportProblem";
+import { RecordingBanner } from "../components/RecordingBanner";
 import {
   api,
   EXPORT_CANCELLED,
@@ -60,6 +60,8 @@ import { FreeUpEntry } from "../components/FreeUp";
 import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName } from "../lib/i18n";
 
 // Its licence texts are some 400 kB: loaded when the sheet is first opened, not with Settings.
+// Opened only when asked for: its code is not part of Settings' own.
+const ReportSheet = lazy(() => import("../components/ReportProblem").then((m) => ({ default: m.ReportSheet })));
 const LicencesSheet = lazy(() => import("../components/LicencesSheet").then((m) => ({ default: m.LicencesSheet })));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
@@ -1185,15 +1187,17 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
         </div>
       </div>
       {reporting && (
-        <ReportSheet
-          recording={recording}
-          onRecord={() => {
-            setReporting(false);
-            reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
-          }}
-          onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
-          onClose={() => setReporting(false)}
-        />
+        <Suspense fallback={null}>
+          <ReportSheet
+            recording={recording}
+            onRecord={() => {
+              setReporting(false);
+              reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
+            }}
+            onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
+            onClose={() => setReporting(false)}
+          />
+        </Suspense>
       )}
       {licences && (
         <Suspense fallback={null}>
