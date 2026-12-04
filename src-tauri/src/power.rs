@@ -39,7 +39,7 @@ fn follow() {
     #[cfg(target_os = "linux")]
     tauri::async_runtime::spawn(async {
         use futures_util::StreamExt;
-        let Ok(bus) = zbus::Connection::system().await else {
+        let Some(bus) = crate::bus::system().await else {
             return;
         };
         let Ok(builder) = zbus::proxy::Builder::<zbus::Proxy<'static>>::new(&bus)

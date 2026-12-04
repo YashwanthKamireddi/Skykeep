@@ -633,7 +633,7 @@ fn watch_network() {
     #[cfg(target_os = "linux")]
     tauri::async_runtime::spawn(async {
         use futures_util::StreamExt;
-        let Ok(bus) = zbus::Connection::system().await else {
+        let Some(bus) = crate::bus::system().await else {
             return;
         };
         let proxy = |dest: &'static str, path: &'static str, iface: &'static str| {

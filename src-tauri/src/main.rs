@@ -16,6 +16,8 @@ mod alerts;
 mod appearance;
 mod apps;
 mod backup;
+#[cfg(target_os = "linux")]
+mod bus;
 mod cli;
 mod clipboard;
 mod contacts_cmds;
@@ -7292,21 +7294,17 @@ fn tray_reachable(app: &tauri::AppHandle) -> bool {
 /// asked, `Some(false)` when no watcher, or no host behind it, is there.
 #[cfg(target_os = "linux")]
 fn status_notifier_host() -> Option<bool> {
-    let bus = zbus::blocking::connection::Builder::session()
-        .ok()?
-        .method_timeout(Duration::from_secs(1))
-        .build()
-        .ok()?;
-    let reply = bus.call_method(
-        Some("org.kde.StatusNotifierWatcher"),
+    let reply = bus::call_blocking(
+        "org.kde.StatusNotifierWatcher",
         "/StatusNotifierWatcher",
-        Some("org.freedesktop.DBus.Properties"),
+        "org.freedesktop.DBus.Properties",
         "Get",
         &(
             "org.kde.StatusNotifierWatcher",
             "IsStatusNotifierHostRegistered",
         ),
-    );
+        Duration::from_secs(1),
+    )?;
     let reply = match reply {
         Ok(reply) => reply,
         // No watcher on the bus at all: nothing shows tray icons here.
@@ -8510,7 +8508,6 @@ fn main() {
             // its task died, and nothing waiting was sent all session.
             outbox::start(app.handle().clone());
             appearance::watch(app.handle().clone());
-            hour_cycle::watch(app.handle().clone());
             // The themes folder: every window told when a theme is added, removed or saved.
             themes::watch(app.handle());
             // Skykeep's own updates: how it was installed decides whether it updates itself.

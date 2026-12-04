@@ -128,6 +128,9 @@ fuser = { version = "0.18", default-features = false }
 # plays through. The poster reader is quince-media's (poster.rs).
 gstreamer = "0.25"
 zbus = "5"
+# The shared session bus asked from the tray's own threads, with a time limit (bus.rs): the
+# executor and timer zbus already runs on, so nothing new is built.
+async-io = "2"
 # The tray, spoken as StatusNotifierItem over D-Bus itself: a left click (Activate) opens the
 # window. async-io, as zbus here runs on, not a second D-Bus runtime.
 ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }

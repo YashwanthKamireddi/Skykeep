@@ -90,7 +90,7 @@ pub async fn time_format_set(
 
 /// Whether a time the backend writes (an alert, a search result) is on a 12-hour clock: as
 /// chosen in Settings, else as this computer has it, else 12-hour, the clock of the language
-/// those are written in. Never waits: GNOME's answer is the one `watch` last heard.
+/// those are written in. Never waits: GNOME's answer is the one last heard (`following`).
 pub fn twelve_hour_now() -> bool {
     let chosen = CHOSEN.lock().ok().and_then(|c| *c);
     let gnome = GNOME.lock().ok().and_then(|c| *c);
@@ -98,8 +98,13 @@ pub fn twelve_hour_now() -> bool {
     cycle.is_none_or(|c| c == HourCycle::H12)
 }
 
-/// GNOME's clock as last read from the portal (`watch`), for `twelve_hour_now`.
+/// GNOME's clock as last read from the portal (`following`, `heard`), for `twelve_hour_now`.
 static GNOME: std::sync::Mutex<Option<HourCycle>> = std::sync::Mutex::new(None);
+
+/// Whether the portal's changes are being heard, so `GNOME` is current and a focused window
+/// need not ask the portal again.
+#[cfg(target_os = "linux")]
+static FOLLOWING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// This computer's clock now: "h12", "h23", or null where it says nothing and the page's own
 /// locale decides. Asked when a window starts and whenever one is focused, as Windows and
@@ -112,7 +117,18 @@ pub async fn system_hour_cycle() -> Option<&'static str> {
 async fn system() -> Option<HourCycle> {
     #[cfg(target_os = "linux")]
     if gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
-        if let Some(c) = gnome_clock().await {
+        use std::sync::atomic::Ordering;
+        // GNOME says when its clock changes, so the answer heard last is still true: a
+        // window focused costs no call on the bus.
+        let clock = if FOLLOWING.load(Ordering::Relaxed) {
+            GNOME.lock().ok().and_then(|c| *c)
+        } else {
+            match crate::bus::settings_portal().await {
+                Some(settings) => gnome_clock(&settings).await,
+                None => None,
+            }
+        };
+        if let Some(c) = clock {
             return Some(c);
         }
     }
@@ -172,30 +188,13 @@ fn gnome_cycle(value: &str) -> Option<HourCycle> {
 }
 
 #[cfg(target_os = "linux")]
-async fn gnome_clock() -> Option<HourCycle> {
-    let settings = portal().await?;
+async fn gnome_clock(settings: &zbus::Proxy<'static>) -> Option<HourCycle> {
     let key = ("org.gnome.desktop.interface", "clock-format");
     let value: zbus::zvariant::OwnedValue = match settings.call("ReadOne", &key).await {
         Ok(v) => v,
         Err(_) => settings.call("Read", &key).await.ok()?,
     };
     gnome_cycle(&text(&value)?)
-}
-
-#[cfg(target_os = "linux")]
-async fn portal() -> Option<zbus::Proxy<'static>> {
-    let bus = zbus::Connection::session().await.ok()?;
-    zbus::proxy::Builder::<zbus::Proxy<'static>>::new(&bus)
-        .destination("org.freedesktop.portal.Desktop")
-        .ok()?
-        .path("/org/freedesktop/portal/desktop")
-        .ok()?
-        .interface("org.freedesktop.portal.Settings")
-        .ok()?
-        .cache_properties(zbus::proxy::CacheProperties::No)
-        .build()
-        .await
-        .ok()
 }
 
 /// A portal string, or one an old portal's `Read` wrapped once more.
@@ -209,44 +208,42 @@ fn text(value: &zbus::zvariant::Value<'_>) -> Option<String> {
     }
 }
 
-/// Follow GNOME's clock while the app runs: a change in its Settings redraws every window's
+/// GNOME's clock followed while the app runs: a change in its Settings redraws every window's
 /// times at once. Plasma and Windows say nothing when theirs changes; the page asks again on
-/// focus.
-pub fn watch(app: tauri::AppHandle) {
-    #[cfg(target_os = "linux")]
-    tauri::async_runtime::spawn(async move {
-        use futures_util::StreamExt;
-        if !gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
-            return;
-        }
-        let now = gnome_clock().await;
-        if let Ok(mut g) = GNOME.lock() {
-            *g = now;
-        }
-        let Some(settings) = portal().await else {
-            return;
-        };
-        let Ok(mut changes) = settings.receive_signal("SettingChanged").await else {
-            return;
-        };
-        while let Some(signal) = changes.next().await {
-            let Ok((ns, key, value)) = signal
-                .body()
-                .deserialize::<(String, String, zbus::zvariant::OwnedValue)>()
-            else {
-                continue;
-            };
-            if ns == "org.gnome.desktop.interface" && key == "clock-format" {
-                let cycle = text(&value).as_deref().and_then(gnome_cycle);
-                if let Ok(mut g) = GNOME.lock() {
-                    *g = cycle;
-                }
-                let _ = app.emit(CHANGED, cycle.map(HourCycle::name));
-            }
-        }
-    });
-    #[cfg(not(target_os = "linux"))]
-    let _ = app;
+/// focus. The portal's `SettingChanged` is listened to once, by appearance.rs's `watch`, which
+/// calls this as it starts listening, `heard` for each change, and `stopped` if it ends.
+#[cfg(target_os = "linux")]
+pub async fn following(settings: &zbus::Proxy<'static>) {
+    if !gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+        return;
+    }
+    let now = gnome_clock(settings).await;
+    if let Ok(mut g) = GNOME.lock() {
+        *g = now;
+    }
+    FOLLOWING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A setting the portal says changed: GNOME's clock is kept and told to every window.
+#[cfg(target_os = "linux")]
+pub fn heard(app: &tauri::AppHandle, ns: &str, key: &str, value: &zbus::zvariant::Value<'_>) {
+    if ns != "org.gnome.desktop.interface" || key != "clock-format" {
+        return;
+    }
+    if !gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+        return;
+    }
+    let cycle = text(value).as_deref().and_then(gnome_cycle);
+    if let Ok(mut g) = GNOME.lock() {
+        *g = cycle;
+    }
+    let _ = app.emit(CHANGED, cycle.map(HourCycle::name));
+}
+
+/// The portal no longer heard: GNOME's clock is asked for afresh again.
+#[cfg(target_os = "linux")]
+pub fn stopped() {
+    FOLLOWING.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// `plasma-localerc`, where Region & Language keeps its formats.

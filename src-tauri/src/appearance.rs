@@ -74,7 +74,7 @@ pub async fn system_accent() -> Option<[u8; 3]> {
     #[cfg(target_os = "linux")]
     {
         use zbus::zvariant::OwnedValue;
-        let settings = portal().await?;
+        let settings = crate::bus::settings_portal().await?;
         let key = ("org.freedesktop.appearance", "accent-color");
         let value: OwnedValue = match settings.call("ReadOne", &key).await {
             Ok(v) => v,
@@ -122,7 +122,7 @@ pub async fn system_single_click() -> Option<bool> {
         }
         // Plasma's portal hands out kdeglobals as `org.kde.kdeglobals.<group>`. A key left at
         // its default is not written, and the portal answers "not found": a double-click.
-        let settings = portal().await?;
+        let settings = crate::bus::settings_portal().await?;
         let key = ("org.kde.kdeglobals.KDE", "SingleClick");
         let value: Option<zbus::zvariant::OwnedValue> = match settings.call("ReadOne", &key).await {
             Ok(v) => Some(v),
@@ -212,27 +212,11 @@ fn dark(color_scheme: Option<u32>, gtk: bool) -> bool {
 pub async fn system_contrast() -> bool {
     #[cfg(target_os = "linux")]
     {
-        if let Some(settings) = portal().await {
+        if let Some(settings) = crate::bus::settings_portal().await {
             return read(&settings, "contrast").await.is_some_and(more);
         }
     }
     false
-}
-
-#[cfg(target_os = "linux")]
-async fn portal() -> Option<zbus::Proxy<'static>> {
-    let bus = zbus::Connection::session().await.ok()?;
-    zbus::proxy::Builder::<zbus::Proxy<'static>>::new(&bus)
-        .destination("org.freedesktop.portal.Desktop")
-        .ok()?
-        .path("/org/freedesktop/portal/desktop")
-        .ok()?
-        .interface("org.freedesktop.portal.Settings")
-        .ok()?
-        .cache_properties(zbus::proxy::CacheProperties::No)
-        .build()
-        .await
-        .ok()
 }
 
 /// `ReadOne`, or `Read` on a portal older than version 2, which wraps the value once more.
@@ -252,23 +236,27 @@ async fn read(settings: &zbus::Proxy<'static>, key: &str) -> Option<u32> {
 }
 
 /// Follow the settings for as long as the app runs: contrast is told to every window, and a
-/// change of `color-scheme` redraws the windows' theme while "Auto" is chosen.
+/// change of `color-scheme` redraws the windows' theme while "Auto" is chosen. GNOME's clock
+/// (hour_cycle.rs) comes on the same signal, so the portal is listened to once for both.
 pub fn watch(app: tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     tauri::async_runtime::spawn(async move {
         use futures_util::StreamExt;
         use zbus::zvariant::OwnedValue;
-        let Some(settings) = portal().await else {
+        let Some(settings) = crate::bus::settings_portal().await else {
             return;
         };
         let Ok(mut changes) = settings.receive_signal("SettingChanged").await else {
             return;
         };
+        // Read only once the change is being listened for, so none made in between is missed.
+        crate::hour_cycle::following(&settings).await;
         while let Some(signal) = changes.next().await {
             let Ok((ns, key, value)) = signal.body().deserialize::<(String, String, OwnedValue)>()
             else {
                 continue;
             };
+            crate::hour_cycle::heard(&app, &ns, &key, &value);
             if ns != "org.freedesktop.appearance" {
                 continue;
             }
@@ -288,6 +276,8 @@ pub fn watch(app: tauri::AppHandle) {
                 }
             }
         }
+        // No longer listening: GNOME's clock is asked of the portal again each time.
+        crate::hour_cycle::stopped();
     });
     #[cfg(not(target_os = "linux"))]
     let _ = app;
@@ -322,7 +312,7 @@ static GTK_DARK: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new(
 /// The desktop's dark, read afresh from the portal each time (it follows the sun on GNOME).
 #[cfg(target_os = "linux")]
 async fn system_dark(app: &tauri::AppHandle) -> bool {
-    let color_scheme = match portal().await {
+    let color_scheme = match crate::bus::settings_portal().await {
         Some(settings) => read(&settings, "color-scheme").await,
         None => None,
     };
