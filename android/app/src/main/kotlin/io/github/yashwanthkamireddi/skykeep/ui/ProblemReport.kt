@@ -169,11 +169,21 @@ object ProblemReport {
     return out.toByteArray()
   }
 
-  /** The zip written where the share sheet may hand it on (the cache's share/ folder). */
+  /**
+   * The zip written where the share sheet may hand it on (the cache's share/ folder): whole, or
+   * not at all, so a full phone never leaves half a zip to share. Throws [java.io.IOException].
+   */
   fun save(context: Context, parts: List<Part>, name: String): File {
-    val dir = File(context.cacheDir, "share").apply { mkdirs() }
+    val dir = File(context.cacheDir, "share")
+    if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("Couldn't make $dir")
     val file = File(dir, name)
-    file.writeBytes(zip(parts))
+    val part = File(dir, "$name.part")
+    try {
+      part.writeBytes(zip(parts))
+      if (!part.renameTo(file)) throw java.io.IOException("Couldn't name the report $name")
+    } finally {
+      part.delete()
+    }
     return file
   }
 
@@ -206,6 +216,7 @@ class Scrub(private val appDir: String?) {
   private fun line(line: String): String {
     var l = line
     if (!appDir.isNullOrEmpty() && appDir.length > 1) l = l.replace(appDir, "<app>")
+    l = namesWithSpaces(l)
     val out = StringBuilder()
     val word = StringBuilder()
     for (c in l) {
@@ -213,6 +224,52 @@ class Scrub(private val appDir: String?) {
     }
     out.append(word(word.toString()))
     return out.toString()
+  }
+
+  /**
+   * A file's name with spaces in it, hashed whole before the line is taken word by word, which
+   * would leave all but its last word: one in quotes ("Tax return 2026.pdf"), or a path whose
+   * last part runs on to a word with an extension (`/storage/emulated/0/Pictures/Holiday in Goa.heic`).
+   */
+  private fun namesWithSpaces(line: String): String {
+    val out = StringBuilder()
+    var rest = line
+    // Quoted: the quotes stay, what is inside becomes one hashed name.
+    while (true) {
+      val open = rest.indexOfFirst { it == '"' || it == '“' }
+      if (open < 0) break
+      val close = if (rest[open] == '“') '”' else '"'
+      val end = rest.indexOf(close, open + 1)
+      if (end < 0) break
+      val inner = rest.substring(open + 1, end)
+      out.append(rest, 0, open + 1)
+      // Hashed parts have no spaces left; a kept folder's are put back.
+      if (' ' in inner && (fileName(inner) != null || '/' in inner)) out.append(path(inner.replace(' ', NBSP)).replace(NBSP, ' '))
+      else out.append(inner)
+      out.append(close)
+      rest = rest.substring(end + 1)
+    }
+    out.append(rest)
+    // A path running on: its words joined to the one with an extension, at most four on.
+    val words = out.split(' ')
+    val joined = ArrayList<String>(words.size)
+    var i = 0
+    while (i < words.size) {
+      val w = words[i]
+      if ('/' in w && "://" !in w && fileName(w.trimEnd(*TRAILING)) == null) {
+        val end = (i + 1 until minOf(words.size, i + 5)).firstOrNull { fileName(words[it].trimEnd(*TRAILING)) != null }
+        if (end != null) {
+          val whole = words.subList(i, end + 1).joinToString(NBSP.toString())
+          val name = whole.trimEnd(*TRAILING)
+          joined += path(name) + whole.substring(name.length)
+          i = end + 1
+          continue
+        }
+      }
+      joined += w
+      i++
+    }
+    return joined.joinToString(" ")
   }
 
   private fun word(w: String): String {
@@ -234,10 +291,16 @@ class Scrub(private val appDir: String?) {
     return w.substring(0, start) + kept + w.substring(end)
   }
 
-  /** A frame of a Kotlin or Java trace (`….MainActivity.onCreate(MainActivity.kt:42`). */
+  /**
+   * A frame of a Kotlin or Java trace (`….MainActivity.onCreate(MainActivity.kt:42`), a class of
+   * the platform's or Skykeep's, or an app's package (`com.google.android.documentsui`,
+   * `org.fdroid.fdroid`): code, kept so a crash still says where it was. A file's name with dots
+   * in it (`my.family.vacation.heic`) is none of these, and [fileName] hashes it.
+   */
   private fun code(w: String): Boolean =
     Regex("""^[\w$.]+\([\w$]+\.(kt|java):\d+$""").matches(w) ||
-      Regex("""^(io\.github\.yashwanthkamireddi|java|javax|kotlin|kotlinx|android|androidx|uniffi)\.[\w$.<>]+$""").matches(w)
+      Regex("""^(io\.github\.yashwanthkamireddi|java|javax|kotlin|kotlinx|android|androidx|uniffi|dalvik|libcore)\.[\w$.<>]+$""").matches(w) ||
+      Regex("""^(com|org|net|io|dev)(\.[A-Za-z_][\w$]*){2,}$""").matches(w)
 
   /** Apple's and GitHub's hosts, which Skykeep talks to: never the person's. */
   private fun host(w: String): Boolean =
@@ -259,14 +322,17 @@ class Scrub(private val appDir: String?) {
     if (plain) part else fileName(part) ?: hashed(part)
   }
 
+  /**
+   * A word that is a file's name (`Holiday.heic`, `IMG_2024.06.15.jpg`) as its hash and
+   * extension, split at its last dot as the desktop's file_name is. Domains are not file names;
+   * code was told apart before this, by [code].
+   */
   private fun fileName(w: String): String? {
     val dot = w.lastIndexOf('.')
     if (dot <= 0) return null
     val ext = w.substring(dot + 1)
     if (ext.length !in 1..5 || !ext.all { it.isLetterOrDigit() && it.code < 128 } || ext.all { it.isDigit() }) return null
     if (ext.lowercase() in NOT_FILES) return null
-    // Kotlin and Java names in a trace (io.github.….MainActivity.onCreate) are code, not files.
-    if (w.count { it == '.' } > 1) return null
     return hashed(w.substring(0, dot)) + "." + ext
   }
 
@@ -274,6 +340,12 @@ class Scrub(private val appDir: String?) {
     MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(4).joinToString("") { "%02x".format(it) }
 
   private companion object {
+    /** Holds a name's words together while it is hashed whole (namesWithSpaces). */
+    const val NBSP = '\u00a0'
+
+    /** What may follow a name in a sentence without being part of it. */
+    val TRAILING = charArrayOf(':', ',', ';', '.', ')', ']', '"', '\'', '”', '’')
+
     val PLAIN = setOf(
       "", ".", "..", "data", "user", "0", "storage", "emulated", "sdcard", "system", "lib", "lib64", "apex",
       "vendor", "cache", "files", "proc", "dev", "share", "app",

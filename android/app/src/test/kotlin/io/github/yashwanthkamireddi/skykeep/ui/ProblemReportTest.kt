@@ -28,6 +28,34 @@ class ProblemReportTest {
     assertTrue(out, lines[2].startsWith("opened <app>/files/") && lines[2].endsWith(".db"))
   }
 
+  /** The desktop's nothing_of_the_persons_is_left, on the phone's paths. */
+  @Test fun namesWithSpacesAndDotsAreTakenOutWhole() {
+    val out = scrub.text(
+      "failed to read /storage/emulated/0/Pictures/Holiday in Goa.heic: denied\n" +
+        "uploading \"Tax return 2026.pdf\" (3 of 5)\n" +
+        "kept my.family.vacation.heic, IMG_2024.06.15.jpg and John.Smith.CV.docx\n" +
+        "moved “/storage/emulated/0/My Photos/Beach day.jpg” to Drive",
+    )
+    for (gone in listOf("Pictures", "Holiday", "Goa", "Tax", "return", "family", "vacation", "2024.06", "John", "Smith", "My Photos", "Beach")) {
+      assertFalse("$gone left in:\n$out", gone in out)
+    }
+    val lines = out.lines()
+    assertTrue(out, lines[0].startsWith("failed to read /storage/emulated/0/") && lines[0].endsWith(".heic: denied"))
+    assertTrue(out, lines[1].startsWith("uploading \"") && lines[1].endsWith(".pdf\" (3 of 5)"))
+    assertTrue(out, Regex("""^kept [0-9a-f]{8}\.heic, [0-9a-f]{8}\.jpg and [0-9a-f]{8}\.docx$""").matches(lines[2]))
+    assertTrue(out, lines[3].startsWith("moved “/storage/emulated/0/") && lines[3].endsWith(".jpg” to Drive"))
+  }
+
+  @Test fun packagesAndVersionsAreNotFiles() {
+    for (kept in listOf(
+      "installer org.fdroid.fdroid", "opened com.google.android.documentsui", "Skykeep 0.1.58 (158)",
+      "java.io.IOException: ENOSPC", "\tat dalvik.system.NativeStart.main(Native Method)", "→ GET p123-ckdatabasews.icloud.com",
+    )) assertEquals(kept, scrub.text(kept))
+    // Someone's own server is theirs: its name is hashed, its path too.
+    val other = scrub.text("← 401 cal.alexsmith.example.org/dav/calendars")
+    assertFalse(other, "alexsmith" in other)
+  }
+
   @Test fun codeInATraceStaysReadable() {
     val trace = "\tat io.github.yashwanthkamireddi.skykeep.ui.MainActivity.onCreate(MainActivity.kt:42)"
     assertEquals(trace, scrub.text(trace))
