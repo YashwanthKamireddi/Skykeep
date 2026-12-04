@@ -1661,17 +1661,6 @@ pub fn content_type(bytes: &[u8], size: Size) -> &'static str {
     crate::image_type(bytes)
 }
 
-/// A view's photos, newest first.
-#[tauri::command]
-pub async fn photos_list(view: View, data: State<'_, Data>) -> UiResult<Vec<Photo>> {
-    hidden_allowed(&quince_core::photos::Source::View(view))?;
-    let open = hidden_open();
-    data.0
-        .read(|library| library.photos_shown(view, open))
-        .await
-        .map_err(|e| e.to_string())
-}
-
 /// What the grid lays out before any photo comes: every photo's id, the date it is grouped
 /// by and its marks, a few bytes each (see `PhotoIndex`). The photos follow a page at a time,
 /// as the grid comes near them — a library of fifty thousand is never sent whole.
@@ -1774,16 +1763,6 @@ pub async fn photos_set_library(
         .map_err(|e| e.to_string())
 }
 
-/// Every photo of one burst, in the order they were shot — what "View all" shows.
-#[tauri::command]
-pub async fn photos_burst(burst: String, data: State<'_, Data>) -> UiResult<Vec<Photo>> {
-    data.0
-        .lock()
-        .await
-        .burst_photos(&burst)
-        .map_err(|e| e.to_string())
-}
-
 /// The albums the person made, each with how many photos it holds.
 #[tauri::command]
 pub async fn photos_albums(
@@ -1798,25 +1777,6 @@ pub async fn photos_albums(
         .into_iter()
         .map(|(a, n, cover)| (a, usize::try_from(n).unwrap_or(0), cover))
         .collect())
-}
-
-/// Photos found by what is typed in the search field, from the library on this machine: every
-/// word in a name, title, caption, keyword, year or month.
-#[tauri::command]
-pub async fn photos_search(query: String, data: State<'_, Data>) -> UiResult<Vec<Photo>> {
-    data.0
-        .read(|library| library.search_photos(&query, 20_000))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// One album's photos, in its order.
-#[tauri::command]
-pub async fn photos_in_album(album: String, data: State<'_, Data>) -> UiResult<Vec<Photo>> {
-    data.0
-        .read(|library| library.album_photos(&album))
-        .await
-        .map_err(|e| e.to_string())
 }
 
 /// A new album — or folder, `folder` — first in its list as Photos puts one, at the top or in
@@ -2027,27 +1987,6 @@ async fn album_of(data: &State<'_, Data>, id: &str) -> UiResult<quince_core::pho
         .into_iter()
         .find(|a| a.id == id)
         .ok_or_else(|| "That album is no longer there.".into())
-}
-
-/// Favorite, Hide, Delete (to Recently Deleted), Recover, or (from Recently Deleted only)
-/// delete for good, on one photo: [`photos_set_flag`] of it alone. Answers the photo as it now
-/// is, or (deleted for good, gone from view) as it was.
-#[tauri::command]
-pub async fn photo_set_flag(
-    id: String,
-    flag: quince_icloud::photos::Flag,
-    on: bool,
-    data: State<'_, Data>,
-) -> UiResult<Photo> {
-    let was = data
-        .0
-        .lock()
-        .await
-        .photo(&id)
-        .map_err(|e| e.to_string())?
-        .ok_or("That photo is no longer in the library.")?;
-    let now = photos_set_flag(vec![id], flag, on, data).await?;
-    Ok(now.into_iter().next().unwrap_or(was))
 }
 
 /// One flag on many photos (a selection deleted, recovered, hidden, favorited, or deleted for

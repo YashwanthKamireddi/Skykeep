@@ -4100,40 +4100,6 @@ async fn note_export_markdown(
         .map_err(|e| format!("Could not save it there: {e}"))
 }
 
-/// Set one paragraph of a note: `style` from the Aa menu, or `checked` for a checklist tick.
-#[tauri::command]
-async fn note_paragraph(
-    guid: String,
-    start: u64,
-    style: Option<u64>,
-    checked: Option<bool>,
-    // The line's text as it was shown, so a tick cannot land on a line that moved there.
-    expect: Option<String>,
-    auth: State<'_, Auth>,
-    data: State<'_, Data>,
-) -> UiResult<()> {
-    use quince_icloud::ckdocument::ParagraphChange;
-    let change = match (style, checked) {
-        (Some(s), _) => ParagraphChange::Style(s),
-        (None, Some(c)) => ParagraphChange::Checked(c),
-        (None, None) => return Ok(()),
-    };
-    let (http, root, params) = cloudkit_context(&auth).await?;
-    let note = note_by_guid(&data, &guid).await?;
-    quince_icloud::notes::set_paragraph_cloudkit(
-        &http,
-        &root,
-        params.clone(),
-        &note,
-        start,
-        change,
-        expect.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    settle(resync_notes(&http, &root, params, &data).await)
-}
-
 /// How a note's text is set — Apple's attribute runs, in order — as stored at the last sync.
 #[tauri::command]
 async fn note_runs(guid: String, data: State<'_, Data>) -> UiResult<serde_json::Value> {
@@ -5846,31 +5812,6 @@ async fn drive_delete(
     Ok(removed)
 }
 
-/// Duplicate a file into its own folder, named as Finder names a copy.
-#[tauri::command]
-async fn drive_duplicate(
-    drivewsid: String,
-    auth: State<'_, Auth>,
-    data: State<'_, Data>,
-) -> UiResult<()> {
-    let item = {
-        let library = data.0.lock().await;
-        library
-            .drive_item(&drivewsid)
-            .map_err(|e| e.to_string())?
-            .ok_or("That item is no longer in the local library.")?
-    };
-    let (http, drivews, docws, params) = drive_hosts(&auth).await?;
-    quince_icloud::drive::duplicate(&http, &docws, &drivews, params.clone(), &item)
-        .await
-        .map_err(|e| e.to_string())?;
-    let parent = item
-        .parent_id
-        .as_deref()
-        .unwrap_or(quince_core::drive::ROOT);
-    settle(resync_drive_folder(&http, &drivews, params, &data, parent).await)
-}
-
 /// Drive's two hosts — `drivews` lists and writes, `docws` copies — and what goes with them.
 async fn drive_hosts(
     auth: &State<'_, Auth>,
@@ -6183,30 +6124,6 @@ async fn drive_recents(auth: State<'_, Auth>) -> UiResult<Vec<quince_icloud::dri
         (client.http().clone(), root, client.service_params())
     };
     quince_icloud::drive::recents(&http, &root, params)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Recover an item from Recently Deleted to where it was.
-#[tauri::command]
-async fn drive_put_back(
-    item: quince_core::drive::DriveItem,
-    auth: State<'_, Auth>,
-) -> UiResult<()> {
-    let (http, root, params) = drive_context(&auth).await?;
-    quince_icloud::drive::put_back(&http, &root, params, &item)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Delete an item in Recently Deleted for good. The interface asks first.
-#[tauri::command]
-async fn drive_delete_forever(
-    item: quince_core::drive::DriveItem,
-    auth: State<'_, Auth>,
-) -> UiResult<()> {
-    let (http, root, params) = drive_context(&auth).await?;
-    quince_icloud::drive::delete_forever(&http, &root, params, &item)
         .await
         .map_err(|e| e.to_string())
 }
@@ -7860,11 +7777,8 @@ macro_rules! with_commands {
                 note_table,
                 note_table_set_cell,
                 window_ready,
-                photos::photos_list,
                 photos::photos_counts,
                 photos::photos_albums,
-                photos::photos_in_album,
-                photos::photo_set_flag,
                 photos::photo_play,
                 mount::drive_folder_status,
                 mount::drive_folder_set,
@@ -7875,7 +7789,6 @@ macro_rules! with_commands {
                 photos::photo_video_turn,
                 photos::photo_video_zoom,
                 photos::photos_set_flag,
-                photos::photos_burst,
                 photos::photos_shared_albums,
                 photos::photos_library,
                 photos::photos_set_library,
@@ -7908,7 +7821,6 @@ macro_rules! with_commands {
                 photos::photo_set_keywords,
                 photos::photo_open_map,
                 photos::photo_set_date,
-                photos::photos_search,
                 photos::photo_download,
                 photos::photo_copy,
                 note_table_add_row,
@@ -7923,7 +7835,6 @@ macro_rules! with_commands {
                 report_prepare,
                 report_save,
                 download_reveal,
-                note_paragraph,
                 note_save,
                 note_create,
                 note_delete,
@@ -7983,13 +7894,10 @@ macro_rules! with_commands {
                 drive_trash,
                 drive_recents,
                 storage_info,
-                drive_duplicate,
                 drive_copy,
                 clipboard::clipboard_read,
                 clipboard::clipboard_paste,
                 drive_thumbnails,
-                drive_put_back,
-                drive_delete_forever,
                 drive_trash_out,
                 drive_upload_cancel,
                 drive_move,
