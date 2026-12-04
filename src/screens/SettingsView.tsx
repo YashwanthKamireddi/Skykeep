@@ -710,18 +710,25 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     api.loginItem().then(setLogin, () => {});
   }, []);
   // While the Drive folder is up, what it has still to send is read every two seconds (a
-  // local question; nothing asked of Apple), so nothing ever waits unseen.
+  // local question; nothing asked of Apple), so nothing ever waits unseen. Not while the
+  // window is out of sight, where no one reads it: it is read again the moment it is back.
   const folderOn = folder?.on ?? false;
   useEffect(() => {
     if (!folderOn) return undefined;
     // Kept only when it changed: a new object every two seconds re-rendered all of Settings,
     // and a re-render landing mid-scroll was a dropped frame — the stutter while scrolling.
-    const t = window.setInterval(() => {
+    const read = () => {
+      if (document.hidden) return;
       api
         .driveFolderStatus()
         .then((next) => setFolder((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)), () => {});
-    }, 2000);
-    return () => window.clearInterval(t);
+    };
+    const t = window.setInterval(read, 2000);
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", read);
+    };
   }, [folderOn]);
 
   // A switch moves the moment it is pressed, and goes back with the reason if it could not

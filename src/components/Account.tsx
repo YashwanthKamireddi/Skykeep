@@ -61,12 +61,20 @@ export function AccountCard({ current, onOpen, app }: { current: boolean; onOpen
   const { report, syncing, error, refreshService, refresh: refreshAll } = useSync();
   const notKept = useNotKept();
   const own = useServiceState(app?.service ?? "");
-  // "Updated just now" has to become "2 min ago" without anything else happening.
+  // "Updated just now" has to become "2 min ago" without anything else happening. Only while
+  // the window can be seen: hidden, it is redrawn once, as it comes back.
   const [, tick] = useState(0);
   useEffect(() => {
     api.accountInfo().then(setAccount, () => {});
-    const t = window.setInterval(() => tick((n) => n + 1), 30_000);
-    return () => window.clearInterval(t);
+    const redraw = () => {
+      if (!document.hidden) tick((n) => n + 1);
+    };
+    const t = window.setInterval(redraw, 30_000);
+    document.addEventListener("visibilitychange", redraw);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", redraw);
+    };
   }, []);
   let failed: boolean;
   let working: boolean;
