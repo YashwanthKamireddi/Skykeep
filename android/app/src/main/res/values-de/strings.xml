@@ -676,6 +676,9 @@
     <string name="report_save">Teilen und GitHub öffnen</string>
     <string name="report_saved_android">Füge %1$s dem geöffneten Issue hinzu.</string>
     <string name="report_share_again">Bericht erneut teilen</string>
+    <string name="report_open_form">Fehlerformular öffnen</string>
+    <string name="report_save_failed">Bericht konnte nicht gesichert werden: %1$s</string>
+    <string name="report_no_browser">Keine App auf diesem Telefon kann das Fehlerformular von GitHub öffnen.</string>
     <plurals name="report_minutes_left">
         <item quantity="one">Noch 1 Minute</item>
         <item quantity="other">Noch %1$d Minuten</item>

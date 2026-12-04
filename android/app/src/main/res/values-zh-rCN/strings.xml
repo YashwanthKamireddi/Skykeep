@@ -634,6 +634,9 @@
     <string name="report_save">共享并打开 GitHub</string>
     <string name="report_saved_android">将 %1$s 添加到已打开的 issue 中。</string>
     <string name="report_share_again">再次共享报告</string>
+    <string name="report_open_form">打开问题表单</string>
+    <string name="report_save_failed">无法保存报告：%1$s</string>
+    <string name="report_no_browser">这部手机上没有可以打开 GitHub 问题表单的 App。</string>
     <plurals name="report_minutes_left">
         <item quantity="one">还剩 1 分钟</item>
         <item quantity="other">还剩 %1$d 分钟</item>
