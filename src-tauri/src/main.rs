@@ -16,6 +16,8 @@ mod alerts;
 mod appearance;
 mod apps;
 mod backup;
+#[cfg(target_os = "linux")]
+mod bus;
 mod cli;
 mod clipboard;
 mod contacts_cmds;
@@ -4104,40 +4106,6 @@ async fn note_export_markdown(
         .map_err(|e| format!("Could not save it there: {e}"))
 }
 
-/// Set one paragraph of a note: `style` from the Aa menu, or `checked` for a checklist tick.
-#[tauri::command]
-async fn note_paragraph(
-    guid: String,
-    start: u64,
-    style: Option<u64>,
-    checked: Option<bool>,
-    // The line's text as it was shown, so a tick cannot land on a line that moved there.
-    expect: Option<String>,
-    auth: State<'_, Auth>,
-    data: State<'_, Data>,
-) -> UiResult<()> {
-    use quince_icloud::ckdocument::ParagraphChange;
-    let change = match (style, checked) {
-        (Some(s), _) => ParagraphChange::Style(s),
-        (None, Some(c)) => ParagraphChange::Checked(c),
-        (None, None) => return Ok(()),
-    };
-    let (http, root, params) = cloudkit_context(&auth).await?;
-    let note = note_by_guid(&data, &guid).await?;
-    quince_icloud::notes::set_paragraph_cloudkit(
-        &http,
-        &root,
-        params.clone(),
-        &note,
-        start,
-        change,
-        expect.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    settle(resync_notes(&http, &root, params, &data).await)
-}
-
 /// How a note's text is set — Apple's attribute runs, in order — as stored at the last sync.
 #[tauri::command]
 async fn note_runs(guid: String, data: State<'_, Data>) -> UiResult<serde_json::Value> {
@@ -5844,31 +5812,6 @@ async fn drive_delete(
     Ok(removed)
 }
 
-/// Duplicate a file into its own folder, named as Finder names a copy.
-#[tauri::command]
-async fn drive_duplicate(
-    drivewsid: String,
-    auth: State<'_, Auth>,
-    data: State<'_, Data>,
-) -> UiResult<()> {
-    let item = {
-        let library = data.0.lock().await;
-        library
-            .drive_item(&drivewsid)
-            .map_err(|e| e.to_string())?
-            .ok_or("That item is no longer in the local library.")?
-    };
-    let (http, drivews, docws, params) = drive_hosts(&auth).await?;
-    quince_icloud::drive::duplicate(&http, &docws, &drivews, params.clone(), &item)
-        .await
-        .map_err(|e| e.to_string())?;
-    let parent = item
-        .parent_id
-        .as_deref()
-        .unwrap_or(quince_core::drive::ROOT);
-    settle(resync_drive_folder(&http, &drivews, params, &data, parent).await)
-}
-
 /// Drive's two hosts — `drivews` lists and writes, `docws` copies — and what goes with them.
 async fn drive_hosts(
     auth: &State<'_, Auth>,
@@ -6181,30 +6124,6 @@ async fn drive_recents(auth: State<'_, Auth>) -> UiResult<Vec<quince_icloud::dri
         (client.http().clone(), root, client.service_params())
     };
     quince_icloud::drive::recents(&http, &root, params)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Recover an item from Recently Deleted to where it was.
-#[tauri::command]
-async fn drive_put_back(
-    item: quince_core::drive::DriveItem,
-    auth: State<'_, Auth>,
-) -> UiResult<()> {
-    let (http, root, params) = drive_context(&auth).await?;
-    quince_icloud::drive::put_back(&http, &root, params, &item)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Delete an item in Recently Deleted for good. The interface asks first.
-#[tauri::command]
-async fn drive_delete_forever(
-    item: quince_core::drive::DriveItem,
-    auth: State<'_, Auth>,
-) -> UiResult<()> {
-    let (http, root, params) = drive_context(&auth).await?;
-    quince_icloud::drive::delete_forever(&http, &root, params, &item)
         .await
         .map_err(|e| e.to_string())
 }
@@ -6562,7 +6481,7 @@ async fn contact_photo(
     let crop = photo.crop.as_deref().and_then(quince_media::Crop::parse);
     let drawn = tokio::task::spawn_blocking(move || quince_media::avatar(&bytes, crop, AVATAR_PX))
         .await?
-        .map_err(|e| format!("that picture could not be read: {e}"))?;
+        .map_err(|e| Unreadable(format!("that picture could not be read: {e}")))?;
 
     if let Some(path) = &cached {
         if let Some(parent) = path.parent() {
@@ -6578,9 +6497,38 @@ async fn contact_photo(
     })
 }
 
+/// A contact's picture that came but cannot be drawn: the same bytes will not read any better
+/// next time.
+#[derive(Debug)]
+struct Unreadable(String);
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unreadable {}
+
+/// Whether a picture failed for good: Apple no longer has it, or what it sent cannot be drawn.
+/// Anything else — offline, a lapsed session, a busy server — passes, and it is asked again.
+fn lasting_failure(e: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    e.is::<Unreadable>()
+        || matches!(
+            e.downcast_ref::<quince_icloud::Error>(),
+            Some(quince_icloud::Error::NotFound)
+        )
+}
+
+/// The pictures, by contact and signature, that failed for good this run: warming after every
+/// sync pass asked Apple for each of them again, every few minutes, for as long as the app ran.
+/// A new picture (a new signature) is tried afresh.
+static FACES_FAILED: std::sync::Mutex<std::collections::BTreeSet<(String, String)>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
 /// Fetch, in the background, every contact photo not yet on disk, so a face is already here
 /// when its row is drawn rather than fetched from Apple as it scrolls into view. Three at a
-/// time; one that fails is simply tried again after the next sync.
+/// time; one that fails is tried again after the next sync, unless it failed for good.
 pub fn warm_contact_photos(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Who has a picture, and which — not every card whole with every method, under the
@@ -6592,21 +6540,28 @@ pub fn warm_contact_photos(app: tauri::AppHandle) {
             .await
             .unwrap_or_default();
         let dir = state_dir(&app);
-        let wanted: Vec<String> = tauri::async_runtime::spawn_blocking(move || {
+        let wanted: Vec<(String, String)> = tauri::async_runtime::spawn_blocking(move || {
+            let failed = FACES_FAILED.lock().map(|f| f.clone()).unwrap_or_default();
             pictured
                 .into_iter()
+                .filter(|face| !failed.contains(face))
                 .filter(|(guid, sig)| !photo_path(&dir, guid, sig).exists())
-                .map(|(guid, _)| guid)
                 .collect()
         })
         .await
         .unwrap_or_default();
         use futures_util::StreamExt;
         futures_util::stream::iter(wanted)
-            .for_each_concurrent(3, |guid| {
+            .for_each_concurrent(3, |face| {
                 let app = app.clone();
                 async move {
-                    let _ = contact_photo(&app, &guid).await;
+                    if let Err(e) = contact_photo(&app, &face.0).await {
+                        if lasting_failure(e.as_ref()) {
+                            if let Ok(mut failed) = FACES_FAILED.lock() {
+                                failed.insert(face);
+                            }
+                        }
+                    }
                 }
             })
             .await;
@@ -7299,21 +7254,17 @@ fn tray_reachable(app: &tauri::AppHandle) -> bool {
 /// asked, `Some(false)` when no watcher, or no host behind it, is there.
 #[cfg(target_os = "linux")]
 fn status_notifier_host() -> Option<bool> {
-    let bus = zbus::blocking::connection::Builder::session()
-        .ok()?
-        .method_timeout(Duration::from_secs(1))
-        .build()
-        .ok()?;
-    let reply = bus.call_method(
-        Some("org.kde.StatusNotifierWatcher"),
+    let reply = bus::call_blocking(
+        "org.kde.StatusNotifierWatcher",
         "/StatusNotifierWatcher",
-        Some("org.freedesktop.DBus.Properties"),
+        "org.freedesktop.DBus.Properties",
         "Get",
         &(
             "org.kde.StatusNotifierWatcher",
             "IsStatusNotifierHostRegistered",
         ),
-    );
+        Duration::from_secs(1),
+    )?;
     let reply = match reply {
         Ok(reply) => reply,
         // No watcher on the bus at all: nothing shows tray icons here.
@@ -7879,11 +7830,8 @@ macro_rules! with_commands {
                 note_table,
                 note_table_set_cell,
                 window_ready,
-                photos::photos_list,
                 photos::photos_counts,
                 photos::photos_albums,
-                photos::photos_in_album,
-                photos::photo_set_flag,
                 photos::photo_play,
                 mount::drive_folder_status,
                 mount::drive_folder_set,
@@ -7894,7 +7842,6 @@ macro_rules! with_commands {
                 photos::photo_video_turn,
                 photos::photo_video_zoom,
                 photos::photos_set_flag,
-                photos::photos_burst,
                 photos::photos_shared_albums,
                 photos::photos_library,
                 photos::photos_set_library,
@@ -7927,7 +7874,6 @@ macro_rules! with_commands {
                 photos::photo_set_keywords,
                 photos::photo_open_map,
                 photos::photo_set_date,
-                photos::photos_search,
                 photos::photo_download,
                 photos::photo_copy,
                 note_table_add_row,
@@ -7942,7 +7888,6 @@ macro_rules! with_commands {
                 report_prepare,
                 report_save,
                 download_reveal,
-                note_paragraph,
                 note_save,
                 note_create,
                 note_delete,
@@ -8002,13 +7947,10 @@ macro_rules! with_commands {
                 drive_trash,
                 drive_recents,
                 storage_info,
-                drive_duplicate,
                 drive_copy,
                 clipboard::clipboard_read,
                 clipboard::clipboard_paste,
                 drive_thumbnails,
-                drive_put_back,
-                drive_delete_forever,
                 drive_trash_out,
                 drive_upload_cancel,
                 drive_move,
@@ -8527,7 +8469,6 @@ fn main() {
             // its task died, and nothing waiting was sent all session.
             outbox::start(app.handle().clone());
             appearance::watch(app.handle().clone());
-            hour_cycle::watch(app.handle().clone());
             // The themes folder: every window told when a theme is added, removed or saved.
             themes::watch(app.handle());
             // Skykeep's own updates: how it was installed decides whether it updates itself.
@@ -8694,6 +8635,23 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+
+    /// A contact's picture Apple no longer has, or one that cannot be drawn, is not asked for
+    /// again after every sync; one lost to the network or a lapsed session is.
+    #[test]
+    fn only_a_picture_gone_for_good_stops_being_asked_for() {
+        type Failure = Box<dyn std::error::Error + Send + Sync>;
+        let gone: Failure = Box::new(quince_icloud::Error::NotFound);
+        let unreadable: Failure = Box::new(super::Unreadable("bad bytes".into()));
+        let lapsed: Failure = Box::new(quince_icloud::Error::ReauthRequired);
+        let refused: Failure = Box::new(quince_icloud::Error::Protocol("401".into()));
+        let other: Failure = "that contact has no picture".into();
+        assert!(super::lasting_failure(gone.as_ref()));
+        assert!(super::lasting_failure(unreadable.as_ref()));
+        assert!(!super::lasting_failure(lapsed.as_ref()));
+        assert!(!super::lasting_failure(refused.as_ref()));
+        assert!(!super::lasting_failure(other.as_ref()));
+    }
 
     /// The timer's whole read of the calendar counts as done only when it did not fail: one
     /// lost to a network not up yet is asked again at the next tick, not an hour later.

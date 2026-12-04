@@ -43,7 +43,6 @@ tauri-plugin-dialog = "2.7.3"
 # The one dialog shown before the window can be: a library that will not open.
 rfd = { version = "0.16", default-features = false }
 tauri-plugin-opener = "2"
-notify-rust = "4"
 tauri-plugin-single-instance = "2"
 libc = "0.2"
 tauri-plugin-window-state = "2"
@@ -57,6 +56,11 @@ semver = "1"
 # A merged card's picture made small enough for Apple (contacts_merge.rs): the same build of
 # the crate quince-media already uses, so nothing new is compiled.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+# Alerts on macOS, and on Linux the notification server's name and capabilities (alerts.rs,
+# settings.rs). Windows' toasts are its own (alerts.rs, windows_toast), so it is not built there.
+[target.'cfg(unix)'.dependencies]
+notify-rust = "4"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
@@ -128,6 +132,9 @@ fuser = { version = "0.18", default-features = false }
 # plays through. The poster reader is quince-media's (poster.rs).
 gstreamer = "0.25"
 zbus = "5"
+# The shared session bus asked from the tray's own threads, with a time limit (bus.rs): the
+# executor and timer zbus already runs on, so nothing new is built.
+async-io = "2"
 # The tray, spoken as StatusNotifierItem over D-Bus itself: a left click (Activate) opens the
 # window. async-io, as zbus here runs on, not a second D-Bus runtime.
 ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }

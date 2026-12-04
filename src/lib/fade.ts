@@ -156,19 +156,7 @@ export function grow(el: HTMLElement | null, from: { x: number; y: number } | nu
   window.setTimeout(() => { if (running.has(el)) { cancelAnimationFrame(running.get(el)!); finish(); } }, duration + 250);
 }
 
-/* ---- arrival: content that came in from another device ------------------------------------
- *
- * It settles in without being pointed at — no highlight, no wash, as the best apps do it —
- * drawn by the page frame by frame (as above), on opacity and a 2px transform only, so nothing
- * is laid out and no row beside it moves; only ever on a small thing, a row or a tile, never a
- * pane or a list. Under Reduce Motion each is instant. Timings are tokens (tokens.css "Arrival").
- *
- *   arrive(row)          a new row: fades in over 120ms, rising 2px
- *   leave(row, remove)   a row deleted elsewhere: out by opacity over 140ms, lifting 2px, then
- *                        `remove` takes it away (the rows below close up at once)
- *   <ReceivingLine>      the calm line while many things arrive at once (components/ReceivingLine)
- */
-
+/** Whether Reduce Motion is on: every motion drawn here is then instant. */
 export const reduced = () =>
   typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 

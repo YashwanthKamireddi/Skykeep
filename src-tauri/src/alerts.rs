@@ -821,7 +821,7 @@ fn watch_for_resume() {}
 #[cfg(target_os = "linux")]
 fn watch_for_resume() {
     tauri::async_runtime::spawn(async {
-        let Ok(bus) = zbus::Connection::system().await else {
+        let Some(bus) = crate::bus::system().await else {
             return;
         };
         let Ok(logind) = zbus::Proxy::new(

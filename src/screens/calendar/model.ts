@@ -7,9 +7,8 @@
  */
 import { t } from "../../lib/i18n.ts";
 import type { CalendarEvent } from "../../lib/ipc";
-import { timeText, twelveHourClock } from "../../lib/when.ts";
+import { midnight, timeText, twelveHourClock } from "../../lib/when.ts";
 
-export const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 export const seconds = (d: Date) => Math.floor(d.getTime() / 1000);

@@ -139,41 +139,14 @@
   --cover: var(--bg);
   --scrim: var(--bg);
 
-  /* Concentric corners: a shape inside another takes the outer radius less the padding
-     between them, so the two curves share a centre. A menu's and a pop-up's 5px inset gives
-     its highlighted line 7px corners; a list inside a floating card (the upload tray) its
-     6px inset, 6px. */
-  --pad-float: 5px;
-  --r-float-inner: calc(var(--r-float) - var(--pad-float));
-
-  /* Motion moves on springs, not curves: each computed from the spring itself (response and
-     bounce) rather than eyeballed, and each duration is the time the spring takes to
-     settle. */
-  /* .smooth — no bounce: things that move a long way, a sidebar, a sheet. */
-  --spring-smooth: linear(0, 0.0139, 0.0495, 0.0995, 0.1582, 0.2215, 0.2864, 0.3507, 0.4129, 0.472, 0.5273, 0.5786, 0.6256, 0.6685, 0.7073, 0.7423, 0.7736, 0.8015, 0.8263, 0.8483, 0.8677, 0.8848, 0.8998, 0.913, 0.9246, 0.9347, 0.9435, 0.9511, 0.9578, 0.9636, 0.9686, 0.9729, 0.9767, 0.98, 0.9828, 0.9852, 0.9873, 0.9891, 0.9906, 0.992, 0.9931, 0.9941, 0.995, 0.9957, 0.9963, 0.9968, 0.9973, 0.9977, 1);
-  --spring-smooth-d: 560ms;
-  /* The same spring, quicker (response 0.25): a sidebar sliding over, which a person waits
-     on and should not watch. */
-  --spring-quick: linear(0, 0.0141, 0.0502, 0.1007, 0.16, 0.2239, 0.2893, 0.354, 0.4165, 0.4758, 0.5313, 0.5826, 0.6296, 0.6724, 0.7111, 0.7459, 0.777, 0.8048, 0.8294, 0.8512, 0.8704, 0.8873, 0.9021, 0.9151, 0.9265, 0.9364, 0.945, 0.9525, 0.9591, 0.9647, 0.9696, 0.9739, 0.9775, 0.9807, 0.9834, 0.9858, 0.9878, 0.9895, 0.991, 0.9923, 0.9934, 0.9944, 0.9952, 0.9959, 0.9965, 0.997, 0.9974, 0.9978, 1);
-  --spring-quick-d: 300ms;
-  /* .snappy — a touch of bounce: a popover growing from its button, a control settling. */
-  --spring-snappy: linear(0, 0.0129, 0.0468, 0.0957, 0.1547, 0.2197, 0.2878, 0.3564, 0.4238, 0.4885, 0.5498, 0.6068, 0.6593, 0.7072, 0.7503, 0.7888, 0.8229, 0.8529, 0.8791, 0.9017, 0.9211, 0.9376, 0.9515, 0.9632, 0.9729, 0.9808, 0.9872, 0.9923, 0.9964, 0.9995, 1.0019, 1.0036, 1.0048, 1.0056, 1.0061, 1.0063, 1.0063, 1.0061, 1.0058, 1.0055, 1.0051, 1.0047, 1.0042, 1.0038, 1.0034, 1.003, 1.0026, 1.0023, 1);
-  --spring-snappy-d: 420ms;
-  /* .bouncy — the one moment that earns it: something arriving, the library opening. */
-  --spring-bouncy: linear(0, 0.0167, 0.0609, 0.1247, 0.2015, 0.2858, 0.3731, 0.4599, 0.5437, 0.6223, 0.6945, 0.7596, 0.817, 0.8669, 0.9092, 0.9446, 0.9734, 0.9963, 1.0139, 1.0269, 1.0361, 1.0419, 1.045, 1.046, 1.0452, 1.0432, 1.0403, 1.0368, 1.0329, 1.0289, 1.0249, 1.0211, 1.0174, 1.0141, 1.0111, 1.0085, 1.0062, 1.0042, 1.0026, 1.0012, 1.0002, 0.9994, 0.9988, 0.9983, 0.9981, 0.9979, 0.9979, 0.9979, 1);
-  --spring-bouncy-d: 700ms;
   /* The shell's motion, in one place. On his WebKitGTK every animation that moved or scaled
      a large layer — the content, the photo viewer, the sidebar — flickered, so the rules are:
-     large surfaces change at once (or fade colour, never opacity, at most --motion-fade);
+     large surfaces change at once (or fade colour, never opacity);
      only small things — a highlight, a chip — move, and never further than this. */
   /* A hover or highlight answering the pointer: quick enough never to trail it. */
   --motion-hover: 100ms;
-  /* Something small arriving or leaving in place: a notice. */
-  --motion-fade: 140ms;
   /* Arriving: fast out of the gate, settling gently (decelerate). */
   --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
-  /* Leaving: gathering pace as it goes (accelerate), so the end is not watched. */
-  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
   /* Keyboard focus, the same ring on everything in the shell: the accent itself, at 3:1 or
      better against the window (WCAG 1.4.11). The translucent accent it was measured 1.5:1. */
   --focus-ring: 2px solid var(--accent-strong);
@@ -205,15 +178,6 @@
   --motion-pop: 140ms;
   --pop-from: 0.96;
   --motion-thumb: 160ms;
-
-  /* Arrival: what came in from another device (lib/fade.ts arrive / leave, kit.css
-     .receiving-line). Small elements only, opacity and transform only, no highlight — the
-     item simply settles in — and instant under Reduce Motion. */
-  /* A new row: a quick fade, rising 2px. */
-  --arrive-in-d: 120ms;
-  --arrive-rise: 2px;
-  /* A row someone deleted elsewhere: out by opacity, 2px up, then removed. */
-  --leave-d: 140ms;
 
   /* Windows have 12px corners, and radii nest concentrically: an inner radius is the outer
      radius minus the gap between them. */
@@ -305,8 +269,6 @@
 
   /* A sheet's curve. Decisive out, no bounce. */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  /* The library opening (kept by name; the bouncy spring is the same idea, computed). */
-  --ease-spring: linear(0.0000 0.0%, 0.0230 2.5%, 0.0834 5.0%, 0.1694 7.5%, 0.2710 10.0%, 0.3800 12.5%, 0.4897 15.0%, 0.5951 17.5%, 0.6927 20.0%, 0.7800 22.5%, 0.8558 25.0%, 0.9194 27.5%, 0.9711 30.0%, 1.0115 32.5%, 1.0416 35.0%, 1.0625 37.5%, 1.0755 40.0%, 1.0821 42.5%, 1.0834 45.0%, 1.0808 47.5%, 1.0752 50.0%, 1.0677 52.5%, 1.0591 55.0%, 1.0499 57.5%, 1.0408 60.0%, 1.0321 62.5%, 1.0241 65.0%, 1.0170 67.5%, 1.0109 70.0%, 1.0058 72.5%, 1.0016 75.0%, 0.9985 77.5%, 0.9961 80.0%, 0.9945 82.5%, 0.9935 85.0%, 0.9931 87.5%, 0.9931 90.0%, 0.9933 92.5%, 0.9938 95.0%, 0.9945 97.5%, 0.9952 100.0%);
 
   /* Inter first, then Adwaita Sans — GNOME's interface face (adwaita-fonts, which GTK pulls
      in): Inter's design, variable, every weight. Both before system-ui, because on Linux
@@ -441,8 +403,8 @@ body {
    segments. Not a row of a list: rows take a highlight, they do not shrink. Only the pressed thing moves; hovering changes nothing but colour. */
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --motion-hover: 0ms; --motion-fade: 0ms; --motion-small: 0ms; --press-out: 0ms;
-    --arrive-in-d: 0ms; --leave-d: 0ms; --motion-pop: 0ms; --motion-thumb: 0ms; }
+  :root { --motion-hover: 0ms; --motion-small: 0ms; --press-out: 0ms; --motion-pop: 0ms;
+    --motion-thumb: 0ms; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;

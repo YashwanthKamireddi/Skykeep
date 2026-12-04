@@ -819,9 +819,6 @@ export function followThemeFiles() {
 }
 let paceThemes = () => {};
 
-/** What a theme's colours needed moving to read, for Settings to say. */
-export const themeAdjustments = (theme: Theme): Adjustment[] => themeSheet(theme).adjusted;
-
 /** The theme a file draws, its last good version while it is caught half-saved. */
 export const themeDrawn = (file: string): Theme | null => found.find((f) => f.file === file)?.drawn ?? null;
 

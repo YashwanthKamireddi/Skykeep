@@ -37,17 +37,8 @@ const write = (key: string, value: string | null) => {
 
 export const storedBlack = (): boolean => read(BLACK_KEY) === "1";
 
-let desktop: Rgb | null = null;
-const heard = new Set<() => void>();
-
 /** The desktop's accent as last heard, or null when it sets none (or isn't asked yet). */
-export const desktopAccent = (): Rgb | null => desktop;
-
-/** Told whenever the desktop's accent is heard afresh; answers a function to stop. */
-export function onDesktopAccent(fn: () => void): () => void {
-  heard.add(fn);
-  return () => heard.delete(fn);
-}
+let desktop: Rgb | null = null;
 
 /**
  * The accent's rules, for every appearance at once: light, dark and Pure Black, each with and
@@ -119,7 +110,6 @@ const heardAccent = (value: unknown) => {
   if (next?.join() === desktop?.join() && (next === null) === (desktop === null)) return;
   desktop = next;
   applyLook();
-  for (const fn of heard) fn();
 };
 
 

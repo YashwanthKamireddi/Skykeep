@@ -249,7 +249,6 @@ export const api = {
   calendarList: () => invoke<Calendar[]>("calendar_list"),
   /** Make an iCloud calendar the one new events go in (Calendar's Settings › Default Calendar). */
   calendarSetDefault: (guid: string) => invoke<void>("calendar_set_default", { guid }),
-  photosList: (view: PhotoView) => invoke<Photo[]>("photos_list", { view }),
   /** Every photo a grid shows, as it lays them out: ids, grouping dates and marks, no photos. */
   photosIndex: (source: PhotoSource, order: PhotoOrder | null) => invoke<PhotoIndex>("photos_index", { source, order }),
   /** A source's photos from `offset`, in its index's order: the first screen, before the index. */
@@ -265,7 +264,6 @@ export const api = {
   /** The albums the person made, each with how many photos it holds. */
   /** Each album, how many it shows, and its cover — the first photo it shows. */
   photosAlbums: () => invoke<[PhotoAlbum, number, string | null][]>("photos_albums"),
-  photosInAlbum: (album: string) => invoke<Photo[]>("photos_in_album", { album }),
   /** A video (or a Live Photo's moving part) opened in this computer's own player. */
   /** How a video's picture is turned, as its file records it (served upright: drawn here). */
   photoVideoTurn: (id: string, which: "original" | "video") => invoke<Turn>("photo_video_turn", { id, which }),
@@ -319,13 +317,9 @@ export const api = {
   /** Whether Windows Hello can unlock Hidden here (Windows, with Hello set up). */
   photosHelloAvailable: () => invoke<boolean>("photos_hello_available"),
   photosUnlockHiddenHello: () => invoke<"verified" | "declined" | "unavailable">("photos_unlock_hidden_hello"),
-  /** Every photo of one burst, in the order they were shot. */
-  photosBurst: (burst: string) => invoke<Photo[]>("photos_burst", { burst }),
   /** Favorite, Delete (to Recently Deleted) or Recover; answers the photo as Apple now has it. */
   photosSetFlag: (ids: string[], flag: "favorite" | "deleted" | "hidden" | "expunged", on: boolean) =>
     invoke<Photo[]>("photos_set_flag", { ids, flag, on }),
-  photoSetFlag: (id: string, flag: "favorite" | "deleted" | "hidden" | "expunged", on: boolean) =>
-    invoke<Photo>("photo_set_flag", { id, flag, on }),
   /** The original saved to Downloads; answers where. */
   /** As icloud.com's Download Options: the original (the default), the highest quality, or
    * the most compatible. Answers where it was saved. */
@@ -341,8 +335,6 @@ export const api = {
   photoOpenMap: (id: string) => invoke<void>("photo_open_map", { id }),
   /** When it was taken, in unix seconds. */
   photoSetDate: (id: string, takenAt: number) => invoke<Photo>("photo_set_date", { id, takenAt }),
-  /** Every word in a name, title, caption, keyword, year or month; newest first. */
-  photosSearch: (query: string) => invoke<Photo[]>("photos_search", { query }),
   /** Photos and videos (or folders of them) into the library. Answers the batch; progress
    * arrives as PHOTO_UPLOAD events, in the same shape as Drive's. */
   /** Into the library, and into `album` too when one is open. */
@@ -416,8 +408,6 @@ export const api = {
     invoke<number>("reminder_clear_completed", { listGuid, before }),
 
   noteFolders: () => invoke<NoteFolder[]>("note_folders"),
-  noteParagraph: (guid: string, start: number, change: { style?: number; checked?: boolean; expect?: string }) =>
-    invoke<void>("note_paragraph", { guid, start, ...change }),
   /** A table's cells, row by row, by the attachment id a note's text names it by. */
   noteTable: (id: string) => invoke<string[][] | null>("note_table", { id }),
   /** Change one cell of a table; answers the table as Apple now holds it. */
@@ -550,7 +540,6 @@ export const api = {
     invoke<DriveRemoved>("drive_delete", { drivewsid, expect }),
   driveTrash: () => invoke<TrashItem[]>("drive_trash"),
   driveThumbnails: (folderId: string) => invoke<Record<string, string>>("drive_thumbnails", { folderId }),
-  driveDuplicate: (drivewsid: string) => invoke<void>("drive_duplicate", { drivewsid }),
   storageInfo: () => invoke<ICloudStorage>("storage_info"),
   /** Who is signed in, as Apple names them. */
   accountInfo: () => invoke<AccountInfo>("account_info"),
@@ -569,8 +558,6 @@ export const api = {
   settingsSet: (key: "reminderAlerts" | "eventAlerts", on: boolean) => invoke<void>("settings_set", { key, on }),
   /** The language this window speaks, for the alerts and the tray to speak it too. */
   languageSet: (lang: string) => invoke<void>("language_set", { lang }),
-  drivePutBack: (item: DriveItem) => invoke<void>("drive_put_back", { item }),
-  driveDeleteForever: (item: DriveItem) => invoke<void>("drive_delete_forever", { item }),
   /** Recover, or delete for good, all of these in one request; what could not be, with why. */
   driveTrashOut: (items: DriveItem[], recover: boolean) =>
     invoke<{ drivewsid: string; reason: string }[]>("drive_trash_out", { items, recover }),

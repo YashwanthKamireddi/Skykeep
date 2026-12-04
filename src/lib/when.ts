@@ -45,6 +45,12 @@ export function timeText(date: Date, options: Intl.DateTimeFormatOptions): strin
   return formatter(options).format(date);
 }
 
+/** A number as two digits, as a date field writes its month, day, hour and minute ("07"). */
+export const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** The local midnight that began the day `d` is in. */
+export const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
 /** The local midnight after `t`. */
 function nextMidnight(t: number): number {
   const d = new Date(t);

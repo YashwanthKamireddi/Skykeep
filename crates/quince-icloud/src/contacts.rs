@@ -366,6 +366,11 @@ pub async fn photo_bytes(
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
         return Err(Error::Busy(None));
     }
+    // Gone for good, unlike a lapsed session or a busy server: asking again will not bring it
+    // back, and the desktop stops asking (main.rs, warm_contact_photos).
+    if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
+        return Err(Error::NotFound);
+    }
     if !status.is_success() {
         return Err(Error::Protocol(format!(
             "Apple returned {status} for a contact's picture"
@@ -2684,6 +2689,36 @@ mod tests {
             .unwrap();
         let ids: Vec<_> = book.contacts.iter().map(|c| c.guid.as_str()).collect();
         assert_eq!(ids, ["a", "b", "c"]);
+    }
+
+    /// A picture Apple no longer has is said as gone, so it is not asked for again; a lapsed
+    /// session or a busy server is not, and is asked again later.
+    #[tokio::test]
+    async fn a_picture_apple_no_longer_has_is_gone_not_a_passing_fault() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        for (at, status) in [("/gone", 404), ("/lapsed", 401), ("/busy", 503)] {
+            Mock::given(method("GET"))
+                .and(path(at))
+                .respond_with(ResponseTemplate::new(status))
+                .mount(&server)
+                .await;
+        }
+        let http = reqwest::Client::new();
+        let at = |p: &str| format!("{}{p}", server.uri());
+        assert!(matches!(
+            photo_bytes(&http, &[], &at("/gone")).await,
+            Err(Error::NotFound)
+        ));
+        assert!(matches!(
+            photo_bytes(&http, &[], &at("/lapsed")).await,
+            Err(Error::Protocol(_))
+        ));
+        assert!(matches!(
+            photo_bytes(&http, &[], &at("/busy")).await,
+            Err(Error::Busy(_))
+        ));
     }
 
     /// Apple naming cards it then will not send is a failure, not a smaller address book.
