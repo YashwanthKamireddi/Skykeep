@@ -380,9 +380,14 @@ export function ContactsView() {
     // sent, or turned down, changes what the library holds.
   }, [read, due, tickDue]);
 
+  /** List changes made here that Apple has not answered yet, each laid over every read. */
+  const pendingLists = useRef<((lists: ContactList[]) => ContactList[])[]>([]);
   const readLists = useCallback(async () => {
     const [found, mine] = await Promise.all([api.contactLists(), api.contactMe()]);
-    setLists(Array.isArray(found) ? found : []);
+    // What Apple holds, with the changes still on their way laid over it: a read made when an
+    // earlier change was answered dropped a later one from the column (a new list vanished
+    // until its own answer came, most of a second later).
+    setLists(pendingLists.current.reduce((ls, change) => change(ls), Array.isArray(found) ? found : []));
     setListsIn(true);
     setMe(typeof mine === "string" ? mine : null);
   }, []);
@@ -642,12 +647,18 @@ export function ContactsView() {
     (predict: (lists: ContactList[]) => ContactList[], change: Parameters<typeof api.contactListWrite>[0]) => {
       setLists(predict);
       setError(null);
+      pendingLists.current.push(predict);
+      const settled = () => {
+        pendingLists.current = pendingLists.current.filter((p) => p !== predict);
+      };
       const sent = queue.current.then(async () => {
         try {
           const guid = await api.contactListWrite(change);
+          settled();
           await readLists();
           return guid;
         } catch (e) {
+          settled();
           setError(messageOf(e));
           await readLists().catch(() => {});
           return null;

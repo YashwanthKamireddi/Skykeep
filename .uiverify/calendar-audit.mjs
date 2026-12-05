@@ -8,6 +8,10 @@ import { SERVICES, installStub, openScreen } from "./stub.mjs";
 const b = await engine.launch();
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
+// This week's Wednesday at `h:m`: today moving on at midnight is watched inside the week shown,
+// so from mid-week. Watched from the real day, every Saturday's midnight left the week on
+// screen and the check failed.
+const midweek = (h, m) => { const d = new Date(); d.setDate(d.getDate() - d.getDay() + 3); d.setHours(h, m, 0, 0); return d; };
 const open = async (opts = {}) => {
   const ctx = await b.newContext({ viewport: { width: 1300, height: 850 }, locale: "en-US" });
   await ctx.addInitScript(() => {
@@ -26,8 +30,9 @@ const open = async (opts = {}) => {
 
 {
   const { ctx, page } = await open({ extra: () => {
-    // Two quarter-hour calls back to back, tomorrow at 15:00 and 15:15.
-    const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(15, 0, 0, 0);
+    // Two quarter-hour calls back to back, at 15:00 and 15:15 on this week's Thursday: on the
+    // week shown whatever day it is ("tomorrow" was next week's on a Saturday).
+    const d = new Date(); d.setDate(d.getDate() - d.getDay() + 4); d.setHours(15, 0, 0, 0);
     window.__extraEvents = [0, 1].map((i) => ({ guid: `q${i}`, calendarGuid: "work", title: `Quick call ${i}`, location: null,
       startsAt: d.getTime() / 1000 + i * 900, endsAt: d.getTime() / 1000 + (i + 1) * 900, allDay: false, timezone: null, url: null, notes: null, etag: null }));
   } });
@@ -85,8 +90,10 @@ const open = async (opts = {}) => {
   ok(after[0] === 0 && after[1] === 0,
     `an untouched new event is let go by a click elsewhere  [${after}]`);
 
-  // An event carried past the last day shown stays on the week: Saturday at most.
-  const block = page.locator(".cx-block", { hasText: "Design review" }).first();
+  // An event carried past the last day shown stays on the week: Saturday at most. Thursday's
+  // call, so there is always a day after it to carry it past (today's event, on a Saturday,
+  // had none and was not moved at all).
+  const block = page.locator('[data-event="q0"]').first();
   const bb = await block.boundingBox();
   await page.evaluate(() => { window.__eventSaves = []; });
   await page.mouse.move(bb.x + 10, bb.y + 5);
@@ -95,7 +102,7 @@ const open = async (opts = {}) => {
   await page.mouse.up();
   await page.waitForTimeout(300);
   const moved = await page.evaluate(() => window.__eventSaves[0]);
-  const sat = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + (6 - d.getDay())); d.setHours(10, 0, 0, 0); return d.getTime() / 1000; });
+  const sat = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + (6 - d.getDay())); d.setHours(15, 0, 0, 0); return d.getTime() / 1000; });
   ok(moved && moved.startsAt === sat, `an event dragged off the week lands on its last day  [${moved && new Date(moved.startsAt * 1000).toString().slice(0, 21)}]`);
 
   // The bare arrows page, as ⌘-arrows do; T comes back.
@@ -138,7 +145,7 @@ const open = async (opts = {}) => {
 
 {
   // A minute before midnight; then the machine sleeps past it, and the window is come back to.
-  const late = new Date(); late.setHours(23, 59, 0, 0);
+  const late = midweek(23, 59);
   const { ctx, page } = await open({ clock: late });
   await page.getByRole("button", { name: "Week", exact: true }).click();
   await page.waitForTimeout(300);
