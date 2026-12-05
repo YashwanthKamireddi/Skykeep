@@ -373,6 +373,11 @@ impl Secrets for SystemKeyring {
             Err(e) => Err(e.to_string()),
         }
     }
+    #[cfg(target_os = "windows")]
+    fn set(&self, name: &str, value: &str) -> Result<(), String> {
+        credential::write(self.0, name, value)
+    }
+    #[cfg(not(target_os = "windows"))]
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
         keyring::Entry::new(self.0, name)
             .and_then(|e| e.set_password(value))
@@ -396,6 +401,127 @@ impl Secrets for SystemKeyring {
     }
     fn delete(&self, name: &str) -> Result<(), String> {
         secret_service::delete(self.0, name)
+    }
+}
+
+/// Windows' Credential Manager, written the way the keyring crate writes it — the same target
+/// name (`<name>.<service>`), user name and UTF-16 blob, so it reads them and they read here —
+/// but kept on this computer (`CRED_PERSIST_LOCAL_MACHINE`). The keyring crate writes
+/// `CRED_PERSIST_ENTERPRISE`, which a roaming profile carries to every computer the person logs
+/// on to: one session, two computers writing it, each signing the other's out; and the trust
+/// token and password on computers that never signed in. A credential written before is read as
+/// it was and becomes this computer's at its next write, so nobody is signed out by the change.
+#[cfg(target_os = "windows")]
+mod credential {
+    use windows_sys::Win32::Foundation::{GetLastError, FILETIME};
+    use windows_sys::Win32::Security::Credentials::{
+        CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+    };
+    use zeroize::Zeroize;
+
+    /// The most a credential's secret may hold, in bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`).
+    const MOST: usize = 5 * 512;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub(super) fn write(service: &str, name: &str, value: &str) -> Result<(), String> {
+        let mut blob: Vec<u8> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        if blob.len() > MOST {
+            blob.zeroize();
+            return Err("the secret is too large for one credential".into());
+        }
+        let mut target = wide(&format!("{name}.{service}"));
+        let mut user = wide(name);
+        let mut comment = wide("Skykeep");
+        let mut alias = wide("");
+        let credential = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: target.as_mut_ptr(),
+            Comment: comment.as_mut_ptr(),
+            LastWritten: FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            },
+            CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(u32::MAX),
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: alias.as_mut_ptr(),
+            UserName: user.as_mut_ptr(),
+        };
+        // SAFETY: every pointer in `credential` points into a buffer above that outlives the
+        // call (the strings NUL-terminated, the blob `CredentialBlobSize` bytes long), and
+        // CredWriteW only reads them; it copies what it keeps.
+        let written = unsafe { CredWriteW(&credential, 0) };
+        blob.zeroize();
+        if written == 0 {
+            // SAFETY: no arguments; reads the calling thread's last error, set by CredWriteW.
+            let code = unsafe { GetLastError() };
+            return Err(format!(
+                "Windows would not keep the credential (error {code})"
+            ));
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use windows_sys::Win32::Security::Credentials::{
+            CredDeleteW, CredFree, CredReadW, CRED_PERSIST_ENTERPRISE,
+        };
+
+        fn persist_of(service: &str, name: &str) -> u32 {
+            let target = wide(&format!("{name}.{service}"));
+            let mut found: *mut CREDENTIALW = std::ptr::null_mut();
+            // SAFETY: `target` is NUL-terminated and outlives the call; `found` is written by
+            // CredReadW and freed with CredFree below.
+            let ok = unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut found) };
+            assert_ne!(ok, 0, "the credential is there");
+            // SAFETY: CredReadW succeeded, so `found` points at a credential it allocated.
+            let persist = unsafe { (*found).Persist };
+            // SAFETY: `found` came from CredReadW and is freed once.
+            unsafe { CredFree(found.cast()) };
+            persist
+        }
+
+        /// A credential the keyring crate wrote (roaming, as every version before wrote them)
+        /// reads here as it was, and is this computer's alone once written again.
+        #[test]
+        fn an_old_roaming_credential_reads_and_becomes_this_computers() {
+            let service = format!("dev.quince.persist-test-{}", std::process::id());
+            let name = "session";
+            keyring::Entry::new(&service, name)
+                .unwrap()
+                .set_password("{\"trust\":\"kept\"}")
+                .unwrap();
+            assert_eq!(persist_of(&service, name), CRED_PERSIST_ENTERPRISE);
+            let k = super::super::SystemKeyring(Box::leak(service.clone().into_boxed_str()));
+            use super::super::Secrets;
+            assert_eq!(
+                k.get(name).unwrap().as_deref(),
+                Some("{\"trust\":\"kept\"}")
+            );
+            k.set(name, "{\"trust\":\"again\"}").unwrap();
+            assert_eq!(persist_of(&service, name), CRED_PERSIST_LOCAL_MACHINE);
+            assert_eq!(
+                k.get(name).unwrap().as_deref(),
+                Some("{\"trust\":\"again\"}"),
+                "and the keyring crate reads what is written here"
+            );
+            k.delete(name).unwrap();
+            let target = wide(&format!("{name}.{service}"));
+            // SAFETY: `target` is NUL-terminated and outlives the call.
+            assert_eq!(
+                unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) },
+                0,
+                "gone"
+            );
+        }
     }
 }
 
