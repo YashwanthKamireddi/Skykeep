@@ -91,7 +91,7 @@ await p.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { w
 await p.waitForSelector("main.content[data-screen]");
 
 // Skykeep's own window is Skykeep: the account and settings, never one of the apps
-// (docs/apps-as-windows.md). The apps open in windows of their own.
+// (ARCHITECTURE.md, Desktop shell). The apps open in windows of their own.
 const front = await p.getAttribute("main.content", "data-screen");
 console.log("page errors    :", errs.length ? errs : "none");
 const opensOnSkykeep = front === "settings" && (await p.locator("nav.sidebar").count()) === 0;

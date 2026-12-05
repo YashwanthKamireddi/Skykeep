@@ -698,7 +698,7 @@ const REVEAL: &str = "quince://reveal";
 /// Skykeep's own window: the account, each app's sync, Backup, storage and settings — what
 /// the Skykeep icon, a click on the tray, a plain launch and an app's account card all open
 /// (the sign-in while signed out). Skykeep is the account; the six apps are the apps
-/// (docs/apps-as-windows.md).
+/// (ARCHITECTURE.md, Desktop shell).
 pub fn open_skykeep(app: &AppHandle) {
     crate::show_window(app);
 }

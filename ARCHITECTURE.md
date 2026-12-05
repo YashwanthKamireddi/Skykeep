@@ -178,7 +178,8 @@ SHA-256 of the account's Apple id. The id itself is never stored as the owner.
 
 One process, one library and one sync behind every window. The main window and each app's own
 window (Notes, Reminders, Calendar, Contacts, Drive, Photos; `apps.rs`) are webviews over the
-same commands. A screen once opened stays mounted while another is in front.
+same commands. Each window shows one thing: an app's window is that app alone, and the main
+window is Settings; another app asked for from either opens in its own window.
 
 - **Commands** are in `main.rs` and the `*_cmds.rs` files. Their TypeScript types and wrappers
   are in `src/lib/ipc.ts`.

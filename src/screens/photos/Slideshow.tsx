@@ -17,7 +17,6 @@
  * A picture that cannot be had is passed over, never shown as a black frame.
  */
 import { t } from "../../lib/i18n";
-import { useActiveRef } from "../../lib/screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { api, fitSrc, turnStyle, type Photo, type Turn } from "../../lib/ipc";
@@ -302,10 +301,8 @@ export function Slideshow({
     });
   }, [go, ids.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const live = useActiveRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key === "Escape") onClose();
       else if (e.key === " ") toggle();
       else if (e.key === "ArrowRight") void go(1);

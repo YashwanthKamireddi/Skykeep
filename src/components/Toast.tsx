@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
 import { fadeIn, fadeOut } from "../lib/fade";
-import { useScreenActive } from "../lib/screen";
 import { api, messageOf } from "../lib/ipc";
 import { t as translate } from "../lib/i18n";
 
@@ -71,16 +70,15 @@ export function useToastClearance(px: number) {
 }
 
 /**
- * A screen's error, said as a toast while that screen is in front — as its notice was, drawn
- * in the screen — and cleared from the screen's state once put away. Out of sight, it waits.
+ * A screen's error, said as a toast — as its notice was, drawn in the screen — and cleared from
+ * the screen's state once put away.
  */
 export function useErrorToast(error: string | null, clear: () => void) {
-  const active = useScreenActive();
   const clearRef = useRef(clear);
   clearRef.current = clear;
   const id = useRef<number | null>(null);
   useEffect(() => {
-    if (!error || !active) return undefined;
+    if (!error) return undefined;
     const mine = toast({ message: error, tone: "error", duration: null });
     id.current = mine;
     // Put away in the toast: the screen forgets it too.
@@ -92,13 +90,13 @@ export function useErrorToast(error: string | null, clear: () => void) {
     });
     return () => {
       stop();
-      // Gone from the screen's state or out of sight: withdrawn without clearing it.
+      // Gone from the screen's state (or the screen itself gone): withdrawn without clearing it.
       if (id.current === mine) {
         id.current = null;
         dismissToast(mine);
       }
     };
-  }, [error, active]);
+  }, [error]);
 }
 
 /** Drawn once, in the library, over the foot of the content; `children` (the update notice)

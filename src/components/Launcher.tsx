@@ -1,7 +1,7 @@
 /**
  * The top of Skykeep's own window: the six apps, each with its own icon, what it holds from
  * the library on this computer, and how fresh it is — one click into the app's own window
- * (docs/apps-as-windows.md). It replaces the list of services that only said how fresh each
+ * (ARCHITECTURE.md, Desktop shell). It replaces the list of services that only said how fresh each
  * was: the same states, now where the apps are.
  *
  * What each tile says comes from one local read for all six (`launcher_summary`), asked again

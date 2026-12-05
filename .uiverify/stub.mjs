@@ -1623,7 +1623,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
  * put away, so it is brought back first.
  */
 export async function openScreen(page, name) {
-  // Every app is a window of its own (docs/apps-as-windows.md): opened as its launcher opens
+  // Every app is a window of its own (ARCHITECTURE.md, Desktop shell): opened as its launcher opens
   // it, by its address. Settings are Skykeep's own window, the address with no app.
   const key = { Notes: "notes", Reminders: "reminders", Calendar: "calendar", Contacts: "contacts", Drive: "drivews", Photos: "photos", Settings: null }[name];
   if (key === undefined) throw new Error(`openScreen: no app named ${name}`);
@@ -1632,14 +1632,16 @@ export async function openScreen(page, name) {
   if (key) url.searchParams.set("app", key);
   const already = new URL(page.url()).searchParams.get("app") === key;
   if (!already) await page.goto(url.toString(), { waitUntil: "networkidle" });
-  // Each app's code arrives on its own; the screen is open once it is drawn.
+  // Each app's code arrives on its own; the screen is open once it is drawn — or once the page
+  // that stands in its place is (an approval awaited with nothing here yet, web access off),
+  // since the app is not drawn under it.
   const root = { Calendar: ".cx", Notes: ".notes", Reminders: ".rx", Contacts: ".contacts", Drive: ".drive", Photos: ".px", Settings: ".settings" }[name];
   // Playwright's own 30 s: the gate runs six browsers at once, and a window loading two
   // thousand photos beside them took past 10 s there (alone it takes well under one).
-  if (root) await page.locator(root).first().waitFor({ state: "attached", timeout: 30000 });
+  if (root) await page.locator(`${root}, main.content > .device-approval, main.content > .web-access-off`).first().waitFor({ state: "attached", timeout: 30000 });
 }
 
-/* Settings: Skykeep's own window, the address with no app (docs/apps-as-windows.md). */
+/* Settings: Skykeep's own window, the address with no app (ARCHITECTURE.md, Desktop shell). */
 /* One of Settings' sections, from its sidebar ("This Computer", "Backup", …; Home is the account). */
 export async function openPane(page, name) {
   await page.getByRole("tab", { name, exact: true }).click();

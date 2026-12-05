@@ -7,7 +7,6 @@ import { follow } from "../../lib/follow";
 import { ConfirmSheet, useConfirm } from "../../components/Confirm";
 import { EmptyState } from "../../components/EmptyState";
 import { SearchField } from "../../components/SearchField";
-import { useActiveRef } from "../../lib/screen";
 import { usePending } from "../../lib/pending";
 import { inMenu, Portal } from "../../components/Portal";
 import { useReturnFocus } from "../../lib/focus";
@@ -31,7 +30,7 @@ import {
   DAV_PREFIX,
   SUBSCRIPTION_PREFIX } from "../../lib/ipc";
 import { parseQuick } from "./quick";
-import { useShownRevision } from "../../lib/sync";
+import { useRevision } from "../../lib/sync";
 import { useOutbox } from "../../lib/outbox";
 import { Unsent, Waiting } from "../../components/Unsent";
 import { Picker } from "../../components/Picker";
@@ -665,8 +664,7 @@ export function CalendarView() {
   /** The last event deleted, with its alerts (read from Apple as it goes), held so the deletion
    *  can be taken back. */
   const [undo, setUndo] = useState<(CalendarEvent & { alerts: Promise<number[]> }) | null>(null);
-  // Held while another screen is in front, and read once on coming back (lib/sync).
-  const revision = useShownRevision("calendar", "reminders", "contacts");
+  const revision = useRevision("calendar", "reminders", "contacts");
   // Changes kept here and not yet at Apple (the outbox): a saved event says so, and one Apple
   // turned down is shown with what it held.
   const outbox = useOutbox("calendar");
@@ -923,11 +921,9 @@ export function CalendarView() {
    * as the whole series.
    */
   const [asking, setAsking] = useState<{ verb: "change" | "delete"; answer: (scope: EventScope | null) => void } | null>(null);
-  const live = useActiveRef();
   useEffect(() => {
     if (!asking) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         asking.answer(null);
@@ -1436,7 +1432,6 @@ export function CalendarView() {
   // Keyboard, as in Calendar on a Mac (Ctrl here): arrows page, T today, 1–4 the views, N an event.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       const typing = (e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
       // Find, as everywhere on a Mac: ⌘F (Ctrl+F here) goes to the search field.
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
@@ -2402,8 +2397,8 @@ const MonthView = memo(function MonthView({
     const el = grid.current;
     if (!el) return undefined;
     const measure = () => {
-      // Out of sight (another screen in front) it has no box: kept as it was, so it comes
-      // back as it was rather than with one row a day for a frame.
+      // Not laid out it has no box: kept as it was, so it shows as it was rather than with one
+      // row a day for a frame.
       if (!el.clientWidth) return;
       const week = el.firstElementChild as HTMLElement | null;
       const height = week?.getBoundingClientRect().height ?? 0;
@@ -2831,7 +2826,6 @@ const TimeGrid = memo(function TimeGrid({
   const handlers = useRef({ follow, finish });
   handlers.current = { follow, finish };
   const dragging = drag !== null;
-  const live = useActiveRef();
   useEffect(() => {
     if (!dragging) return undefined;
     // Held near the top or bottom of the hours, they scroll, as Calendar's do — faster the
@@ -2889,7 +2883,7 @@ const TimeGrid = memo(function TimeGrid({
     hours?.addEventListener("scroll", scrolledBy, { passive: true });
     const up = (e: PointerEvent | MouseEvent) => handlers.current.finish(e.clientX, e.clientY);
     const drop = () => setDragNow(null);
-    const key = (e: KeyboardEvent) => live.current && e.key === "Escape" && drop();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && drop();
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("mouseup", up);
@@ -3593,10 +3587,9 @@ function ReminderCard({ reminder, at, list, onClose }: {
   useReturnFocus(() => null);
   // Beside what was clicked, and always wholly on screen, as an event's popover is placed.
   const pos = usePlacedBeside(box, at);
-  const live = useActiveRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (live.current && e.key === "Escape") onClose();
+      if (e.key === "Escape") onClose();
     };
     const onDown = (e: PointerEvent) => {
       if (box.current?.contains(e.target as Node)) return;
@@ -3608,7 +3601,7 @@ function ReminderCard({ reminder, at, list, onClose }: {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown, true);
     };
-  }, [onClose, live]);
+  }, [onClose]);
   useEffect(() => {
     box.current?.focus();
   }, []);
@@ -4049,10 +4042,8 @@ function EventPopover({
   const editable = !draft.guid || (calendar?.writable ?? false);
   const choices = calendars.filter((c) => (c.writable && (!draft.guid || sameHome(c.guid, draft.calendarGuid))) || c.guid === draft.calendarGuid);
 
-  const live = useActiveRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key === "Escape") return onClose();
       // Up/Down: fifteen minutes in Day and Week, a week in Month. Left/Right: a day.
       if (e.ctrlKey && e.altKey && onNudge && editable && e.key.startsWith("Arrow")) {

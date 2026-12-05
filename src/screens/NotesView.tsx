@@ -16,7 +16,7 @@ import { api, messageOf, nestFolders, noteMediaSrc, notesLockApi, type Note, typ
 import { LockScreen } from "./notes/LockedNote";
 import { fileName, useAttachEnabled } from "./notes/attach";
 import { toast } from "../components/Toast";
-import { overlayOpen, useActiveRef } from "../lib/screen";
+import { overlayOpen } from "../lib/screen";
 import { RowMenu } from "../components/RowMenu";
 import { Spinner } from "../components/Spinner";
 import { FormattedBody, type Run } from "./notes/Formatted";
@@ -27,7 +27,7 @@ import { NotePicture } from "./notes/NotePicture";
 import { OPEN_NOTE_EVENT } from "./notes/links";
 import { useReveal } from "../lib/reveal";
 import { Arriving } from "../components/EmptyState";
-import { useArriving, useRevision, useShownRevision } from "../lib/sync";
+import { useArriving, useRevision } from "../lib/sync";
 import { Picker } from "../components/Picker";
 import { holdTyping } from "../lib/updates";
 import { dayOf, useClock } from "../lib/when";
@@ -409,11 +409,8 @@ export function NotesView() {
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
   const [confirm, confirmSheet] = useConfirm();
-  /** Moves with every pass that changed notes, shown or not: an edit waiting goes then. */
-  const synced = useRevision("notes");
-  // What the screen reads by: held while another screen is in front, and read once on coming
-  // back (lib/sync).
-  const revision = useShownRevision("notes");
+  /** Moves with every pass that changed notes: the screen reads again, and an edit waiting goes. */
+  const revision = useRevision("notes");
   const arriving = useArriving("notes");
   // Tables on screen keep up with a phone's edits, as the note's text does.
   useEffect(() => {
@@ -891,7 +888,7 @@ export function NotesView() {
   // reachable — rather than waiting for more typing.
   useEffect(() => {
     if (pending.current) void flush();
-  }, [synced, flush]);
+  }, [revision, flush]);
 
   const type = useCallback(
     (typed: string, typedRuns: Run[]) => {
@@ -1342,7 +1339,6 @@ export function NotesView() {
       setError(messageOf(e));
     }
   };
-  const live = useActiveRef();
   const canAttachRef = useRef(false);
   const attachRef = useRef(attach);
   attachRef.current = attach;
@@ -1350,7 +1346,7 @@ export function NotesView() {
     if (!attachOn) return undefined;
     let stop: (() => void) | undefined;
     let cancelled = false;
-    // Over the note itself, on the screen in front: a file dropped anywhere else is not for it.
+    // Over the note itself: a file dropped anywhere else is not for it.
     const overNote = (x: number, y: number) => {
       const ratio = window.devicePixelRatio || 1;
       return Boolean((document.elementFromPoint(x / ratio, y / ratio) as HTMLElement | null)?.closest?.(".note-body"));
@@ -1359,7 +1355,7 @@ export function NotesView() {
       void getCurrentWebview()
         .onDragDropEvent((event) => {
           const p = event.payload;
-          if (!live.current || !canAttachRef.current) return setDropping(false);
+          if (!canAttachRef.current) return setDropping(false);
           if (p.type === "over" || p.type === "enter") setDropping(overNote(p.position.x, p.position.y));
           else if (p.type === "leave") setDropping(false);
           else if (p.type === "drop") {
@@ -1379,7 +1375,7 @@ export function NotesView() {
       cancelled = true;
       stop?.();
     };
-  }, [attachOn, live]);
+  }, [attachOn]);
 
   // A save confirmation is a moment, not a state.
   useEffect(() => {
@@ -1449,13 +1445,13 @@ export function NotesView() {
     focusRow(openGuid);
   }, [openGuid]);
 
-  // The keys, as Notes on a Mac has them (Ctrl here). Only while Notes is the screen in front,
-  // and never over a sheet or a menu, which answer their own keys.
+  // The keys, as Notes on a Mac has them (Ctrl here). Never over a sheet or a menu, which answer
+  // their own keys.
   const keys = useRef({ create, find, removeAsked, step, leaveSearch, searching, newFolder });
   keys.current = { create, find, removeAsked, step, leaveSearch, searching, newFolder };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current || e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing) return;
       if (overlayOpen()) return;
       const target = e.target as HTMLElement | null;
       const typing = Boolean(target?.closest?.("input, textarea, select, [contenteditable='true']"));
@@ -1490,7 +1486,7 @@ export function NotesView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [live]);
+  }, []);
 
   /** Every change in the editor: to the note being composed, or to the open one. */
   const apply = (next: string, nextRuns: Run[]) => {

@@ -1561,10 +1561,6 @@
 .upload-tray-actions { display: flex; align-items: center; gap: 10px; }
 .upload-row.is-cancelled .upload-name { color: var(--text-3); }
 
-/* A kept screen's box is the screen's own (it lays out as before, straight in the content);
-   one out of sight is not drawn at all. */
-.screen-slot { display: contents; }
-.screen-slot[hidden] { display: none !important; }
 /* A label with a line under it: what the row is, then where or why. */
 .settings-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .settings-stack .settings-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
