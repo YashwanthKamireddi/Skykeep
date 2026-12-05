@@ -6,7 +6,7 @@ import { useI18n } from "../lib/i18n";
 import type { RecordStatus } from "../lib/ipc";
 
 /** Minutes left, rounded up: "1 min" until the last second. */
-export function minutesLeft(status: RecordStatus): number {
+function minutesLeft(status: RecordStatus): number {
   return Math.max(1, Math.ceil((status.secondsLeft ?? 0) / 60));
 }
 

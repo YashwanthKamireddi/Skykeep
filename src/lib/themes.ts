@@ -22,8 +22,8 @@ import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, 
 
 export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
-export const SCHEMA = 1;
-export const KEY = "skykeep.theme";
+const SCHEMA = 1;
+const KEY = "skykeep.theme";
 /** What the app says when the themes folder changed (themes.rs, CHANGED). */
 const CHANGED = "quince://themes";
 
@@ -224,7 +224,7 @@ const runsOf = (colours: Colours | undefined, scheme: Scheme): Scheme =>
  * on its own. Held to 7:1, a palette's text was moved by a shade nobody could see (Catppuccin
  * Latte's at 6.6:1 on its own sheet), and every fill laid under it eased to keep that.
  */
-export const textNeed = (colours: Colours): number => (colours.text ? 4.5 : 7);
+const textNeed = (colours: Colours): number => (colours.text ? 4.5 : 7);
 
 export interface Resolved {
   /** Custom properties for the window and sheets (left to Pure Black in Dark). */
@@ -371,7 +371,7 @@ export function layerFloor(layerHex: string, under: [Rgb, Rgb], roles: [string, 
 }
 
 /** The root marks that say an appearance's window runs the other way (themeSheet): `data-ground-dark="light"`. */
-export const GROUND_ATTRS = { light: "groundLight", dark: "groundDark" } as const;
+const GROUND_ATTRS = { light: "groundLight", dark: "groundDark" } as const;
 
 const block = (selector: string, vars: Record<string, string> | undefined) => {
   if (!vars || Object.keys(vars).length === 0) return "";
@@ -718,7 +718,7 @@ let lastStamp: string | null = null;
  * and time written, one directory listing) is asked first, and the files' text only when that
  * differs from the last. `force` reads regardless.
  */
-export function readThemes(force = false): Promise<void> {
+function readThemes(force = false): Promise<void> {
   reading ??= import("@tauri-apps/api/core")
     .then(async ({ invoke }) => {
       const stamp = await invoke<string>("themes_stamp");
@@ -822,5 +822,3 @@ let paceThemes = () => {};
 /** The theme a file draws, its last good version while it is caught half-saved. */
 export const themeDrawn = (file: string): Theme | null => found.find((f) => f.file === file)?.drawn ?? null;
 
-/** Whether a colour reads on another, for Settings' notes on a theme. */
-export const ratio = (a: string, b: string) => contrast(hexRgb(a), hexRgb(b));
