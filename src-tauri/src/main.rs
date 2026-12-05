@@ -1571,6 +1571,32 @@ async fn claim_library(app: &tauri::AppHandle, client: &Client) -> Result<(), St
     claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
 }
 
+/// The waits between tries of a claim: a little over four seconds in all.
+const CLAIM_WAITS: [Duration; 3] = [
+    Duration::from_millis(250),
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+];
+
+/// [`claim_library`], tried again a few times over a few seconds before its error is said: what
+/// stops a claim is nearly always a moment (a screen's read still open on the file, the
+/// database busy with a pass), and a later try finds it free.
+async fn claim_retrying<F, Fut>(waits: &[Duration], mut claim: F) -> Result<(), String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let mut last = claim().await;
+    for &wait in waits {
+        if last.is_ok() {
+            break;
+        }
+        tokio::time::sleep(wait).await;
+        last = claim().await;
+    }
+    last
+}
+
 /// What goes on around a library changing hands, beyond its files: the folders the last
 /// account's session served, the screens' readers of the file, the links to its pictures.
 trait Handover {
@@ -1862,8 +1888,10 @@ fn still_owned(library: &quince_core::Library, account: Option<&str>) -> Result<
     }
 }
 
-/// Signed in, then the library made this account's; if it could not be, signed out again with
-/// the reason, never left signed in over someone else's data.
+/// Signed in, then the library made this account's. If it could not be, the reason is said and
+/// the session kept, but not taken up (`LIVE` stays false): nothing is stored into a library the
+/// account does not own (`still_owned`, and every pass's own owner check), so no one's data is
+/// ever mixed, and the next start or window claims it again with no sign-in.
 async fn signed_in(app: &tauri::AppHandle, client: &mut Client) -> Result<(), String> {
     signed_in_as(app, client, data_access::Ask::Background).await
 }
@@ -1876,10 +1904,10 @@ async fn signed_in_as(
     client: &mut Client,
     ask: data_access::Ask,
 ) -> Result<(), String> {
-    if let Err(e) = claim_library(app, client).await {
-        let _ = client.sign_out();
-        return Err(e);
-    }
+    // Signing out here, a library held for a moment (a reader still open on Windows, the
+    // database busy) threw away a sign-in the person had just made, two-factor code and all,
+    // and the next start asked for both again.
+    claim_retrying(&CLAIM_WAITS, || claim_library(app, client)).await?;
     // The account's own subscriptions, now that its files are the ones in place.
     if app.try_state::<Feeds>().is_some() {
         load_subscriptions(app).await;
@@ -9241,6 +9269,41 @@ mod tests {
         around.done.lock().unwrap().clear();
         tauri::async_runtime::block_on(claim_as(&mut lib, dir, "b", &around)).unwrap();
         assert!(around.done.lock().unwrap().is_empty());
+    }
+
+    /// A claim stopped by a moment's hold is tried again until it goes through; one that never
+    /// does says its own reason, after a bounded number of tries.
+    #[test]
+    fn a_claim_held_for_a_moment_goes_through_and_one_that_never_does_says_why() {
+        let tries = std::cell::Cell::new(0);
+        let waits = [Duration::ZERO; 3];
+        let got = tauri::async_runtime::block_on(async {
+            claim_retrying(&waits, || {
+                tries.set(tries.get() + 1);
+                let n = tries.get();
+                async move {
+                    if n < 3 {
+                        Err("busy".to_string())
+                    } else {
+                        Ok(())
+                    }
+                }
+            })
+            .await
+        });
+        assert_eq!(got, Ok(()));
+        assert_eq!(tries.get(), 3);
+
+        tries.set(0);
+        let got = tauri::async_runtime::block_on(async {
+            claim_retrying(&waits, || {
+                tries.set(tries.get() + 1);
+                async { Err::<(), _>("held".to_string()) }
+            })
+            .await
+        });
+        assert_eq!(got, Err("held".into()));
+        assert_eq!(tries.get(), 4, "tried, then three times again, then said");
     }
 
     /// A folder that would not let go stops the switch: the library stays the last

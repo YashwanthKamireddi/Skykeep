@@ -34,7 +34,7 @@ import {
 import { Arriving, EmptyState } from "../components/EmptyState";
 import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
-import { useArriving, useRevision, useServiceState } from "../lib/sync";
+import { useArriving, usePreparing, useRevision } from "../lib/sync";
 import { dismissToast, toast, toastSaved, useErrorToast, useToastClearance } from "../components/Toast";
 import { UploadPanel, UploadStore } from "./photos/UploadPanel";
 import { RowMenu, type MenuEntry } from "../components/RowMenu";
@@ -1023,7 +1023,7 @@ export function PhotosView() {
   const outbox = useOutbox("photos");
   const arriving = useArriving("photos");
   // Apple still preparing the library: said as it is, in place of "you have none".
-  const { preparing } = useServiceState("photos");
+  const preparing = usePreparing("photos");
   const [view, setView] = useState<PhotoView>("library");
   /** An album open instead of a view. */
   const [album, setAlbum] = useState<PhotoAlbum | null>(null);
