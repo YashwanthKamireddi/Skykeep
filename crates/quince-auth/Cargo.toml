@@ -21,6 +21,8 @@ aes-gcm = { version = "0.10", default-features = false, features = ["aes", "allo
 reqwest_cookie_store = "0.8"
 cookie_store = { version = "0.21", features = ["serde_json"] }
 thiserror = "2"
+# The Apple Account password wiped from memory once used (session.rs, `kept_password`).
+zeroize = "1"
 # Looking up Apple's hosts for the client's own resolver (AppleOnly).
 tokio = { workspace = true, features = ["net", "time"] }
 # The updater's client (releases.rs), locked like Apple's: the reqwest the Tauri updater plugin
