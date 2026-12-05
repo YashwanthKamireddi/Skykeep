@@ -1,5 +1,5 @@
 import { ChevronRight, UsersRound } from "lucide-react";
-import { t, activeLanguage, type Key } from "../../lib/i18n";
+import { t, activeLanguage, type Key, plural } from "../../lib/i18n";
 import { displayName, type Contact, type Duplicates } from "../../lib/ipc";
 
 /** What a group of cards shares, in a sentence. */
@@ -30,7 +30,7 @@ export function DuplicatesBanner({ count, onOpen }: { count: number; onOpen: () 
       <span className="dupes-banner-text">
         <span className="dupes-banner-title">{t("ui.duplicatesFound")}</span>
         <span className="dupes-banner-sub">
-          {t(count === 1 ? "contacts.duplicatesOne" : "contacts.duplicatesMany", { count })}
+          {t(`contacts.duplicates${plural(count)}`, { count })}
         </span>
       </span>
       <ChevronRight size={16} strokeWidth={2} aria-hidden="true" className="dupes-banner-go" />

@@ -4,7 +4,7 @@
  * and, at the end, what did not go and why ("Duplicate item."), until Done slides it away. A
  * clean finish goes by itself after a moment.
  */
-import { t } from "../../lib/i18n";
+import { t, plural } from "../../lib/i18n";
 import { Progress, Spinner } from "../../components/Spinner";
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -72,7 +72,7 @@ const bytes = (n: number) => {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 };
 
-const items = (n: number) => t(n === 1 ? "photos.upItemOne" : "photos.upItemMany", { count: n.toLocaleString() });
+const items = (n: number) => t(`photos.upItem${plural(n)}`, { count: n.toLocaleString() });
 
 /** The file's own picture, made small by the app; a plain glyph for what cannot be drawn. */
 function Thumb({ id }: { id: string }) {

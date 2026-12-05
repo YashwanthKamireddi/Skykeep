@@ -15,6 +15,9 @@ pub mod room;
 // Used by the Windows folder; tested everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod downloads;
+// Used by the Windows folder; tested everywhere.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod failing;
 #[cfg(target_os = "linux")]
 pub mod fuse;
 pub mod transfer;

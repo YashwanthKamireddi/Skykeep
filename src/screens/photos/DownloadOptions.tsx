@@ -3,7 +3,7 @@
  * as captured or imported — and, including edits, Highest Resolution or Most Compatible. Each
  * row downloads at once; Escape or × closes.
  */
-import { t } from "../../lib/i18n";
+import { t, plural } from "../../lib/i18n";
 import { useActiveRef } from "../../lib/screen";
 import { useEffect, useRef } from "react";
 import { useModalFocus } from "../../lib/focus";
@@ -51,7 +51,7 @@ export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; 
             <img key={p.id} src={pictureSrc(p.id, "thumb")} alt="" />
           ))}
         </div>
-        <p className="px-dl-count">{t(n === 1 ? "photos.upItemOne" : "photos.upItemMany", { count: n.toLocaleString() })}</p>
+        <p className="px-dl-count">{t(`photos.upItem${plural(n)}`, { count: n.toLocaleString() })}</p>
         {row("originals", t("photos.unmodifiedOriginals"), t("photos.unmodifiedOriginalsHint"))}
         <p className="px-dl-head">{t("ui.includingEdits")}</p>
         {row("highestQuality", t("photos.highestQuality"), t("photos.highestQualityHint"))}

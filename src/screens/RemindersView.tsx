@@ -1,7 +1,7 @@
 import { dateLocale, dateText, dayOf, pad2, timeText, useClock } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
+import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { refusedLink, outsideHref } from "../lib/links";
 import { composing } from "../lib/keys";
@@ -2293,7 +2293,7 @@ export function RemindersView() {
                     className="rx-tag-chip"
                     data-tag={tag.name}
                     aria-current={current}
-                    aria-label={t(tag.open === 1 ? "reminders.tagCountOne" : "reminders.tagCountMany", { tag: tag.name, count: tag.open })}
+                    aria-label={t(`reminders.tagCount${plural(tag.open)}`, { tag: tag.name, count: tag.open })}
                     onClick={() => {
                       setQuery("");
                       setSelection({ type: "tag", name: tag.name });
@@ -2339,7 +2339,7 @@ export function RemindersView() {
             count={
               smartKind === "completed" && !searching
                 ? t("reminders.completedCount", { count: items.length - outstanding })
-                : t(outstanding === 1 ? "reminders.countOne" : "reminders.countMany", { count: outstanding })
+                : t(`reminders.count${plural(outstanding)}`, { count: outstanding })
             }
           >
             {searching ? t("reminders.resultsFor", { query: query.trim() }) : heading}

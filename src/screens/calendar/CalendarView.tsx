@@ -1,5 +1,5 @@
 import { toast, dismissToast, useErrorToast } from "../../components/Toast";
-import { t, activeLanguage, useI18n, type Key } from "../../lib/i18n";
+import { t, activeLanguage, useI18n, type Key, plural } from "../../lib/i18n";
 import { useHourCycle } from "../../lib/hourCycle";
 import { AppFoot } from "../../components/AppFoot";
 import { mapsHref, refusedLink, outsideHref } from "../../lib/links";
@@ -148,7 +148,7 @@ function repeatText(r: EventRepeat | null, withEnd = true): string {
     const [y, m, d] = r.until.split("-").map(Number);
     text = t("calendar.until", { repeat: text, date: dateText(new Date(y, m - 1, d), { day: "numeric", month: "short", year: "numeric" }) });
   } else if (r.count) {
-    text = t(r.count === 1 ? "calendar.timesOne" : "calendar.timesMany", { repeat: text, count: r.count });
+    text = t(`calendar.times${plural(r.count)}`, { repeat: text, count: r.count });
   }
   return text;
 }
@@ -2479,7 +2479,7 @@ const MonthView = memo(function MonthView({
                       tabIndex={isSelected ? 0 : -1}
                       aria-current={sameDay(day, today) ? "date" : undefined}
                       aria-label={list.length
-                        ? t(list.length === 1 ? "calendar.dayItemsOne" : "calendar.dayItemsMany", { date: dateText(day, { dateStyle: "full" }), count: list.length })
+                        ? t(`calendar.dayItems${plural(list.length)}`, { date: dateText(day, { dateStyle: "full" }), count: list.length })
                         : dateText(day, { dateStyle: "full" })}
                       onClick={() => onSelect(day)}
                       onDoubleClick={(e) => onCreate(day, { x: e.clientX, y: e.clientY })}
@@ -3986,7 +3986,7 @@ function RepeatRows({ draft, editable, onChange }: {
                     if (!composing(e) && e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
                   }}
                 />
-                <span className="rx-every-unit">{t(rule.count === 1 ? "calendar.timeUnitOne" : "calendar.timeUnitMany")}</span>
+                <span className="rx-every-unit">{t(`calendar.timeUnit${plural(rule.count)}`)}</span>
               </span>
             ) : null}
             {rule.until ? (
