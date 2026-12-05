@@ -21,6 +21,8 @@ aes-gcm = { version = "0.10", default-features = false, features = ["aes", "allo
 reqwest_cookie_store = "0.8"
 cookie_store = { version = "0.21", features = ["serde_json"] }
 thiserror = "2"
+# The Apple Account password wiped from memory once used (session.rs, `kept_password`).
+zeroize = "1"
 # Looking up Apple's hosts for the client's own resolver (AppleOnly).
 tokio = { workspace = true, features = ["net", "time"] }
 # The updater's client (releases.rs), locked like Apple's: the reqwest the Tauri updater plugin
@@ -55,6 +57,11 @@ dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+# Writing Skykeep's credentials ourselves, kept on this computer (CRED_PERSIST_LOCAL_MACHINE):
+# the keyring crate writes CRED_PERSIST_ENTERPRISE, which a roaming profile copies to every
+# computer the person logs on to (session.rs, `credential`). The same version and features the
+# keyring crate already builds, so nothing new is compiled.
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
