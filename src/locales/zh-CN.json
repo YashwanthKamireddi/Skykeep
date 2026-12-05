@@ -830,7 +830,8 @@
     "unmodifiedOriginalsHint": "拍摄或导入时的原件",
     "allTimesIn": "所有时间均为 {zone}",
     "placeOf": "第 {n} 张，共 {count} 张",
-    "burstPlace": "连拍 · 第 {n} 张，共 {count} 张"
+    "burstPlace": "连拍 · 第 {n} 张，共 {count} 张",
+    "timeLeft": "还剩 {time}"
   },
   "reminders": {
     "title": "提醒事项",
@@ -1845,7 +1846,8 @@
     "addedOne": "已添加 {count} 个日程。",
     "addedMany": "已添加 {count} 个日程。",
     "notAddedOne": "{count} 个无法添加：",
-    "notAddedMany": "{count} 个无法添加："
+    "notAddedMany": "{count} 个无法添加：",
+    "importNamed": "导入“{name}”"
   },
   "quick": {
     "notes": "备忘录",

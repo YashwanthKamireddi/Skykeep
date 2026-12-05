@@ -830,7 +830,8 @@
     "unmodifiedOriginalsHint": "Originale wie aufgenommen oder importiert",
     "allTimesIn": "Alle Zeiten in {zone}",
     "placeOf": "{n} von {count}",
-    "burstPlace": "Serie · {n} von {count}"
+    "burstPlace": "Serie · {n} von {count}",
+    "timeLeft": "noch {time}"
   },
   "reminders": {
     "title": "Erinnerungen",
@@ -1845,7 +1846,8 @@
     "addedOne": "{count} Ereignis wurde hinzugefügt.",
     "addedMany": "{count} Ereignisse wurden hinzugefügt.",
     "notAddedOne": "{count} konnte nicht hinzugefügt werden:",
-    "notAddedMany": "{count} konnten nicht hinzugefügt werden:"
+    "notAddedMany": "{count} konnten nicht hinzugefügt werden:",
+    "importNamed": "„{name}“ importieren"
   },
   "quick": {
     "notes": "Notizen",

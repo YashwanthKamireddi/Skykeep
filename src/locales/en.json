@@ -830,7 +830,8 @@
     "unmodifiedOriginalsHint": "Originals as captured or imported",
     "allTimesIn": "All times are {zone}",
     "placeOf": "{n} of {count}",
-    "burstPlace": "Burst · {n} of {count}"
+    "burstPlace": "Burst · {n} of {count}",
+    "timeLeft": "{time} left"
   },
   "reminders": {
     "title": "Reminders",
@@ -1845,7 +1846,8 @@
     "addedOne": "{count} event was added.",
     "addedMany": "{count} events were added.",
     "notAddedOne": "{count} couldn’t be added:",
-    "notAddedMany": "{count} couldn’t be added:"
+    "notAddedMany": "{count} couldn’t be added:",
+    "importNamed": "Import “{name}”"
   },
   "quick": {
     "notes": "Notes",

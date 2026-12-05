@@ -830,7 +830,8 @@
     "unmodifiedOriginalsHint": "Asli seperti saat diambil atau diimpor",
     "allTimesIn": "Semua waktu dalam {zone}",
     "placeOf": "{n} dari {count}",
-    "burstPlace": "Beruntun · {n} dari {count}"
+    "burstPlace": "Beruntun · {n} dari {count}",
+    "timeLeft": "{time} lagi"
   },
   "reminders": {
     "title": "Pengingat",
@@ -1845,7 +1846,8 @@
     "addedOne": "{count} acara ditambahkan.",
     "addedMany": "{count} acara ditambahkan.",
     "notAddedOne": "{count} tidak dapat ditambahkan:",
-    "notAddedMany": "{count} tidak dapat ditambahkan:"
+    "notAddedMany": "{count} tidak dapat ditambahkan:",
+    "importNamed": "Impor “{name}”"
   },
   "quick": {
     "notes": "Catatan",

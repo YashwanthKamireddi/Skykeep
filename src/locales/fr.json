@@ -830,7 +830,8 @@
     "unmodifiedOriginalsHint": "Originaux tels que capturés ou importés",
     "allTimesIn": "Toutes les heures sont en {zone}",
     "placeOf": "{n} sur {count}",
-    "burstPlace": "Rafale · {n} sur {count}"
+    "burstPlace": "Rafale · {n} sur {count}",
+    "timeLeft": "{time} restants"
   },
   "reminders": {
     "title": "Rappels",
@@ -1845,7 +1846,8 @@
     "addedOne": "{count} événement a été ajouté.",
     "addedMany": "{count} événements ont été ajoutés.",
     "notAddedOne": "{count} n’a pas pu être ajouté :",
-    "notAddedMany": "{count} n’ont pas pu être ajoutés :"
+    "notAddedMany": "{count} n’ont pas pu être ajoutés :",
+    "importNamed": "Importer « {name} »"
   },
   "quick": {
     "notes": "Notes",
