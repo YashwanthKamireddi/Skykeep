@@ -325,7 +325,7 @@ async fn an_unknown_answer_from_signin_init_is_away_not_signed_out() {
         client.session().session_token.is_some(),
         "the session is kept"
     );
-    assert!(client.session().password.is_some(), "and the password");
+    assert!(client.session().password_kept, "and the password");
 
     // Past the sign-in's own cooldown (five seconds after one failed attempt), the next pass
     // signs back in.
@@ -571,7 +571,7 @@ async fn an_unreadable_signin_start_waits_before_the_next() {
 
     let mut client = client_for(&server, dir.path());
     assert!(client.resume().await.is_err());
-    assert!(client.session().password.is_some(), "the password is kept");
+    assert!(client.session().password_kept, "the password is kept");
     assert!(matches!(
         client.resume().await,
         Err(quince_auth::Error::CoolingDown { .. })
