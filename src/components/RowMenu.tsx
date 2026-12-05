@@ -1,5 +1,4 @@
 import { Portal } from "./Portal";
-import { useActiveRef } from "../lib/screen";
 import { useReturnFocus } from "../lib/focus";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -64,7 +63,6 @@ export function useTypeSelect(labels: () => string[]) {
  * Choosing anything, at any depth, closes every level.
  */
 export function RowMenu({ at, entries, onClose }: { at: Anchor; entries: MenuEntry[]; onClose: () => void }) {
-  const live = useActiveRef();
   // Closed with the focus still in it (Escape, or a choice that opens nothing), the focus goes
   // back to what opened it — its ⋯, or the row a menu key opened it from. Left on the menu that
   // went, it fell to the page and the keys began again from the top.
@@ -94,7 +92,6 @@ export function RowMenu({ at, entries, onClose }: { at: Anchor; entries: MenuEnt
     // Escape closes the menu wherever the keys are: focus is not always in it — a submenu
     // that closed under the pointer took the focus it held with it.
     const key = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key !== "Escape" || (e.target as HTMLElement | null)?.closest?.(".row-menu")) return;
       e.preventDefault();
       e.stopPropagation();

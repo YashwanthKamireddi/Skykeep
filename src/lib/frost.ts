@@ -7,7 +7,7 @@
  */
 import { onThemes, storedThemeFile, themeDrawn, themesRead, wantsFrost } from "./themes.ts";
 
-export interface FrostState {
+interface FrostState {
   /** This window is see-through. */
   now: boolean;
   /** The desktop can show see-through windows at all. */
@@ -19,7 +19,7 @@ export interface FrostState {
 let state: FrostState | null = null;
 
 /** Whether frosted is wanted now: the theme in use asks for it. */
-export function frostWanted(): boolean {
+function frostWanted(): boolean {
   const file = storedThemeFile();
   return file !== null && wantsFrost(themeDrawn(file));
 }

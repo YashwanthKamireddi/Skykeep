@@ -3,7 +3,7 @@ import { ToastHost, toast } from "../components/Toast";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { EmptyState } from "../components/EmptyState";
 import { StatusLine } from "../components/StatusLine";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, DATA_ACCESS, messageOf, NEW_EVENT, SYNCED, type AccountInfo, type DataAccess } from "../lib/ipc";
@@ -66,7 +66,7 @@ const DriveView = apps.drivews.Screen;
 const PhotosView = apps.photos.Screen;
 const SettingsView = apps.settings.Screen;
 import { ScreenBoundary } from "../components/ScreenBoundary";
-import { ScreenActive, modalOpen } from "../lib/screen";
+import { modalOpen } from "../lib/screen";
 // Only when asked for (Ctrl-/): the window opens without its code.
 const ShortcutsSheet = lazy(() => import("../components/ShortcutsSheet").then((m) => ({ default: m.ShortcutsSheet })));
 
@@ -218,9 +218,9 @@ void listenHere(NEW_EVENT, startNewEvent).catch(() => {});
  * entry or the tray). */
 const ONLY = new URLSearchParams(window.location.search).get("app");
 /**
- * Every window is one thing, as on a Mac (docs/apps-as-windows.md). An app's own window is that
- * app alone: its own folders are the window's sidebar, with the account and sync status at
- * their foot, and no switcher of the six. Skykeep's own window, signed in, is Settings alone.
+ * Every window is one thing, as on a Mac (ARCHITECTURE.md, Desktop shell). An app's own window
+ * is that app alone: its own folders are the window's sidebar, with the account and sync status
+ * at their foot, and no switcher of the six. Skykeep's own window, signed in, is Settings alone.
  * Another app asked for from either (a link, Calendar's Show in Reminders) opens in its own
  * window, and Settings in Skykeep's.
  */
@@ -295,8 +295,9 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   useEffect(() => {
     if (access?.state === "webAccessOff") setWebAccess(false);
   }, [access]);
-  /** When each service last synced, while an approval is awaited: one with a copy here keeps it. */
-  const [lastSynced, setLastSynced] = useState<Record<string, number | null>>({});
+  /** When each service last synced, while an approval is awaited: one with a copy here keeps it.
+   *  Null until first read. */
+  const [lastSynced, setLastSynced] = useState<Record<string, number | null> | null>(null);
   useEffect(() => {
     if (!access || access.state === "open") return undefined;
     const read = () =>
@@ -367,47 +368,55 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
    * this computer yet, or as a card over it when there is — its copy stays readable meanwhile.
    */
   const frontService = selected && selected !== "settings" ? serviceOf(selected) : null;
-  const approval: "screen" | "notice" | null =
-    frontService && access && awaitsApproval(access, frontService) ? (lastSynced[frontService] ? "notice" : "screen") : null;
+  const waits = Boolean(frontService && access && awaitsApproval(access, frontService));
+  /*
+   * Until it is known whether this computer has a copy, what was in front stays — the approval
+   * screen as the window opens, the app once it has shown. The app is not drawn under the
+   * approval screen (out of sight it would still answer keys and draw menus), so putting the
+   * approval screen up for the moment that answer takes would throw away the app's place and
+   * selection when Apple begins waiting on an approval while it is open.
+   */
+  const lastApproval = useRef<"screen" | "notice" | null>("screen");
+  const approval: "screen" | "notice" | null = !waits
+    ? null
+    : lastSynced
+      ? lastSynced[frontService!]
+        ? "notice"
+        : "screen"
+      : lastApproval.current;
+  // Only once Apple's answer on approvals is in: before it, nothing has been decided.
+  if (access) lastApproval.current = approval;
   const noScreen =
     Boolean(error) || (ready && (!selected || webAccess === false || approval === "screen" || atIcloud !== null));
   useEffect(() => {
     if (noScreen) drawn();
   }, [noScreen, drawn]);
 
-  // The screens opened so far, in the order they were first opened.
-  const keptRef = useRef<string[]>([]);
-  if (webAccess !== false && selected && SCREENS.some((s) => s.key === selected) && !keptRef.current.includes(selected)) {
-    keptRef.current = [...keptRef.current, selected];
-  }
-  const kept = keptRef.current;
+  // This window's app, drawn unless the approval screen stands in its place.
+  const app = selected && SCREENS.some((s) => s.key === selected) && approval !== "screen" ? selected : null;
   /**
-   * Each screen's element, made once and handed back the same ever after: React passes over an
-   * element it has already drawn, so the sidebar moving, the window's title changing or a sync
-   * landing in this component no longer draws every screen kept here again — each switch of
-   * app used to redraw all of them, out of sight or not. What they read from context (the sync,
-   * whether they are in front) still reaches them.
+   * The app's element, made once for as long as it shows and handed back the same: React passes
+   * over an element it has already drawn, so the sidebar pane moving, an approval's status being
+   * read again or the window's title changing here never draws the whole app again. What it
+   * reads from context (the sync) still reaches it.
    */
-  const made = useRef(new Map<string, JSX.Element>());
-  const screenFor = (key: string) => {
-    let el = made.current.get(key);
-    if (!el) made.current.set(key, (el = makeScreen(key)));
-    return el;
-  };
-  const makeScreen = (key: string) =>
-    key === "calendar" ? (
-      <CalendarView />
-    ) : key === "reminders" ? (
-      <RemindersView />
-    ) : key === "notes" ? (
-      <NotesView />
-    ) : key === "contacts" ? (
-      <ContactsView />
-    ) : key === "photos" ? (
-      <PhotosView />
-    ) : (
-      <DriveView />
-    );
+  const appScreen = useMemo(
+    () =>
+      app === null ? null : app === "calendar" ? (
+        <CalendarView />
+      ) : app === "reminders" ? (
+        <RemindersView />
+      ) : app === "notes" ? (
+        <NotesView />
+      ) : app === "contacts" ? (
+        <ContactsView />
+      ) : app === "photos" ? (
+        <PhotosView />
+      ) : (
+        <DriveView />
+      ),
+    [app],
+  );
 
   /** This window's one thing, or another app's window, or Settings in Skykeep's window. */
   const choose = (key: string) => {
@@ -547,28 +556,17 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
                   </Suspense>
                 </ScreenBoundary>
               )}
-              {/* Each screen is kept once opened, out of sight while another is in front:
-                  coming back is instant, and finds it as it was left — its place, its
-                  selection, its scroll — as a Mac app's windows are. Out of sight it is inert,
-                  draws no menus and answers no keys (lib/screen). */}
               {approval === "screen" && access && frontService && (
                 <ApprovalScreen access={access} onAccess={setAccess} />
               )}
-              {kept.map((key) => {
-                const on = key === selected && approval !== "screen";
-                return (
-                  <div key={key} className="screen-slot" hidden={!on} {...(on ? {} : { inert: "" })}>
-                    <ScreenActive.Provider value={on}>
-                      <ScreenBoundary name={appName(key) ?? key}>
-                        <Suspense fallback={null}>
-                          {screenFor(key)}
-                          {on && <Drawn then={drawn} />}
-                        </Suspense>
-                      </ScreenBoundary>
-                    </ScreenActive.Provider>
-                  </div>
-                );
-              })}
+              {app && (
+                <ScreenBoundary key={app} name={appName(app) ?? app}>
+                  <Suspense fallback={null}>
+                    {appScreen}
+                    <Drawn then={drawn} />
+                  </Suspense>
+                </ScreenBoundary>
+              )}
             </>
           )}
           {ready && services.length === 0 && (
@@ -579,7 +577,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
         </main>
         <ToastHost>
           {approval === "notice" && access && frontService && (
-            <ApprovalNotice access={access} lastSyncedAt={lastSynced[frontService] ?? null} onAccess={setAccess} />
+            <ApprovalNotice access={access} lastSyncedAt={lastSynced?.[frontService] ?? null} onAccess={setAccess} />
           )}
           <UpdateNotice />
         </ToastHost>

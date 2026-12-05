@@ -24,7 +24,7 @@ const logCalls = () => {
       (window.__calls ??= []).push(cmd);
       if (cmd === "window_ready") {
         // What is on the page at the moment the window is shown.
-        const pane = document.querySelector(".content .screen-slot:not([hidden])");
+        const pane = document.querySelector("main.content");
         window.__readyAt = {
           needsYou: args?.needsYou,
           rows: document.querySelectorAll(".source-row").length,

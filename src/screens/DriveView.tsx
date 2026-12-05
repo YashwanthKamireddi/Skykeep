@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
-import { overlayOpen, useActiveRef, useScreenActive } from "../lib/screen";
+import { overlayOpen } from "../lib/screen";
 import { useModalFocus } from "../lib/focus";
 import { useRevision } from "../lib/sync";
 import { toastSaved, useErrorToast } from "../components/Toast";
@@ -523,10 +523,9 @@ function InfoSheet({ item, where, thumb, onClose }: { item: DriveItem; where: st
   const done = useRef<HTMLButtonElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
-  const live = useActiveRef();
   useEffect(() => {
     const id = window.setTimeout(() => done.current?.focus(), 0);
-    const onKey = (e: KeyboardEvent) => live.current && e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => { window.clearTimeout(id); window.removeEventListener("keydown", onKey); };
   }, [onClose]);
@@ -973,11 +972,7 @@ export function DriveView() {
   // folders it touched and says which: the one in front is redrawn from the library, with no
   // request of its own. Coming back to the window still looks at once, for the app libraries
   // (Pages, Numbers…) the feed does not cover.
-  const shown = useScreenActive();
-  const shownNow = useRef(shown);
-  shownNow.current = shown;
   useEffect(() => {
-    if (!shown) return undefined;
     // Never over a change of this computer's own still on its way: a check read before a
     // rename reached Apple would put the old name back for a moment.
     const look = () => {
@@ -989,14 +984,12 @@ export function DriveView() {
       document.removeEventListener("visibilitychange", look);
       window.removeEventListener("focus", look);
     };
-  }, [shown, refresh]);
-  // Heard for as long as the screen lives, not only while it shows: a folder that changed
-  // behind another app is read when it comes back (the look above).
+  }, [refresh]);
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
     listen<string[]>("quince://drive-changed", (e) => {
-      if (shownNow.current && !writingRef.current && e.payload.includes(hereRef.current)) void refresh(false);
+      if (!writingRef.current && e.payload.includes(hereRef.current)) void refresh(false);
     })
       .then((unlisten) => {
         // Stopping may throw where there is no event system behind the page (see the
@@ -1018,16 +1011,11 @@ export function DriveView() {
     };
   }, [refresh]);
   const revision = useRevision("drive");
-  // A pass that lands while another screen is in front is read when this one comes back, once
-  // (a screen out of sight stays mounted): each landing asked Apple for the folder again.
-  const seen = useRef(revision);
-  if (shown) seen.current = revision;
-  const due = seen.current;
-  const firstRevision = useRef(due);
+  const firstRevision = useRef(revision);
   useEffect(() => {
-    if (due === firstRevision.current) return;
+    if (revision === firstRevision.current) return;
     void refresh();
-  }, [due, refresh]);
+  }, [revision, refresh]);
 
   const download = useCallback(async (item: DriveItem) => {
     markBusy(item.drivewsid, true);
@@ -1594,9 +1582,6 @@ export function DriveView() {
         .onDragDropEvent((event) => {
           // A row of Drive's own being moved is not a file arriving from this machine.
           if (dragItem.current) return;
-          // Only while Drive is the screen in front: a file dropped onto a note, with Drive
-          // kept in the background, went up to iCloud Drive as well.
-          if (!shownNow.current) return;
           const p = event.payload;
           // Over a folder's row, the files go into that folder, as Finder drops them; anywhere
           // else, into the folder that is open.
@@ -1804,10 +1789,9 @@ export function DriveView() {
   // folder, Ctrl-[ and Ctrl-] go back and forward, F2 renames, Ctrl-D duplicates, Ctrl-C and
   // Ctrl-V copy and paste (Ctrl-Alt-V moves), Delete moves to Recently Deleted, Ctrl-A selects
   // all, and Space shows the selected file large, as Quick Look does.
-  const live = useActiveRef();
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (!live.current || e.defaultPrevented || inTrash || inRecents) return;
+    if (e.defaultPrevented || inTrash || inRecents) return;
     if (renaming || creatingFolder || moving || info) return;
     // Ctrl-F, as Finder's Command-F: to the search field, from anywhere in the folder.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !overlayOpen()) {
@@ -1914,7 +1898,7 @@ export function DriveView() {
   // The mouse's own Back and Forward buttons, as every file manager takes them.
   const sideButton = useRef<(e: MouseEvent) => void>(() => {});
   sideButton.current = (e: MouseEvent) => {
-    if (!live.current || inTrash || inRecents || (e.button !== 3 && e.button !== 4)) return;
+    if (inTrash || inRecents || (e.button !== 3 && e.button !== 4)) return;
     e.preventDefault();
     travel(e.button === 3 ? -1 : 1);
   };
@@ -1941,7 +1925,8 @@ export function DriveView() {
 
   /**
    * Drive's own sidebar, as Finder's: iCloud Drive, Recents and Recently Deleted, the account
-   * and how fresh Drive is at its foot — as every app's window has (docs/apps-as-windows.md).
+   * and how fresh Drive is at its foot — as every app's window has (ARCHITECTURE.md, Desktop
+   * shell).
    */
   const frame = (pane: React.ReactNode) => (
     <div className="dx">
@@ -2666,10 +2651,8 @@ function MoveDialog({
 
   // A sheet is modal: Escape leaves it exactly as Cancel would, and it must not be possible
   // to tab out into the page still open underneath.
-  const live = useActiveRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key === "Escape") onCancel();
     };
     document.addEventListener("keydown", onKey);

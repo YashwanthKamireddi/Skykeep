@@ -10,7 +10,6 @@ import {
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, messageOf, SYNCED, type ItemChanges, type Refresh } from "./ipc";
-import { useScreenActive } from "./screen";
 import { t } from "./i18n";
 
 /**
@@ -341,63 +340,19 @@ export function useRevision(...services: string[]): number {
 }
 
 /**
- * `useRevision`, for a screen kept out of sight: it holds still while another screen is in
- * front, and catches up once when this one comes back. Each pass that landed used to have every
- * kept screen read its whole list again behind the one being looked at (lib/screen).
- */
-export function useShownRevision(...services: string[]): number {
-  const revision = useRevision(...services);
-  const active = useScreenActive();
-  const seen = useRef(revision);
-  if (active) seen.current = revision;
-  return seen.current;
-}
-
-/**
  * For a screen that redraws only what a pass changed. `apply` is handed the ids of the items a
  * pass added, changed and removed in `service`, as each lands; the revision returned moves only
- * for a change whose items could not be named, which the screen reads whole. A screen kept out
- * of sight holds both until it comes back, then takes them once — the items put together.
+ * for a change whose items could not be named, which the screen reads whole.
  *
  * Every other screen keeps reading by `useRevision`, which moves for both.
  */
 export function useItemChanges(service: string, apply: (items: ItemChanges) => void): number {
   const { subscribe } = useSyncActions();
   const whole = useSyncSelect((s) => revisionOf(s.wholeRevisions, [service]));
-  const active = useScreenActive();
-  const seen = useRef(whole);
-  if (active) seen.current = whole;
-  const latest = useRef({ apply, active });
-  latest.current = { apply, active };
-  const waiting = useRef<ItemChanges | null>(null);
-  useEffect(
-    () =>
-      subscribe(service, (items) => {
-        if (latest.current.active) latest.current.apply(items);
-        else waiting.current = joinItems(waiting.current, items);
-      }),
-    [service, subscribe],
-  );
-  useEffect(() => {
-    if (!active || !waiting.current) return;
-    const items = waiting.current;
-    waiting.current = null;
-    latest.current.apply(items);
-  }, [active]);
-  return seen.current;
-}
-
-/** Two passes' items as one: an id named twice is read again once, as changed. */
-function joinItems(a: ItemChanges | null, b: ItemChanges): ItemChanges {
-  if (!a) return b;
-  const named = new Set([...a.added, ...a.changed, ...a.removed]);
-  const twice = new Set([...b.added, ...b.changed, ...b.removed].filter((id) => named.has(id)));
-  const keep = (ids: string[]) => ids.filter((id) => !twice.has(id));
-  return {
-    added: [...keep(a.added), ...keep(b.added)],
-    changed: [...new Set([...a.changed, ...b.changed, ...twice])],
-    removed: [...keep(a.removed), ...keep(b.removed)],
-  };
+  const latest = useRef(apply);
+  latest.current = apply;
+  useEffect(() => subscribe(service, (items) => latest.current(items)), [service, subscribe]);
+  return whole;
 }
 
 /** "just now", "4 min ago", "yesterday" — how old the library is, in words. */

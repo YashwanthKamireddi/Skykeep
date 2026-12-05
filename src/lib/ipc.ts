@@ -11,7 +11,7 @@ type Status = {
 };
 
 /** A change made here waiting for Apple. */
-export type WaitingChange = { service: string; record: string; kind: string };
+type WaitingChange = { service: string; record: string; kind: string };
 /** A change Apple turned down for good, kept with what it held. */
 export type RefusedChange = {
   id: number;
@@ -27,7 +27,7 @@ export type OutboxStatus = { waiting: WaitingChange[]; refused: RefusedChange[] 
 export type SignInResult = "complete" | "needs_two_factor";
 
 /** `mode` is how Apple reaches the number: "sms", or "voice" for one it calls. */
-export type TrustedPhone = { id: number; maskedNumber: string; mode?: string };
+type TrustedPhone = { id: number; maskedNumber: string; mode?: string };
 export type TwoFactorOptions = {
   trustedDeviceCount: number;
   phones: TrustedPhone[];
@@ -39,7 +39,7 @@ export type TwoFactorOptions = {
 /** How one service's refresh ended. `paused`: Advanced Data Protection keeps it until the
  * next approval — waiting, not failed. `preparing`: Apple is still preparing it (a Photos
  * library just turned on) — nothing was read, and it is looked at again in a while. */
-export type SyncOutcome = "ok" | "unavailable" | "failed" | "paused" | "preparing";
+type SyncOutcome = "ok" | "unavailable" | "failed" | "paused" | "preparing";
 
 export type ServiceReport = {
   service: string;
@@ -139,7 +139,7 @@ type UnfinishedDownload = { key: string; title: string; items: DriveItem[]; save
 export const UPDATE = "quince://update";
 
 /** Who updates this copy of Skykeep: itself, or the package manager it came from. */
-export type UpdateInstall = "here" | "packageManager" | "flatpak" | "store" | "development" | "manual";
+type UpdateInstall = "here" | "packageManager" | "flatpak" | "store" | "development" | "manual";
 export type UpdateStatus = {
   install: UpdateInstall;
   /** Check for Updates Automatically. */
@@ -1133,7 +1133,7 @@ export type DriveItem = {
 };
 
 /** What Apple says about an item's share: whose, and which way it goes. */
-export type DriveShare = {
+type DriveShare = {
   direction: "TO_ME" | "FROM_ME" | null;
   shareName: string | null;
   recordName: string | null;
@@ -1336,7 +1336,7 @@ export type ImportEvent = {
   duplicate: boolean;
 };
 
-export type ImportContact = { name: string; detail: string | null; known: boolean };
+type ImportContact = { name: string; detail: string | null; known: boolean };
 
 /** What a file opened with Skykeep holds, read on this computer before anything is sent. */
 export type Arrival =
@@ -1396,7 +1396,7 @@ export const contactsApi = {
 
 /** An early alert: `count` units before a reminder is due. Unit 0 minutes, 1 hours, 2 days,
  * 3 weeks, 4 months — Apple's numbering. */
-export type EarlyAlert = { id: string; count: number; unit: number };
+type EarlyAlert = { id: string; count: number; unit: number };
 
 /** What sits beside one reminder: its tags (no `#`), link and early alerts. */
 export type ReminderDetail = {
@@ -1424,9 +1424,9 @@ export type ReminderMarks = {
   url: string | null;
 };
 /** A place a reminder rings at; `proximity` is "arriving" or "leaving". */
-export type PlaceAlarm = { title: string | null; proximity: string | null; kind: string };
+type PlaceAlarm = { title: string | null; proximity: string | null; kind: string };
 /** The person a reminder comes up for when messaging them. */
-export type MessagingPerson = { name: string | null; handles: string[] };
+type MessagingPerson = { name: string | null; handles: string[] };
 /** The rest of the phone's Details screen. `urgent` is null until known. */
 export type ReminderMore = {
   guid: string;
@@ -1529,7 +1529,7 @@ export const EXPORT_PROGRESS = "quince://export";
 /** What a cancelled export answers, to tell it from a failure. */
 export const EXPORT_CANCELLED = "Export cancelled.";
 
-export type ExportService = "notes" | "reminders" | "contacts" | "calendar" | "drive" | "photos";
+type ExportService = "notes" | "reminders" | "contacts" | "calendar" | "drive" | "photos";
 /** Which service (`step` of `steps`, from 1) and how far through it. */
 export type ExportProgress = { service: ExportService; step: number; steps: number; done: number; total: number };
 type ExportSummary = {
@@ -1614,7 +1614,7 @@ export const backupApi = {
 };
 
 /** Freeing up iCloud space: photos checked of all asked for, removed and their bytes, and those kept and why. */
-export type FreeUpProgress = {
+type FreeUpProgress = {
   running: boolean;
   checked: number;
   total: number;
@@ -1635,7 +1635,7 @@ export type FreeUpPlan = {
 };
 
 /** An iCloud Drive file that may leave iCloud: the backup holds it and Apple still has it. */
-export type DriveFreeItem = { id: string; name: string; folder: string; bytes: number };
+type DriveFreeItem = { id: string; name: string; folder: string; bytes: number };
 
 /** Freeing up iCloud Drive: the files that may leave, largest first, and what stays and why. */
 export type DriveFreePlan = {

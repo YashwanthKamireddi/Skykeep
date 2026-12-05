@@ -28,6 +28,15 @@ const all = await offered();
 ok(all.length === 3 && all.every((x) => ["#home", "#errands", "#fitness"].includes(x)), `focused, it offers the account's tags  ${JSON.stringify(all)}`);
 ok(all[0] === "#home", `the most used first  ${JSON.stringify(all)}`);
 ok((await input.getAttribute("aria-expanded")) === "true", "the field says its list is open");
+// A right-click on a suggestion takes nothing, as on the Mac; only the main button picks.
+await page.locator(".rx-tag-suggest [role=option]", { hasText: "#errands" }).click({ button: "right" });
+await page.waitForTimeout(150);
+ok((await added()).length === 0, `a right-click on a suggestion takes nothing  ${JSON.stringify(await added())}`);
+// The row's own menu, which the right-click opened, put away.
+await page.keyboard.press("Escape");
+await page.waitForTimeout(100);
+await input.focus();
+await page.waitForTimeout(100);
 
 await input.fill("e");
 await page.waitForTimeout(100);

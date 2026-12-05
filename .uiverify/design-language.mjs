@@ -29,7 +29,7 @@ const go = async (page, s) => {
 // What the visible screen's head measures: its title's top, its tallest hairline's top, its first
 // source-list heading's left edge.
 const head = (page) => page.evaluate(() => {
-  const slot = [...document.querySelectorAll("main.content .screen-slot")].find((e) => !e.hidden) ?? document.querySelector("main.content");
+  const slot = document.querySelector("main.content");
   const vis = (el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
   // Settings' first line is its pane's own (its h1 is for screen readers alone).
   const h1 = slot.querySelector(".prefs-column") ?? [...slot.querySelectorAll("h1")].find(vis);
