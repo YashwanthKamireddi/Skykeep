@@ -3560,8 +3560,9 @@ function ZoneField({ zone, at, editable, onChange }: { zone: string; at: number;
                 role="option"
                 aria-selected={i === lit}
                 className={`cx-zone-option${i === lit ? " is-lit" : ""}`}
-                // Chosen before the field loses focus and closes the list.
-                onMouseDown={(e) => { e.preventDefault(); choose(z); }}
+                // Chosen before the field loses focus and closes the list, by the main button
+                // only: a right-click on a zone chose it as well.
+                onMouseDown={(e) => { e.preventDefault(); if (e.button === 0) choose(z); }}
                 onMouseMove={() => setLit(i)}
               >
                 <span>{n.city}</span>

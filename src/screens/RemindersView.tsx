@@ -3817,10 +3817,11 @@ function TagsField({ reminder, tags, known, onOpen, onAdd, onRemove }: {
                     aria-selected={i === active}
                     className={i === active ? "is-active" : undefined}
                     onMouseEnter={() => setActive(i)}
-                    // Taken on press, before the field loses its focus to the click.
+                    // Taken on press, before the field loses its focus to the click. Only the
+                    // main button picks: a right-click on a suggestion took it as well.
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      pick(name);
+                      if (e.button === 0) pick(name);
                     }}
                   >
                     #{name}
