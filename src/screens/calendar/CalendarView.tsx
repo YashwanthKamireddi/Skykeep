@@ -1451,7 +1451,8 @@ export function CalendarView() {
       // copies it; ⌘V puts the copy on the selected day; Escape lets it go.
       const event = picked ? events.find((x) => x.guid === picked) ?? null : null;
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-      const inMenuNow = document.querySelector('[role="menu"], [role="alertdialog"], .modal-veil');
+      // A menu, a picker's list (search results, time zones), a confirm or a sheet has the keys.
+      const inMenuNow = document.querySelector('[role="menu"], [role="listbox"], [role="alertdialog"], .modal-veil');
       // Tab and Shift-Tab pick the next or previous event, as in Calendar on a Mac: soonest
       // first, from the calendar itself only, so the toolbar and sidebar Tab as they always
       // did. Past the last event (or before the first) the focus moves on as usual, so the
@@ -1505,7 +1506,7 @@ export function CalendarView() {
       // focused day in Month moves its selection with them instead, and has said so already.
       const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.defaultPrevented &&
         !(e.target as HTMLElement | null)?.closest?.('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]') &&
-        !document.querySelector('[role="menu"]');
+        !document.querySelector('[role="menu"], [role="listbox"]');
       if ((command || bare) && e.key === "ArrowLeft") shift(-1);
       else if ((command || bare) && e.key === "ArrowRight") shift(1);
       // ⌘T, and the bare T this screen always had.
