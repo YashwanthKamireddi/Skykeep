@@ -124,12 +124,26 @@
 }
 .px-sweep[hidden] { display: none; }
 .px-bar { isolation: isolate; }
+/* The header's edge over the photos, as the Mac draws a toolbar's over scrolling content: dense
+   where the title and the controls sit, then falling away along an eased curve to nothing, so no
+   edge of it is ever seen. A plateau to 58% and a straight fade drew a slab with a hard bottom
+   edge — on a dark window, a black band across every photo under it. */
 .px-bar::before {
   content: "";
   position: absolute;
-  inset: 0 0 -34px 0;
+  inset: 0 0 -56px 0;
   z-index: -1;
-  background: linear-gradient(to bottom, var(--scrim) 0, var(--scrim) 58%, color-mix(in srgb, var(--scrim) 0%, transparent) 100%);
+  background: linear-gradient(
+    to bottom,
+    var(--scrim) 0%,
+    color-mix(in srgb, var(--scrim) 96%, transparent) 20%,
+    color-mix(in srgb, var(--scrim) 86%, transparent) 36%,
+    color-mix(in srgb, var(--scrim) 68%, transparent) 50%,
+    color-mix(in srgb, var(--scrim) 46%, transparent) 64%,
+    color-mix(in srgb, var(--scrim) 25%, transparent) 78%,
+    color-mix(in srgb, var(--scrim) 9%, transparent) 90%,
+    transparent 100%
+  );
   pointer-events: none;
 }
 /* A frosted window (themes.ts): the fade is the window's own colour, see-through, and laid only
