@@ -7,6 +7,7 @@ import { dateLocale } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { t, activeLanguage, plural, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
+import { useUndoDelete } from "../lib/undo";
 import { putAway, watchNear } from "../lib/near";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -153,6 +154,8 @@ const defaultSort = (view: PhotoView): Sort => ({ by: view === "recents" ? "adde
 const orderOf = (view: PhotoView, album: PhotoAlbum | null, query: string, sorts: Partial<Record<PhotoView, Sort>>): Sort | null =>
   !query && !album && view !== "recentlyDeleted" && view !== "rated" ? (sorts[view] ?? defaultSort(view)) : null;
 const sameOrder = (a: Sort | null, b: Sort | null) => a?.by === b?.by && a?.oldest === b?.oldest;
+/** A delete Undo can take back: the photos, and the view they left as it was drawn then. */
+type PhotosDeleted = { ids: string[]; before: PhotoList | null; where: { view: PhotoView; album: PhotoAlbum | null; query: string; order: Sort | null } };
 const sortKey = (p: Photo, by: Sort["by"]) => (by === "added" ? (p.addedAt ?? p.takenAt) : p.takenAt);
 const readSorts = (): Partial<Record<PhotoView, Sort>> => {
   try {
@@ -2073,6 +2076,9 @@ export function PhotosView() {
       : !on && place === "favorites";
     if (leaves) setPhotos((all) => all?.without(ids) ?? all);
     else store.patch(ids, (x) => ({ ...x, [flag]: on }));
+    // A delete can be taken back (the toast's Undo, or Ctrl+Z), as Edit ▸ Undo Delete in Photos.
+    const deleted: PhotosDeleted | null = flag === "deleted" && on ? { ids: list, before, where: drawnNow.current } : null;
+    if (deleted) undo.offer(deleted, t(`photos.deleted${plural(n)}`, { count: n.toLocaleString() }));
     if (leaves) {
       setChosen((c) => new Set([...c].filter((id) => !ids.has(id))));
       // The viewer goes on to the next photo, or the one before at the end, or closes.
@@ -2090,10 +2096,34 @@ export function PhotosView() {
     } catch (e) {
       setPhotos(before);
       store.put(was);
+      if (deleted) undo.forget(deleted);
       setError(messageOf(e));
       read().catch(() => {});
     }
   };
+  /**
+   * Undo of a delete: the photos come back at once, each where it stood in the grid if the
+   * view they left is still the one showing, and are recovered behind, as Recover does. The
+   * viewer, open on another photo, goes to the one that came back, as Photos shows it again.
+   */
+  const undoDelete = (u: PhotosDeleted) => {
+    const now = photosNow.current;
+    const d = drawnNow.current;
+    const samePlace = d.view === u.where.view && d.album?.id === u.where.album?.id && d.query === u.where.query && sameOrder(d.order, u.where.order);
+    if (now && u.before && samePlace && place !== "recentlyDeleted") {
+      const next = now.restored(u.before, new Set(u.ids));
+      setPhotos(next);
+      if (open !== null) {
+        // The photo the viewer follows (it finds it again when the list moves) is this one now.
+        openId.current = u.ids[0];
+        setOpen(next.indexOf(u.ids[0]));
+      }
+    }
+    return changeAll(u.ids, "deleted", false);
+  };
+  // The grid's months are list boxes and the viewer a dialog, both the screen's own: not
+  // something over it that keeps the keys.
+  const undo = useUndoDelete(undoDelete, { inside: ".px-viewer, .px-grid" });
 
   /*
    * Albums, as Photos keeps them: every change shows at once and goes to iCloud behind it; a

@@ -24,7 +24,8 @@
     "refusedLink": "Skykeep 无法打开此类链接。",
     "notice": "通知",
     "show": "显示",
-    "ok": "好"
+    "ok": "好",
+    "undo": "撤销"
   },
   "sidebar": {
     "reminders": "提醒事项",
@@ -324,7 +325,9 @@
     "openItemsExplorerSingle": "跟随文件资源管理器的设置：单击打开。",
     "openItemsExplorerDouble": "跟随文件资源管理器的设置：双击打开。",
     "openItemsPlasmaSingle": "跟随 Plasma 的设置：单击打开。",
-    "openItemsPlasmaDouble": "跟随 Plasma 的设置：双击打开。"
+    "openItemsPlasmaDouble": "跟随 Plasma 的设置：双击打开。",
+    "driveFilesHeldOne": "1 个文件在另一个应用中打开。该应用关闭它后，它会存储到 iCloud。",
+    "driveFilesHeldMany": "{count} 个文件在另一个应用中打开。该应用关闭它们后，它们会存储到 iCloud。"
   },
   "signin": {
     "title": "连接您的 iCloud",
@@ -831,7 +834,9 @@
     "allTimesIn": "所有时间均为 {zone}",
     "placeOf": "第 {n} 张，共 {count} 张",
     "burstPlace": "连拍 · 第 {n} 张，共 {count} 张",
-    "timeLeft": "还剩 {time}"
+    "timeLeft": "还剩 {time}",
+    "deletedOne": "已删除 {count} 个项目",
+    "deletedMany": "已删除 {count} 个项目"
   },
   "reminders": {
     "title": "提醒事项",
@@ -1529,7 +1534,10 @@
     "pictureKinds": "请选择 JPEG、PNG、GIF、BMP 或 WebP 图片。",
     "pictureUnreadable": "无法读取此图片。请选择其他图片。",
     "pictureTooLarge": "此图片太大，无法使用。请选择较小的图片。",
-    "customLabelPlaceholder": "标签"
+    "customLabelPlaceholder": "标签",
+    "deletedNamed": "已删除“{name}”",
+    "deletedOne": "已删除 {count} 个联系人",
+    "deletedMany": "已删除 {count} 个联系人"
   },
   "drive": {
     "kinds": {
@@ -1679,7 +1687,12 @@
     "changedElsewhere": "“{name}”在这里显示后已在其他设备上更改，因此未被替换。",
     "pasteNotHere": "无法将 iCloud 云盘中其他位置的项目粘贴到 App 的文件夹中。请改为从这台电脑上传文件。",
     "quickLook": "快速查看：{name}",
-    "modifiedOn": "修改日期：{when}"
+    "modifiedOn": "修改日期：{when}",
+    "movedNamed": "已将“{name}”移到“最近删除”",
+    "movedOne": "已将 {count} 个项目移到“最近删除”",
+    "movedMany": "已将 {count} 个项目移到“最近删除”",
+    "notPutBack": "无法放回“{name}”。{reason} 它仍在“最近删除”中。",
+    "someNotPutBack": "{total} 个项目中有 {count} 个无法放回。{reason} 它们仍在“最近删除”中。"
   },
   "shortcuts": {
     "title": "键盘快捷键",

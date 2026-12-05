@@ -291,6 +291,31 @@ export class PhotoList {
     const pick = <T,>(xs: T[]) => xs.filter((_, i) => keep[i]);
     return new PhotoList({ ids: pick(this.ids), keys: pick(this.keys), marks: pick(this.marks), first: this.first, last: this.last }, this.store);
   }
+  /**
+   * The same list with `back` in it again, each where it stood in `earlier` (a read of this
+   * view from before they were taken out): an undone delete puts a photo back in its place in
+   * the grid, not at an end. Photos that arrived since keep their own places.
+   */
+  restored(earlier: PhotoList, back: Set<string>): PhotoList {
+    const missing = earlier.ids.flatMap((id, i) => (back.has(id) && this.indexOf(id) < 0 ? [i] : []));
+    if (missing.length === 0) return this;
+    const out: PhotoIndex = { ids: [], keys: [], marks: [], first: this.first, last: this.last };
+    const put = (from: PhotoList, i: number) => {
+      out.ids.push(from.ids[i]);
+      out.keys.push(from.keys[i]);
+      out.marks.push(from.marks[i]);
+    };
+    let next = 0;
+    for (let i = 0; i < this.ids.length; i++) {
+      // Every photo coming back that stood before this one in the earlier read goes first.
+      const was = earlier.indexOf(this.ids[i]);
+      if (was >= 0) while (next < missing.length && missing[next] < was) put(earlier, missing[next++]);
+      put(this, i);
+    }
+    while (next < missing.length) put(earlier, missing[next++]);
+    const ends = [this.first, this.last, earlier.first, earlier.last].filter((x): x is number => x !== null);
+    return new PhotoList({ ...out, first: ends.length ? Math.min(...ends) : null, last: ends.length ? Math.max(...ends) : null }, this.store);
+  }
   /** The same as `other` throughout: a read that changed nothing. */
   same(other: PhotoList | null): boolean {
     if (!other || other.length !== this.length || other.first !== this.first || other.last !== this.last) return false;

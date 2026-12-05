@@ -69,6 +69,10 @@ pub struct Waiting {
     /// Of `files`, those Apple refused for good (`Pending::settled`): not on their way, so no
     /// restart waits for them, and still shown with why.
     pub settled: u32,
+    /// Of `files`, those open in a program that lets no one change them (Word, on Windows):
+    /// each goes the moment that program lets go of it, and until then the person is told why
+    /// it waits rather than left to wonder (`cloud_local::held_by_programs`).
+    pub held: u32,
 }
 
 /// Names programs use for their own scratch files, which never leave this computer: Vim's

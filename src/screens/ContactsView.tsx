@@ -41,6 +41,7 @@ import { DuplicatesBanner, DuplicatesView } from "./contacts/Duplicates";
 import { keepSame } from "../lib/same";
 import { usePending } from "../lib/pending";
 import { composing } from "../lib/keys";
+import { useUndoDelete } from "../lib/undo";
 import { firstContact, letterOf, onSortByChange, search as searchBook, sortBy, sortedContacts } from "./contacts/search";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
 import { useWindowed, type Part } from "../lib/windowed";
@@ -171,6 +172,13 @@ function initials(contact: Contact): string {
     .map((p) => [...p][0]?.toUpperCase() ?? "")
     .join("");
 }
+
+/** A delete Undo can take back: each card as it was, the lists it was in, its addresses part by
+ *  part (read before it went), and when the deletes have all been made. */
+type ContactsDeleted = {
+  went: { card: Contact; lists: string[]; addresses: PostalAddress[] | null }[];
+  done: Promise<void>;
+};
 
 export function ContactsView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
@@ -307,6 +315,8 @@ export function ContactsView() {
   const [contactMenu, setContactMenu] = useState<(MenuAt & { contact: Contact; lists: boolean }) | null>(null);
   /** The card that is this person's own. */
   const [me, setMe] = useState<string | null>(null);
+  const meNow = useRef(me);
+  meNow.current = me;
   const [moreMenu, setMoreMenu] = useState<MenuAt | null>(null);
   /** A contact being deleted while a list is open: out of the list, or gone everywhere? */
   const [deleting, setDeleting] = useState<Contact | null>(null);
@@ -637,28 +647,37 @@ export function ContactsView() {
    * back as Apple holds them, so nothing stays on screen that did not happen.
    */
   const changeList = useCallback(
-    (predict: (lists: ContactList[]) => ContactList[], change: Parameters<typeof api.contactListWrite>[0]) => {
+    (
+      predict: (lists: ContactList[]) => ContactList[],
+      change: Parameters<typeof api.contactListWrite>[0],
+      // Sent only once this has settled: a card made here a moment ago is put in a list once
+      // Apple has the card, never before it exists there. Shown in the list meanwhile.
+      after?: Promise<unknown>,
+    ) => {
       setLists(predict);
       setError(null);
       pendingLists.current.push(predict);
       const settled = () => {
         pendingLists.current = pendingLists.current.filter((p) => p !== predict);
       };
-      const sent = queue.current.then(async () => {
-        try {
-          const guid = await api.contactListWrite(change);
-          settled();
-          await readLists();
-          return guid;
-        } catch (e) {
-          settled();
-          setError(messageOf(e));
-          await readLists().catch(() => {});
-          return null;
-        }
-      });
-      queue.current = sent;
-      return sent;
+      const send = () => {
+        const sent = queue.current.then(async () => {
+          try {
+            const guid = await api.contactListWrite(change);
+            settled();
+            await readLists();
+            return guid;
+          } catch (e) {
+            settled();
+            setError(messageOf(e));
+            await readLists().catch(() => {});
+            return null;
+          }
+        });
+        queue.current = sent;
+        return sent;
+      };
+      return after ? after.then(send, send) : send();
     },
     [readLists]
   );
@@ -802,6 +821,89 @@ export function ContactsView() {
   }, [draft, draftAddresses, sendAddresses, settleWrite, hold]);
 
   /**
+   * Cards made here (put back by Undo) that Apple does not have yet, each with what waits on
+   * it: a list can only name a card Apple already holds. Asked of the outbox when the card is
+   * saved (it may have gone already) and after every pass of sending.
+   */
+  const reaching = useRef(new Map<string, () => void>());
+  const checkReached = useCallback(() => {
+    if (reaching.current.size === 0) return;
+    api.outboxStatus().then(
+      (s) => {
+        const held = new Set([...(s?.waiting ?? []), ...(s?.refused ?? [])].filter((w) => w.service === "contacts").map((w) => w.record));
+        for (const [guid, done] of reaching.current) {
+          if (held.has(guid)) continue;
+          reaching.current.delete(guid);
+          done();
+        }
+      },
+      () => {},
+    );
+  }, []);
+  useEffect(checkReached, [outbox.tick, checkReached]);
+  const reached = (guid: string) => {
+    const at = new Promise<void>((done) => reaching.current.set(guid, done));
+    checkReached();
+    return at;
+  };
+
+  /**
+   * Undo of a delete. iCloud keeps no Recently Deleted for cards, so each is made again, as
+   * it was (its picture aside, which only Apple holds whole), and comes back at once, open, in
+   * the lists it was in, with its addresses part by part. A new card has a new id: the stand-in
+   * shown meanwhile takes it, and the selection with it.
+   */
+  const restoreContacts = async (u: ContactsDeleted) => {
+    // A delete still on its way into the library is let finish first, so the card made again
+    // never sits beside the one going.
+    await u.done;
+    if (u.went.length === 0) return;
+    setError(null);
+    const made = Date.now();
+    const stands = u.went.map((x, i): Contact => ({ ...x.card, guid: `pending-card-${made}-${i}`, etag: null, photoUrl: null, photoSignature: null, photoCrop: null }));
+    const ids = new Set(stands.map((c) => c.guid));
+    const predict = (all: Contact[]) => [...all.filter((c) => !ids.has(c.guid)), ...stands];
+    setContacts(predict);
+    const release = hold(predict);
+    setDraft(null);
+    setPicked(stands.length > 1 ? stands.map((c) => c.guid) : []);
+    setOpenGuid(stands[0].guid);
+    showRow(stands[0].guid, true);
+    let why: unknown = null;
+    for (const [i, x] of u.went.entries()) {
+      const stand = stands[i];
+      let guid: string;
+      try {
+        guid = await api.contactSave({ ...stand, guid: "" }, null);
+      } catch (e) {
+        why = e;
+        setContacts((all) => all.filter((c) => c.guid !== stand.guid));
+        continue;
+      }
+      setContacts((all) => all.map((c) => (c.guid === stand.guid ? { ...stand, guid } : c)));
+      setOpenGuid((cur) => (cur === stand.guid ? guid : cur));
+      setPicked((was) => was.map((g) => (g === stand.guid ? guid : g)));
+      if (x.addresses?.length) sendAddresses(guid, [], x.addresses.map((address) => ({ op: "add", address })), x.addresses);
+      if (x.lists.length) {
+        const there = reached(guid);
+        for (const l of x.lists) {
+          void changeList(
+            (ls) => ls.map((y) => (y.guid === l && !y.members.includes(guid) ? { ...y, members: [...y.members, guid] } : y)),
+            { guid: l, add: [guid] },
+            there,
+          );
+        }
+      }
+    }
+    release();
+    if (why) setError(messageOf(why));
+    settleWrite();
+  };
+  const undo = useUndoDelete(restoreContacts, { editing: () => draft !== null });
+  const listsNow = useRef(lists);
+  listsNow.current = lists;
+
+  /**
    * Deleting a person is not something to discover by accident. Inside a list, icloud.com
    * asks whether the card goes or only its place in the list — the same here.
    */
@@ -827,9 +929,35 @@ export function ContactsView() {
       const release = hold(predict);
       setDraft((d) => (d && going.has(d.guid) ? null : d));
       setError(null);
+      // Undo, from the moment they leave: each card as it was and the lists it was in. Its
+      // addresses part by part are read just before it goes, since the card alone holds only
+      // their lines.
+      let finished = () => {};
+      const step: ContactsDeleted = {
+        went: gone.map((card) => ({
+          card,
+          lists: listsNow.current.filter((l) => l.members.some((m) => m.toUpperCase() === card.guid.toUpperCase())).map((l) => l.guid),
+          addresses: null,
+        })),
+        done: new Promise((done) => (finished = done)),
+      };
+      // Offered only where the card can come back whole: Apple alone keeps a card's full
+      // picture (Skykeep holds only the cropped face), and My Card is Apple's to assign. Undone,
+      // either would come back short of what was deleted, so those keep the confirmation alone.
+      const whole = gone.every((c) => !c.photoUrl && c.guid.toUpperCase() !== meNow.current?.toUpperCase());
+      if (gone.length && whole) {
+        undo.offer(
+          step,
+          gone.length === 1 ? t("contacts.deletedNamed", { name: displayName(gone[0]) }) : t(`contacts.deleted${plural(gone.length)}`, { count: gone.length }),
+        );
+      }
       const kept: string[] = [];
       let why: unknown = null;
       for (const guid of guids) {
+        const keeping = step.went.find((x) => x.card.guid === guid);
+        if (keeping?.card.methods.some((m) => m.kind === "address")) {
+          keeping.addresses = await contactsApi.addresses(guid).catch(() => null);
+        }
         try {
           await api.contactDelete(guid);
         } catch (e) {
@@ -838,6 +966,9 @@ export function ContactsView() {
         }
       }
       release();
+      step.went = step.went.filter((x) => !kept.includes(x.card.guid));
+      if (step.went.length === 0) undo.forget(step);
+      finished();
       if (kept.length) {
         const back = gone.filter((c) => kept.includes(c.guid));
         setContacts((all) => [...all.filter((c) => !kept.includes(c.guid)), ...back]);
@@ -845,7 +976,7 @@ export function ContactsView() {
       }
       settleWrite();
     },
-    [settleWrite, hold]
+    [settleWrite, hold, undo.offer, undo.forget]
   );
   const removeContact = useCallback((guid: string) => removeContacts([guid]), [removeContacts]);
 

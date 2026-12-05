@@ -24,7 +24,8 @@
     "refusedLink": "Ce type de lien ne peut pas être ouvert depuis Skykeep.",
     "notice": "Information",
     "show": "Afficher",
-    "ok": "OK"
+    "ok": "OK",
+    "undo": "Annuler"
   },
   "sidebar": {
     "reminders": "Rappels",
@@ -324,7 +325,9 @@
     "openItemsExplorerSingle": "Comme dans l’Explorateur de fichiers : un clic ouvre.",
     "openItemsExplorerDouble": "Comme dans l’Explorateur de fichiers : un double-clic ouvre.",
     "openItemsPlasmaSingle": "Comme dans Plasma : un clic ouvre.",
-    "openItemsPlasmaDouble": "Comme dans Plasma : un double-clic ouvre."
+    "openItemsPlasmaDouble": "Comme dans Plasma : un double-clic ouvre.",
+    "driveFilesHeldOne": "1 fichier est ouvert dans une autre app. Il sera enregistré dans iCloud dès que cette app le fermera.",
+    "driveFilesHeldMany": "{count} fichiers sont ouverts dans une autre app. Ils seront enregistrés dans iCloud dès que cette app les fermera."
   },
   "signin": {
     "title": "Connecter votre iCloud",
@@ -831,7 +834,9 @@
     "allTimesIn": "Toutes les heures sont en {zone}",
     "placeOf": "{n} sur {count}",
     "burstPlace": "Rafale · {n} sur {count}",
-    "timeLeft": "{time} restants"
+    "timeLeft": "{time} restants",
+    "deletedOne": "{count} élément supprimé",
+    "deletedMany": "{count} éléments supprimés"
   },
   "reminders": {
     "title": "Rappels",
@@ -1529,7 +1534,10 @@
     "pictureKinds": "Choisissez une image JPEG, PNG, GIF, BMP ou WebP.",
     "pictureUnreadable": "Cette image ne peut pas être lue. Choisissez-en une autre.",
     "pictureTooLarge": "Cette image est trop grande. Choisissez-en une plus petite.",
-    "customLabelPlaceholder": "étiquette"
+    "customLabelPlaceholder": "étiquette",
+    "deletedNamed": "Contact « {name} » supprimé",
+    "deletedOne": "{count} contact supprimé",
+    "deletedMany": "{count} contacts supprimés"
   },
   "drive": {
     "kinds": {
@@ -1679,7 +1687,12 @@
     "changedElsewhere": "« {name} » a été modifié sur un autre appareil depuis son affichage ici, il n’a donc pas été remplacé.",
     "pasteNotHere": "Les éléments provenant d’ailleurs dans iCloud Drive ne peuvent pas être collés dans le dossier d’une app. Téléversez plutôt des fichiers depuis cet ordinateur.",
     "quickLook": "Coup d’œil : {name}",
-    "modifiedOn": "Modifié le {when}"
+    "modifiedOn": "Modifié le {when}",
+    "movedNamed": "« {name} » placé dans Suppressions récentes",
+    "movedOne": "{count} élément placé dans Suppressions récentes",
+    "movedMany": "{count} éléments placés dans Suppressions récentes",
+    "notPutBack": "« {name} » n’a pas pu être remis à sa place. {reason} Il se trouve toujours dans Suppressions récentes.",
+    "someNotPutBack": "{count} éléments sur {total} n’ont pas pu être remis à leur place. {reason} Ils se trouvent toujours dans Suppressions récentes."
   },
   "shortcuts": {
     "title": "Raccourcis clavier",

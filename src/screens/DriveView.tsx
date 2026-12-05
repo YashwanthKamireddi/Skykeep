@@ -3,6 +3,7 @@ import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { overlayOpen } from "../lib/screen";
 import { useModalFocus } from "../lib/focus";
+import { useUndoDelete } from "../lib/undo";
 import { useRevision } from "../lib/sync";
 import { toastSaved, useErrorToast } from "../components/Toast";
 import { ConfirmSheet, useConfirm } from "../components/Confirm";
@@ -117,6 +118,10 @@ const modified = (seconds: number | null, now = new Date()) => {
 };
 
 /** Apple busy, or the network away for a moment: a failure that passes on its own. */
+/** A delete Undo can take back: the folder it was made in, what went (once Apple has said),
+ *  and when every item has been asked for. */
+type DriveDeleted = { from: string; went: DriveItem[]; done: Promise<void> };
+
 function passing(message: string): boolean {
   return /busy|try (this one )?again in a minute|offline|can.t reach|network|timed out/i.test(message);
 }
@@ -1077,9 +1082,53 @@ export function DriveView() {
   );
 
   /**
+   * Undo of a delete, as Finder's Edit ▸ Undo Move to Trash: what went comes back into the
+   * folder it left at once, and is put back from Recently Deleted behind. Apple puts an item
+   * back only as Recently Deleted holds it now (its etag there, not the one it had in the
+   * folder), so Recently Deleted is read first and each item sent as it is found there. What
+   * Apple will not put back leaves the folder again, and the person is told it is still in
+   * Recently Deleted, where Recover can try again.
+   */
+  const putBack = async (step: DriveDeleted) => {
+    // A delete still on its way to Apple is let finish: put back before it reached Recently
+    // Deleted, there would be nothing there yet to put back.
+    await step.done;
+    const back = step.went;
+    if (back.length === 0) return;
+    setError(null);
+    // Shown again at once: no longer hidden in the folder it left, and its row back there if
+    // that folder is the one open (its listing no longer carries it).
+    setGone((g) => new Set([...g].filter((k) => !back.some((i) => k === goneKey(step.from, i.drivewsid)))));
+    if (hereRef.current === step.from) {
+      setItems((rows) => [...rows, ...back.filter((i) => !rows.some((r) => r.drivewsid === i.drivewsid))]);
+    }
+    let refused: { drivewsid: string; reason: string }[];
+    try {
+      const trash = await api.driveTrash();
+      // An item no longer there is sent as it was, and Apple's own refusal says why.
+      refused = await api.driveTrashOut(back.map((i) => trash.find((x) => x.drivewsid === i.drivewsid) ?? i), true);
+    } catch (e) {
+      refused = back.map((i) => ({ drivewsid: i.drivewsid, reason: messageOf(e) }));
+    }
+    const kept = back.filter((i) => refused.some((r) => r.drivewsid === i.drivewsid));
+    if (kept.length) {
+      setGone((g) => new Set([...g, ...kept.map((i) => goneKey(step.from, i.drivewsid))]));
+      const reason = refused[0].reason;
+      setError(
+        back.length === 1
+          ? t("drive.notPutBack", { name: driveName(back[0]), reason })
+          : t("drive.someNotPutBack", { count: kept.length, total: back.length, reason }),
+      );
+    }
+    if (kept.length < back.length) await refresh();
+  };
+  const undo = useUndoDelete(putBack);
+
+  /**
    * Delete, as Finder does it: no question, since it goes to Recently Deleted and comes back
    * from there. The row leaves at once and stays gone — Apple's listing can carry it for a
    * moment, and it used to flicker back — unless Apple refuses, when it returns and says why.
+   * Undo (the toast's, or Ctrl+Z) offers it back from the moment it leaves.
    */
   const removeAll = useCallback(
     async (list: DriveItem[]) => {
@@ -1088,6 +1137,14 @@ export function DriveView() {
       const from = hereRef.current;
       const ids = list.map((i) => goneKey(from, i.drivewsid));
       setGone((g) => new Set([...g, ...ids]));
+      let finished = () => {};
+      const step: DriveDeleted = { from, went: list, done: new Promise((done) => (finished = done)) };
+      undo.offer(
+        step,
+        list.length === 1
+          ? t("drive.movedNamed", { name: driveName(list[0]) })
+          : t(`drive.moved${plural(list.length)}`, { count: list.length }),
+      );
       const refused: string[] = [];
       let reason = "";
       // One after another: Apple turns a burst of deletes away as busy.
@@ -1125,6 +1182,10 @@ export function DriveView() {
           if (messageOf(e) !== KEPT) reason = messageOf(e);
         }
       }
+      // Undo puts back only what went; with nothing gone, there is nothing to offer.
+      step.went = list.filter((i) => !refused.includes(i.drivewsid));
+      if (step.went.length === 0) undo.forget(step);
+      finished();
       if (refused.length) {
         setGone((g) => {
           const next = new Set(g);
@@ -1135,7 +1196,7 @@ export function DriveView() {
       }
       if (refused.length < list.length) await refresh();
     },
-    [refresh, confirm]
+    [refresh, confirm, undo.offer, undo.forget]
   );
   const remove = useCallback((item: DriveItem) => removeAll([item]), [removeAll]);
 

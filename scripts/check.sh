@@ -349,6 +349,8 @@ pooled "new iCloud terms"  node .uiverify/icloud-terms.mjs
 pooled "security keys"     node .uiverify/security-key.mjs
 pooled "webkit: approval" env ENGINE=webkit node .uiverify/device-approval.mjs
 pooled "calendar undo"    node .uiverify/calendar-undo.mjs
+pooled "undo delete"      node .uiverify/undo-delete.mjs
+pooled "webkit: undo delete" env ENGINE=webkit node .uiverify/undo-delete.mjs
 pooled "backup"           node .uiverify/settings-backup.mjs
 pooled "report a problem" node .uiverify/report-problem.mjs
 pooled "webkit: report a problem" env ENGINE=webkit node .uiverify/report-problem.mjs

@@ -15,11 +15,13 @@ fn url(s: &str) -> reqwest::Url {
 /// `Expires` date forms browsers see from Apple, `Max-Age`, `SameSite=None`, newer attributes
 /// (`Partitioned`, `Priority`), a domain with and without its leading dot, an empty "delete"
 /// tombstone, and a token of the size Apple's are.
+// The dates are far ahead: one written as a day near when the test was made (5 Dec 2026)
+// expired on that day, and the test failed on every run after it.
 fn account_login_cookies() -> Vec<String> {
     let token = format!("\"v=2:t={}\"", "A".repeat(3500));
     vec![
         format!("X-APPLE-WEBAUTH-TOKEN={token}; Path=/; Domain=.icloud.com; Secure; HttpOnly"),
-        "X-APPLE-WEBAUTH-USER=\"v=1:s=0:d=12345678901\"; Expires=Sat, 05-Dec-2026 10:00:00 GMT; Path=/; Domain=.icloud.com; Secure; HttpOnly".into(),
+        "X-APPLE-WEBAUTH-USER=\"v=1:s=0:d=12345678901\"; Expires=Sat, 05-Dec-2099 10:00:00 GMT; Path=/; Domain=.icloud.com; Secure; HttpOnly".into(),
         "X-APPLE-DS-WEB-SESSION-TOKEN=\"AQEAAAAAAAAAAA==\"; Path=/; Domain=.icloud.com; Secure; HttpOnly; SameSite=None".into(),
         "X-APPLE-WEBAUTH-VALIDATE=\"v=1:t=AQAAAAAAAAAA\"; Path=/; Domain=icloud.com; Secure".into(),
         "X-APPLE-WEBAUTH-HSA-TRUST=\"8a7c0e3f2b1d\"; Max-Age=2592000; Expires=Thu, 03 Dec 2026 10:00:00 GMT; Path=/; Domain=.icloud.com; Secure; HttpOnly; Priority=High".into(),

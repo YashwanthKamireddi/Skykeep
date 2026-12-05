@@ -95,6 +95,7 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
       [[["Delete"]], "shortcuts.actions.deleteContact"],
       [[["Ctrl", "F"]], "shortcuts.actions.search"],
       [[["Ctrl", "A"]], "shortcuts.actions.selectAll"],
+      [[["Ctrl", "Z"]], "shortcuts.actions.undoTheLastDeletion"],
     ],
   },
   {
@@ -106,6 +107,7 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
       [[["Space"]], "shortcuts.actions.quickPreview"],
       [[["F2"]], "shortcuts.actions.rename"],
       [[["Delete"]], "shortcuts.actions.moveToRecentlyDeleted"],
+      [[["Ctrl", "Z"]], "shortcuts.actions.undoTheLastDeletion"],
     ],
   },
   {
@@ -122,6 +124,7 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
       [[["Ctrl", "0"]], "shortcuts.actions.resetZoom"],
       [[["Space"]], "shortcuts.actions.playAVideoOrLivePhoto"],
       [[["Esc"]], "shortcuts.actions.closeTheViewer"],
+      [[["Ctrl", "Z"]], "shortcuts.actions.undoTheLastDeletion"],
     ],
   },
 ];

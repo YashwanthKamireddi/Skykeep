@@ -1088,8 +1088,20 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           for (const n of noteList) per.set(n.folderGuid, (per.get(n.folderGuid) ?? 0) + 1);
           return [noteList.length, [...per.entries()]];
         }
-        case "contact_save": (window.__contactSaves ??= []).push(args); return "C-new";
-        case "contact_delete": (window.__contactDeletes ??= []).push(args); return null;
+        case "contact_save": {
+          (window.__contactSaves ??= []).push(args);
+          // A book that keeps what is done to it (`__contactsLive`, a test's): a new card is
+          // added under an id of its own, as the library adds it.
+          if (!window.__contactsLive || args.contact.guid) return "C-new";
+          const guid = `C-new-${window.__contactSaves.length}`;
+          contactList.push({ ...args.contact, guid });
+          return guid;
+        }
+        case "contact_delete": {
+          (window.__contactDeletes ??= []).push(args);
+          if (window.__contactsLive) { const at = contactList.findIndex((c) => c.guid === args.guid); if (at >= 0) contactList.splice(at, 1); }
+          return null;
+        }
         case "contacts_list": {
           if (!contactsFixture) return [];
           // Opt-in: a search answered with its matches only, as the library answers it.
@@ -1315,8 +1327,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         ]).slice();
         case "drive_trash_out": {
           // One request for all of them, as Recover All / Delete All send it.
-          (window.__trashBatches ??= []).push({ recover: args.recover, ids: args.items.map((i) => i.drivewsid) });
+          (window.__trashBatches ??= []).push({ recover: args.recover, ids: args.items.map((i) => i.drivewsid), etags: args.items.map((i) => i.etag) });
+          if (window.__putBackFail && args.recover) return args.items.map((i) => ({ drivewsid: i.drivewsid, reason: window.__putBackFail }));
           const ids = new Set(args.items.map((i) => i.drivewsid));
+          // Recovered into the folder it was deleted from, where a test keeps folders (__driveIn).
+          if (args.recover) for (const i of window.__trash ?? []) if (ids.has(i.drivewsid) && window.__driveIn?.[i.__from] && !window.__driveIn[i.__from].some((x) => x.drivewsid === i.drivewsid)) {
+            const { etag, expiresAt, restorePath, __from, ...item } = i;
+            window.__driveIn[__from].push({ ...item, etag: "back" });
+          }
           window.__trash = (window.__trash ?? []).filter((i) => !ids.has(i.drivewsid));
           for (const i of args.items) (window.__trashCalls ??= []).push([args.recover ? "drive_put_back" : "drive_delete_forever", i.drivewsid]);
           return [];
@@ -1363,7 +1381,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const now = window.__driveChanged?.[args.drivewsid];
           if (now && args.expect !== now.etag) { (window.__driveAsked ??= []).push(args.drivewsid); return { kind: "changed", ...now }; }
           (window.__driveDeleted ??= []).push(args.drivewsid);
-          for (const [k, list] of Object.entries(window.__driveIn ?? {})) window.__driveIn[k] = list.filter((i) => i.drivewsid !== args.drivewsid);
+          for (const [k, list] of Object.entries(window.__driveIn ?? {})) {
+            const it = list.find((i) => i.drivewsid === args.drivewsid);
+            // Into Recently Deleted with an etag of its own there, as Apple keeps it, and
+            // where it came from, for Recover to put it back.
+            if (it && !(window.__trash ??= []).some((x) => x.drivewsid === it.drivewsid)) window.__trash.push({ ...it, etag: `trash-${it.drivewsid}`, expiresAt: null, restorePath: it.name, __from: k });
+            window.__driveIn[k] = list.filter((i) => i.drivewsid !== args.drivewsid);
+          }
           return { kind: "done" };
         }
         // The library's row for an item: none, unless a suite asks for the fixture's (`__driveItems`)

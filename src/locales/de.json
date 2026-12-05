@@ -24,7 +24,8 @@
     "refusedLink": "Diese Art von Link kann Skykeep nicht öffnen.",
     "notice": "Hinweis",
     "show": "Anzeigen",
-    "ok": "OK"
+    "ok": "OK",
+    "undo": "Widerrufen"
   },
   "sidebar": {
     "reminders": "Erinnerungen",
@@ -324,7 +325,9 @@
     "openItemsExplorerSingle": "Wie im Datei-Explorer eingestellt: Ein Klick öffnet.",
     "openItemsExplorerDouble": "Wie im Datei-Explorer eingestellt: Ein Doppelklick öffnet.",
     "openItemsPlasmaSingle": "Wie in Plasma eingestellt: Ein Klick öffnet.",
-    "openItemsPlasmaDouble": "Wie in Plasma eingestellt: Ein Doppelklick öffnet."
+    "openItemsPlasmaDouble": "Wie in Plasma eingestellt: Ein Doppelklick öffnet.",
+    "driveFilesHeldOne": "1 Datei ist in einer anderen App geöffnet. Sie wird in iCloud gesichert, sobald diese App sie schließt.",
+    "driveFilesHeldMany": "{count} Dateien sind in einer anderen App geöffnet. Sie werden in iCloud gesichert, sobald diese App sie schließt."
   },
   "signin": {
     "title": "iCloud verbinden",
@@ -831,7 +834,9 @@
     "allTimesIn": "Alle Zeiten in {zone}",
     "placeOf": "{n} von {count}",
     "burstPlace": "Serie · {n} von {count}",
-    "timeLeft": "noch {time}"
+    "timeLeft": "noch {time}",
+    "deletedOne": "{count} Objekt gelöscht",
+    "deletedMany": "{count} Objekte gelöscht"
   },
   "reminders": {
     "title": "Erinnerungen",
@@ -1529,7 +1534,10 @@
     "pictureKinds": "Wähle ein JPEG-, PNG-, GIF-, BMP- oder WebP-Bild.",
     "pictureUnreadable": "Dieses Bild kann nicht gelesen werden. Wähle ein anderes.",
     "pictureTooLarge": "Dieses Bild ist zu groß. Wähle ein kleineres.",
-    "customLabelPlaceholder": "Etikett"
+    "customLabelPlaceholder": "Etikett",
+    "deletedNamed": "{name} gelöscht",
+    "deletedOne": "{count} Kontakt gelöscht",
+    "deletedMany": "{count} Kontakte gelöscht"
   },
   "drive": {
     "kinds": {
@@ -1679,7 +1687,12 @@
     "changedElsewhere": "„{name}“ wurde auf einem anderen Gerät geändert, seit es hier gezeigt wurde, und daher nicht ersetzt.",
     "pasteNotHere": "Objekte von anderswo in iCloud Drive können nicht in den Ordner einer App eingesetzt werden. Lade stattdessen Dateien von diesem Computer hoch.",
     "quickLook": "Übersicht: {name}",
-    "modifiedOn": "Geändert {when}"
+    "modifiedOn": "Geändert {when}",
+    "movedNamed": "„{name}“ in „Zuletzt gelöscht“ bewegt",
+    "movedOne": "{count} Objekt in „Zuletzt gelöscht“ bewegt",
+    "movedMany": "{count} Objekte in „Zuletzt gelöscht“ bewegt",
+    "notPutBack": "„{name}“ konnte nicht zurückgelegt werden. {reason} Es ist weiterhin in „Zuletzt gelöscht“.",
+    "someNotPutBack": "{count} von {total} Objekten konnten nicht zurückgelegt werden. {reason} Sie sind weiterhin in „Zuletzt gelöscht“."
   },
   "shortcuts": {
     "title": "Tastaturkurzbefehle",
