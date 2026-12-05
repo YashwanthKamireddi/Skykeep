@@ -4376,7 +4376,9 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "uuid",
+ "windows-sys 0.60.2",
  "wiremock",
+ "zeroize",
 ]
 
 [[package]]
