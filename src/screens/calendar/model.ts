@@ -16,6 +16,11 @@ export const dateOf = (s: number) => new Date(s * 1000);
 export const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+/** The day a `dayKey` names, at its midnight. */
+export const dayOfKey = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m, d);
+};
 
 /* ---- the week, as this computer's region keeps it ---------------------------------------- */
 

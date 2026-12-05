@@ -241,6 +241,8 @@ pooled "drive gone folder" node .uiverify/drive-gone.mjs
 pooled "drive move back"   node .uiverify/drive-move-back.mjs
 pooled "settings"          node .uiverify/settings.mjs
 pooled "calendar day steps" node .uiverify/calendar-daystep.mjs
+pooled "calendar day key"   node .uiverify/calendar-day-key.mjs
+pooled "webkit: calendar day key" env ENGINE=webkit node .uiverify/calendar-day-key.mjs
 pooled "pending writes"    node .uiverify/pending-writes.mjs
 pooled "row hover"         node .uiverify/row-hover.mjs
 pooled "reminders switch"  node .uiverify/reminders-switch.mjs
