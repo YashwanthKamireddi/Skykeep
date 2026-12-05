@@ -26,7 +26,8 @@ window or a platform.
   undone is taken back), `lay`, `replay`, and `send` / `send_with` (what Apple took kept, the
   rest narrowed and retried or put back; a delete for good kept aside until Apple confirms).
 - **`pass`**: one sync pass, as both platforms run it. `run` (Notes, Reminders, Photos): the
-  owner checked under the lock it stores with, a whole walk once a day (`FULL_SYNC_EVERY`),
+  owner checked under the lock it stores with, a whole walk once a day (`FULL_SYNC_EVERY`;
+  Photos weekly, `walked_whole_every`),
   a service Advanced Data Protection holds left alone, a panic made that service's failure
   (`guarded`, `driven`), the failure recorded. `store` and `token` for any other service's
   fetch and apply; `photos` with readiness, Shared Albums and the Shared Library (each laid
