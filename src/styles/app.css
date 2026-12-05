@@ -1361,8 +1361,12 @@
 /* The deep accent: white names on the system blue read at 3.5:1. */
 .drive-row.is-selected { background: var(--accent-fill); }
 .drive-row.is-selected .drive-name, .drive-row.is-selected .drive-meta { color: var(--on-accent-fill); }
-.drive-rows.is-grid .drive-row.is-selected { background: color-mix(in srgb, var(--sk-blue) 28%, transparent); box-shadow: inset 0 0 0 2px var(--sk-blue); }
-.drive-rows.is-grid .drive-row.is-selected .drive-name { color: var(--text); }
+/* In Grid, as Finder's icon view marks it: a grey round the picture and the name in a capsule of
+   the accent, grey too while the focus is elsewhere. Never a blue ring round the tile, which no
+   Mac view draws. */
+.drive-rows.is-grid .drive-row.is-selected { background: var(--fill-selected); }
+.drive-rows.is-grid .drive-row.is-selected .drive-name { margin-inline: -5px; padding-inline: 5px; border-radius: 4px; background: var(--fill-selected); color: var(--text); }
+.drive-rows.is-grid.is-focused .drive-row.is-selected .drive-name { background: var(--accent-fill); color: var(--on-accent-fill); }
 /* With focus elsewhere the selection stays, quietly — grey, the text its own colour. */
 /* "Focused" is a class the list sets as the focus comes into it and leaves, not :focus-within:
    WebKit restyled every row under a :focus-within ancestor at each move of the focus between
