@@ -28,7 +28,7 @@ import {
 } from "../lib/ipc";
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useItemChanges } from "../lib/sync";
-import { overlayOpen, useActiveRef, useScreenActive } from "../lib/screen";
+import { overlayOpen } from "../lib/screen";
 import { Picker } from "../components/Picker";
 import { RowMenu, type MenuEntry } from "../components/RowMenu";
 import { pickOpen } from "../lib/pick";
@@ -196,11 +196,9 @@ export function ContactsView() {
   useErrorToast(error, () => setError(null));
   const [confirm, confirmSheet] = useConfirm();
   // A pass that names the cards it changed has those alone read again (`patch`, below); one
-  // that can't say moves `due`, and the book is read whole. Either, landing while another
-  // screen is in front, is taken when this one comes back, once (lib/sync, lib/screen).
+  // that can't say moves `due`, and the book is read whole.
   const patch = useRef<(items: ItemChanges) => void>(() => {});
   const due = useItemChanges("contacts", (items) => patch.current(items));
-  const active = useScreenActive();
   const arriving = useArriving("contacts");
   /** The card being written, or null while simply looking. */
   const [draft, setDraft] = useState<Contact | null>(null);
@@ -323,12 +321,7 @@ export function ContactsView() {
 
   /** Cards saved here and not yet at Apple, and any Apple turned down. */
   const outbox = useOutbox("contacts");
-  // A card sent while another screen is in front is read when this one comes back, once — as
-  // a landed pass is (`due`): out of sight, each send read the whole book, its duplicates and
-  // the open card's addresses again, on the lock the screen in front was waiting for.
-  const seenTick = useRef(outbox.tick);
-  if (active) seenTick.current = outbox.tick;
-  const tickDue = seenTick.current;
+  const tickDue = outbox.tick;
   /**
    * Saves and deletes still on their way into the library, laid over every read until they
    * land. Without them a read finishing mid-write (a pass storing, or a pass's cards being
@@ -380,9 +373,14 @@ export function ContactsView() {
     // sent, or turned down, changes what the library holds.
   }, [read, due, tickDue]);
 
+  /** List changes made here that Apple has not answered yet, each laid over every read. */
+  const pendingLists = useRef<((lists: ContactList[]) => ContactList[])[]>([]);
   const readLists = useCallback(async () => {
     const [found, mine] = await Promise.all([api.contactLists(), api.contactMe()]);
-    setLists(Array.isArray(found) ? found : []);
+    // What Apple holds, with the changes still on their way laid over it: a read made when an
+    // earlier change was answered dropped a later one from the column (a new list vanished
+    // until its own answer came, most of a second later).
+    setLists(pendingLists.current.reduce((ls, change) => change(ls), Array.isArray(found) ? found : []));
     setListsIn(true);
     setMe(typeof mine === "string" ? mine : null);
   }, []);
@@ -642,12 +640,18 @@ export function ContactsView() {
     (predict: (lists: ContactList[]) => ContactList[], change: Parameters<typeof api.contactListWrite>[0]) => {
       setLists(predict);
       setError(null);
+      pendingLists.current.push(predict);
+      const settled = () => {
+        pendingLists.current = pendingLists.current.filter((p) => p !== predict);
+      };
       const sent = queue.current.then(async () => {
         try {
           const guid = await api.contactListWrite(change);
+          settled();
           await readLists();
           return guid;
         } catch (e) {
+          settled();
           setError(messageOf(e));
           await readLists().catch(() => {});
           return null;
@@ -1020,13 +1024,12 @@ export function ContactsView() {
   // a new list, ⌘F the search, ⌘L edits the card, the arrows walk the list — Shift with them
   // widens the selection — Return edits the card, Delete deletes it, and Escape leaves a card
   // being written unsaved.
-  const live = useActiveRef();
   const listsColumn = useRef<HTMLElement | null>(null);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
     // Keys an input method is still composing with are its own: Return confirming a candidate
     // in the search opened the first match, Escape cancelling one left the card being written.
-    if (!live.current || e.defaultPrevented || composing(e)) return;
+    if (e.defaultPrevented || composing(e)) return;
     // A menu, a picker's list or a sheet open over the screen has the keys to itself.
     if (overlayOpen()) return;
     const target = e.target as HTMLElement | null;

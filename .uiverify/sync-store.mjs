@@ -17,11 +17,11 @@ const b = await engine.launch();
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
 
-/** The screen in front's own component: the first one drawn by a function below its slot. */
+/** The window's screen's own component: the first one drawn by a function below the content. */
 const screenFiber = () => {
-  const slot = document.querySelector(".screen-slot:not([hidden])");
-  const key = slot && Object.keys(slot).find((k) => k.startsWith("__reactFiber$"));
-  let f = key ? slot[key] : null;
+  const main = document.querySelector("main.content");
+  const key = main && Object.keys(main).find((k) => k.startsWith("__reactFiber$"));
+  let f = key ? main[key].child : null;
   while (f && ![0, 11, 15].includes(f.tag)) f = f.child;
   return f;
 };

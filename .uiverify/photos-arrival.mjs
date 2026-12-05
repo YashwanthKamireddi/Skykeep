@@ -157,10 +157,21 @@ const say = (r) => `remade ${r.remade}, blank ${r.blank}, lost ${r.lost}, moved 
   await land(page, cfg, { changed: ["photos"], mutate: arrive(one("pS", newest + 600)) });
   ok((await said()).length === 0, "one photo arriving says nothing under the title");
 
+  // The title's line as it reads the moment the words appear: read after the landing settles,
+  // a loaded machine had already outlasted the moment they are shown for (RECEIVING_SHOWN).
+  await page.evaluate(() => {
+    window.__receivingLine = null;
+    const seen = new MutationObserver(() => {
+      const line = document.querySelector(".px-span");
+      if (line?.querySelector(".px-receiving")) { window.__receivingLine = line.textContent; seen.disconnect(); }
+    });
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
   await land(page, cfg, { changed: ["photos"], mutate: arrive(many(30, newest + 50 * 86400, "pB")) });
   const words = await said();
   ok(words.includes("Receiving 30 photos"), `thirty arriving at once say "Receiving 30 photos" (${JSON.stringify(words)})`);
-  ok(/·\s*Receiving 30 photos/.test(await page.locator(".px-span").innerText()), `…after the months shown, on the title's own line (${await page.locator(".px-span").innerText()})`);
+  const line = await page.evaluate(() => window.__receivingLine);
+  ok(/·\s*Receiving 30 photos/.test(line ?? ""), `…after the months shown, on the title's own line (${line})`);
   // Still there while their pictures are on their way, past the moment it always stays.
   await page.waitForTimeout(1900);
   const waiting = await page.evaluate(() => {

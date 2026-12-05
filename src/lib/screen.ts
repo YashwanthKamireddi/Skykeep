@@ -1,34 +1,14 @@
 /**
- * Whether the screen a component belongs to is the one showing. Screens are kept once opened
- * (coming back to one is instant, and finds it as it was left — its place, its selection), so
- * a screen out of sight is still mounted: its menus and sheets must not be drawn, and its keys
- * must not answer, while another screen is in front.
+ * What is in front of the screen a window shows: a sheet waiting for an answer, or a menu or
+ * picker that answers its own keys. Each window shows one screen, so whatever is open in the
+ * page is in front of it.
  */
-import { createContext, useContext, useEffect, useRef } from "react";
-
-export const ScreenActive = createContext(true);
-
-export const useScreenActive = () => useContext(ScreenActive);
-
-/** The same, as a ref, for listeners set up once and read when a key comes. */
-export function useActiveRef() {
-  const active = useScreenActive();
-  const ref = useRef(active);
-  ref.current = active;
-  useEffect(() => {
-    ref.current = active;
-  }, [active]);
-  return ref;
-}
 
 /** Whether a modal sheet is up (a confirmation, Keyboard Shortcuts, an import): the keys that
  * go anywhere — Ctrl+, and Ctrl+/ — wait until it is answered, rather than taking the focus out
  * of it or changing the screen under it. */
 export function modalOpen(): boolean {
-  for (const el of document.querySelectorAll('[aria-modal="true"]')) {
-    if (!el.closest("[inert], [hidden]")) return true;
-  }
-  return false;
+  return document.querySelector('[aria-modal="true"]') !== null;
 }
 
 const OVERLAY = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], .confirm';
@@ -72,7 +52,7 @@ function overlayCandidates(): Set<Element> {
 /**
  * Whether a menu, a picker's list or a sheet is open in front, which answers its own keys. A
  * screen's own list of rows (a list box marked `data-rows`, as Notes and Contacts draw theirs)
- * is not one, and nothing in a screen kept out of sight counts.
+ * is not one.
  */
 export function overlayOpen(): boolean {
   const found = overlayCandidates();
@@ -82,7 +62,7 @@ export function overlayOpen(): boolean {
       found.delete(el);
       continue;
     }
-    if (el.matches("[data-rows]") || el.closest("[inert], [hidden]")) continue;
+    if (el.matches("[data-rows]")) continue;
     return true;
   }
   return false;

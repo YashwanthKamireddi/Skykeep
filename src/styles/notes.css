@@ -86,10 +86,13 @@
   border-radius: 0 0 calc(var(--r-row) + 1px) calc(var(--r-row) + 1px);
 }
 .note-row:hover { background: var(--fill-hover); }
-/* The selection: the neutral selected fill with an amber bar at its leading edge while the
-   list has focus; the fill alone once focus is elsewhere — in the note being written, say. */
+/* The selection, as Notes draws it: the whole row in the Notes yellow, its words in ink, while
+   the list has focus; the neutral fill once focus is elsewhere — in the note being written, say.
+   A bar at the row's leading edge is no part of the Mac's look. */
 .note-row[aria-selected="true"] { background: var(--fill-selected); box-shadow: none; }
-.note-rows:focus-within .note-row[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--accent); }
+.note-rows:focus-within .note-row[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.note-rows:focus-within .note-row[aria-selected="true"] :is(.note-row-when, .note-row-lock) { color: var(--on-accent); }
+.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: var(--on-accent-2); }
 .note-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .note-row-title {
   display: flex;

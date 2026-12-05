@@ -23,7 +23,7 @@ docs/themes/.*\.json
 (ARCHITECTURE|README|PRIVACY|CODE_SIGNING_POLICY)\.md
 LICENSE
 (Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|about\.toml|deny\.toml)
-(package\.json|package-lock\.json|tsconfig\.json|vite\.config\.ts|index\.html)
+(package\.json|package-lock\.json|tsconfig\.json|vite\.config\.ts|index\.html|knip\.json)
 scripts/.*\.(mjs|sh)
 \.config/nextest\.toml
 android/.*

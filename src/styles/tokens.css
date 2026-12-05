@@ -136,8 +136,14 @@
                 colour. */
   --plate-rgb: var(--veil-rgb);
   --plate: rgb(var(--plate-rgb) / 0.96);
+  /* A plate's edge: the lit rim, and a hairline that parts it from a solid window. */
+  --plate-edge: var(--veil-rim), 0 0 0 var(--hairline) var(--veil-edge);
   --cover: var(--bg);
   --scrim: var(--bg);
+  /* What a tint laid on the window (a Calendar event's) is mixed over: the window's colour, so it
+     hides the hour lines under it; on a frosted window nothing, so the tint is the window's own
+     see-through glass with the colour in it, not the solid colour behind the glass. */
+  --tint-ground: var(--bg);
 
   /* The shell's motion, in one place. On his WebKitGTK every animation that moved or scaled
      a large layer — the content, the photo viewer, the sidebar — flickered, so the rules are:
@@ -318,6 +324,12 @@
     --veil-rim: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.2), inset 0 0 0 var(--hairline) rgba(255, 255, 255, 0.1);
     --veil-edge: rgba(0, 0, 0, 0.5);
     --veil-lift: 0 10px 36px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.35);
+    /* A segmented control's chosen segment is lighter than its track in Dark, as the Mac draws
+       it: the sheet was darker than the track it sat in, the choice a hole rather than a raised
+       cap, and with a dark theme's near-black sheet (on a frosted window above all) a black pill
+       in a black hairline. Its edge a lit top, never the black hairline. */
+    --seg-cap: color-mix(in srgb, var(--text) 18%, transparent);
+    --seg-cap-shadow: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* Pure Black (Settings › General): in Dark, black behind everything, for OLED screens. Sheets
@@ -330,6 +342,24 @@
   --veil: rgba(16, 16, 18, 0.62);
   --veil-rgb: 16 16 18;
   --veil-sheer-rgb: 10 10 12;
+}
+
+/* A frosted window (themes.ts; lib/frost.ts marks the root data-frost). What is raised on it —
+   a toolbar's capsules, the round sidebar button — is glass lighter than the window under it,
+   as Liquid Glass is, never the theme's sheet: a dark theme's sheet is darker than its
+   see-through window, and every capsule came out a black slab over the wallpaper (Kestrel's
+   #141414 at 90%), its shadow a dark halo round it. The plates lose the dark hairline that
+   parts them from a solid window: over the wallpaper it drew a black frame
+   round every sidebar and Home tile, where the Mac shows only the glass's lit rim. */
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) {
+  --tool-bg: color-mix(in srgb, var(--sheet) 72%, transparent);
+  --tool-drop: 0 1px 4px rgba(0, 0, 0, 0.08);
+  --plate-edge: var(--veil-rim);
+  --tint-ground: transparent;
+}
+:root[data-frost][data-ground="dark"]:not([data-black]):not([data-contrast="more"]) {
+  --tool-bg: color-mix(in srgb, var(--text) 12%, transparent);
+  --tool-drop: 0 1px 4px rgba(0, 0, 0, 0.16);
 }
 
 * { box-sizing: border-box; }

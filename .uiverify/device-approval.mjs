@@ -16,9 +16,9 @@ const ALL = ["notes", "reminders", "photos", "drive"];
 const HEADING = "Approve on your iPhone, iPad or Mac";
 const EVERY = "Notes, Reminders, iCloud Drive, and Photos"; // joined as the language joins a list
 
-async function open(access, afterAsk) {
+async function open(access, afterAsk, fixtures = {}) {
   const ctx = await b.newContext({ viewport: { width: 1180, height: 820 } });
-  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, remindersFixture: true });
+  await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, remindersFixture: true, ...fixtures });
   await ctx.addInitScript(({ access, afterAsk }) => {
     window.__dataAccess = access;
     window.__dataAccessAfterAsk = afterAsk;
@@ -133,6 +133,46 @@ const heading = (page) => page.getByRole("heading", { name: HEADING });
   ok((await page.locator(".device-approval [role=status]").count()) === 1, "where it stands is announced politely");
   await page.getByRole("button", { name: "Sync Now" }).focus();
   ok(await page.evaluate(() => document.activeElement?.textContent === "Sync Now"), "Sync Now takes focus");
+  await ctx.close();
+}
+
+// Apple begins waiting on an approval while Notes is open: Notes stays as it was, the same
+// screen with the same note open, and only the card joins it. The app is not drawn under the
+// approval page, so putting that page up for the moment it takes to learn whether this computer
+// has a copy would have thrown the open screen away.
+{
+  const { ctx, page } = await open({ state: "open", services: [], problem: null }, undefined, { notesFixture: true });
+  await openScreen(page, "Notes");
+  await page.locator(".note-row").nth(1).click();
+  await page.waitForTimeout(200);
+  const before = await page.evaluate(() => {
+    const el = document.querySelector(".notes");
+    el.__kept = true;
+    return document.querySelector(".note-row[aria-selected='true']")?.textContent ?? null;
+  });
+  // The answer on when Notes last synced is held back, as a slow read would be.
+  await page.evaluate(() => {
+    const inner = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "sync_status") await new Promise((r) => setTimeout(r, 400));
+      return inner(cmd, args);
+    };
+  });
+  const seen = page.evaluate(() => new Promise((done) => {
+    let gone = false;
+    const t0 = performance.now();
+    const look = () => {
+      if (!document.querySelector(".notes")?.__kept) gone = true;
+      if (performance.now() - t0 < 900) requestAnimationFrame(look); else done(gone);
+    };
+    requestAnimationFrame(look);
+  }));
+  await say(page, { state: "waiting", services: ALL, problem: null });
+  const gone = await seen;
+  ok(!gone && !(await heading(page).isVisible()), "Notes open when an approval is awaited is never put away, not even for a frame");
+  const after = await page.evaluate(() => document.querySelector(".note-row[aria-selected='true']")?.textContent ?? null);
+  ok(before !== null && after === before, `the note open stays open  (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+  ok(await page.locator(".device-approval-notice").isVisible(), "and the card says how it syncs");
   await ctx.close();
 }
 

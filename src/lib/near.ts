@@ -44,7 +44,8 @@ export function watchNear(el: Element, root: Element | null, margin: string, see
   };
 }
 
-/** Whether `el` is out of sight altogether: in a screen put away (`hidden`, its slot not drawn). */
+/** Whether `el` is out of sight altogether: in a part of the screen put away (Photos' grid under
+ * Years, Months or Albums, out of the layout). */
 export function putAway(el: Element): boolean {
   return (el as HTMLElement).offsetParent === null && getComputedStyle(el).position !== "fixed";
 }

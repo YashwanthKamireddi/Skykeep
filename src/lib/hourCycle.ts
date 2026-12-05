@@ -44,7 +44,7 @@ export const storedTimeFormat = (): TimeFormat => choice;
  * The clock to write times in, as chosen or as this computer has it; null leaves the locale's
  * own (no desktop setting and no choice, as on macOS, where the engine already follows it).
  */
-export function hourCycle(): HourCycle | null {
+function hourCycle(): HourCycle | null {
   if (choice === "12") return "h12";
   if (choice === "24") return "h23";
   return system;
@@ -75,7 +75,7 @@ export function withHourCycle(options: Intl.DateTimeFormatOptions): Intl.DateTim
 }
 
 /** Told whenever the clock changes; answers a function to stop. */
-export function onHourCycle(fn: () => void): () => void {
+function onHourCycle(fn: () => void): () => void {
   heard.add(fn);
   return () => heard.delete(fn);
 }

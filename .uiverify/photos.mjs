@@ -306,5 +306,26 @@ await page.waitForTimeout(300);
 await page.getByRole("button", { name: "Stop Upload" }).click();
 await page.waitForTimeout(150);
 ok((await page.evaluate(() => window.__photoCancels?.at(-1)))?.batch === "B2", "Stop Upload stops the whole batch");
+
+// The square/whole toggle says its state by its glyph and wears no fill until it is hovered:
+// a fill left on it read as a stuck hover. (Moved from screens-return.mjs.)
+{
+  const fctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await fctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
+  const fp = await fctx.newPage();
+  await fp.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
+  await openScreen(fp, "Photos");
+  const toggle = fp.locator(".px-cap.is-glyph-state");
+  await toggle.waitFor({ timeout: 5000 }).catch(() => {});
+  if (await toggle.count()) {
+    await fp.mouse.move(5, 5);
+    await toggle.click();
+    await fp.mouse.move(5, 5);
+    await fp.waitForTimeout(200);
+    const bg = await toggle.evaluate((e) => getComputedStyle(e).backgroundColor);
+    ok(bg === "rgba(0, 0, 0, 0)", `the square/whole toggle shows its state by its glyph, no fill  (${bg})`);
+  } else ok(false, "the square/whole toggle is drawn");
+  await fctx.close();
+}
 await b.close();
 process.exitCode = failures ? 1 : (process.exitCode ?? 0);

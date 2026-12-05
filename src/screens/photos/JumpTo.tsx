@@ -5,7 +5,6 @@
  */
 import { t } from "../../lib/i18n";
 import { dateText } from "../../lib/when";
-import { useActiveRef } from "../../lib/screen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fitSrc } from "../../lib/ipc";
 import { Portal } from "../../components/Portal";
@@ -40,14 +39,12 @@ export function JumpTo({
   // Once, before its first frame is painted: run after it, the picker showed whole for a frame
   // and then began its fade from nothing — a flash. It grows out of the button that opened it.
   useLayoutEffect(() => grow(box.current, { x: at.left + at.width / 2, y: at.top + at.height / 2 }), []);
-  const live = useActiveRef();
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
     const down = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
