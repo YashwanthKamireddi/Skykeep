@@ -17,11 +17,18 @@ use quince_core::Library;
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 use tokio::sync::{Mutex, MutexGuard};
 
 /// The most read-only connections kept open between reads. More are opened when more reads
 /// run at once; past this they are closed after use rather than kept.
 const KEPT_READERS: usize = 4;
+
+/// How long [`LibraryLock::forget_readers`] waits for reads still running on a reader to end.
+/// A read is a few milliseconds; this only bounds a read that never ends, so that letting go
+/// of the library can never hang on one. A file still open past it is what the caller already
+/// handles: a claim tries again, a removal says which file stayed.
+const READS_END_WITHIN: Duration = Duration::from_secs(3);
 
 /// The shared library: the connection that writes, and the readers beside it.
 pub struct LibraryLock {
@@ -32,7 +39,26 @@ pub struct LibraryLock {
     /// Where the library's file is; `None` (an in-memory library, in tests) reads through the
     /// lock alone.
     dir: Option<PathBuf>,
-    readers: std::sync::Mutex<Vec<Reader>>,
+    readers: std::sync::Mutex<Readers>,
+    /// Told each time the last reader lent out comes back, for [`Self::forget_readers`].
+    returned: std::sync::Condvar,
+}
+
+/// The readers: the ones kept open between reads, and how many are out on a read now.
+///
+/// Windows cannot rename or delete a file any connection still has open, so before an
+/// account's library is set aside or removed every reader has to be closed, the ones in the
+/// middle of a read included. Each reader lent out is counted until it comes back, and comes
+/// back with the era it was lent in: one lent before the readers were let go of is closed when
+/// it returns, never kept on the file about to move.
+#[derive(Default)]
+struct Readers {
+    kept: Vec<Reader>,
+    lent: usize,
+    era: u64,
+    /// How many readers were ever opened, for the tests to tell a kept one reused.
+    #[cfg(test)]
+    opened: usize,
 }
 
 /// A read-only connection, and which file it was opened on: an account's library set aside
@@ -118,8 +144,15 @@ impl LibraryLock {
             library: Mutex::new(library),
             others: AtomicUsize::new(0),
             dir,
-            readers: std::sync::Mutex::new(Vec::new()),
+            readers: std::sync::Mutex::new(Readers::default()),
+            returned: std::sync::Condvar::new(),
         }
+    }
+
+    fn readers(&self) -> std::sync::MutexGuard<'_, Readers> {
+        self.readers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The library, to change it or to read it in turn with changes.
@@ -186,48 +219,88 @@ impl LibraryLock {
             return None;
         }
         let dir = self.dir.as_deref()?;
-        let reader = self.take_reader(dir)?;
-        let found = read(reader.library());
-        self.give_back(reader);
-        Some(found)
+        let lent = self.lend(dir)?;
+        Some(read(lent.reader.as_ref()?.library()))
     }
 
-    fn take_reader(&self, dir: &Path) -> Option<Reader> {
-        let kept = {
-            let mut readers = self
-                .readers
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            readers.pop()
+    /// A reader for one read: a kept one still on the library's file, or one opened now.
+    /// Counted as lent from before it is opened until it is given back (on drop, however the
+    /// read ends), so [`Self::forget_readers`] waits for it.
+    fn lend(&self, dir: &Path) -> Option<Lent<'_>> {
+        let (kept, era) = {
+            let mut readers = self.readers();
+            readers.lent += 1;
+            (readers.kept.pop(), readers.era)
         };
-        match kept {
+        let mut lent = Lent {
+            lock: self,
+            reader: None,
+            era,
+        };
+        lent.reader = match kept {
             Some(r) if r.current(dir) => Some(r),
             // On a file that is not the library any more: let go, and a fresh one opened.
-            _ => Reader::open(dir),
+            _ => {
+                #[cfg(test)]
+                {
+                    self.readers().opened += 1;
+                }
+                Reader::open(dir)
+            }
+        };
+        lent.reader.is_some().then_some(lent)
+    }
+
+    fn give_back(&self, reader: Option<Reader>, era: u64) {
+        let mut readers = self.readers();
+        readers.lent -= 1;
+        // Kept only if the readers have not been let go of since it was lent: one lent before
+        // would hold open the file that is being moved.
+        if let Some(reader) = reader {
+            if era == readers.era && readers.kept.len() < KEPT_READERS {
+                readers.kept.push(reader);
+            }
+        }
+        if readers.lent == 0 {
+            self.returned.notify_all();
         }
     }
 
-    fn give_back(&self, reader: Reader) {
-        // Where an open file cannot be moved (Windows), none is kept open between reads: an
-        // account's library set aside would otherwise fail to move.
-        if cfg!(not(unix)) {
-            return;
-        }
-        let mut readers = self
-            .readers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if readers.len() < KEPT_READERS {
-            readers.push(reader);
-        }
-    }
-
-    /// Let go of every kept reader: before the library's files are moved.
+    /// Close every reader before the library's files are moved or deleted: the kept ones at
+    /// once, and each one out on a read as soon as that read ends, which this waits for (up to
+    /// [`READS_END_WITHIN`]). Windows refuses to move a file a connection holds open.
+    ///
+    /// Called with the library held through [`Self::lock`], so no new read takes a reader
+    /// meanwhile; a read that had already decided to read beside it is waited for here, and
+    /// its reader closed rather than kept.
     pub fn forget_readers(&self) {
-        self.readers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+        let mut readers = self.readers();
+        readers.era += 1;
+        readers.kept.clear();
+        let _ = self
+            .returned
+            .wait_timeout_while(readers, READS_END_WITHIN, |r| r.lent > 0)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    }
+
+    /// How many readers are open now, kept or out on a read.
+    #[cfg(test)]
+    fn open_readers(&self) -> usize {
+        let readers = self.readers();
+        readers.kept.len() + readers.lent
+    }
+}
+
+/// A reader out on one read; given back when dropped, the read panicking included.
+struct Lent<'a> {
+    lock: &'a LibraryLock,
+    reader: Option<Reader>,
+    era: u64,
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        self.lock.give_back(self.reader.take(), self.era);
     }
 }
 
@@ -335,6 +408,72 @@ mod tests {
             held.set_state("k", "second").unwrap();
         }
         assert_eq!(shared.read(state).await.unwrap().as_deref(), Some("second"));
+    }
+
+    /// Two reads in a row read on the same connection, kept open between them, on every
+    /// system. Windows used to open a new connection for every read, because a kept one would
+    /// have stopped an account's library from being set aside.
+    #[tokio::test]
+    async fn reads_in_a_row_reuse_one_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = library(dir.path());
+        shared.lock().await.set_state("k", "v").unwrap();
+        for _ in 0..3 {
+            assert_eq!(shared.read(state).await.unwrap().as_deref(), Some("v"));
+        }
+        assert_eq!(shared.readers().opened, 1, "one reader, reused");
+        assert_eq!(shared.open_readers(), 1, "and kept");
+    }
+
+    /// Letting go of the readers before the library moves closes the kept ones, waits for a
+    /// read still running on one, and closes that one too when it ends instead of keeping it:
+    /// nothing is left holding the file open, which on Windows would stop the move. The
+    /// library moved, the next read opens a reader on the file now in its place.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn letting_go_of_the_readers_waits_for_a_read_and_keeps_nothing_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Arc::new(library(dir.path()));
+        shared.lock().await.set_state("k", "first").unwrap();
+        assert_eq!(shared.read(state).await.unwrap().as_deref(), Some("first"));
+        assert_eq!(shared.open_readers(), 1, "one kept");
+
+        // A read already on a reader when the library is about to move.
+        let (started, on_reader) = std::sync::mpsc::channel();
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let read = {
+            let (shared, ended) = (Arc::clone(&shared), Arc::clone(&ended));
+            std::thread::spawn(move || {
+                shared
+                    .blocking_read(|l| {
+                        started.send(()).unwrap();
+                        std::thread::sleep(Duration::from_millis(200));
+                        ended.store(true, Ordering::SeqCst);
+                        l.state("k")
+                    })
+                    .unwrap()
+            })
+        };
+        on_reader.recv().unwrap();
+
+        let elsewhere = tempfile::tempdir().unwrap();
+        {
+            let mut held = shared.lock().await;
+            tokio::task::block_in_place(|| shared.forget_readers());
+            assert!(
+                ended.load(Ordering::SeqCst),
+                "the running read was waited for"
+            );
+            assert_eq!(shared.open_readers(), 0, "no reader left open on the file");
+            *held = Library::in_memory().unwrap();
+            for name in ["library.db", "library.db-wal", "library.db-shm"] {
+                let _ = std::fs::rename(dir.path().join(name), elsewhere.path().join(name));
+            }
+            *held = Library::open(dir.path()).unwrap();
+            held.set_state("k", "second").unwrap();
+        }
+        assert_eq!(read.join().unwrap().as_deref(), Some("first"));
+        assert_eq!(shared.read(state).await.unwrap().as_deref(), Some("second"));
+        assert_eq!(shared.open_readers(), 1, "a reader on the new file, kept");
     }
 
     /// The reader's version moves when the writer commits, and stands while it does not: the
