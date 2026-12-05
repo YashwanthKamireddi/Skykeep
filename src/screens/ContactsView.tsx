@@ -317,6 +317,8 @@ export function ContactsView() {
   const [contactMenu, setContactMenu] = useState<(MenuAt & { contact: Contact; lists: boolean }) | null>(null);
   /** The card that is this person's own. */
   const [me, setMe] = useState<string | null>(null);
+  const meNow = useRef(me);
+  meNow.current = me;
   const [moreMenu, setMoreMenu] = useState<MenuAt | null>(null);
   /** A contact being deleted while a list is open: out of the list, or gone everywhere? */
   const [deleting, setDeleting] = useState<Contact | null>(null);
@@ -946,7 +948,11 @@ export function ContactsView() {
         })),
         done: new Promise((done) => (finished = done)),
       };
-      if (gone.length) {
+      // Offered only where the card can come back whole: Apple alone keeps a card's full
+      // picture (Skykeep holds only the cropped face), and My Card is Apple's to assign. Undone,
+      // either would come back short of what was deleted, so those keep the confirmation alone.
+      const whole = gone.every((c) => !c.photoUrl && c.guid.toUpperCase() !== meNow.current?.toUpperCase());
+      if (gone.length && whole) {
         undo.offer(
           step,
           gone.length === 1 ? t("contacts.deletedNamed", { name: displayName(gone[0]) }) : t(`contacts.deleted${plural(gone.length)}`, { count: gone.length }),

@@ -125,6 +125,8 @@ for (const how of ["toast", "key"]) {
 // ---- Contacts ----
 const contactsSetup = () => {
   window.__contactsLive = true;
+  // My Card is someone not deleted here: My Card itself is never offered back (below).
+  window.__me = "c4";
   // Zoya's card holds her addresses' lines; the parts are the stub's own (Berlin, Bengaluru).
   window.__contactList[0].methods.push({ kind: "address", label: "HOME", value: "Hauptstraße 5\nBerlin" });
 };
@@ -171,6 +173,28 @@ for (const how of ["toast", "key"]) {
   const zoya = await page.evaluate(() => window.__contactList.find((c) => c.firstName === "Zoya")?.guid);
   ok(edits.length === 1 && edits[0].guid === zoya && edits[0].edits.map((e) => e.op + ":" + e.address.city).join() === "add:Berlin,add:Bengaluru",
     `contacts: her addresses go back on the new card, part by part  ${JSON.stringify(edits.map((e) => e.guid))}`);
+  await ctx.close();
+}
+
+{
+  // My Card, and a card with a picture, are not offered back: undone, each would come back short
+  // (Apple alone keeps the whole picture, and assigns My Card). The confirmation is all there is.
+  const { ctx, page } = await fresh({ contactsFixture: true }, () => {
+    window.__contactsLive = true;
+    window.__me = "c1";
+    window.__contactList[1].photoUrl = "photo/c2";
+  });
+  await openScreen(page, "Contacts");
+  const row = (name) => page.locator(".contact-row", { hasText: name });
+  for (const name of ["Zoya", "Amma"]) {
+    await row(name).click();
+    await page.keyboard.press("Delete");
+    await page.waitForTimeout(300);
+    ok((await row(name).count()) === 0 && (await toastWith(page, `Deleted ${name}`).count()) === 0, `contacts: ${name === "Zoya" ? "My Card" : "a card with a picture"} goes with no Undo offered`);
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(400);
+    ok((await row(name).count()) === 0 && !(await page.evaluate(() => (window.__contactSaves ?? []).length)), `contacts: and Ctrl+Z makes no half copy of it`);
+  }
   await ctx.close();
 }
 
