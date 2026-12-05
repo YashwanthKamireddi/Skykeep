@@ -136,6 +136,8 @@
                 colour. */
   --plate-rgb: var(--veil-rgb);
   --plate: rgb(var(--plate-rgb) / 0.96);
+  /* A plate's edge: the lit rim, and a hairline that parts it from a solid window. */
+  --plate-edge: var(--veil-rim), 0 0 0 var(--hairline) var(--veil-edge);
   --cover: var(--bg);
   --scrim: var(--bg);
 
@@ -330,6 +332,24 @@
   --veil: rgba(16, 16, 18, 0.62);
   --veil-rgb: 16 16 18;
   --veil-sheer-rgb: 10 10 12;
+}
+
+/* A frosted window (themes.ts; lib/frost.ts marks the root data-frost). What is raised on it —
+   a toolbar's capsules, the round sidebar button, a segmented control's chosen segment — is glass
+   lighter than the window under it, as Liquid Glass is, never the theme's sheet: a dark theme's
+   sheet is darker than its see-through window, and every capsule came out a black slab over the
+   wallpaper (Kestrel's #141414 at 90%), its shadow a dark halo round it. The plates lose the
+   dark hairline that parts them from a solid window: over the wallpaper it drew a black frame
+   round every sidebar and Home tile, where the Mac shows only the glass's lit rim. */
+:root[data-frost]:not([data-black]):not([data-contrast="more"]) {
+  --tool-bg: color-mix(in srgb, var(--sheet) 72%, transparent);
+  --tool-drop: 0 1px 4px rgba(0, 0, 0, 0.08);
+  --plate-edge: var(--veil-rim);
+}
+:root[data-frost][data-ground="dark"]:not([data-black]):not([data-contrast="more"]) {
+  --tool-bg: color-mix(in srgb, var(--text) 12%, transparent);
+  --tool-drop: 0 1px 4px rgba(0, 0, 0, 0.16);
+  --seg-cap: color-mix(in srgb, var(--text) 20%, transparent);
 }
 
 * { box-sizing: border-box; }
