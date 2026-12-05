@@ -156,14 +156,17 @@ report("scrolling Photos", await scroll(".px-scroll", 3000, 3000));
 
 // ---- Notes ----------------------------------------------------------------------------------
 await openScreen(page, "Notes");
-await page.locator(".note-row").nth(40).waitFor({ state: "attached" });
+// The list draws only the rows near the screen (windowed, since 0.1.58): its first row drawn and
+// the scroller as tall as all 400 is what says the list is in, never a 41st row in the page.
+await page.locator(".note-row").first().waitFor({ state: "attached" });
+await page.waitForFunction(() => (document.querySelector(".note-rows")?.scrollHeight ?? 0) > 4000);
 await page.waitForTimeout(400);
 await checkBlurs("Notes");
 report("scrolling Notes' list", await scroll(".note-rows", 2000, 2500));
 
 // ---- Drive ----------------------------------------------------------------------------------
 await openScreen(page, "Drive");
-await page.locator(".drive-row").nth(40).waitFor({ state: "attached" });
+await page.locator(".drive-row").first().waitFor({ state: "attached" });
 await page.waitForTimeout(400);
 await checkBlurs("Drive");
 report("scrolling Drive's list", await scroll(".drive-rows", 2000, 2500));
