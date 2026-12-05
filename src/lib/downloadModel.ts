@@ -12,7 +12,7 @@ import { t } from "./i18n.ts";
 /** How many failures a line names; past this they are counted. */
 export const NAMED = 200;
 
-export type Failure = { path: string; error: string };
+type Failure = { path: string; error: string };
 
 export type DownloadLine = {
   batch: string;

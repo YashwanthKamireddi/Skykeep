@@ -18,7 +18,7 @@ import { reportApi, messageOf, type RecordStatus, type ReportPart } from "../lib
 
 /** The parts of Skykeep the bug form's "Which app" lists, by key; report.rs names each as the
  *  form does, and each is shown here in the reader's language. */
-export const AREAS = [
+const AREAS = [
   "notes", "reminders", "calendar", "contacts", "drive", "photos", "signIn", "sync", "folders", "install", "other",
 ] as const;
 

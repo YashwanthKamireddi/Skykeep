@@ -38,7 +38,7 @@ export const systemSingleClick = (): boolean | null => system;
 export const systemName = (): "windows" | "plasma" => (onWindows ? "windows" : "plasma");
 
 /** Whether one click opens an item, as chosen (or as the desktop has it, with Automatic). */
-export const singleClick = (): boolean => {
+const singleClick = (): boolean => {
   const chosen = storedOpenWith();
   return chosen === "single" || (chosen === "auto" && system === true);
 };
