@@ -5,7 +5,9 @@
 //   node .uiverify/readme-shots.mjs notes hero  only those scenes
 //   ICONS=dir node .uiverify/readme-shots.mjs   app icons from dir/<app>.png instead of packaging/icons
 //   LOGO=file.png node .uiverify/readme-shots.mjs   another logo (the social preview)
-//   Opt-in, only when named: hero-anim (the old launcher animation) and posters (needs POSTERS).
+//   Opt-in, only when named: hero-anim (the old launcher animation), posters (needs POSTERS)
+//   and store (needs STORE): each app filling the picture at 3840x2160, light and dark, as the
+//   Microsoft Store shows screenshots: no frame and no border, drawn at that size, never scaled up.
 //
 // It builds the interface and previews it on PORT (4220) unless something already answers
 // there. Needs ImageMagick (`magick`) and ffmpeg (with libwebp). Stills and the loop are written
@@ -27,7 +29,7 @@ const WORK = process.env.WORK ?? path.join(os.tmpdir(), "skykeep-readme-shots");
 const URL_ = `http://localhost:${PORT}`;
 const PICS = `${URL_}/__pics`;
 const ONLY = new Set(process.argv.slice(2));
-const OPT_IN = new Set(["hero-anim", "posters"]);
+const OPT_IN = new Set(["hero-anim", "posters", "store"]);
 const want = (name) => ONLY.has(name) || (ONLY.size === 0 && !OPT_IN.has(name));
 // Wednesday, 9:41 in the morning, in a zone the fixture's events are written in.
 const TZ = "America/Los_Angeles";
@@ -612,6 +614,29 @@ if (want("posters")) {
   if (!DIR) throw new Error("posters: set POSTERS to the folder they go in");
   fs.mkdirSync(DIR, { recursive: true });
   for (const [name, k] of Object.entries(POSTER_KINDS)) savePoster(await poster(name), path.join(DIR, `${name}-${k.W}x${k.H}.png`), k);
+}
+
+// The Store's screenshots: a laptop-sized window (1440x810, so its text reads in the Store's
+// gallery) drawn straight at 3840x2160. Nothing around it: the Store frames them itself.
+if (want("store")) {
+  const DIR = process.env.STORE;
+  if (!DIR) throw new Error("store: set STORE to the folder they go in");
+  fs.mkdirSync(DIR, { recursive: true });
+  const STORE_WIN = { width: 1440, height: 810 };
+  const apps = ["notes", "reminders", "calendar", "contacts", "drive", "photos"];
+  let n = 0;
+  for (const scheme of ["light", "dark"]) {
+    for (const name of apps) {
+      const { ctx, page } = await open({ scheme, scale: 3840 / STORE_WIN.width, ...STORE_WIN });
+      await SCENES[name](page);
+      await settled(page);
+      const out = path.join(DIR, `${String(++n).padStart(2, "0")}-${name}-${scheme}.png`);
+      await page.screenshot({ path: out });
+      await ctx.close();
+      sh("magick", [out, "-strip", "-define", "png:compression-level=9", out]);
+      console.log(`${out}  ${Math.round(fs.statSync(out).size / 1024)} KB`);
+    }
+  }
 }
 
 await browser.close();
