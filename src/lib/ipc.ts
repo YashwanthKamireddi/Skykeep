@@ -1235,7 +1235,7 @@ export type DriveFolder = {
   path: string;
   problem: string | null;
   /** Files written into the folder and not yet at Apple (the Drive folder only). */
-  waiting?: { files: number; sending: number; failure: string | null } | null;
+  waiting?: { files: number; sending: number; failure: string | null; held?: number } | null;
   /** False where this system cannot have the folder yet (Windows): the row is not shown. */
   available: boolean;
 };

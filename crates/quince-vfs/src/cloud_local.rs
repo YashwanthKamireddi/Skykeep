@@ -221,6 +221,7 @@ async fn settle_and_send(
                     if let Err(e) = &went {
                         crate::note_about(&format!("sending a saved file: {e}"), &path.display().to_string());
                     }
+                    note_held(&path, matches!(went, Ok(Went::Held)));
                     let again = again_at(&went, Instant::now(), &path, &mut failing);
                     // Become the conflicted copy it was sent as, and saved again since: that save
                     // goes from the copy's name.
@@ -283,6 +284,33 @@ enum Went {
 
 /// How often a file a program holds is looked at again, to finish what it was waiting for.
 const HELD: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The files waiting on a program to let go of them (`Went::Held`), for Settings to say so: it
+/// was looked at again every 10 seconds with nothing shown, and a document left open in Word
+/// sat unsent with no word of why.
+static HELD_NOW: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// `path` held by a program after its last try, or not.
+fn note_held(path: &Path, held: bool) {
+    let mut now = HELD_NOW
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if held {
+        now.insert(path.to_path_buf());
+    } else {
+        now.remove(path);
+    }
+}
+
+/// How many files are waiting on a program to let go of them.
+#[must_use]
+pub fn held_by_programs() -> u32 {
+    let now = HELD_NOW
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    u32::try_from(now.len()).unwrap_or(u32::MAX)
+}
 
 /// One path made Apple's: a new folder made there, a new or saved file sent.
 async fn sync_path(

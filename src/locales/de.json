@@ -324,7 +324,9 @@
     "openItemsExplorerSingle": "Wie im Datei-Explorer eingestellt: Ein Klick öffnet.",
     "openItemsExplorerDouble": "Wie im Datei-Explorer eingestellt: Ein Doppelklick öffnet.",
     "openItemsPlasmaSingle": "Wie in Plasma eingestellt: Ein Klick öffnet.",
-    "openItemsPlasmaDouble": "Wie in Plasma eingestellt: Ein Doppelklick öffnet."
+    "openItemsPlasmaDouble": "Wie in Plasma eingestellt: Ein Doppelklick öffnet.",
+    "driveFilesHeldOne": "1 Datei ist in einer anderen App geöffnet. Sie wird in iCloud gesichert, sobald diese App sie schließt.",
+    "driveFilesHeldMany": "{count} Dateien sind in einer anderen App geöffnet. Sie werden in iCloud gesichert, sobald diese App sie schließt."
   },
   "signin": {
     "title": "iCloud verbinden",

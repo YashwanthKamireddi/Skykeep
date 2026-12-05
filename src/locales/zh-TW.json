@@ -324,7 +324,9 @@
     "openItemsExplorerSingle": "依照檔案總管的設定：按一下打開。",
     "openItemsExplorerDouble": "依照檔案總管的設定：按兩下打開。",
     "openItemsPlasmaSingle": "依照 Plasma 的設定：按一下打開。",
-    "openItemsPlasmaDouble": "依照 Plasma 的設定：按兩下打開。"
+    "openItemsPlasmaDouble": "依照 Plasma 的設定：按兩下打開。",
+    "driveFilesHeldOne": "1 個檔案在另一個 App 中開啟。該 App 關閉它後，它會儲存到 iCloud。",
+    "driveFilesHeldMany": "{count} 個檔案在另一個 App 中開啟。該 App 關閉它們後，它們會儲存到 iCloud。"
   },
   "signin": {
     "title": "連接你的 iCloud",

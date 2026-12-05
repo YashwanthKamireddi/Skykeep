@@ -26,6 +26,22 @@ static SESSIONS: Mutex<Vec<(Which, PathBuf, fuser::BackgroundSession)>> = Mutex:
 /// What the iCloud Drive folder has written and not yet sent, while it is up.
 static WRITES: Mutex<Option<Arc<quince_vfs::writes::Writes>>> = Mutex::new(None);
 
+/// On Windows, the files File Explorer's iCloud Drive is waiting on a program to let go of
+/// (Word holding a document): what Settings says waits, and why.
+#[cfg(windows)]
+fn held_waiting() -> Option<quince_vfs::writes::Waiting> {
+    let held = quince_vfs::held_by_programs();
+    (held > 0).then(|| quince_vfs::writes::Waiting {
+        files: held,
+        held,
+        ..quince_vfs::writes::Waiting::default()
+    })
+}
+#[cfg(not(windows))]
+fn held_waiting() -> Option<quince_vfs::writes::Waiting> {
+    None
+}
+
 /// What the iCloud Drive folder keeps on this computer, while it is up.
 #[cfg(target_os = "linux")]
 static KEEPER: Mutex<Option<quince_vfs::fuse::Keeper>> = Mutex::new(None);
@@ -799,6 +815,7 @@ fn status(app: &AppHandle, which: Which, problem: Option<String>) -> FolderStatu
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .map(|w| w.waiting())
+            .or_else(held_waiting)
     } else {
         None
     };

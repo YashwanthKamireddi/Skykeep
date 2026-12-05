@@ -324,7 +324,9 @@
     "openItemsExplorerSingle": "Mengikuti File Explorer: satu klik membuka.",
     "openItemsExplorerDouble": "Mengikuti File Explorer: klik ganda membuka.",
     "openItemsPlasmaSingle": "Mengikuti Plasma: satu klik membuka.",
-    "openItemsPlasmaDouble": "Mengikuti Plasma: klik ganda membuka."
+    "openItemsPlasmaDouble": "Mengikuti Plasma: klik ganda membuka.",
+    "driveFilesHeldOne": "1 file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya.",
+    "driveFilesHeldMany": "{count} file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya."
   },
   "signin": {
     "title": "Hubungkan akun iCloud Anda",

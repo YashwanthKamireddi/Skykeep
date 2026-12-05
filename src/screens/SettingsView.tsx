@@ -69,6 +69,8 @@ function folderState(f: DriveFolder, t: Translate): string {
   const w = f.waiting;
   if (!w || w.files === 0) return t("settings.driveUpToDate", { path: f.path });
   if (w.failure) return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure: w.failure });
+  // Open in a program that lets no one change them (Word): each goes once it is closed.
+  if (w.held && w.held === w.files) return t(`settings.driveFilesHeld${plural(w.held)}`, { count: w.held });
   if (w.sending > 0) return t(`settings.driveFilesUploading${plural(w.files)}`, { count: w.files });
   return t(`settings.driveFilesWaitingToUpload${plural(w.files)}`, { count: w.files });
 }

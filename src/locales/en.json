@@ -324,7 +324,9 @@
     "openItemsExplorerSingle": "As File Explorer is set: one click opens.",
     "openItemsExplorerDouble": "As File Explorer is set: a double-click opens.",
     "openItemsPlasmaSingle": "As Plasma is set: one click opens.",
-    "openItemsPlasmaDouble": "As Plasma is set: a double-click opens."
+    "openItemsPlasmaDouble": "As Plasma is set: a double-click opens.",
+    "driveFilesHeldOne": "1 file is open in another app. It’s saved to iCloud once that app closes it.",
+    "driveFilesHeldMany": "{count} files are open in another app. They’re saved to iCloud once that app closes them."
   },
   "signin": {
     "title": "Connect your iCloud",

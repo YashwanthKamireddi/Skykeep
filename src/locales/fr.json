@@ -324,7 +324,9 @@
     "openItemsExplorerSingle": "Comme dans l’Explorateur de fichiers : un clic ouvre.",
     "openItemsExplorerDouble": "Comme dans l’Explorateur de fichiers : un double-clic ouvre.",
     "openItemsPlasmaSingle": "Comme dans Plasma : un clic ouvre.",
-    "openItemsPlasmaDouble": "Comme dans Plasma : un double-clic ouvre."
+    "openItemsPlasmaDouble": "Comme dans Plasma : un double-clic ouvre.",
+    "driveFilesHeldOne": "1 fichier est ouvert dans une autre app. Il sera enregistré dans iCloud dès que cette app le fermera.",
+    "driveFilesHeldMany": "{count} fichiers sont ouverts dans une autre app. Ils seront enregistrés dans iCloud dès que cette app les fermera."
   },
   "signin": {
     "title": "Connecter votre iCloud",

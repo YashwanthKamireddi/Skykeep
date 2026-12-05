@@ -324,7 +324,9 @@
     "openItemsExplorerSingle": "跟随文件资源管理器的设置：单击打开。",
     "openItemsExplorerDouble": "跟随文件资源管理器的设置：双击打开。",
     "openItemsPlasmaSingle": "跟随 Plasma 的设置：单击打开。",
-    "openItemsPlasmaDouble": "跟随 Plasma 的设置：双击打开。"
+    "openItemsPlasmaDouble": "跟随 Plasma 的设置：双击打开。",
+    "driveFilesHeldOne": "1 个文件在另一个应用中打开。该应用关闭它后，它会存储到 iCloud。",
+    "driveFilesHeldMany": "{count} 个文件在另一个应用中打开。该应用关闭它们后，它们会存储到 iCloud。"
   },
   "signin": {
     "title": "连接您的 iCloud",
