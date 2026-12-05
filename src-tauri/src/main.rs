@@ -122,6 +122,9 @@ struct Auth {
     /// is busy — being taken up, or checked by the timer — behind its lock: read from here it
     /// opens at once, never waiting out a round trip to Apple first.
     known: std::sync::Mutex<SessionFacts>,
+    /// The session has been read from the keyring (see `read_session`): before then the
+    /// client is a stand-in held by the reader, and `known` says nothing yet.
+    read: AtomicBool,
 }
 
 /// What a window asks of the session as it opens.
@@ -175,7 +178,20 @@ impl SessionFacts {
 /// last kept when something does — a resume, a sign-in, the heartbeat at the start of every
 /// sync — rather than a wait behind a round trip to Apple. The sidebar and the account card
 /// ask as the window opens, and waiting here left a launch on "Loading…" until Apple answered.
-fn session_facts(auth: &Auth) -> SessionFacts {
+///
+/// Before the keyring has been read at the start, there is nothing to answer from: the facts
+/// are waited for, behind the lock the reader holds, rather than a window told there is no
+/// session and showing sign-in to someone who has one.
+async fn session_facts(auth: &Auth) -> SessionFacts {
+    if !auth.read.load(Ordering::Acquire) {
+        let client = auth.client.lock().await;
+        let facts = SessionFacts::of(&client);
+        *auth
+            .known
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = facts.clone();
+        return facts;
+    }
     let fresh = auth
         .client
         .try_lock()
@@ -1212,6 +1228,92 @@ fn cannot_start(dir: &std::path::Path, why: &str) -> ! {
     std::process::exit(1)
 }
 
+/// The session read from the keyring, on a thread of its own, into the client the app holds
+/// (`reading`, its lock taken before anyone could see it): until then everything that asks for
+/// the session waits on that lock, and `session_facts` waits for it rather than answer from the
+/// facts of a session not read yet. Counted as part of the start (`crash::start_work`): it
+/// failing is a start that failed, and the start comes up only once it is done.
+fn read_session(
+    app: tauri::AppHandle,
+    dir: PathBuf,
+    mut reading: tokio::sync::OwnedMutexGuard<Client>,
+) {
+    let work = crash::start_work();
+    let spawned = std::thread::Builder::new()
+        .name(crash::start_thread("session"))
+        .spawn(move || {
+            // A panic here is written down by the crash hook as a failed start; the start then
+            // ends, as it did when this ran in setup — with the client still held, so nothing
+            // ever runs on the stand-in.
+            let read = std::panic::catch_unwind(|| Client::new(&dir))
+                .unwrap_or_else(|_| std::process::exit(101));
+            let client = match read {
+                Ok(client) => client,
+                Err(quince_auth::Error::Io(e)) => cannot_start(&dir, &folder_problem(&e)),
+                Err(e) => cannot_start(&dir, &e.to_string()),
+            };
+            *reading = client;
+            let auth = app.state::<Auth>();
+            *auth
+                .known
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = SessionFacts::of(&reading);
+            auth.read.store(true, Ordering::Release);
+            drop(reading);
+            timing::mark("session read");
+            work.done();
+        });
+    if let Err(e) = spawned {
+        cannot_start(&PathBuf::new(), &e.to_string());
+    }
+}
+
+/// The library opened on a thread of its own — its migrations run, a damaged one set aside and
+/// made again — and handed to the shared lock, which `opening` holds until then: every command,
+/// read and pass waits on it meanwhile, as behind any other holder. Counted as part of the
+/// start, as [`read_session`] is.
+fn open_library(app: tauri::AppHandle, dir: PathBuf, opening: library_lock::Opening) {
+    let work = crash::start_work();
+    let spawned = std::thread::Builder::new()
+        .name(crash::start_thread("library"))
+        .spawn(move || {
+            // A panic: written down as a failed start, and the start ends; `opening` dropped
+            // unopened never hands the empty stand-in to anything waiting (library_lock).
+            let opened = std::panic::catch_unwind(|| Library::open_or_recover(&dir))
+                .unwrap_or_else(|_| std::process::exit(101));
+            let opened = match opened {
+                Ok(opened) => opened,
+                Err(e) => cannot_start(&dir, &library_problem(&e)),
+            };
+            if let Some(aside) = &opened.set_aside {
+                quiet!(
+                    "the library was damaged: set aside at {} and made again ({} rows kept)",
+                    aside.display(),
+                    opened.salvaged
+                );
+            }
+            let mut library = opened.library;
+            // Settings' Time Format, for the alerts this side writes: before the library is
+            // handed over, so no alert is written before it is known.
+            hour_cycle::remember(
+                library
+                    .state(hour_cycle::CHOSEN_KEY)
+                    .ok()
+                    .flatten()
+                    .as_deref(),
+            );
+            keep_private(&dir);
+            // The note writer's id, set before anything can write a note.
+            adopt_writer(&mut library);
+            opening.open(&app.state::<Data>().0, library);
+            timing::mark("library open");
+            work.done();
+        });
+    if let Err(e) = spawned {
+        cannot_start(&PathBuf::new(), &e.to_string());
+    }
+}
+
 /// Why the library would not open, as a person can act on it.
 fn library_problem(e: &quince_core::Error) -> String {
     e.trouble().map_or_else(|| e.to_string(), trouble_words)
@@ -1260,7 +1362,7 @@ fn state_dir(app: &tauri::AppHandle) -> PathBuf {
 async fn auth_status(auth: State<'_, Auth>, data: State<'_, Data>) -> UiResult<Status> {
     timing::mark("auth_status asked");
     // Busy (a resume, a sign-in, the timer's check): what was last known, rather than a wait.
-    let facts = session_facts(&auth);
+    let facts = session_facts(&auth).await;
     // Beside a sync pass, never in the writer's turn: asked on every report change in every
     // window, waiting behind a Photos store held each window's other reads behind it too
     // (desktop audit H1).
@@ -2096,9 +2198,17 @@ async fn search_everything(
     let skip = skip.unwrap_or(0);
     let dir = state_dir(&app);
     let (q, o) = (query.clone(), only.clone());
+    // While the library is still being opened at the start, its file is not read on a
+    // connection of search's own: its migrations may not be in, and on Windows an open file
+    // stops a damaged library from being set aside. The search waits its turn on the shared
+    // library instead, as everything else does until it is open.
+    let open = data.0.is_open();
     let read = tauri::async_runtime::spawn_blocking(move || {
         if seq < SEARCH_LATEST.load(SeqCst) {
             return Some(Ok(None));
+        }
+        if !open {
+            return None;
         }
         read_for_search(&dir, |l| l.search(&q, each, o.as_deref(), skip)).map(|r| r.map(Some))
     })
@@ -2242,7 +2352,7 @@ async fn account_info(auth: State<'_, Auth>, data: State<'_, Data>) -> UiResult<
         .ok()
         .flatten();
     // Never behind the session's lock: see `session_facts`.
-    let s = session_facts(&auth);
+    let s = session_facts(&auth).await;
     Ok(AccountInfo {
         name: s.name,
         email: s.email,
@@ -2321,7 +2431,7 @@ async fn settings_set(key: String, on: bool, data: State<'_, Data>) -> UiResult<
 async fn account_services(auth: State<'_, Auth>) -> UiResult<Vec<String>> {
     // Apple's list is kept with the session, so it is known before the session is taken up
     // again: never a wait behind the lock a resume or a sync's heartbeat holds.
-    Ok(session_facts(&auth).services)
+    Ok(session_facts(&auth).await.services)
 }
 
 /// Keep the session warm.
@@ -8435,33 +8545,36 @@ fn main() {
                     }
                 }
             });
-            let client = match Client::new(&dir) {
-                Ok(client) => client,
+            crash::settle(&dir);
+            crash::begin();
+            // The session and the library, read and opened away from the main thread: a locked
+            // keyring waits up to a minute on its unlock prompt, and a library migrating after
+            // an update copies itself aside first. Done here, the window appeared only after
+            // both, and a second launch was handed to a Skykeep that showed nothing. Both are
+            // in place at once instead, each held by what opens it, so everything that needs
+            // them (every command, the outbox, the passes) waits its turn on the lock it
+            // already takes, and nothing sees them half made.
+            let client = match Client::unread(&dir) {
+                Ok(client) => Arc::new(Mutex::new(client)),
                 Err(quince_auth::Error::Io(e)) => cannot_start(&dir, &folder_problem(&e)),
                 Err(e) => cannot_start(&dir, &e.to_string()),
             };
-            let known = std::sync::Mutex::new(SessionFacts::of(&client));
-            let client = Arc::new(Mutex::new(client));
+            let reading = Arc::clone(&client)
+                .try_lock_owned()
+                .expect("a client made a line above has no other holder");
             app.manage(Auth {
                 client: Arc::clone(&client),
                 signing_in: AtomicBool::new(false),
-                known,
+                known: std::sync::Mutex::new(SessionFacts::default()),
+                read: AtomicBool::new(false),
             });
-            // The local library. Opened once at startup so every command shares one
-            // connection and the WAL behaves.
-            let opened = match Library::open_or_recover(&dir) {
-                Ok(opened) => opened,
+            let (shared, opening) = match library_lock::LibraryLock::opening(dir.clone()) {
+                Ok(pair) => pair,
                 Err(e) => cannot_start(&dir, &library_problem(&e)),
             };
-            if let Some(aside) = &opened.set_aside {
-                quiet!(
-                    "the library was damaged: set aside at {} and made again ({} rows kept)",
-                    aside.display(),
-                    opened.salvaged
-                );
-            }
-            crash::settle(&dir);
-            crash::begin();
+            app.manage(Data(shared));
+            read_session(app.handle().clone(), dir.clone(), reading);
+            open_library(app.handle().clone(), dir.clone(), opening);
             // The run before ended without quitting: what the system recorded of it, kept as a
             // crash note. On Windows, its event log (win_events.rs).
             #[cfg(windows)]
@@ -8477,22 +8590,6 @@ fn main() {
             {
                 coredumps::note_after_unclean(folder, since);
             }
-            let mut library = opened.library;
-            // Settings' Time Format, for the alerts this side writes before any window loads.
-            hour_cycle::remember(
-                library
-                    .state(hour_cycle::CHOSEN_KEY)
-                    .ok()
-                    .flatten()
-                    .as_deref(),
-            );
-            keep_private(&dir);
-            timing::mark("library open");
-            adopt_writer(&mut library);
-            app.manage(Data(library_lock::LibraryLock::new(
-                library,
-                Some(dir.clone()),
-            )));
             // The sender of edits made offline, started once what it sends with — the session
             // and the library — is in place: started first, its opening pass found neither and
             // its task died, and nothing waiting was sent all session.
@@ -9019,15 +9116,56 @@ mod tests {
                 name: Some("Kept Name".into()),
                 ..SessionFacts::default()
             }),
+            read: std::sync::atomic::AtomicBool::new(true),
         };
-        let busy = auth.client.try_lock().unwrap();
-        let facts = session_facts(&auth);
-        assert_eq!(facts.services, ["notes", "reminders"]);
-        assert_eq!(facts.name.as_deref(), Some("Kept Name"));
-        drop(busy);
-        // Free, it is read from the session itself (signed out here: nothing) and kept.
-        assert!(session_facts(&auth).services.is_empty());
-        assert!(auth.known.lock().unwrap().services.is_empty());
+        tauri::async_runtime::block_on(async {
+            let busy = auth.client.try_lock().unwrap();
+            let facts = session_facts(&auth).await;
+            assert_eq!(facts.services, ["notes", "reminders"]);
+            assert_eq!(facts.name.as_deref(), Some("Kept Name"));
+            drop(busy);
+            // Free, it is read from the session itself (signed out here: nothing) and kept.
+            assert!(session_facts(&auth).await.services.is_empty());
+            assert!(auth.known.lock().unwrap().services.is_empty());
+        });
+    }
+
+    /// While the keyring is still being read at the start, a window asking about the session
+    /// waits for it: never answered from the facts of a session not read yet, which said "no
+    /// session" and showed sign-in to someone who has one.
+    #[test]
+    fn session_facts_wait_for_the_keyring_to_be_read() {
+        use super::{session_facts, Auth, SessionFacts};
+        use std::sync::atomic::Ordering;
+        let dir = tempfile::tempdir().unwrap();
+        let client = std::sync::Arc::new(tokio::sync::Mutex::new(
+            quince_auth::Client::unread(dir.path()).unwrap(),
+        ));
+        let mut reading = std::sync::Arc::clone(&client).try_lock_owned().unwrap();
+        let auth = std::sync::Arc::new(Auth {
+            client,
+            signing_in: std::sync::atomic::AtomicBool::new(false),
+            // What a stand-in's facts would say, were they answered from.
+            known: std::sync::Mutex::new(SessionFacts::default()),
+            read: std::sync::atomic::AtomicBool::new(false),
+        });
+        tauri::async_runtime::block_on(async {
+            let asking = {
+                let auth = std::sync::Arc::clone(&auth);
+                tokio::spawn(async move { session_facts(&auth).await })
+            };
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(
+                !asking.is_finished(),
+                "answered before the keyring was read"
+            );
+            // The keyring read: a session is kept (a sealed cookie jar beside it says so).
+            std::fs::write(dir.path().join("cookies.json"), b"sealed").unwrap();
+            *reading = quince_auth::Client::unread(dir.path()).unwrap();
+            auth.read.store(true, Ordering::Release);
+            drop(reading);
+            assert!(asking.await.unwrap().has_stored_session);
+        });
     }
 
     /// Whether a tray host is there is asked once, then answered from what was kept while it

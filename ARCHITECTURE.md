@@ -270,6 +270,11 @@ How each service lands on the phone:
   (four) and uses `LibraryLock::blocking_lock` / `blocking_read`. Cloud Files callbacks only
   copy what they are given and hand the work to the runtime; they never wait inside Windows'
   callback.
+- **Start-up:** the window comes first. The session is read from the keyring and the library
+  opened (migrations, a damaged one set aside) on threads of their own (`read_session`,
+  `open_library` in `main.rs`). Both are in place from the start, each held by what opens it
+  (`LibraryLock::opening`, the client's lock), so every command waits its turn instead of
+  finding them missing. A failure in either is still a failed start (`crash::start_work`).
 - **Per-service pass mutexes** (`NOTES_PASS`, `REMINDERS_PASS`, `CONTACTS_PASS`,
   `CALENDAR_PASS`, `PHOTOS_PASS` in `main.rs`, `dav::PASS`) put a service's sync pass and its
   writes in turn.

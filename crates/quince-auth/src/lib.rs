@@ -835,8 +835,39 @@ impl Client {
             Ok(session) => (session, None),
             Err(e) => (session::Session::default(), Some(e.to_string())),
         };
-
         let (jar, cookies) = read_jar(&store);
+        Self::made(store, endpoints, session, keyring_error, jar, cookies)
+    }
+
+    /// A client that has not asked the keyring anything yet, made at once: it stands in while
+    /// [`Client::new`] reads the keyring away from the main thread, so Skykeep's window can
+    /// appear while a locked keyring waits on its prompt (up to a minute) instead of after it.
+    ///
+    /// Nothing reads from it meanwhile: the app holds its lock from before anyone can see it
+    /// until the client read from the keyring takes its place. Should it ever be seen, it is
+    /// exactly a client whose keyring did not answer at the start (locked, or not up yet): the
+    /// session not known rather than absent, the cookies left unread on disk, and the keyring
+    /// asked again before anything reaches Apple. Never "signed out".
+    pub fn unread(state_dir: &Path) -> Result<Self> {
+        let store = Store::keyring(state_dir)?;
+        Self::made(
+            store,
+            Endpoints::default(),
+            session::Session::default(),
+            Some("the keyring has not been read yet".to_string()),
+            cookie_store::CookieStore::default(),
+            Cookies::Unread,
+        )
+    }
+
+    fn made(
+        store: Store,
+        endpoints: Endpoints,
+        session: Session,
+        keyring_error: Option<String>,
+        jar: cookie_store::CookieStore,
+        cookies: Cookies,
+    ) -> Result<Self> {
         let jar = Arc::new(CookieStoreMutex::new(jar));
 
         // The account's own servers: iCloud.com's, or Apple's regional ones for an account
@@ -2775,6 +2806,30 @@ mod tests {
 
     const HOME_T: &str = "https://www.icloud.com";
     const ROOT_T: &str = "https://idmsa.apple.com";
+
+    /// The stand-in made while the keyring is read reads nothing and changes nothing: the
+    /// cookies on disk are left exactly as they are (a client that read them would seal a
+    /// plain jar in place, or delete it), and it says a session may be kept, as a client whose
+    /// keyring did not answer does, never that there is none.
+    #[test]
+    fn an_unread_client_touches_nothing_and_never_says_signed_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let cookies = dir.path().join("cookies.json");
+        std::fs::write(&cookies, b"[]").unwrap();
+        let client = Client::unread(dir.path()).unwrap();
+        assert_eq!(
+            std::fs::read(&cookies).unwrap(),
+            b"[]",
+            "the cookies untouched"
+        );
+        assert!(client.has_stored_session(), "a kept session not ruled out");
+        assert!(client.session().webservices.is_none(), "and not signed in");
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "nothing else written"
+        );
+    }
 
     /// Apple answers 409 when the idmsa origin is sent to an endpoint that expects the
     /// icloud.com one. Only the two SRP calls may carry it.

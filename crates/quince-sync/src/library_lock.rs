@@ -16,8 +16,9 @@
 use quince_core::Library;
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use tokio::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use tokio::sync::{Mutex, MutexGuard, OwnedMutexGuard};
 
 /// The most read-only connections kept open between reads. More are opened when more reads
 /// run at once; past this they are closed after use rather than kept.
@@ -25,7 +26,7 @@ const KEPT_READERS: usize = 4;
 
 /// The shared library: the connection that writes, and the readers beside it.
 pub struct LibraryLock {
-    library: Mutex<Library>,
+    library: Arc<Mutex<Library>>,
     /// Holders of the lock, and those waiting for it, that are not a sync pass: while there is
     /// one, a read waits its turn on the lock rather than reading beside it.
     others: AtomicUsize,
@@ -33,6 +34,9 @@ pub struct LibraryLock {
     /// lock alone.
     dir: Option<PathBuf>,
     readers: std::sync::Mutex<Vec<Reader>>,
+    /// The library is open: `false` while [`Opening`] still holds it (see
+    /// [`LibraryLock::opening`]).
+    open: AtomicBool,
 }
 
 /// A read-only connection, and which file it was opened on: an account's library set aside
@@ -115,11 +119,44 @@ impl Drop for Turn<'_> {
 impl LibraryLock {
     pub fn new(library: Library, dir: Option<PathBuf>) -> Self {
         Self {
-            library: Mutex::new(library),
+            library: Arc::new(Mutex::new(library)),
             others: AtomicUsize::new(0),
             dir,
             readers: std::sync::Mutex::new(Vec::new()),
+            open: AtomicBool::new(true),
         }
+    }
+
+    /// The library under `dir`, to be opened elsewhere and handed over with
+    /// [`Opening::open`]; usable by everyone at once, every use waiting until then.
+    ///
+    /// Opening a library can take long: its migrations run, and a schema change first copies
+    /// the whole library aside. Done before anything else at startup, it held Skykeep's window
+    /// back for all of it, and a second launch was handed to a Skykeep that showed nothing. Made
+    /// this way, the window comes first and whatever needs the library waits its turn: the
+    /// lock is held by the [`Opening`] from the start, so every `lock`, `read` and pass queues
+    /// behind it as behind any other holder, and no reader opens the file beside it (it counts
+    /// as a change of the window's, which reads wait behind) before the migrations are in.
+    pub fn opening(dir: PathBuf) -> quince_core::Result<(Self, Opening)> {
+        let library = Arc::new(Mutex::new(Library::in_memory()?));
+        let held = Arc::clone(&library)
+            .try_lock_owned()
+            .expect("a lock made a line above has no other holder");
+        let lock = Self {
+            library,
+            // The opening, counted as a holder that reads wait behind.
+            others: AtomicUsize::new(1),
+            dir: Some(dir),
+            readers: std::sync::Mutex::new(Vec::new()),
+            open: AtomicBool::new(false),
+        };
+        Ok((lock, Opening { held: Some(held) }))
+    }
+
+    /// Whether the library is open (not still being opened, see [`Self::opening`]): what a
+    /// caller that reads the file on a connection of its own asks before opening one.
+    pub fn is_open(&self) -> bool {
+        self.open.load(Ordering::Acquire)
     }
 
     /// The library, to change it or to read it in turn with changes.
@@ -231,6 +268,40 @@ impl LibraryLock {
     }
 }
 
+/// The library being opened, held until it is: see [`LibraryLock::opening`].
+pub struct Opening {
+    held: Option<OwnedMutexGuard<Library>>,
+}
+
+impl Opening {
+    /// Hand the opened `library` over to `lock`, the one this opening was made with: every use
+    /// waiting on it goes ahead, in the order it came.
+    pub fn open(mut self, lock: &LibraryLock, library: Library) {
+        let Some(mut held) = self.held.take() else {
+            return;
+        };
+        assert!(
+            Arc::ptr_eq(OwnedMutexGuard::mutex(&held), &lock.library),
+            "a library handed to a lock it was not opened for"
+        );
+        *held = library;
+        lock.open.store(true, Ordering::Release);
+        drop(held);
+        lock.others.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+impl Drop for Opening {
+    /// Given up without a library (the library could not be opened and Skykeep is ending, or
+    /// the code opening it panicked): the lock is never let go of. Let go, everything waiting
+    /// would go ahead on the empty stand-in held meanwhile, and what it wrote would be lost.
+    fn drop(&mut self) {
+        if let Some(held) = self.held.take() {
+            std::mem::forget(held);
+        }
+    }
+}
+
 /// Which file this is, so one moved into its place is told from it.
 pub fn file_identity(m: &std::fs::Metadata) -> (u64, u64) {
     #[cfg(unix)]
@@ -335,6 +406,85 @@ mod tests {
             held.set_state("k", "second").unwrap();
         }
         assert_eq!(shared.read(state).await.unwrap().as_deref(), Some("second"));
+    }
+
+    /// A library still being opened is waited for by every use — a change, a read, a pass —
+    /// and none of them sees the empty stand-in held meanwhile or opens a reader on the file
+    /// before its migrations are in; once it is open each goes ahead and sees it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn uses_wait_for_the_library_to_open() {
+        let dir = tempfile::tempdir().unwrap();
+        Library::open(dir.path())
+            .unwrap()
+            .set_state("k", "kept")
+            .unwrap();
+        let (lock, opening) = LibraryLock::opening(dir.path().to_path_buf()).unwrap();
+        let shared = Arc::new(lock);
+        assert!(!shared.is_open());
+        assert!(shared.try_lock().is_err(), "busy while it opens");
+
+        let read = {
+            let shared = Arc::clone(&shared);
+            tokio::spawn(async move { shared.read(state).await.unwrap() })
+        };
+        let changed = {
+            let shared = Arc::clone(&shared);
+            tokio::spawn(async move { shared.lock().await.set_state("j", "new").unwrap() })
+        };
+        let passed = {
+            let shared = Arc::clone(&shared);
+            tokio::spawn(async move { shared.lock_for_pass().await.state("k").unwrap() })
+        };
+        let blocking = {
+            let shared = Arc::clone(&shared);
+            std::thread::spawn(move || shared.blocking_read(state).unwrap())
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!read.is_finished(), "a read went ahead of the opening");
+        assert!(!changed.is_finished(), "a change went ahead of the opening");
+        assert!(!passed.is_finished(), "a pass went ahead of the opening");
+        assert!(
+            !blocking.is_finished(),
+            "a blocking read went ahead of the opening"
+        );
+        assert!(
+            shared.readers.lock().unwrap().is_empty(),
+            "no reader opened"
+        );
+
+        opening.open(&shared, Library::open(dir.path()).unwrap());
+        assert!(shared.is_open());
+        assert_eq!(read.await.unwrap().as_deref(), Some("kept"));
+        changed.await.unwrap();
+        assert_eq!(passed.await.unwrap().as_deref(), Some("kept"));
+        assert_eq!(blocking.join().unwrap().as_deref(), Some("kept"));
+        assert_eq!(
+            shared.others.load(Ordering::Acquire),
+            0,
+            "reads go beside again"
+        );
+        assert_eq!(
+            shared.read(|l| l.state("j")).await.unwrap().as_deref(),
+            Some("new"),
+            "the change went into the library opened, not the stand-in"
+        );
+    }
+
+    /// An opening given up (the library could not be opened, or opening it panicked) never
+    /// lets the empty stand-in be used: everything goes on waiting rather than write into it.
+    #[tokio::test]
+    async fn an_opening_given_up_never_hands_over_the_stand_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lock, opening) = LibraryLock::opening(dir.path().to_path_buf()).unwrap();
+        drop(opening);
+        assert!(!lock.is_open());
+        assert!(lock.try_lock().is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), lock.lock())
+                .await
+                .is_err(),
+            "the stand-in was handed over"
+        );
     }
 
     /// The reader's version moves when the writer commits, and stands while it does not: the

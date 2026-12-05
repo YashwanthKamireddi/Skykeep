@@ -17,7 +17,7 @@
 //! say): the report stays on this computer until the person reads it and chooses to post it.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
 /// The folder's name in the data folder.
@@ -32,6 +32,17 @@ static DIR: OnceLock<PathBuf> = OnceLock::new();
 /// Whether the first window is up: before then, a panic on the main thread is a start that
 /// failed, and on Windows it is said in a message box.
 static STARTED: AtomicBool = AtomicBool::new(false);
+
+/// The first window is up (`started`); the start comes up once the work it waits on is done too.
+static WINDOW_UP: AtomicBool = AtomicBool::new(false);
+
+/// A start's own work still running off the main thread (`start_work`): reading the session
+/// from the keyring, opening the library.
+static START_WORK: AtomicUsize = AtomicUsize::new(0);
+
+/// What a start's own threads are named after (`start_thread`): a panic on one before the start
+/// came up is a start that failed, as one on the main thread is.
+const START_THREAD: &str = "starting-";
 
 /// Starts in a row that never came up, kept in the crashes folder.
 const STARTS: &str = "starts";
@@ -69,7 +80,7 @@ pub fn install() {
         // form says where). A panic elsewhere is caught (a command, a Drive folder request)
         // or ends its own thread, and Skykeep goes on: it is not one, and the copy that said
         // "Skykeep couldn't start" was untrue.
-        let failed_start = thread == "main" && !STARTED.load(Ordering::SeqCst);
+        let failed_start = is_start_thread(thread) && !STARTED.load(Ordering::SeqCst);
         let shown = if failed_start {
             save_to_downloads(&text)
         } else {
@@ -153,9 +164,48 @@ pub fn ended() {
     }
 }
 
-/// The first window is up: a panic from here on is not a failed start, and once it has stayed
-/// up a little the start counts as one that came up.
+/// Whether a panic on `thread` before the start came up ends the start: the main thread, and
+/// the threads doing the start's own work (`start_thread`).
+fn is_start_thread(thread: &str) -> bool {
+    thread == "main" || thread.starts_with(START_THREAD)
+}
+
+/// The name for a thread doing part of the start (`what`) away from the main thread.
+pub fn start_thread(what: &str) -> String {
+    format!("{START_THREAD}{what}")
+}
+
+/// Part of the start, done on a thread of its own: the start counts as come up only once every
+/// part is done (`StartWork::done`) and the first window is up. The session and the library used
+/// to be made on the main thread before any window; a failure in either was a failed start, and
+/// still is, though the window now appears first.
+pub fn start_work() -> StartWork {
+    START_WORK.fetch_add(1, Ordering::SeqCst);
+    StartWork(())
+}
+
+/// One part of the start still running (`start_work`). Never done (it panicked, or the start
+/// ended), the start never comes up.
+pub struct StartWork(());
+
+impl StartWork {
+    pub fn done(self) {
+        START_WORK.fetch_sub(1, Ordering::SeqCst);
+        come_up_if_ready();
+    }
+}
+
+/// The first window is up: once the start's own work is done too, a panic from then on is not
+/// a failed start, and once it has stayed up a little the start counts as one that came up.
 pub fn started() {
+    WINDOW_UP.store(true, Ordering::SeqCst);
+    come_up_if_ready();
+}
+
+fn come_up_if_ready() {
+    if !WINDOW_UP.load(Ordering::SeqCst) || START_WORK.load(Ordering::SeqCst) != 0 {
+        return;
+    }
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -342,6 +392,20 @@ fn startup_guard_said(message: &str, place: &str, saved: Option<&Path>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A panic while the session is read or the library opened, on their own threads, ends
+    /// the start as one on the main thread does; one on any other thread does not.
+    #[test]
+    fn the_starts_own_threads_fail_a_start_as_the_main_thread_does() {
+        assert!(is_start_thread("main"));
+        assert!(is_start_thread(&start_thread("library")));
+        assert!(is_start_thread(&start_thread("session")));
+        assert!(!is_start_thread("tokio-runtime-worker"));
+        assert!(
+            !is_start_thread("start-came-up"),
+            "the thread that marks a start come up"
+        );
+    }
 
     #[test]
     fn a_report_names_the_version_the_thread_the_place_and_the_message() {
