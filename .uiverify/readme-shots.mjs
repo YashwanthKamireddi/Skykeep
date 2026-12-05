@@ -275,9 +275,10 @@ for (const [scene, schemes] of Object.entries(stills)) {
     const raw = path.join(WORK, `${scene}-${scheme}.raw.png`);
     await page.screenshot({ path: raw });
     await ctx.close();
-    const framed = await frame(raw, scheme);
+    // The README shows the window alone, edge to edge: GitHub's page is the frame, and a backdrop
+    // around it read as a border and spent pixels on nothing.
     // Skykeep's own window is in the README's animation; its still is for the stores only.
-    if (scene !== "settings") publish(framed, `${scene}-${scheme}`);
+    if (scene !== "settings") publish(raw, `${scene}-${scheme}`);
     // The app stores' screenshots (the metainfo's), lossless, light only. Flathub, GNOME
     // Software and Discover want the window alone: its own shadow on a transparent canvas, no
     // backdrop, no words, within 2000 x 1400.
@@ -302,10 +303,10 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   // A small stage the windows fill, drawn at 2x: the README shows it at 880 px, so its text
   // reads at the size it has on a screen.
   const W = 1040, H = 640, SCALE = 2;
-  // One window at a time, whole and centred: Skykeep's, then the app its tile opens.
-  const SKY = { x: (W - 720) / 2, y: 0, w: 720, h: 0 };
-  // An app fills the frame, as a window opened to work in does; Skykeep's stays its own size.
-  const APP = { x: 20, y: 18, w: W - 40, h: H - 36 };
+  // One window at a time, filling the picture edge to edge: Skykeep's, then the app its tile
+  // opens. No backdrop around them: on GitHub's page one read as a border.
+  const SKY = { x: 0, y: 0, w: W, h: H };
+  const APP = { x: 0, y: 0, w: W, h: H };
   // All six apps, each from its own tile: the suite is the point.
   const SHOWN = ["notes", "reminders", "calendar", "contacts", "drive", "photos"];
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, colorScheme: scheme,
@@ -324,8 +325,7 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   // until its tile is clicked. A pointer is drawn on top, since a screencast shows none.
   await ctx.route(`${URL_}/__stage`, (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><style>
     ${frameHtml(scheme, W, H, [0, 0], "").match(/<style>([\s\S]*)<\/style>/)[1].replace(/\.win\{[\s\S]*$/, "")}
-    .w{position:absolute;border:0;border-radius:12px;overflow:hidden;background:${scheme === "dark" ? "#1c1c1e" : "#f5f5f7"};
-      box-shadow:${windowShadow(scheme === "dark")}}
+    .w{position:absolute;border:0;overflow:hidden;background:${scheme === "dark" ? "#1c1c1e" : "#f5f5f7"}}
     .w iframe{display:block;width:100%;height:100%;border:0}
     /* Put away but still painted, so a window shows on the very frame its tile is clicked. */
     .away{opacity:0;pointer-events:none}
@@ -344,10 +344,6 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
     await page.screenshot({ path: path.join(WORK, `stage-fail-${scheme}.png`) });
     throw e;
   });
-  // Skykeep's window ends just under its launcher: a whole window, never one cut through a card.
-  SKY.h = Math.ceil(await sky.locator(".launcher").evaluate((el) => el.getBoundingClientRect().bottom)) + 26;
-  SKY.y = Math.round((H - SKY.h) / 2);
-  await page.evaluate(([h, y]) => { const w = document.getElementById("sky"); w.style.height = `${h}px`; w.style.top = `${y}px`; }, [SKY.h, SKY.y]);
   const ROOT_OF = { notes: ".notes", reminders: ".rx", calendar: ".cx", contacts: ".contacts", drive: ".drive", photos: ".px" };
   for (const k of SHOWN) {
     await app(k).locator(ROOT_OF[k]).first().waitFor({ timeout: 90000 }).catch(async (e) => {
@@ -460,7 +456,7 @@ for (const scheme of want("hero-anim") ? ["light", "dark"] : []) {
   fs.writeFileSync(path.join(dir, "list.txt"), list);
   const webp = path.join(OUT, `hero-anim-${scheme}.webp`);
   sh("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
-    "-vf", `fps=24,scale=${WIDTH}:-2:flags=lanczos`, "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "82",
+    "-vf", `fps=24,scale=${WIDTH}:-2:flags=lanczos`, "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", "90",
     "-compression_level", "6", "-loop", "0", webp]);
   console.log(`${path.relative(ROOT, webp)}  ${Math.round(fs.statSync(webp).size / 1024)} KB`);
 }
