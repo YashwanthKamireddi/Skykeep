@@ -263,26 +263,48 @@ fn parse(gate: &Gate<'_>, lines: &[String]) -> Option<Asked> {
     })
 }
 
+/// How long a connection has to send its request's head. The window's player sends it at once;
+/// one that sends nothing (or a byte at a time) was held for good, a task and a socket each,
+/// before its secret was even read.
+const HEAD_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A request's head, line by line, within `wait`; `None` for one that never came whole in time,
+/// or broke its limits (an endless line, too many lines).
+async fn request_head<R>(
+    reader: &mut R,
+    wait: std::time::Duration,
+) -> std::io::Result<Option<Vec<String>>>
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+{
+    let read = async {
+        let mut lines = Vec::new();
+        loop {
+            let mut line = String::new();
+            // Each line read only so far: an endless one is cut off, not held.
+            let read = (&mut *reader).take(8192).read_line(&mut line).await?;
+            if read == 0 || lines.len() > 64 || !line.ends_with('\n') {
+                return Ok(None);
+            }
+            let line = line.trim_end().to_string();
+            if line.is_empty() {
+                return Ok(Some(lines));
+            }
+            lines.push(line);
+        }
+    };
+    tokio::time::timeout(wait, read).await.unwrap_or(Ok(None))
+}
+
 async fn answer<F, Fut>(find: F, gate: &Gate<'_>, stream: TcpStream) -> std::io::Result<()>
 where
     F: Fn(String, Size) -> Fut,
     Fut: std::future::Future<Output = Result<Film, String>>,
 {
     let mut reader = BufReader::new(stream);
-    let mut lines = Vec::new();
-    loop {
-        let mut line = String::new();
-        // Each line read only so far: an endless one is cut off, not held.
-        let read = (&mut reader).take(8192).read_line(&mut line).await?;
-        if read == 0 || lines.len() > 64 || !line.ends_with('\n') {
-            return Ok(());
-        }
-        let line = line.trim_end().to_string();
-        if line.is_empty() {
-            break;
-        }
-        lines.push(line);
-    }
+    let Some(lines) = request_head(&mut reader, HEAD_WAIT).await? else {
+        return Ok(());
+    };
     let mut stream = reader.into_inner();
     let Some(asked) = parse(gate, &lines) else {
         return status(&mut stream, "404 Not Found", "").await;
@@ -439,6 +461,33 @@ mod tests {
         assert_eq!(took, [Some(1), Some(2)]);
         assert!(!server.is_finished(), "still listening");
         server.abort();
+    }
+
+    /// A connection that sends no request is let go of once the wait is up; one that sends its
+    /// head is read as before.
+    #[tokio::test]
+    async fn a_connection_that_sends_nothing_is_let_go_of() {
+        let (_quiet, far) = tokio::io::duplex(64);
+        let mut reader = BufReader::new(far);
+        let wait = std::time::Duration::from_millis(50);
+        let got = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            request_head(&mut reader, wait),
+        )
+        .await
+        .expect("not held");
+        assert_eq!(got.unwrap(), None);
+
+        let (mut near, far) = tokio::io::duplex(64);
+        near.write_all(b"GET /x HTTP/1.1\r\nHost: h\r\n\r\n")
+            .await
+            .unwrap();
+        let mut reader = BufReader::new(far);
+        let got = request_head(&mut reader, wait).await.unwrap();
+        assert_eq!(
+            got,
+            Some(vec!["GET /x HTTP/1.1".to_string(), "Host: h".to_string()])
+        );
     }
 
     /// One raw request to the server, and its whole answer: head and body.
