@@ -24,7 +24,8 @@
     "refusedLink": "This kind of link can't be opened from Skykeep.",
     "notice": "Notice",
     "show": "Show",
-    "ok": "OK"
+    "ok": "OK",
+    "undo": "Undo"
   },
   "sidebar": {
     "reminders": "Reminders",
@@ -831,7 +832,9 @@
     "allTimesIn": "All times are {zone}",
     "placeOf": "{n} of {count}",
     "burstPlace": "Burst · {n} of {count}",
-    "timeLeft": "{time} left"
+    "timeLeft": "{time} left",
+    "deletedOne": "Deleted {count} item",
+    "deletedMany": "Deleted {count} items"
   },
   "reminders": {
     "title": "Reminders",
@@ -1529,7 +1532,10 @@
     "pictureKinds": "Choose a JPEG, PNG, GIF, BMP or WebP picture.",
     "pictureUnreadable": "This picture can’t be read. Choose another.",
     "pictureTooLarge": "This picture is too large to use. Choose a smaller one.",
-    "customLabelPlaceholder": "label"
+    "customLabelPlaceholder": "label",
+    "deletedNamed": "Deleted {name}",
+    "deletedOne": "Deleted {count} contact",
+    "deletedMany": "Deleted {count} contacts"
   },
   "drive": {
     "kinds": {
@@ -1679,7 +1685,12 @@
     "changedElsewhere": "“{name}” changed on another device since it was shown here, so it wasn’t replaced.",
     "pasteNotHere": "Items from elsewhere in iCloud Drive can’t be pasted into an app’s folder. Upload files from this computer instead.",
     "quickLook": "Quick Look: {name}",
-    "modifiedOn": "Modified {when}"
+    "modifiedOn": "Modified {when}",
+    "movedNamed": "Moved “{name}” to Recently Deleted",
+    "movedOne": "Moved {count} item to Recently Deleted",
+    "movedMany": "Moved {count} items to Recently Deleted",
+    "notPutBack": "“{name}” couldn’t be put back. {reason} It’s still in Recently Deleted.",
+    "someNotPutBack": "{count} of {total} items couldn’t be put back. {reason} They’re still in Recently Deleted."
   },
   "shortcuts": {
     "title": "Keyboard Shortcuts",

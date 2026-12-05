@@ -72,9 +72,11 @@ function overlayCandidates(): Set<Element> {
 /**
  * Whether a menu, a picker's list or a sheet is open in front, which answers its own keys. A
  * screen's own list of rows (a list box marked `data-rows`, as Notes and Contacts draw theirs)
- * is not one, and nothing in a screen kept out of sight counts.
+ * is not one, and nothing in a screen kept out of sight counts. `except` names one that is the
+ * screen's own place to work rather than something over it (Photos' viewer, where the keys
+ * still act on the photo shown).
  */
-export function overlayOpen(): boolean {
+export function overlayOpen(except?: string): boolean {
   const found = overlayCandidates();
   for (const el of found) {
     // Gone from the page, or no longer one (its role or class changed): let go of it.
@@ -82,7 +84,7 @@ export function overlayOpen(): boolean {
       found.delete(el);
       continue;
     }
-    if (el.matches("[data-rows]") || el.closest("[inert], [hidden]")) continue;
+    if (el.matches("[data-rows]") || el.closest("[inert], [hidden]") || (except && el.matches(except))) continue;
     return true;
   }
   return false;

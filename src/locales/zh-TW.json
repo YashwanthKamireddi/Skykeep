@@ -24,7 +24,8 @@
     "refusedLink": "無法從 Skykeep 打開這類連結。",
     "notice": "注意",
     "show": "顯示",
-    "ok": "好"
+    "ok": "好",
+    "undo": "還原"
   },
   "sidebar": {
     "reminders": "提醒事項",
@@ -831,7 +832,9 @@
     "allTimesIn": "所有時間均為 {zone}",
     "placeOf": "第 {n} 張，共 {count} 張",
     "burstPlace": "連拍 · 第 {n} 張，共 {count} 張",
-    "timeLeft": "還剩 {time}"
+    "timeLeft": "還剩 {time}",
+    "deletedOne": "已刪除 {count} 個項目",
+    "deletedMany": "已刪除 {count} 個項目"
   },
   "reminders": {
     "title": "提醒事項",
@@ -1529,7 +1532,10 @@
     "pictureKinds": "請選擇 JPEG、PNG、GIF、BMP 或 WebP 圖片。",
     "pictureUnreadable": "無法讀取此圖片。請選擇其他圖片。",
     "pictureTooLarge": "此圖片太大，無法使用。請選擇較小的圖片。",
-    "customLabelPlaceholder": "標籤"
+    "customLabelPlaceholder": "標籤",
+    "deletedNamed": "已刪除「{name}」",
+    "deletedOne": "已刪除 {count} 位聯絡人",
+    "deletedMany": "已刪除 {count} 位聯絡人"
   },
   "drive": {
     "kinds": {
@@ -1679,7 +1685,12 @@
     "changedElsewhere": "「{name}」在這裡顯示後已在其他裝置上更改，因此未被取代。",
     "pasteNotHere": "無法將 iCloud 雲碟中其他位置的項目貼上到 App 的檔案夾中。請改為從這台電腦上傳檔案。",
     "quickLook": "快速查看：{name}",
-    "modifiedOn": "修改日期：{when}"
+    "modifiedOn": "修改日期：{when}",
+    "movedNamed": "已將「{name}」移到「最近刪除」",
+    "movedOne": "已將 {count} 個項目移到「最近刪除」",
+    "movedMany": "已將 {count} 個項目移到「最近刪除」",
+    "notPutBack": "無法放回「{name}」。{reason} 它仍在「最近刪除」中。",
+    "someNotPutBack": "{total} 個項目中有 {count} 個無法放回。{reason} 它們仍在「最近刪除」中。"
   },
   "shortcuts": {
     "title": "鍵盤快速鍵",

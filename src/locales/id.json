@@ -24,7 +24,8 @@
     "refusedLink": "Jenis tautan ini tidak dapat dibuka dari Skykeep.",
     "notice": "Pemberitahuan",
     "show": "Tampilkan",
-    "ok": "OK"
+    "ok": "OK",
+    "undo": "Urungkan"
   },
   "sidebar": {
     "reminders": "Pengingat",
@@ -831,7 +832,9 @@
     "allTimesIn": "Semua waktu dalam {zone}",
     "placeOf": "{n} dari {count}",
     "burstPlace": "Beruntun · {n} dari {count}",
-    "timeLeft": "{time} lagi"
+    "timeLeft": "{time} lagi",
+    "deletedOne": "{count} item dihapus",
+    "deletedMany": "{count} item dihapus"
   },
   "reminders": {
     "title": "Pengingat",
@@ -1529,7 +1532,10 @@
     "pictureKinds": "Pilih gambar JPEG, PNG, GIF, BMP, atau WebP.",
     "pictureUnreadable": "Gambar ini tidak dapat dibaca. Pilih gambar lain.",
     "pictureTooLarge": "Gambar ini terlalu besar. Pilih yang lebih kecil.",
-    "customLabelPlaceholder": "label"
+    "customLabelPlaceholder": "label",
+    "deletedNamed": "{name} dihapus",
+    "deletedOne": "{count} kontak dihapus",
+    "deletedMany": "{count} kontak dihapus"
   },
   "drive": {
     "kinds": {
@@ -1679,7 +1685,12 @@
     "changedElsewhere": "“{name}” berubah di perangkat lain sejak ditampilkan di sini, jadi tidak diganti.",
     "pasteNotHere": "Item dari tempat lain di iCloud Drive tidak dapat ditempel ke folder app. Unggah file dari komputer ini sebagai gantinya.",
     "quickLook": "Lihat Cepat: {name}",
-    "modifiedOn": "Diubah {when}"
+    "modifiedOn": "Diubah {when}",
+    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus",
+    "movedOne": "{count} item dipindahkan ke Baru Dihapus",
+    "movedMany": "{count} item dipindahkan ke Baru Dihapus",
+    "notPutBack": "“{name}” tidak dapat dikembalikan. {reason} Item ini masih ada di Baru Dihapus.",
+    "someNotPutBack": "{count} dari {total} item tidak dapat dikembalikan. {reason} Item tersebut masih ada di Baru Dihapus."
   },
   "shortcuts": {
     "title": "Pintasan Keyboard",
