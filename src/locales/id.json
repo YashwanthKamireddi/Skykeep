@@ -62,7 +62,8 @@
     "appUpdating": "Memperbarui {name}…",
     "appFailed": "{name} tidak diperbarui: {reason}",
     "appUnavailable": "{name} tidak tersedia",
-    "didntUpdate": "Tidak diperbarui"
+    "didntUpdate": "Tidak diperbarui",
+    "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap."
   },
   "settings": {
     "yourAppleAccount": "Akun Apple Anda",
@@ -677,6 +678,8 @@
     "hide": "Sembunyikan",
     "deleteFolderTitle": "Hapus folder “{name}”?",
     "deleteAlbumTitle": "Hapus album “{name}”?",
+    "emptyFolderAlbums": "Buat album di folder ini dengan +.",
+    "emptyAlbums": "Buat album dengan +, lalu seret foto ke dalamnya.",
     "deleteFolderBody": "Tindakan ini juga akan menghapus semua album di dalam folder ini. Foto di dalam album tetap ada di pustaka Anda.",
     "deleteAlbumBody": "Foto di dalamnya tetap ada di pustaka Anda.",
     "removeOneTitle": "Keluarkan foto ini dari album?",
@@ -1229,6 +1232,7 @@
     "showAll": "Tampilkan Semua",
     "hideAll": "Sembunyikan Semua",
     "removeAccount": "Hapus Akun",
+    "removeAccountTitle": "Hapus “{title}”?",
     "showCalendars": "Tampilkan Kalender",
     "showWeekNumbers": "Tampilkan Nomor Minggu",
     "edit": "Edit",
@@ -1401,6 +1405,7 @@
     "newListName": "Nama daftar baru",
     "renameListMenu": "Ubah Nama Daftar",
     "deleteList": "Hapus Daftar",
+    "deleteListTitle": "Hapus “{name}”?",
     "countOne": "{count} kontak",
     "countMany": "{count} kontak",
     "more": "Lainnya",

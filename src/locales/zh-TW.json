@@ -62,7 +62,8 @@
     "appUpdating": "正在更新{name}…",
     "appFailed": "{name}無法更新：{reason}",
     "appUnavailable": "{name}無法使用",
-    "didntUpdate": "未能更新"
+    "didntUpdate": "未能更新",
+    "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。"
   },
   "settings": {
     "yourAppleAccount": "你的 Apple 帳號",
@@ -677,6 +678,8 @@
     "hide": "隱藏",
     "deleteFolderTitle": "要刪除檔案夾「{name}」嗎？",
     "deleteAlbumTitle": "要刪除相簿「{name}」嗎？",
+    "emptyFolderAlbums": "點一下 + 在此檔案夾中新增相簿。",
+    "emptyAlbums": "點一下 + 新增相簿，然後將照片拖到其中。",
     "deleteFolderBody": "這也會刪除此檔案夾中的所有相簿。其中的照片會保留在你的圖庫中。",
     "deleteAlbumBody": "其中的照片會保留在你的圖庫中。",
     "removeOneTitle": "要從相簿中移除這張照片嗎？",
@@ -1229,6 +1232,7 @@
     "showAll": "全部顯示",
     "hideAll": "全部隱藏",
     "removeAccount": "移除帳號",
+    "removeAccountTitle": "要移除「{title}」嗎？",
     "showCalendars": "顯示行事曆",
     "showWeekNumbers": "顯示週數",
     "edit": "編輯",
@@ -1401,6 +1405,7 @@
     "newListName": "新列表名稱",
     "renameListMenu": "重新命名列表",
     "deleteList": "刪除列表",
+    "deleteListTitle": "要刪除「{name}」嗎？",
     "countOne": "{count} 位聯絡人",
     "countMany": "{count} 位聯絡人",
     "more": "更多",

@@ -62,7 +62,8 @@
     "appUpdating": "Updating {name}…",
     "appFailed": "{name} didn’t update: {reason}",
     "appUnavailable": "{name} isn’t available",
-    "didntUpdate": "It didn’t update"
+    "didntUpdate": "It didn’t update",
+    "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready."
   },
   "settings": {
     "yourAppleAccount": "Your Apple Account",
@@ -677,6 +678,8 @@
     "hide": "Hide",
     "deleteFolderTitle": "Delete the folder “{name}”?",
     "deleteAlbumTitle": "Delete the album “{name}”?",
+    "emptyFolderAlbums": "Make an album in this folder with +.",
+    "emptyAlbums": "Make an album with +, then drag photos onto it.",
     "deleteFolderBody": "This will also delete all albums inside this folder. The photos in them stay in your library.",
     "deleteAlbumBody": "The photos in it stay in your library.",
     "removeOneTitle": "Remove this photo from the album?",
@@ -1229,6 +1232,7 @@
     "showAll": "Show All",
     "hideAll": "Hide All",
     "removeAccount": "Remove Account",
+    "removeAccountTitle": "Remove “{title}”?",
     "showCalendars": "Show Calendars",
     "showWeekNumbers": "Show Week Numbers",
     "edit": "Edit",
@@ -1401,6 +1405,7 @@
     "newListName": "New list name",
     "renameListMenu": "Rename List",
     "deleteList": "Delete List",
+    "deleteListTitle": "Delete “{name}”?",
     "countOne": "{count} contact",
     "countMany": "{count} contacts",
     "more": "More",

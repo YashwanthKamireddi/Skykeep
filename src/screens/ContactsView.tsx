@@ -681,9 +681,9 @@ export function ContactsView() {
   const deleteList = (l: ContactList) => {
     // icloud.com's own words for it.
     void confirm({
-      title: `Delete \u201c${l.name}\u201d?`,
+      title: t("contacts.deleteListTitle", { name: l.name }),
       body: t("ui.thisListWillBeDeletedFromEveryDeviceTheContactsI"),
-      action: "Delete",
+      action: t("contacts.delete"),
       danger: true,
       symbol: "trash",
     }).then((sure) => {

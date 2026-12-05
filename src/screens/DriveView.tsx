@@ -1123,7 +1123,7 @@ export function DriveView() {
           let removed = await api.driveDelete(item.drivewsid);
           while (removed.kind === "changed") {
             const sure = await confirm({
-              title: `Delete “${driveName(item)}”?`,
+              title: t("drive.deleteNamed", { name: driveName(item) }),
               body: folderNowWords(removed),
               action: t("drive.deleteAnyway"),
               danger: true,

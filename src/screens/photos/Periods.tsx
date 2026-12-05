@@ -7,7 +7,7 @@
  * out from the width alone, so a jump to any one lands exactly, and only the rows near the screen
  * are made, their pictures fetched.
  */
-import { t } from "../../lib/i18n";
+import { plural, t } from "../../lib/i18n";
 import { dateLocale } from "../../lib/when";
 import { useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { fitSrc, type PhotoMonth } from "../../lib/ipc";
@@ -35,7 +35,7 @@ export const markUnder = (scroller: HTMLElement | null) => {
 
 /** "212 Photos, 4 Videos", as the foot of the library counts. */
 const tally = (count: number, videos: number) => {
-  const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+  const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${plural(n)}`, { count: n.toLocaleString() });
   const stills = count - videos;
   if (stills && videos) return t("photos.tallyBoth", { photos: part(stills, "photo"), videos: part(videos, "video") });
   return stills ? part(stills, "photo") : part(videos, "video");

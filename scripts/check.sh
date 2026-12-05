@@ -132,6 +132,8 @@ pooled "german"             node .uiverify/german.mjs
 pooled "webkit: german"     env ENGINE=webkit node .uiverify/german.mjs
 pooled "german labels"      node .uiverify/german-labels.mjs
 pooled "webkit: german labels" env ENGINE=webkit node .uiverify/german-labels.mjs
+pooled "german questions"   node .uiverify/german-confirms.mjs
+pooled "webkit: german questions" env ENGINE=webkit node .uiverify/german-confirms.mjs
 pooled "webkit: notes add link" env ENGINE=webkit node .uiverify/notes-add-link.mjs
 pooled "updates"          node .uiverify/updates.mjs
 pooled "licences"         node .uiverify/licences.mjs

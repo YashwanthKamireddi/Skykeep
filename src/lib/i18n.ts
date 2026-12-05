@@ -175,6 +175,20 @@ export function t(key: Key, params?: Params, lang: ResolvedLanguage = activeLang
   return params ? text.replace(/\{(\w+)\}/g, (all, k: string) => (k in params ? String(params[k]) : all)) : text;
 }
 
+const pluralRules = new Map<ResolvedLanguage, Intl.PluralRules>();
+
+/**
+ * Which of a key's two forms a count takes in the language shown: "One" for the singular,
+ * "Many" for the rest (`photos.photoOne`, `photos.photoMany`). Asked of the language's own
+ * rules, not `n === 1`: French says "0 photo", and Chinese and Indonesian have one form for
+ * every count.
+ */
+export function plural(n: number, lang: ResolvedLanguage = activeLanguage()): "One" | "Many" {
+  let rules = pluralRules.get(lang);
+  if (!rules) pluralRules.set(lang, (rules = new Intl.PluralRules(lang)));
+  return rules.select(n) === "one" ? "One" : "Many";
+}
+
 /**
  * An app's name as the sidebar says it, by its screen key or its service ("drivews" and
  * "drive" are both Drive), or null for something that isn't an app.

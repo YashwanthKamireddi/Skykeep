@@ -5,7 +5,7 @@
  */
 import { dateLocale } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
-import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
+import { t, activeLanguage, plural, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { useActiveRef, useScreenActive } from "../lib/screen";
 import { putAway, watchNear } from "../lib/near";
@@ -125,12 +125,12 @@ const pickedWords = (kinds: Photo["kind"][]) => {
   const videos = kinds.filter((k) => k === "video").length;
   const n = kinds.length;
   const noun = videos === 0 ? "Photo" : videos === n ? "Video" : "Item"; // i18n: key part (photos.*Photo / *Video / *Item)
-  return t(`photos.selected${noun}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+  return t(`photos.selected${noun}${plural(n)}`, { count: n.toLocaleString() });
 };
 /** "340 photos", "12 videos", "352 items" — what a batch being received holds. */
 const receivingWords = (n: number, videos: number) => {
   const noun = videos === 0 ? "Photo" : videos === n ? "Video" : "Item"; // i18n: key part (photos.*Photo / *Video / *Item)
-  return t(`photos.receiving${noun}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+  return t(`photos.receiving${noun}${plural(n)}`, { count: n.toLocaleString() });
 };
 
 type Flag = "favorite" | "deleted" | "hidden" | "expunged";
@@ -3008,7 +3008,7 @@ export function PhotosView() {
     let videos = 0;
     for (const m of photos.marks) if ((m & 3) === 1) videos++;
     const stills = photos.length - videos;
-    const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+    const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${plural(n)}`, { count: n.toLocaleString() });
     if (stills && videos) return t("photos.tallyBoth", { photos: part(stills, "photo"), videos: part(videos, "video") });
     return stills ? part(stills, "photo") : part(videos, "video");
   }, [photos, t]);
@@ -3774,7 +3774,7 @@ export function PhotosView() {
                   </header>
                   {here.length === 0 ? (
                     <EmptyState className="px-empty" icon={folder ? <FolderIcon size={28} strokeWidth={1.6} /> : <AlbumGlyph />}>
-                      {folder ? "Make an album in this folder with +." : "Make an album with +, then drag photos onto it."}
+                      {folder ? t("photos.emptyFolderAlbums") : t("photos.emptyAlbums")}
                     </EmptyState>
                   ) : (
                     <div className="px-cards">

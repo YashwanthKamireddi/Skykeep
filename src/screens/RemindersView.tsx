@@ -2671,9 +2671,9 @@ export function RemindersView() {
                 const list = listMenu.list;
                 // Deleting a list takes its reminders, so ask before doing it.
                 void confirm({
-                  title: `Delete \u201c${list.title}\u201d?`,
+                  title: t("reminders.deleteTitle", { title: list.title }),
                   body: t("ui.everyReminderInItIsDeletedTooOnAllYourDevices"),
-                  action: "Delete",
+                  action: t("reminders.delete"),
                   danger: true,
                   symbol: "trash",
                 }).then((sure) => {

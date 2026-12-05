@@ -900,9 +900,9 @@ export function CalendarView() {
   const deleteCalendar = (c: Calendar) => {
     // icloud.com's own warning: the events go with it, on every device.
     void confirm({
-      title: `Delete \u201c${c.title}\u201d?`,
+      title: t("calendar.deleteTitle", { title: c.title }),
       body: t("ui.allEventsInThisCalendarWillBeDeletedFromEveryDev"),
-      action: "Delete",
+      action: t("calendar.delete"),
       danger: true,
       symbol: "trash",
     }).then((sure) => {
@@ -1145,7 +1145,7 @@ export function CalendarView() {
       const sure = await confirm({
         title: t("calendar.deleteTitle", { title: e.title || t("calendar.newEvent") }),
         body: t("ui.itWillBeDeletedFromAllYourDevices"),
-        action: "Delete",
+        action: t("calendar.delete"),
         danger: true,
         symbol: "trash",
       });
@@ -1201,7 +1201,7 @@ export function CalendarView() {
   };
   const removeAccount = (a: DavAccount) => {
     void confirm({
-      title: `Remove \u201c${a.title}\u201d?`,
+      title: t("calendar.removeAccountTitle", { title: a.title }),
       body: t("ui.itsCalendarsLeaveThisComputerNothingIsDeletedOnT"),
       action: t("ui.remove"),
       danger: true,
