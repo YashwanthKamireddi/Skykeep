@@ -60,5 +60,38 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(300);
 ok(/changed on another device/.test(await page.locator(".toast.is-error, .unsent").first().innerText().catch(() => "")), "a change Apple refuses is put back, and the window says why");
+
+// A tick's fill fades in on the press, and only then: drawn by the page frame by frame
+// (lib/fade), so it is measured as the fill's opacity rising, not as an animation. (Moved from
+// screens-return.mjs.)
+{
+  const fctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
+  await fctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, remindersFixture: true });
+  const fp = await fctx.newPage();
+  await fp.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
+  await openScreen(fp, "Reminders");
+  await fp.locator(".rx-list", { hasText: "Daily" }).click();
+  await fp.evaluate(() => { window.__doneDelay = 4000; });
+  const tick = fp.locator(".rx-row", { has: fp.getByLabel("Rename Pick up the parcel") }).locator(".rx-tick");
+  await tick.waitFor();
+  // This row's own fill, each frame from the press until it is whole (or two seconds).
+  const rising = fp.evaluate(() => new Promise((done) => {
+    const seen = [];
+    const t0 = performance.now();
+    const sample = () => {
+      const row = [...document.querySelectorAll(".rx-row")].find((r) => r.querySelector('[aria-label="Rename Pick up the parcel"]'));
+      const fill = row?.querySelector(".rx-tick-fill");
+      if (fill) seen.push(Number(getComputedStyle(fill).opacity));
+      if (performance.now() - t0 < 2000 && !(seen.some((o) => o < 0.5) && seen.at(-1) >= 0.9)) requestAnimationFrame(sample); else done(seen);
+    };
+    requestAnimationFrame(sample);
+  }));
+  await tick.click();
+  const seen = await rising;
+  // Faded in: from faint to (nearly) whole over a few frames, never whole at once.
+  const low = seen.findIndex((o) => o < 0.5);
+  ok(low >= 0 && seen.slice(low).some((o) => o > 0 && o < 0.9) && seen.slice(low).some((o) => o >= 0.9), `a tick pressed fades in  [${seen.map((o) => o.toFixed(2)).join(" ")}]`);
+  await fctx.close();
+}
 await b.close();
 process.exitCode = failures ? 1 : 0;

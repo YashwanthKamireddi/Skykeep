@@ -71,6 +71,17 @@ document.addEventListener("auxclick", (e) => {
 }, true);
 
 /*
+ * A right or middle click on a label never presses what it labels, as on the Mac. WebKit takes
+ * the press of any button on a <label> as a click on its control: a right-click on a calendar's
+ * name in Calendar's sidebar, meant to open its menu, also unticked the calendar. The label's
+ * own activation is the default of that auxclick, so refusing it here, for every label in every
+ * app, leaves the menu and stops the toggle. Chromium never activates a label this way.
+ */
+document.addEventListener("auxclick", (e) => {
+  if ((e.target as Element | null)?.closest?.("label")) e.preventDefault();
+}, true);
+
+/*
  * The engine's own menu (Back, Forward, Reload, Inspect Element) is not this app's: a reload
  * from it flashed the whole window. Text fields keep their Cut, Copy and Paste; every menu the
  * app draws itself has already taken its right-click.

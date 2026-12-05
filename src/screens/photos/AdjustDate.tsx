@@ -5,7 +5,6 @@
 import { dateLocale, pad2 } from "../../lib/when";
 import { withHourCycle } from "../../lib/hourCycle";
 import { t } from "../../lib/i18n";
-import { useActiveRef } from "../../lib/screen";
 import { useEffect, useRef, useState } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { X } from "lucide-react";
@@ -26,10 +25,8 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
   const sheetRef = useRef<HTMLFormElement | null>(null);
   useModalFocus(sheetRef);
   const [value, setValue] = useState(() => local(photo.takenAt));
-  const live = useActiveRef();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();

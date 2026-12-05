@@ -25,7 +25,7 @@ const visible = (selector) => page.evaluate((sel) => {
   const cs = getComputedStyle(el);
   return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && r.right > 0 && r.left < window.innerWidth;
 }, selector);
-/** Open an app in its own window, as its launcher does (docs/apps-as-windows.md). */
+/** Open an app in its own window, as its launcher does (ARCHITECTURE.md, Desktop shell). */
 async function go(name) {
   await openScreen(page, name);
   await page.waitForTimeout(400);
