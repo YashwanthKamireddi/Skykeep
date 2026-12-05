@@ -179,6 +179,9 @@
   gap: 6px;
   min-width: 0;
   height: var(--h-control);
+  /* Never shorter: in a column that overflows (Contacts' list of names) the field was squeezed
+     to half its height, its words clipped. */
+  min-height: var(--h-control);
   padding: 0 10px;
   border-radius: var(--r-button);
   background: var(--fill);

@@ -7,7 +7,6 @@ import { dateLocale } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { t, activeLanguage, plural, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
-import { useActiveRef, useScreenActive } from "../lib/screen";
 import { useUndoDelete } from "../lib/undo";
 import { putAway, watchNear } from "../lib/near";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -811,7 +810,7 @@ const Month = memo(function Month({
       });
     };
     if (pics.current) draw();
-    // Whether it was near the last time the screen was in sight.
+    // Whether it was near the last time the grid was in sight.
     let near = eager;
     const stopNear = watchNear(el, root, "100% 0px", (on) => {
       if (putAway(el)) return;
@@ -1334,16 +1333,10 @@ export function PhotosView() {
     // An album deleted elsewhere is not left open, empty.
     if (album && !album.shared && !a.some(([x]) => x.id === album.id)) setAlbum(null);
   }, [view, album, searching, want?.by, want?.oldest, hiddenOpen, library.showing]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A pass that lands while another screen is in front is read when this one comes back, once,
-  // not at every landing: a screen out of sight is still mounted (lib/screen), and each pass
-  // lands a service at a time.
-  const active = useScreenActive();
-  // Whether Photos is the screen in front, read inside listeners that outlive a render.
-  const frontRef = useActiveRef();
   const hiddenLocked = view === "hidden" && !album && !searching && !hiddenOpen;
-  // Locked again once it is left — another place, an album, a search, another screen — and
-  // whenever the window goes out of sight (minimised, closed to the tray, another workspace).
-  const inHidden = view === "hidden" && !album && !searching && !albumsPage && !sharedPage && active;
+  // Locked again once it is left — another place, an album, a search — and whenever the window
+  // goes out of sight (minimised, closed to the tray, another workspace).
+  const inHidden = view === "hidden" && !album && !searching && !albumsPage && !sharedPage;
   useEffect(() => {
     if (!inHidden) setHiddenOpen(false);
   }, [inHidden]);
@@ -1363,13 +1356,10 @@ export function PhotosView() {
   }, [hiddenOpen]);
   /** The password sheet that unlocks Hidden is open. */
   const [unlocking, setUnlocking] = useState(false);
-  const seen = useRef(revision);
-  if (active) seen.current = revision;
-  const due = seen.current;
   useEffect(() => {
     read().catch((e) => setError(messageOf(e)));
     // `outbox.tick`: a change sent, or turned down and put back, changes what the library holds.
-  }, [read, due, outbox.tick]);
+  }, [read, revision, outbox.tick]);
 
   // Grouped by month, as the library reads — or, zoomed in close, by day, as Photos' Days do;
   // an album is one grid in its own order. Each group knows its month, for the month picker and
@@ -1919,7 +1909,7 @@ export function PhotosView() {
     const el = stage.current;
     if (!el) return undefined;
     const measure = () => {
-      // Out of sight (another screen in front) it has no box: nothing to measure.
+      // Not laid out it has no box: nothing to measure.
       if (!el.clientWidth) return;
       const cs = getComputedStyle(el);
       stageBox = {
@@ -1973,12 +1963,10 @@ export function PhotosView() {
   }, [open, photos, open !== null && photos?.at(open + 1), open !== null && photos?.at(open - 1)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The viewer's keys: arrows to go through, Escape to close, I for the details.
-  const live = useActiveRef();
   useEffect(() => {
     if (open === null) return undefined;
     const current = photos?.at(open) ?? null;
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       // Keys typed into a field — the caption — are words, not commands.
       if ((e.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, [contenteditable]")) return;
       // A sheet or menu over the viewer (Adjust Date, the Delete confirm, a ⋯ menu) has the keys:
@@ -2371,7 +2359,6 @@ export function PhotosView() {
   useEffect(() => {
     if (open !== null) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("input, textarea, [contenteditable], .row-menu, [role=dialog]") || naming) return;
       // The arrows in the sidebar move through the sidebar (Library.tsx), never the grid.
@@ -2999,12 +2986,6 @@ export function PhotosView() {
         .onDragDropEvent((event) => {
           // Photos of the library's own being dragged to an album are not files arriving.
           if (dragging2.current) return;
-          // Only while Photos is the screen in front: a file dropped onto a note, with Photos
-          // kept mounted behind it, went up to Photos as well. Drive guards the same way.
-          if (!frontRef.current) {
-            setDropping(false);
-            return;
-          }
           if (event.payload.type === "over") setDropping(true);
           else if (event.payload.type === "leave") setDropping(false);
           else if (event.payload.type === "drop") {
@@ -3314,7 +3295,6 @@ export function PhotosView() {
   // Zoom from the keys as in Photos: Ctrl and + or −.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (!(e.ctrlKey || e.metaKey) || e.altKey || viewer.current || awayRef.current) return;
       if (e.key === "=" || e.key === "+") acts.current.zoomBy(1);
       else if (e.key === "-") acts.current.zoomBy(-1);
@@ -3449,8 +3429,8 @@ export function PhotosView() {
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return undefined;
-    // Never measured while out of sight: with no width, the grid laid itself out empty and lost
-    // its place.
+    // Never measured while out of sight (under Years, Months or Albums): with no width, the grid
+    // laid itself out empty and lost its place.
     const measure = () => el.clientWidth && setGridWidth(Math.ceil(el.clientWidth / 32) * 32);
     measure();
     const watch = new ResizeObserver(measure);

@@ -41,6 +41,10 @@ for (const scheme of ["light", "dark"]) {
   await page.keyboard.type("lon");
   await page.waitForTimeout(150);
   ok(/^London/.test((await page.getByRole("option").first().innerText()) ?? ""), `${scheme}: "lon" finds London first  ${JSON.stringify(await page.getByRole("option").allInnerTexts())}`);
+  // A right-click on a zone chooses nothing, as on the Mac; only the main button does.
+  await page.getByRole("option").first().click({ button: "right" });
+  await page.waitForTimeout(150);
+  ok((await page.locator(".cx-zone-find").count()) === 1 && (await page.getByRole("option").count()) > 0, `${scheme}: a right-click on a zone chooses nothing, and the search stays open`);
   await page.keyboard.press("Control+a");
   await page.keyboard.type("new york");
   await page.waitForTimeout(150);

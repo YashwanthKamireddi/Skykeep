@@ -46,7 +46,7 @@ let desktop: Rgb | null = null;
  * per-app colours and a11y.css's contrast blue; Notes and Calendar keep their own colours, as
  * Apple's apps do.
  */
-export function accentRules(seed: Rgb): string {
+function accentRules(seed: Rgb): string {
   const apps = ':not([data-app="notes"]):not([data-app="calendar"])';
   const out: string[] = [];
   for (const [scheme, black] of [["light", null], ["dark", false], ["dark", true]] as const) {

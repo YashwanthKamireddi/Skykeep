@@ -22,8 +22,8 @@ import { DESIGN_ATTRS, OWN_ACCENT_TEXT, OWN_SEEDS, designSheet, designSurfaces, 
 
 export { DESIGN, inkCeiling } from "./themeDesign.ts";
 
-export const SCHEMA = 1;
-export const KEY = "skykeep.theme";
+const SCHEMA = 1;
+const KEY = "skykeep.theme";
 /** What the app says when the themes folder changed (themes.rs, CHANGED). */
 const CHANGED = "quince://themes";
 
@@ -224,7 +224,7 @@ const runsOf = (colours: Colours | undefined, scheme: Scheme): Scheme =>
  * on its own. Held to 7:1, a palette's text was moved by a shade nobody could see (Catppuccin
  * Latte's at 6.6:1 on its own sheet), and every fill laid under it eased to keep that.
  */
-export const textNeed = (colours: Colours): number => (colours.text ? 4.5 : 7);
+const textNeed = (colours: Colours): number => (colours.text ? 4.5 : 7);
 
 export interface Resolved {
   /** Custom properties for the window and sheets (left to Pure Black in Dark). */
@@ -371,7 +371,7 @@ export function layerFloor(layerHex: string, under: [Rgb, Rgb], roles: [string, 
 }
 
 /** The root marks that say an appearance's window runs the other way (themeSheet): `data-ground-dark="light"`. */
-export const GROUND_ATTRS = { light: "groundLight", dark: "groundDark" } as const;
+const GROUND_ATTRS = { light: "groundLight", dark: "groundDark" } as const;
 
 const block = (selector: string, vars: Record<string, string> | undefined) => {
   if (!vars || Object.keys(vars).length === 0) return "";
@@ -448,13 +448,25 @@ export function themeSheet(theme: Theme): { css: string; adjusted: Adjustment[];
   //            colour at SCRIM, or the floor where that is more, so a heading passing under the
   //            title is gone rather than a ghost of words behind words. Laid only while content
   //            is under it (photos.css); Contacts' letters scroll with the names (app.css).
+  //   --separator  the theme's lines, where it gave them solid, as the same step from the window
+  //            in its text colour, see-through: a solid grey drawn for a black window is a black
+  //            line across every list over a see-through one (Kestrel's #2e2e2e ruled Drive, Notes
+  //            and Calendar's hours in black over the wallpaper). On its own window it is the
+  //            same grey as before.
   for (const scheme of ["light", "dark"] as const) {
     const f = frostOf(theme, scheme);
     if (!f) continue;
     const rgba = (c: readonly number[], a: number) => `rgba(${c.map((v) => Math.round(v)).join(", ")}, ${a.toFixed(3)})`;
+    const colours = theme[scheme] ?? {};
+    const line = colours.separator && HEX.test(colours.separator)
+      ? seeThroughLine(rgb(colours.separator), f.own, rgb(resolve(colours, scheme).text["--text"] ?? colours.text ?? DEFAULTS[runsOf(colours, scheme)].text))
+      : null;
     css += block(
       `:root:root:root[data-scheme="${scheme}"][data-frost]:not([data-black]):not([data-contrast="more"])`,
-      { "--window-tint": rgba(f.own, f.alpha), "--plate": rgba(f.glass, f.plate), "--cover": rgba(f.own, f.floor), "--scrim": rgba(f.own, Math.max(SCRIM, f.floor)) },
+      {
+        "--window-tint": rgba(f.own, f.alpha), "--plate": rgba(f.glass, f.plate), "--cover": rgba(f.own, f.floor), "--scrim": rgba(f.own, Math.max(SCRIM, f.floor)),
+        ...(line ? { "--separator": rgba(line.ink, line.alpha) } : {}),
+      },
     );
   }
   // The design (themeDesign.ts): shapes on the root for every appearance; fills per appearance,
@@ -500,6 +512,23 @@ interface Frost {
   /** The sidebars' glass colour, and how much of it they keep over the window. */
   glass: Rgb;
   plate: number;
+}
+
+/**
+ * A solid line colour as the text colour laid see-through on the window: the alpha at which the
+ * text over the window comes nearest the line (least squares over the three channels), kept
+ * between a line that still shows and one that is not yet a rule.
+ */
+export function seeThroughLine(line: Rgb, window: Rgb, ink: Rgb): { ink: Rgb; alpha: number } {
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < 3; i++) {
+    const d = ink[i] - window[i];
+    num += (line[i] - window[i]) * d;
+    den += d * d;
+  }
+  const alpha = den === 0 ? 0.12 : Math.min(0.4, Math.max(0.06, num / den));
+  return { ink, alpha };
 }
 
 /** A frosted window's tint and its glass, for one appearance; null when the window is solid. */
@@ -718,7 +747,7 @@ let lastStamp: string | null = null;
  * and time written, one directory listing) is asked first, and the files' text only when that
  * differs from the last. `force` reads regardless.
  */
-export function readThemes(force = false): Promise<void> {
+function readThemes(force = false): Promise<void> {
   reading ??= import("@tauri-apps/api/core")
     .then(async ({ invoke }) => {
       const stamp = await invoke<string>("themes_stamp");
@@ -822,5 +851,3 @@ let paceThemes = () => {};
 /** The theme a file draws, its last good version while it is caught half-saved. */
 export const themeDrawn = (file: string): Theme | null => found.find((f) => f.file === file)?.drawn ?? null;
 
-/** Whether a colour reads on another, for Settings' notes on a theme. */
-export const ratio = (a: string, b: string) => contrast(hexRgb(a), hexRgb(b));

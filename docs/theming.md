@@ -90,6 +90,12 @@ see-through with it, in the theme's own colours:
 - **What scrolls under a heading** fades under it rather than being hidden by a bar: Photos'
   header lays the window's own see-through colour over the photos only while photos are under
   it, and Contacts' letters scroll with the names, as Notes' headings do.
+- **Lines** (a solid `separator`) are drawn in your text colour, see-through, at the same step
+  from your `background`: on the window's own colour the same line, over the wallpaper never a
+  dark rule.
+- **Toolbar capsules, round buttons and a segmented control's chosen segment** are glass a
+  shade lighter than the window, not your `sheet`, and Calendar's events are tinted over the
+  window as it is drawn.
 - **The photo viewer** shows the photo over your desktop's frost.
 - **Menus, popovers, sheets and fields** keep their own solid material, so text never sits over
   text.

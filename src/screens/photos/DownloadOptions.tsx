@@ -4,7 +4,6 @@
  * row downloads at once; Escape or × closes.
  */
 import { t, plural } from "../../lib/i18n";
-import { useActiveRef } from "../../lib/screen";
 import { useEffect, useRef } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { Download, X } from "lucide-react";
@@ -15,10 +14,8 @@ export type Want = "originals" | "highestQuality" | "mostCompatible";
 export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; onPick: (want: Want) => void; onClose: () => void }) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
-  const live = useActiveRef();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();

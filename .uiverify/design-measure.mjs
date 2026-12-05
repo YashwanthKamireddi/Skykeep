@@ -17,7 +17,7 @@ for (const s of ["Reminders", "Notes", "Drive", "Calendar", "Contacts", "Photos"
   await p.waitForTimeout(400);
   out[s] = await p.evaluate(() => {
     const main = document.querySelector("main.content:not([hidden])") ?? document.querySelector("main.content");
-    const slot = [...main.querySelectorAll(".screen-slot")].find((e) => !e.hidden) ?? main;
+    const slot = main;
     const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); const cs = getComputedStyle(el);
       return { cls: el.className?.baseVal ?? el.className, x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), fs: cs.fontSize, fw: cs.fontWeight, br: cs.borderRadius }; };
     const vis = (el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";

@@ -131,7 +131,7 @@ export function parseDesign(raw: unknown, notes: DesignNote[]): Design | null {
 }
 
 /** A design value moved: brought into its range, or eased so text on it reads. */
-export interface DesignAdjustment {
+interface DesignAdjustment {
   key: string;
   from: string;
   to: string;

@@ -15,7 +15,7 @@ export type Section = { key: string; heading: string; notes: Note[] };
 export const MOVE_CHECKED_KEY = "notes.moveChecked";
 
 /** How the list is ordered, as Notes' View menu offers it. */
-export type NoteSort = "edited" | "created" | "title";
+type NoteSort = "edited" | "created" | "title";
 export type NoteOrder = { by: NoteSort; groupByDate: boolean };
 export const DEFAULT_ORDER: NoteOrder = { by: "edited", groupByDate: true };
 

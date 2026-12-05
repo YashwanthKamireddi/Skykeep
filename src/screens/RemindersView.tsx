@@ -6,7 +6,7 @@ import { AppFoot } from "../components/AppFoot";
 import { refusedLink, outsideHref } from "../lib/links";
 import { composing } from "../lib/keys";
 import { fadeIn, fadeOut } from "../lib/fade";
-import { overlayOpen, useActiveRef } from "../lib/screen";
+import { overlayOpen } from "../lib/screen";
 import { useModalFocus } from "../lib/focus";
 import { listen } from "@tauri-apps/api/event";
 import { usePending } from "../lib/pending";
@@ -42,7 +42,7 @@ import {
   type UrgentRead,
 } from "../lib/ipc";
 import { Arriving } from "../components/EmptyState";
-import { useArriving, useShownRevision } from "../lib/sync";
+import { useArriving, useRevision } from "../lib/sync";
 import { Picker } from "../components/Picker";
 import { RowMenu, type MenuEntry } from "../components/RowMenu";
 import { Glyph, ListEmblem, type GlyphName } from "../components/Glyph";
@@ -459,8 +459,7 @@ export function RemindersView() {
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
   const [confirm, confirmSheet] = useConfirm();
-  // Held while another screen is in front, and read once on coming back (lib/sync).
-  const revision = useShownRevision("reminders");
+  const revision = useRevision("reminders");
   const arriving = useArriving("reminders");
   /** What each sidebar entry is holding. Apple puts a number on every one. */
   const [counts, setCounts] = useState<ReminderCounts | null>(null);
@@ -1202,7 +1201,6 @@ export function RemindersView() {
    * row: Up and Down move, Space ticks it, Return edits it,
    * Delete deletes it (asking first).
    */
-  const live = useActiveRef();
   const searchRef = useRef<HTMLInputElement>(null);
   /** Ctrl+N from a view with nowhere to add: the default list opens, and its field takes it. */
   const [wantAdd, setWantAdd] = useState(0);
@@ -1216,9 +1214,9 @@ export function RemindersView() {
   }, [wantAdd, selection, items]);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (!live.current || e.defaultPrevented) return;
-    // A menu, a picker's list or a sheet over the screen has the keys to itself — not another
-    // screen's own list (Photos' grid stays mounted once visited), which overlayOpen skips.
+    if (e.defaultPrevented) return;
+    // A menu, a picker's list or a sheet over the screen has the keys to itself — not a screen's
+    // own list of rows, which overlayOpen skips.
     if (overlayOpen()) return;
     const target = e.target as HTMLElement | null;
     const typing = !!target?.closest?.("input, textarea, select, [contenteditable]");
@@ -3470,9 +3468,8 @@ function ListInfo({ list, onClose, onDone }: {
   const shown = LIST_COLOURS.find((c) => c.key === colour)?.hex ?? list.colour ?? "#0068D6";
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
-  const live = useActiveRef();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => live.current && e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -3817,10 +3814,11 @@ function TagsField({ reminder, tags, known, onOpen, onAdd, onRemove }: {
                     aria-selected={i === active}
                     className={i === active ? "is-active" : undefined}
                     onMouseEnter={() => setActive(i)}
-                    // Taken on press, before the field loses its focus to the click.
+                    // Taken on press, before the field loses its focus to the click. Only the
+                    // main button picks: a right-click on a suggestion took it as well.
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      pick(name);
+                      if (e.button === 0) pick(name);
                     }}
                   >
                     #{name}

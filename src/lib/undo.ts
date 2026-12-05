@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dismissToast, toast } from "../components/Toast";
 import { t } from "./i18n";
-import { overlayOpen, useActiveRef } from "./screen";
+import { overlayOpen } from "./screen";
 
 /** One delete that can still be taken back, and what the toast said about it. */
 type Undoable<T> = { step: T; message: string; id: number };
@@ -46,11 +46,10 @@ export function useUndoDelete<T>(
     return () => dismissToast(id);
   }, [last, take]);
 
-  const live = useActiveRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const u = lastRef.current;
-      if (!u || !live.current || e.defaultPrevented) return;
+      if (!u || e.defaultPrevented) return;
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
       const target = e.target as HTMLElement | null;
       if (target?.closest?.("input, textarea, select, [contenteditable]")) return;
@@ -62,7 +61,7 @@ export function useUndoDelete<T>(
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inside, take, live]);
+  }, [inside, take]);
 
   const offer = useCallback((step: T, message: string) => {
     counter.current += 1;

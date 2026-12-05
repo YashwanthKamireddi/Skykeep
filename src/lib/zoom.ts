@@ -35,7 +35,7 @@ export function onZoom(f: (zoom: number) => void): () => void {
   return () => listeners.delete(f);
 }
 
-export function setZoom(zoom: number) {
+function setZoom(zoom: number) {
   try {
     if (zoom === 1) window.localStorage.removeItem(KEY);
     else window.localStorage.setItem(KEY, String(zoom));

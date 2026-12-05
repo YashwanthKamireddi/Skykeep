@@ -164,6 +164,8 @@ pooled "birthdays in contacts" node .uiverify/contact-birthday.mjs
 pooled "contact labels"    node .uiverify/contacts-labels.mjs
 pooled "calendar go to date" node .uiverify/calendar-goto.mjs
 pooled "calendar calendars" node .uiverify/calendar-collections.mjs
+pooled "calendar right-click" node .uiverify/calendar-rightclick.mjs
+pooled "calendar zones"    node .uiverify/calendar-zone.mjs
 pooled "drive names"       node .uiverify/drive-names.mjs
 pooled "notes autoformat"  node .uiverify/notes-autoformat.mjs
 pooled "reminder ticks"    node .uiverify/reminders-tick.mjs
@@ -270,6 +272,7 @@ pooled "webkit: tables"    env ENGINE=webkit node .uiverify/notes-table.mjs
 pooled "webkit: labels"    env ENGINE=webkit node .uiverify/contacts-labels.mjs
 pooled "webkit: go to date" env ENGINE=webkit node .uiverify/calendar-goto.mjs
 pooled "webkit: calendars"  env ENGINE=webkit node .uiverify/calendar-collections.mjs
+pooled "webkit: calendar right-click" env ENGINE=webkit node .uiverify/calendar-rightclick.mjs
 pooled "webkit: drive names" env ENGINE=webkit node .uiverify/drive-names.mjs
 pooled "webkit: autoformat" env ENGINE=webkit node .uiverify/notes-autoformat.mjs
 pooled "webkit: ticks"     env ENGINE=webkit node .uiverify/reminders-tick.mjs

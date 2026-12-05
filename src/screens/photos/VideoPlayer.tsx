@@ -14,7 +14,6 @@
  * second, and a progress bar that jumps reads as a stutter), and dragging it seeks as it goes.
  */
 import { t } from "../../lib/i18n";
-import { useActiveRef, useScreenActive } from "../../lib/screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { turnStyle, type Turn } from "../../lib/ipc";
@@ -85,12 +84,6 @@ export function VideoPlayer({
     };
   }, [shown]);
   const dragging = useRef(false);
-  // Another screen brought to the front pauses it, as leaving a film does on a Mac.
-  const active = useScreenActive();
-  useEffect(() => {
-    if (!active) film.current?.pause();
-  }, [active]);
-
   // Where it is, drawn straight to the scrubber and the clocks once a frame — never through
   // React, so a playing film redraws nothing else.
   const draw = useCallback(() => {
@@ -130,10 +123,8 @@ export function VideoPlayer({
     else v.pause();
   }, []);
   // Space plays and pauses, before the viewer's own keys.
-  const live = useActiveRef();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!live.current) return;
       if (e.key !== " " || (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) return;
       // A slideshow over the viewer has Space for itself (Slideshow.tsx).
       if (document.querySelector(".px-show")) return;

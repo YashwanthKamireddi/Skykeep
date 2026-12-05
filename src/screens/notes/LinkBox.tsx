@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Type, Unlink } from "lucide-react";
 import { Portal } from "../../components/Portal";
 import { useI18n } from "../../lib/i18n";
-import { useActiveRef } from "../../lib/screen";
 import { api } from "../../lib/ipc";
 import { linkAddress } from "./linking";
 
@@ -81,13 +80,12 @@ export function LinkBox({
       live = false;
     };
   }, [ask.href]);
-  const live = useActiveRef();
   useEffect(() => {
     const down = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) onCancel(false);
     };
     const key = (e: KeyboardEvent) => {
-      if (live.current && e.key === "Escape") {
+      if (e.key === "Escape") {
         e.preventDefault();
         onCancel(true);
       }
@@ -101,7 +99,7 @@ export function LinkBox({
       window.removeEventListener("keydown", key);
       window.removeEventListener("resize", resize);
     };
-  }, [onCancel, live]);
+  }, [onCancel]);
 
   const title = ask.href ? t("notes.editLink") : t("notes.addLink");
   return (
