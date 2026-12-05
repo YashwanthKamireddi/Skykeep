@@ -95,6 +95,20 @@ fn client_for(server: &MockServer, dir: &std::path::Path) -> Client {
     Client::with(dir, endpoints_for(server), Store::file(dir).unwrap()).unwrap()
 }
 
+/// The password this computer keeps for signing a lapsed session back in: in its own entry
+/// (never held in the session), or in the session where the keyring would not keep it apart.
+fn kept(client: &Client, dir: &std::path::Path) -> Option<String> {
+    if let Some(held) = &client.session().password {
+        return Some(held.clone());
+    }
+    client
+        .session()
+        .password_kept
+        .then(|| Store::file(dir).unwrap().kept_password().unwrap())
+        .flatten()
+        .map(|p| p.to_string())
+}
+
 fn requests_to<'a>(reqs: &'a [Request], suffix: &str) -> Vec<&'a Request> {
     reqs.iter()
         .filter(|r| r.url.path().ends_with(suffix))
@@ -855,7 +869,7 @@ async fn when_the_trust_has_run_out_the_code_is_all_that_is_asked() {
     client.submit_two_factor("123456").await.unwrap();
     assert!(!client.awaiting_code());
     assert_eq!(
-        client.session().password.as_deref(),
+        kept(&client, dir.path()).as_deref(),
         Some("hunter2"),
         "and it stays kept"
     );
@@ -880,13 +894,80 @@ async fn a_password_is_kept_only_once_it_has_worked_and_forgotten_on_sign_out() 
         .await
         .unwrap();
     assert!(client.session().password.is_none(), "not before the code");
+    assert!(!client.session().password_kept);
     client.submit_two_factor("123456").await.unwrap();
-    assert_eq!(client.session().password.as_deref(), Some("hunter2"));
-    client.sign_out().unwrap();
-    assert!(
-        client_for(&server, dir.path()).session().password.is_none(),
-        "gone on sign-out"
+    // Kept in its own entry, read only when needed: never in the session the client holds,
+    // nor in the session's entry.
+    assert!(client.session().password.is_none(), "not held in memory");
+    assert!(client.session().password_kept);
+    let store = Store::file(dir.path()).unwrap();
+    assert_eq!(
+        store
+            .kept_password()
+            .unwrap()
+            .as_deref()
+            .map(String::as_str),
+        Some("hunter2")
     );
+    let session = std::fs::read_to_string(dir.path().join("session.json")).unwrap();
+    assert!(!session.contains("hunter2"), "not written with the session");
+    client.sign_out().unwrap();
+    let after = client_for(&server, dir.path());
+    assert!(after.session().password.is_none() && !after.session().password_kept);
+    assert!(store.kept_password().unwrap().is_none(), "gone on sign-out");
+}
+
+/// Someone signed in with a version before 0.1.60, whose session carries its password inside
+/// it, updates: the password moves to its own entry, the session is written again without it,
+/// and when the session lapses it still signs itself back in with no screen and no code.
+#[tokio::test]
+async fn a_session_kept_by_an_earlier_version_moves_its_password_and_still_signs_back_in() {
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+    // As 0.1.59 kept it: the password inside the session, no entry of its own.
+    let path = dir.path().join("session.json");
+    let mut old: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    old["password"] = "hunter2".into();
+    old.as_object_mut().unwrap().remove("password_kept");
+    std::fs::write(&path, old.to_string()).unwrap();
+    std::fs::remove_file(dir.path().join("apple-password")).unwrap();
+
+    let server = MockServer::start().await;
+    lapsed(&server).await;
+    mount_complete(&server, 200).await;
+    mount_trust_and_login(&server).await;
+
+    let mut client = client_for(&server, dir.path());
+    assert!(client.session().password.is_none() && client.session().password_kept);
+    assert!(
+        !std::fs::read_to_string(&path).unwrap().contains("hunter2"),
+        "the session is written again without it"
+    );
+    assert!(client.resume().await.unwrap(), "back in, by itself");
+    assert!(!client.awaiting_code(), "with no code");
+    assert!(requests_to(&server.received_requests().await.unwrap(), "/securitycode").is_empty());
+}
+
+/// A keyring that will not keep the password in an entry of its own changes nothing for the
+/// person: the session keeps it as before, and a lapse still signs back in by itself.
+#[tokio::test]
+async fn a_keyring_that_will_not_keep_the_password_apart_keeps_it_as_before() {
+    let dir = tempfile::tempdir().unwrap();
+    // Where the password's own entry would go, something it cannot be written over.
+    std::fs::create_dir_all(dir.path().join("apple-password").join("x")).unwrap();
+    signed_in(dir.path()).await;
+
+    let server = MockServer::start().await;
+    lapsed(&server).await;
+    mount_complete(&server, 200).await;
+    mount_trust_and_login(&server).await;
+
+    let mut client = client_for(&server, dir.path());
+    assert_eq!(kept(&client, dir.path()).as_deref(), Some("hunter2"));
+    assert!(!client.session().password_kept);
+    assert!(client.resume().await.unwrap(), "back in, by itself");
+    assert!(!client.awaiting_code());
 }
 
 /// "I never receive the verification code." Since iOS 26.4 Apple no longer pushes it on the
@@ -1129,7 +1210,7 @@ async fn a_locked_account_refused_at_any_step_keeps_the_password() {
             "{step} {status}: not back in"
         );
         assert_eq!(
-            client.session().password.as_deref(),
+            kept(&client, dir.path()).as_deref(),
             Some("hunter2"),
             "{step} {status}: a locked account is no wrong password; the password stays kept"
         );
@@ -1464,7 +1545,7 @@ async fn new_terms_to_accept_are_said_and_cost_no_wait() {
         assert_eq!(client.session().consecutive_failures, 0, "no wait");
         assert!(client.session().retry_after.is_none(), "no wait");
     }
-    assert_eq!(client.session().password.as_deref(), Some("hunter2"));
+    assert_eq!(kept(&client, dir.path()).as_deref(), Some("hunter2"));
 }
 
 /// The same for a session already kept: kept, with the terms said, rather than signed in
@@ -1494,7 +1575,7 @@ async fn new_terms_on_a_kept_session_keep_it() {
         client.session().session_token.is_some(),
         "the session is kept"
     );
-    assert_eq!(client.session().password.as_deref(), Some("hunter2"));
+    assert_eq!(kept(&client, dir.path()).as_deref(), Some("hunter2"));
     assert_eq!(client.session().consecutive_failures, 0);
     let reqs = server.received_requests().await.unwrap();
     assert!(

@@ -13,6 +13,12 @@ const KEYRING_ENTRY: &str = "session";
 /// The cookie key's entry: the session's name with this after it (`session:cookie-key`).
 const COOKIE_KEY: &str = ":cookie-key";
 
+/// The Apple Account password's entry: the session's name with this after it. Its own entry,
+/// read only at the moment a lapsed session signs itself back in, so the password is not held
+/// in memory the whole time Skykeep runs: a crash file (a Windows dump, a core dump) is a copy
+/// of that memory, and one posted for help carried it (#497).
+const APPLE_PASSWORD: &str = ":apple-password";
+
 /// Between the session's entry and a calendar account's id: that account's app password.
 const ACCOUNT_SECRET: &str = ":account:";
 
@@ -89,17 +95,24 @@ pub struct Session {
     pub webservices: Option<serde_json::Value>,
     pub dsid: Option<String>,
 
-    /// The Apple ID and password, so a session that lapsed can sign itself back in.
+    /// The Apple ID, so a session that lapsed can sign itself back in with the password kept
+    /// for it ([`Self::password_kept`]).
     ///
     /// Apple keeps a web session alive for days, not months: once its token lapses only the
     /// password opens a new one, so without it every few days meant signing in by hand —
     /// which is what someone promised "sign in once" ran into. With this machine still
-    /// trusted (the 60-day trust token), that sign-in needs no code. It lives here, in the OS
-    /// keyring with the rest of this, never in a file; signing out erases it.
+    /// trusted (the 60-day trust token), that sign-in needs no code.
     #[serde(default)]
     pub apple_id: Option<String>,
-    #[serde(default)]
+    /// The password, held here only where its own keyring entry could not be written (then
+    /// as before 0.1.60, in the session's entry); and how a session kept by an earlier version
+    /// carries it, until [`Store::try_load`] moves it to that entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    /// The password is in its own keyring entry ([`Store::kept_password`]), read only when a
+    /// lapsed session signs itself back in. Signing out erases it.
+    #[serde(default)]
+    pub password_kept: bool,
 
     /// The account's name and address as Apple gives them at sign-in (`dsInfo`), for the
     /// account shown in the sidebar and Settings.
@@ -212,7 +225,8 @@ impl Session {
         // A lapsed session token is not the end: with the trust token and the password kept,
         // a sign-in needs no code. Requiring the session token alone meant one failed
         // attempt that cleared it sent every later launch to the sign-in screen.
-        self.session_token.is_some() || (self.trust_token.is_some() && self.password.is_some())
+        self.session_token.is_some()
+            || (self.trust_token.is_some() && (self.password.is_some() || self.password_kept))
     }
 }
 
@@ -373,6 +387,11 @@ impl Secrets for SystemKeyring {
             Err(e) => Err(e.to_string()),
         }
     }
+    #[cfg(target_os = "windows")]
+    fn set(&self, name: &str, value: &str) -> Result<(), String> {
+        credential::write(self.0, name, value)
+    }
+    #[cfg(not(target_os = "windows"))]
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
         keyring::Entry::new(self.0, name)
             .and_then(|e| e.set_password(value))
@@ -396,6 +415,127 @@ impl Secrets for SystemKeyring {
     }
     fn delete(&self, name: &str) -> Result<(), String> {
         secret_service::delete(self.0, name)
+    }
+}
+
+/// Windows' Credential Manager, written the way the keyring crate writes it — the same target
+/// name (`<name>.<service>`), user name and UTF-16 blob, so it reads them and they read here —
+/// but kept on this computer (`CRED_PERSIST_LOCAL_MACHINE`). The keyring crate writes
+/// `CRED_PERSIST_ENTERPRISE`, which a roaming profile carries to every computer the person logs
+/// on to: one session, two computers writing it, each signing the other's out; and the trust
+/// token and password on computers that never signed in. A credential written before is read as
+/// it was and becomes this computer's at its next write, so nobody is signed out by the change.
+#[cfg(target_os = "windows")]
+mod credential {
+    use windows_sys::Win32::Foundation::{GetLastError, FILETIME};
+    use windows_sys::Win32::Security::Credentials::{
+        CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+    };
+    use zeroize::Zeroize;
+
+    /// The most a credential's secret may hold, in bytes (`CRED_MAX_CREDENTIAL_BLOB_SIZE`).
+    const MOST: usize = 5 * 512;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub(super) fn write(service: &str, name: &str, value: &str) -> Result<(), String> {
+        let mut blob: Vec<u8> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        if blob.len() > MOST {
+            blob.zeroize();
+            return Err("the secret is too large for one credential".into());
+        }
+        let mut target = wide(&format!("{name}.{service}"));
+        let mut user = wide(name);
+        let mut comment = wide("Skykeep");
+        let mut alias = wide("");
+        let credential = CREDENTIALW {
+            Flags: 0,
+            Type: CRED_TYPE_GENERIC,
+            TargetName: target.as_mut_ptr(),
+            Comment: comment.as_mut_ptr(),
+            LastWritten: FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            },
+            CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(u32::MAX),
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            AttributeCount: 0,
+            Attributes: std::ptr::null_mut(),
+            TargetAlias: alias.as_mut_ptr(),
+            UserName: user.as_mut_ptr(),
+        };
+        // SAFETY: every pointer in `credential` points into a buffer above that outlives the
+        // call (the strings NUL-terminated, the blob `CredentialBlobSize` bytes long), and
+        // CredWriteW only reads them; it copies what it keeps.
+        let written = unsafe { CredWriteW(&credential, 0) };
+        blob.zeroize();
+        if written == 0 {
+            // SAFETY: no arguments; reads the calling thread's last error, set by CredWriteW.
+            let code = unsafe { GetLastError() };
+            return Err(format!(
+                "Windows would not keep the credential (error {code})"
+            ));
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use windows_sys::Win32::Security::Credentials::{
+            CredDeleteW, CredFree, CredReadW, CRED_PERSIST_ENTERPRISE,
+        };
+
+        fn persist_of(service: &str, name: &str) -> u32 {
+            let target = wide(&format!("{name}.{service}"));
+            let mut found: *mut CREDENTIALW = std::ptr::null_mut();
+            // SAFETY: `target` is NUL-terminated and outlives the call; `found` is written by
+            // CredReadW and freed with CredFree below.
+            let ok = unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut found) };
+            assert_ne!(ok, 0, "the credential is there");
+            // SAFETY: CredReadW succeeded, so `found` points at a credential it allocated.
+            let persist = unsafe { (*found).Persist };
+            // SAFETY: `found` came from CredReadW and is freed once.
+            unsafe { CredFree(found.cast()) };
+            persist
+        }
+
+        /// A credential the keyring crate wrote (roaming, as every version before wrote them)
+        /// reads here as it was, and is this computer's alone once written again.
+        #[test]
+        fn an_old_roaming_credential_reads_and_becomes_this_computers() {
+            let service = format!("dev.quince.persist-test-{}", std::process::id());
+            let name = "session";
+            keyring::Entry::new(&service, name)
+                .unwrap()
+                .set_password("{\"trust\":\"kept\"}")
+                .unwrap();
+            assert_eq!(persist_of(&service, name), CRED_PERSIST_ENTERPRISE);
+            let k = super::super::SystemKeyring(Box::leak(service.clone().into_boxed_str()));
+            use super::super::Secrets;
+            assert_eq!(
+                k.get(name).unwrap().as_deref(),
+                Some("{\"trust\":\"kept\"}")
+            );
+            k.set(name, "{\"trust\":\"again\"}").unwrap();
+            assert_eq!(persist_of(&service, name), CRED_PERSIST_LOCAL_MACHINE);
+            assert_eq!(
+                k.get(name).unwrap().as_deref(),
+                Some("{\"trust\":\"again\"}"),
+                "and the keyring crate reads what is written here"
+            );
+            k.delete(name).unwrap();
+            let target = wide(&format!("{name}.{service}"));
+            // SAFETY: `target` is NUL-terminated and outlives the call.
+            assert_eq!(
+                unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) },
+                0,
+                "gone"
+            );
+        }
     }
 }
 
@@ -991,6 +1131,67 @@ impl Store {
         self.with_account_store(id, delete_secret)
     }
 
+    /// The Apple Account password's entry, beside the session's.
+    fn password_name(&self) -> String {
+        format!("{}{APPLE_PASSWORD}", self.name())
+    }
+
+    /// The Apple Account password, as its own entry holds it; moved from a keyring Skykeep used
+    /// before, as the session is ([`read_moving`]). `Ok(None)`: none kept.
+    pub fn kept_password(&self) -> Result<Option<zeroize::Zeroizing<String>>, crate::Error> {
+        let name = self.password_name();
+        let found = match &self.backend {
+            Backend::Keyring(_) => current().and_then(|now| {
+                let before = previous()?;
+                let before: Vec<&dyn Secrets> = before.iter().map(|k| k as &dyn Secrets).collect();
+                read_moving(&now, &before, &name, part_size())
+            }),
+            // Tests: one file holding one value, never parts.
+            Backend::File(path) => KeyFile(path.with_file_name("apple-password")).get(&name),
+        }
+        .map_err(crate::Error::Keyring)?;
+        Ok(found.map(zeroize::Zeroizing::new))
+    }
+
+    /// Keep the Apple Account password in its own entry, read back before it is relied on: a
+    /// keyring that said yes and kept nothing would leave a lapsed session no way back in.
+    pub fn keep_password(&self, password: &str) -> Result<(), crate::Error> {
+        let name = self.password_name();
+        let keep = |k: &dyn Secrets| -> Result<(), String> {
+            write_secret(k, &name, password, part_size())?;
+            let back = read_secret(k, &name)?.map(zeroize::Zeroizing::new);
+            if back.as_deref().map(String::as_str) == Some(password) {
+                Ok(())
+            } else {
+                Err("the system keyring accepted the password but did not keep it".into())
+            }
+        };
+        match &self.backend {
+            Backend::Keyring(_) => current().and_then(|now| keep(&now)),
+            Backend::File(path) => {
+                let file = KeyFile(path.with_file_name("apple-password"));
+                file.set(&name, password).and_then(|()| {
+                    if file.get(&name)?.as_deref() == Some(password) {
+                        Ok(())
+                    } else {
+                        Err("the password was not kept".into())
+                    }
+                })
+            }
+        }
+        .map_err(crate::Error::Keyring)
+    }
+
+    /// Let go of the Apple Account password: changed elsewhere, so the kept one opens nothing.
+    pub fn forget_password(&self) -> Result<(), crate::Error> {
+        let name = self.password_name();
+        match &self.backend {
+            Backend::Keyring(_) => current().and_then(|now| delete_secret(&now, &name)),
+            Backend::File(path) => KeyFile(path.with_file_name("apple-password")).delete(&name),
+        }
+        .map_err(crate::Error::Keyring)
+    }
+
     /// Load the stored session. A missing entry is normal (first run), not an error.
     pub fn load(&self) -> Session {
         self.try_load().unwrap_or_default()
@@ -1028,7 +1229,33 @@ impl Store {
                 Err(e) => return Err(crate::Error::Keyring(e.to_string())),
             },
         };
-        Ok(serde_json::from_str(&json).unwrap_or_default())
+        let mut session: Session = serde_json::from_str(&json).unwrap_or_default();
+        self.move_password(&mut session);
+        Ok(session)
+    }
+
+    /// A session kept by a version before 0.1.60 carries its password inside it: moved to its
+    /// own entry ([`Self::keep_password`]) and the session written again without it. Only once
+    /// the entry has been read back is the copy in the session let go of; a keyring that will
+    /// not keep it leaves everything as it was, so nobody is ever signed out by the move, and it
+    /// is tried again on the next start.
+    fn move_password(&self, session: &mut Session) {
+        let Some(password) = session.password.take().map(zeroize::Zeroizing::new) else {
+            return;
+        };
+        if let Err(e) = self.keep_password(&password) {
+            quiet!("quince: keyring: the password stays in the session for now: {e:?}");
+            session.password = Some(password.to_string());
+            return;
+        }
+        session.password_kept = true;
+        if let Err(e) = self.save(session) {
+            // Harmless: the password is in its own entry already, and the copy left in the
+            // session's is moved again (to the same place) next time.
+            quiet!(
+                "quince: keyring: the session keeps its old copy of the password for now: {e:?}"
+            );
+        }
     }
 
     pub fn save(&self, session: &Session) -> Result<(), crate::Error> {
@@ -1137,6 +1364,14 @@ impl Store {
         }
         // The cookies' key goes with them: the next sign-in seals under a new one.
         note(self.with_key_store(|k, name| k.delete(name)));
+        // And the password, under every name a keyring Skykeep used has held it.
+        note(self.forget_password());
+        if matches!(self.backend, Backend::Keyring(_)) {
+            let name = self.password_name();
+            for k in previous().unwrap_or_default() {
+                note(delete_secret(&k, &name).map_err(crate::Error::Keyring));
+            }
+        }
         if let Some(e) = refused {
             return Err(e);
         }
@@ -1935,6 +2170,61 @@ mod move_tests {
         assert!(store.try_load().is_ok());
         assert_eq!(now.get(&entry).unwrap().as_deref(), Some("{}"));
         now.delete(&entry).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The password's move through the real Secret Service, isolated (see
+/// `the_move_through_a_real_secret_service`): a session kept by a version before 0.1.60, its
+/// password inside it, is read, the password lands in its own entry and leaves the session's,
+/// it reads back from there, and signing out erases both.
+#[cfg(all(test, target_os = "linux"))]
+mod password_secret_service_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs an isolated Secret Service; see the_move_through_a_real_secret_service"]
+    fn the_password_moves_to_its_own_entry_through_a_real_secret_service() {
+        let Ok(bus) = std::env::var("QUINCE_ISOLATED_KEYRING") else {
+            return;
+        };
+        assert_eq!(
+            std::env::var("DBUS_SESSION_BUS_ADDRESS").ok().as_deref(),
+            Some(bus.as_str()),
+            "refusing: not on the isolated bus"
+        );
+        let dir = std::env::temp_dir().join(format!("quince-password-{}", std::process::id()));
+        let store = Store::keyring(&dir).unwrap();
+        let now = current().unwrap();
+        let entry = entry_name(&dir);
+        let old = serde_json::json!({
+            "trust_token": "trust", "apple_id": "someone@example.invalid", "password": "hunter2"
+        });
+        now.set(&entry, &old.to_string()).unwrap();
+
+        let session = store.try_load().unwrap();
+        assert!(session.password.is_none() && session.password_kept);
+        assert!(session.is_resumable(), "still signs itself back in");
+        let kept = now.get(&entry).unwrap().unwrap();
+        assert!(!kept.contains("hunter2"), "gone from the session's entry");
+        assert_eq!(
+            store
+                .kept_password()
+                .unwrap()
+                .as_deref()
+                .map(String::as_str),
+            Some("hunter2")
+        );
+        // A second start reads the same, with nothing moved twice.
+        let again = store.try_load().unwrap();
+        assert!(again.password.is_none() && again.password_kept);
+
+        store.clear().unwrap();
+        assert!(
+            store.kept_password().unwrap().is_none(),
+            "erased on sign-out"
+        );
+        assert_eq!(now.get(&entry).unwrap(), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
