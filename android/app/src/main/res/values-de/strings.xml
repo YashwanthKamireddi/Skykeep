@@ -245,6 +245,7 @@
     <string name="notes_attachment_not_downloaded">Dieser Anhang konnte nicht aus iCloud geladen werden.</string>
     <string name="notes_no_app_ext">Keine App auf diesem Telefon öffnet %1$s-Dateien.</string>
     <string name="notes_no_app_kind">Keine App auf diesem Telefon öffnet diese Art von Datei.</string>
+    <string name="notes_no_browser">Keine App auf diesem Telefon öffnet Webseiten.</string>
     <string name="notes_table">Tabelle</string>
     <string name="notes_table_opens_elsewhere">Öffnet sich in Notizen auf einem iPhone, iPad oder Mac</string>
 

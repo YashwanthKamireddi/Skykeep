@@ -26,7 +26,8 @@ pub struct AttachmentInfo {
     pub id: String,
     pub uti: String,
     /// `image`, `drawing`, `table`, `document` (PDF, scan), `audio`, `video`, `inline` (a
-    /// tag or a mention, drawn as its text), or `file`.
+    /// tag or a mention, drawn as its text), `link` (a web page, drawn as a card that opens it)
+    /// or `file`.
     pub kind: &'static str,
     pub filename: Option<String>,
     pub title: Option<String>,
@@ -35,6 +36,8 @@ pub struct AttachmentInfo {
     pub size: Option<i64>,
     /// Whether Apple keeps a rendering of it to show in place of the file.
     pub has_preview: bool,
+    /// A link's web address: `http` or `https` only, since whoever shared the note chose it.
+    pub url: Option<String>,
 }
 
 /// The kind of thing a type identifier names, as Notes draws it.
@@ -57,6 +60,13 @@ pub fn kind_of(uti: &str) -> &'static str {
     // A table: drawn as its grid, never offered as a file to open.
     if u == crate::table::UTI {
         return "table";
+    }
+    // A web page saved into the note (Share › Notes, a Quick Note in Safari): an address and
+    // its title, with no file behind it (Notes' own `ICAttachment isURL`: the type conforms to
+    // `public.url`). Read as a file, it had none to fetch, and opening it said it was no longer
+    // in iCloud (#519).
+    if u == "public.url" {
+        return "link";
     }
     if matches!(
         u.as_str(),
@@ -119,8 +129,10 @@ pub async fn info(
                 .map(str::to_string)
         })
         .unwrap_or_default();
-    if kind_of(&uti) == "inline" {
-        return Ok(inline_info(id, uti, &record));
+    match kind_of(&uti) {
+        "inline" => return Ok(inline_info(id, uti, &record)),
+        "link" => return Ok(link_info(id, uti, &record)),
+        _ => {}
     }
     let media = match record
         .pointer("/fields/Media/value/recordName")
@@ -167,23 +179,68 @@ pub async fn info(
             .pointer("/fields/PreviewImages/value")
             .and_then(Value::as_array)
             .is_some_and(|a| !a.is_empty()),
+        url: None,
         uti,
     })
+}
+
+/// An answer kept from an earlier lookup, if it still says what this version would: one kept
+/// before a kind was known here (a link kept as a `file`) is asked of Apple again, not shown
+/// the old way for good. An attachment never changes under its id; what this app makes of it
+/// does.
+#[must_use]
+pub fn kept(json: &str) -> Option<Value> {
+    let info: Value = serde_json::from_str(json).ok()?;
+    let uti = info.get("uti").and_then(Value::as_str).unwrap_or_default();
+    let kind = info.get("kind").and_then(Value::as_str)?;
+    // An attachment drawn before its kind was known has no type to read again: kept as it is.
+    (uti.is_empty() || kind == kind_of(uti)).then_some(info)
+}
+
+/// A field Notes keeps as plain text, base64 (`…Encrypted`), or, on older records, as it is.
+fn text_field(record: &Value, name: &str) -> Option<String> {
+    decoded(record, &format!("{name}Encrypted")).or_else(|| {
+        record
+            .pointer(&format!("/fields/{name}/value"))
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    })
+}
+
+/// A web address a note's link may open: a page on the web, nothing else. A shared note's
+/// links are its owner's to choose, and the computer runs whatever an address names.
+fn web_address(raw: &str) -> Option<String> {
+    let url = reqwest::Url::parse(raw.trim()).ok()?;
+    (matches!(url.scheme(), "http" | "https") && url.host_str().is_some_and(|h| !h.is_empty()))
+        .then(|| url.to_string())
+}
+
+/// A web page saved into a note: its address (`URLString`), its title, and whether Apple keeps
+/// a picture of the page to show on its card.
+fn link_info(id: &str, uti: String, record: &Value) -> AttachmentInfo {
+    AttachmentInfo {
+        id: id.to_string(),
+        kind: "link",
+        filename: None,
+        title: text_field(record, "Title"),
+        width: None,
+        height: None,
+        size: None,
+        has_preview: record
+            .pointer("/fields/PreviewImages/value")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty()),
+        url: text_field(record, "URLString").and_then(|u| web_address(&u)),
+        uti,
+    }
 }
 
 /// A tag or mention, with the words it shows as its title. Notes keeps those words as the
 /// attachment's alt text, cased as typed, and a tag's normalised name as its token (upper
 /// case, no `#`); either is read, plain or in its `…Encrypted` form.
 fn inline_info(id: &str, uti: String, record: &Value) -> AttachmentInfo {
-    let field = |name: &str| {
-        decoded(record, &format!("{name}Encrypted")).or_else(|| {
-            record
-                .pointer(&format!("/fields/{name}/value"))
-                .and_then(Value::as_str)
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-        })
-    };
+    let field = |name: &str| text_field(record, name);
     let hashtag = uti.to_ascii_lowercase().ends_with(".hashtag");
     let title = field("AltText").or_else(|| {
         field("TokenContentIdentifier").map(|t| {
@@ -203,6 +260,7 @@ fn inline_info(id: &str, uti: String, record: &Value) -> AttachmentInfo {
         height: None,
         size: None,
         has_preview: false,
+        url: None,
         uti,
     }
 }
@@ -371,6 +429,41 @@ mod empty_asset_tests {
             "nothing downloaded"
         );
     }
+
+    /// A web page saved into a note (#519): read as a link to open, with its address and title,
+    /// not as a file whose missing Media record made opening it say it was no longer in iCloud.
+    #[tokio::test]
+    async fn a_saved_web_page_is_a_link_with_its_address() {
+        use base64::Engine;
+        let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s);
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/lookup$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({ "records": [{
+                "recordName": "LINK", "recordType": "Attachment", "recordChangeTag": "t1",
+                "fields": {
+                    "UTIEncrypted": { "value": b64("public.url") },
+                    "URLStringEncrypted": { "value": b64("https://example.com/a?b=1") },
+                    "TitleEncrypted": { "value": b64("Example page") },
+                    "PreviewImages": { "value": [{ "downloadURL": "https://x.invalid/p" }] }
+                } }] }),
+            ))
+            .mount(&server)
+            .await;
+        let info = info(&reqwest::Client::new(), &server.uri(), vec![], "LINK")
+            .await
+            .expect("read");
+        assert_eq!(info.kind, "link");
+        assert_eq!(info.url.as_deref(), Some("https://example.com/a?b=1"));
+        assert_eq!(info.title.as_deref(), Some("Example page"));
+        assert!(info.has_preview);
+        assert_eq!(
+            server.received_requests().await.unwrap().len(),
+            1,
+            "no Media record asked for: a link has none"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -389,6 +482,7 @@ mod tests {
         assert_eq!(kind_of("com.apple.drawing.2"), "drawing");
         // A table is never a file to open, even one the table reader cannot read.
         assert_eq!(kind_of("com.apple.notes.table"), "table");
+        assert_eq!(kind_of("public.url"), "link");
         assert_eq!(kind_of("com.apple.m4a-audio"), "audio");
         assert_eq!(kind_of("public.mpeg-4-audio"), "audio");
         assert_eq!(kind_of("com.apple.quicktime-movie"), "video");
@@ -428,5 +522,38 @@ mod tests {
         );
         let bare = serde_json::json!({ "fields": {} });
         assert_eq!(inline_info("A", uti.into(), &bare).title, None);
+    }
+
+    /// A link opens a web page and nothing else: a shared note's addresses are its owner's.
+    #[test]
+    fn a_link_opens_only_a_web_page() {
+        let link = |raw: &str| {
+            let record = serde_json::json!({ "fields": { "URLString": { "value": raw } } });
+            link_info("A", "public.url".into(), &record).url
+        };
+        assert_eq!(
+            link(" http://example.com ").as_deref(),
+            Some("http://example.com/")
+        );
+        for refused in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "search-ms:query=x",
+            "https://",
+            "not a url",
+        ] {
+            assert_eq!(link(refused), None, "{refused}");
+        }
+    }
+
+    /// An answer kept by a version that read a link as a file is asked again; one that still
+    /// says what this version would is used as it is.
+    #[test]
+    fn a_kept_answer_is_used_only_while_it_says_what_this_version_would() {
+        let stale = r#"{"id":"A","uti":"public.url","kind":"file","filename":null}"#;
+        assert!(kept(stale).is_none());
+        let current = r#"{"id":"A","uti":"public.jpeg","kind":"image"}"#;
+        assert_eq!(kept(current).unwrap()["kind"], "image");
+        assert!(kept("not json").is_none());
     }
 }

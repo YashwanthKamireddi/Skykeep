@@ -237,6 +237,7 @@
     <string name="notes_attachment_not_downloaded">無法從 iCloud 下載此附件。</string>
     <string name="notes_no_app_ext">這支手機上沒有能打開 %1$s 檔案的 App。</string>
     <string name="notes_no_app_kind">這支手機上沒有能打開此類檔案的 App。</string>
+    <string name="notes_no_browser">這支手機上沒有能打開網頁的 App。</string>
     <string name="notes_table">表格</string>
     <string name="notes_table_opens_elsewhere">請在 iPhone、iPad 或 Mac 上的備忘錄中打開</string>
 

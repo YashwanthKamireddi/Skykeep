@@ -818,6 +818,7 @@ fn scrub_lines(text: &str, scrub: &dyn Fn(&str) -> String) -> String {
 /// What a note's attachment is, to draw it where it sits. Asked of Apple once and kept in the
 /// library — an attachment never changes under its id — so a note opens on its pictures and
 /// cards at once, offline too, instead of two lookups per attachment every time it is drawn.
+/// A kept answer this version reads differently is asked again (`note_media::kept`).
 /// Read only: nothing is written to Apple.
 #[tauri::command]
 async fn note_attachment_info(
@@ -827,7 +828,7 @@ async fn note_attachment_info(
 ) -> UiResult<serde_json::Value> {
     let key = format!("notes.attachment.{id}");
     if let Ok(Some(kept)) = data.0.read(|library| library.state(&key)).await {
-        if let Ok(info) = serde_json::from_str::<serde_json::Value>(&kept) {
+        if let Some(info) = quince_icloud::note_media::kept(&kept) {
             return Ok(info);
         }
     }

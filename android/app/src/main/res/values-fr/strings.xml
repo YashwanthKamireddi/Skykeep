@@ -245,6 +245,7 @@
     <string name="notes_attachment_not_downloaded">Impossible de télécharger cette pièce jointe depuis iCloud.</string>
     <string name="notes_no_app_ext">Aucune app de ce téléphone n’ouvre les fichiers %1$s.</string>
     <string name="notes_no_app_kind">Aucune app de ce téléphone n’ouvre ce type de fichier.</string>
+    <string name="notes_no_browser">Aucune app de ce téléphone n’ouvre les pages web.</string>
     <string name="notes_table">Tableau</string>
     <string name="notes_table_opens_elsewhere">S’ouvre dans Notes sur un iPhone, un iPad ou un Mac</string>
 

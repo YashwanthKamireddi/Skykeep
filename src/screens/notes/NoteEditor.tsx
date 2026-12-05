@@ -171,7 +171,8 @@ export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
     c.addEventListener("click", open);
     return c;
   };
-  const picture = (part: "file" | "inline" | "preview" | "drawing" | "drawing-dark", cls: string) => {
+  // `fallback` is what stands when the picture cannot be had: by default the file's chip.
+  const picture = (part: "file" | "inline" | "preview" | "drawing" | "drawing-dark", cls: string, fallback?: (img: HTMLImageElement) => void) => {
     const img = document.createElement("img");
     img.className = cls;
     img.alt = name;
@@ -190,6 +191,7 @@ export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
     // The backend says whether the picture can be shown: a 404 (a HEIC with no decoder on
     // this computer, a fetch that failed) and it is the file's chip, drawn as one.
     img.addEventListener("error", () => {
+      if (fallback) return fallback(img);
       dom.className = "nf-attachment is-file";
       dom.replaceChildren(chip());
     });
@@ -203,6 +205,37 @@ export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
     dom.className = "nf-attachment is-inline";
     dom.title = "";
     dom.replaceChildren(words);
+    return;
+  }
+  // A web page saved into the note, as Notes draws one: a card with the page's picture, its
+  // title and its site. A link, so it is followed the one way every link is (follow.ts).
+  if (info.kind === "link") {
+    const host = info.url ? new URL(info.url).hostname.replace(/^www\./, "") : null;
+    const card = document.createElement(info.url ? "a" : "span");
+    card.className = "nf-link";
+    if (info.url) (card as HTMLAnchorElement).href = info.url;
+    if (info.hasPreview) {
+      // No picture to be had: the card stands on its words, never a broken frame.
+      const img = picture("preview", "nf-link-preview", (gone) => gone.remove());
+      img.alt = "";
+      card.append(img);
+    }
+    const words = document.createElement("span");
+    words.className = "nf-link-words";
+    const title = document.createElement("span");
+    title.className = "nf-link-title";
+    title.textContent = info.title ?? host ?? t("notes.attachment");
+    words.append(title);
+    if (host && host !== title.textContent) {
+      const site = document.createElement("span");
+      site.className = "nf-link-site";
+      site.textContent = host;
+      words.append(site);
+    }
+    card.append(words);
+    dom.className = "nf-attachment is-link";
+    dom.title = info.url ?? "";
+    dom.replaceChildren(card);
     return;
   }
   dom.title = t("notes.openNamed", { name });

@@ -282,6 +282,7 @@
     <!-- %1$s is a file's extension, such as pdf. -->
     <string name="notes_no_app_ext">No app on this phone opens %1$s files.</string>
     <string name="notes_no_app_kind">No app on this phone opens this kind of file.</string>
+    <string name="notes_no_browser">No app on this phone opens web pages.</string>
     <string name="notes_table">Table</string>
     <string name="notes_table_opens_elsewhere">Opens in Notes on an iPhone, iPad or Mac</string>
 

@@ -545,6 +545,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
             return [plain(5), { ...plain(1), attachment: "M1" }, plain(1), { ...plain(1), attachment: "M2" }, plain(4)];
           }
+          if (args.guid === "nW") {
+            // "Reading\n", a saved web page, a link whose address Skykeep will not open, "\nend".
+            const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
+            return [{ ...plain(8), style: 0 }, { ...plain(1), attachment: "L1" }, { ...plain(1), attachment: "L2" }, plain(4)];
+          }
           if (args.guid === "nG") {
             // "Pasta\n", "Dinner for ", a #tag, " tonight": the tag one inline attachment in its line.
             const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
@@ -747,6 +752,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__tagNote && !noteList.some((n) => n.guid === "nG"))
             noteList.unshift({ guid: "nG", folderGuid: "f1", title: "Pasta", snippet: "", body: "Pasta\nDinner for \uFFFC tonight",
               locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789600000, etag: null });
+          // Opt-in: a note with a web page saved into it (Share › Notes), as a phone saves one.
+          if (window.__savedLinkNote && !noteList.some((n) => n.guid === "nW"))
+            noteList.unshift({ guid: "nW", folderGuid: "f1", title: "Reading", snippet: "", body: "Reading\n\uFFFC\uFFFC\nend",
+              locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789700000, etag: null });
           if (window.__tableNote && !noteList.some((n) => n.guid === "nT"))
             noteList.unshift({ guid: "nT", folderGuid: "f1", title: "Groceries", snippet: "", body: "Groceries\n\uFFFC\nend",
               locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789000000, etag: null });
@@ -775,6 +784,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             const info = { id: args.id, title: null, width: null, height: null, size: null, hasPreview: false, filename: null, ...A };
             return window.__slowInfo ? new Promise((r) => setTimeout(() => r(info), window.__slowInfo)) : info;
           }
+          // A saved web page (note_media.rs link_info), and one whose address was not a web page.
+          if (args.id === "L1") return { id: "L1", uti: "public.url", kind: "link", filename: null, title: "Rust 2024 edition guide", width: null, height: null, size: null, hasPreview: false, url: "https://www.example.org/guide" };
+          if (args.id === "L2") return { id: "L2", uti: "public.url", kind: "link", filename: null, title: "A local file", width: null, height: null, size: null, hasPreview: false, url: null };
           if (args.id === "H1") return { id: "H1", uti: "com.apple.notes.inlinetextattachment.hashtag", kind: "inline", filename: null, title: "#Recipes", width: null, height: null, size: null, hasPreview: false };
           if (args.id === "D1") return { id: "D1", uti: "com.apple.paper", kind: "drawing", filename: null, title: null, width: 768, height: 621, size: null, hasPreview: true };
           if (args.id === "U1") return { id: "U1", uti: "com.apple.notes.table", kind: "table", filename: null, title: null, width: null, height: null, size: 1116, hasPreview: false };
@@ -787,7 +799,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "note_attachment_open": (window.__opened ??= []).push(args.id); return null;
         // Each note's first picture kept on this computer (`__notePictures`, by note); none by default.
         case "note_pictures": window.__pictureAsks = (window.__pictureAsks ?? 0) + 1; return { ...(window.__notePictures ?? {}) };
-        case "note_table": if (/^[MDU]/.test(String(args.id)) || /^A[1-79]$/.test(String(args.id))) return null; return (window.__table ??= [["Item", "Qty"], ["Milk", "2"], ["", ""]]).map((r) => r.slice());
+        case "note_table": if (/^[MDUL]/.test(String(args.id)) || /^A[1-79]$/.test(String(args.id))) return null; return (window.__table ??= [["Item", "Qty"], ["Milk", "2"], ["", ""]]).map((r) => r.slice());
         case "photos_list": case "photos_counts": {
           const P = (id, takenAt, extra = {}) => ({ id, master: `m${id}`, takenAt, addedAt: takenAt, kind: "image",
             width: 4032, height: 3024, duration: null, filename: `IMG_${id}.JPG`, size: 2400000, uti: "public.jpeg",

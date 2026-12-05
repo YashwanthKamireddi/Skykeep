@@ -237,6 +237,7 @@
     <string name="notes_attachment_not_downloaded">Lampiran ini tidak dapat diunduh dari iCloud.</string>
     <string name="notes_no_app_ext">Tidak ada app di ponsel ini yang dapat membuka file %1$s.</string>
     <string name="notes_no_app_kind">Tidak ada app di ponsel ini yang dapat membuka jenis file ini.</string>
+    <string name="notes_no_browser">Tidak ada app di ponsel ini yang dapat membuka halaman web.</string>
     <string name="notes_table">Tabel</string>
     <string name="notes_table_opens_elsewhere">Dibuka di Catatan pada iPhone, iPad, atau Mac</string>
 

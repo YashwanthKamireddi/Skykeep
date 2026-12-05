@@ -706,6 +706,19 @@ private fun NoteAttachmentView(id: String, engine: AccountInterface) {
       .onFailure { problem = context.getString(R.string.notes_attachment_unreadable) }
   }
   fun open(a: NAttachment) = scope.launch {
+    // A web page saved into the note opens in the browser: there is no file to fetch. The
+    // engine hands over only http and https addresses.
+    if (a.kind == "link") {
+      val url = a.url ?: return@launch
+      val view = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      try {
+        context.startActivity(view)
+      } catch (_: android.content.ActivityNotFoundException) {
+        problem = context.getString(R.string.notes_no_browser)
+      }
+      return@launch
+    }
     runCatching {
       withContext(Dispatchers.IO) {
         // In the cache's share/ folder: the one place the app hands files to other apps from.
@@ -745,7 +758,7 @@ private fun NoteAttachmentView(id: String, engine: AccountInterface) {
       }
       else -> Row(
         Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
-          .clickable(enabled = a.kind != "table") { open(a) }.padding(12.dp),
+          .clickable(enabled = a.kind != "table" && (a.kind != "link" || a.url != null)) { open(a) }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         val p = picture
@@ -759,9 +772,17 @@ private fun NoteAttachmentView(id: String, engine: AccountInterface) {
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-          Text(if (a.kind == "table") stringResource(R.string.notes_table) else a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+          // A link shows its page's title, and its site beneath, as Notes' link cards do.
+          val host = a.url?.let { android.net.Uri.parse(it).host?.removePrefix("www.") }
+          val title = when (a.kind) {
+            "table" -> stringResource(R.string.notes_table)
+            "link" -> a.title ?: host ?: a.name
+            else -> a.name
+          }
+          Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
           val under = when {
             a.kind == "table" -> stringResource(R.string.notes_table_opens_elsewhere)
+            a.kind == "link" -> host?.takeIf { it != title }
             else -> a.size?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
           }
           if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -774,6 +795,7 @@ private fun NoteAttachmentView(id: String, engine: AccountInterface) {
 
 /** The icon a file's card shows for what kind of file it is. */
 private fun attachmentIcon(a: NAttachment): Int = when {
+  a.kind == "link" -> R.drawable.ic_link
   a.kind == "audio" -> R.drawable.ic_file_audio
   a.kind == "video" -> R.drawable.ic_file_video
   a.kind == "image" || a.kind == "drawing" -> R.drawable.ic_file_image

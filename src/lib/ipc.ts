@@ -901,13 +901,15 @@ export type AccountInfo = {
 export type NoteAttachment = {
   id: string;
   uti: string;
-  kind: "image" | "drawing" | "table" | "document" | "audio" | "video" | "inline" | "file";
+  kind: "image" | "drawing" | "table" | "document" | "audio" | "video" | "inline" | "link" | "file";
   filename: string | null;
   title: string | null;
   width: number | null;
   height: number | null;
   size: number | null;
   hasPreview: boolean;
+  /** A link's web address (http or https only); null for everything else. */
+  url?: string | null;
 };
 
 /** A note attachment's picture — the file itself, or Apple's rendering of it. */

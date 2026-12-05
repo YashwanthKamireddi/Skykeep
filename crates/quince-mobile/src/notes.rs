@@ -186,7 +186,7 @@ fn gone() -> quince_core::Error {
 #[derive(uniffi::Record)]
 pub struct NAttachment {
     pub id: String,
-    /// `image`, `drawing`, `table`, `document`, `audio`, `video`, `inline` or `file`.
+    /// `image`, `drawing`, `table`, `document`, `audio`, `video`, `inline`, `link` or `file`.
     pub kind: String,
     /// Its own name, made a plain file name (never a path); one from its id when it has none.
     pub name: String,
@@ -195,8 +195,10 @@ pub struct NAttachment {
     pub size: Option<i64>,
     /// Whether Apple keeps a picture of it to draw in its place.
     pub has_preview: bool,
-    /// A tag or a mention: the words it stands for, drawn as text.
+    /// A tag or a mention: the words it stands for, drawn as text. A link: its page's title.
     pub title: Option<String>,
+    /// A link's web address (`http` or `https`), opened in the phone's browser.
+    pub url: Option<String>,
 }
 
 /// Which of an attachment's files is wanted.
@@ -217,7 +219,8 @@ impl Account {
         let key = format!("notes.attachment.{id}");
         let kept = self.with_notes(|l| l.state(&key))?;
         // As the desktop keeps it: Apple's answer as JSON (note_media::AttachmentInfo).
-        let info: serde_json::Value = match kept.and_then(|k| serde_json::from_str(&k).ok()) {
+        // One this version reads differently (a link kept as a file) is asked again.
+        let info: serde_json::Value = match kept.and_then(|k| quince_icloud::note_media::kept(&k)) {
             Some(info) => info,
             None => {
                 let (http, root, params) = self.notes_context()?;
@@ -240,6 +243,7 @@ impl Account {
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false),
             title: text("title").map(str::to_string),
+            url: text("url").map(str::to_string),
             id,
         })
     }
