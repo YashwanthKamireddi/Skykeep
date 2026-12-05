@@ -1,4 +1,4 @@
-import { t } from "../lib/i18n";
+import { t, plural } from "../lib/i18n";
 import { withHourCycle } from "../lib/hourCycle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -91,7 +91,7 @@ function repeatPhrase(e: ImportEvent): string | null {
   if (!r) return null;
   const unit = ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[r.freq];
   const every = t(`calendar.every.${unit}${r.interval === 1 ? "One" : "Many"}`, { count: r.interval });
-  return r.count ? t(r.count === 1 ? "calendar.timesOne" : "calendar.timesMany", { repeat: every, count: r.count }) : every;
+  return r.count ? t(`calendar.times${plural(r.count)}`, { repeat: every, count: r.count }) : every;
 }
 
 function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "events" }>; onDone: () => void }) {
@@ -143,7 +143,7 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
     if (failed.length === 0) return onDone();
     setBusy(null);
     setFinished(
-      `${t(fresh.length - failed.length === 1 ? "arrival.addedOne" : "arrival.addedMany", { count: fresh.length - failed.length })} ${t(failed.length === 1 ? "arrival.notAddedOne" : "arrival.notAddedMany", { count: failed.length })}\n${failed.join("\n")}`,
+      `${t(`arrival.added${plural(fresh.length - failed.length)}`, { count: fresh.length - failed.length })} ${t(`arrival.notAdded${plural(failed.length)}`, { count: failed.length })}\n${failed.join("\n")}`,
     );
   }
 
@@ -160,7 +160,7 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
 
   return (
     // Not put away mid-import: the import finishing would then put away the next file.
-    <Shell label={`Import “${arrival.file}”`} onCancel={busy ? () => {} : onDone}>
+    <Shell label={t("arrival.importNamed", { name: arrival.file })} onCancel={busy ? () => {} : onDone}>
       <div className="ix-head">
         <h2>{heading}</h2>
         {fresh.length > 0 && calendars && calendars.length > 0 && (
@@ -241,7 +241,7 @@ function ContactsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: 
   }
 
   return (
-    <Shell label={`Import “${arrival.file}”`} onCancel={busy ? () => {} : onDone}>
+    <Shell label={t("arrival.importNamed", { name: arrival.file })} onCancel={busy ? () => {} : onDone}>
       <h2>{heading}</h2>
       <p className="ix-file">{arrival.file}</p>
       <ul className="ix-list" aria-label={t("ui.contactsInThisFile")}>

@@ -62,7 +62,8 @@
     "appUpdating": "正在更新{name}…",
     "appFailed": "{name}無法更新：{reason}",
     "appUnavailable": "{name}無法使用",
-    "didntUpdate": "未能更新"
+    "didntUpdate": "未能更新",
+    "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。"
   },
   "settings": {
     "yourAppleAccount": "你的 Apple 帳號",
@@ -677,6 +678,8 @@
     "hide": "隱藏",
     "deleteFolderTitle": "要刪除檔案夾「{name}」嗎？",
     "deleteAlbumTitle": "要刪除相簿「{name}」嗎？",
+    "emptyFolderAlbums": "點一下 + 在此檔案夾中新增相簿。",
+    "emptyAlbums": "點一下 + 新增相簿，然後將照片拖到其中。",
     "deleteFolderBody": "這也會刪除此檔案夾中的所有相簿。其中的照片會保留在你的圖庫中。",
     "deleteAlbumBody": "其中的照片會保留在你的圖庫中。",
     "removeOneTitle": "要從相簿中移除這張照片嗎？",
@@ -827,7 +830,8 @@
     "unmodifiedOriginalsHint": "拍攝或匯入時的原始檔",
     "allTimesIn": "所有時間均為 {zone}",
     "placeOf": "第 {n} 張，共 {count} 張",
-    "burstPlace": "連拍 · 第 {n} 張，共 {count} 張"
+    "burstPlace": "連拍 · 第 {n} 張，共 {count} 張",
+    "timeLeft": "還剩 {time}"
   },
   "reminders": {
     "title": "提醒事項",
@@ -1229,6 +1233,7 @@
     "showAll": "全部顯示",
     "hideAll": "全部隱藏",
     "removeAccount": "移除帳號",
+    "removeAccountTitle": "要移除「{title}」嗎？",
     "showCalendars": "顯示行事曆",
     "showWeekNumbers": "顯示週數",
     "edit": "編輯",
@@ -1401,6 +1406,7 @@
     "newListName": "新列表名稱",
     "renameListMenu": "重新命名列表",
     "deleteList": "刪除列表",
+    "deleteListTitle": "要刪除「{name}」嗎？",
     "countOne": "{count} 位聯絡人",
     "countMany": "{count} 位聯絡人",
     "more": "更多",
@@ -1840,7 +1846,8 @@
     "addedOne": "已加入 {count} 個行程。",
     "addedMany": "已加入 {count} 個行程。",
     "notAddedOne": "{count} 個無法加入：",
-    "notAddedMany": "{count} 個無法加入："
+    "notAddedMany": "{count} 個無法加入：",
+    "importNamed": "匯入「{name}」"
   },
   "quick": {
     "notes": "備忘錄",

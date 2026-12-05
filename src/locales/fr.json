@@ -62,7 +62,8 @@
     "appUpdating": "Mise à jour de {name}…",
     "appFailed": "La mise à jour de {name} a échoué : {reason}",
     "appUnavailable": "{name} n’est pas disponible",
-    "didntUpdate": "La mise à jour n’a pas abouti"
+    "didntUpdate": "La mise à jour n’a pas abouti",
+    "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête."
   },
   "settings": {
     "yourAppleAccount": "Votre compte Apple",
@@ -677,6 +678,8 @@
     "hide": "Masquer",
     "deleteFolderTitle": "Supprimer le dossier « {name} » ?",
     "deleteAlbumTitle": "Supprimer l’album « {name} » ?",
+    "emptyFolderAlbums": "Créez un album dans ce dossier avec +.",
+    "emptyAlbums": "Créez un album avec +, puis faites-y glisser des photos.",
     "deleteFolderBody": "Tous les albums de ce dossier seront également supprimés. Leurs photos resteront dans votre photothèque.",
     "deleteAlbumBody": "Ses photos resteront dans votre photothèque.",
     "removeOneTitle": "Retirer cette photo de l’album ?",
@@ -827,7 +830,8 @@
     "unmodifiedOriginalsHint": "Originaux tels que capturés ou importés",
     "allTimesIn": "Toutes les heures sont en {zone}",
     "placeOf": "{n} sur {count}",
-    "burstPlace": "Rafale · {n} sur {count}"
+    "burstPlace": "Rafale · {n} sur {count}",
+    "timeLeft": "{time} restants"
   },
   "reminders": {
     "title": "Rappels",
@@ -1229,6 +1233,7 @@
     "showAll": "Tout afficher",
     "hideAll": "Tout masquer",
     "removeAccount": "Retirer le compte",
+    "removeAccountTitle": "Retirer « {title} » ?",
     "showCalendars": "Afficher les calendriers",
     "showWeekNumbers": "Afficher les numéros de semaine",
     "edit": "Modifier",
@@ -1401,6 +1406,7 @@
     "newListName": "Nom de la nouvelle liste",
     "renameListMenu": "Renommer la liste",
     "deleteList": "Supprimer la liste",
+    "deleteListTitle": "Supprimer « {name} » ?",
     "countOne": "{count} contact",
     "countMany": "{count} contacts",
     "more": "Plus",
@@ -1840,7 +1846,8 @@
     "addedOne": "{count} événement a été ajouté.",
     "addedMany": "{count} événements ont été ajoutés.",
     "notAddedOne": "{count} n’a pas pu être ajouté :",
-    "notAddedMany": "{count} n’ont pas pu être ajoutés :"
+    "notAddedMany": "{count} n’ont pas pu être ajoutés :",
+    "importNamed": "Importer « {name} »"
   },
   "quick": {
     "notes": "Notes",

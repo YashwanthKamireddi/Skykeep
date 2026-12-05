@@ -62,7 +62,8 @@
     "appUpdating": "{name} wird aktualisiert …",
     "appFailed": "{name} wurde nicht aktualisiert: {reason}",
     "appUnavailable": "{name} ist nicht verfügbar",
-    "didntUpdate": "Es wurde nicht aktualisiert"
+    "didntUpdate": "Es wurde nicht aktualisiert",
+    "photosPreparing": "Apple bereitet deine Fotomediathek noch vor. Sie erscheint hier, sobald sie fertig ist."
   },
   "settings": {
     "yourAppleAccount": "Dein Apple Account",
@@ -677,6 +678,8 @@
     "hide": "Ausblenden",
     "deleteFolderTitle": "Den Ordner „{name}“ löschen?",
     "deleteAlbumTitle": "Das Album „{name}“ löschen?",
+    "emptyFolderAlbums": "Erstelle mit + ein Album in diesem Ordner.",
+    "emptyAlbums": "Erstelle mit + ein Album und ziehe dann Fotos darauf.",
     "deleteFolderBody": "Damit werden auch alle Alben in diesem Ordner gelöscht. Die Fotos darin bleiben in deiner Mediathek.",
     "deleteAlbumBody": "Die Fotos darin bleiben in deiner Mediathek.",
     "removeOneTitle": "Dieses Foto aus dem Album entfernen?",
@@ -827,7 +830,8 @@
     "unmodifiedOriginalsHint": "Originale wie aufgenommen oder importiert",
     "allTimesIn": "Alle Zeiten in {zone}",
     "placeOf": "{n} von {count}",
-    "burstPlace": "Serie · {n} von {count}"
+    "burstPlace": "Serie · {n} von {count}",
+    "timeLeft": "noch {time}"
   },
   "reminders": {
     "title": "Erinnerungen",
@@ -1229,6 +1233,7 @@
     "showAll": "Alle einblenden",
     "hideAll": "Alle ausblenden",
     "removeAccount": "Account entfernen",
+    "removeAccountTitle": "„{title}“ entfernen?",
     "showCalendars": "Kalender einblenden",
     "showWeekNumbers": "Kalenderwochen anzeigen",
     "edit": "Bearbeiten",
@@ -1401,6 +1406,7 @@
     "newListName": "Name der neuen Liste",
     "renameListMenu": "Liste umbenennen",
     "deleteList": "Liste löschen",
+    "deleteListTitle": "„{name}“ löschen?",
     "countOne": "{count} Kontakt",
     "countMany": "{count} Kontakte",
     "more": "Mehr",
@@ -1840,7 +1846,8 @@
     "addedOne": "{count} Ereignis wurde hinzugefügt.",
     "addedMany": "{count} Ereignisse wurden hinzugefügt.",
     "notAddedOne": "{count} konnte nicht hinzugefügt werden:",
-    "notAddedMany": "{count} konnten nicht hinzugefügt werden:"
+    "notAddedMany": "{count} konnten nicht hinzugefügt werden:",
+    "importNamed": "„{name}“ importieren"
   },
   "quick": {
     "notes": "Notizen",

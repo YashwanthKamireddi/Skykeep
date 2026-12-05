@@ -1,7 +1,7 @@
 import { dateLocale, dateText, dayOf, pad2, timeText, useClock } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
+import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { refusedLink, outsideHref } from "../lib/links";
 import { composing } from "../lib/keys";
@@ -627,26 +627,19 @@ export function RemindersView() {
   }, [picked, showDone, sought, seeking, over]);
 
   // Changes go to Apple behind the window (the outbox): once a batch has landed the library
-  // holds Apple's own version, and a change Apple refused has been put back — said here, why.
-  // Through a ref, so the listeners are set up once: with `readItems` in their effect's deps,
-  // every key typed into the search took both down and set them up again.
+  // holds Apple's own version, and a change Apple refused has been put back. Both are read
+  // again by the outbox's own word after the pass (`outbox.tick`, below), once: listening for
+  // the pass's words along the way too read the list three times for one pass. Why a change
+  // was refused is said by its own notice (Unsent), which keeps what it held.
   const readItemsRef = useRef(readItems);
   readItemsRef.current = readItems;
   useEffect(() => {
-    const offs = [
-      listen("quince://reminders-synced", () => void readItemsRef.current().catch(() => {})),
-      // Said by the refused change's own notice (Unsent), which keeps what it held.
-      listen<{ service: string; message: string }>("quince://outbox-refused", (e) => {
-        if (e.payload.service !== "reminders") return;
-        void readItemsRef.current().catch(() => {});
-      }),
-      // Urgent read from Apple behind the marks' answer, merged in as it comes.
-      listen<UrgentRead[]>(REMINDER_URGENT, (e) => {
-        const read = Array.isArray(e.payload) ? e.payload : [];
-        if (read.length) setMarks((was) => withUrgent(was, read));
-      }),
-    ];
-    return () => offs.forEach((off) => void off.then((f) => f()).catch(() => {}));
+    // Urgent read from Apple behind the marks' answer, merged in as it comes.
+    const off = listen<UrgentRead[]>(REMINDER_URGENT, (e) => {
+      const read = Array.isArray(e.payload) ? e.payload : [];
+      if (read.length) setMarks((was) => withUrgent(was, read));
+    });
+    return () => void off.then((f) => f()).catch(() => {});
   }, []);
 
   // Both reads come from the library. `revision` ticks when the shared refresh finishes —
@@ -2300,7 +2293,7 @@ export function RemindersView() {
                     className="rx-tag-chip"
                     data-tag={tag.name}
                     aria-current={current}
-                    aria-label={t(tag.open === 1 ? "reminders.tagCountOne" : "reminders.tagCountMany", { tag: tag.name, count: tag.open })}
+                    aria-label={t(`reminders.tagCount${plural(tag.open)}`, { tag: tag.name, count: tag.open })}
                     onClick={() => {
                       setQuery("");
                       setSelection({ type: "tag", name: tag.name });
@@ -2346,7 +2339,7 @@ export function RemindersView() {
             count={
               smartKind === "completed" && !searching
                 ? t("reminders.completedCount", { count: items.length - outstanding })
-                : t(outstanding === 1 ? "reminders.countOne" : "reminders.countMany", { count: outstanding })
+                : t(`reminders.count${plural(outstanding)}`, { count: outstanding })
             }
           >
             {searching ? t("reminders.resultsFor", { query: query.trim() }) : heading}
@@ -2671,9 +2664,9 @@ export function RemindersView() {
                 const list = listMenu.list;
                 // Deleting a list takes its reminders, so ask before doing it.
                 void confirm({
-                  title: `Delete \u201c${list.title}\u201d?`,
+                  title: t("reminders.deleteTitle", { title: list.title }),
                   body: t("ui.everyReminderInItIsDeletedTooOnAllYourDevices"),
-                  action: "Delete",
+                  action: t("reminders.delete"),
                   danger: true,
                   symbol: "trash",
                 }).then((sure) => {

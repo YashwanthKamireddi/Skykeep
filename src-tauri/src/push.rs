@@ -16,6 +16,7 @@
 //! The log hears one line when the channel goes down and one when it is back. The timed
 //! pass stays as the floor beneath both, for anything that went missing.
 
+use crate::library_lock::LibraryLock;
 use crate::refresh::{Outcome, ServiceReport};
 use crate::{alerts, refresh, Data, SYNCED};
 use quince_auth::Client;
@@ -217,15 +218,19 @@ pub fn spawn(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
     tauri::async_runtime::spawn(listen(client, tx));
 }
 
-/// Contacts, likewise without web push: `/co/changeset` from the last tokens answers 420
-/// within seconds of a change made anywhere. Tokens are read once, and again after each
-/// change, so the check stays against the book as it now is.
+/// Contacts, likewise without web push: `/co/changeset` from the tokens the last pass stored
+/// answers 420 within seconds of a change made anywhere.
+///
+/// The tokens are the pass's own, read from the library. The watch used to read the whole book
+/// (`/co/startup`, every card) for tokens of its own, at start and after every change and
+/// network error, and then the pass it asked for read the whole book again: two full downloads
+/// of the address book for each change, where the pass's one is all it takes.
 async fn watch_contacts(
     app: tauri::AppHandle,
     client: Arc<Mutex<Client>>,
     tx: mpsc::UnboundedSender<&'static str>,
 ) {
-    let mut tokens: Option<quince_icloud::contacts::Tokens> = None;
+    let mut told: Option<ContactsPosition> = None;
     let mut backoff = Duration::from_secs(5);
     let mut woken = WAKE.subscribe();
     let mut again_now = false;
@@ -243,34 +248,72 @@ async fn watch_contacts(
                 .map(|root| (guard.http().clone(), guard.service_params(), root))
         };
         let Some((http, params, root)) = session else {
-            tokens = None;
             continue;
         };
-        let result = match tokens.as_mut() {
-            None => quince_icloud::contacts::fetch_with_tokens(&http, &root, params)
-                .await
-                .map(|(_, t)| {
-                    tokens = Some(t);
-                    false
-                }),
-            Some(t) => quince_icloud::contacts::changed(&http, &root, params, t).await,
-        };
-        match result {
+        let data = app.state::<Data>();
+        match contacts_changed(&http, &root, params, &data.0, &mut told).await {
             Ok(changed) => {
                 backoff = Duration::from_secs(5);
                 if changed {
                     tx.send("contacts").ok();
-                    // Read afresh next time: a 420 means these tokens are behind for good.
-                    tokens = None;
                 }
             }
             Err(e) => {
                 quiet!("contacts watch: {e}");
-                tokens = None;
                 again_now = back_off(&mut backoff, &mut woken).await;
             }
         }
     }
+}
+
+/// Where the last Contacts pass left the library: the tokens it stored, and when it landed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ContactsPosition {
+    tokens: quince_icloud::contacts::Tokens,
+    landed: Option<i64>,
+}
+
+/// The position the last Contacts pass stored, if one has: until then the first pass reads the
+/// book anyway, so there is nothing to watch from.
+async fn contacts_position(data: &LibraryLock) -> Option<ContactsPosition> {
+    data.read(|library| {
+        Ok(library
+            .sync_token("contacts")?
+            .and_then(|t| quince_icloud::contacts::Tokens::from_stored(&t))
+            .map(|tokens| ContactsPosition {
+                tokens,
+                landed: library.last_synced("contacts").ok().flatten(),
+            }))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// One look at whether Contacts changed since the last pass, from the tokens it stored. `told`
+/// is the position a change was last told from: until a pass lands after it, nothing is asked.
+/// Those tokens are behind for good (a 420), so asked again they would tell of the same change
+/// on every look, a pass each time — the whole book read every few seconds while a pass that
+/// failed waited to be passed again (`passes_done` and the timer see to that).
+async fn contacts_changed(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    data: &LibraryLock,
+    told: &mut Option<ContactsPosition>,
+) -> quince_icloud::Result<bool> {
+    let Some(position) = contacts_position(data).await else {
+        return Ok(false);
+    };
+    if told.as_ref() == Some(&position) {
+        return Ok(false);
+    }
+    let mut tokens = position.tokens.clone();
+    let changed = quince_icloud::contacts::changed(http, root, params, &mut tokens).await?;
+    if changed {
+        *told = Some(position);
+    }
+    Ok(changed)
 }
 
 /// How present the app is: a window with focus, one merely on screen, or none (the tray).
@@ -824,6 +867,101 @@ fn due(next: &[Instant], now: Instant, every: bool) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One change made on another device reads the address book once: the watch tells of it
+    /// from the tokens the last pass stored, once however often it looks before the pass lands,
+    /// the pass reads the book, and the watch then asks from the tokens that pass stored. It
+    /// read the whole book itself after every change, so each change downloaded it twice.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_change_in_contacts_reads_the_book_once() {
+        use quince_icloud::contacts::Tokens;
+        use wiremock::matchers::{method, path, query_param};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        // Apple's book moved on from S1 to S2 on another device.
+        Mock::given(method("POST"))
+            .and(path("/co/changeset"))
+            .and(query_param("syncToken", "S1"))
+            .respond_with(ResponseTemplate::new(420))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/co/changeset"))
+            .and(query_param("syncToken", "S2"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "syncToken": "S2", "prefToken": "P" })),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/co/startup"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "syncToken": "S2", "prefToken": "P",
+                "contacts": [], "groups": [], "contactsOrder": [],
+            })))
+            .mount(&server)
+            .await;
+
+        let dsid = "1234567890";
+        let params = vec![("dsid".to_string(), dsid.to_string())];
+        let mut library = quince_core::Library::in_memory().unwrap();
+        library
+            .set_state(
+                quince_sync::queue::ACCOUNT_KEY,
+                &quince_sync::queue::account_tag(dsid),
+            )
+            .unwrap();
+        let synced = Tokens {
+            sync: "S1".into(),
+            pref: "P".into(),
+        };
+        library
+            .mark_synced("contacts", Some(&synced.stored()))
+            .unwrap();
+        library.mark_full_sync("contacts").unwrap();
+        let data = LibraryLock::new(library, None);
+        let http = reqwest::Client::new();
+        let root = server.uri();
+        let mut told = None;
+
+        assert!(
+            contacts_changed(&http, &root, params.clone(), &data, &mut told)
+                .await
+                .unwrap(),
+            "the change is seen"
+        );
+        assert!(
+            !contacts_changed(&http, &root, params.clone(), &data, &mut told)
+                .await
+                .unwrap(),
+            "told once, not again on every look before its pass lands"
+        );
+        let shared = quince_sync::pass::Ctx::new(
+            http.clone(),
+            params.clone(),
+            None,
+            Vec::new(),
+            &quince_sync::pass::NoHooks,
+        );
+        let report = refresh::contacts(&shared, &root, &data).await;
+        assert_eq!(report.outcome, Outcome::Ok, "{:?}", report.detail);
+        assert!(
+            !contacts_changed(&http, &root, params.clone(), &data, &mut told)
+                .await
+                .unwrap(),
+            "asked from the tokens the pass stored: nothing new"
+        );
+
+        let startups = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path() == "/co/startup")
+            .count();
+        assert_eq!(startups, 1, "the book is read by the pass alone");
+    }
 
     /// A watch backed off to five minutes asks again as soon as it is woken (the network back),
     /// starting its backoff over; slept out, the backoff doubles.

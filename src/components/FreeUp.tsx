@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
-import { useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key, plural } from "../lib/i18n";
 import { dateLocale } from "../lib/when";
 import { icloudSize } from "../lib/icloudSize";
 import {
@@ -308,8 +308,8 @@ function FreeUpSheet({
                   <p className="free-up-done">
                     {t(
                       what === "photos"
-                        ? progress.freed === 1 ? "settings.freeUpDoneOne" : "settings.freeUpDoneMany"
-                        : progress.freed === 1 ? "settings.freeUpDoneFilesOne" : "settings.freeUpDoneFilesMany",
+                        ? `settings.freeUpDone${plural(progress.freed)}`
+                        : `settings.freeUpDoneFiles${plural(progress.freed)}`,
                       {
                       count: progress.freed.toLocaleString(),
                       size: icloudSize(progress.freedBytes),
@@ -334,7 +334,7 @@ function FreeUpSheet({
               <>
                 <button className="quiet" autoFocus onClick={close}>{t("common.cancel")}</button>
                 <button className="primary danger" disabled={leaving.length === 0} onClick={start}>
-                  {t(leaving.length === 1 ? "settings.freeUpRemoveOne" : "settings.freeUpRemoveMany", { count: leaving.length.toLocaleString() })}
+                  {t(`settings.freeUpRemove${plural(leaving.length)}`, { count: leaving.length.toLocaleString() })}
                 </button>
               </>
             )}
@@ -390,7 +390,7 @@ function Month({ month, kept, onToggle }: { month: MonthGroup; kept: Set<string>
       <h4>
         {month.label}
         <span>
-          {t(month.items.length === 1 ? "settings.freeUpMonthOne" : "settings.freeUpMonthMany", {
+          {t(`settings.freeUpMonth${plural(month.items.length)}`, {
             count: month.items.length.toLocaleString(),
             size: icloudSize(month.bytes),
           })}

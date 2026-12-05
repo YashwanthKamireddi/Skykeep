@@ -57,7 +57,7 @@ import { Picker } from "../components/Picker";
 import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
-import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName } from "../lib/i18n";
+import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural } from "../lib/i18n";
 
 // Its licence texts are some 400 kB: loaded when the sheet is first opened, not with Settings.
 // Opened only when asked for: its code is not part of Settings' own.
@@ -68,9 +68,9 @@ const LicencesSheet = lazy(() => import("../components/LicencesSheet").then((m) 
 function folderState(f: DriveFolder, t: Translate): string {
   const w = f.waiting;
   if (!w || w.files === 0) return t("settings.driveUpToDate", { path: f.path });
-  if (w.failure) return t(w.files === 1 ? "settings.driveFilesWaitingOne" : "settings.driveFilesWaitingMany", { count: w.files, failure: w.failure });
-  if (w.sending > 0) return t(w.files === 1 ? "settings.driveFilesUploadingOne" : "settings.driveFilesUploadingMany", { count: w.files });
-  return t(w.files === 1 ? "settings.driveFilesWaitingToUploadOne" : "settings.driveFilesWaitingToUploadMany", { count: w.files });
+  if (w.failure) return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure: w.failure });
+  if (w.sending > 0) return t(`settings.driveFilesUploading${plural(w.files)}`, { count: w.files });
+  return t(`settings.driveFilesWaitingToUpload${plural(w.files)}`, { count: w.files });
 }
 
 /** A size on this computer, with the system's decimal mark: "6.8 GB", "6,8 GB". */
@@ -93,9 +93,9 @@ type Unsent = { changes: number; files: number; photos: number };
 /** What has not reached iCloud yet, as a sentence's subject: "2 changes and 1 file". */
 function unsentPhrase(u: Unsent, t: Translate): string | null {
   const parts = [
-    u.changes > 0 && t(u.changes === 1 ? "settings.unsentChangeOne" : "settings.unsentChangeMany", { count: u.changes }),
-    u.files > 0 && t(u.files === 1 ? "settings.unsentFileOne" : "settings.unsentFileMany", { count: u.files }),
-    u.photos > 0 && t(u.photos === 1 ? "settings.unsentPhotoOne" : "settings.unsentPhotoMany", { count: u.photos }),
+    u.changes > 0 && t(`settings.unsentChange${plural(u.changes)}`, { count: u.changes }),
+    u.files > 0 && t(`settings.unsentFile${plural(u.files)}`, { count: u.files }),
+    u.photos > 0 && t(`settings.unsentPhoto${plural(u.photos)}`, { count: u.photos }),
   ].filter((p): p is string => Boolean(p));
   if (parts.length === 0) return null;
   return parts.length === 1
@@ -311,7 +311,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
           copiedSize: size(state.photosBytes),
           totalSize: size(state.photosBytesTotal),
         })
-      : t(state.total === 1 ? "settings.photosCountAndSizeOne" : "settings.photosCountAndSizeMany", {
+      : t(`settings.photosCountAndSize${plural(state.total)}`, {
           count: state.total.toLocaleString(),
           size: size(state.photosBytesTotal),
         });
@@ -329,7 +329,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
             })
           : t("settings.readingDrive")
         : state.driveFiles > 0
-          ? t(state.driveFiles === 1 ? "settings.driveFilesCountAndSizeOne" : "settings.driveFilesCountAndSizeMany", {
+          ? t(`settings.driveFilesCountAndSize${plural(state.driveFiles)}`, {
               count: state.driveFiles.toLocaleString(),
               size: size(state.driveBytes),
             })
@@ -383,7 +383,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
             {!state?.shared
               ? t("settings.sharedHint")
               : on && state.sharedTotal > 0
-                ? t(state.sharedTotal === 1 ? "settings.sharedProgressOne" : "settings.sharedProgressMany", {
+                ? t(`settings.sharedProgress${plural(state.sharedTotal)}`, {
                     copied: state.sharedCopied.toLocaleString(),
                     total: state.sharedTotal.toLocaleString(),
                   })

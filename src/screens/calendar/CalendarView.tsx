@@ -1,5 +1,5 @@
 import { toast, dismissToast, useErrorToast } from "../../components/Toast";
-import { t, activeLanguage, useI18n, type Key } from "../../lib/i18n";
+import { t, activeLanguage, useI18n, type Key, plural } from "../../lib/i18n";
 import { useHourCycle } from "../../lib/hourCycle";
 import { AppFoot } from "../../components/AppFoot";
 import { mapsHref, refusedLink, outsideHref } from "../../lib/links";
@@ -45,6 +45,7 @@ import {
   clock,
   dateOf,
   dayKey,
+  dayOfKey,
   daysOf,
   hourLabel,
   instantIn,
@@ -147,7 +148,7 @@ function repeatText(r: EventRepeat | null, withEnd = true): string {
     const [y, m, d] = r.until.split("-").map(Number);
     text = t("calendar.until", { repeat: text, date: dateText(new Date(y, m - 1, d), { day: "numeric", month: "short", year: "numeric" }) });
   } else if (r.count) {
-    text = t(r.count === 1 ? "calendar.timesOne" : "calendar.timesMany", { repeat: text, count: r.count });
+    text = t(`calendar.times${plural(r.count)}`, { repeat: text, count: r.count });
   }
   return text;
 }
@@ -494,6 +495,10 @@ export function CalendarView() {
   useI18n();
   const today = useMemo(() => new Date(), []);
   const [now, setNow] = useState(() => new Date());
+  // Today, as the views that show days (the months, the year) read it: a string, so it is
+  // the same value all day and their memo holds. Handed the minute's Date instead, each of
+  // them was drawn again every minute, every day of every month in sight.
+  const todayKey = dayKey(now);
   const [view, setViewState] = useState<View>(() => {
     try {
       const saved = window.localStorage.getItem(VIEW_KEY) as View | null;
@@ -900,9 +905,9 @@ export function CalendarView() {
   const deleteCalendar = (c: Calendar) => {
     // icloud.com's own warning: the events go with it, on every device.
     void confirm({
-      title: `Delete \u201c${c.title}\u201d?`,
+      title: t("calendar.deleteTitle", { title: c.title }),
       body: t("ui.allEventsInThisCalendarWillBeDeletedFromEveryDev"),
-      action: "Delete",
+      action: t("calendar.delete"),
       danger: true,
       symbol: "trash",
     }).then((sure) => {
@@ -1145,7 +1150,7 @@ export function CalendarView() {
       const sure = await confirm({
         title: t("calendar.deleteTitle", { title: e.title || t("calendar.newEvent") }),
         body: t("ui.itWillBeDeletedFromAllYourDevices"),
-        action: "Delete",
+        action: t("calendar.delete"),
         danger: true,
         symbol: "trash",
       });
@@ -1201,7 +1206,7 @@ export function CalendarView() {
   };
   const removeAccount = (a: DavAccount) => {
     void confirm({
-      title: `Remove \u201c${a.title}\u201d?`,
+      title: t("calendar.removeAccountTitle", { title: a.title }),
       body: t("ui.itsCalendarsLeaveThisComputerNothingIsDeletedOnT"),
       action: t("ui.remove"),
       danger: true,
@@ -1718,7 +1723,7 @@ export function CalendarView() {
         </div>
         <MiniMonth
           selected={selected}
-          today={now}
+          todayKey={todayKey}
           busy={busyOn}
           onPick={setSelected}
           weekNumbers={weekNumbers}
@@ -2010,7 +2015,7 @@ export function CalendarView() {
           <MonthView
             days={month}
             selected={selected}
-            today={now}
+            todayKey={todayKey}
             events={shown}
             calendars={byGuid}
             items={dayItems}
@@ -2058,7 +2063,7 @@ export function CalendarView() {
               {/* As macOS 27's Day view sets it: the month above the day, to step across it. */}
               <MiniMonth
                 selected={selected}
-                today={now}
+                todayKey={todayKey}
                 busy={busyOn}
                 onPick={setSelected}
                 weekNumbers={weekNumbers}
@@ -2071,7 +2076,7 @@ export function CalendarView() {
         {view === "year" && (
           <YearView
             year={selected.getFullYear()}
-            today={now}
+            todayKey={todayKey}
             busy={busyOn}
             onPick={showDay}
           />
@@ -2145,17 +2150,19 @@ export function CalendarView() {
 
 const MiniMonth = memo(function MiniMonth({
   selected,
-  today,
+  todayKey,
   busy,
   onPick,
   weekNumbers = false,
 }: {
   selected: Date;
-  today: Date;
+  /** Today, as `dayKey` names it. */
+  todayKey: string;
   busy: (d: Date) => boolean;
   onPick: (d: Date) => void;
   weekNumbers?: boolean;
 }) {
+  const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   const [shown, setShown] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1));
   useEffect(() => {
     setShown(new Date(selected.getFullYear(), selected.getMonth(), 1));
@@ -2254,7 +2261,7 @@ type Item =
 const MonthView = memo(function MonthView({
   days,
   selected,
-  today,
+  todayKey,
   events,
   calendars,
   items,
@@ -2270,7 +2277,8 @@ const MonthView = memo(function MonthView({
 }: {
   days: Date[];
   selected: Date;
-  today: Date;
+  /** Today, as `dayKey` names it. */
+  todayKey: string;
   events: CalendarEvent[];
   calendars: Map<string, Calendar>;
   items: (d: Date) => Item[];
@@ -2285,6 +2293,7 @@ const MonthView = memo(function MonthView({
   picked: string | null;
   weekNumbers: boolean;
 }) {
+  const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
   useHourCycle();
   const listColour = useListColour();
@@ -2470,7 +2479,7 @@ const MonthView = memo(function MonthView({
                       tabIndex={isSelected ? 0 : -1}
                       aria-current={sameDay(day, today) ? "date" : undefined}
                       aria-label={list.length
-                        ? t(list.length === 1 ? "calendar.dayItemsOne" : "calendar.dayItemsMany", { date: dateText(day, { dateStyle: "full" }), count: list.length })
+                        ? t(`calendar.dayItems${plural(list.length)}`, { date: dateText(day, { dateStyle: "full" }), count: list.length })
                         : dateText(day, { dateStyle: "full" })}
                       onClick={() => onSelect(day)}
                       onDoubleClick={(e) => onCreate(day, { x: e.clientX, y: e.clientY })}
@@ -3319,15 +3328,17 @@ const pointOf = (el: Element): Anchor => {
 
 const YearView = memo(function YearView({
   year,
-  today,
+  todayKey,
   busy,
   onPick,
 }: {
   year: number;
-  today: Date;
+  /** Today, as `dayKey` names it. */
+  todayKey: string;
   busy: (d: Date) => boolean;
   onPick: (d: Date) => void;
 }) {
+  const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   // One Tab stop for the year's 365 days, the arrows moving a day or a week through it.
   const [at, setAt] = useState<Date>(() => (today.getFullYear() === year ? today : new Date(year, 0, 1)));
   const held = at.getFullYear() === year ? at : today.getFullYear() === year ? today : new Date(year, 0, 1);
@@ -3975,7 +3986,7 @@ function RepeatRows({ draft, editable, onChange }: {
                     if (!composing(e) && e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
                   }}
                 />
-                <span className="rx-every-unit">{t(rule.count === 1 ? "calendar.timeUnitOne" : "calendar.timeUnitMany")}</span>
+                <span className="rx-every-unit">{t(`calendar.timeUnit${plural(rule.count)}`)}</span>
               </span>
             ) : null}
             {rule.until ? (

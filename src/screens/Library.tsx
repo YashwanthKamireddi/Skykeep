@@ -8,7 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, DATA_ACCESS, messageOf, NEW_EVENT, SYNCED, type AccountInfo, type DataAccess } from "../lib/ipc";
 import { ApprovalNotice, ApprovalScreen, awaitsApproval } from "../components/DeviceApproval";
-import { SyncProvider, serviceOf, useSync } from "../lib/sync";
+import { SyncProvider, serviceOf, useSync, useSyncActions } from "../lib/sync";
 import { AccountCard } from "../components/Account";
 import { AppFootContext } from "../components/AppFoot";
 import { useFloatOnTop } from "../components/FloatOnTop";
@@ -93,7 +93,7 @@ const SCREENS: { key: string; name: string }[] = [
  * update the whole account.
  */
 function UpdateKeys({ screen }: { screen: string | null }) {
-  const { refresh, refreshService } = useSync();
+  const { refresh, refreshService } = useSyncActions();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const reload = e.key === "F5" || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "r");

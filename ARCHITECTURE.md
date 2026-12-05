@@ -66,7 +66,8 @@ fetched in one `Library::atomically` transaction, so a reader sees all of it or 
 store takes `lock_for_pass`, writes Apple's records, and then replays every change still in
 the outbox over them (`quince_sync::reminders::replay` and its kin), in the same transaction.
 Without the replay, a pass landing while an edit waits would show Apple's older version. Each
-service keeps its own sync token, and a full walk is forced once a day (`FULL_SYNC_EVERY`). One
+service keeps its own sync token, and a full walk is forced once a day (`FULL_SYNC_EVERY`),
+and for Photos, whose whole walk costs minutes, once a week (`walked_whole_every`). One
 service failing leaves the others alone: the failure is recorded in `quince_core::health` and
 the last good data stays on screen.
 

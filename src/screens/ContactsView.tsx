@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { t, useI18n, type Key } from "../lib/i18n";
+import { t, useI18n, type Key, plural } from "../lib/i18n";
 import { familyFirst, personName as ordered } from "../lib/names";
 import { AppFoot } from "../components/AppFoot";
 import { Face } from "../components/Face";
@@ -423,9 +423,9 @@ export function ContactsView() {
       await Promise.all([read(), readLists()]);
       toast(
         [
-          t(added === 1 ? "contacts.importedOne" : "contacts.importedMany", { count: added }),
-          known ? t(known === 1 ? "contacts.importKnownOne" : "contacts.importKnownMany", { count: known }) : "",
-          failed ? t(failed === 1 ? "contacts.importFailedOne" : "contacts.importFailedMany", { count: failed }) : "",
+          t(`contacts.imported${plural(added)}`, { count: added }),
+          known ? t(`contacts.importKnown${plural(known)}`, { count: known }) : "",
+          failed ? t(`contacts.importFailed${plural(failed)}`, { count: failed }) : "",
         ]
           .filter(Boolean)
           .join(" "),
@@ -681,9 +681,9 @@ export function ContactsView() {
   const deleteList = (l: ContactList) => {
     // icloud.com's own words for it.
     void confirm({
-      title: `Delete \u201c${l.name}\u201d?`,
+      title: t("contacts.deleteListTitle", { name: l.name }),
       body: t("ui.thisListWillBeDeletedFromEveryDeviceTheContactsI"),
-      action: "Delete",
+      action: t("contacts.delete"),
       danger: true,
       symbol: "trash",
     }).then((sure) => {
@@ -1192,7 +1192,7 @@ export function ContactsView() {
 
       <section className="contacts-list" aria-label={t("contacts.title")}>
         <header className="pane-head contacts-head">
-          <PaneTitle count={t(shown.length === 1 ? "contacts.countOne" : "contacts.countMany", { count: shown.length })}>{openList?.name ?? t("contacts.title")}</PaneTitle>
+          <PaneTitle count={t(`contacts.count${plural(shown.length)}`, { count: shown.length })}>{openList?.name ?? t("contacts.title")}</PaneTitle>
           <div className="contacts-head-actions">
             <button className="icon-button" aria-label={t("contacts.newContactAria")} title={t("contacts.newContactTitle")} disabled={busy} onClick={startNew}>
               <UserPlus size={18} strokeWidth={2} aria-hidden="true" />
@@ -1678,7 +1678,7 @@ export function ContactsView() {
             <div className="contact-many-faces" aria-hidden="true">
               {pickedPeople.slice(0, 3).map((c) => <Avatar key={c.guid} contact={c} large />)}
             </div>
-            <h2>{t(pickedPeople.length === 1 ? "contacts.selectedOne" : "contacts.selectedMany", { count: pickedPeople.length })}</h2>
+            <h2>{t(`contacts.selected${plural(pickedPeople.length)}`, { count: pickedPeople.length })}</h2>
             <div className="cal-form-actions">
               <button
                 className="quiet"

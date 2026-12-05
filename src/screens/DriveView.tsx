@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
+import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { overlayOpen, useActiveRef, useScreenActive } from "../lib/screen";
 import { useModalFocus } from "../lib/focus";
@@ -534,7 +534,7 @@ function InfoSheet({ item, where, thumb, onClose }: { item: DriveItem; where: st
   const rows: [string, string][] = [
     [t("drive.info.kind"), kindName(item)],
     ...(isContainer(item)
-      ? item.childCount === null ? [] : [[t("drive.info.contents"), t(item.childCount === 1 ? "drive.itemOne" : "drive.itemMany", { count: item.childCount })] as [string, string]]
+      ? item.childCount === null ? [] : [[t("drive.info.contents"), t(`drive.item${plural(item.childCount)}`, { count: item.childCount })] as [string, string]]
       : [[t("drive.info.size"), fileSize(item.size)] as [string, string]]),
     [t("drive.info.where"), where],
     [t("drive.info.created"), when(item.createdAt)],
@@ -586,7 +586,7 @@ function nameProblem(full: string, isFile: boolean, siblings: DriveItem[], self?
 function timeLeft(expiresAt: number | null): string {
   const d = daysLeft(expiresAt);
   if (d === null) return "";
-  return d === 0 ? t("drive.today") : t(d === 1 ? "drive.daysLeftOne" : "drive.daysLeftMany", { count: d });
+  return d === 0 ? t("drive.today") : t(`drive.daysLeft${plural(d)}`, { count: d });
 }
 
 type Crumb = { id: string; name: string };
@@ -614,7 +614,7 @@ const KEPT = "kept";
 
 /** A folder changed since it was shown, said as it now stands: what is in it, and what is new. */
 function folderNowWords(now: FolderNow): string {
-  const items = (k: number) => t(k === 1 ? "drive.itemOne" : "drive.itemMany", { count: k });
+  const items = (k: number) => t(`drive.item${plural(k)}`, { count: k });
   const since = [
     now.added ? t("drive.nowAdded", { items: items(now.added) }) : "",
     now.changed ? t("drive.nowChanged", { items: items(now.changed) }) : "",
@@ -1123,7 +1123,7 @@ export function DriveView() {
           let removed = await api.driveDelete(item.drivewsid);
           while (removed.kind === "changed") {
             const sure = await confirm({
-              title: `Delete “${driveName(item)}”?`,
+              title: t("drive.deleteNamed", { name: driveName(item) }),
               body: folderNowWords(removed),
               action: t("drive.deleteAnyway"),
               danger: true,
@@ -1530,7 +1530,7 @@ export function DriveView() {
       for (const o of old) {
         try {
           const removed = await api.driveDelete(o.drivewsid);
-          if (removed.kind === "changed") throw new Error(`“${driveName(o)}” changed on another device since it was shown here, so it wasn’t replaced. ${folderNowWords(removed).split(".")[0]}.`);
+          if (removed.kind === "changed") throw new Error(`${t("drive.changedElsewhere", { name: driveName(o) })} ${folderNowWords(removed)}`);
         } catch (e) {
           // Still there: shown again, and nothing moved over it.
           setGone((g) => { const next = new Set(g); for (const x of old) next.delete(goneKey(into, x.drivewsid)); return next; });
@@ -2048,11 +2048,11 @@ export function DriveView() {
               const said = searching
                 ? foundCount === null
                   ? "\u00a0"
-                  : t(foundCount === 1 ? "drive.itemOne" : "drive.itemMany", { count: foundCount })
+                  : t(`drive.item${plural(foundCount)}`, { count: foundCount })
                 : loaded
                   ? (() => {
                       const n = rows.length;
-                      const items = t(n === 1 ? "drive.itemOne" : "drive.itemMany", { count: n });
+                      const items = t(`drive.item${plural(n)}`, { count: n });
                       return available ? t("drive.itemsAvailable", { items, available }) : items;
                     })()
                   : "\u00a0";
@@ -2395,7 +2395,7 @@ type DriveRowActions = {
 /** What a folder holds, or a file weighs, in the Size column. */
 const sizeText = (item: DriveItem) =>
   isContainer(item)
-    ? item.childCount === null ? "" : t(item.childCount === 1 ? "drive.itemOne" : "drive.itemMany", { count: item.childCount })
+    ? item.childCount === null ? "" : t(`drive.item${plural(item.childCount)}`, { count: item.childCount })
     : fileSize(item.size);
 
 /**

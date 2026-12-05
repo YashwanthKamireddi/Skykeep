@@ -25,7 +25,14 @@ await ctx.route("http://pics.test/**", async (route) => {
   await route.fulfill({ status: 200, contentType: "image/png", body: PNG });
 });
 const page = await ctx.newPage();
-await page.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
+// Straight into Notes' window, ready once its screen is drawn — not once the network is idle:
+// the note this window opens on is the one with the pictures, and their requests are held
+// above until the test lets them go, so the network is never idle before then. Waiting for
+// it (openScreen's own page load does) waited out its whole timeout whenever the engine asked
+// for the pictures before it had gone quiet, as WebKit always did.
+const base = new URL(process.env.URL ?? process.env.BASE ?? "http://localhost:4173");
+base.searchParams.set("app", "notes");
+await page.goto(base.toString(), { waitUntil: "load" });
 await openScreen(page, "Notes");
 await page.waitForTimeout(400);
 let failures = 0;

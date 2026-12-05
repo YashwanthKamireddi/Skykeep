@@ -132,6 +132,8 @@ pooled "german"             node .uiverify/german.mjs
 pooled "webkit: german"     env ENGINE=webkit node .uiverify/german.mjs
 pooled "german labels"      node .uiverify/german-labels.mjs
 pooled "webkit: german labels" env ENGINE=webkit node .uiverify/german-labels.mjs
+pooled "german questions"   node .uiverify/german-confirms.mjs
+pooled "webkit: german questions" env ENGINE=webkit node .uiverify/german-confirms.mjs
 pooled "webkit: notes add link" env ENGINE=webkit node .uiverify/notes-add-link.mjs
 pooled "updates"          node .uiverify/updates.mjs
 pooled "licences"         node .uiverify/licences.mjs
@@ -241,6 +243,8 @@ pooled "drive gone folder" node .uiverify/drive-gone.mjs
 pooled "drive move back"   node .uiverify/drive-move-back.mjs
 pooled "settings"          node .uiverify/settings.mjs
 pooled "calendar day steps" node .uiverify/calendar-daystep.mjs
+pooled "calendar day key"   node .uiverify/calendar-day-key.mjs
+pooled "webkit: calendar day key" env ENGINE=webkit node .uiverify/calendar-day-key.mjs
 pooled "pending writes"    node .uiverify/pending-writes.mjs
 pooled "row hover"         node .uiverify/row-hover.mjs
 pooled "reminders switch"  node .uiverify/reminders-switch.mjs
@@ -257,6 +261,8 @@ pooled "webkit: glass frames" env ENGINE=webkit node .uiverify/glass-frames.mjs
 pooled "open at login"     node .uiverify/login-item.mjs
 pooled "update this app"   node .uiverify/footer-refresh.mjs
 pooled "webkit: update this app" env ENGINE=webkit node .uiverify/footer-refresh.mjs
+pooled "quiet pass, no redraw" node .uiverify/sync-store.mjs
+pooled "webkit: quiet pass, no redraw" env ENGINE=webkit node .uiverify/sync-store.mjs
 pooled "notes tables"      node .uiverify/notes-table.mjs
 pooled "reminder menu"     node .uiverify/reminders-context.mjs
 pooled "notes media"       node .uiverify/notes-media.mjs

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { t, setLanguage, activeLanguage, languageName, appName, systemLanguage, LANGUAGES } from "../src/lib/i18n.ts";
+import { t, setLanguage, activeLanguage, languageName, appName, plural, systemLanguage, LANGUAGES } from "../src/lib/i18n.ts";
 
 const locales = new URL("../src/locales/", import.meta.url);
 const read = (file) => JSON.parse(readFileSync(new URL(file, locales), "utf8"));
@@ -173,4 +173,13 @@ test("French translates labels and keeps interpolation parameters", async () => 
   assert.equal(t("common.cancel"), "Annuler");
   assert.equal(appName("reminders"), "Rappels");
   assert.equal(t("sync.updatedMinAgo", { count: 5 }), "Mis à jour il y a 5 min");
+});
+
+test("a count takes its language's own form, not English's", () => {
+  // English: one photo, and every other count (zero too) in the plural.
+  assert.deepEqual([0, 1, 2, 1000].map((n) => plural(n, "en")), ["Many", "One", "Many", "Many"]);
+  // French counts zero, and anything under two, in the singular: "0 photo".
+  assert.deepEqual([0, 1, 1.5, 2].map((n) => plural(n, "fr")), ["One", "One", "One", "Many"]);
+  // Chinese and Indonesian have one form for every count.
+  for (const lang of ["zh-CN", "zh-TW", "id"]) assert.deepEqual([0, 1, 2].map((n) => plural(n, lang)), ["Many", "Many", "Many"]);
 });

@@ -19,6 +19,7 @@
 //! a new photo and the one under it goes back to iCloud's copy (`save_as_new_photo`).
 
 use crate::cloud::{folder_item, identity_of, placeholder_state, renew_unless_changed};
+use crate::failing::Failing;
 use crate::vacated::{same_place, Left, Vacated};
 use crate::writes::{send, stays_local, SETTLE};
 use crate::Remote;
@@ -195,11 +196,17 @@ async fn settle_and_send(
     vacated: Arc<Vacated>,
 ) {
     let mut touched: HashMap<PathBuf, Instant> = HashMap::new();
+    let mut failing = Failing::default();
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(500));
     loop {
         tokio::select! {
             got = rx.recv() => match got {
-                Some(path) => { touched.insert(path, Instant::now()); }
+                Some(path) => {
+                    // Saved again: new work the person waits on, so it goes after the usual
+                    // settle and a failure starts its waits over.
+                    failing.forget(&path);
+                    touched.insert(path, Instant::now());
+                }
                 None => return,
             },
             _ = tick.tick() => {
@@ -214,13 +221,14 @@ async fn settle_and_send(
                     if let Err(e) = &went {
                         crate::note_about(&format!("sending a saved file: {e}"), &path.display().to_string());
                     }
+                    let again = again_at(&went, Instant::now(), &path, &mut failing);
                     // Become the conflicted copy it was sent as, and saved again since: that save
                     // goes from the copy's name.
                     let path = match &went {
                         Ok(Went::BecameCopy(here)) => here.clone(),
                         _ => path,
                     };
-                    if let Some(at) = again_at(&went, Instant::now()) {
+                    if let Some(at) = again {
                         // A save noticed meanwhile keeps its own, nearer, time.
                         let at = touched.get(&path).map_or(at, |&noticed| noticed.min(at));
                         touched.insert(path, at);
@@ -234,17 +242,27 @@ async fn settle_and_send(
 /// When a path goes again after a send, if it does: a save made while it went goes after the
 /// usual settle, as any save does (it waited the 25 seconds meant for Apple being unable to
 /// take a file, so a save typed during an upload reached iCloud half a minute late). Apple
-/// unable to take it: in 25 seconds; the file itself stays as it is. A conflicted copy the file
+/// unable to take it: after the wait its tries in a row at `path` have earned, 25 seconds
+/// doubling to an hour (`Failing`); the file itself stays as it is. A conflicted copy the file
 /// has still to become, while a program holds it: every `HELD`, sending nothing. Apple's last
 /// word on these bytes: not again — the file written again comes back through the watcher and
-/// goes afresh.
-fn again_at(went: &Result<Went, crate::Failed>, now: Instant) -> Option<Instant> {
+/// goes afresh. Anything but a failure starts `path`'s waits over.
+fn again_at(
+    went: &Result<Went, crate::Failed>,
+    now: Instant,
+    path: &Path,
+    failing: &mut Failing,
+) -> Option<Instant> {
+    if let Err(e) = went {
+        if !e.settled {
+            return Some(now + failing.failed(path));
+        }
+    }
+    failing.forget(path);
     match went {
-        Ok(Went::Done) => None,
+        Ok(Went::Done) | Err(_) => None,
         Ok(Went::ChangedMeanwhile | Went::BecameCopy(_)) => Some(now),
         Ok(Went::Held) => Some(now + HELD),
-        Err(e) if e.settled => None,
-        Err(_) => Some(now + std::time::Duration::from_secs(25)),
     }
 }
 
@@ -854,22 +872,27 @@ mod tests {
     use super::*;
 
     /// A save made while the last one went goes after the usual settle, whether or not the
-    /// watcher reports it again; a send Apple could not take waits 25 seconds; Apple's last word
-    /// is not tried again.
+    /// watcher reports it again; a send Apple could not take waits 25 seconds, longer each time
+    /// in a row, and from 25 seconds again once it went; Apple's last word is not tried again.
     #[test]
     fn a_save_made_while_sending_goes_after_the_usual_settle() {
         let now = Instant::now();
-        assert_eq!(again_at(&Ok(Went::ChangedMeanwhile), now), Some(now));
-        assert_eq!(again_at(&Ok(Went::Done), now), None);
-        assert_eq!(again_at(&Ok(Went::Held), now), Some(now + HELD));
+        let path = Path::new(r"C:\iCloud Drive\film.mov");
+        let mut failing = Failing::default();
+        let mut again = |went| again_at(&went, now, path, &mut failing);
+        assert_eq!(again(Ok(Went::ChangedMeanwhile)), Some(now));
+        assert_eq!(again(Ok(Went::Done)), None);
+        assert_eq!(again(Ok(Went::Held)), Some(now + HELD));
         assert_eq!(
-            again_at(&Ok(Went::BecameCopy(PathBuf::from("copy"))), now),
+            again(Ok(Went::BecameCopy(PathBuf::from("copy")))),
             Some(now)
         );
-        assert_eq!(
-            again_at(&Err("Apple busy".into()), now),
-            Some(now + std::time::Duration::from_secs(25))
-        );
-        assert_eq!(again_at(&Err(crate::Failed::settled("refused")), now), None);
+        let secs = std::time::Duration::from_secs;
+        assert_eq!(again(Err("Apple busy".into())), Some(now + secs(25)));
+        assert_eq!(again(Err("Apple busy".into())), Some(now + secs(50)));
+        assert!(again(Err("Apple busy".into())) >= Some(now + secs(100)));
+        assert_eq!(again(Ok(Went::Done)), None);
+        assert_eq!(again(Err("Apple busy".into())), Some(now + secs(25)));
+        assert_eq!(again(Err(crate::Failed::settled("refused"))), None);
     }
 }

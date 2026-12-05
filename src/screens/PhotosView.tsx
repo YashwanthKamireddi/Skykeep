@@ -5,7 +5,7 @@
  */
 import { dateLocale } from "../lib/when";
 import { useHourCycle, withHourCycle } from "../lib/hourCycle";
-import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
+import { t, activeLanguage, plural, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { useActiveRef, useScreenActive } from "../lib/screen";
 import { putAway, watchNear } from "../lib/near";
@@ -34,7 +34,7 @@ import {
 import { Arriving, EmptyState } from "../components/EmptyState";
 import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
-import { useArriving, useRevision, useServiceState } from "../lib/sync";
+import { useArriving, usePreparing, useRevision } from "../lib/sync";
 import { dismissToast, toast, toastSaved, useErrorToast, useToastClearance } from "../components/Toast";
 import { UploadPanel, UploadStore } from "./photos/UploadPanel";
 import { RowMenu, type MenuEntry } from "../components/RowMenu";
@@ -125,12 +125,12 @@ const pickedWords = (kinds: Photo["kind"][]) => {
   const videos = kinds.filter((k) => k === "video").length;
   const n = kinds.length;
   const noun = videos === 0 ? "Photo" : videos === n ? "Video" : "Item"; // i18n: key part (photos.*Photo / *Video / *Item)
-  return t(`photos.selected${noun}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+  return t(`photos.selected${noun}${plural(n)}`, { count: n.toLocaleString() });
 };
 /** "340 photos", "12 videos", "352 items" — what a batch being received holds. */
 const receivingWords = (n: number, videos: number) => {
   const noun = videos === 0 ? "Photo" : videos === n ? "Video" : "Item"; // i18n: key part (photos.*Photo / *Video / *Item)
-  return t(`photos.receiving${noun}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+  return t(`photos.receiving${noun}${plural(n)}`, { count: n.toLocaleString() });
 };
 
 type Flag = "favorite" | "deleted" | "hidden" | "expunged";
@@ -170,9 +170,11 @@ const readSorts = (): Partial<Record<PhotoView, Sort>> => {
 const timeLeft = (p: Photo, compact: boolean) => {
   if (!p.expungeAt) return null;
   const ms = Math.max(0, p.expungeAt * 1000 - Date.now());
-  const [unit, size] = ms >= 86_400_000 ? ["day", 86_400_000] : ms >= 3_600_000 ? ["hour", 3_600_000] : ["minute", 60_000];
+  const [unit, size] = ms >= 86_400_000 ? (["day", 86_400_000] as const) : ms >= 3_600_000 ? (["hour", 3_600_000] as const) : (["minute", 60_000] as const);
   const n = Math.max(1, Math.floor(ms / size));
-  return { words: `${n} ${unit}${n === 1 ? "" : "s"}${compact ? "" : " left"}`, soon: ms < 4 * 86_400_000 };
+  // "29 days", "3 Stunden", "5 分钟": the unit and its plural in the language shown.
+  const time = new Intl.NumberFormat(activeLanguage(), { style: "unit", unit, unitDisplay: "long" }).format(n);
+  return { words: compact ? time : t("photos.timeLeft", { time }), soon: ms < 4 * 86_400_000 };
 };
 
 /** A video's length as Photos writes it on its tile: "0:07", "4:32", "1:02:05". */
@@ -524,7 +526,7 @@ const Tile = memo(function Tile({
           </span>
         )}
         {left && <span className={`px-badge px-left${soon ? " is-soon" : ""}`}>{left}</span>}
-        {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={t(photo.rating === 1 ? "photos.starOne" : "photos.starMany", { count: photo.rating ?? 0 })}>{photo.rating}★</span>}
+        {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={t(`photos.star${plural(photo.rating ?? 0)}`, { count: photo.rating ?? 0 })}>{photo.rating}★</span>}
         {photo.favorite && <Heart className="px-heart" size={13} strokeWidth={0} fill="currentColor" aria-label={t("ui.favorite")} />}
       </span>
     </button>
@@ -1023,7 +1025,7 @@ export function PhotosView() {
   const outbox = useOutbox("photos");
   const arriving = useArriving("photos");
   // Apple still preparing the library: said as it is, in place of "you have none".
-  const { preparing } = useServiceState("photos");
+  const preparing = usePreparing("photos");
   const [view, setView] = useState<PhotoView>("library");
   /** An album open instead of a view. */
   const [album, setAlbum] = useState<PhotoAlbum | null>(null);
@@ -1407,7 +1409,7 @@ export function PhotosView() {
       let month: string;
       if (rated) {
         const stars = photos.marks[index] >> 3;
-        label = t(stars === 1 ? "photos.starOne" : "photos.starMany", { count: stars });
+        label = t(`photos.star${plural(stars)}`, { count: stars });
         month = "";
       } else {
         const at = photos.keys[index];
@@ -3008,7 +3010,7 @@ export function PhotosView() {
     let videos = 0;
     for (const m of photos.marks) if ((m & 3) === 1) videos++;
     const stills = photos.length - videos;
-    const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${n === 1 ? "One" : "Many"}`, { count: n.toLocaleString() });
+    const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${plural(n)}`, { count: n.toLocaleString() });
     if (stills && videos) return t("photos.tallyBoth", { photos: part(stills, "photo"), videos: part(videos, "video") });
     return stills ? part(stills, "photo") : part(videos, "video");
   }, [photos, t]);
@@ -3754,7 +3756,7 @@ export function PhotosView() {
                         </button>
                       </div>
                     )}
-                    <PaneTitle className="px-heading" countClassName="px-span" count={t(here.length === 1 ? "photos.upItemOne" : "photos.upItemMany", { count: here.length.toLocaleString() })}>
+                    <PaneTitle className="px-heading" countClassName="px-span" count={t(`photos.upItem${plural(here.length)}`, { count: here.length.toLocaleString() })}>
                       {folder ? folder.name : t("photos.albums")}
                     </PaneTitle>
                     <div className="toolbar-group">
@@ -3774,7 +3776,7 @@ export function PhotosView() {
                   </header>
                   {here.length === 0 ? (
                     <EmptyState className="px-empty" icon={folder ? <FolderIcon size={28} strokeWidth={1.6} /> : <AlbumGlyph />}>
-                      {folder ? "Make an album in this folder with +." : "Make an album with +, then drag photos onto it."}
+                      {folder ? t("photos.emptyFolderAlbums") : t("photos.emptyAlbums")}
                     </EmptyState>
                   ) : (
                     <div className="px-cards">
@@ -3847,7 +3849,7 @@ export function PhotosView() {
               selected.length > 0
                 ? pickedWords(kindsOf(selected))
                 : drawn.query
-                  ? t(photos?.length === 1 ? "photos.resultOne" : "photos.resultMany", { count: (photos?.length ?? 0).toLocaleString() })
+                  ? t(`photos.result${plural(photos?.length ?? 0)}`, { count: (photos?.length ?? 0).toLocaleString() })
                   : receiving
                     ? (
                         <>
@@ -4582,7 +4584,7 @@ export function PhotosView() {
                           key={n}
                           role="radio"
                           aria-checked={(shown.rating ?? 0) === n}
-                          aria-label={t(n === 1 ? "photos.starOne" : "photos.starMany", { count: n })}
+                          aria-label={t(`photos.star${plural(n)}`, { count: n })}
                           className={`px-star${(shown.rating ?? 0) >= n ? " is-on" : ""}`}
                           disabled={place === "recentlyDeleted"}
                           onClick={() => void rate(shown, (shown.rating ?? 0) === n ? 0 : n)}

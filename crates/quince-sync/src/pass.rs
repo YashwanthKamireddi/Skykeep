@@ -17,7 +17,8 @@
 //!   session never lands in the next account's library.
 //! * **A delta is not enough forever.** A tombstone Apple sends once and a pass missed would
 //!   keep a deleted record for good, so once every [`FULL_SYNC_EVERY`] a service is walked
-//!   whole ([`token`]).
+//!   whole ([`token`]); Photos, whose whole walk costs minutes, once a week
+//!   ([`walked_whole_every`]).
 //! * **One service failing changes nothing for the others**, a panic included ([`guarded`]):
 //!   the failure is recorded against that service alone and its last good data stays.
 //!
@@ -317,13 +318,13 @@ pub fn owned(library: &Library, account: Option<&str>) -> bool {
 }
 
 /// Where the last sync got to — or `None` when this service is due a full pass, which is
-/// what makes the next fetch walk everything: none yet, or the last whole walk more than
-/// [`FULL_SYNC_EVERY`] ago.
+/// what makes the next fetch walk everything: none yet, or the last whole walk longer ago than
+/// the service trusts its token ([`walked_whole_every`]).
 pub async fn token(data: &LibraryLock, service: &str) -> Option<String> {
     // Read beside the other services' stores, which the passes run alongside.
     data.read(|library| {
         if library
-            .needs_full_sync(service, FULL_SYNC_EVERY)
+            .needs_full_sync(service, walked_whole_every(service))
             .unwrap_or(false)
         {
             return Ok(None);
@@ -333,6 +334,27 @@ pub async fn token(data: &LibraryLock, service: &str) -> Option<String> {
     .await
     .ok()
     .flatten()
+}
+
+/// How long a service's token is trusted before the next pass walks it whole anyway: every
+/// [`FULL_SYNC_EVERY`], and Photos once a week. Photos also walks whole whenever Apple refuses
+/// its token (`photos::fetch_in`: expired, or the library moved zone) and when a migration lets
+/// the token go to read a field it never stored (schema.rs).
+///
+/// A whole walk of a photo library is the costliest read Skykeep makes: 76.5 s for 4,478
+/// records against 0.39 s from the token (measured, 1786220c), so minutes a day for a large
+/// library, on a phone's battery and data too. Apple's change feed brings deletions and each
+/// round is stored with its token in one transaction (`photos::apply`), so the whole walk is a
+/// floor, not the way changes arrive: a week keeps that floor — a removal the feed never sent
+/// (a photo purged from Recently Deleted, which cannot be watched happening) is gone within
+/// days — at a seventh of the cost.
+#[must_use]
+pub fn walked_whole_every(service: &str) -> i64 {
+    if service == PHOTOS {
+        7 * FULL_SYNC_EVERY
+    } else {
+        FULL_SYNC_EVERY
+    }
 }
 
 /// SQLite is synchronous: a full pass's apply (a whole photo library, every reminder and its
@@ -901,6 +923,128 @@ mod tests {
             Some("token-1"),
             "a minute short of the day: still a delta"
         );
+    }
+
+    /// Photos carries on from its token a day after its last whole walk: the walk costs minutes
+    /// on a large library. It walks whole once a week, when Apple refuses the token, and when
+    /// it never has.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn photos_walks_whole_weekly_or_when_its_token_is_refused() {
+        use wiremock::matchers::{body_string_contains, method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let page = |token: &str| {
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "zones": [{
+                "zoneID": { "zoneName": "PrimarySync" },
+                "records": [], "syncToken": token, "moreComing": false,
+            }]}))
+        };
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .and(body_string_contains("photos-1"))
+            .respond_with(page("photos-2"))
+            .mount(&server)
+            .await;
+        // Anything else asked of the change feed is a walk from the start.
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .respond_with(page("photos-whole"))
+            .with_priority(10)
+            .mount(&server)
+            .await;
+        // What a whole walk asks: whether Apple has the library ready, then the change feed
+        // from the start, with no token.
+        let whole_walks = |requests: &[wiremock::Request]| {
+            requests
+                .iter()
+                .filter(|r| {
+                    let body = String::from_utf8_lossy(&r.body);
+                    let walk =
+                        r.url.path().ends_with("/changes/zone") && !body.contains("syncToken");
+                    walk || body.contains("CheckIndexingState")
+                })
+                .count()
+        };
+
+        let data = library_of(DSID);
+        {
+            let l = data.lock().await;
+            l.mark_synced(PHOTOS, Some("photos-1")).unwrap();
+            l.mark_full_sync(PHOTOS).unwrap();
+            l.conn()
+                .execute(
+                    "UPDATE sync_state SET last_full_at = last_full_at - ?1 WHERE service = ?2",
+                    (25 * 60 * 60, PHOTOS),
+                )
+                .unwrap();
+        }
+        let c = Ctx::new(
+            reqwest::Client::new(),
+            params(DSID),
+            Some(server.uri()),
+            Vec::new(),
+            &NoHooks,
+        );
+        let report = photos(&c, &server.uri(), &data).await;
+        assert_eq!(report.outcome, Outcome::Ok, "{:?}", report.detail);
+        let asked = server.received_requests().await.unwrap();
+        assert_eq!(
+            whole_walks(&asked),
+            0,
+            "25 hours after the last whole walk, a token that reads is carried on from"
+        );
+        let token_now = || async { data.read(|l| l.sync_token(PHOTOS)).await.unwrap() };
+        assert_eq!(token_now().await.as_deref(), Some("photos-2"));
+
+        // Apple refuses the token: the library is walked whole.
+        server.reset().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .and(body_string_contains("photos-2"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({ "zones": [{
+                    "zoneID": { "zoneName": "PrimarySync" },
+                    "serverErrorCode": "CHANGE_TOKEN_EXPIRED",
+                }]})),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/changes/zone$"))
+            .respond_with(page("photos-whole"))
+            .with_priority(10)
+            .mount(&server)
+            .await;
+        let report = photos(&c, &server.uri(), &data).await;
+        assert_eq!(report.outcome, Outcome::Ok, "{:?}", report.detail);
+        assert!(whole_walks(&server.received_requests().await.unwrap()) > 0);
+        assert_eq!(token_now().await.as_deref(), Some("photos-whole"));
+
+        // A week after the last whole walk: walked whole again, whatever the token says.
+        {
+            let l = data.lock().await;
+            l.mark_full_sync(PHOTOS).unwrap();
+            l.conn()
+                .execute(
+                    "UPDATE sync_state SET last_full_at = last_full_at - ?1 WHERE service = ?2",
+                    (7 * 24 * 60 * 60, PHOTOS),
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            token(&data, PHOTOS).await,
+            None,
+            "a week on, the floor walk"
+        );
+
+        // Never walked whole (a library from before whole walks were recorded): walked whole.
+        let never = library_of(DSID);
+        never
+            .lock()
+            .await
+            .mark_synced(PHOTOS, Some("photos-1"))
+            .unwrap();
+        assert_eq!(token(&never, PHOTOS).await, None);
     }
 
     /// A pass that could not reach Apple says its failure passes by itself, so the app asks
