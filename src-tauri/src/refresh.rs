@@ -459,47 +459,9 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         let report = match ctx.contacts.as_deref() {
             None => arrived((unavailable("contacts", "Contacts"), true)),
             Some(root) => arrived(
-                once("contacts", &crate::CONTACTS_PASS, || async {
-                    // Fetch and store as one, never across a save: see `CONTACTS_PASS`. The book
-                    // is read only when Apple says it changed (contacts::pass).
-                    let since = pass::token(data, "contacts")
-                        .await
-                        .and_then(|t| quince_icloud::contacts::Tokens::from_stored(&t));
-                    let full = since.is_none();
-                    let fetched = quince_icloud::contacts::pass(
-                        &ctx.shared.http,
-                        root,
-                        ctx.shared.params.clone(),
-                        since,
-                    )
-                    .await;
-                    pass::store(
-                        "contacts",
-                        data,
-                        &ctx.shared,
-                        fetched,
-                        move |library, pass| {
-                            use quince_icloud::contacts::Pass;
-                            let count = match pass {
-                                Pass::Read(book, tokens) => {
-                                    let n = quince_icloud::contacts::apply(library, book)?;
-                                    library.mark_synced("contacts", Some(&tokens.stored()))?;
-                                    n
-                                }
-                                Pass::Unchanged(tokens) => {
-                                    library.mark_synced("contacts", Some(&tokens.stored()))?;
-                                    usize::try_from(library.contact_count()?).unwrap_or(0)
-                                }
-                            };
-                            // Cards saved here and still on their way to Apple stay as saved.
-                            crate::outbox::replay(library, crate::outbox::CONTACTS)?;
-                            if full {
-                                library.mark_full_sync("contacts")?;
-                            }
-                            Ok(format!("{count} contact{}", plural(count)))
-                        },
-                    )
-                    .await
+                once("contacts", &crate::CONTACTS_PASS, || {
+                    // Fetch and store as one, never across a save: see `CONTACTS_PASS`.
+                    contacts(&ctx.shared, root, data)
                 })
                 .await,
             ),
@@ -632,6 +594,43 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         items: Some(items),
         generation,
     }
+}
+
+/// One Contacts pass: the book is read only when Apple says it changed since the tokens the
+/// last pass stored (`contacts::pass`), and stored with those tokens, which the Contacts watch
+/// (push.rs) then asks from.
+pub(crate) async fn contacts(
+    shared: &pass::Ctx<'_>,
+    root: &str,
+    data: &LibraryLock,
+) -> ServiceReport {
+    let since = pass::token(data, "contacts")
+        .await
+        .and_then(|t| quince_icloud::contacts::Tokens::from_stored(&t));
+    let full = since.is_none();
+    let fetched =
+        quince_icloud::contacts::pass(&shared.http, root, shared.params.clone(), since).await;
+    pass::store("contacts", data, shared, fetched, move |library, pass| {
+        use quince_icloud::contacts::Pass;
+        let count = match pass {
+            Pass::Read(book, tokens) => {
+                let n = quince_icloud::contacts::apply(library, book)?;
+                library.mark_synced("contacts", Some(&tokens.stored()))?;
+                n
+            }
+            Pass::Unchanged(tokens) => {
+                library.mark_synced("contacts", Some(&tokens.stored()))?;
+                usize::try_from(library.contact_count()?).unwrap_or(0)
+            }
+        };
+        // Cards saved here and still on their way to Apple stay as saved.
+        crate::outbox::replay(library, crate::outbox::CONTACTS)?;
+        if full {
+            library.mark_full_sync("contacts")?;
+        }
+        Ok(format!("{count} contact{}", plural(count)))
+    })
+    .await
 }
 
 /// [`status`], saying whose rows changed: only those apps' screens read their lists again, and
