@@ -438,7 +438,10 @@
   padding: 3px 6px 3px 8px;
   border: 0;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--cal) 22%, var(--bg));
+  /* The calendar's colour over the window as it is drawn (--cover: the window's own colour, or a
+     frosted window's see-through tint of it), not over the solid --bg: over a frosted dark window
+     that was black, and every event a dark slab on the glass. */
+  background: color-mix(in srgb, var(--cal) 22%, var(--cover));
   /* The words in the calendar's own colour, mixed toward the text so they read — as Calendar
      on the Mac. Toward the text, not black: so under any theme, and at 43% every iCloud
      calendar colour reads at 4.5:1 on its tint (58% with black left yellow at 3.5:1). */
@@ -456,7 +459,7 @@
   width: 3px;
   background: var(--cal);
 }
-.cx-block:hover { background: color-mix(in srgb, var(--cal) 32%, var(--bg)); }
+.cx-block:hover { background: color-mix(in srgb, var(--cal) 32%, var(--cover)); }
 .cx-block:focus-visible { outline: var(--focus-ring); outline-offset: 0; }
 .cx-block.is-moving { z-index: 3; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); opacity: 0.94; }
 .cx-bar-event.is-moving { z-index: 3; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24); cursor: grabbing; }
@@ -474,7 +477,7 @@
   left: 0;
   right: 3px;
   width: auto;
-  background: color-mix(in srgb, var(--sk-blue) 26%, var(--bg));
+  background: color-mix(in srgb, var(--sk-blue) 26%, var(--cover));
   pointer-events: none;
 }
 /* Under three quarters of an hour there is room for one line: the title, then the time. */
