@@ -1254,7 +1254,7 @@ impl Client {
         // code, and nobody sees a sign-in screen. Only when the trust itself has run out
         // (about two months) does Apple want a code, and then the code screen is what shows.
         if let (Some(apple_id), Some(password)) =
-            (self.session.apple_id.clone(), self.session.password.clone())
+            (self.session.apple_id.clone(), self.kept_password())
         {
             let before = self.session.clone();
             // Quietly: a code is asked for only once the person is at the code screen. Asked
@@ -1271,7 +1271,7 @@ impl Client {
                 // is nothing to add to "signed out".
                 Err(Error::BadCredentials) => {
                     self.ended_because = None;
-                    self.session.password = None;
+                    self.forget_password();
                     self.keep();
                 }
                 // The account locked, or a step Apple wants finished on it: the session ends,
@@ -1804,9 +1804,7 @@ impl Client {
         // The kept copy is right nearly every time. One that doesn't match may be the old one —
         // the password changed on the phone since — so Apple is asked before "wrong" is said.
         if self
-            .session
-            .password
-            .as_deref()
+            .kept_password()
             .is_some_and(|kept| same_secret(kept.as_bytes(), password.as_bytes()))
         {
             return Ok(true);
@@ -1983,11 +1981,56 @@ impl Client {
     }
 
     /// The password for the escrow step after a code: the one just typed, or the one kept.
-    fn password_for_escrow(&self) -> Option<String> {
+    fn password_for_escrow(&self) -> Option<zeroize::Zeroizing<String>> {
         self.sign
             .password()
-            .map(str::to_string)
-            .or_else(|| self.session.password.clone())
+            .map(|p| zeroize::Zeroizing::new(p.to_string()))
+            .or_else(|| self.kept_password())
+    }
+
+    /// The password kept for signing a lapsed session back in, read from its keyring entry at
+    /// the moment it is needed and wiped from memory once dropped. Where the keyring would not
+    /// keep it, the copy held in the session instead (as before 0.1.60).
+    fn kept_password(&self) -> Option<zeroize::Zeroizing<String>> {
+        if let Some(held) = &self.session.password {
+            return Some(zeroize::Zeroizing::new(held.clone()));
+        }
+        if !self.session.password_kept {
+            return None;
+        }
+        match self.store.kept_password() {
+            Ok(found) => found,
+            Err(e) => {
+                quiet!("quince: keyring: the kept password could not be read: {e:?}");
+                None
+            }
+        }
+    }
+
+    /// A password that proved itself at sign-in, kept in its own keyring entry; where the keyring
+    /// will not keep it there, in the session as before, so signing back in still works.
+    fn remember_password(&mut self, password: &str) {
+        match self.store.keep_password(password) {
+            Ok(()) => {
+                self.session.password = None;
+                self.session.password_kept = true;
+            }
+            Err(e) => {
+                quiet!("quince: keyring: the password is kept with the session instead: {e:?}");
+                self.session.password = Some(password.to_string());
+                self.session.password_kept = false;
+            }
+        }
+    }
+
+    /// The kept password let go of: changed elsewhere, so it opens nothing any more.
+    fn forget_password(&mut self) {
+        self.session.password = None;
+        if std::mem::take(&mut self.session.password_kept) {
+            if let Err(e) = self.store.forget_password() {
+                quiet!("quince: keyring: the old password stays until sign-out: {e:?}");
+            }
+        }
     }
 
     /// After an accepted code: Apple's escrow step when the answer asks for it, before the
@@ -2146,8 +2189,9 @@ impl Client {
         // A completed sign-in — with or without a code — is when a password has proved
         // itself, so that is when it is kept.
         if let Some((apple_id, password)) = self.sign.finish() {
+            let password = zeroize::Zeroizing::new(password);
             self.session.apple_id = Some(apple_id);
-            self.session.password = Some(password);
+            self.remember_password(&password);
         }
         if let Some(ws) = data.get("webservices") {
             self.session.webservices = Some(merge_services(self.session.webservices.take(), ws));
