@@ -257,6 +257,8 @@ pooled "webkit: glass frames" env ENGINE=webkit node .uiverify/glass-frames.mjs
 pooled "open at login"     node .uiverify/login-item.mjs
 pooled "update this app"   node .uiverify/footer-refresh.mjs
 pooled "webkit: update this app" env ENGINE=webkit node .uiverify/footer-refresh.mjs
+pooled "quiet pass, no redraw" node .uiverify/sync-store.mjs
+pooled "webkit: quiet pass, no redraw" env ENGINE=webkit node .uiverify/sync-store.mjs
 pooled "notes tables"      node .uiverify/notes-table.mjs
 pooled "reminder menu"     node .uiverify/reminders-context.mjs
 pooled "notes media"       node .uiverify/notes-media.mjs

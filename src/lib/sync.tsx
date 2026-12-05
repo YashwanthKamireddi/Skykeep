@@ -5,7 +5,7 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -21,7 +21,7 @@ import { t } from "./i18n";
  * per completed pass, from the button or from the background timer alike, and a screen
  * re-reads by listing it as a dependency.
  */
-type Sync = {
+type SyncState = {
   /** What the last pass did, per service. */
   report: Refresh | null;
   /** A pass is in flight. */
@@ -30,13 +30,8 @@ type Sync = {
   revision: number;
   /** Ticks per service whose rows a pass changed; `all` for a change not placed. */
   revisions: Readonly<Record<string, number>>;
-  /** Ask for a pass now. Safe to call while one is running; it will not start a second. */
-  /** `asked`: the person pressed Sync Now (see `api.syncAll`). */
-  refresh: (asked?: boolean) => Promise<void>;
   /** The last refresh that failed outright, rather than a single service reporting trouble. */
   error: string | null;
-  /** Refresh one service alone — one app's "update now". Never starts a second pass of it. */
-  refreshService: (service: string, asked?: boolean) => Promise<void>;
   /** The services being refreshed on their own right now. */
   updating: readonly string[];
   /** Why a service's own refresh failed outright, by service. */
@@ -45,11 +40,68 @@ type Sync = {
   passStartedAt: number | null;
   /** Like `revisions`, but only for changes whose items could not be named (`useItemChanges`). */
   wholeRevisions: Readonly<Record<string, number>>;
+};
+
+type SyncActions = {
+  /** Ask for a pass now. Safe to call while one is running; it will not start a second. */
+  /** `asked`: the person pressed Sync Now (see `api.syncAll`). */
+  refresh: (asked?: boolean) => Promise<void>;
+  /** Refresh one service alone — one app's "update now". Never starts a second pass of it. */
+  refreshService: (service: string, asked?: boolean) => Promise<void>;
   /** Be told the items each pass changes in a service, when they are known. */
   subscribe: (service: string, told: (items: ItemChanges) => void) => () => void;
 };
 
-const Context = createContext<Sync | null>(null);
+type Sync = SyncState & SyncActions;
+
+/**
+ * The sync state, kept outside React so each screen reads only the part it shows. Held in a
+ * context value, every pass that landed handed every screen root in every window a new value
+ * and drew it again — even a pass that changed nothing, and with it each long list measured
+ * its rows again. Read through `useSyncSelect`, a screen draws again only when what it reads
+ * did change.
+ */
+class SyncStore {
+  private state: SyncState = {
+    report: null,
+    syncing: false,
+    revision: 0,
+    revisions: {},
+    error: null,
+    updating: [],
+    serviceErrors: {},
+    passStartedAt: null,
+    wholeRevisions: {},
+  };
+  private readonly watchers = new Set<() => void>();
+  get = () => this.state;
+  watch = (watcher: () => void) => {
+    this.watchers.add(watcher);
+    return () => {
+      this.watchers.delete(watcher);
+    };
+  };
+  /** Changes what differs, and tells no one when nothing does. */
+  set(change: Partial<SyncState> | ((was: SyncState) => Partial<SyncState>)) {
+    const was = this.state;
+    const part = typeof change === "function" ? change(was) : change;
+    // The same report arriving again (each background pass that stored nothing sends one)
+    // keeps the object already held, so nobody reading it draws again for it.
+    if ("report" in part && part.report !== was.report && sameReport(part.report ?? null, was.report)) part.report = was.report;
+    if ((Object.keys(part) as (keyof SyncState)[]).every((k) => Object.is(part[k], was[k]))) return;
+    this.state = { ...was, ...part };
+    for (const watcher of [...this.watchers]) watcher();
+  }
+}
+
+/** Whether two reports say the same thing, field for field. */
+function sameReport(a: Refresh | null, b: Refresh | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+const Context = createContext<{ store: SyncStore; actions: SyncActions } | null>(null);
 
 /** The least time between refreshes brought on by coming back to the window. */
 const RETURN_THROTTLE_MS = 30_000;
@@ -74,13 +126,15 @@ const OWN_SERVICE = (() => {
   return app && ["notes", "reminders", "calendar", "contacts", "drivews", "photos"].includes(app) ? serviceOf(app) : null;
 })();
 
+/** Each named service's count moved on by one. */
+const ticked = (was: Readonly<Record<string, number>>, services: readonly string[]) => {
+  const next = { ...was };
+  for (const s of services) next[s] = (next[s] ?? 0) + 1;
+  return next;
+};
+
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const [report, setReport] = useState<Refresh | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const [revisions, setRevisions] = useState<Record<string, number>>({});
-  const [wholeRevisions, setWholeRevisions] = useState<Record<string, number>>({});
-  const [error, setError] = useState<string | null>(null);
+  const store = useMemo(() => new SyncStore(), []);
   /** Who is told of each service's items, as `useItemChanges` asks. */
   const listeners = useRef(new Map<string, Set<(items: ItemChanges) => void>>());
   const subscribe = useCallback((service: string, told: (items: ItemChanges) => void) => {
@@ -99,12 +153,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const bump = useCallback((changed?: readonly string[], items?: Readonly<Record<string, ItemChanges>>) => {
     if (Array.isArray(changed) && changed.length === 0) return;
     const services = Array.isArray(changed) ? changed : ["all"];
-    setRevision((n) => n + 1);
-    setRevisions((was) => {
-      const next = { ...was };
-      for (const s of services) next[s] = (next[s] ?? 0) + 1;
-      return next;
-    });
     // A service whose items are named: those who take them redraw just those rows. The rest —
     // and every screen that reads by `revisions` — read whole, as before.
     const whole: string[] = [];
@@ -114,48 +162,43 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (named && told?.size) for (const tell of told) tell(named);
       else if (!named) whole.push(s);
     }
-    if (whole.length)
-      setWholeRevisions((was) => {
-        const next = { ...was };
-        for (const s of whole) next[s] = (next[s] ?? 0) + 1;
-        return next;
-      });
-  }, []);
+    store.set((was) => ({
+      revision: was.revision + 1,
+      revisions: ticked(was.revisions, services),
+      ...(whole.length ? { wholeRevisions: ticked(was.wholeRevisions, whole) } : {}),
+    }));
+  }, [store]);
   // A second click while a pass is running would mean two walks of the same zones.
   const inFlight = useRef(false);
-  const [updating, setUpdating] = useState<string[]>([]);
-  const [serviceErrors, setServiceErrors] = useState<Record<string, string>>({});
-  const [passStartedAt, setPassStartedAt] = useState<number | null>(null);
   const serviceInFlight = useRef(new Set<string>());
 
   const refresh = useCallback(async (asked?: boolean) => {
     if (inFlight.current) return;
     inFlight.current = true;
-    setSyncing(true);
-    setPassStartedAt(Math.floor(Date.now() / 1000));
-    setError(null);
+    store.set({ syncing: true, passStartedAt: Math.floor(Date.now() / 1000), error: null });
     // Each service that stored something says so as it lands (the backend's event); a pass
     // that cannot say so has every screen read again, as before.
     let told = false;
     try {
       const done = await api.syncAll(asked);
       told = Array.isArray(done?.changed);
-      setReport(done);
+      store.set({ report: done });
     } catch (e) {
-      setError(messageOf(e));
+      store.set({ error: messageOf(e) });
     } finally {
       inFlight.current = false;
-      setSyncing(false);
-      setPassStartedAt(null);
+      store.set({ syncing: false, passStartedAt: null });
       if (!told) bump();
     }
-  }, [bump]);
+  }, [bump, store]);
 
   const refreshService = useCallback(async (service: string, asked?: boolean) => {
     if (serviceInFlight.current.has(service)) return;
     serviceInFlight.current.add(service);
-    setUpdating([...serviceInFlight.current]);
-    setServiceErrors(({ [service]: _gone, ...rest }) => rest);
+    store.set(({ serviceErrors: { [service]: _gone, ...rest } }) => ({
+      updating: [...serviceInFlight.current],
+      ...(_gone === undefined ? {} : { serviceErrors: rest }),
+    }));
     let told = false;
     try {
       const part = await api.syncSome([service], asked);
@@ -163,28 +206,27 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       // The backend's event brings the whole picture; this keeps the answer on screen even
       // where no event arrives, by folding this service's own report into the last one.
       // A reply with no report in it leaves the last one as it was.
-      setReport((was) =>
-        !Array.isArray(part?.services)
-          ? was
-          : was
-          ? {
-              ...was,
-              services: [
-                ...was.services.filter((s) => !part.services.some((p) => p.service === s.service)),
-                ...part.services,
-              ],
-            }
-          : part,
-      );
+      if (Array.isArray(part?.services))
+        store.set(({ report: was }) => ({
+          report: was
+            ? {
+                ...was,
+                services: [
+                  ...was.services.filter((s) => !part.services.some((p) => p.service === s.service)),
+                  ...part.services,
+                ],
+              }
+            : part,
+        }));
     } catch (e) {
       const reason = messageOf(e);
-      setServiceErrors((was) => ({ ...was, [service]: reason }));
+      store.set((was) => ({ serviceErrors: { ...was.serviceErrors, [service]: reason } }));
     } finally {
       serviceInFlight.current.delete(service);
-      setUpdating([...serviceInFlight.current]);
+      store.set({ updating: [...serviceInFlight.current] });
       if (!told) bump();
     }
-  }, [bump]);
+  }, [bump, store]);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,7 +237,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     api
       .syncStatus()
       .then((known) => {
-        if (!cancelled) setReport(known);
+        if (!cancelled) store.set({ report: known });
       })
       .catch(() => {
         /* the refresh below will say what is wrong */
@@ -207,9 +249,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       });
 
     // Background passes finish without anyone asking, and every open screen has to notice.
+    // A pass that stored nothing changes nothing here, so nothing on screen draws again.
     const stop = listen<Refresh>(SYNCED, (event) => {
       if (cancelled) return;
-      setReport(event.payload);
+      store.set({ report: event.payload });
       bump(event.payload?.changed, event.payload?.items);
     });
 
@@ -236,20 +279,57 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [refresh, refreshService, bump]);
+  }, [refresh, refreshService, bump, store]);
 
+  // Never changes, so the context itself draws nobody again; each reader watches the store.
   const value = useMemo(
-    () => ({ report, syncing, revision, revisions, refresh, error, refreshService, updating, serviceErrors, passStartedAt, wholeRevisions, subscribe }),
-    [report, syncing, revision, revisions, refresh, error, refreshService, updating, serviceErrors, passStartedAt, wholeRevisions, subscribe]
+    () => ({ store, actions: { refresh, refreshService, subscribe } }),
+    [store, refresh, refreshService, subscribe],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-export function useSync(): Sync {
+function useSyncContext() {
   const found = useContext(Context);
   if (!found) throw new Error("useSync must be used inside a SyncProvider");
   return found;
 }
+
+/**
+ * The part of the sync state `select` picks, drawing the caller again only when that part
+ * changes (by `same`, `Object.is` unless asked otherwise). `select` must not make a new object
+ * each time unless `same` can tell two of them apart by their contents.
+ */
+function useSyncSelect<T>(select: (state: SyncState) => T, same: (a: T, b: T) => boolean = Object.is): T {
+  const { store } = useSyncContext();
+  const last = useRef<{ value: T } | null>(null);
+  const pick = () => {
+    const value = select(store.get());
+    if (last.current && same(last.current.value, value)) return last.current.value;
+    last.current = { value };
+    return value;
+  };
+  return useSyncExternalStore(store.watch, pick);
+}
+
+/** Starting a pass, from a key or a button: never draws its caller again. */
+export function useSyncActions(): SyncActions {
+  return useSyncContext().actions;
+}
+
+/**
+ * The whole sync state and its actions, for the account's own views (the sidebar's footer,
+ * Settings), which show all of it. A screen reads the part it needs with the hooks below.
+ */
+export function useSync(): Sync {
+  const actions = useSyncActions();
+  const state = useSyncSelect((s) => s);
+  return useMemo(() => ({ ...state, ...actions }), [state, actions]);
+}
+
+/** A revision for these services out of the counts kept for them. */
+const revisionOf = (revisions: Readonly<Record<string, number>>, services: readonly string[]) =>
+  services.reduce((n, s) => n + (revisions[s] ?? 0), revisions.all ?? 0);
 
 /**
  * A revision for the screen that shows these services: it moves when a pass changed one of
@@ -257,8 +337,7 @@ export function useSync(): Sync {
  * what another screen shows.
  */
 export function useRevision(...services: string[]): number {
-  const { revisions } = useSync();
-  return services.reduce((n, s) => n + (revisions[s] ?? 0), revisions.all ?? 0);
+  return useSyncSelect((s) => revisionOf(s.revisions, services));
 }
 
 /**
@@ -283,8 +362,8 @@ export function useShownRevision(...services: string[]): number {
  * Every other screen keeps reading by `useRevision`, which moves for both.
  */
 export function useItemChanges(service: string, apply: (items: ItemChanges) => void): number {
-  const { wholeRevisions, subscribe } = useSync();
-  const whole = (wholeRevisions[service] ?? 0) + (wholeRevisions.all ?? 0);
+  const { subscribe } = useSyncActions();
+  const whole = useSyncSelect((s) => revisionOf(s.wholeRevisions, [service]));
   const active = useScreenActive();
   const seen = useRef(whole);
   if (active) seen.current = whole;
@@ -353,7 +432,10 @@ export function checkedFreshness(asOf: number | null): string {
  * second while the first is true told a person with years of reminders that they had none.
  */
 export function useArriving(service: string): boolean {
-  const { report, syncing, error } = useSync();
+  return useSyncSelect((s) => arrivingOf(s, service));
+}
+
+function arrivingOf({ report, syncing, error }: SyncState, service: string): boolean {
   if (error) return false;
   const mine = report?.services.find((s) => s.service === service);
   if (
@@ -389,7 +471,24 @@ type ServiceState = {
  * Reminders is done long before Photos is.
  */
 export function useServiceState(service: string): ServiceState {
-  const { report, syncing, passStartedAt, updating, serviceErrors } = useSync();
+  return useSyncSelect((s) => serviceStateOf(s, service), sameServiceState);
+}
+
+/**
+ * What Apple said while preparing a service, alone: a screen showing only that is not drawn
+ * again each time a pass lands and moves the service's other state on.
+ */
+export function usePreparing(service: string): string | null {
+  return useSyncSelect((s) => serviceStateOf(s, service).preparing);
+}
+
+const sameServiceState = (a: ServiceState, b: ServiceState) =>
+  (Object.keys(a) as (keyof ServiceState)[]).every((k) => Object.is(a[k], b[k]));
+
+function serviceStateOf(
+  { report, syncing, passStartedAt, updating, serviceErrors }: SyncState,
+  service: string,
+): ServiceState {
   const mine = report?.services.find((s) => s.service === service);
   const lastSyncedAt = mine?.lastSyncedAt ?? null;
   const landed = passStartedAt !== null && lastSyncedAt !== null && lastSyncedAt >= passStartedAt;
