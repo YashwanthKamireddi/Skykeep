@@ -67,6 +67,20 @@ console.log(`${engineName}: a Reminders outbox tick → tag/smart sweep ${sweep}
 ok(sweep <= 1, "the tags and smart-list counts are read in one call");
 ok((c.reminders_in ?? 0) >= 1, "a reminders change landing still reads the list again");
 
+// 2b. One pass over the outbox that sent a reminder and had another refused: every word that
+// pass says, in the order it says them. The screen reads its list once for the pass, by the
+// outbox's own word after it, not again for each word along the way (it read three times).
+await reset();
+await page.evaluate(() => {
+  window.__emit("quince://reminders-synced", null);
+  window.__emit("quince://outbox-refused", { service: "reminders", record: "bulk-1", message: "refused" });
+  window.__emit("quince://outbox-changed", { services: ["reminders"] });
+});
+await page.waitForTimeout(600);
+c = await calls();
+console.log(`${engineName}: one Reminders drain → reminders_in ${c.reminders_in ?? 0}`);
+ok((c.reminders_in ?? 0) === 1, `one pass over the outbox reads the list once (${c.reminders_in ?? 0})`);
+
 // 3. Searching: one search per pause, not one per key, and no listeners torn down per key.
 await reset();
 const search = page.getByLabel("Search reminders").first();

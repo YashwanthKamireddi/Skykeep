@@ -72,7 +72,7 @@ await page.keyboard.type(" well");
 // The phone renames it meanwhile: the library's copy is a new record, as a pass stores one.
 await page.evaluate(() => {
   window.__extraReminders = window.__extraReminders.map((r) => (r.guid === "x3" ? { ...r, title: "Stretch first" } : r));
-  window.__emit("quince://reminders-synced", null);
+  window.__emit("quince://synced", { services: [], asOf: Math.floor(Date.now() / 1000), tookMs: 1, changed: ["reminders"] });
 });
 await settle(400);
 const typing = await page.evaluate(() => ({ value: document.activeElement?.value, isTitle: document.activeElement?.classList.contains("rx-title") }));

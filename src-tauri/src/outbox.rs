@@ -315,7 +315,8 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
         let read = crate::refresh_reminders(&http, &root, params, &data, false);
         let _ = crate::guard::turn("outbox: reading Reminders back", read).await;
         crate::alerts::changed();
-        let _ = app.emit("quince://reminders-synced", ());
+        // The screen hears of it once, by the pass's own word at its end (CHANGED, naming
+        // Reminders): a word of its own here as well had it read its list again for each.
     }
     report.outcome
 }
@@ -478,9 +479,6 @@ async fn drain_accounts(app: &AppHandle) -> Outcome {
         })
         .await;
         tell_refused(app, CALENDAR, &report);
-        if report.sent || !report.refused.is_empty() {
-            let _ = app.emit("quince://calendar-synced", ());
-        }
         outcome = either(outcome, report.outcome);
     }
     outcome
@@ -508,9 +506,6 @@ async fn drain_calendar(app: &AppHandle) -> Outcome {
     })
     .await;
     tell_refused(app, CALENDAR, &report);
-    if report.sent || !report.refused.is_empty() {
-        let _ = app.emit("quince://calendar-synced", ());
-    }
     report.outcome
 }
 
@@ -805,8 +800,7 @@ pub async fn outbox_resend(id: i64, app: AppHandle, data: State<'_, Data>) -> Re
 /// A refused change let go of: Apple's version stands.
 #[tauri::command]
 pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> Result<(), String> {
-    let account = data
-        .0
+    data.0
         .lock()
         .await
         .atomically(|l| {
@@ -823,19 +817,13 @@ pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> R
             }
             // A pass finds nothing new to lay over a calendar whose tag has not moved, so what
             // was given up on is taken back off it here.
-            let account = queue
-                .as_deref()
-                .and_then(|q| q.strip_prefix(ACCOUNT_QUEUE))
-                .map(ToString::to_string);
-            if let Some(account) = &account {
+            if let Some(account) = queue.as_deref().and_then(|q| q.strip_prefix(ACCOUNT_QUEUE)) {
                 crate::dav::lay_account(l, account)?;
             }
-            Ok::<_, quince_core::Error>(account)
+            Ok::<_, quince_core::Error>(())
         })
         .map_err(|e| e.to_string())?;
-    if account.is_some() {
-        let _ = app.emit("quince://calendar-synced", ());
-    }
+    // Every screen reads again, Calendar's among them, by this one word.
     let _ = app.emit(CHANGED, ());
     Ok(())
 }
