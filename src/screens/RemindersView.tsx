@@ -3157,7 +3157,36 @@ const ReminderRow = memo(function ReminderRow({
         )}
 
         {isOpen && (
-          <div className="rx-detail" role="group" aria-label={t("reminders.infoFor", { title: reminder.title })}>
+          <div className="rx-detail" role="dialog" aria-label={t("reminders.infoFor", { title: reminder.title })}>
+            <div className="rx-detail-head">
+              {/* The title, edited here too: Return or leaving the field saves it. */}
+              <textarea
+                className="field rx-detail-title"
+                rows={1}
+                defaultValue={reminder.title}
+                key={reminder.title}
+                placeholder={t("reminders.newReminder")}
+                aria-label={t("reminders.title")}
+                onInput={(e) => {
+                  const el = e.currentTarget;
+                  el.style.height = "auto";
+                  el.style.height = `${el.scrollHeight}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={(e) => {
+                  const typed = e.currentTarget.value.replace(/\s*\n\s*/g, " ").trim();
+                  if (typed && typed !== reminder.title) void act.current.rename(reminder, typed);
+                }}
+              />
+              <button type="button" className="rx-detail-close" aria-label={t("common.close")} onClick={() => act.current.setOpenGuid(null)}>
+                ✕
+              </button>
+            </div>
             <label className="rx-field rx-field-notes">
               <span>{t("reminders.notes")}</span>
               <textarea
