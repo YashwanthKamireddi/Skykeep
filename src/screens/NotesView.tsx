@@ -2118,6 +2118,7 @@ export function NotesView() {
               onStatus={setStatus}
               onBlur={leave}
               found={composing ? undefined : foundWords}
+              noteGuid={composing ? null : open?.guid}
             />
           </div>
           {attaching && (

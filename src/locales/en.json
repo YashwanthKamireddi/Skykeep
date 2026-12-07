@@ -469,6 +469,8 @@
     }
   },
   "notes": {
+    "foldSection": "Collapse Section",
+    "unfoldSection": "Expand Section",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",
