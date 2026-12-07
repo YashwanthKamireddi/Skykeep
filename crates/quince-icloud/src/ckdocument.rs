@@ -992,6 +992,15 @@ fn restyle(run: &[u8], change: ParagraphChange) -> Option<Vec<u8>> {
 /// it had, and one new here — or a line split off another — is given its own.
 #[must_use]
 pub fn set_runs(original: &[u8], runs: &[Run]) -> Option<Vec<u8>> {
+    set_runs_with(original, runs, &[])
+}
+
+/// [`set_runs`], where a run of `runs` naming an attachment (as get_note gives it back) puts
+/// that attachment's own run on its character. `prior` is the note as Apple held it before
+/// its text was replaced: an attachment moved in the text was dropped from the document by
+/// the text edit, and only its run in `prior` still says what it is. Never makes one: an id
+/// the note did not hold is refused by the soundness check.
+fn set_runs_with(original: &[u8], runs: &[Run], prior: &[Vec<u8>]) -> Option<Vec<u8>> {
     let plain = inflate(original)?;
     let text = std::str::from_utf8(field_at(&plain, TEXT_PATH)?).ok()?;
     let units: Vec<u16> = text.encode_utf16().collect();
@@ -1062,6 +1071,24 @@ pub fn set_runs(original: &[u8], runs: &[Run]) -> Option<Vec<u8>> {
             .cloned()
             .unwrap_or_default();
         let inline = run_at(runs, a)?;
+        // An attachment named on its own character takes its own run, wherever it was.
+        let id_of = |run: &[u8]| bytes_field(run, ATTACHMENT_INFO).and_then(|i| bytes_field(&i, 1));
+        let template = match inline.attachment.as_deref() {
+            Some(id) if b - a == 1 && units.get(usize::try_from(a).ok()?) == Some(&0xFFFC) => {
+                let wanted = id.as_bytes();
+                if id_of(&template).as_deref() == Some(wanted) {
+                    template
+                } else {
+                    prior
+                        .iter()
+                        .chain(old.iter())
+                        .find(|r| id_of(r).as_deref() == Some(wanted))
+                        .map(|r| set_varint_field(r, 1, 1))
+                        .unwrap_or(Some(template))?
+                }
+            }
+            _ => template,
+        };
         let end = *ends.iter().find(|&&e| e > a)?;
         let para = run_at(runs, end - 1)?;
 
@@ -1154,7 +1181,8 @@ pub fn set_runs(original: &[u8], runs: &[Run]) -> Option<Vec<u8>> {
     // this app had saved with a table referenced twice and references to deleted tables, so
     // nothing is written unless every reference is one the note already had, used once, on a
     // single attachment character.
-    attachments_sound(&old, &pieces, &units)?;
+    let had: Vec<Vec<u8>> = old.iter().chain(prior.iter()).cloned().collect();
+    attachments_sound(&had, &pieces, &units)?;
 
     let mut out = Vec::with_capacity(note.len() + 64);
     let mut reader = Reader::new(note);
@@ -1517,7 +1545,9 @@ pub fn insert_attachment_in_base64(
 pub fn replace_rich_in_base64(original: &str, text: &str, runs: &[Run]) -> Option<String> {
     let raw = B64.decode(original.trim()).ok()?;
     let replaced = gzip(&replace_text(&raw, text)?);
-    Some(B64.encode(gzip(&set_runs(&replaced, runs)?)))
+    // The note's runs as Apple held them: where a moved attachment's reference still is.
+    let prior = debug_attribute_runs(&raw);
+    Some(B64.encode(gzip(&set_runs_with(&replaced, runs, &prior)?)))
 }
 
 /// Each paragraph of `text` — its text with its newline — and the runs over it.
@@ -3485,6 +3515,66 @@ mod run_tests {
             "a table deleted is fine"
         );
         assert!(has_attachments_in_base64(&had) && !has_attachments_in_base64(&gone));
+    }
+
+    /// A note rewritten with its pictures moved and reordered (the MCP's edit_note, a note
+    /// split in two): each run naming an attachment, as get_note gave it back, keeps that
+    /// picture on its new character. Before, the text edit dropped a moved picture's run and
+    /// the note reached Apple with bare marks and no pictures.
+    #[test]
+    fn attachments_named_in_runs_follow_their_marks() {
+        let units = |s: &str| s.encode_utf16().count() as u64;
+        let mut doc = text_to_base64("Title\nuno\ndos\n");
+        for (id, stamp) in [("00000000-0000-4000-8000-0000000000a1", 1), ("00000000-0000-4000-8000-0000000000b2", 2)] {
+            let at = units(&stored_text_from_base64(&doc).unwrap());
+            doc = insert_attachment_in_base64(&doc, at, id, "public.png", stamp).expect("placed").0;
+        }
+        let ids = |d: &str| -> Vec<String> {
+            runs_from_base64(d).into_iter().filter_map(|r| r.attachment).collect()
+        };
+        let (x, y) = ("00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000b2");
+        assert_eq!(ids(&doc), [x, y]);
+
+        // Both pictures moved under the title, in the other order, a line renamed.
+        let mark = "\u{FFFC}";
+        let text = format!("Title\n{mark}\n{mark}\nuno\nDos y tres\n");
+        let line = |s: &str, style: Option<u64>| Run { length: units(s), style, ..Run::default() };
+        let pic = |id: &str| Run { length: 1, attachment: Some(id.into()), ..Run::default() };
+        let runs = vec![
+            line("Title\n", Some(0)),
+            pic(y),
+            line("\n", None),
+            pic(x),
+            line("\n", None),
+            line("uno\n", Some(100)),
+            line("Dos y tres\n", Some(1)),
+        ];
+        let out = replace_rich_in_base64(&doc, &text, &runs).expect("written");
+        assert_eq!(stored_text_from_base64(&out).unwrap(), text);
+        assert_eq!(ids(&out), [y, x], "each picture on its new mark");
+        assert!(attachments_sound_in_base64(&doc, &out));
+        let read = runs_from_base64(&out);
+        let at = |id: &str| {
+            let mut from = 0;
+            for r in &read {
+                if r.attachment.as_deref() == Some(id) {
+                    return from;
+                }
+                from += r.length;
+            }
+            u64::MAX
+        };
+        assert_eq!(at(y), units("Title\n"));
+        assert_eq!(at(x), units("Title\n\u{FFFC}\n"));
+
+        // A run naming a picture the note never had never makes one.
+        let mut borrowed = runs.clone();
+        let stranger = "00000000-0000-4000-8000-0000000000ff";
+        borrowed[1] = pic(stranger);
+        if let Some(out) = replace_rich_in_base64(&doc, &text, &borrowed) {
+            assert!(!ids(&out).iter().any(|i| i == stranger));
+            assert!(attachments_sound_in_base64(&doc, &out));
+        }
     }
 
     /// An edit that removes a whole run leaves every later run with its own styling.
