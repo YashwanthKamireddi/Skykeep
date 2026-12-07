@@ -22,6 +22,7 @@ import { Spinner } from "../components/Spinner";
 import { FormattedBody, type Run } from "./notes/Formatted";
 import { carryRuns, runsFit, sameFormatting } from "./notes/rich";
 import { NoteEditor, PICTURE_KEPT_EVENT, refreshTables, type EditorHandle, type EditorStatus } from "./notes/NoteEditor";
+import { FormatRibbon } from "./notes/FormatRibbon";
 import { FormatPanel } from "./notes/FormatPanel";
 import { NotePicture } from "./notes/NotePicture";
 import { OPEN_NOTE_EVENT } from "./notes/links";
@@ -697,6 +698,16 @@ export function NotesView() {
   /** The line the cursor is in and its marks, for the toolbar to show as on. */
   const [status, setStatus] = useState<EditorStatus | null>(null);
   const [formatAt, setFormatAt] = useState<{ x: number; y: number } | null>(null)
+
+  const noteBodyRef = useRef<HTMLElement | null>(null);
+  const [wideNote, setWideNote] = useState(false);
+  useEffect(() => {
+    const body = noteBodyRef.current;
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(([entry]) => setWideNote(entry.contentRect.width >= 720));
+    watch.observe(body);
+    return () => watch.disconnect();
+  }, []);
 
   /**
    * Saving is not something anyone should have to remember.
@@ -1932,7 +1943,7 @@ export function NotesView() {
         )}
       </section>
 
-      <article className={`note-body${dropping ? " is-dropping" : ""}`} aria-label={t("notes.note")}>
+      <article ref={noteBodyRef} className={`note-body${dropping ? " is-dropping" : ""}`} aria-label={t("notes.note")}>
         {(composing || open) && (
           <div className="note-bar">
             <button
@@ -1965,22 +1976,24 @@ export function NotesView() {
               <div className="toolbar-group note-bar-actions">
                 {!inTrash && open.editable && (
                   <>
-                    <button
-                      className={`tool notes-aa${formatAt ? " is-on" : ""}`}
-                      aria-label={t("notes.format")}
-                      aria-haspopup="dialog"
-                      aria-expanded={Boolean(formatAt)}
-                      title={t("notes.formatHint")}
-                      disabled={!canEdit}
-                      // Keeps the cursor where it is in the note while the panel is open.
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        const r = e.currentTarget.getBoundingClientRect();
-                        setFormatAt((at) => (at ? null : { x: r.left + r.width / 2, y: r.bottom + 6 }));
-                      }}
-                    >
-                      Aa
-                    </button>
+                    {!wideNote && (
+                      <button
+                        className={`tool notes-aa${formatAt ? " is-on" : ""}`}
+                        aria-label={t("notes.format")}
+                        aria-haspopup="dialog"
+                        aria-expanded={Boolean(formatAt)}
+                        title={t("notes.formatHint")}
+                        disabled={!canEdit}
+                        // Keeps the cursor where it is in the note while the panel is open.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setFormatAt((at) => (at ? null : { x: r.left + r.width / 2, y: r.bottom + 6 }));
+                        }}
+                      >
+                        Aa
+                      </button>
+                    )}
                     {canAttach && (
                       <button
                         className="tool"
@@ -2004,7 +2017,7 @@ export function NotesView() {
                     >
                       <ListChecks size={18} strokeWidth={2} aria-hidden="true" />
                     </button>
-                    {formatAt && (
+                    {formatAt && !wideNote && (
                       <FormatPanel
                         at={formatAt}
                         status={status}
@@ -2085,6 +2098,20 @@ export function NotesView() {
               </div>
             )}
           </div>
+        )}
+
+        {wideNote && canEdit && !inTrash && (
+          <FormatRibbon
+            status={status}
+            onStyle={(style) => editorRef.current?.setStyle(style)}
+            onMark={(mark) => editorRef.current?.toggleMark(mark)}
+            onQuote={() => editorRef.current?.toggleQuote()}
+            onColour={(colour) => editorRef.current?.setColour(colour)}
+            onIndent={(by) => editorRef.current?.indent(by)}
+            onMove={(by) => editorRef.current?.moveLines(by)}
+            onLink={() => editorRef.current?.openLink()}
+            onChecklist={() => editorRef.current?.toggleChecklist()}
+          />
         )}
 
         {/*
