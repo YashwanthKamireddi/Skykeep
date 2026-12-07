@@ -1011,7 +1011,7 @@ export type PhotoMonth = {
   /** Up to three more, spread through it, newest first. */
   more: string[];
 };
-export type PhotoView = "library" | "favorites" | "videos" | "screenshots" | "panoramas" | "portrait" | "recents" | "hidden" | "rated" | "recentlyDeleted";
+export type PhotoView = "library" | "favorites" | "videos" | "screenshots" | "panoramas" | "portrait" | "recents" | "hidden" | "rated" | "recentlyDeleted" | "livePhotos" | "bursts" | "raw" | "animated";
 
 export type Photo = {
   id: string;
