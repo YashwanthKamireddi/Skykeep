@@ -839,6 +839,7 @@
     "deletedMany": "Deleted {count} items"
   },
   "reminders": {
+    "suggestDone": "Completed in this list",
     "title": "Reminders",
     "smartList": "Smart List",
     "newReminder": "New Reminder",
