@@ -199,6 +199,14 @@ export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
   };
   // A #tag or @mention sits in its line as the words it shows, as Notes sets it — not a file.
   if (info.kind === "inline") {
+    // A divider line (iOS 27) is a rule across the note, as Notes draws it — its record's
+    // words are only the `---` an older system shows in its place.
+    if (info.uti.toLowerCase().endsWith(".dividerline")) {
+      dom.className = "nf-attachment is-divider";
+      dom.title = "";
+      dom.replaceChildren(document.createElement("hr"));
+      return;
+    }
     const words = document.createElement("span");
     words.className = "nf-inline";
     words.textContent = info.title ?? "";

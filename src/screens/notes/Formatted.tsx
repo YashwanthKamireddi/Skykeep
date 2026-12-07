@@ -11,7 +11,7 @@
 import { useEffect, useRef } from "react";
 import { describe, drawMedia } from "./NoteEditor";
 import { addressesIn, openLinkAt } from "./links";
-import { listNumbers } from "./rich";
+import { isRule, listNumbers } from "./rich";
 import { t } from "../../lib/i18n";
 import { refusedLink, linkedNote, outsideHref } from "../../lib/links";
 export type Run = {
@@ -197,7 +197,10 @@ export function FormattedBody({
             </p>
           );
         }
-        return <p key={i} className="nf-body" style={indent} {...at}>{content}</p>;
+        // A line that is only three dashes (typed, or what a note brought in from elsewhere
+        // carries for a rule) is drawn as the divider line Notes draws.
+        const rule = isRule(p.spans.map((s) => s.text).join(""));
+        return <p key={i} className={rule ? "nf-body nf-rule" : "nf-body"} style={indent} {...at}>{content}</p>;
       })}
     </div>
   );

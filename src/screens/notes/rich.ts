@@ -52,6 +52,11 @@ function paragraphAttrs(p: HTMLElement) {
   };
 }
 
+/** Whether a line is only a rule: three or more dashes (`---`, `———`), nothing else. */
+export function isRule(line: string): boolean {
+  return /^\s*(?:-{3,}|[—–]{3,})\s*$/.test(line);
+}
+
 export const schema = new Schema({
   nodes: {
     doc: { content: "paragraph+" },
@@ -73,7 +78,7 @@ export const schema = new Schema({
       toDOM: (node) => [
         "p",
         {
-          class: "nf-p",
+          class: node.attrs.style === null && isRule(node.textContent) ? "nf-p nf-rule" : "nf-p",
           "data-style": node.attrs.style === null ? "none" : String(node.attrs.style),
           ...(node.attrs.checked ? { "data-checked": "true" } : {}),
           ...(node.attrs.quote ? { "data-quote": "true" } : {}),

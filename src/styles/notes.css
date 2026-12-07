@@ -626,3 +626,14 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+/* A line of three dashes, drawn as the divider line: its dashes stay in the text, unseen. */
+.nf-rule {
+  color: transparent; caret-color: var(--text); user-select: none;
+  background: linear-gradient(var(--separator), var(--separator)) left center / 100% 1px no-repeat;
+}
+/* A divider line (iOS 27): a rule the width of the note. */
+.note-rich .nf-attachment.is-divider, .nf-attachment.is-divider {
+  display: block; width: 100%; padding: 0; margin: 6px 0; background: none;
+}
+.nf-attachment.is-divider hr { margin: 0; border: 0; border-top: 1px solid var(--separator); }
