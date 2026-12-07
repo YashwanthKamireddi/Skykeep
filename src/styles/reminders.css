@@ -614,3 +614,16 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick.is-on { background: var(--selection); color: var(--on-selection); }
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
+
+/* The grip to drag a reminder by: in the margin left of its circle, seen while the pointer
+   is over the row. */
+.rx-row { position: relative; }
+.rx-grip { position: absolute; left: -16px; top: 50%; transform: translateY(-50%); width: 16px; height: 22px;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text-3);
+  opacity: 0; cursor: grab; touch-action: none; transition: opacity .12s ease; }
+.rx-row:hover .rx-grip { opacity: 1; }
+.rx-grip:active { cursor: grabbing; }
+.rx-drag-ghost { position: fixed; z-index: 100; pointer-events: none; max-width: 280px; padding: 6px 10px; border-radius: 8px;
+  background: var(--accent); color: #fff; font-size: var(--t-13); font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.rx-section.is-drop-target { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 6px; }

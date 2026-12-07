@@ -2038,6 +2038,7 @@ export function RemindersView() {
         <>
           <button
             className="source-row rx-list"
+            data-list-drop={list.guid}
             aria-current={picked.type === "list" && picked.guid === list.guid}
             onClick={() => {
               setQuery("");
@@ -2734,7 +2735,7 @@ type RowActions = {
   startDrag: (guid: string) => void;
   endDrag: () => void;
   /** Mark the row a drop would land before, and only that one. */
-  markDrop: (row: HTMLElement) => void;
+  markDrop: (row: HTMLElement | null) => void;
 };
 
 /** Marks with Urgent read from Apple laid in: a row that had none gains them; the map is
@@ -2994,6 +2995,85 @@ const ReminderRow = memo(function ReminderRow({
         if (moving && moving !== reminder.guid) void act.current.reorder(moving, reminder.guid);
       }}
     >
+      {/* The grip, shown while the pointer is over the row: drag it among the reminders to
+          put it in order, onto a section to file it there, or onto another list in the
+          sidebar to move it there. Done with the pointer: the window keeps the page's own
+          drag and drop for files dropped from outside, so a row's never started on Windows. */}
+      {canReorder && depth === 0 && !reminder.completedAt && (
+        <span
+          className="rx-grip"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const start = { x: e.clientX, y: e.clientY };
+            let going = false;
+            type Target = { kind: "row" | "list" | "section"; id: string; el: HTMLElement };
+            let target: Target | null = null;
+            const ghost = document.createElement("div");
+            ghost.className = "rx-drag-ghost";
+            ghost.textContent = reminder.title || t("reminders.newReminder");
+            const mark = (to: Target | null) => {
+              document.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+              act.current.markDrop(null);
+              if (!to) return;
+              if (to.kind === "row") act.current.markDrop(to.el);
+              else to.el.classList.add("is-drop-target");
+            };
+            const find = (x: number, y: number): Target | null => {
+              const el = document.elementFromPoint(x, y) as HTMLElement | null;
+              if (!el) return null;
+              const list = el.closest<HTMLElement>("[data-list-drop]");
+              if (list) return list.dataset.listDrop && list.dataset.listDrop !== reminder.listGuid ? { kind: "list", id: list.dataset.listDrop, el: list } : null;
+              const section = el.closest<HTMLElement>("[data-section]");
+              if (section?.dataset.section) return { kind: "section", id: section.dataset.section, el: section };
+              const row = el.closest<HTMLElement>(".rx-row[data-guid]");
+              if (row?.dataset.guid && row.dataset.guid !== reminder.guid && !row.classList.contains("is-subtask") && !row.classList.contains("is-done"))
+                return { kind: "row", id: row.dataset.guid, el: row };
+              return null;
+            };
+            const move = (m: PointerEvent) => {
+              if (!going && Math.hypot(m.clientX - start.x, m.clientY - start.y) < 5) return;
+              if (!going) {
+                going = true;
+                document.body.appendChild(ghost);
+                act.current.startDrag(reminder.guid);
+              }
+              ghost.style.left = `${m.clientX + 12}px`;
+              ghost.style.top = `${m.clientY + 8}px`;
+              target = find(m.clientX, m.clientY);
+              mark(target);
+            };
+            const up = (event: PointerEvent) => {
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", up);
+              window.removeEventListener("pointercancel", up);
+              ghost.remove();
+              mark(null);
+              if (!going) return;
+              act.current.endDrag();
+              const to = event.type === "pointercancel" ? null : target as Target | null;
+              if (!to) return;
+              if (to.kind === "row") void act.current.reorder(reminder.guid, to.id);
+              else if (to.kind === "list") void act.current.moveToList(reminder, to.id);
+              else void act.current.moveToSection(reminder, to.id === "loose" ? null : to.id);
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
+            window.addEventListener("pointercancel", up);
+          }}
+        >
+          <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true">
+            {[3, 8, 13].map((y) => (
+              <g key={y}>
+                <circle cx="2.5" cy={y} r="1.4" fill="currentColor" />
+                <circle cx="7.5" cy={y} r="1.4" fill="currentColor" />
+              </g>
+            ))}
+          </svg>
+        </span>
+      )}
       <button
         className="rx-tick"
         role="checkbox"
