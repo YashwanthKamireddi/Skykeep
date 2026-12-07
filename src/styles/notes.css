@@ -6,9 +6,16 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--folders-w, var(--source-w)) minmax(250px, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--folders-w, var(--source-w)) var(--list-w, minmax(250px, 320px)) minmax(0, 1fr);
   position: relative;
 }
+/* The list of notes' edge, dragged as the folders' is. */
+.notes-list-edge {
+  position: absolute; top: 0; bottom: 0; width: 8px;
+  left: calc(var(--folders-w, var(--source-w)) + var(--list-w, 320px) - 4px);
+  cursor: col-resize; z-index: 2; touch-action: none;
+}
+@media (max-width: 1000px) { .notes-list-edge { display: none; } }
 /* The folders' edge, dragged to make them wider or narrower, as on the Mac; a double-click
    fits the longest name. Over the hairline, wider than it, so it is easy to catch. */
 .notes-folders-edge {
@@ -45,7 +52,7 @@
 .notes-folder-picker { display: none; margin-bottom: 8px; }
 .notes-folder-picker .picker { width: 100%; }
 
-.note-rows { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px 12px; }
+.notes-list-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px 12px; }
 
 /* A group's heading, as Notes writes "Today" or "Previous 7 Days" over the list. It scrolls
    with its notes: held at the top it needed an opaque band of its own, and over the pane's
@@ -60,6 +67,12 @@
   font-weight: 700;
 }
 .notes-section:first-child { padding-top: 4px; }
+
+.notes-subfolders { margin-bottom: 12px; }
+.notes-subfolder-list { list-style: none; margin: 0; padding: 0; }
+.notes-subfolder-list > li + li { border-top: var(--hairline) solid var(--separator); }
+.notes-subfolder.source-row { gap: 8px; width: 100%; padding: 7px 10px; }
+.notes-subfolder .source-name { flex: 1; }
 
 /* Two lines — title, then date and snippet — and, for a note with a picture, that picture
    small at the end, across both (`.note-row-thumb`). A grid so the picture takes a column of
@@ -86,13 +99,12 @@
   border-radius: 0 0 calc(var(--r-row) + 1px) calc(var(--r-row) + 1px);
 }
 .note-row:hover { background: var(--fill-hover); }
-/* The selection, as Notes draws it: the whole row in the Notes yellow, its words in ink, while
-   the list has focus; the neutral fill once focus is elsewhere — in the note being written, say.
-   A bar at the row's leading edge is no part of the Mac's look. */
-.note-row[aria-selected="true"] { background: var(--fill-selected); box-shadow: none; }
-.note-rows:focus-within .note-row[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
-.note-rows:focus-within .note-row[aria-selected="true"] :is(.note-row-when, .note-row-lock) { color: var(--on-accent); }
-.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: var(--on-accent-2); }
+/* As Notes draws it: the note that is open filled in the app's amber, whole, whether or not
+   the list has focus, its second line in the same colour as its title. */
+.note-row[aria-selected="true"] { background: var(--sk-amber); box-shadow: none; }
+.note-row[aria-selected="true"] :is(.note-row-snippet, .note-row-when, .note-row-lock) { color: inherit; }
+/* And each note set in from its group's heading ("Pinned", "Notes"), as Notes sets them. */
+.note-row { padding-left: 32px; }
 .note-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .note-row-title {
   display: flex;
@@ -224,6 +236,41 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 /* A folder row: the folder, and its ⋯ on hover, as Notes on icloud.com draws it. */
 .notes-folder-row { position: relative; display: flex; align-items: center; }
+/* The arrow that folds a folder holding folders, as in Notes: it turns down when open. */
+.notes-folder-fold {
+  position: absolute; top: 50%; z-index: 1; display: grid; place-items: center;
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px;
+  background: none; color: var(--text-3); cursor: pointer;
+  transform: translateY(-50%); transition: transform 0.12s ease;
+}
+.notes-folder-fold:hover { color: var(--text); }
+.notes-folder-fold.is-open { transform: translateY(-50%) rotate(90deg); }
+/* The sidebar's folders and tags scroll on their own, so what stands under them — New Folder,
+   the apps button and the account — is always in view however many folders there are. */
+.notes .notes-folders { overflow: hidden; }
+.notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
+.notes .notes-folders > .side-add { margin-top: 0; flex: none; }
+/* "iCloud Notes" over the folders, as iCloud's own Notes heads its window. */
+.notes-brand { padding: 2px 8px 10px; color: var(--text); font-size: var(--t-17, 17px); font-weight: 600; letter-spacing: -0.01em; }
+.notes-brand span { color: var(--sk-amber); font-weight: 700; }
+/* The tags of every note, under the folders, as Notes lists them. */
+.notes-tags { display: flex; flex-direction: column; gap: 6px; padding: 12px 8px 4px; }
+.notes-tags-title {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; border: 0;
+  background: none; color: var(--text-3); font: inherit; font-size: var(--t-12, 12px); font-weight: 600; cursor: pointer; text-align: start;
+}
+.notes-tags-title:hover { color: var(--text); }
+.notes-tags-title svg { transition: transform 0.12s ease; }
+.notes-tags-title.is-open svg { transform: rotate(90deg); }
+.notes-tags-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.notes-tag {
+  padding: 3px 9px; border: 0; border-radius: 999px; cursor: pointer;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text); font-size: var(--t-13, 13px);
+}
+.notes-tag:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.notes-tag[aria-pressed="true"] { background: var(--accent-strong); color: var(--on-accent, #fff); }
+.notes-tag:focus-visible { outline: var(--focus-ring); }
 /* A note as iCloud keeps it, from its own runs. Sizes: title 24,
    heading 19, subheading 16, body 15. */
 .note-read { cursor: text; outline: none; }
@@ -474,6 +521,13 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .nf-picture figcaption { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 12px;
   background: var(--veil-thick); -webkit-backdrop-filter: var(--veil-filter); backdrop-filter: var(--veil-filter);
   box-shadow: var(--veil-float); color: var(--text); font-size: var(--t-13); align-self: center; max-width: 100%; }
+/* The picture's frame: as big as the picture fits; enlarged, the window's whole width and
+   height with scroll bars to move through it. */
+.nf-picture-pane { display: flex; justify-content: center; min-height: 0; border-radius: 12px; }
+.nf-picture-pane img { cursor: zoom-in; }
+.nf-picture.is-zoomed { width: 92vw; max-width: 92vw; height: 90vh; }
+.nf-picture.is-zoomed .nf-picture-pane { flex: 1; overflow: auto; display: block; }
+.nf-picture.is-zoomed .nf-picture-pane img { max-width: none; max-height: none; cursor: zoom-out; display: block; }
 .nf-picture-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* A block quote, as Notes draws one: a grey bar down the left of every quoted line, one
@@ -521,6 +575,44 @@ textarea.note-title::placeholder { color: var(--text-3); }
   display: inline; padding: 0; margin: 0; background: none; color: inherit; font-size: inherit;
 }
 .nf-inline { color: var(--accent-strong); font-weight: 500; }
+/* A #tag, as Notes sets one: the accent, on a soft ground of it. */
+.nf-inline.nf-tag {
+  padding: 1px 6px; border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-strong) 16%, transparent);
+}
+/* The Add Link box's parts beyond its fields, as Notes' own Edit Link lays them out: a small
+   heading over each group, the notes found by title, the section and name rows, Remove Link. */
+.link-box-label { display: block; padding: 6px 4px 4px; color: var(--text-3); font-size: var(--t-12, 12px); font-weight: 600; }
+.link-box-note-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-box-found { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 4px; }
+.link-box-found button {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font: inherit; font-size: var(--t-13, 13px); text-align: start; cursor: pointer;
+}
+.link-box-found button:hover, .link-box-found button:focus-visible { background: var(--fill-hover); outline: none; }
+.link-box-found span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-box-pick { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 4px; }
+.link-box-pick select { border: 0; border-radius: 6px; padding: 5px 6px; background: var(--fill-hover); color: var(--text); font: inherit; font-size: var(--t-13, 13px); }
+.link-box-pick-list { max-height: 220px; overflow-y: auto; }
+.link-box-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 4px; font-size: var(--t-13, 13px); }
+.link-box-row select { max-width: 60%; min-width: 0; border: 0; border-radius: 6px; padding: 3px 6px; background: var(--fill-hover); color: var(--text); font: inherit; }
+.link-box-remove {
+  width: 100%; margin-top: 6px; padding: 7px 8px; border: 0; border-radius: 8px; background: none;
+  color: var(--sk-red, #ff453a); font: inherit; font-size: var(--t-13, 13px); text-align: start; cursor: pointer;
+}
+.link-box-remove:hover { background: var(--fill-hover); }
+/* The section a link went to, marked a moment, as Notes marks it. */
+.nf-sought { border-radius: 4px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); transition: background 0.4s ease; }
+/* A line of three dashes, drawn as the divider line: its dashes stay in the text, unseen. */
+.nf-rule {
+  color: transparent; caret-color: var(--text); user-select: none;
+  background: linear-gradient(var(--separator), var(--separator)) left center / 100% 1px no-repeat;
+}
+/* A divider line (iOS 27): a rule the width of the note. */
+.note-rich .nf-attachment.is-divider, .nf-attachment.is-divider {
+  display: block; width: 100%; padding: 0; margin: 6px 0; background: none;
+}
+.nf-attachment.is-divider hr { margin: 0; border: 0; border-top: 1px solid var(--separator); }
 .notes-folder-rename { width: 100%; }
 
 /* An attachment not yet known: a quiet frame holding its place, no words, no motion — never
@@ -626,3 +718,250 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+/* "Fijadas" folds away as Notes folds Pinned: the heading is a button, a pin before it and a
+   chevron at its end that points down while open. */
+.notes-section-fold {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; background: none; text-align: left; cursor: default; border-radius: 6px;
+}
+.notes-section-fold:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.notes-section-pin { color: var(--text-2, currentColor); opacity: .8; }
+.notes-section-name { flex: 1; }
+.notes-section-chevron { opacity: .6; transition: transform .15s ease; }
+.notes-section-fold.is-open .notes-section-chevron { transform: rotate(90deg); }
+
+/* Sections that fold (NoteEditor, sectionFold): the arrow sits in the margin left of a Title,
+   Heading or Subheading, seen while the pointer is over it — always while folded — and turns
+   down while open, as Notes draws it. What a fold hides is gone from the page, not the note. */
+.note-rich .nf-section { position: relative; }
+.note-rich .nf-fold {
+  position: absolute; left: -22px; top: 0.25em;
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; color: var(--accent-strong, var(--accent)); cursor: default;
+  opacity: 0; transition: opacity .12s ease;
+  user-select: none;
+}
+.note-rich .nf-fold svg { transform: rotate(90deg); transition: transform .15s ease; }
+.note-rich .nf-fold.is-folded svg { transform: none; }
+.note-rich .nf-section:hover > .nf-fold, .note-rich .nf-fold.is-folded, .note-rich .nf-fold:focus-visible { opacity: 1; }
+.note-rich .nf-fold:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.note-rich .nf-folded-away { display: none; }
+/* Room for the fold arrows: the scroller reaches 24px into the note's left padding, and the
+   text stays where it was. Without it, its overflow cut the arrows off. */
+.note-editor { margin-left: -24px; padding-left: 24px; }
+
+/* Enlazar a, as the phone has it: wider, every note folder by folder with a field to narrow
+   them, and the chosen note's sections as a list to pick from. */
+.link-box-filter { margin-top: 2px; }
+.link-box-pick-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 2px 0; }
+.link-box-folder { display: flex; align-items: center; gap: 6px; padding: 8px 6px 3px; color: var(--text-3); font-size: var(--t-12, 12px); font-weight: 600; }
+.link-box-pick-note { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 6px; padding: 6px 8px;
+  background: none; color: var(--text); font: inherit; font-size: var(--t-13, 13px); text-align: left; cursor: default; }
+.link-box-pick-note:hover, .link-box-pick-note:focus-visible { background: var(--fill-hover); outline: none; }
+.link-box-pick-note span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-box-empty { margin: 8px 6px; color: var(--text-3); font-size: var(--t-13, 13px); }
+.link-box-sections { display: flex; flex-direction: column; gap: 1px; max-height: 220px; overflow-y: auto; padding: 0 0 4px; }
+.link-box-section { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 6px; padding: 6px 6px;
+  background: none; color: var(--text); font: inherit; font-size: var(--t-13, 13px); text-align: left; cursor: default; }
+.link-box-section:hover { background: var(--fill-hover); }
+.link-box-section[aria-checked="true"] { color: var(--accent-strong, var(--accent)); font-weight: 600; }
+.link-box-section span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-box-section-check { flex: none; width: 16px; display: inline-flex; justify-content: center; }
+
+/* Añade un enlace, as the phone's sheet: round ✕ and ✓ at the top, rounded fields on a
+   grouped background, the section as a row with its value and a chevron. */
+.link-sheet { padding: 10px 12px 12px; }
+.link-sheet-head { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: 8px; padding: 2px 0 6px; }
+.link-sheet-title { text-align: center; font-weight: 700; font-size: var(--t-15, 15px); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-sheet-round { width: 32px; height: 32px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fill-hover); color: var(--text); cursor: default; }
+.link-sheet-round:hover { filter: brightness(1.15); }
+.link-sheet-round.is-done { background: var(--accent); color: #fff; }
+.link-sheet-round.is-done:disabled { background: var(--fill-hover); color: var(--text-3); }
+.link-sheet-round.is-blank { background: none; }
+.link-sheet-field { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 12px; padding: 9px 12px;
+  background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); font: inherit; font-size: var(--t-14, 14px); text-align: left; }
+.link-sheet-field input, .link-sheet-field textarea { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; resize: none; padding: 0; }
+.link-sheet-field.is-tall { align-items: flex-start; min-height: 64px; }
+.link-sheet-field:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.link-sheet-plus, .link-sheet-clear { flex: none; border: 0; background: none; padding: 0; display: inline-flex; cursor: default; }
+.link-sheet-plus { color: var(--accent-strong, var(--accent)); }
+.link-sheet-clear { color: var(--text-3); }
+.link-sheet-row { margin-top: 10px; cursor: default; }
+.link-sheet-row:disabled { opacity: .55; }
+.link-sheet-row > span:first-child { flex: 1; }
+.link-sheet-value { color: var(--text-3); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-sheet .link-box-label { padding: 12px 4px 6px; font-size: var(--t-13, 13px); }
+.link-box-section-words { flex: 1; }
+.link-box-section-kind { flex: none; color: var(--text-3); font-size: var(--t-12, 12px); font-weight: 400; }
+.link-box-section.is-title .link-box-section-words { font-weight: 700; }
+.link-box-section.is-heading .link-box-section-words { font-weight: 600; }
+.link-box-section.is-subheading .link-box-section-words { padding-left: 8px; }
+.link-box-section.is-quote .link-box-section-words { padding-left: 8px; border-left: 2px solid var(--text-3); font-style: italic; }
+.link-sheet .link-box-sections { max-height: 320px; }
+
+/* Back after a followed link: the note it came from, in the note's bar, as Notes shows it. */
+.note-link-back { display: inline-flex; align-items: center; gap: 2px; max-width: 260px; min-width: 0; margin-right: auto;
+  border: 0; border-radius: 8px; padding: 4px 8px 4px 4px; background: none; color: var(--accent-strong, var(--accent));
+  font: inherit; font-size: var(--t-13, 13px); font-weight: 600; cursor: default; }
+.note-link-back:hover { background: var(--fill-hover); }
+.note-link-back span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The note's bar in three: Back (after a link) at the left, the tools centred over the note,
+   and the date at the right. */
+.note-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.note-bar > .compact-back, .note-bar > .note-link-back { grid-column: 1; grid-row: 1; justify-self: start; margin-right: 0; }
+.note-bar > .note-bar-actions { grid-column: 2; grid-row: 1; }
+.note-bar > .note-when { grid-column: 3; grid-row: 1; text-align: right; }
+
+/* A floated note (apps::note_float): the note alone, with its bar, in a small window. */
+.notes.is-float { grid-template-columns: minmax(0, 1fr); }
+.notes.is-float > .notes-folders, .notes.is-float > .notes-list,
+.notes.is-float > .notes-folders-edge, .notes.is-float > .notes-list-edge { display: none; }
+.notes.is-float .note-body { display: flex; padding-left: 16px; }
+.notes.is-float .compact-back, .notes.is-float .note-link-back { display: none; }
+
+/* The Aa panel as a ribbon under the note's bar (FormatRibbon): the style and the colour as
+   drop-downs, the marks, link and line tools as buttons, in one row centred over the note. */
+.format-ribbon { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px;
+  margin: -4px 18px 10px 0; padding: 3px 6px; border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent); }
+.fr-button { height: 28px; min-width: 30px; border: 0; border-radius: 7px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  background: none; color: var(--text); font: inherit; font-size: var(--t-13, 13px); cursor: default; }
+.fr-button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.fr-button[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.fr-style { min-width: 128px; justify-content: space-between; font-weight: 600; }
+.fr-style span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-sep { width: 1px; height: 18px; margin: 0 4px; background: color-mix(in srgb, var(--text) 14%, transparent); }
+.fr-drop { position: relative; }
+.fr-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 220px; padding: 6px;
+  border-radius: 12px; background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter); backdrop-filter: var(--veil-filter);
+  box-shadow: var(--veil-float, 0 12px 32px rgba(0,0,0,.35)); }
+.fr-colours { left: auto; right: 0; min-width: 0; display: flex; gap: 10px; padding: 10px 12px; }
+.fr-swatch { width: 14px; height: 14px; border-radius: 50%; background: var(--swatch, var(--text)); }
+.fr-swatch.is-none { background: none; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.notes.is-float .format-ribbon { margin-right: 0; }
+
+
+/* The bar never wraps onto a second line: narrow, the ribbon gives way to the Aa button. */
+.note-bar-actions { flex-wrap: nowrap; }
+
+/* Lists drop-down as the phone's: Nada, a line, then each list with its picture. */
+.fr-lists { min-width: 230px; }
+.fr-menu-sep { display: block; height: 1px; margin: 4px 8px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.fr-list-glyph { display: inline-flex; width: 26px; justify-content: center; }
+
+/* A note being dragged onto a folder: its title by the pointer, the folder under it lit. */
+.note-drag-ghost { position: fixed; z-index: 100; pointer-events: none; max-width: 260px; padding: 6px 10px; border-radius: 8px;
+  background: var(--accent); color: #1a1a1a; font-size: var(--t-13, 13px); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.notes-folder-row.is-drop > .notes-folder { background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 6px; }
+
+/* The lists drop-down: check, picture and words on one line. */
+.fr-lists .fp-style { display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; text-align: left; }
+.fr-lists .fp-check { flex: none; width: 16px; display: inline-flex; justify-content: center; }
+
+.notes-folder.is-drop-root { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* The rounded bar holds the editing tools too: the ribbon has no box of its own there. */
+.note-bar-actions .format-ribbon { display: contents; }
+.note-bar-actions .fr-button { height: var(--h-tool, 30px); }
+.note-bar-actions { flex-wrap: nowrap; }
+.note-bar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+/* The date at the foot of the note, to the right. */
+.note-when.note-when-foot { flex: none; padding: 6px 18px 8px 0; text-align: right; }
+
+
+:root {
+  --note-code-bg: #e9e9e9;
+  --note-code-text: #333;
+  --note-code-hover: #d9d9d9;
+  --note-code-divider: #d4d4d4;
+}
+
+:root[data-theme="dark"] {
+  --note-code-bg: #2a2a2a;
+  --note-code-text: #ccc;
+  --note-code-hover: #3c3c3c;
+  --note-code-divider: #414141;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --note-code-bg: #2a2a2a;
+    --note-code-text: #ccc;
+    --note-code-hover: #3c3c3c;
+    --note-code-divider: #414141;
+  }
+}
+
+.nf-code-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 4px 8px;
+  background: var(--note-code-bg);
+  color: var(--note-code-text);
+  border-radius: 8px 8px 0 0;
+  border-bottom: 1px solid var(--note-code-divider);
+}
+.nf-code-toolbar.is-collapsed { border-radius: 8px; margin-bottom: 10px; border-bottom-color: transparent; }
+.nf-code-toolbar:has(+ .nf-folded-away), .note-rich .nf-code-hidden { display: none; }
+.nf-code-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 6px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  white-space: nowrap;
+  font: inherit;
+  font-size: var(--t-12);
+  cursor: pointer;
+}
+.nf-code-toolbar button:hover { background: var(--note-code-hover); }
+.nf-code-toolbar button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.nf-code-toggle::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.nf-code-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg); }
+.note-rich .nf-p.nf-code-line, .note-formatted .nf-code-line {
+  padding: 0 12px;
+  background: var(--note-code-bg);
+  color: var(--note-code-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.note-rich .nf-code-toolbar + .nf-p.nf-code-line, .note-formatted .nf-code-toolbar + .nf-code-line { padding-top: 7px; }
+.note-rich .nf-p.nf-code-line.is-last, .note-formatted .nf-code-line.is-last {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-radius: 0 0 8px 8px;
+}
+
+.shortcut-app-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 16px; }
+.shortcut-app-tabs button { font: inherit; color: inherit; background: transparent; padding: 6px 10px;
+  border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
+.shortcut-app-tabs button[aria-selected="true"] { border-color: currentColor; font-weight: 600; }
+.shortcut-app-tabs button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+
+.folder-password label { display: grid; gap: .35rem; text-align: left; }
+.folder-password label + label { margin-top: .75rem; }
+.folder-password input { width: 100%; min-width: 0; }
+.folder-password .confirm-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.folder-password .confirm-actions > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.folder-password [role="alert"] { color: var(--danger); }
+.note-body > .notes-empty { margin: auto; }

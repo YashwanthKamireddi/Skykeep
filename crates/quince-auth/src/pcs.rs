@@ -382,6 +382,24 @@ impl Client {
         // key, and an answer with no word of recovery either way: not something to read as
         // "nothing to approve", which would leave its services failing without saying why.
         let said_adp = self.data_protection_on();
+        // MODDED: Advanced Data Protection only remembered from an earlier run — the sign-in
+        // does not say it, nothing was refused in this one — and Apple answering for the
+        // account (web access allowed) with no word of recovery, as it does for an account
+        // without it: the account no longer has it (turned off since, or Apple let go of what
+        // it once showed). Forgotten, so its services are read again; a refusal for want of a
+        // key would bring the approval back. Without this the card failed on every Sync Now
+        // and Notes, Reminders, Photos and iCloud Drive stayed paused for good.
+        if said_adp
+            && state.flag("isICDRSDisabled").is_none()
+            && state.flag("isWebAccessAllowed") == Some(true)
+            && self.session.data_protection != Some(true)
+            && self.pcs.stale.is_empty()
+        {
+            self.session.data_protection_seen = None;
+            self.session.pcs_until.clear();
+            self.keep();
+            return Ok(DataAccess::Open);
+        }
         if said_adp && state.flag("isICDRSDisabled").is_none() {
             return Err(Error::Protocol(format!(
                 "Apple didn't say whether this session may read your encrypted data (HTTP {})",

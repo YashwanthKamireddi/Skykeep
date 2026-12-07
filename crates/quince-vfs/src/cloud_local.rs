@@ -889,6 +889,46 @@ async fn keep_or_free(path: &Path) {
     }
 }
 
+/// Everything under `root` kept on this computer: every folder listed (which makes its
+/// placeholders), every file marked "Always keep on this device" and fetched whole. Run off the
+/// provider's runtime: each folder listed and each file fetched is a request the provider
+/// answers. Returns how many files were fetched and how many could not be.
+pub fn keep_all(root: &Path) -> (usize, usize) {
+    use std::os::windows::fs::MetadataExt;
+    let (mut fetched, mut failed) = (0, 0);
+    let mut queue = std::collections::VecDeque::from([root.to_path_buf()]);
+    while let Some(dir) = queue.pop_front() {
+        let _ = pin(&dir);
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = std::fs::metadata(&path) else { continue };
+            if meta.is_dir() {
+                queue.push_back(path);
+                continue;
+            }
+            let _ = pin(&path);
+            if meta.file_attributes() & NOT_ALL_HERE != 0 {
+                match hydrate(&path) {
+                    Ok(()) => fetched += 1,
+                    Err(e) => {
+                        failed += 1;
+                        crate::note_about(&format!("keeping a file on this device: {e}"), &path.display().to_string());
+                    }
+                }
+            }
+        }
+    }
+    (fetched, failed)
+}
+
+/// The "Always keep on this device" mark, as Explorer's menu sets it.
+fn pin(path: &Path) -> windows::core::Result<()> {
+    let handle = crate::cloud::open_attributes(path)?;
+    // SAFETY: our handle.
+    unsafe { CfSetPinState(handle.0, CF_PIN_STATE_PINNED, CF_SET_PIN_FLAG_NONE, None) }
+}
+
 fn hydrate(path: &Path) -> windows::core::Result<()> {
     let handle = crate::cloud::open_attributes(path)?;
     // SAFETY: our handle; the whole file (length -1).

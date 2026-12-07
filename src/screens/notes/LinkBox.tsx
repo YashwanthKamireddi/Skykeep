@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Type, Unlink } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CirclePlus, CircleX, Folder, LockKeyhole, NotebookText, Search, X } from "lucide-react";
 import { Portal } from "../../components/Portal";
-import { useI18n } from "../../lib/i18n";
-import { api } from "../../lib/ipc";
+import { useI18n, type Key } from "../../lib/i18n";
+import { api, nestFolders, type NoteFolder } from "../../lib/ipc";
+import { linkedNote } from "../../lib/links";
 import { linkAddress } from "./linking";
+import { matchesNoteTitle } from "./found";
+import { usePublicNoteIds } from "../../lib/noteFolderLocks";
 
 /** What the box was opened on: where, the link already there, and whether text is asked for. */
 export type LinkAsk = {
@@ -16,13 +19,36 @@ export type LinkAsk = {
   href: string | null;
   /** Nothing selected and no link there: the words to show are asked for too. */
   needsText: boolean;
+  /** The note being edited: with nothing in Link To, a section of it is what is linked. */
+  self?: string | null;
+  /** The words selected, or the link's own: the name the link starts with. */
+  selected?: string;
 };
 
+/** A note a link can point at. */
+type Target = { guid: string; title: string };
+/** A note in the + list, with where it is filed and when it last changed. */
+type Listed = Target & { folder: string | null; at: number };
+/** A line a link can go to: its paragraph id, its words and its kind. */
+type Section = [string, string, string];
+
+const KIND: Record<string, Key> = {
+  title: "notes.styleTitle",
+  heading: "notes.styleHeading",
+  subheading: "notes.styleSubheading",
+  quote: "notes.styleQuote" as Key,
+};
+
+/** The address Notes writes for a link to a note, or to a section of it. */
+const noteHref = (guid: string, paragraph: string | null) =>
+  `applenotes://showNote?identifier=${guid}${paragraph ? `&paragraphID=${paragraph}` : ""}`;
+
 /**
- * Add Link (Command-K on a Mac), drawn as Notes' own link popover and as this app's other
- * glass surfaces are: one field for the address, a second for the words to show only when
- * nothing is selected, no buttons. Return adds it, Escape or a click away leaves the note as it
- * was; on a link already there, the unlink symbol in the field takes it off.
+ * Add a Link, laid out as the phone's sheet: ✕ and ✓ at the top; Link To — an address, or a
+ * whole note, found by its title or picked with ⊕ from every folder by searching; or else
+ * Link to Section, a title, heading, subheading or quote of this same note; and the Name, with
+ * a button to clear it. A note and a section exclude each other: choosing one clears the other. Return or ✓ adds it, Escape or ✕
+ * leaves the note as it was; on a link already there, Remove Link takes it off.
  */
 export function LinkBox({
   ask,
@@ -38,18 +64,73 @@ export function LinkBox({
 }) {
   const { t } = useI18n();
   const box = useRef<HTMLFormElement | null>(null);
-  const [address, setAddress] = useState(ask.href ?? "");
-  const [text, setText] = useState("");
+  const linked = ask.href ? linkedNote(ask.href) : null;
+  const [address, setAddress] = useState(linked ? "" : ask.href ?? "");
+  const sectionLinked = Boolean(ask.href && /[?&]paragraphID=/i.test(ask.href) && linked === ask.self);
+  const [note, setNote] = useState<Target | null>(linked && !sectionLinked ? { guid: linked, title: "" } : null);
+  const [rawFound, setFound] = useState<Target[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [section, setSection] = useState<string | null>(
+    ask.href && linked === ask.self ? /[?&]paragraphID=([0-9a-f-]{36})/i.exec(ask.href)?.[1]?.toUpperCase() ?? null : null,
+  );
+  const [name, setName] = useState(ask.selected ?? "");
+  // The name follows the note or section chosen until it is typed in.
+  const [named, setNamed] = useState(Boolean(ask.selected?.trim()));
   const [wrong, setWrong] = useState(false);
-  const field = useRef<HTMLInputElement | null>(null);
-  const [pos, setPos] = useState({ left: ask.at.x, top: ask.at.bottom + 6, width: 280 });
+  // Which view the sheet shows: the fields, the notes to pick from, or the sections.
+  const publicNotes = usePublicNoteIds();
+  const found = rawFound.filter((target) => !publicNotes || publicNotes.has(target.guid) || matchesNoteTitle(target.title, address)).slice(0, 6);
+  const [view, setView] = useState<"main" | "notes" | "sections">("main");
+  const [folders, setFolders] = useState<{ folder: NoteFolder; depth: number }[]>([]);
+  const [listed, setListed] = useState<Listed[]>([]);
+  const [filter, setFilter] = useState("");
+  useEffect(() => {
+    if (view !== "notes") return undefined;
+    let live = true;
+    api.noteFolders().then(
+      (all) => {
+        if (live && Array.isArray(all)) setFolders(nestFolders(all.filter((f) => f.guid !== "TrashFolder-CloudKit")));
+      },
+      () => {},
+    );
+    api.notesIn(null).then(
+      (notes) => {
+        if (live && Array.isArray(notes))
+          setListed(
+            notes
+              .filter((n) => n.folderGuid !== "TrashFolder-CloudKit")
+              .map((n) => ({ guid: n.guid, title: n.title, folder: n.folderGuid, at: n.modifiedAt ?? 0 })),
+          );
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [view]);
+  const groups = (() => {
+    const words = filter.trim().toLocaleLowerCase();
+    const shown = listed.filter((n) => !words || n.title.toLocaleLowerCase().includes(words));
+    const by = new Map<string | null, Listed[]>();
+    for (const n of shown) by.set(n.folder, [...(by.get(n.folder) ?? []), n]);
+    const out: { key: string; name: string; depth: number; notes: Listed[] }[] = [];
+    for (const { folder: f, depth } of folders) {
+      const notes = by.get(f.guid);
+      if (notes?.length) out.push({ key: f.guid, name: f.title, depth, notes: notes.sort((a, b) => b.at - a.at) });
+      by.delete(f.guid);
+    }
+    const rest = [...by.values()].flat();
+    if (rest.length) out.push({ key: "", name: t("sidebar.notes"), depth: 0, notes: rest.sort((a, b) => b.at - a.at) });
+    return out;
+  })();
+  const field = useRef<HTMLTextAreaElement | null>(null);
+  const [pos, setPos] = useState({ left: ask.at.x, top: ask.at.bottom + 6, width: 400 });
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    // Inside the note: as wide as there is room for, up to 280, never over the list beside it.
     const area = ask.within;
-    const room = Math.max(200, area.right - area.left - 16);
-    const width = Math.min(280, room);
+    const room = Math.max(240, area.right - area.left - 16);
+    const width = Math.min(420, room);
     const height = el.offsetHeight;
     const lo = Math.max(8, area.left + 8);
     const hi = Math.min(window.innerWidth, area.right) - width - 8;
@@ -58,9 +139,8 @@ export function LinkBox({
     const below = ask.at.bottom + 6;
     const top = below + height <= floor ? below : Math.max(Math.max(8, area.top + 4), ask.at.top - height - 6);
     setPos({ left, top, width });
-  }, [ask, wrong]);
-  // A link just copied is what is wanted nine times in ten: offered in the field, selected, so
-  // Return takes it and typing replaces it — as Mac apps offer the clipboard's address.
+  }, [ask, wrong, note, found.length, sections.length, view, listed.length]);
+  // A link just copied is what is wanted nine times in ten: offered in the field, selected.
   useEffect(() => {
     if (ask.href) return;
     let live = true;
@@ -80,15 +160,67 @@ export function LinkBox({
       live = false;
     };
   }, [ask.href]);
+  // The note a link already points at, by its title.
+  useEffect(() => {
+    if (!linked || sectionLinked) return;
+    let live = true;
+    api.notesIn(null).then(
+      (all) => {
+        const at = Array.isArray(all) ? all.find((n) => n.guid === linked) : undefined;
+        if (live && at) setNote({ guid: linked, title: at.title });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [linked, sectionLinked]);
+  // What is typed is a note's title unless it is an address: the notes that hold it, offered.
+  useEffect(() => {
+    const typed = address.trim();
+    if (note || typed.length < 2 || linkAddress(typed)) {
+      setFound([]);
+      return undefined;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api.notesSearch(typed).then(
+        (notes) => {
+          if (live && Array.isArray(notes)) setFound(notes.map((n) => ({ guid: n.guid, title: n.title })));
+        },
+        () => {},
+      );
+    }, 150);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [address, note]);
+  // The sections a link can go to are this note's own, asked of Apple.
+  const sectionsOf = ask.self ?? null;
+  useEffect(() => {
+    setSections([]);
+    if (!sectionsOf) return undefined;
+    let live = true;
+    api.noteSections(sectionsOf).then(
+      (list) => {
+        if (live && Array.isArray(list)) setSections(list);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [sectionsOf]);
   useEffect(() => {
     const down = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) onCancel(false);
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onCancel(true);
-      }
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (view !== "main") setView("main");
+      else onCancel(true);
     };
     const resize = () => onCancel(true);
     document.addEventListener("mousedown", down);
@@ -99,65 +231,256 @@ export function LinkBox({
       window.removeEventListener("keydown", key);
       window.removeEventListener("resize", resize);
     };
-  }, [onCancel]);
+  }, [onCancel, view]);
 
-  const title = ask.href ? t("notes.editLink") : t("notes.addLink");
+  const sectionWords = sections.find(([id]) => id === section)?.[1] ?? null;
+  // The name shown: what was typed, or else the section's or the note's own words.
+  const shownName = named ? name : note?.title ?? sectionWords ?? name;
+  const ready = Boolean(note || linkAddress(address.trim()) || (section && sectionsOf));
+  const submit = () => {
+    if (note) {
+      onDone(noteHref(note.guid, null), shownName);
+      return;
+    }
+    if (section && sectionsOf) {
+      onDone(noteHref(sectionsOf, section), shownName);
+      return;
+    }
+    const href = linkAddress(address);
+    if (!href) {
+      setWrong(true);
+      return;
+    }
+    onDone(href, shownName);
+  };
+  const title = ask.href ? t("notes.editLink") : t("notes.addLinkSheet" as Key);
   return (
     <Portal>
       <form
         ref={box}
-        className="link-box popover"
+        className="link-box popover link-sheet"
         role="dialog"
         aria-label={title}
         style={{ left: pos.left, top: pos.top, width: pos.width }}
         onSubmit={(e) => {
           e.preventDefault();
-          const href = linkAddress(address);
-          if (!href) {
-            setWrong(true);
-            return;
-          }
-          onDone(href, text);
+          submit();
         }}
       >
-        <div className="search-field link-box-field">
-          <Link size={14} strokeWidth={2} aria-hidden="true" />
-          <input
-            ref={field}
-            autoFocus
-            aria-label={t("notes.linkTo")}
-            value={address}
-            inputMode="url"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            placeholder={t("notes.linkPlaceholder")}
-            aria-invalid={wrong}
-            aria-describedby={wrong ? "link-box-wrong" : undefined}
-            onChange={(e) => {
-              setAddress(e.target.value);
-              setWrong(false);
-            }}
-          />
-          {ask.href && (
-            <button type="button" className="icon-button small" aria-label={t("notes.removeLink")} title={t("notes.removeLink")} onClick={onRemove}>
-              <Unlink size={14} strokeWidth={2} aria-hidden="true" />
+        <header className="link-sheet-head">
+          {view === "main" ? (
+            <button type="button" className="link-sheet-round" aria-label={t("common.cancel")} onClick={() => onCancel(true)}>
+              <X size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" className="link-sheet-round" aria-label={t("notes.linkBack" as Key)} onClick={() => setView("main")}>
+              <ChevronLeft size={17} strokeWidth={2.2} aria-hidden="true" />
             </button>
           )}
-        </div>
-        {ask.needsText && (
-          <div className="search-field link-box-field">
-            <Type size={14} strokeWidth={2} aria-hidden="true" />
-            <input aria-label={t("notes.linkText")} value={text} placeholder={t("notes.linkTextPlaceholder")} onChange={(e) => setText(e.target.value)} />
+          <span className="link-sheet-title">
+            {view === "notes" ? t("notes.linkPick") : view === "sections" ? t("notes.linkSection") : title}
+          </span>
+          {view === "main" ? (
+            <button type="submit" className="link-sheet-round is-done" aria-label={t("common.done" as Key)} disabled={!ready}>
+              <Check size={16} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="link-sheet-round is-blank" aria-hidden="true" />
+          )}
+        </header>
+
+        {view === "main" && (
+          <>
+            <span className="link-box-label">{t("notes.linkTarget")}</span>
+            {note ? (
+              <div className="link-sheet-field link-box-note">
+                <NotebookText size={15} strokeWidth={2} aria-hidden="true" />
+                <span className="link-box-note-name">{note.title || "…"}</span>
+                <button
+                  type="button"
+                  className="link-sheet-clear"
+                  aria-label={t("notes.removeLink")}
+                  onClick={() => {
+                    setNote(null);
+                    setSection(null);
+                    requestAnimationFrame(() => field.current?.focus());
+                  }}
+                >
+                  <CircleX size={17} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <div className="link-sheet-field is-tall">
+                <textarea
+                  ref={field}
+                  autoFocus
+                  rows={2}
+                  aria-label={t("notes.linkTo")}
+                  value={address}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  placeholder={t("notes.linkPlaceholder")}
+                  aria-invalid={wrong}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    setWrong(false);
+                    setSection(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+                {/* Every note, folder by folder, to choose one — the phone's ⊕. */}
+                <button
+                  type="button"
+                  className="link-sheet-plus"
+                  aria-label={t("notes.linkPick")}
+                  title={t("notes.linkPick")}
+                  onClick={() => setView("notes")}
+                >
+                  <CirclePlus size={20} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {!note && found.length > 0 && (
+              <div className="link-box-found" role="listbox">
+                {found.map((n) => (
+                  <button key={n.guid} type="button" role="option" aria-selected="false" onClick={() => { setNote(n); setFound([]); setSection(null); }}>
+                    {publicNotes && !publicNotes.has(n.guid)
+                      ? <LockKeyhole size={13} aria-label={t("notes.locked")} />
+                      : <NotebookText size={13} strokeWidth={2} aria-hidden="true" />}
+                    <span>{n.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="link-sheet-field link-sheet-row"
+              disabled={!sectionsOf || sections.length === 0}
+              onClick={() => setView("sections")}
+            >
+              <span>{t("notes.linkSection")}</span>
+              <span className="link-sheet-value">{sectionWords ?? t("notes.linkNoSection")}</span>
+              <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+
+            <span className="link-box-label">{t("notes.linkName")}</span>
+            <div className="link-sheet-field">
+              <input
+                aria-label={t("notes.linkName")}
+                value={shownName}
+                placeholder={t("notes.linkTextPlaceholder")}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNamed(true);
+                }}
+              />
+              {shownName && (
+                <button
+                  type="button"
+                  className="link-sheet-clear"
+                  aria-label={t("notes.linkClearName" as Key)}
+                  onClick={() => {
+                    setName("");
+                    setNamed(true);
+                  }}
+                >
+                  <CircleX size={17} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {wrong && (
+              <p className="link-box-wrong" role="alert">
+                {t("notes.linkWrong")}
+              </p>
+            )}
+            {ask.href && (
+              <button type="button" className="link-box-remove" onClick={onRemove}>
+                {t("notes.removeLink")}
+              </button>
+            )}
+          </>
+        )}
+
+        {view === "notes" && (
+          <div className="link-box-pick">
+            <div className="link-sheet-field link-box-filter">
+              <Search size={14} strokeWidth={2} aria-hidden="true" />
+              <input
+                autoFocus
+                aria-label={t("notes.linkSearchNotes" as Key)}
+                placeholder={t("notes.linkSearchNotes" as Key)}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </div>
+            <div className="link-box-pick-list" role="listbox" aria-label={t("notes.linkPick")}>
+              {groups.map((g) => (
+                <div key={g.key} role="group" aria-label={g.name}>
+                  <div className="link-box-folder" style={{ paddingLeft: `${6 + g.depth * 12}px` }}>
+                    <Folder size={13} strokeWidth={2} aria-hidden="true" />
+                    <span>{g.name}</span>
+                  </div>
+                  {g.notes.map((n) => (
+                    <button
+                      key={n.guid}
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      className="link-box-pick-note"
+                      style={{ paddingLeft: `${18 + g.depth * 12}px` }}
+                      onClick={() => {
+                        setNote({ guid: n.guid, title: n.title });
+                        setSection(null);
+                        setView("main");
+                      }}
+                    >
+                      {publicNotes && !publicNotes.has(n.guid)
+                      ? <LockKeyhole size={13} aria-label={t("notes.locked")} />
+                      : <NotebookText size={13} strokeWidth={2} aria-hidden="true" />}
+                      <span>{n.title}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+              {groups.length === 0 && <p className="link-box-empty">{t("notes.linkNoNotes" as Key)}</p>}
+            </div>
           </div>
         )}
-        {wrong && (
-          <p id="link-box-wrong" className="link-box-wrong" role="alert">
-            {t("notes.linkWrong")}
-          </p>
+
+        {view === "sections" && (
+          <div className="link-box-sections" role="radiogroup" aria-label={t("notes.linkSection")}>
+            {[[null, t("notes.linkNoSection"), ""] as [string | null, string, string], ...sections].map(([id, words, kind]) => (
+              <button
+                key={id ?? "none"}
+                type="button"
+                role="radio"
+                aria-checked={section === id}
+                className={`link-box-section is-${kind || "none"}`}
+                onClick={() => {
+                  setSection(id);
+                  if (id) {
+                    setNote(null);
+                    setAddress("");
+                    setFound([]);
+                  }
+                  setView("main");
+                }}
+              >
+                <span className="link-box-section-check" aria-hidden="true">
+                  {section === id && <Check size={14} strokeWidth={2.4} />}
+                </span>
+                <span className="link-box-section-words">{words}</span>
+                {kind && <span className="link-box-section-kind">{t(KIND[kind] ?? "notes.styleHeading")}</span>}
+              </button>
+            ))}
+          </div>
         )}
-        {/* Return in either field adds it, as in Notes; Escape leaves. */}
-        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
     </Portal>
   );

@@ -401,6 +401,40 @@ fn put_asset_body(record: &mut Value, bytes: &[u8]) {
 /// Where the document a new note is shaped from is kept.
 pub const TEMPLATE_KEY: &str = "notes.document_template";
 
+/// Where a note's tags are kept, one to an inline attachment: `notes.tag.<attachment id>`,
+/// holding `{"note": <note>, "tag": <name without its #>}` — or nothing once it is gone.
+pub const TAG_KEY: &str = "notes.tag.";
+
+/// Every tag set in a note still here and not in Recently Deleted, with the notes under it,
+/// in the order Notes lists them: by name, whatever its case.
+pub fn tags(library: &quince_core::Library) -> quince_core::Result<Vec<(String, Vec<String>)>> {
+    let live: std::collections::HashSet<String> = library
+        .notes_in(None)?
+        .into_iter()
+        .map(|n| n.guid)
+        .collect();
+    let mut by_tag: std::collections::BTreeMap<String, (String, Vec<String>)> =
+        std::collections::BTreeMap::new();
+    for (_, kept) in library.states_under(TAG_KEY)? {
+        let Ok(value) = serde_json::from_str::<Value>(&kept) else {
+            continue;
+        };
+        let (Some(note), Some(tag)) = (value["note"].as_str(), value["tag"].as_str()) else {
+            continue;
+        };
+        if !live.contains(note) {
+            continue;
+        }
+        let entry = by_tag
+            .entry(tag.to_lowercase())
+            .or_insert_with(|| (tag.to_string(), Vec::new()));
+        if !entry.1.iter().any(|n| n == note) {
+            entry.1.push(note.to_string());
+        }
+    }
+    Ok(by_tag.into_values().collect())
+}
+
 pub fn apply_cloudkit(
     library: &mut quince_core::Library,
     fetched: NotesFetch,
@@ -456,6 +490,9 @@ struct Read {
     locked_notes: std::collections::HashSet<String>,
     /// Tables found in this pass: id and Apple's data for it (None when gone).
     tables: Vec<(String, Option<String>)>,
+    /// Tags found in this pass: the inline attachment's id and what is kept for it (empty when
+    /// it is gone).
+    tags: Vec<(String, String)>,
 }
 
 fn read_records(records: &[Value]) -> Read {
@@ -538,6 +575,38 @@ fn read_records(records: &[Value]) -> Read {
                     out.tables.push((name, data));
                 }
             }
+            // A #tag set in a note's line: which note, and the tag as it was typed. Kept one to
+            // a record beside the library's settings, so the sidebar can list every tag and the
+            // notes under it, as Notes does, without asking Apple for each.
+            "InlineAttachment" => {
+                let Some(name) = field::record_name(record) else {
+                    continue;
+                };
+                let text = |f: &str| {
+                    use base64::Engine;
+                    record
+                        .pointer(&format!("/fields/{f}/value"))
+                        .and_then(Value::as_str)
+                        .and_then(|v| base64::engine::general_purpose::STANDARD.decode(v).ok())
+                        .and_then(|b| String::from_utf8(b).ok())
+                };
+                let is_tag = text("UTIEncrypted")
+                    .is_some_and(|u| u.to_ascii_lowercase().ends_with(".hashtag"));
+                if !is_tag {
+                    continue;
+                }
+                let kept = (!removed)
+                    .then(|| {
+                        let note = field::reference(record, "Note")?;
+                        let tag = text("AltTextEncrypted")
+                            .or_else(|| text("TokenContentIdentifierEncrypted"))?;
+                        let tag = tag.trim().trim_start_matches('#').to_string();
+                        (!tag.is_empty()).then(|| serde_json::json!({ "note": note, "tag": tag }).to_string())
+                    })
+                    .flatten()
+                    .unwrap_or_default();
+                out.tags.push((name, kept));
+            }
             // Per-user state. The note it refers to is what matters, not this record's name.
             "Note_UserSpecific" | "PasswordProtectedNote_UserSpecific" => {
                 if let Some(target) = field::reference(record, "Note") {
@@ -574,12 +643,16 @@ fn store_read(
         pins,
         locked_notes,
         tables,
+        tags,
     } = read;
     for (name, data) in &tables {
         library.set_state(
             &crate::table::state_key(name),
             data.as_deref().unwrap_or_default(),
         )?;
+    }
+    for (name, kept) in &tags {
+        library.set_state(&format!("{TAG_KEY}{name}"), kept)?;
     }
     // A note the owner deleted is still present as a Note record; only the per-user record
     // says so. Without this, deleted notes would keep showing.
@@ -1519,11 +1592,44 @@ pub async fn create_cloudkit_named(
     body: &str,
     template: Option<&str>,
 ) -> Result<()> {
+    create_rich_cloudkit_named(
+        http,
+        ckdatabasews_root,
+        params,
+        record_name,
+        folder_guid,
+        body,
+        None,
+        template,
+    )
+    .await
+}
+
+/// [`create_cloudkit_named`] with the note's formatting in the document it is made with:
+/// `runs` describe `body`, as an editor's do.
+///
+/// One write, not a create and then a save of its formatting. Measured on the account
+/// (2026-11-17): a phone that syncs a new note rewrites it within the minute, and one that
+/// read it between the two writes kept the note it had read — the text, set plain — over the
+/// formatting that came after. Four notes of twenty lost theirs that way. Made already set,
+/// there is no plain version for a device to hold.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_rich_cloudkit_named(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    record_name: &str,
+    folder_guid: Option<&str>,
+    body: &str,
+    runs: Option<&[crate::ckdocument::Run]>,
+    template: Option<&str>,
+) -> Result<()> {
     refuse_shared([Some(record_name), folder_guid])?;
     if body.trim().is_empty() {
         return Err(Error::Protocol("a note needs something in it".into()));
     }
-    // A new note's lines as the phone draws them.
+    // A new note's lines as the phone draws them, its formatting moved with them.
+    let runs = runs.map(|r| crate::ckdocument::runs_with_apple_line_breaks(body, r.to_vec()));
     let body = crate::ckdocument::apple_line_breaks(body);
     let body = body.as_ref();
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
@@ -1537,6 +1643,16 @@ pub async fn create_cloudkit_named(
 
     // A document Apple's own reader will show. See `document_like_apples`.
     let document = document_like_apples(template, body);
+    let document = match runs {
+        None => document,
+        Some(runs) => {
+            crate::ckdocument::replace_rich_in_base64(&document, body, &runs).ok_or_else(|| {
+                Error::Refused(
+                    "Skykeep can’t set that formatting on a new note, so nothing was made.".into(),
+                )
+            })?
+        }
+    };
     fits_inline(&document)?;
 
     let mut fields = serde_json::json!({
@@ -1682,6 +1798,37 @@ pub async fn create_folder_cloudkit(
     Ok(name)
 }
 
+/// Move a folder into another (`parent`), or to the top level (`None`): its `ParentFolder`
+/// reference written over what Apple holds now. Apple's own two stay where they are.
+pub async fn move_folder_cloudkit(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    guid: &str,
+    parent: Option<&str>,
+) -> Result<()> {
+    if guid == DEFAULT_FOLDER || guid == quince_core::notes::TRASH_FOLDER {
+        return Err(Error::Refused("Apple's own folders stay where they are.".into()));
+    }
+    if parent == Some(guid) || parent == Some(quince_core::notes::TRASH_FOLDER) {
+        return Err(Error::Refused("A folder can't go there.".into()));
+    }
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let current = client
+        .lookup_record(ZONE, guid)
+        .await?
+        .ok_or_else(|| Error::Refused("That folder is no longer in iCloud.".into()))?;
+    let tag = current.get("recordChangeTag").and_then(Value::as_str);
+    let reference = match parent {
+        Some(p) => client.reference_to(ZONE, p),
+        None => serde_json::json!({ "type": "REFERENCE", "value": null }),
+    };
+    client
+        .update_record(ZONE, guid, "Folder", tag, serde_json::json!({ "ParentFolder": reference }))
+        .await?;
+    Ok(())
+}
+
 /// Rename a folder: its title, written over what Apple holds now. Apple's own two cannot be.
 pub async fn rename_folder_cloudkit(
     http: &reqwest::Client,
@@ -1792,8 +1939,22 @@ pub async fn delete_folder_cloudkit(
         .await?;
     }
     for folder in doomed.iter().rev() {
-        if client.lookup_record(ZONE, folder).await?.is_some() {
-            client.delete_record(ZONE, folder).await?;
+        // Its notes have just gone to Recently Deleted, and Apple can still count the last of
+        // them as filed here for a moment: the delete is turned down ("would violate validating
+        // reference") and goes through when asked again a few seconds later.
+        let mut tries = 0;
+        loop {
+            if client.lookup_record(ZONE, folder).await?.is_none() {
+                break;
+            }
+            match client.delete_record(ZONE, folder).await {
+                Ok(_) => break,
+                Err(e) if tries < 6 && e.to_string().contains("validating reference") => {
+                    tries += 1;
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                }
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(())

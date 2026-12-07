@@ -687,6 +687,16 @@ impl Library {
         )?)
     }
 
+    /// Everything remembered under names that start with `prefix`, with what was kept — for
+    /// facts kept one to a record (a note's tags, `notes.tag.<id>`).
+    pub fn states_under(&self, prefix: &str) -> Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key, value FROM app_state WHERE substr(key, 1, length(?1)) = ?1")?;
+        let rows = stmt.query_map(rusqlite::params![prefix], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// What was remembered under that name, if anything.
     pub fn state(&self, key: &str) -> Result<Option<String>> {
         let mut stmt = self

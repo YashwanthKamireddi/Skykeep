@@ -1,5 +1,6 @@
 // Quince — desktop shell.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Keep the Windows GUI build from opening a separate console window.
+#![windows_subsystem = "windows"]
 
 /// What went wrong, said on the terminal in a development build only, and never with anything
 /// of the person's in it — no names, record ids, addresses or Apple's answers. A release build
@@ -50,6 +51,9 @@ mod migrate;
 mod mount;
 mod mount_photos;
 mod notes_cmds;
+// The global "new note" key on Windows, held by this process (MODDED).
+#[cfg(windows)]
+mod note_hotkey;
 #[cfg(target_os = "linux")]
 mod notices;
 mod outbox;
@@ -653,6 +657,20 @@ async fn note_pictures(
     .await
 }
 
+#[tauri::command]
+async fn set_note_hotkey(chord: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if chord.len() > 40 || !chord.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'+') {
+            return Err("Invalid shortcut".into());
+        }
+        note_hotkey::set(&chord)?;
+    }
+    #[cfg(not(windows))]
+    let _ = chord;
+    Ok(())
+}
+
 /// Show a file the app saved in its folder, in the file manager, chosen: a "Saved to
 /// Downloads" toast's Show in Folder. Only a file in Downloads — what the app itself saves
 /// there — never any other path the page might name.
@@ -666,6 +684,28 @@ async fn download_reveal(path: String, app: tauri::AppHandle) -> UiResult<()> {
     if !file.starts_with(&downloads) {
         return Err("Only a file in Downloads can be shown.".into());
     }
+    // Explorer's PIDL parser accepts ordinary UNC paths. Keep the canonical path for
+    // the containment check above and only change its spelling for the shell.
+    #[cfg(windows)]
+    let file = {
+        use std::path::{Component, PathBuf, Prefix};
+        let mut parts = file.components();
+        match parts.next() {
+            Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::VerbatimUNC(_, _)) => {
+                let Prefix::VerbatimUNC(server, share) = p.kind() else { unreachable!() };
+                let mut unc = std::ffi::OsString::from(r"\\");
+                unc.push(server);
+                unc.push(r"\");
+                unc.push(share);
+                let mut path = PathBuf::from(unc);
+                for part in parts {
+                    if let Component::Normal(name) = part { path.push(name); }
+                }
+                path
+            }
+            _ => file,
+        }
+    };
     app.opener()
         .reveal_item_in_dir(&file)
         .map_err(|e| e.to_string())
@@ -4150,6 +4190,21 @@ async fn reminder_list_sort(
     Ok(())
 }
 
+/// A list's icon, one of Apple's named ones, or none for the plain list.
+#[tauri::command]
+async fn reminder_list_emblem(
+    list_guid: String,
+    emblem: Option<String>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let (http, root, params) = cloudkit_context(&auth).await?;
+    quince_icloud::reminders::set_list_emblem_cloudkit(&http, &root, params.clone(), &list_guid, emblem.as_deref())
+        .await
+        .map_err(|e| e.to_string())?;
+    settle(resync_reminders(&http, &root, params, &data).await)
+}
+
 #[tauri::command]
 async fn reminder_list_delete(
     list_guid: String,
@@ -4546,6 +4601,21 @@ async fn note_folder_create(
     Ok(guid)
 }
 
+/// Move a folder into another, or to the top level.
+#[tauri::command]
+async fn note_folder_move(
+    guid: String,
+    parent: Option<String>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let (http, root, params) = cloudkit_context(&auth).await?;
+    quince_icloud::notes::move_folder_cloudkit(&http, &root, params.clone(), &guid, parent.as_deref())
+        .await
+        .map_err(|e| e.to_string())?;
+    settle(resync_notes(&http, &root, params, &data).await)
+}
+
 #[tauri::command]
 async fn note_folder_rename(
     guid: String,
@@ -4626,6 +4696,53 @@ async fn notes_search(
 async fn note_counts(data: State<'_, Data>) -> UiResult<(i64, Vec<(String, i64)>)> {
     data.0
         .read(Library::note_counts)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// The line a link to a section of a note names (`paragraphID`): where it starts in the note's
+/// text and what it says, asked of Apple — the library keeps no paragraph ids. Nothing when the
+/// note has no such paragraph any more.
+#[tauri::command]
+async fn note_section(
+    guid: String,
+    paragraph: String,
+    auth: State<'_, Auth>,
+) -> UiResult<Option<(u64, String)>> {
+    let (http, root, params) = cloudkit_context(&auth).await?;
+    let record = quince_icloud::cloudkit::ZoneClient::new(&http, &root, "com.apple.notes", params)
+        .lookup_record("Notes", &guid)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(record
+        .as_ref()
+        .and_then(|r| r.pointer("/fields/TextDataEncrypted/value"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|doc| quince_icloud::ckdocument::paragraph_line_from_base64(doc, &paragraph)))
+}
+
+/// A note's sections — its headings, each with the paragraph id a link to it names — asked of
+/// Apple, for the Add Link box to offer.
+#[tauri::command]
+async fn note_sections(guid: String, auth: State<'_, Auth>) -> UiResult<Vec<(String, String, String)>> {
+    let (http, root, params) = cloudkit_context(&auth).await?;
+    let record = quince_icloud::cloudkit::ZoneClient::new(&http, &root, "com.apple.notes", params)
+        .lookup_record("Notes", &guid)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(record
+        .as_ref()
+        .and_then(|r| r.pointer("/fields/TextDataEncrypted/value"))
+        .and_then(serde_json::Value::as_str)
+        .map(quince_icloud::ckdocument::sections_from_base64)
+        .unwrap_or_default())
+}
+
+/// Every tag in the notes, with the notes under each, as the last pass stored them.
+#[tauri::command]
+async fn note_tags(data: State<'_, Data>) -> UiResult<Vec<(String, Vec<String>)>> {
+    data.0
+        .read(quince_icloud::notes::tags)
         .await
         .map_err(|e| e.to_string())
 }
@@ -5131,6 +5248,53 @@ async fn drive_download(
         Ok(destination.to_string_lossy().into_owned())
     })
     .await
+}
+
+/// A file opened from Drive, as a double click opens one in iCloud's own Drive: fetched into
+/// Skykeep's own folder of opened files (one folder per file, named as Apple names it) and
+/// handed to the app this computer uses for it — a program or script is shown in its folder
+/// instead (`hand_over_attachment`). Fetched again only when Apple's copy has changed.
+#[tauri::command]
+async fn drive_open(
+    drivewsid: String,
+    item: Option<quince_core::drive::DriveItem>,
+    app: tauri::AppHandle,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let stored = {
+        let library = data.0.lock().await;
+        library.drive_item(&drivewsid).map_err(|e| e.to_string())?
+    };
+    let item = stored
+        .or(item.filter(|i| i.drivewsid == drivewsid))
+        .ok_or("That item is no longer in the local library.")?;
+    if item.is_container() {
+        return Err("That's a folder, not a file.".into());
+    }
+    let folder: String = drivewsid.chars().filter(char::is_ascii_alphanumeric).collect();
+    let version: String = item.etag.clone().unwrap_or_default().chars().filter(char::is_ascii_alphanumeric).collect();
+    let dir = state_dir(&app).join("drive-open").join(&folder).join(if version.is_empty() { "0" } else { &version });
+    if let Some(path) = saved_attachment(&dir).await {
+        return hand_over_attachment(&app, &path).await;
+    }
+    let (http, root, params) = {
+        let client = auth.client.lock().await;
+        let root = client
+            .session()
+            .service_url("docws")
+            .ok_or("Apple hasn't offered downloads for this account.")?;
+        (client.http().clone(), root, client.service_params())
+    };
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| e.to_string())?;
+    let path = saving::save_path(&dir, &item.display_name(), "Download")?;
+    let partial = dir.join(".partial");
+    quince_icloud::drive::download_to(&http, &root, params, &item, &partial)
+        .await
+        .map_err(|e| e.to_string())?;
+    move_into_place(&partial, &path).await.map_err(|e| e.to_string())?;
+    saving::mark_from_internet(&path);
+    hand_over_attachment(&app, &path).await
 }
 
 /// Downloads that can still be stopped, by batch.
@@ -7122,7 +7286,13 @@ fn wind_down(app: &tauri::AppHandle) {
         save_window_places(app);
         let _ = quince_record::RECORD.save(&state_dir(app).join("download-record.json"));
         first_show::settle_all();
+        // With Skykeep closed, the Start menu's shortcut answers the new-note key again.
+        #[cfg(windows)]
+        note_hotkey::give_back();
         for w in app.webview_windows().values() {
+            if w.label().starts_with("notefloat-") {
+                apps::save_float_geometry(&w.as_ref().window());
+            }
             w.hide().ok();
         }
         // The quick exit skips the tray's own removal: on Windows its icon stayed in the
@@ -7181,6 +7351,30 @@ pub(crate) fn restore_window_state(window: &tauri::WebviewWindow) {
     if let Err(e) = queued {
         quiet!("a window's size and place could not be put back: {e}");
     }
+}
+
+/// Every window's size and place written to disk about a second after the last move, resize or
+/// close: one write for a whole drag. On the main thread, as `restore_window_state` explains.
+fn keep_window_places_soon(app: &tauri::AppHandle) {
+    static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mine = TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1000));
+        if TURN.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        let handle = app.clone();
+        let queued = app.run_on_main_thread(move || {
+            use tauri_plugin_window_state::AppHandleExt;
+            if let Err(e) = handle.save_window_state(window_state_kept()) {
+                quiet!("the windows' sizes and places could not be kept: {e}");
+            }
+        });
+        if let Err(e) = queued {
+            quiet!("the windows' sizes and places could not be kept: {e}");
+        }
+    });
 }
 
 /// What is kept of a window between runs: its size, place and maximised state — never whether
@@ -7309,6 +7503,100 @@ fn app_cache(webview: &tauri::Webview) {
 
 #[cfg(not(target_os = "linux"))]
 fn app_cache(_webview: &tauri::Webview) {}
+
+fn put_window_in_tray(window: &tauri::Window) {
+    if window.hide().is_ok() {
+        apps::put_away(window);
+        updates::put_away(window.app_handle(), window.label());
+        if login::tray_per_app(window.app_handle()) {
+            if let Some(key) = window.label().strip_prefix("app-") {
+                app_tray(window.app_handle(), key);
+            }
+        }
+    }
+}
+
+/// An app’s own notification-area icon. A click opens its window.
+#[cfg(not(target_os = "linux"))]
+fn app_tray(app: &tauri::AppHandle, key: &str) {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let id = format!("app-tray-{key}");
+    if app.tray_by_id(&id).is_some() {
+        return;
+    }
+    let shown = match key {
+        "notes" => "Notas",
+        "reminders" => "Recordatorios",
+        "calendar" => "Calendario",
+        "contacts" => "Contactos",
+        "drivews" => "Drive",
+        "photos" => "Fotos",
+        _ => "Skykeep",
+    };
+    let open_id = format!("{id}-open");
+    let quit_id = format!("{id}-quit");
+    let menu = (|| -> tauri::Result<Menu<tauri::Wry>> {
+        let open = MenuItem::with_id(app, &open_id, format!("Abrir {shown}"), true, None::<&str>)?;
+        let sep = PredefinedMenuItem::separator(app)?;
+        let quit = MenuItem::with_id(app, &quit_id, "Salir de Skykeep", true, None::<&str>)?;
+        Menu::with_items(app, &[&open, &sep, &quit])
+    })();
+    let owned = key.to_string();
+    let clicked = key.to_string();
+    let mut tray = TrayIconBuilder::with_id(&id)
+        .tooltip(shown)
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            id if id == open_id => apps::open(app, &owned),
+            id if id == quit_id => shutdown(app, 0),
+            _ => {}
+        })
+        .on_tray_icon_event(move |tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle().clone();
+                apps::open(&app, &clicked);
+            }
+        });
+    if let Ok(menu) = menu {
+        tray = tray.menu(&menu);
+    }
+    if let Some(icon) = apps::icon_of(key) {
+        tray = tray.icon(icon);
+    }
+    if let Err(e) = tray.build(app) {
+        quiet!("an app's own tray icon could not be made: {e}");
+    }
+}
+#[cfg(target_os = "linux")]
+fn app_tray(_app: &tauri::AppHandle, _key: &str) {}
+
+/// An app’s own tray icon removed on the next turn of the
+/// loop, never from inside the icon's own event.
+fn app_tray_remove(app: &tauri::AppHandle, key: &str) {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let id = format!("app-tray-{key}");
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = handle.remove_tray_by_id(&id);
+        });
+    }
+    #[cfg(target_os = "linux")]
+    let _ = (app, key);
+}
+
+/// Every app's own tray icon gone (the setting turned off).
+pub(crate) fn app_trays_remove_all(app: &tauri::AppHandle) {
+    for (key, _) in apps::APPS {
+        app_tray_remove(app, key);
+    }
+}
 
 /// Whether the tray icon can be seen, so a closed window can be put away behind it. On Linux a
 /// tray icon is a StatusNotifierItem, shown only where a host is on the session bus (KDE's
@@ -7834,6 +8122,25 @@ pub fn downloads(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 macro_rules! with_commands {
     ($($then:tt)*) => {
         $($then)*![
+                login::startup_apps_set,
+                login::window_to_tray_get,
+                login::window_to_tray_set,
+                login::tray_per_app_get,
+                login::tray_per_app_set,
+                reminder_list_emblem,
+                note_folder_move,
+                mount::folder_place_choose,
+                mount::folder_keep_all,
+                mount::folder_keep_all_get,
+                set_note_hotkey,
+                note_tags,
+                note_section,
+                note_sections,
+                notes_cmds::note_add_divider,
+                alerts::alert_test,
+                apps::note_float,
+                reminders_cmds::reminder_section_delete,
+                drive_open,
                 data_access::data_access_status,
                 data_access::data_access_ask,
                 account_refresh,
@@ -8165,6 +8472,11 @@ fn main() {
         // may be sitting in the tray with its window closed.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             timing::mark("handed a launch");
+            #[cfg(windows)]
+            if args.iter().any(|arg| arg == "--background") {
+                login::open_startup_apps(app);
+                return;
+            }
             // A file opened with Skykeep, or a quick capture (`--new reminder`): handled
             // here, in the one already running.
             if intake::arrived(app, &args, std::path::Path::new(&cwd), false) {
@@ -8191,6 +8503,8 @@ fn main() {
             // `restore_window_state` right after it is made, outside that lock.
             let mut kept = tauri_plugin_window_state::Builder::default()
                 .with_state_flags(window_state_kept())
+                // A floated note's window is made each time, never restored (apps::note_float).
+                .with_filter(|label| !label.starts_with("notefloat-"))
                 .skip_initial_state("main")
                 .skip_initial_state(intake::CAPTURE_WINDOW);
             for (key, _) in apps::APPS {
@@ -8279,6 +8593,17 @@ fn main() {
                 first_show::settle(window.label());
                 updates::put_away(window.app_handle(), window.label());
             }
+            // Where each window is, written down soon after it is moved or resized and as it is
+            // closed: kept only at Quit, a Skykeep ended any other way (an update, the system
+            // shutting down, a crash) forgot where every app's window had been put.
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_)
+                    | tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::CloseRequested { .. }
+            ) {
+                keep_window_places_soon(window.app_handle());
+            }
             // Coming back to a window is when a change made elsewhere is looked for at once.
             if let tauri::WindowEvent::Focused(true) = event {
                 push::wake();
@@ -8294,8 +8619,17 @@ fn main() {
             // tray. An app's own window is put away too, so opening it again is instant rather
             // than a new web view built from nothing — and given back for good once it has
             // gone unused for a while, so six put-away windows do not sit on memory.
+            let library_window = window.label() == "main" || window.label().starts_with("app-");
+            // Minimized, a window stays on the taskbar, as every Windows window does; only
+            // closing it puts it behind the notification icon.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if !tray_reachable(window.app_handle()) {
+                if window.label().starts_with("notefloat-") {
+                    apps::save_float_geometry(window);
+                }
+                if window.label().starts_with("notefloat-")
+                    || !tray_reachable(window.app_handle())
+                    || !login::window_to_tray(window.app_handle())
+                {
                     // Closed for real, so the page is asked to write down what is typed in it
                     // first, off the main thread (its answer comes through the main loop), and
                     // the window destroyed once it has or the wait is up. Let close at once, a
@@ -8306,24 +8640,18 @@ fn main() {
                     std::thread::spawn(move || {
                         apps::flush_windows(&app, std::slice::from_ref(&label));
                         if let Some(w) = app.get_webview_window(&label) {
-                            w.destroy().ok();
+                            if w.destroy().is_ok() {
+                                if let Some(key) = label.strip_prefix("app-") {
+                                    app_tray_remove(&app, key);
+                                }
+                            }
                         }
                     });
                     return;
                 }
-                if window.label() == "main" {
+                if library_window {
                     api.prevent_close();
-                    // Put away as the apps' windows are (apps::KEPT): reopened soon it is back
-                    // at once, and after that its web view is given back. Kept for good, it
-                    // held about 190 MB in the tray all day (#11).
-                    window.hide().ok();
-                    apps::put_away(window);
-                    updates::put_away(window.app_handle(), window.label());
-                } else if window.label().starts_with("app-") {
-                    api.prevent_close();
-                    window.hide().ok();
-                    apps::put_away(window);
-                    updates::put_away(window.app_handle(), window.label());
+                    put_window_in_tray(window);
                 }
             }
         })
@@ -8702,9 +9030,14 @@ fn main() {
             {
                 send::offer_in_send_to();
                 alerts::offer_answers();
+                note_hotkey::start(app.handle().clone(), &state_dir(app.handle()));
             }
             if let Err(e) = build_tray(app) {
                 quiet!("no tray on this desktop, so closing the window quits: {e}");
+            }
+            #[cfg(windows)]
+            if login::background() {
+                login::open_startup_apps(app.handle());
             }
             let launched: Vec<String> = crate::cli::args().collect();
             let here = std::env::current_dir().unwrap_or_default();
@@ -8746,7 +9079,7 @@ fn main() {
                 code: None, api, ..
             } = &event
             {
-                if tray_reachable(_app) {
+                if tray_reachable(_app) && login::window_to_tray(_app) {
                     api.prevent_exit();
                     return;
                 }

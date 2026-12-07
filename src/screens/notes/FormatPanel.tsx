@@ -6,7 +6,7 @@ import { STYLE } from "./rich";
 import { useI18n, type Key } from "../../lib/i18n";
 
 /** The styles, in icloud.com's order, each drawn the way it sets a line. */
-const STYLES: { style: number | null; label: Key; className: string; mark?: string }[] = [
+export const STYLES: { style: number | null; label: Key; className: string; mark?: string }[] = [
   { style: STYLE.title, label: "notes.styleTitle", className: "fp-title" },
   { style: STYLE.heading, label: "notes.styleHeading", className: "fp-heading" },
   { style: STYLE.subheading, label: "notes.styleSubheading", className: "fp-subheading" },
@@ -27,7 +27,7 @@ const LineGlyph = ({ d, fill }: { d: string; fill?: string }) => (
     {fill && <path d={fill} fill="currentColor" stroke="none" />}
   </svg>
 );
-const GLYPHS = {
+export const GLYPHS = {
   outdent: <LineGlyph d="M3 5h11M3 9h8M3 13h8M3 17h11" fill="M19 8.2v5.6L15 11z" />,
   indent: <LineGlyph d="M8 5h11M11 9h8M11 13h8M8 17h11" fill="M3 8.2v5.6L7 11z" />,
   up: <LineGlyph d="M5 3.5h12M11 19V7.5M6.5 12L11 7.5l4.5 4.5" />,
@@ -37,7 +37,7 @@ const GLYPHS = {
 };
 
 /** Notes' text colours, in the phone's order; the number is what Apple stores. */
-const COLOURS = [
+export const COLOURS = [
   { colour: 1, label: "notes.purple" },
   { colour: 2, label: "notes.pink" },
   { colour: 3, label: "notes.orange" },
@@ -45,7 +45,7 @@ const COLOURS = [
   { colour: 5, label: "notes.blue" },
 ] as const;
 
-const MARKS = [
+export const MARKS = [
   { mark: "bold", label: "notes.bold", glyph: <b>B</b> },
   { mark: "italic", label: "notes.italic", glyph: <i>I</i> },
   { mark: "underline", label: "notes.underline", glyph: <u>U</u> },
@@ -143,7 +143,7 @@ export function FormatPanel({
             className="fp-mark fp-link"
             aria-label={status?.link ? t("notes.editLink") : t("notes.addLink")}
             aria-pressed={Boolean(status?.link)}
-            title={`${status?.link ? t("notes.editLink") : t("notes.addLink")} (Ctrl+K)`}
+            title={status?.link ? t("notes.editLink") : t("notes.addLink")}
             onClick={() => {
               onClose();
               onLink();
@@ -208,6 +208,20 @@ export function FormatPanel({
               <span>{t(label)}</span>
             </button>
           ))}
+          {/* Cita, with the styles as Notes on the phone lists it: a bar beside the block. */}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={Boolean(status?.quote)}
+            className="fp-style fp-quote"
+            onClick={() => {
+              onQuote();
+              onClose();
+            }}
+          >
+            <span className="fp-check" aria-hidden="true">{status?.quote && <Check size={15} strokeWidth={2} />}</span>
+            <span>{t("notes.styleQuote" as Key)}</span>
+          </button>
         </div>
       </div>
     </Portal>

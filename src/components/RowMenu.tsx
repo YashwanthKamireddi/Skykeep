@@ -1,6 +1,6 @@
 import { Portal } from "./Portal";
 import { useReturnFocus } from "../lib/focus";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * One line of a menu, or `null` for a separator. An entry with `submenu` leads on to a menu
@@ -18,6 +18,8 @@ export type MenuEntry =
       /** A short second line under the name, smaller and quieter: what the choice does,
        *  where its name alone could be read two ways. */
       detail?: string;
+      /** A small symbol before the words, as Notes puts one beside Pin and Delete. */
+      icon?: ReactNode;
     }
   | null;
 
@@ -324,6 +326,7 @@ function Panel({
                   {entry.checked ? "✓" : ""}
                 </span>
               )}
+              {entry.icon && <span className="row-menu-icon" aria-hidden="true">{entry.icon}</span>}
               {entry.detail ? (
                 <span className="row-menu-label row-menu-two">
                   <span>{entry.label}</span>

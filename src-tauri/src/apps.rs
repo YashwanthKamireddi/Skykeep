@@ -477,7 +477,12 @@ pub fn open(app: &AppHandle, key: &str) {
 /// Each app's own icon (packaging/icons/apps, made by its make.py), for its window: the
 /// taskbar button and Alt-Tab on Windows and X11. Wayland docks take the launcher's, which
 /// names the same icon.
-fn icon_of(key: &str) -> Option<tauri::image::Image<'static>> {
+pub(crate) fn icon_of(key: &str) -> Option<tauri::image::Image<'static>> {
+    tauri::image::Image::from_bytes(icon_png(key)?).ok()
+}
+
+/// Each app's own icon as a PNG, for its windows and its alerts.
+pub(crate) fn icon_png(key: &str) -> Option<&'static [u8]> {
     let bytes: &'static [u8] = match key {
         "notes" => include_bytes!("../../packaging/icons/apps/notes-256.png"),
         "reminders" => include_bytes!("../../packaging/icons/apps/reminders-256.png"),
@@ -487,7 +492,7 @@ fn icon_of(key: &str) -> Option<tauri::image::Image<'static>> {
         "photos" => include_bytes!("../../packaging/icons/apps/photos-256.png"),
         _ => return None,
     };
-    tauri::image::Image::from_bytes(bytes).ok()
+    Some(bytes)
 }
 
 /// The app's window made, hidden until drawn; `asking` is added to its address.
@@ -542,7 +547,12 @@ fn make(app: &AppHandle, key: &str, asking: &str) {
     }
     // On Windows, its own taskbar button, before it is ever shown (taskbar.rs).
     #[cfg(windows)]
-    crate::taskbar::name_window(&window, key);
+    {
+        crate::taskbar::name_window(&window, key);
+        if crate::login::tray_per_app(app) {
+            crate::app_tray(app, key);
+        }
+    }
     // Shown by its window_ready once drawn; if that never comes (a page slow to load, a
     // keyring that does not answer), shown anyway — but only while that first show is still
     // owed: closed meanwhile, it stays closed (first_show).
@@ -1299,4 +1309,123 @@ mod tests {
         assert!(!in_front(true, true, true, None), "minimized");
         assert!(!in_front(false, false, true, None), "hidden");
     }
+}
+
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct FloatGeometry {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+fn float_geometry_path(window: &tauri::Window) -> std::path::PathBuf {
+    crate::state_dir(window.app_handle())
+        .join("floating-notes")
+        .join(format!("{}.json", if window.label().starts_with("notefloat-draft-") { "draft" } else { window.label() }))
+}
+
+pub(crate) fn save_float_geometry(window: &tauri::Window) {
+    if window.is_minimized().unwrap_or(false) || window.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) else {
+        return;
+    };
+    let geometry = FloatGeometry {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    };
+    let path = float_geometry_path(window);
+    let saved = (|| -> std::io::Result<()> {
+        let contents = serde_json::to_vec(&geometry)?;
+        if std::fs::read(&path).is_ok_and(|current| current == contents) {
+            return Ok(());
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, contents)?;
+        std::fs::rename(tmp, path)
+    })();
+    if let Err(e) = saved {
+        quiet!("the floating note's position and size could not be saved: {e}");
+    }
+}
+
+fn restore_float_geometry(window: &tauri::Window) {
+    let Some(geometry) = std::fs::read(float_geometry_path(window))
+        .ok()
+        .and_then(|contents| serde_json::from_slice::<FloatGeometry>(&contents).ok())
+    else {
+        return;
+    };
+    window
+        .set_size(tauri::PhysicalSize::new(geometry.width, geometry.height))
+        .ok();
+    if window
+        .monitor_from_point(f64::from(geometry.x), f64::from(geometry.y))
+        .is_ok_and(|monitor| monitor.is_some())
+    {
+        window
+            .set_position(tauri::PhysicalPosition::new(geometry.x, geometry.y))
+            .ok();
+    }
+}
+
+/// A note floated, as Notes on the Mac floats one (Window ▸ Float Selected Note): the note alone
+/// in a small window of its own that stays in front of every other. One per note: asked again,
+/// the one there comes forward. Its geometry is restored after creation to avoid the
+/// window-state plugin’s window-ready hook (#62).
+#[tauri::command]
+pub async fn note_float(app: AppHandle, guid: String, title: String) -> Result<(), String> {
+    let id: String = guid.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
+    if id.is_empty() {
+        return Err("No note to float".into());
+    }
+    open_float(app, format!("notefloat-{id}"), id, title)
+}
+
+pub(crate) fn new_float(app: AppHandle) {
+    let n = NEXT_ASK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::thread::spawn(move || {
+        if let Err(e) = open_float(app, format!("notefloat-draft-{n}"), "new".into(), "Nueva nota".into()) {
+            quiet!("could not open a new note: {e}");
+        }
+    });
+}
+
+fn open_float(app: AppHandle, label: String, id: String, title: String) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(&label) {
+        w.show().ok();
+        w.unminimize().ok();
+        w.set_focus().ok();
+        return Ok(());
+    }
+    let shown = if title.trim().is_empty() { "Nota".to_string() } else { title };
+    let window = WebviewWindowBuilder::new(
+        &app,
+        &label,
+        WebviewUrl::App(format!("index.html?app=notes&float={id}").into()),
+    )
+    .title(&shown)
+    .inner_size(if id == "new" { 800.0 } else { 460.0 }, 580.0)
+    .min_inner_size(300.0, 240.0)
+    .always_on_top(true)
+    .visible(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+    if let Some(icon) = icon_of("notes") {
+        let _ = window.set_icon(icon);
+    }
+    app.run_on_main_thread(move || {
+        restore_float_geometry(&window.as_ref().window());
+        window.show().ok();
+        window.set_focus().ok();
+    })
+    .map_err(|e| e.to_string())
 }

@@ -118,6 +118,9 @@ windows = { version = "0.62", features = [
     "Win32_System_EventLog",
     # Windows' build, edition and version for the diagnostic report (system.rs).
     "Win32_System_Registry",
+    # The global "new note" key, held by the running app (note_hotkey.rs).
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

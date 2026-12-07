@@ -502,6 +502,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   // An app's own window: the account and sync status at the foot of the app's own sidebar,
   // opening Settings in the main window (see `choose`).
   const soloFoot = SOLO !== "settings" ? (
+    <div className="foot-with-apps">
     <AccountCard
       current={false}
       onOpen={() => choose("settings")}
@@ -510,6 +511,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
         return app && webAccess !== false ? { service: serviceOf(app.key), name: appName(app.key) ?? app.name } : null;
       })()}
     />
+    </div>
   ) : null;
 
   return (

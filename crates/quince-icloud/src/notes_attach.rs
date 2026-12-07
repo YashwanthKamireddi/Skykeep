@@ -613,14 +613,273 @@ async fn attach_file_unguarded(
     ))
 }
 
+/// What a new table's record says besides its grid: the words an older system shows in its
+/// place, as the account's own phone writes them (they are in its language).
+pub struct TableWords<'a> {
+    pub title: &'a str,
+    pub subtitle_ios: &'a str,
+    pub subtitle_mac: &'a str,
+}
+
+/// Add a table to note `guid` at UTF-16 offset `at` of `base` (or of Apple's text).
+///
+/// Measured on a table made on a phone (iOS, 2026-11-17, read-only): a table is one
+/// `Attachment` record and no `Media` — `UTI` / `UTIEncrypted` `com.apple.notes.table`, its
+/// grid in `MergeableDataEncrypted` (see [`crate::table`]), every cell's text on a line of its
+/// own in `SummaryEncrypted`, `FallbackTitle` and `FallbackSubtitleIOS` / `…Mac` for a system
+/// that cannot draw one, the summary versions at 0, the unit cropping square, `Deleted` 0 and
+/// the note's own minimum version — its record `parent` the note. The note's document gets its
+/// character and run as any attachment's does. `table` is the grid's document as Apple
+/// carries it (base64), `cells` its text for the summary.
+///
+/// Both go in one atomic `records/modify`, the note's update first and only over the version
+/// it was built from, as a file's do (see [`attach_file_cloudkit`]).
+#[allow(clippy::too_many_arguments)]
+pub async fn attach_table_cloudkit(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    guid: &str,
+    base: Option<&str>,
+    at: u64,
+    table: &str,
+    cells: &[Vec<String>],
+    words: &TableWords<'_>,
+) -> Result<Attached> {
+    if !NOTE_ATTACH_WRITES {
+        return Err(Error::Refused(
+            "Adding to notes isn’t switched on yet. Nothing was changed.".into(),
+        ));
+    }
+    if crate::table::cells_from_base64(table).as_deref() != Some(cells) {
+        return Err(Error::Refused(
+            "That table doesn’t read back as the cells given, so nothing was added.".into(),
+        ));
+    }
+    let uti = crate::table::UTI;
+    let summary: String = cells.iter().flatten().map(|c| format!("{c}\n")).collect();
+    let client = ZoneClient::new(http, root, CONTAINER, params.clone());
+    let attachment = uuid::Uuid::new_v4().to_string().to_uppercase();
+    for _ in 0..4 {
+        let note = client
+            .lookup_record(ZONE, guid)
+            .await?
+            .ok_or_else(|| Error::Refused("Apple no longer has that note.".into()))?;
+        let current = note
+            .pointer("/fields/TextDataEncrypted/value")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                Error::Refused("That note has no body Apple will let us read.".into())
+            })?;
+        let tag = note
+            .get("recordChangeTag")
+            .and_then(Value::as_str)
+            .ok_or(Error::Conflict)?;
+        let now_ms = super::now_millis();
+        let stamp = u64::try_from(now_ms / 1000).unwrap_or(0);
+        let (document, offset) = place_in_document(current, base, at, &attachment, uti, stamp)?;
+        let min_version = note
+            .pointer("/fields/MinimumSupportedNotesVersion/value")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let text = |value: &str| json!({ "type": "STRING", "value": value });
+        let operations = json!([
+            { "operationType": "update", "record": {
+                "recordName": guid, "recordType": "Note", "recordChangeTag": tag,
+                "fields": {
+                    "TextDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": document },
+                    "ModificationDate": { "type": "TIMESTAMP", "value": now_ms },
+                },
+            } },
+            { "operationType": "create", "record": {
+                "recordName": attachment, "recordType": "Attachment",
+                "parent": { "recordName": guid },
+                "fields": {
+                    "UTI": text(uti),
+                    "UTIEncrypted": bare(uti),
+                    "Note": client.reference_to(ZONE, guid),
+                    "MergeableDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": table },
+                    "SummaryEncrypted": bare(&summary),
+                    "FallbackTitle": text(words.title),
+                    "FallbackSubtitleIOS": text(words.subtitle_ios),
+                    "FallbackSubtitleMac": text(words.subtitle_mac),
+                    "CreationDate": { "type": "TIMESTAMP", "value": now_ms },
+                    "LastModificationDate": { "type": "TIMESTAMP", "value": now_ms },
+                    "Deleted": int(0),
+                    "MinimumSupportedNotesVersion": int(min_version),
+                    "Orientation": int(0),
+                    "ImageFilterType": int(0),
+                    "HandwritingSummaryVersion": int(0),
+                    "ImageClassificationSummaryVersion": int(0),
+                    "OcrSummaryVersion": int(0),
+                    "CroppingQuadBottomLeftX": double(0.0),
+                    "CroppingQuadBottomLeftY": double(0.0),
+                    "CroppingQuadBottomRightX": double(1.0),
+                    "CroppingQuadBottomRightY": double(0.0),
+                    "CroppingQuadTopLeftX": double(0.0),
+                    "CroppingQuadTopLeftY": double(1.0),
+                    "CroppingQuadTopRightX": double(1.0),
+                    "CroppingQuadTopRightY": double(1.0),
+                },
+            } },
+        ]);
+        let answer = post(
+            http,
+            &database(root, "records/modify"),
+            &params,
+            &json!({
+                "operations": operations,
+                "zoneID": { "zoneName": ZONE, "zoneType": "REGULAR_CUSTOM_ZONE" },
+                "atomic": true,
+            }),
+        )
+        .await?;
+        match outcome_of(&answer, 2) {
+            Ok(()) => {
+                let body =
+                    crate::ckdocument::stored_text_from_base64(&document).unwrap_or_default();
+                let runs = crate::ckdocument::runs_from_base64(&document);
+                return Ok(Attached {
+                    attachment,
+                    media: String::new(),
+                    uti: uti.to_string(),
+                    offset,
+                    body,
+                    runs,
+                });
+            }
+            Err(Error::Conflict | Error::Busy(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::Refused(
+        "This note keeps changing on another device, so the table wasn’t added yet. Try again in a moment.".into(),
+    ))
+}
+
+/// A divider line's type identifier (iOS 27).
+pub const DIVIDER_UTI: &str = "com.apple.notes.inlinetextattachment.dividerline";
+/// A tag's type identifier (iOS 15).
+pub const HASHTAG_UTI: &str = "com.apple.notes.inlinetextattachment.hashtag";
+
+/// Add a divider line or a tag to note `guid` at UTF-16 offset `at` of `base` (or of Apple's
+/// text), on a line of its own.
+///
+/// Measured on a note made on a phone (iOS 27, 2026-11-18, read-only): each is an
+/// `InlineAttachment` record — not an `Attachment` — whose `parent` is the note, holding
+/// `UTIEncrypted`, `TokenContentIdentifierEncrypted`, `AltTextEncrypted`, a `Note` reference,
+/// `CreationDate`, `Deleted` 0 and `MinimumSupportedNotesVersion`. A divider line's token is
+/// its own type identifier and its alternative text `---`, its minimum version 6; a tag's
+/// token is its name in capitals and its alternative text the name as typed with its `#`,
+/// its minimum version 7. The note's document carries its character and run as any
+/// attachment's does.
+#[allow(clippy::too_many_arguments)]
+pub async fn attach_inline_cloudkit(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    guid: &str,
+    base: Option<&str>,
+    at: u64,
+    uti: &str,
+    token: &str,
+    alt_text: &str,
+) -> Result<Attached> {
+    if !NOTE_ATTACH_WRITES {
+        return Err(Error::Refused(
+            "Adding to notes isn’t switched on yet. Nothing was changed.".into(),
+        ));
+    }
+    let min_version = if uti == DIVIDER_UTI { 6 } else { 7 };
+    let client = ZoneClient::new(http, root, CONTAINER, params.clone());
+    let attachment = uuid::Uuid::new_v4().to_string().to_uppercase();
+    for _ in 0..4 {
+        let note = client
+            .lookup_record(ZONE, guid)
+            .await?
+            .ok_or_else(|| Error::Refused("Apple no longer has that note.".into()))?;
+        let current = note
+            .pointer("/fields/TextDataEncrypted/value")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                Error::Refused("That note has no body Apple will let us read.".into())
+            })?;
+        let tag = note
+            .get("recordChangeTag")
+            .and_then(Value::as_str)
+            .ok_or(Error::Conflict)?;
+        let now_ms = super::now_millis();
+        let stamp = u64::try_from(now_ms / 1000).unwrap_or(0);
+        let (document, offset) = place_in_document(current, base, at, &attachment, uti, stamp)?;
+        let operations = json!([
+            { "operationType": "update", "record": {
+                "recordName": guid, "recordType": "Note", "recordChangeTag": tag,
+                "fields": {
+                    "TextDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": document },
+                    "ModificationDate": { "type": "TIMESTAMP", "value": now_ms },
+                },
+            } },
+            { "operationType": "create", "record": {
+                "recordName": attachment, "recordType": "InlineAttachment",
+                "parent": { "recordName": guid },
+                "fields": {
+                    "UTIEncrypted": bare(uti),
+                    "TokenContentIdentifierEncrypted": bare(token),
+                    "AltTextEncrypted": bare(alt_text),
+                    "Note": client.reference_to(ZONE, guid),
+                    "CreationDate": { "type": "TIMESTAMP", "value": now_ms },
+                    "Deleted": int(0),
+                    "MinimumSupportedNotesVersion": int(min_version),
+                },
+            } },
+        ]);
+        let answer = post(
+            http,
+            &database(root, "records/modify"),
+            &params,
+            &json!({
+                "operations": operations,
+                "zoneID": { "zoneName": ZONE, "zoneType": "REGULAR_CUSTOM_ZONE" },
+                "atomic": true,
+            }),
+        )
+        .await?;
+        match outcome_of(&answer, 2) {
+            Ok(()) => {
+                let body =
+                    crate::ckdocument::stored_text_from_base64(&document).unwrap_or_default();
+                let runs = crate::ckdocument::runs_from_base64(&document);
+                return Ok(Attached {
+                    attachment,
+                    media: String::new(),
+                    uti: uti.to_string(),
+                    offset,
+                    body,
+                    runs,
+                });
+            }
+            Err(Error::Conflict | Error::Busy(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::Refused(
+        "This note keeps changing on another device, so nothing was added yet. Try again in a moment.".into(),
+    ))
+}
+
 /// What an atomic `records/modify` came to: every record written, the note moved under us
 /// (Conflict), the zone busy, or refused.
 fn outcome(answer: &Value) -> Result<()> {
+    outcome_of(answer, 3)
+}
+
+/// [`outcome`] for a batch of `expected` records.
+fn outcome_of(answer: &Value, expected: usize) -> Result<()> {
     let records = answer
         .get("records")
         .and_then(Value::as_array)
         .ok_or_else(|| Error::Protocol("CloudKit didn’t say what it wrote".into()))?;
-    if records.len() != 3 {
+    if records.len() != expected {
         return Err(Error::Protocol(
             "CloudKit didn’t answer for every record".into(),
         ));

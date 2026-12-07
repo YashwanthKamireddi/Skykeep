@@ -1,7 +1,9 @@
+import { codeBlocks } from "./codeBlocks";
+import { noteAction, noteChord, isEditorAction, type EditorAction } from "./noteShortcuts";
 import "prosemirror-view/style/prosemirror.css";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { EditorState, Plugin, TextSelection, type Command, type Transaction } from "prosemirror-state";
-import { EditorView } from "prosemirror-view";
+import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { history, undo, redo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { baseKeymap, splitBlockAs, toggleMark, chainCommands } from "prosemirror-commands";
@@ -199,8 +201,17 @@ export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
   };
   // A #tag or @mention sits in its line as the words it shows, as Notes sets it — not a file.
   if (info.kind === "inline") {
+    // A divider line (iOS 27) is a rule across the note, as Notes draws it — its record's
+    // words are only the `---` an older system shows in its place.
+    if (info.uti.toLowerCase().endsWith(".dividerline")) {
+      dom.className = "nf-attachment is-divider";
+      dom.title = "";
+      dom.replaceChildren(document.createElement("hr"));
+      return;
+    }
     const words = document.createElement("span");
-    words.className = "nf-inline";
+    // A #tag is set as Notes sets one; a mention keeps the plain accent.
+    words.className = info.uti.toLowerCase().endsWith(".hashtag") ? "nf-inline nf-tag" : "nf-inline";
     words.textContent = info.title ?? "";
     dom.className = "nf-attachment is-inline";
     dom.title = "";
@@ -533,6 +544,11 @@ type Props = {
   onBlur?: () => void;
   /** The words of the search the note was opened from, marked where they fall (found.ts). */
   found?: string[];
+  /** The note being edited, for a link to one of its own sections. */
+  noteGuid?: string | null;
+  /** `---` typed on a line of its own: the line, emptied, is where a divider goes. */
+  onDivider?: () => void;
+  onAttach?: () => void;
 };
 
 /** Every paragraph the selection touches, with where it starts. */
@@ -632,6 +648,140 @@ function moveLines(by: 1 | -1): Command {
   };
 }
 
+/**
+ * Sections that fold, as Notes has them since iOS 18: a Title, Heading or Subheading carries a
+ * small arrow at its left, and a click on it folds away everything after it up to the next
+ * line of the same rank or higher. Only drawn: the note itself is never changed by a fold.
+ * What is folded is held by where each folded line starts, carried along as the note changes.
+ */
+const SECTION_STYLES: readonly number[] = [STYLE.title, STYLE.heading, STYLE.subheading];
+const rankOf = (node: PMNode): number | null => {
+  const style = node.attrs.style as number | null;
+  return style !== null && SECTION_STYLES.includes(style) && node.textContent.trim() ? style : null;
+};
+/**
+ * What is folded, remembered per note on this computer. Notes on the phone keeps its folds on
+ * the phone alone — folding a heading there changes nothing in iCloud (checked 2026-11-22) —
+ * so they are kept here the same way: in this window's storage, by note. A folded line is
+ * known by its style, its words and which of the lines alike it is, so a fold finds its line
+ * again in a note reopened or changed elsewhere.
+ */
+const FOLDS_KEY = "skykeep.notes.folds";
+type FoldMeta = number | { restore: string[] };
+function sectionKeys(doc: PMNode): Map<number, string> {
+  const out = new Map<number, string>();
+  const seen = new Map<string, number>();
+  doc.forEach((node, offset) => {
+    const rank = rankOf(node);
+    if (rank === null) return;
+    const base = `${rank}|${node.textContent.trim()}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    out.set(offset, `${base}|${n}`);
+  });
+  return out;
+}
+const keysAt = (doc: PMNode, folded: number[]): string[] => {
+  const keys = sectionKeys(doc);
+  return folded.map((at) => keys.get(at)).filter((k): k is string => k !== undefined);
+};
+const placesOf = (doc: PMNode, keys: string[]): number[] => {
+  const want = new Set(keys);
+  return [...sectionKeys(doc)].filter(([, k]) => want.has(k)).map(([at]) => at);
+};
+export function savedFolds(guid: string): string[] {
+  try {
+    const all = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, string[]>;
+    return Array.isArray(all[guid]) ? all[guid] : [];
+  } catch {
+    return [];
+  }
+}
+function saveFolds(guid: string, keys: string[]) {
+  try {
+    const all = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}") as Record<string, string[]>;
+    if (keys.length) all[guid] = keys;
+    else delete all[guid];
+    localStorage.setItem(FOLDS_KEY, JSON.stringify(all));
+  } catch {
+    // Storage refused or full: the fold still holds on screen.
+  }
+}
+type FoldState = { folded: number[]; keys: string[]; marks: DecorationSet };
+function foldMarks(doc: PMNode, folded: number[]): DecorationSet {
+  const marks: Decoration[] = [];
+  const shut = new Set(folded);
+  let hideUpTo: number | null = null; // the rank that ends the section being hidden
+  doc.forEach((node, offset) => {
+    const rank = rankOf(node);
+    if (hideUpTo !== null) {
+      if (rank !== null && rank <= hideUpTo) hideUpTo = null;
+      else {
+        marks.push(Decoration.node(offset, offset + node.nodeSize, { class: "nf-folded-away" }));
+        return;
+      }
+    }
+    if (rank === null) return;
+    const closed = shut.has(offset);
+    marks.push(Decoration.node(offset, offset + node.nodeSize, { class: closed ? "nf-section is-folded" : "nf-section" }));
+    marks.push(
+      Decoration.widget(
+        offset + 1,
+        (view, getPos) => {
+          const arrow = document.createElement("button");
+          arrow.type = "button";
+          arrow.className = `nf-fold${closed ? " is-folded" : ""}`;
+          arrow.contentEditable = "false";
+          arrow.tabIndex = -1;
+          arrow.setAttribute("aria-label", closed ? t("notes.unfoldSection") : t("notes.foldSection"));
+          arrow.setAttribute("aria-expanded", String(!closed));
+          arrow.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+          arrow.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const at = getPos();
+            if (at === undefined) return;
+            view.dispatch(view.state.tr.setMeta(sectionFold, at - 1));
+          });
+          return arrow;
+        },
+        { side: -1, key: `fold-${offset}-${closed ? 1 : 0}`, ignoreSelection: true },
+      ),
+    );
+    if (closed) hideUpTo = rank;
+  });
+  return DecorationSet.create(doc, marks);
+}
+const sectionFold: Plugin<FoldState> = new Plugin<FoldState>({
+  state: {
+    init: (_, state) => ({ folded: [], keys: [], marks: foldMarks(state.doc, []) }),
+    apply: (tr, was) => {
+      const meta = tr.getMeta(sectionFold) as FoldMeta | undefined;
+      if (meta === undefined && !tr.docChanged) return was;
+      let folded = was.folded;
+      if (tr.docChanged) {
+        folded = folded
+          .map((at) => tr.mapping.mapResult(at, 1))
+          .filter((r) => !r.deleted)
+          .map((r) => r.pos)
+          .filter((at) => {
+            const node = tr.doc.nodeAt(at);
+            return node !== null && rankOf(node) !== null;
+          });
+        // A folded line the change rewrote whole (a note come back from the phone) is found
+        // again by what it says, where it is now.
+        const kept = new Set(keysAt(tr.doc, folded));
+        const lost = was.keys.filter((k) => !kept.has(k));
+        if (lost.length) folded = [...new Set([...folded, ...placesOf(tr.doc, lost)])];
+      }
+      if (typeof meta === "number") folded = folded.includes(meta) ? folded.filter((x) => x !== meta) : [...folded, meta];
+      else if (meta) folded = placesOf(tr.doc, meta.restore);
+      return { folded, keys: keysAt(tr.doc, folded), marks: foldMarks(tr.doc, folded) };
+    },
+  },
+  props: { decorations: (state): DecorationSet | undefined => sectionFold.getState(state)?.marks },
+});
+
 const parentOf = (state: EditorState) => state.selection.$from.parent;
 const inList = (state: EditorState) => LIST_STYLES.includes(parentOf(state).attrs.style);
 
@@ -716,6 +866,9 @@ const selectionFirst = new Plugin({
   },
 });
 
+// Suppress WebView's own contenteditable commands when the editor binding is moved or cleared.
+const nativeEditChords = new Set(["Ctrl+B", "Ctrl+I", "Ctrl+U", "Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+Y"]);
+
 const released = new WeakSet<EditorView>();
 const letTabOut = new Plugin({
   props: {
@@ -762,13 +915,13 @@ function statusOf(state: EditorState): EditorStatus {
  * back as Apple's text and runs on every change.
  */
 export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
-  { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, found: words },
+  { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, found: words, noteGuid, onDivider, onAttach },
   ref,
 ) {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
-  const callbacks = useRef({ onChange, onStatus, onBlur });
-  callbacks.current = { onChange, onStatus, onBlur };
+  const callbacks = useRef({ onChange, onStatus, onBlur, noteGuid, onDivider, onAttach });
+  callbacks.current = { onChange, onStatus, onBlur, noteGuid, onDivider, onAttach };
   /** The toolbar's state as last told: told again only when something in it changed. Every
    *  move of the cursor told it anew, and the whole screen was drawn again for each. */
   const told = useRef<EditorStatus | null>(null);
@@ -806,6 +959,10 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       within: { left: pane.left, right: pane.right, top: pane.top, bottom: pane.bottom },
       href: around?.href ?? null,
       needsText: state.selection.empty && !around,
+      self: callbacks.current.noteGuid ?? null,
+      selected: around && state.selection.empty
+        ? state.doc.textBetween(around.from, around.to)
+        : state.doc.textBetween(state.selection.from, state.selection.to, " "),
     });
   };
   /** The box closed: back into the note, or — clicked away elsewhere — the note left then. */
@@ -845,52 +1002,89 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
 
   useEffect(() => {
     if (!host.current) return undefined;
+    const commands: Record<EditorAction, Command> = {
+      title: restyle(STYLE.title),
+      heading: restyle(STYLE.heading),
+      subheading: restyle(STYLE.subheading),
+      body: restyle(null),
+      mono: restyle(STYLE.mono),
+      bulleted: restyle(STYLE.bulleted),
+      dashed: restyle(STYLE.dashed),
+      numbered: restyle(STYLE.numbered),
+      quote: toggleQuote,
+      bold: toggleMark(schema.marks.bold),
+      italic: toggleMark(schema.marks.italic),
+      underline: toggleMark(schema.marks.underline),
+      strike: toggleMark(schema.marks.strike),
+      checklist: (state, dispatch) => toggleChecklistCmd(state, dispatch),
+      tick: tickSelected,
+      link: () => { openLinkRef.current(); return true; },
+      indent: shift(1, false),
+      outdent: shift(-1, false),
+      up: moveLines(-1),
+      down: moveLines(1),
+      noColour: colour(null),
+      purple: colour(1),
+      pink: colour(2),
+      orange: colour(3),
+      mint: colour(4),
+      blue: colour(5),
+      undo,
+      redo,
+      attach: () => { callbacks.current.onAttach?.(); return true; },
+      divider: () => { callbacks.current.onDivider?.(); return true; },
+    };
     const state = EditorState.create({
       doc: toDoc(text, runs),
       plugins: [
         selectionFirst,
+        new Plugin({
+          props: {
+            handleKeyDown(view, event) {
+              if (!view.editable) return false;
+              const chord = noteChord(event);
+              if (!chord) return false;
+              const action = noteAction(chord);
+              if (!action) return nativeEditChords.has(chord);
+              if (!isEditorAction(action)) return false;
+              if (!event.repeat || action === "up" || action === "down" || action === "undo" || action === "redo") {
+                commands[action](view.state, view.dispatch, view);
+              }
+              return true;
+            },
+          },
+        }),
         letTabOut,
         autolink,
         numbered,
+        sectionFold,
+        codeBlocks,
         found,
         history(),
         keymap({
-          "Mod-z": undo,
-          "Mod-Shift-z": redo,
-          "Mod-y": redo,
-          "Mod-k": () => {
-            openLinkRef.current();
-            return true;
-          },
-          "Mod-b": toggleMark(schema.marks.bold),
-          "Mod-i": toggleMark(schema.marks.italic),
-          "Mod-u": toggleMark(schema.marks.underline),
-          "Mod-'": toggleQuote,
-          // Move Line Up and Down, as Notes on a Mac has them (Control-Command-Up and Down).
-          "Mod-Alt-ArrowUp": moveLines(-1),
-          "Mod-Alt-ArrowDown": moveLines(1),
-          "Mod-]": shift(1, false),
-          "Mod-[": shift(-1, false),
           Tab: unlessReleased(tab),
           "Shift-Tab": unlessReleased(shift(-1, false)),
           Enter: enter,
           "Shift-Enter": lineBreak,
           Backspace: backspace,
-          // The Mac's Format ▸ keys for Notes' styles.
-          "Mod-Shift-t": restyle(STYLE.title),
-          "Mod-Shift-h": restyle(STYLE.heading),
-          "Mod-Shift-j": restyle(STYLE.subheading),
-          "Mod-Shift-b": restyle(null),
-          "Mod-Shift-m": restyle(STYLE.mono),
-          "Mod-Shift-7": restyle(STYLE.bulleted),
-          "Mod-Shift-8": restyle(STYLE.dashed),
-          "Mod-Shift-9": restyle(STYLE.numbered),
-          "Mod-Shift-l": (s, d) => toggleChecklistCmd(s, d),
-          "Mod-Shift-u": tickSelected,
         }),
         keymap(baseKeymap),
       ],
     });
+    // `---` on a line of its own becomes a divider, as in Notes: the third dash empties the
+    // line and asks for a real divider there.
+    const dashes = (view: EditorView, from: number, to: number, text: string): boolean => {
+      const ask = callbacks.current.onDivider;
+      if (!ask || text !== "-" || from !== to) return false;
+      const $from = view.state.doc.resolve(from);
+      const line = $from.parent;
+      const style = line.attrs.style as number | null;
+      if ((style !== null && style !== STYLE.body) || line.textContent !== "--" || $from.parentOffset !== 2) return false;
+      const start = $from.start();
+      view.dispatch(view.state.tr.delete(start, start + 2));
+      ask();
+      return true;
+    };
     const v = new EditorView(host.current, {
       state,
       nodeViews: { attachment: (node) => attachmentView(node) },
@@ -912,12 +1106,27 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
         // it was — text dragged and dropped where it lay, a mark set where it already is —
         // is not, and must never become a save.
         if (tr.docChanged && !next.doc.eq(before.doc)) reportSoon();
+        // What is folded, kept for the next time the note is opened here.
+        const guid = callbacks.current.noteGuid;
+        const foldsWere = sectionFold.getState(before)?.keys ?? [];
+        const foldsNow = sectionFold.getState(next)?.keys ?? [];
+        if (guid && foldsWere.join("\u0000") !== foldsNow.join("\u0000")) saveFolds(guid, foldsNow);
         tell(next);
       },
       // A paste never brings an attachment's reference: Apple keeps each table or picture in
       // one place in one note, and a pasted copy referred to the same one twice, which made
       // Notes on a phone lag and crash. The copy's text (a table's cells) comes instead.
       // A pasted table, as Notes pastes one into text: a line per row, its cells by tabs.
+      handlePaste(view, event) {
+        if (parentOf(view.state).attrs.style !== STYLE.mono) return false;
+        const text = event.clipboardData?.getData("text/plain");
+        if (!text) return false;
+        const lines = text.replace(/\r\n?/g, "\n").split("\n").map((line) =>
+          schema.nodes.paragraph.create({ style: STYLE.mono }, line ? schema.text(line) : null));
+        const paste = new Slice(Fragment.fromArray(lines), 1, 1);
+        view.dispatch(view.state.tr.replaceSelection(paste).setMeta("paste", true).scrollIntoView());
+        return true;
+      },
       transformPastedHTML(html) {
         return html
           .replace(/<\/t[dh]>\s*<t[dh][^>]*>/gi, "\t")
@@ -947,6 +1156,8 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       // one; in a dashed line "[ ] " or "[x] " makes it a checklist item, so "- [ ] " works
       // (icloud.com's notes3 userDidInsert). The typed marker goes; one undo brings it back.
       handleTextInput(view, from, to, text) {
+        if (view.state.doc.resolve(from).parent.attrs.style === STYLE.mono) return false;
+        if (dashes(view, from, to, text)) return true;
         if (text !== " " || from !== to) return false;
         const $from = view.state.doc.resolve(from);
         const line = $from.parent;
@@ -988,6 +1199,39 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
           return true;
         },
         click: (_vw, event) => openLinkAt(event),
+        // The right button on a link, as in Notes: its own menu — edit it, open it, copy it,
+        // remove it — in place of the engine's (Open in new window, Inspect…).
+        contextmenu: (vw, event) => {
+          const a = (event.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+          if (!a || !vw.dom.contains(a)) return false;
+          event.preventDefault();
+          const href = a.getAttribute("href") ?? "";
+          // The caret into the link, so Edit and Remove act on this one.
+          const into = () => {
+            try {
+              const pos = vw.posAtDOM(a, 0);
+              vw.dispatch(vw.state.tr.setSelection(TextSelection.create(vw.state.doc, Math.min(pos + 1, vw.state.doc.content.size))));
+            } catch {
+              // A link the editor cannot place: the menu still opens and copies it.
+            }
+          };
+          openCellMenu?.({
+            at: { x: event.clientX, y: event.clientY, alignRight: false },
+            // In Notes' own order: open it, copy it, edit it, remove it.
+            entries: [
+              { label: /^applenotes:/i.test(href) ? t("notes.linkOpenNote") : t("notes.linkOpen"), run: () => void a.click() },
+              { label: t("notes.linkCopy"), run: () => void navigator.clipboard.writeText(href).catch(() => {}) },
+              ...(vw.editable
+                ? [
+                    { label: t("notes.linkEdit"), run: () => { into(); openLinkRef.current(); } },
+                    null,
+                    { label: t("notes.linkRemove"), danger: true, run: () => { into(); setLink(null)(vw.state, vw.dispatch); } },
+                  ]
+                : []),
+            ],
+          });
+          return true;
+        },
         blur: () => {
           if (later.current !== null) report();
           // Into the Add Link box: still editing, and the note is left only once it closes.
@@ -1013,6 +1257,9 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       },
     });
     view.current = v;
+    // The sections left folded the last time this note was open here, folded again.
+    const folds = noteGuid ? savedFolds(noteGuid) : [];
+    if (folds.length) v.dispatch(v.state.tr.setMeta(sectionFold, { restore: folds }).setMeta("addToHistory", false));
     tell(v.state);
     if (autoFocus) {
       v.focus();

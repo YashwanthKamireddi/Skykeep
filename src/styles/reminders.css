@@ -180,7 +180,8 @@
 }
 /* On a wide window the list keeps together — a reminder, its details and its flag within one
    glance — while the pane scrolls at its own edge. */
-.rx-main > * { max-width: 960px; }
+/* The whole width of the pane, as icloud.com uses it. */
+.rx-main > * { max-width: none; }
 
 /* The view's name in its own colour (the kit's pane head). */
 .rx-head { padding: 0 14px 10px 0; }
@@ -614,3 +615,97 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick.is-on { background: var(--selection); color: var(--on-selection); }
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
+
+/* Suggestions while a new reminder is typed: what this list has had done, to bring back. */
+.rx-add { position: relative; }
+.rx-suggest { position: absolute; left: 28px; right: 0; top: calc(100% + 2px); z-index: 30; display: flex; flex-direction: column;
+  padding: 6px; border-radius: 12px; background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter);
+  backdrop-filter: var(--veil-filter); box-shadow: var(--veil-float, 0 12px 32px rgba(0,0,0,.35)); }
+.rx-suggest-head { padding: 2px 8px 6px; color: var(--text-3); font-size: var(--t-11, 11px); font-weight: 600; }
+.rx-suggest-item { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 7px; padding: 6px 8px; background: none;
+  color: var(--text); font: inherit; font-size: var(--t-14, 14px); text-align: left; cursor: default; }
+.rx-suggest-item.is-picked { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.rx-suggest-tick { color: var(--text-3); font-size: 12px; width: 14px; text-align: center; }
+.rx-suggest-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Sizes as icloud.com's Reminders sets them: the view's name large, each reminder at body
+   size and regular weight, the lists in the sidebar a size up. */
+.rx-head h1 { font-size: 1.875rem; letter-spacing: -0.01em; }
+.rx-title { font-size: var(--t-17); font-weight: 400; line-height: 24px; }
+.rx-add input { font-size: var(--t-17); }
+.rx-lists .source-name, .rx-list-name { font-size: var(--t-15); }
+/* Show Completed at the far right of the view's head. */
+.rx-head { display: flex; align-items: flex-start; gap: 14px; }
+.rx-head > .link:first-of-type { margin-left: auto; }
+.rx-main > .rx-head { max-width: none; }
+
+/* The grip to drag a reminder by: in the margin left of its circle, seen while the pointer
+   is over the row. */
+.rx-row { position: relative; }
+.rx-grip { position: absolute; left: -18px; top: 50%; transform: translateY(-50%); width: 14px; height: 22px;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text-3);
+  opacity: 0; cursor: grab; touch-action: none; transition: opacity .12s ease; }
+.rx-row:hover .rx-grip { opacity: 1; }
+.rx-grip:active { cursor: grabbing; }
+.rx-drag-ghost { position: fixed; z-index: 100; pointer-events: none; max-width: 280px; padding: 6px 10px; border-radius: 8px;
+  background: var(--accent); color: #fff; font-size: var(--t-13); font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.rx-section.is-drop-target { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 6px; }
+
+.rx-section-add { margin-bottom: 10px; }
+
+/* The info as a popup over the list, under its reminder, with the title at its head. */
+.rx-row.is-open { z-index: 20; }
+.rx-row.is-open .rx-detail {
+  position: absolute; left: 30px; top: calc(100% - 2px); z-index: 60;
+  width: min(560px, calc(100% - 30px)); margin-top: 0;
+  background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter); backdrop-filter: var(--veil-filter);
+  box-shadow: var(--veil-float, 0 16px 40px rgba(0,0,0,.45)); border-radius: 14px;
+}
+.rx-detail-head { display: flex; align-items: center; gap: 10px; padding: 0 0 6px; border-bottom: var(--hairline, 1px) solid var(--separator); }
+.rx-detail-title { flex: 1; min-width: 0; font-size: var(--t-15); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-detail-close { border: 0; background: none; color: var(--text-3); font-size: 13px; padding: 4px 6px; border-radius: 6px; cursor: default; }
+.rx-detail-close:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+/* Sections fold, as categories on the phone. */
+.rx-section { display: flex; align-items: center; gap: 4px; }
+.rx-section-fold { border: 0; background: none; color: var(--text-3); padding: 2px; margin-left: -20px; width: 18px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; cursor: default; }
+.rx-section-fold svg { transition: transform .15s ease; }
+.rx-section-fold.is-open svg { transform: rotate(90deg); }
+.rx-section-count { margin-left: 6px; color: var(--text-3); font-weight: 500; font-size: var(--t-13); }
+
+/* The fold at the right of each heading, pointing down while open, as on the phone; Others,
+   the reminders in no section, greyed. */
+.rx-section-fold { margin-left: auto; width: 26px; height: 26px; color: var(--text-2); }
+.rx-section-fold svg { transform: rotate(-90deg); }
+.rx-section-fold.is-open svg { transform: none; }
+.rx-section.is-others { color: var(--text-3); }
+
+/* The row under the pointer and the open one are painted whole: their grip sits outside
+   the row and the info pops up below it, and the containment above clipped both. */
+.rx-row:hover, .rx-row.is-open, .rx-row:focus-within { content-visibility: visible; }
+.rx-row.is-open { z-index: 50; }
+.rx-row.is-open .rx-detail { background: var(--sheet); }
+.rx-section.is-list-section:not(.is-others) { cursor: text; }
+
+/* The list's icons, as Apple's New List lays them out: round grey buttons, the chosen ringed. */
+.rx-info { width: min(620px, 94vw); }
+.rx-info-mark { width: 84px; height: 84px; }
+.rx-info-mark svg { width: 40px; height: 40px; color: #fff; }
+.rx-info-emblems { display: grid; grid-template-columns: repeat(12, 34px); gap: 10px; justify-content: center; margin: 4px 0 6px; }
+.rx-info-emblem { width: 34px; height: 34px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-2); cursor: default; }
+.rx-info-emblem:hover { background: color-mix(in srgb, var(--text) 20%, transparent); }
+.rx-info-emblem.is-on { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--text-3); color: var(--text); }
+/* The grip reaches the row's edge, so the pointer never leaves the row on its way to it. */
+.rx-grip { left: -16px; width: 16px; }
+.rx-row::before { content: ""; position: absolute; left: -20px; top: 0; bottom: 0; width: 20px; }
+
+/* The info in the middle of the window, over everything, as a sheet. */
+.rx-row.is-open .rx-detail {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 48px)); max-height: calc(100vh - 80px); overflow-y: auto; z-index: 200;
+}
+.rx-detail-head { align-items: flex-start; }
+textarea.rx-detail-title { flex: 1; min-width: 0; resize: none; overflow: hidden; white-space: normal; text-overflow: clip;
+  font-size: var(--t-17); font-weight: 700; line-height: 1.35; padding: 6px 8px; min-height: 36px; }

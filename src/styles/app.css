@@ -1814,6 +1814,40 @@
 .side-toggle:active:not(:disabled) { background: var(--fill-press); }
 .library.is-solo:is([data-app="calendar"], [data-app="photos"]) > .side-toggle { top: 18px; }
 .side-toggle:focus-visible { outline: var(--focus-ring); }
+/* The apps, behind one button beside the sidebar's and Float on Top's (components/AppSwitcher):
+   a grid of them, as iCloud's own window offers, each opening in this same window. */
+.apps-switch { position: relative; flex: none; z-index: 36; }
+/* The account's row at the sidebar's foot, the apps button before it: held at the foot while
+   the folders above it scroll, never scrolled out of sight. */
+.foot-with-apps { display: flex; align-items: center; gap: 8px; }
+.foot-with-apps > :not(.apps-switch) { flex: 1; min-width: 0; }
+.foot-with-apps .apps-menu { top: auto; bottom: calc(var(--h-tool) + 8px); }
+.apps-toggle {
+  display: grid; place-items: center; width: var(--h-tool); height: var(--h-tool); padding: 0; border: 0;
+  border-radius: 50%; background: var(--tool-bg); box-shadow: var(--tool-lift); color: var(--text-2); cursor: pointer;
+}
+.apps-toggle:hover, .apps-toggle[aria-expanded="true"] { color: var(--text); }
+.apps-toggle:focus-visible { outline: var(--focus-ring); }
+.apps-menu {
+  position: absolute; top: calc(var(--h-tool) + 8px); left: 0; width: 264px; padding: 14px;
+  border-radius: 16px; background: var(--bg-elevated, var(--bg)); color: var(--text);
+  box-shadow: 0 0 0 var(--hairline) var(--separator), 0 14px 40px rgba(0, 0, 0, 0.32);
+}
+.apps-menu-title { padding: 0 2px 10px; font-size: var(--t-15, 15px); font-weight: 700; }
+.apps-menu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.apps-menu-app {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border: 0;
+  border-radius: 12px; background: none; color: inherit; font: inherit; font-size: var(--t-12, 12px); cursor: pointer;
+}
+.apps-menu-app:hover { background: var(--fill-hover); }
+.apps-menu-app[aria-current="true"] { background: var(--fill-selected); }
+.apps-menu-app:focus-visible { outline: var(--focus-ring); }
+.apps-menu-tile {
+  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.apps-menu-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1000px) { .apps-switch { left: auto; right: 16px; } .apps-menu { left: auto; right: 0; } }
 /* Float on Top (components/FloatOnTop): beside the sidebar button, in the row its sidebar keeps
    for it; with the sidebar hidden or folded there is no room beside it, and Ctrl+Shift+P stays. */
 .float-toggle {
@@ -2187,3 +2221,8 @@
   .free-up-stays-sum { display: inline; font-weight: 400; color: var(--text-3); }
   .free-up-head p { font-size: var(--t-12); }
 }
+.row-menu-icon { flex: none; display: inline-flex; width: 16px; justify-content: center; }
+
+.settings-path { opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+
+.settings-subrow { padding-left: 52px; }

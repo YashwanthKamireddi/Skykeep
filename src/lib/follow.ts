@@ -1,5 +1,5 @@
 import { toast } from "../components/Toast";
-import { OPEN_NOTE_EVENT, refusedLink, linkedNote, outsideHref } from "./links";
+import { OPEN_NOTE_EVENT, OPEN_SECTION_EVENT, refusedLink, linkedNote, outsideHref } from "./links";
 
 /**
  * The one way a link is followed, from anywhere in the window. The engine never follows one
@@ -14,6 +14,11 @@ export function follow(href: string): boolean {
   const note = linkedNote(href);
   if (note) {
     window.dispatchEvent(new CustomEvent<string>(OPEN_NOTE_EVENT, { detail: note }));
+    // A link to a section of the note (iOS 27): once the note is open, down to that section.
+    const paragraph = /[?&]paragraphID=([0-9a-f-]{36})/i.exec(href)?.[1];
+    if (paragraph) {
+      window.dispatchEvent(new CustomEvent(OPEN_SECTION_EVENT, { detail: { note, paragraph } }));
+    }
     return true;
   }
   const out = outsideHref(href);

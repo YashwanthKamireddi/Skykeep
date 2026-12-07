@@ -23,7 +23,7 @@
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 /// Started by the login entry: the window stays hidden unless something needs the person.
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
@@ -127,7 +127,17 @@ fn decide(
 struct Prefs {
     #[serde(default = "on")]
     start_in_tray: bool,
+    #[serde(default = "on")]
+    window_to_tray: bool,
+    /// Each app closed behind an icon of its own in the notification area, rather than all of
+    /// them behind Skykeep's.
+    #[serde(default = "on")]
+    tray_per_app: bool,
+    #[serde(default)]
+    startup_apps: Vec<String>,
 }
+
+static PREFS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn on() -> bool {
     true
@@ -140,19 +150,32 @@ fn prefs_path(app: &AppHandle) -> PathBuf {
 /// Whether a launch at login keeps its window in the tray. A file that cannot be read is the
 /// default: on.
 pub fn start_in_tray(app: &AppHandle) -> bool {
+    prefs(app).start_in_tray
+}
+
+fn prefs(app: &AppHandle) -> Prefs {
     std::fs::read(prefs_path(app))
         .ok()
         .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
-        .is_none_or(|p| p.start_in_tray)
+        .unwrap_or(Prefs {
+            start_in_tray: true,
+            window_to_tray: true,
+            tray_per_app: true,
+            startup_apps: Vec::new(),
+        })
 }
 
-fn keep_start_in_tray(app: &AppHandle, on: bool) -> Result<(), String> {
+fn update_prefs(app: &AppHandle, update: impl FnOnce(&mut Prefs)) -> Result<(), String> {
+    let _guard = PREFS_WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut value = prefs(app);
+    update(&mut value);
     let path = prefs_path(app);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let text =
-        serde_json::to_vec_pretty(&Prefs { start_in_tray: on }).map_err(|e| e.to_string())?;
+    let text = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
@@ -161,8 +184,80 @@ fn keep_start_in_tray(app: &AppHandle, on: bool) -> Result<(), String> {
 /// Turn Start in Tray on or off; Open at Login as it then is.
 #[tauri::command]
 pub async fn login_start_in_tray_set(on: bool, app: AppHandle) -> Result<LoginItem, String> {
-    keep_start_in_tray(&app, on)?;
+    update_prefs(&app, |p| p.start_in_tray = on)?;
     login_item_status(app).await
+}
+
+/// Windows' minimize and close buttons can put its window behind the notification icon.
+pub fn window_to_tray(app: &AppHandle) -> bool {
+    !cfg!(windows) || prefs(app).window_to_tray
+}
+
+#[tauri::command]
+pub fn window_to_tray_get(app: AppHandle) -> Option<bool> {
+    (cfg!(windows) && crate::tray_reachable(&app)).then(|| window_to_tray(&app))
+}
+
+#[tauri::command]
+pub fn window_to_tray_set(on: bool, app: AppHandle) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    update_prefs(&app, |p| p.window_to_tray = on)
+}
+
+#[cfg(windows)]
+pub fn open_startup_apps(app: &AppHandle) {
+    let selected = prefs(app).startup_apps;
+    for (key, _) in crate::apps::APPS {
+        if selected.iter().any(|saved| saved == key) {
+            crate::app_tray(app, key);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn startup_apps_set(keys: Vec<String>, app: AppHandle) -> Result<Vec<String>, String> {
+    let selected: Vec<String> = crate::apps::APPS
+        .iter()
+        .filter(|(key, _)| keys.iter().any(|saved| saved == key))
+        .map(|(key, _)| key.to_string())
+        .collect();
+    update_prefs(&app, |p| p.startup_apps.clone_from(&selected))?;
+    Ok(selected)
+}
+
+/// Whether running apps have their own notification-area icons.
+pub fn tray_per_app(app: &AppHandle) -> bool {
+    let p = prefs(app);
+    cfg!(windows) && p.tray_per_app
+}
+
+#[tauri::command]
+pub fn tray_per_app_get(app: AppHandle) -> Option<bool> {
+    (cfg!(windows) && crate::tray_reachable(&app)).then(|| prefs(&app).tray_per_app)
+}
+
+#[tauri::command]
+pub fn tray_per_app_set(on: bool, app: AppHandle) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    update_prefs(&app, |p| p.tray_per_app = on)?;
+    if on {
+        let handle = app.clone();
+        app.run_on_main_thread(move || {
+            for (key, _) in crate::apps::APPS {
+                if handle.get_webview_window(&crate::apps::label(key)).is_some() {
+                    crate::app_tray(&handle, key);
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    } else {
+        crate::app_trays_remove_all(&app);
+    }
+    Ok(())
 }
 
 /// How long a Skykeep started for a search goes on with no window shown and no search asked
@@ -195,6 +290,7 @@ pub struct LoginItem {
     pub elsewhere: Option<String>,
     /// Whether a launch at login keeps its window in the tray (Start in Tray).
     pub start_in_tray: bool,
+    pub startup_apps: Vec<String>,
 }
 
 /// What Windows says of a package's startup task: its `StartupTaskState`.
@@ -419,6 +515,7 @@ fn startup_item(state: Startup, app: &AppHandle) -> LoginItem {
         available: true,
         elsewhere: elsewhere.map(str::to_string),
         start_in_tray: start_in_tray(app),
+        startup_apps: prefs(app).startup_apps,
     }
 }
 
@@ -443,6 +540,7 @@ pub async fn login_item_status(app: AppHandle) -> Result<LoginItem, String> {
         available: true,
         elsewhere: None,
         start_in_tray: start_in_tray(&app),
+        startup_apps: prefs(&app).startup_apps,
     })
 }
 
@@ -486,6 +584,7 @@ pub async fn login_item_status(app: AppHandle) -> Result<LoginItem, String> {
             available: false,
             elsewhere: None,
             start_in_tray: start_in_tray(&app),
+            startup_apps: prefs(&app).startup_apps,
         });
     }
     let on = entry(&app).is_some_and(|p| p.exists());
@@ -499,6 +598,7 @@ pub async fn login_item_status(app: AppHandle) -> Result<LoginItem, String> {
         available: true,
         elsewhere: None,
         start_in_tray: start_in_tray(&app),
+        startup_apps: prefs(&app).startup_apps,
     })
 }
 

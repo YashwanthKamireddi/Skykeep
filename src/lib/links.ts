@@ -23,12 +23,19 @@ export const mapsHref = (place: string) => `geo:0,0?q=${encodeURIComponent(place
 
 /** A link to another note asked to be followed: the Notes screen (NotesView) opens it. */
 export const OPEN_NOTE_EVENT = "quince:open-note";
+/** A link to a section of a note: `{ note, paragraph }`, after the note itself is asked for. */
+export const OPEN_SECTION_EVENT = "quince:open-section";
 
 /** The note an Apple Notes link points at, as the library names it: `applenotes:note/<id>?…`
  * carries the note's record name, lower-cased (measured on his "Link feature of notes"). */
 export function linkedNote(href: string): string | null {
   const m = /^applenotes:(?:\/\/)?note\/([0-9a-f-]{36})/i.exec(href);
-  return m ? m[1].toUpperCase() : null;
+  if (m) return m[1].toUpperCase();
+  // In the iOS 27 format, a link to a note is
+  // `applenotes://showNote?identifier=<id>`, and one to a section of it adds
+  // `&paragraphID=<the heading's paragraph>`. Either opens the note.
+  const shown = /^applenotes:(?:\/\/)?showNote\?(?:.*&)?identifier=([0-9a-f-]{36})(?:&|$)/i.exec(href.trim());
+  return shown ? shown[1].toUpperCase() : null;
 }
 
 /**

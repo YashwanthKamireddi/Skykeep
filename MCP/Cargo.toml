@@ -1,0 +1,20 @@
+[package]
+name = "skykeep-mcp-bridge"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+quince-core = { path = "../crates/quince-core" }
+quince-sync = { path = "../crates/quince-sync" }
+quince-auth = { path = "../crates/quince-auth" }
+quince-icloud = { path = "../crates/quince-icloud" }
+reqwest.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+uuid.workspace = true
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"

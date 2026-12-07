@@ -416,6 +416,18 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
       setBusy(null);
     }
   };
+  // Opened in its app, as a double click does in iCloud's own Drive.
+  const open = async (item: RecentItem) => {
+    setBusy(item.drivewsid);
+    setError(null);
+    try {
+      await api.driveOpen(item.drivewsid, item);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(null);
+    }
+  };
   const groups = groupRecents(rows ?? []);
   return (
     <div className="drive drive-recents">
@@ -447,13 +459,13 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
                       const intent = clickIntent(e);
                       if (intent === "none") return;
                       setSelected(item.drivewsid);
-                      if (intent === "open") void download(item);
+                      if (intent === "open") void open(item);
                     }}
-                    onDoubleClick={() => doubleClickOpens() && void download(item)}
+                    onDoubleClick={() => doubleClickOpens() && void open(item)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
-                        void download(item);
+                        void open(item);
                       }
                     }}
                   >
@@ -475,7 +487,10 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
         <RowMenu
           at={menu}
           onClose={() => setMenu(null)}
-          entries={[{ label: t("drive.downloadCopy"), run: () => void download(menu.item) }]}
+          entries={[
+            { label: t("drive.open"), run: () => void open(menu.item) },
+            { label: t("drive.downloadCopy"), run: () => void download(menu.item) },
+          ]}
         />
       )}
     </div>
@@ -1027,6 +1042,18 @@ export function DriveView() {
     setError(null);
     try {
       toastSaved(await api.driveDownload(item.drivewsid));
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      markBusy(item.drivewsid, false);
+    }
+  }, [markBusy]);
+
+  const openFile = useCallback(async (item: DriveItem) => {
+    markBusy(item.drivewsid, true);
+    setError(null);
+    try {
+      await api.driveOpen(item.drivewsid, item);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -1765,7 +1792,9 @@ export function DriveView() {
     const [a, z] = [order.indexOf(from), order.indexOf(to)].sort((x, y) => x - y);
     return [...order.slice(a, z + 1).filter((id) => id !== to), to];
   };
-  const openItem = (item: DriveItem) => (isContainer(item) ? enter(item) : void download(item));
+  // A file opened in the app this computer uses for it, as a double click does in iCloud's own
+  // Drive; Download (its menu, or Ctrl+S) still saves a copy in Downloads.
+  const openItem = (item: DriveItem) => (isContainer(item) ? enter(item) : void openFile(item));
 
   /**
    * What a row does, as one object that never changes, so a row is drawn again only when what
@@ -2369,9 +2398,9 @@ export function DriveView() {
                     null,
                   ]
                 : []),
-              { label: isContainer(menu.item) ? t("drive.open") : t("drive.downloadCopy"), run: () => openItem(menu.item) },
-              // A folder, whole, into Downloads.
-              ...(isContainer(menu.item) ? [{ label: t("drive.downloadCopy"), run: () => downloadItems([menu.item]) }] : []),
+              { label: t("drive.open"), run: () => openItem(menu.item) },
+              // A copy in Downloads, of a file or of a folder whole.
+              { label: t("drive.downloadCopy"), run: () => (isContainer(menu.item) ? downloadItems([menu.item]) : void download(menu.item)) },
               { label: t("drive.getInfo"), run: () => setInfo(menu.item) },
               null,
               ...(isContainer(menu.item) ? [] : [{ label: t("drive.duplicate"), run: () => void duplicate(menu.item) }]),

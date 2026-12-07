@@ -8,10 +8,11 @@ import { api } from "../lib/ipc";
 import { t, useI18n, type Key } from "../lib/i18n";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
+import { NOTE_ACTIONS, NOTE_SHORTCUTS, noteBinding, readNoteBindings } from "../screens/notes/noteShortcuts";
 
 /** One action and its keys: each combination pressed together; more than one, either works. */
 type Row = [keys: string[][], action: Key];
-const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
+export const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
   {
     app: "shortcuts.apps.everywhere",
     key: "",
@@ -35,9 +36,6 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
       [[["↓"]], "shortcuts.actions.nextNote"],
       [[["Ctrl", "Delete"]], "shortcuts.actions.deleteNote"],
       [[["Ctrl", "S"]], "shortcuts.actions.finishEditing"],
-      [[["Ctrl", "K"]], "shortcuts.actions.addOrEditALink"],
-      [[["Ctrl", "Shift", "L"]], "shortcuts.actions.checklist"],
-      [[["Ctrl", "Shift", "U"]], "shortcuts.actions.tickTheItem"],
     ],
   },
   {
@@ -129,6 +127,26 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
   },
 ];
 
+export function ShortcutAppPicker({ value, onChange }: { value: string; onChange: (key: string) => void }) {
+  return (
+    <div role="tablist" aria-label={t("shortcuts.byApp")} className="shortcut-app-tabs">
+      {SHORTCUTS.map((group, i) => (
+        <button type="button" role="tab" key={group.key} aria-selected={value === group.key}
+          tabIndex={value === group.key ? 0 : -1} onClick={() => onChange(group.key)}
+          onKeyDown={(event) => {
+            const count = SHORTCUTS.length;
+            const index = { ArrowRight: (i + 1) % count, ArrowLeft: (i + count - 1) % count,
+              Home: 0, End: count - 1 }[event.key];
+            if (index === undefined) return;
+            event.preventDefault();
+            onChange(SHORTCUTS[index].key);
+            event.currentTarget.parentElement?.querySelectorAll("button")[index]?.focus();
+          }}>{t(group.app)}</button>
+      ))}
+    </div>
+  );
+}
+
 export function ShortcutsSheet({ front, onClose }: { front: string | null; onClose: () => void }) {
   useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -144,18 +162,27 @@ export function ShortcutsSheet({ front, onClose }: { front: string | null; onClo
       live = false;
     };
   }, []);
+  const bindings = readNoteBindings();
+  const noteRows: Row[] = NOTE_ACTIONS.flatMap((action) => {
+    const chord = noteBinding(action, bindings);
+    if (!chord) return [];
+    const keys = [chord.split("+")];
+    if (action === "redo" && bindings.redo === undefined) keys.push(["Ctrl", "Y"]);
+    return [[keys, NOTE_SHORTCUTS[action][0]]];
+  });
   const shown = SHORTCUTS.map((g) => ({
     ...g,
-    rows: g.rows.filter(([, action]) => floats || action !== "shortcuts.actions.floatOnTop"),
+    rows: g.key === "notes" ? noteRows
+      : g.rows.filter(([, action]) => floats || action !== "shortcuts.actions.floatOnTop"),
   }));
-  const app = shown.find((g) => g.key !== "" && g.key === front);
-  const groups = app ? [app, ...shown.filter((g) => g.key === "")] : shown;
+  const [selected, setSelected] = useState(() => shown.some((g) => g.key === front) ? front! : "");
+  const groups = shown.filter((g) => g.key === selected);
   return (
     <Portal>
       <div className="modal-veil" onClick={onClose}>
         <div
           ref={sheetRef}
-          className={`modal-sheet shortcuts-sheet${app ? " is-one" : ""}`}
+          className="modal-sheet shortcuts-sheet is-one"
           role="dialog"
           aria-modal="true"
           aria-labelledby="shortcuts-title"
@@ -168,6 +195,7 @@ export function ShortcutsSheet({ front, onClose }: { front: string | null; onClo
           }}
         >
           <h2 id="shortcuts-title">{t("shortcuts.title")}</h2>
+          <ShortcutAppPicker value={selected} onChange={setSelected} />
           <div className="shortcuts-groups" tabIndex={0} aria-label={t("shortcuts.byApp")}>
             {groups.map((g) => (
               <section key={g.key || "all"} aria-labelledby={`shortcuts-${g.key || "all"}`}>

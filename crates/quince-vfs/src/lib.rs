@@ -20,6 +20,9 @@ mod downloads;
 // Used by the Windows folder; tested everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod failing;
+/// Everything in a cloud folder kept on this computer (Settings' Sync Everything).
+#[cfg(windows)]
+pub use cloud_local::keep_all;
 #[cfg(target_os = "linux")]
 pub mod fuse;
 pub mod transfer;

@@ -496,6 +496,47 @@ fn toast_xml(title: &str, body: &str, icon: Option<&str>, alert: &Answered) -> S
     )
 }
 
+/// A test alert from Settings, sent the way a real one is: a reminder's as a reminder (its
+/// chime, its scenario, its sender), an event's as an event's — so a test that shows nothing
+/// says the real ones would not show either.
+#[tauri::command]
+pub fn alert_test(app: AppHandle, event: bool) -> Result<(), String> {
+    let (sender, title, body) = if event {
+        (Sender::Calendar, "Prueba de Calendario", "Dentro de 15 minutos · así se verá el aviso de un evento")
+    } else {
+        (Sender::Reminders, "Prueba de Recordatorios", "Así se verá el aviso de un recordatorio")
+    };
+    #[cfg(windows)]
+    {
+        let id = sender.desktop_entry(&crate::taskbar::own_id(&app.config().identifier));
+        let icon = icon_path(&app, sender);
+        std::thread::spawn(move || {
+            let xml = format!(
+                concat!(
+                    r#"<toast duration="long" scenario="reminder">"#,
+                    r#"<visual><binding template="ToastGeneric">{}<text>{}</text><text>{}</text>"#,
+                    r#"</binding></visual><audio src="ms-winsoundevent:Notification.Reminder"/>"#,
+                    r#"<actions><action content="Aceptar" activationType="system" arguments="dismiss"/></actions></toast>"#,
+                ),
+                toast_logo(icon, sender),
+                attr(title),
+                attr(body),
+            );
+            let result = if event {
+                windows_toast::show_plain(&xml, &id)
+            } else {
+                windows_toast::show(&xml, "skykeep-alert-test", &id)
+            };
+            if let Err(e) = result {
+                crate::diagnostics::note(&format!("test alert ({sender:?}): {e}"));
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    tell(&app, sender, title, body);
+    Ok(())
+}
+
 /// An event's toast, as Windows reads it: kept on screen until closed, as Calendar's alerts
 /// stay on a Mac, with Windows' own Dismiss button and reminder chime; a click opens the event
 /// in Calendar through the protocol, so it works after Skykeep quit too. It used to be a plain
@@ -936,7 +977,9 @@ fn show(app: AppHandle, due: DueAlarm) {
                 icon_path(&app, Sender::Reminders),
                 &alert,
             );
-            let id = crate::taskbar::own_id(&app.config().identifier);
+            // Sent as Reminders (its Start menu entry carries this ID, MCP/accesos.ps1): the
+            // alert says "Recordatorios" with its own icon, not Skykeep.
+            let id = Sender::Reminders.desktop_entry(&crate::taskbar::own_id(&app.config().identifier));
             match windows_toast::show(&xml, &due.reminder_guid, &id) {
                 Ok(()) => remember(&app, alert, 0, None),
                 Err(e) => {
@@ -1177,7 +1220,7 @@ fn withdraw(app: &AppHandle, gone: Vec<OnScreen>) {
     for on in gone {
         #[cfg(windows)]
         {
-            let app_id = crate::taskbar::own_id(&app.config().identifier);
+            let app_id = Sender::Reminders.desktop_entry(&crate::taskbar::own_id(&app.config().identifier));
             if let Err(e) = windows_toast::remove(&on.alert.reminder, &app_id) {
                 quiet!("a done reminder's alert could not be taken back: {e}");
             }
@@ -1370,7 +1413,7 @@ fn show_event(app: AppHandle, event: quince_core::calendar::Event, minutes: i64)
         {
             let icon = icon_path(&app, Sender::Calendar);
             let xml = event_toast_xml(&event.title, &body, icon, &event);
-            let id = crate::taskbar::own_id(&app.config().identifier);
+            let id = Sender::Calendar.desktop_entry(&crate::taskbar::own_id(&app.config().identifier));
             if let Err(e) = windows_toast::show_plain(&xml, &id) {
                 quiet!("an event's alert could not be shown: {e}");
                 undelivered(Undelivered::Event(event, minutes));

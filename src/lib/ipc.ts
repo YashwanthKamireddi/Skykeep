@@ -285,11 +285,21 @@ export const api = {
   driveKeep: (drivewsid: string, on: boolean) => invoke<string[]>("drive_keep", { drivewsid, on }),
   photosFolderSet: (on: boolean) => invoke<DriveFolder>("photos_folder_set", { on }),
   /** Open at Login: whether it is on, the command it runs, and whether this desktop runs it. */
+  startupAppsSet: (keys: string[]) => invoke<string[]>("startup_apps_set", { keys }),
   loginItem: () => invoke<LoginItem>("login_item_status"),
   loginItemSet: (on: boolean) => invoke<LoginItem>("login_item_set", { on }),
   /** Start in Tray: whether a launch at login keeps its window in the tray. */
   loginStartInTraySet: (on: boolean) => invoke<LoginItem>("login_start_in_tray_set", { on }),
+  windowToTray: () => invoke<boolean | null>("window_to_tray_get"),
+  windowToTraySet: (on: boolean) => invoke<void>("window_to_tray_set", { on }),
+  trayPerApp: () => invoke<boolean | null>("tray_per_app_get"),
+  trayPerAppSet: (on: boolean) => invoke<void>("tray_per_app_set", { on }),
   photosFolderOpen: () => invoke<void>("photos_folder_open"),
+  /** Choose where the Drive (or Photos) folder goes; it is made inside the folder chosen. */
+  folderPlaceChoose: (photos: boolean) => invoke<DriveFolder>("folder_place_choose", { photos }),
+  /** Everything in the folder kept on this computer (downloaded), or on demand again. */
+  folderKeepAll: (photos: boolean, on: boolean) => invoke<boolean>("folder_keep_all", { photos, on }),
+  folderKeepAllGet: (photos: boolean) => invoke<boolean>("folder_keep_all_get", { photos }),
   photoPlay: (id: string) => invoke<void>("photo_play", { id }),
   /** Where the window's player fetches videos from (a loopback server), or null without one. */
   videoBase: () => invoke<string | null>("video_base"),
@@ -354,6 +364,8 @@ export const api = {
     invoke<void>("calendar_update", { guid, title: change.title ?? null, colour: change.colour ?? null }),
   calendarDelete: (guid: string) => invoke<void>("calendar_delete", { guid }),
 
+  /** A test alert, sent as a real reminder's (`event` false) or event's would be. */
+  alertTest: (event: boolean) => invoke<void>("alert_test", { event }),
   reminderCounts: (until: number) => invoke<ReminderCounts>("reminder_counts", { until }),
   reminderLists: () => invoke<ReminderList[]>("reminder_lists"),
   reminderGroups: () => invoke<ReminderGroup[]>("reminder_groups"),
@@ -384,6 +396,9 @@ export const api = {
    *  ("dueDate_asc", "priority_desc", …). Kept on the list in iCloud, so the phone agrees. */
   reminderListSort: (listGuid: string, sorting: string) =>
     invoke<void>("reminder_list_sort", { listGuid, sorting }),
+  /** A list's icon: one of Apple's named icons, or null for the plain list. */
+  reminderListEmblem: (listGuid: string, emblem: string | null) =>
+    invoke<void>("reminder_list_emblem", { listGuid, emblem }),
   reminderListDelete: (listGuid: string) =>
     invoke<void>("reminder_list_delete", { listGuid }),
   /** Reminders still to do holding every word typed, across every list. */
@@ -430,10 +445,20 @@ export const api = {
   noteFolderCreate: (title: string, parent: string | null) =>
     invoke<string>("note_folder_create", { title, parent }),
   noteFolderRename: (guid: string, title: string) => invoke<void>("note_folder_rename", { guid, title }),
+  /** Move a folder into another, or to the top level (`null`). */
+  noteFolderMove: (guid: string, parent: string | null) => invoke<void>("note_folder_move", { guid, parent }),
   noteFolderDelete: (guid: string) => invoke<void>("note_folder_delete", { guid }),
   notesIn: (folderGuid: string | null) => invoke<Note[]>("notes_in", { folderGuid }),
   /** [notes outside Recently Deleted, [folder guid, count]…]. */
   noteCounts: () => invoke<[number, [string, number][]]>("note_counts"),
+  /** The line a link to a section names: [where it starts in the note's text, its words]. */
+  noteSection: (guid: string, paragraph: string) => invoke<[number, string] | null>("note_section", { guid, paragraph }),
+  /** A note's sections, for a link to one: [paragraph id, the heading's words]. */
+  /** The note alone in a small window that stays in front (Float Selected Note). */
+  noteFloat: (guid: string, title: string) => invoke<void>("note_float", { guid, title }),
+  noteSections: (guid: string) => invoke<[string, string, string][]>("note_sections", { guid }),
+  /** Every #tag in the notes with the notes under it: [name without its #, note guids]. */
+  noteTags: () => invoke<[string, string[]][]>("note_tags"),
   /** Notes holding every word typed, from every folder but Recently Deleted. */
   notesSearch: (query: string) => invoke<Note[]>("notes_search", { query }),
   /**
@@ -503,6 +528,8 @@ export const api = {
   driveItem: (drivewsid: string) => invoke<DriveItem | null>("drive_item", { drivewsid }),
   /** Saves to Downloads; returns the path it landed at. */
   driveDownload: (drivewsid: string, item?: DriveItem) => invoke<string>("drive_download", { drivewsid, item: item ?? null }),
+  /** A file opened in the app this computer uses for it (fetched into Skykeep's own folder). */
+  driveOpen: (drivewsid: string, item?: DriveItem) => invoke<void>("drive_open", { drivewsid, item: item ?? null }),
   /**
    * Folders, or a selection of files and folders, into Downloads as the same tree. Progress
    * arrives as DOWNLOAD events under `batch`.
@@ -1011,7 +1038,7 @@ export type PhotoMonth = {
   /** Up to three more, spread through it, newest first. */
   more: string[];
 };
-export type PhotoView = "library" | "favorites" | "videos" | "screenshots" | "panoramas" | "portrait" | "recents" | "hidden" | "rated" | "recentlyDeleted";
+export type PhotoView = "library" | "favorites" | "videos" | "screenshots" | "panoramas" | "portrait" | "recents" | "hidden" | "rated" | "recentlyDeleted" | "livePhotos" | "bursts" | "raw" | "animated";
 
 export type Photo = {
   id: string;
@@ -1228,6 +1255,7 @@ export type LoginItem = {
   elsewhere?: string | null;
   /** Start in Tray: a launch at login keeps its window in the tray (on unless turned off). */
   startInTray?: boolean;
+  startupApps: string[];
 };
 
 export type DriveFolder = {
@@ -1486,6 +1514,9 @@ export const remindersApi = {
     invoke<ReminderSection>("reminder_section_create", { listGuid, title }),
   sectionRename: (guid: string, title: string) =>
     invoke<void>("reminder_section_rename", { guid, title }),
+  /** A section deleted; its reminders stay in the list. */
+  sectionDelete: (listGuid: string, guid: string) =>
+    invoke<void>("reminder_section_delete", { listGuid, guid }),
   /** Into a section of its list, or out of every one with null. */
   sectionMove: (listGuid: string, guid: string, section: string | null) =>
     invoke<void>("reminder_section_move", { listGuid, guid, section }),
@@ -1514,6 +1545,10 @@ export const notesLockApi = {
   noteAttachPreview: (path: string) => invoke<ArrayBuffer>("note_attach_preview", { path }),
   noteAttachFile: (guid: string, path: string, atOffset: number, base: string | null) =>
     invoke<NoteAttached>("note_attach_file", { guid, path, atOffset, base }),
+  /** A divider line at `atOffset` (UTF-16 units of `base`), as typing `---` makes one. */
+  noteAddDivider: (guid: string, atOffset: number, base: string | null) =>
+    invoke<NoteAttached>("note_add_divider", { guid, atOffset, base }),
+
   /**
    * Whether adding files to notes is switched on in the backend
    * (`quince_icloud::notes::attach::NOTE_ATTACH_WRITES`). A backend without the command

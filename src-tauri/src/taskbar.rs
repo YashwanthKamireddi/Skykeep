@@ -213,11 +213,24 @@ pub fn name_window(window: &tauri::WebviewWindow, key: &str) {
             PKEY_AppUserModel_RelaunchDisplayNameResource,
             format!("Skykeep {name}"),
         ),
-        (PKEY_AppUserModel_RelaunchIconResource, format!("{exe},0")),
+        // The app's own icon, which the taskbar draws its button with: the .ico beside the
+        // program (`icons\<app>.ico`, put there with it), or Skykeep's when it is not there.
+        (PKEY_AppUserModel_RelaunchIconResource, app_icon(&exe, key)),
         // The ID last: with it, the relaunch properties above are read.
         (PKEY_AppUserModel_ID, id),
     ];
     set_on_main(window, values);
+}
+
+/// An app's icon as the shell takes one, `<file>,<index>`: `icons\<app>.ico` beside the program
+/// when it is there (packaging/icons/apps, copied with the program), Skykeep's own otherwise.
+fn app_icon(exe: &str, key: &str) -> String {
+    let file = format!("{}.ico", launch_name(key));
+    std::path::Path::new(exe)
+        .parent()
+        .map(|dir| dir.join("icons").join(&file))
+        .filter(|p| p.is_file())
+        .map_or_else(|| format!("{exe},0"), |p| format!("{},0", p.to_string_lossy()))
 }
 
 /// The window's properties taken off before it is destroyed, as the shell asks of anyone who

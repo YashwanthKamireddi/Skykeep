@@ -1,3 +1,5 @@
+import { SHORTCUTS, ShortcutAppPicker } from "../components/ShortcutsSheet";
+import { NoteShortcutsSettings } from "./notes/NoteShortcutsSettings";
 import { dateLocale, timeText } from "../lib/when";
 import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
@@ -6,7 +8,7 @@ import { ConfirmSheet } from "../components/Confirm";
 import { toast, toastSaved, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, House, Laptop, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, House, Keyboard, Laptop, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
@@ -159,6 +161,7 @@ function FolderRow({
   onOpen,
   onSet,
   unread,
+  onPlace,
 }: {
   app: string;
   label: string;
@@ -170,6 +173,8 @@ function FolderRow({
   line: (f: DriveFolder) => string;
   onOpen: () => Promise<unknown>;
   onSet: (on: boolean) => void;
+  /** Choose where the folder goes. */
+  onPlace?: () => void;
 }) {
   const { t } = useI18n();
   // Why the folder could not be opened, said on its own row until it is tried again.
@@ -184,7 +189,13 @@ function FolderRow({
         <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on ? folder.path : undefined}>
           {problem ?? (folder?.on ? line(folder) : off)}
         </span>
+        {folder?.path && !folder.on && <span className="settings-hint settings-path" title={folder.path}>{folder.path}</span>}
       </span>
+      {onPlace && folder && (
+        <button className="quiet" disabled={busy} onClick={onPlace}>
+          {t("settings.folderChoose")}
+        </button>
+      )}
       {folder?.on && (
         <button
           className="quiet"
@@ -668,9 +679,14 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   const [photosFolder, setPhotosFolder] = useState<DriveFolder | null>(null);
   const [folderUnread, setFolderUnread] = useState<string | null>(null);
   const [photosFolderUnread, setPhotosFolderUnread] = useState<string | null>(null);
+  // Everything in each folder kept on this computer (synced whole), not fetched on demand.
+  const [keepAll, setKeepAll] = useState<{ drive: boolean; photos: boolean }>({ drive: false, photos: false });
   const [photosBusy, setPhotosBusy] = useState(false);
   const [login, setLogin] = useState<LoginItem | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
+  const [windowToTray, setWindowToTray] = useState<boolean | null>(null);
+  const [windowToTrayBusy, setWindowToTrayBusy] = useState(false);
+  const [trayPerApp, setTrayPerApp] = useState<boolean | null>(null);
   const [licences, setLicences] = useState(false);
   // Report a Problem's sheet, and its recording, which outlives the sheet: asked again when
   // Settings opens and when the 30 minutes are up, so the line goes when the backend stops.
@@ -711,7 +727,13 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     // no reason.
     api.driveFolderStatus().then(setFolder, (e) => setFolderUnread(messageOf(e)));
     api.photosFolderStatus().then(setPhotosFolder, (e) => setPhotosFolderUnread(messageOf(e)));
+    Promise.all([api.folderKeepAllGet(false), api.folderKeepAllGet(true)]).then(
+      ([drive, photos]) => setKeepAll({ drive, photos }),
+      () => {},
+    );
     api.loginItem().then(setLogin, () => {});
+    api.windowToTray().then(setWindowToTray, () => {});
+    api.trayPerApp().then(setTrayPerApp, () => {});
   }, []);
   // While the Drive folder is up, what it has still to send is read every two seconds (a
   // local question; nothing asked of Apple), so nothing ever waits unseen. Not while the
@@ -793,6 +815,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     [
       { id: "notifications", label: t("settings.notifications") },
       { id: "general", label: t("settings.general") },
+      { id: "shortcuts", label: t("settings.shortcuts") },
     ],
     [
       { id: "privacy", label: t("settings.privacy") },
@@ -938,7 +961,34 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                     onOpen={api.driveFolderOpen}
                     unread={folderUnread}
                     onSet={(on) => folder && setFolderOn(folder, on, setFolder, setFolderBusy, api.driveFolderSet)}
+                    onPlace={() => {
+                      setFolderBusy(true);
+                      api.folderPlaceChoose(false).then(setFolder, (e) => setError(messageOf(e))).finally(() => setFolderBusy(false));
+                    }}
                   />
+                )}
+                {folder?.on && (
+                  <div className="settings-row settings-subrow">
+                    <span className="settings-label settings-stack">
+                      {t("settings.keepAll")}
+                      <span className="settings-hint">{t("settings.keepAllHint")}</span>
+                    </span>
+                    <button
+                      className="switch"
+                      role="switch"
+                      aria-checked={keepAll.drive}
+                      aria-label={t("settings.keepAll")}
+                      onClick={() => {
+                        const on = !keepAll.drive;
+                        api.folderKeepAll(false, on).then(
+                          () => setKeepAll((k) => ({ ...k, drive: on })),
+                          (e) => setError(messageOf(e)),
+                        );
+                      }}
+                    >
+                      <span className="switch-knob" />
+                    </button>
+                  </div>
                 )}
                 {showPhotos && (
                   <FolderRow
@@ -950,10 +1000,37 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                     line={(f) => f.path}
                     onOpen={api.photosFolderOpen}
                     unread={photosFolderUnread}
+                    onPlace={() => {
+                      setPhotosBusy(true);
+                      api.folderPlaceChoose(true).then(setPhotosFolder, (e) => setError(messageOf(e))).finally(() => setPhotosBusy(false));
+                    }}
                     onSet={(on) =>
                       photosFolder && setFolderOn(photosFolder, on, setPhotosFolder, setPhotosBusy, api.photosFolderSet)
                     }
                   />
+                )}
+                {photosFolder?.on && (
+                  <div className="settings-row settings-subrow">
+                    <span className="settings-label settings-stack">
+                      {t("settings.keepAll")}
+                      <span className="settings-hint">{t("settings.keepAllHint")}</span>
+                    </span>
+                    <button
+                      className="switch"
+                      role="switch"
+                      aria-checked={keepAll.photos}
+                      aria-label={t("settings.keepAll")}
+                      onClick={() => {
+                        const on = !keepAll.photos;
+                        api.folderKeepAll(true, on).then(
+                          () => setKeepAll((k) => ({ ...k, photos: on })),
+                          (e) => setError(messageOf(e)),
+                        );
+                      }}
+                    >
+                      <span className="switch-knob" />
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -985,6 +1062,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <div className="settings-row" key={key}>
                   <img className="prefs-app-icon" src={icon === "reminders" ? remindersIcon : calendarIcon} alt="" draggable={false} />
                   <span className="settings-label">{label}</span>
+                  <button className="quiet" onClick={() => api.alertTest(key === "eventAlerts").catch((e) => setError(messageOf(e)))}>
+                    {t("settings.alertTest")}
+                  </button>
                   <button
                     className="switch"
                     role="switch"
@@ -1079,6 +1159,50 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   </button>
                 </div>
               )}
+              {windowToTray !== null && (
+                <div className="settings-row">
+                  <span className="settings-label settings-stack">
+                    {t("settings.windowToTray")}
+                    <span className="settings-hint">{t("settings.windowToTrayDesc")}</span>
+                  </span>
+                  <button
+                    className="switch"
+                    role="switch"
+                    aria-checked={windowToTray}
+                    aria-label={t("settings.windowToTray")}
+                    disabled={windowToTrayBusy}
+                    onClick={() => {
+                      const on = !windowToTray;
+                      setWindowToTrayBusy(true);
+                      api.windowToTraySet(on)
+                        .then(() => setWindowToTray(on), (e) => setError(messageOf(e)))
+                        .finally(() => setWindowToTrayBusy(false));
+                    }}
+                  >
+                    <span className="switch-knob" />
+                  </button>
+                </div>
+              )}
+              {trayPerApp !== null && (
+                <div className="settings-row">
+                  <span className="settings-label settings-stack">
+                    {t("settings.trayPerApp")}
+                    <span className="settings-hint">{t("settings.trayPerAppDesc")}</span>
+                  </span>
+                  <button
+                    className="switch"
+                    role="switch"
+                    aria-checked={trayPerApp}
+                    aria-label={t("settings.trayPerApp")}
+                    onClick={() => {
+                      const on = !trayPerApp;
+                      api.trayPerAppSet(on).then(() => setTrayPerApp(on), (e) => setError(messageOf(e)));
+                    }}
+                  >
+                    <span className="switch-knob" />
+                  </button>
+                </div>
+              )}
               {/* Only where Skykeep starts itself at login, with the flag this setting is read for. */}
               {login?.available !== false && login?.on && (
                 <div className="settings-row">
@@ -1113,6 +1237,38 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </div>
               )}
             </div>
+            {onWindows && login?.on && (
+              <>
+                <h2 className="settings-heading">{t("settings.startupApps")}</h2>
+                <div className="settings-group">
+                  {(["notes", "reminders", "calendar", "contacts", "photos", "drive"] as const).map((app) => {
+                    const key = app === "drive" ? "drivews" : app;
+                    const checked = login.startupApps.includes(key);
+                    const name = t(`sidebar.${app}`);
+                    return (
+                      <label className="settings-row" key={key}>
+                        <span className="settings-label">{name}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={loginBusy}
+                          onChange={() => {
+                            const keys = checked
+                              ? login.startupApps.filter((saved) => saved !== key)
+                              : [...login.startupApps, key];
+                            setLoginBusy(true);
+                            api.startupAppsSet(keys)
+                              .then((startupApps) => setLogin((was) => was && { ...was, startupApps }),
+                                (e) => setError(messageOf(e)))
+                              .finally(() => setLoginBusy(false));
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           {/* Calendar's own settings, as Apple keeps them in Calendar's Settings › General. */}
             <h2 className="settings-heading">{t("sidebar.calendar")}</h2>
             <div className="settings-group">
@@ -1132,6 +1288,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             </div>
           </Pane>
         {/* What Skykeep talks to, in plain sight: a statement of trust is not hidden behind a link. */}
+        <Pane id="shortcuts" shown={pane === "shortcuts"} title={t("settings.shortcuts")}>
+          <AppShortcutSettings />
+        </Pane>
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
             <ReachGroup />
           </Pane>
@@ -1227,7 +1386,7 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "notifications" | "general" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "notifications" | "general" | "shortcuts" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
@@ -1235,6 +1394,7 @@ const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   computer: Laptop,
   notifications: Bell,
   general: Gear,
+  shortcuts: Keyboard,
   privacy: ShieldCheck,
   updates: ArrowDownCircle,
 };
@@ -1868,5 +2028,24 @@ function MoveCheckedRow() {
         </button>
       </div>
     </div>
+  );
+}
+
+function AppShortcutSettings() {
+  const { t } = useI18n();
+  const [selected, setSelected] = useState("notes");
+  const group = SHORTCUTS.find((item) => item.key === selected)!;
+  return (
+    <>
+      <ShortcutAppPicker value={selected} onChange={setSelected} />
+      {selected === "notes" ? <NoteShortcutsSettings /> : <div className="settings-group">
+        {group.rows.map(([keys, action]) => (
+          <div className="settings-row" key={action}>
+            <span>{t(action)}</span>
+            <kbd>{keys.map((combo) => combo.join("+")).join(" / ")}</kbd>
+          </div>
+        ))}
+      </div>}
+    </>
   );
 }

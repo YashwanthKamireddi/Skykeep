@@ -8,10 +8,11 @@
  * lay over the text directly. Runs that do not add up to the text — a note edited here since
  * the last sync — are not guessed at: the caller shows the plain text instead.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { copyCode } from "./codeBlocks";
 import { describe, drawMedia } from "./NoteEditor";
 import { addressesIn, openLinkAt } from "./links";
-import { listNumbers } from "./rich";
+import { isRule, listNumbers } from "./rich";
 import { t } from "../../lib/i18n";
 import { refusedLink, linkedNote, outsideHref } from "../../lib/links";
 export type Run = {
@@ -139,6 +140,29 @@ function Inline({ span }: { span: Span }) {
   return <>{node}</>;
 }
 
+function isCodeParagraph(paragraph: Paragraph) {
+  return paragraph.run?.style === STYLE.mono && !paragraph.spans.some((span) => span.text.includes("\uFFFC"));
+}
+
+function ReadCodeBlock({ text, start }: { text: string; start: number }) {
+  const [folded, setFolded] = useState(false);
+  return (
+    <div data-start={start}>
+      <div className={`nf-code-toolbar${folded ? " is-collapsed" : ""}`}>
+        <button type="button" className="nf-code-toggle" aria-expanded={!folded} onClick={(event) => {
+          event.stopPropagation();
+          setFolded((was) => !was);
+        }}>{t("notes.codeBlock")}</button>
+        <button type="button" className="nf-code-copy" aria-label={t("notes.copyCode")} onClick={(event) => {
+          event.stopPropagation();
+          void copyCode(text);
+        }}>{t("common.copy")}</button>
+      </div>
+      <pre className="nf-mono nf-code-line is-last" hidden={folded}><code>{text}</code></pre>
+    </div>
+  );
+}
+
 /**
  * The body below the title. `skip` is how much of the text the title line takes, so the
  * runs still line up with what is drawn.
@@ -157,9 +181,18 @@ export function FormattedBody({
   const all = paragraphs(text, runs).filter((p) => p.start >= skip);
   // Counted as the editor counts them: a nested list on its own, the outer one carrying on.
   const numbers = listNumbers(all.map((p) => ({ style: p.run?.style ?? STYLE.body, indent: p.run?.indent ?? 0, start: p.run?.start ?? null })));
+  let codeEnd = 0;
   return (
     <div className="note-formatted">
       {all.map((p, i) => {
+        if (i < codeEnd) return null;
+        if (isCodeParagraph(p)) {
+          codeEnd = i + 1;
+          while (codeEnd < all.length && isCodeParagraph(all[codeEnd])) codeEnd++;
+          const code = all.slice(i, codeEnd).map((line) => line.spans.map((span) => span.text).join(""))
+            .join("\n").replace(/\u2028/g, "\n");
+          return <ReadCodeBlock key={p.start} start={p.start} text={code} />;
+        }
         const style = p.run?.style ?? STYLE.body;
         const indent = { paddingInlineStart: `${(p.run?.indent ?? 0) * 1.5}em` };
         const at = { "data-start": p.start, ...(p.run?.quote ? { "data-quote": "true" } : {}) } as Record<string, number | string>;
@@ -197,7 +230,10 @@ export function FormattedBody({
             </p>
           );
         }
-        return <p key={i} className="nf-body" style={indent} {...at}>{content}</p>;
+        // A line that is only three dashes (typed, or what a note brought in from elsewhere
+        // carries for a rule) is drawn as the divider line Notes draws.
+        const rule = isRule(p.spans.map((s) => s.text).join(""));
+        return <p key={i} className={rule ? "nf-body nf-rule" : "nf-body"} style={indent} {...at}>{content}</p>;
       })}
     </div>
   );

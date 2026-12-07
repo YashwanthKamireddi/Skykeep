@@ -39,3 +39,9 @@ export function foundRanges(text: string, words: string[]): [number, number][] {
   }
   return out;
 }
+
+/** A protected note can only match words present in its visible title. */
+export function matchesNoteTitle(title: string, query: string): boolean {
+  const words = queryWords(query);
+  return words.length > 0 && words.every((word) => foundRanges(title, [word]).length > 0);
+}

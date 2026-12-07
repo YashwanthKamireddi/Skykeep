@@ -68,7 +68,14 @@ export function setLink(href: string | null, text?: string): Command {
     const mark = type.create({ href });
     const tr = state.tr;
     let end: number;
-    if (range) {
+    const named = (text ?? "").trim();
+    if (range && named && named !== state.doc.textBetween(range.from, range.to)) {
+      // A name given for a link already there, or for the words selected: the link's text
+      // becomes it, set as the text it replaces was.
+      const marks = (state.doc.nodeAt(range.from)?.marks ?? []).filter((m) => m.type !== type);
+      tr.replaceWith(range.from, range.to, schema.text(named, mark.addToSet(marks)));
+      end = range.from + named.length;
+    } else if (range) {
       tr.removeMark(range.from, range.to, type).addMark(range.from, range.to, mark);
       end = range.to;
     } else {

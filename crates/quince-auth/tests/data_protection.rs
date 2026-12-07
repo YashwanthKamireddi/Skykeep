@@ -825,6 +825,70 @@ async fn a_refusal_on_an_account_that_never_said_turns_the_flow_on() {
     );
 }
 
+/// MODDED: Advanced Data Protection remembered from an earlier run, on an account whose sign-in
+/// never said it, and Apple now answering as it does for an account without it: forgotten, and
+/// nothing held back — unless Apple refused a service in this run, which is still an error.
+#[tokio::test]
+async fn data_protection_apple_no_longer_shows_is_forgotten() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = signed_in(&server, dir.path(), STANDARD, false).await;
+    client.data_access_lapsed("notes");
+    Mock::given(method("POST"))
+        .and(path(STATE))
+        .respond_with(state(true, in_an_hour_ms()))
+        .mount(&server)
+        .await;
+    // Keys that run out at once, as an hour later.
+    mount_keys(&server, 2).await;
+    assert_eq!(client.data_access(true).await.unwrap(), DataAccess::Open);
+    assert_eq!(client.session().data_protection_seen, Some(true));
+    drop(client);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    server.reset().await;
+    Mock::given(method("POST"))
+        .and(path(STATE))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "dsid": 1234567890, "isWebAccessAllowed": true
+        })))
+        .mount(&server)
+        .await;
+    let restarted = || {
+        Client::with(
+            dir.path(),
+            Endpoints::at(&server.uri()),
+            Store::file(dir.path()).unwrap(),
+        )
+        .unwrap()
+    };
+
+    // Refused in this run: Apple does hold it back, so its silence is still not "nothing".
+    let mut refused = restarted();
+    refused.data_access_lapsed("notes");
+    assert!(matches!(
+        refused.data_access(true).await,
+        Err(Error::Protocol(_))
+    ));
+    drop(refused);
+
+    let mut client = restarted();
+    assert_eq!(
+        client.data_access_missing(),
+        ["notes", "reminders", "photos", "drive"],
+        "held back on what was remembered"
+    );
+    assert_eq!(client.data_access(true).await.unwrap(), DataAccess::Open);
+    assert!(client.data_access_missing().is_empty());
+    assert_eq!(client.data_access_standing(), DataAccess::Open);
+    assert_eq!(asked(&server, CONSENT).await, 0, "no prompt on anyone's phone");
+    drop(client);
+    assert!(
+        restarted().data_access_missing().is_empty(),
+        "and after a restart"
+    );
+}
+
 /// Signing out forgets every key and approval.
 #[tokio::test]
 async fn signing_out_forgets_the_keys() {

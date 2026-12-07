@@ -501,7 +501,14 @@ fn restore(app: &AppHandle) {
 
 /// Look for a newer version. `asked`: from Settings, so a failure is said; otherwise a failure
 /// is kept quiet. Answers whether the check reached GitHub.
+/// Custom distributions may opt out at compile time so an upstream update does not replace them.
+const UPDATER_DISABLED: bool = option_env!("SKYKEEP_DISABLE_UPDATER").is_some();
+
 async fn check(app: &AppHandle, asked: bool) -> bool {
+    if UPDATER_DISABLED {
+        let _ = (app, asked);
+        return true;
+    }
     let updates = app.state::<Updates>();
     let before = {
         let mut i = updates.lock();
@@ -610,6 +617,10 @@ fn typing_now(i: &Inner) -> bool {
 /// Update and Restart: download (unless already downloaded), wait for a moment nothing would be
 /// lost, install, restart.
 async fn apply(app: AppHandle) {
+    if UPDATER_DISABLED {
+        let _ = app;
+        return;
+    }
     let updates = app.state::<Updates>();
     let (attempt, update, staged) = {
         let mut i = updates.lock();

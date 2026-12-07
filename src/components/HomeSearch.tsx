@@ -27,6 +27,8 @@ import { dateText } from "../lib/when";
 import { SearchField } from "./SearchField";
 import { Face } from "./Face";
 import { APPS } from "./Launcher";
+import { usePublicNoteIds } from "../lib/noteFolderLocks";
+import { matchesNoteTitle } from "../screens/notes/found";
 
 /** The best few of each app, as the desktop's search lists them (search_provider.rs EACH). */
 const EACH = 5;
@@ -118,12 +120,25 @@ export function HomeSearch({ onSummon, children }: {
     return () => window.clearTimeout(timer);
   }, [query]);
 
+  const publicNotes = usePublicNoteIds();
+  const shown = useMemo(() => {
+    if (!query.trim() || !found) return null;
+    if (!publicNotes) return found;
+    const groups = found.groups.flatMap((group) => {
+      if (group.app !== "notes") return [group];
+      const hits = group.hits.flatMap((hit) => {
+        if (publicNotes.has(hit.id)) return [hit];
+        if (!matchesNoteTitle(hit.title, found.q)) return [];
+        return [{ ...hit, detail: null, detailMarks: [], picture: false, locked: true }];
+      });
+      return hits.length ? [{ ...group, hits, count: hits.length }] : [];
+    });
+    return { ...found, groups };
+  }, [found, query, publicNotes]);
   const items = useMemo<Item[]>(
-    () => (found ? found.groups.flatMap((g) => g.hits.map((hit) => ({ app: g.app, hit }))) : []),
-    [found],
+    () => (shown ? shown.groups.flatMap((g) => g.hits.map((hit) => ({ app: g.app, hit }))) : []),
+    [shown],
   );
-  // What is shown: the newest answer, while there are words in the field.
-  const shown = query.trim() ? found : null;
   const showing = shown !== null;
   const cur = Math.min(at, Math.max(0, items.length - 1));
 

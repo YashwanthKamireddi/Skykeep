@@ -192,6 +192,14 @@ pub enum View {
     /// Those given stars, the most first.
     Rated,
     RecentlyDeleted,
+    /// Live Photos: a picture with its moment of video (`live_size`, the video's size).
+    LivePhotos,
+    /// Bursts: one picture for each burst, as the library shows them.
+    Bursts,
+    /// RAW: a camera's own file, or Apple ProRAW (DNG).
+    Raw,
+    /// Animated: GIFs, as Photos' Animated holds them.
+    Animated,
 }
 
 pub(crate) const COLUMNS: &str = "id, master, taken_at, added_at, kind, width, height, duration, filename, \
@@ -287,6 +295,11 @@ fn view_key(view: View) -> &'static str {
         View::Hidden => "hidden",
         View::Rated => "rated",
         View::RecentlyDeleted => "recentlyDeleted",
+        // Not kept in `photo_view_counts` (no migration for them): counted when asked.
+        View::LivePhotos => "livePhotos",
+        View::Bursts => "bursts",
+        View::Raw => "raw",
+        View::Animated => "animated",
     }
 }
 
@@ -607,6 +620,24 @@ impl Library {
                     "deleted = 1 AND hidden = 0"
                 },
                 "COALESCE(deleted_at, taken_at) DESC",
+            ),
+            View::LivePhotos => (
+                "deleted = 0 AND hidden = 0 AND live_size IS NOT NULL",
+                "taken_at DESC",
+            ),
+            View::Bursts => (
+                "deleted = 0 AND hidden = 0 AND burst IS NOT NULL",
+                "taken_at DESC",
+            ),
+            View::Raw => (
+                "deleted = 0 AND hidden = 0 AND (lower(uti) LIKE '%raw%' OR lower(uti) LIKE '%dng%' \
+                 OR lower(filename) LIKE '%.dng' OR lower(filename) LIKE '%.cr2' OR lower(filename) LIKE '%.cr3' \
+                 OR lower(filename) LIKE '%.nef' OR lower(filename) LIKE '%.arw' OR lower(filename) LIKE '%.raf')",
+                "taken_at DESC",
+            ),
+            View::Animated => (
+                "deleted = 0 AND hidden = 0 AND (uti = 'com.compuserve.gif' OR lower(filename) LIKE '%.gif')",
+                "taken_at DESC",
             ),
         }
     }

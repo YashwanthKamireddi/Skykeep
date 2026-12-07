@@ -954,6 +954,9 @@ fn bring_up(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), S
         start(app, which, at)
     };
     COMING_UP[slot(which)].fetch_sub(1, SeqCst);
+    if result.is_ok() {
+        keep_all_if_wanted(app, which, at);
+    }
     result
 }
 
@@ -1111,6 +1114,122 @@ pub async fn photos_folder_status(app: AppHandle) -> Result<FolderStatus, String
 #[tauri::command]
 pub async fn photos_folder_set(on: bool, app: AppHandle) -> Result<FolderStatus, String> {
     set(app, Which::Photos, on).await
+}
+
+/// Where a folder goes, chosen: the person picks a folder and it is made inside it under its
+/// own name ("iCloud Drive", "iCloud Photos"), never laid over a folder of theirs. One that
+/// is up is taken down and brought up again there; one that is off goes there when turned on.
+#[tauri::command]
+pub async fn folder_place_choose(photos: bool, app: AppHandle) -> Result<FolderStatus, String> {
+    let which = if photos { Which::Photos } else { Which::Drive };
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = app
+            .dialog()
+            .file()
+            .set_title(if photos { "Dónde poner la carpeta de fotos" } else { "Dónde poner la carpeta de iCloud Drive" })
+            .blocking_pick_folder();
+        let Some(dir) = picked.and_then(|p| p.into_path().ok()) else {
+            return status(&app, which, None);
+        };
+        let target = dir.join(which.folder());
+        if target == place(&app, which) {
+            return status(&app, which, None);
+        }
+        let was_on = mounted(which).is_some();
+        if was_on {
+            take_down(&app, which);
+        }
+        {
+            let data = app.state::<Data>();
+            let mut library = data.0.blocking_lock();
+            let _ = library.set_state(which.path_key(), &target.to_string_lossy());
+        }
+        let problem = if was_on { bring_up(&app, which, &target).err() } else { None };
+        status(&app, which, problem)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Everything in a folder kept on this computer, or let go to download on demand again — the
+/// whole folder marked "Always keep on this device", as Explorer's own menu marks one: the
+/// folder's provider (quince-vfs cloud_local) fetches every pinned file and keeps it. Files
+/// saved into the folder go up to iCloud either way. Remembered, and said in Settings.
+#[tauri::command]
+pub async fn folder_keep_all(photos: bool, on: bool, app: AppHandle) -> Result<bool, String> {
+    let which = if photos { Which::Photos } else { Which::Drive };
+    let key = if photos { "photos_folder_keep_all" } else { "drive_folder_keep_all" };
+    let at = mounted(which).ok_or("Turn the folder on first.")?;
+    {
+        let data = app.state::<Data>();
+        let mut library = data.0.lock().await;
+        let _ = library.set_state(key, if on { "1" } else { "0" });
+    }
+    // In the background: every folder listed and every file fetched takes as long as it takes.
+    if on {
+        keep_all_soon(which, at);
+    } else {
+        std::thread::spawn(move || {
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                const NO_WINDOW: u32 = 0x0800_0000;
+                let all = at.join("*");
+                let _ = std::process::Command::new("attrib").arg("-P").arg(&at).creation_flags(NO_WINDOW).status();
+                let _ = std::process::Command::new("attrib")
+                    .args(["-P", &all.to_string_lossy(), "/S", "/D"])
+                    .creation_flags(NO_WINDOW)
+                    .status();
+            }
+            #[cfg(not(windows))]
+            let _ = at;
+        });
+    }
+    Ok(on)
+}
+
+/// One whole-folder fetch at a time for each folder: asked again while one runs, it is not
+/// started twice.
+static KEEPING: [std::sync::atomic::AtomicBool; 2] =
+    [std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false)];
+
+/// Everything in the folder fetched and kept, on a thread of its own.
+fn keep_all_soon(which: Which, at: PathBuf) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if KEEPING[slot(which)].swap(true, SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        {
+            let (fetched, failed) = quince_vfs::keep_all(&at);
+            crate::diagnostics::note(&format!("folder {which:?}: kept {fetched} files, {failed} could not be fetched"));
+        }
+        #[cfg(not(windows))]
+        let _ = at;
+        KEEPING[slot(which)].store(false, SeqCst);
+    });
+}
+
+/// After a folder comes up: kept whole again if Sync Everything is on for it, so what arrived
+/// meanwhile, or a folder moved, is fetched too.
+fn keep_all_if_wanted(app: &AppHandle, which: Which, at: &std::path::Path) {
+    let key = if which == Which::Photos { "photos_folder_keep_all" } else { "drive_folder_keep_all" };
+    let data = app.state::<Data>();
+    let wanted = data.0.blocking_lock().state(key).ok().flatten().as_deref() == Some("1");
+    if wanted {
+        keep_all_soon(which, at.to_path_buf());
+    }
+}
+
+/// Whether everything in a folder is kept on this computer (`folder_keep_all`).
+#[tauri::command]
+pub async fn folder_keep_all_get(photos: bool, app: AppHandle) -> Result<bool, String> {
+    let key = if photos { "photos_folder_keep_all" } else { "drive_folder_keep_all" };
+    let data = app.state::<Data>();
+    let library = data.0.lock().await;
+    Ok(library.state(key).ok().flatten().as_deref() == Some("1"))
 }
 
 /// The iCloud Photos folder opened in the system's file manager.

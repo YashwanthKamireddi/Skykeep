@@ -6,6 +6,7 @@ import { api, intakeApi, CAPTURE } from "../lib/ipc";
 import { Picker, type PickerOption } from "./Picker";
 import "../styles/intake.css";
 import { composing } from "../lib/keys";
+import { folderLockIndex, useNoteFolderLocks } from "../lib/noteFolderLocks";
 
 type Kind = "reminder" | "note";
 
@@ -30,6 +31,7 @@ const stored = (key: string) => {
  */
 export function QuickCapture({ initial }: { initial: Kind }) {
   const [kind, setKind] = useState<Kind>(initial);
+  const folderLocks = useNoteFolderLocks();
   const [text, setText] = useState("");
   const [where, setWhere] = useState<PickerOption[] | null>(null);
   const [target, setTarget] = useState("");
@@ -78,8 +80,10 @@ export function QuickCapture({ initial }: { initial: Kind }) {
           setWhere(lists.map((l) => ({ value: l.guid, label: l.title })));
           setTarget(lists.some((l) => l.guid === kept) ? (kept as string) : (lists[0]?.guid ?? ""));
         } else {
-          const folders = (await api.noteFolders()).filter((f) => f.guid !== TRASH_FOLDER && f.guid !== DEFAULT_FOLDER);
+          const allFolders = await api.noteFolders();
           if (!live) return;
+          const protectedFolder = folderLockIndex(allFolders, folderLocks);
+          const folders = allFolders.filter((f) => f.guid !== TRASH_FOLDER && f.guid !== DEFAULT_FOLDER && !protectedFolder(f.guid));
           setWhere([{ value: DEFAULT_FOLDER, label: t("quick.notes") }, ...folders.map((f) => ({ value: f.guid, label: f.title }))]);
           setTarget(DEFAULT_FOLDER);
         }
@@ -90,7 +94,7 @@ export function QuickCapture({ initial }: { initial: Kind }) {
     return () => {
       live = false;
     };
-  }, [kind]);
+  }, [kind, folderLocks]);
 
   // Shown once in the page (window_ready, main.rs) — not after an animation frame, which a
   // hidden window never draws, so the capture waited out the three-second fallback.

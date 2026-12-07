@@ -2086,6 +2086,33 @@ pub async fn set_list_sorting_cloudkit(
     Ok(())
 }
 
+/// A list's icon: one of Apple's named icons (`shopping1`, `people3`…), or `None` for the plain
+/// bulleted list. Kept in the list record's `BadgeEmblem`, as icloud.com and the phone keep it.
+pub async fn set_list_emblem_cloudkit(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    list_guid: &str,
+    emblem: Option<&str>,
+) -> Result<()> {
+    if let Some(name) = emblem {
+        if name.is_empty() || name.len() > 40 || !name.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(Error::Refused(format!("\u{201c}{name}\u{201d} isn't one of Apple's list icons.")));
+        }
+    }
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    client
+        .update_record_signed(
+            ZONE,
+            list_guid,
+            "List",
+            None,
+            serde_json::json!({ "BadgeEmblem": { "type": "STRING", "value": emblem.unwrap_or("") } }),
+        )
+        .await?;
+    Ok(())
+}
+
 /// Remove a list.
 ///
 /// Marks it deleted rather than destroying it, matching how Apple's own clients work and

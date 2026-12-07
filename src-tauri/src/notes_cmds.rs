@@ -194,6 +194,49 @@ pub async fn note_attach_file(
     Ok(attached)
 }
 
+/// A divider line put in a note at `at_offset` (UTF-16 units of `base`, the text on screen),
+/// as Notes makes one: an inline attachment of its own kind, text `---`. What typing `---` on a
+/// line of its own turns into.
+#[tauri::command]
+pub async fn note_add_divider(
+    guid: String,
+    at_offset: u64,
+    base: Option<String>,
+    app: tauri::AppHandle,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<Attached> {
+    use quince_icloud::notes::attach::DIVIDER_UTI;
+    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let attached = quince_icloud::notes::attach::attach_inline_cloudkit(
+        &http,
+        &root,
+        params.clone(),
+        &guid,
+        base.as_deref(),
+        at_offset,
+        DIVIDER_UTI,
+        DIVIDER_UTI,
+        "---",
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    {
+        let mut library = data.0.lock().await;
+        if let Err(e) = lay_attached(&mut library, &guid, &attached) {
+            quiet!("keeping a note's new divider: {e}");
+        }
+    }
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let data = app.state::<Data>();
+        if let Err(e) = crate::resync_notes(&http, &root, params, &data).await {
+            quiet!("notes refresh after a divider: {e}");
+        }
+    });
+    Ok(attached)
+}
+
 /// A note with a file just added, kept as Apple now holds it: its text and formatting as
 /// written, its time edited moved on — and any edit still on its way to Apple laid back over
 /// it, as a pass lays them, so nothing typed is shown lost meanwhile.
