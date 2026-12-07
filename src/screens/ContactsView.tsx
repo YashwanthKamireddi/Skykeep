@@ -1830,6 +1830,18 @@ export function ContactsView() {
                 </button>
               )}
               <button className="quiet" onClick={() => void exportCards(pickedPeople)}>{t("ui.exportVCards")}</button>
+              {/* Link Cards, as Contacts on the Mac: the cards chosen made one, as Duplicates
+                  merges them (contacts_merge), with Undo after. */}
+              <button
+                className="quiet"
+                disabled={busy || pickedPeople.some((c) => c.guid.startsWith("pending-"))}
+                onClick={() => {
+                  const guids = pickedPeople.map((c) => c.guid);
+                  void mergeGroups([{ guids, reasons: [] }]).then(() => setPicked([]));
+                }}
+              >
+                {t("contacts.mergeSelected")}
+              </button>
               <button className="quiet danger" disabled={busy} onClick={() => void removeMany(pickedPeople)}>{t("contacts.delete")}</button>
             </div>
             {pickMenu && (
