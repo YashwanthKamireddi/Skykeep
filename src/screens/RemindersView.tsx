@@ -520,6 +520,8 @@ export function RemindersView() {
     // Tags and smart lists after: an older library without them is still a working one.
     void readExtras().catch(() => {});
   }, []);
+  const readListsRef = useRef(readLists);
+  readListsRef.current = readLists;
 
   /**
    * Tags with each one's reminders, and custom smart lists with what each holds. Three reads,
@@ -734,6 +736,7 @@ export function RemindersView() {
         await before;
         await run();
         release();
+        void readListsRef.current().catch(() => {});
         return await readItemsRef.current();
       } catch (e) {
         release();
