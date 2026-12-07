@@ -19,7 +19,7 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Portal } from "../components/Portal";
 import { TimeField } from "../components/TimeField";
-import { AlarmClock, ChevronLeft, ChevronRight, Link2, ListFilter, MapPin, MessageCircle, X } from "lucide-react";
+import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Link2, ListFilter, MapPin, MessageCircle, X } from "lucide-react";
 import {
   api,
   MOST_AT_ONCE,
@@ -1602,6 +1602,26 @@ export function RemindersView() {
     }
   };
 
+  /** Sections folded away, kept on this computer: a convenience, so lost storage only unfolds them. */
+  const [foldedSections, setFoldedSections] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("skykeep.reminders.folded") ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const foldSection = (key: string) =>
+    setFoldedSections((was) => {
+      const next = new Set(was);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      try {
+        localStorage.setItem("skykeep.reminders.folded", JSON.stringify([...next]));
+      } catch {
+        /* only a fold not kept */
+      }
+      return next;
+    });
   const heading = inList
     ? (lists.find((l) => l.guid === listGuid)?.title ?? t("reminders.title"))
     : selection.type === "tag"
@@ -1894,6 +1914,7 @@ export function RemindersView() {
         keys.push(`\u0000section:${section.key}`);
         kinds.push(inList ? LINE.listHeading : LINE.heading);
       }
+      if (section.heading && foldedSections.has(section.key)) continue;
       section.rows.forEach(({ reminder: r, depth }, i) => {
         at.set(r.guid, keys.length);
         order.push(r.guid);
@@ -1917,7 +1938,7 @@ export function RemindersView() {
     }
     starts.push(keys.length);
     return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next };
-  }, [sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
+  }, [foldedSections, sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
   // Drawn wherever the list is scrolled: the open reminder's row, the one with the focus, the
   // one being dragged, the next reminder's field and the heading being renamed.
   const keyRow = useRef<string | null>(null);
@@ -2441,7 +2462,7 @@ export function RemindersView() {
               if (gap > 0) rows.push(<li key={key} className="list-skip" role="presentation" aria-hidden="true" style={{ height: gap }} />);
               gap = 0;
             };
-            section.rows.forEach(({ reminder, depth }, i) => {
+            if (!section.heading || !foldedSections.has(section.key)) section.rows.forEach(({ reminder, depth }, i) => {
               const line = lines.at.get(reminder.guid)!;
               if (!drawn[line]) gap += span(line, line + 1);
               else {
@@ -2548,6 +2569,19 @@ export function RemindersView() {
                       }
                     >
                       {section.heading}
+                        <button
+                          type="button"
+                          className="rx-section-fold"
+                          aria-label={t(foldedSections.has(section.key) ? "reminders.expandGroup" : "reminders.collapseGroup", { name: section.heading })}
+                          aria-expanded={!foldedSections.has(section.key)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            foldSection(section.key);
+                          }}
+                          onDoubleClick={(event) => event.stopPropagation()}
+                        >
+                          <ChevronDown size={16} aria-hidden="true" />
+                        </button>
                     </h2>
                   ))}
                 <ul className="rx-rows">{rows}</ul>

@@ -839,6 +839,8 @@
     "deletedMany": "Deleted {count} items"
   },
   "reminders": {
+    "collapseGroup": "Collapse {name}",
+    "expandGroup": "Expand {name}",
     "title": "Reminders",
     "smartList": "Smart List",
     "newReminder": "New Reminder",
