@@ -626,3 +626,15 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+/* "Fijadas" folds away as Notes folds Pinned: the heading is a button, a pin before it and a
+   chevron at its end that points down while open. */
+.notes-section-fold {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; background: none; text-align: left; cursor: default; border-radius: 6px;
+}
+.notes-section-fold:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.notes-section-pin { color: var(--text-2, currentColor); opacity: .8; }
+.notes-section-name { flex: 1; }
+.notes-section-chevron { opacity: .6; transition: transform .15s ease; }
+.notes-section-fold.is-open .notes-section-chevron { transform: rotate(90deg); }

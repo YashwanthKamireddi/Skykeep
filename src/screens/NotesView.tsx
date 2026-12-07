@@ -8,7 +8,7 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, splitTitle, type NoteOrder, type Section } from "./notes/model";
@@ -116,6 +116,8 @@ function fitFolders(aside: HTMLElement | null): number | null {
 const NoteRows = memo(function NoteRows({
   sections,
   open,
+  pinnedFolded,
+  onFoldPinned,
   chosen,
   rowsRef,
   onPick,
@@ -124,6 +126,8 @@ const NoteRows = memo(function NoteRows({
   pictures,
 }: {
   sections: Section[];
+  pinnedFolded: boolean;
+  onFoldPinned: () => void;
   /** The open note: its row is drawn wherever the list is scrolled, for the arrows. */
   open: string | null;
   /** The open note, as each row asks it. */
@@ -142,7 +146,7 @@ const NoteRows = memo(function NoteRows({
   // made, styled and watched on every open. A line is a row, or the first row of a section with
   // its heading above it (the first section's heading has no margin over it: a kind of its own).
   const lines = useMemo(() => {
-    const count = sections.reduce((n, s) => n + s.notes.length, 0);
+    const count = sections.reduce((n, s) => n + (s.key === "pinned" && pinnedFolded ? 1 : s.notes.length), 0);
     const kinds = new Uint8Array(count);
     const at = new Map<string, number>();
     const starts: number[] = [];
@@ -150,13 +154,14 @@ const NoteRows = memo(function NoteRows({
     sections.forEach((section, k) => {
       starts.push(line);
       if (section.notes.length) kinds[line] = k === 0 ? 2 : 1;
+      if (section.key === "pinned" && pinnedFolded) { kinds[line++] = 3; return; }
       for (const note of section.notes) at.set(note.guid, line++);
     });
     return { kinds, at, starts, count };
-  }, [sections]);
+  }, [sections, pinnedFolded]);
   const openLine = open ? lines.at.get(open) ?? -1 : -1;
   const keep = useMemo(() => [openLine], [openLine]);
-  const { parts, span } = useWindowed(rowsRef, { count: lines.count, kinds: lines.kinds, estimate: [52, 82, 80], keep });
+  const { parts, span } = useWindowed(rowsRef, { count: lines.count, kinds: lines.kinds, estimate: [52, 82, 80, 36], keep });
   const drawn = useMemo(() => {
     const on = new Uint8Array(lines.count);
     for (const p of parts) if (!("skip" in p)) on.fill(1, p.from, p.to);
@@ -170,7 +175,8 @@ const NoteRows = memo(function NoteRows({
   };
   sections.forEach((section, k) => {
     const first = lines.starts[k];
-    const count = section.notes.length;
+    const folded = section.key === "pinned" && pinnedFolded;
+    const count = folded ? 1 : section.notes.length;
     let any = false;
     for (let i = first; i < first + count; i++) if (drawn[i]) { any = true; break; }
     if (!any) {
@@ -180,7 +186,7 @@ const NoteRows = memo(function NoteRows({
     flush(`skip-before-${section.key}`);
     const rows: React.ReactNode[] = [];
     let gap = 0;
-    section.notes.forEach((note, i) => {
+    if (!folded) section.notes.forEach((note, i) => {
       const n = first + i;
       if (!drawn[n]) {
         gap += span(n, n + 1);
@@ -193,8 +199,8 @@ const NoteRows = memo(function NoteRows({
           key={note.guid}
           note={note}
           line={i === 0 ? undefined : n}
-          place={n + 1}
-          of={lines.count}
+          place={n + 1 - (pinnedFolded && sections[0]?.key === "pinned" ? 1 : 0)}
+          of={lines.count - (pinnedFolded && sections[0]?.key === "pinned" ? 1 : 0)}
           chosen={chosen}
           picture={pictures[note.guid] ?? null}
           onPick={onPick}
@@ -206,7 +212,15 @@ const NoteRows = memo(function NoteRows({
     if (gap > 0) rows.push(<div key={`skip-end-${section.key}`} className="list-skip" aria-hidden="true" style={{ height: gap }} />);
     out.push(
       <Fragment key={section.key}>
-        {drawn[first] ? <div className="notes-section" aria-hidden="true" data-line={first}>{section.heading}</div> : null}
+        {drawn[first] ? section.key === "pinned" ? <button type="button" data-line={first}
+              className={`notes-section notes-section-fold${pinnedFolded ? "" : " is-open"}`}
+              aria-expanded={!pinnedFolded}
+              onClick={onFoldPinned}
+            >
+              <Pin className="notes-section-pin" size={13} strokeWidth={2.4} aria-hidden="true" />
+              <span className="notes-section-name">{section.heading}</span>
+              <ChevronRight className="notes-section-chevron" size={14} strokeWidth={2.4} aria-hidden="true" />
+            </button> : <div className="notes-section" aria-hidden="true" data-line={first}>{section.heading}</div> : null}
         <div role="group" aria-label={section.heading}>{rows}</div>
       </Fragment>,
     );
@@ -394,7 +408,32 @@ export function NotesView() {
   // a sort with a collator over every note on each press (desktop audit H7).
   const today = dayOf(useClock());
   const sections = useMemo(() => groupNotes(notes, new Date(), listOrder), [notes, listOrder, today, lang]);
-  const shownOrder = useMemo(() => sections.flatMap((g) => g.notes.map((n) => n.guid)), [sections]);
+  const [pinnedFoldedIn, setPinnedFoldedIn] = useState<string[]>(() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem("skykeep.notes.pinnedFoldedIn") ?? "null");
+      if (Array.isArray(kept)) return kept.filter((id) => typeof id === "string");
+      // The one fold there was before, for every folder: All Notes keeps it.
+      return localStorage.getItem("skykeep.notes.pinnedFolded") === "1" ? [ALL] : [];
+    } catch {
+      return [];
+    }
+  });
+  const pinnedFolded = pinnedFoldedIn.includes(folder);
+  const foldPinned = useCallback(() => {
+    setPinnedFoldedIn((was) => {
+      const next = was.includes(folder) ? was.filter((id) => id !== folder) : [...was, folder];
+      try {
+        localStorage.setItem("skykeep.notes.pinnedFoldedIn", JSON.stringify(next));
+      } catch {
+        /* only a fold not kept */
+      }
+      return next;
+    });
+  }, [folder]);
+  const shownOrder = useMemo(
+    () => sections.filter((g) => !(g.key === "pinned" && pinnedFolded)).flatMap((g) => g.notes.map((n) => n.guid)),
+    [sections, pinnedFolded],
+  );
   const [openGuid, setOpenGuid] = useState<string | null>(null);
   /** `openGuid` as last drawn, for work that finishes later — a save landing — to tell whether
    *  the note it was for is still the one on screen. */
@@ -1881,7 +1920,7 @@ export function NotesView() {
 
         {/* One list box of notes, a group per heading: the open note is its selected option.
             The heading is drawn for the eye; the group's name says it to a screen reader. */}
-        <NoteRows sections={sections} open={openGuid} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
+        <NoteRows sections={sections} open={openGuid} pinnedFolded={pinnedFolded} onFoldPinned={foldPinned} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
         {noteMenu && open?.guid === noteMenu.guid && !open.locked && !shared && (
           <RowMenu
             at={noteMenu}
