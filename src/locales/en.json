@@ -469,6 +469,11 @@
     }
   },
   "notes": {
+    "linkOpenNote": "Open Note",
+    "linkOpen": "Open Link",
+    "linkCopy": "Copy",
+    "linkEdit": "Edit Link",
+    "linkRemove": "Remove Link",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",
