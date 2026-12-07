@@ -666,6 +666,28 @@ async fn download_reveal(path: String, app: tauri::AppHandle) -> UiResult<()> {
     if !file.starts_with(&downloads) {
         return Err("Only a file in Downloads can be shown.".into());
     }
+    // Explorer's PIDL parser accepts ordinary UNC paths. Keep the canonical path for
+    // the containment check above and only change its spelling for the shell.
+    #[cfg(windows)]
+    let file = {
+        use std::path::{Component, PathBuf, Prefix};
+        let mut parts = file.components();
+        match parts.next() {
+            Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::VerbatimUNC(_, _)) => {
+                let Prefix::VerbatimUNC(server, share) = p.kind() else { unreachable!() };
+                let mut unc = std::ffi::OsString::from(r"\\");
+                unc.push(server);
+                unc.push(r"\");
+                unc.push(share);
+                let mut path = PathBuf::from(unc);
+                for part in parts {
+                    if let Component::Normal(name) = part { path.push(name); }
+                }
+                path
+            }
+            _ => file,
+        }
+    };
     app.opener()
         .reveal_item_in_dir(&file)
         .map_err(|e| e.to_string())
