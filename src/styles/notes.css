@@ -626,3 +626,10 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+/* A floated note (apps::note_float): the note alone, with its bar, in a small window. */
+.notes.is-float { grid-template-columns: minmax(0, 1fr); }
+.notes.is-float > .notes-folders, .notes.is-float > .notes-list,
+.notes.is-float > .notes-folders-edge, .notes.is-float > .notes-list-edge { display: none; }
+.notes.is-float .note-body { display: flex; padding-left: 16px; }
+.notes.is-float .compact-back, .notes.is-float .note-link-back { display: none; }

@@ -8,7 +8,7 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, PictureInPicture2, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, splitTitle, type NoteOrder, type Section } from "./notes/model";
@@ -42,6 +42,9 @@ import { useI18n } from "../lib/i18n";
 import { isText, keepPlace, keptPlace } from "../lib/place";
 
 const ALL = "__all__";
+
+const FLOAT = new URLSearchParams(window.location.search).get("float");
+const initialDraft = FLOAT === "new" ? { folderGuid: null, body: "" } : null;
 
 /** A new note's first line set as its title, as Notes sets it, unless it was given a style. */
 function titled(text: string, runs: Run[]): Run[] {
@@ -383,7 +386,7 @@ export function NotesView() {
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   /** Where Notes was left (lib/place): that folder, and that note open in it, once both are
    *  known to still be there. Read once; null once settled, either way. */
-  const left = useRef(keptPlace("notes", isText));
+  const left = useRef(FLOAT ? null : keptPlace("notes", isText));
   const [folder, setFolder] = useState<string>(() => left.current?.container ?? ALL);
   /** The folder shown is someone else's, shared with this account: nothing is made in it here. */
   const sharedFolder = folders.some((f) => f.guid === folder && f.sharedBy != null);
@@ -395,7 +398,7 @@ export function NotesView() {
   const today = dayOf(useClock());
   const sections = useMemo(() => groupNotes(notes, new Date(), listOrder), [notes, listOrder, today, lang]);
   const shownOrder = useMemo(() => sections.flatMap((g) => g.notes.map((n) => n.guid)), [sections]);
-  const [openGuid, setOpenGuid] = useState<string | null>(null);
+  const [openGuid, setOpenGuid] = useState<string | null>(initialDraft ? null : FLOAT);
   /** `openGuid` as last drawn, for work that finishes later — a save landing — to tell whether
    *  the note it was for is still the one on screen. */
   const openGuidRef = useRef(openGuid);
@@ -483,7 +486,9 @@ export function NotesView() {
     const [found, list] = await Promise.all([
       api.noteFolders(),
       // Search reaches every folder, as Apple's does — a note is found wherever it is filed.
-      seeking
+      FLOAT && !initialDraft
+        ? api.noteRow(FLOAT).then((note) => note ? [note] : [])
+        : seeking
         ? api.notesSearch(sought).then((found) =>
             scoped && Array.isArray(found) ? found.filter((n) => n.folderGuid === folder) : found)
         : api.notesIn(folder === ALL ? null : folder),
@@ -599,12 +604,12 @@ export function NotesView() {
   );
 
   /** Mirrors `composing` for effects that must not re-run when it changes. */
-  const composingRef = useRef<{ folderGuid: string | null; body: string } | null>(null);
+  const composingRef = useRef<{ folderGuid: string | null; body: string } | null>(initialDraft);
 
   // Keep a note open across refreshes where possible; fall back to the first — but never
   // while a new note is being written, which has nothing open behind it on purpose.
   useEffect(() => {
-    if (composingRef.current) return;
+    if (FLOAT || composingRef.current) return;
     // The note Notes was left on, the first time the notes are in.
     const wanted = loaded && left.current ? left.current.item : null;
     if (loaded) left.current = null;
@@ -619,7 +624,7 @@ export function NotesView() {
   // Where Notes is now, kept for the next time it opens — once where it was left is settled,
   // so the moments before the library answers never stand in for it.
   useEffect(() => {
-    if (!loaded || left.current) return;
+    if (FLOAT || !loaded || left.current) return;
     keepPlace("notes", { container: folder, item: openGuid });
   }, [loaded, folder, openGuid]);
 
@@ -950,7 +955,7 @@ export function NotesView() {
   const [composing, setComposingState] = useState<{
     folderGuid: string | null;
     body: string;
-  } | null>(null);
+  } | null>(initialDraft);
   // A note written on the phone, landing in the list on screen, fades in (lib/arrival) — not
   // one written here, which is being composed until it lands.
   const noteIds = useMemo(() => notes.map((n) => n.guid), [notes]);
@@ -998,8 +1003,8 @@ export function NotesView() {
     if (creating.current) return createRun.current;
     if (!draft) return;
     if (!draft.body.trim()) {
-      // Nothing was ever typed. There is nothing to keep, so nothing is sent.
-      setComposing(null);
+      // A standalone draft remains open across focus changes.
+      if (!initialDraft) setComposing(null);
       return;
     }
     creating.current = true;
@@ -1643,7 +1648,7 @@ export function NotesView() {
 
   return (
     <div
-      className={`notes${detail ? " is-detail" : ""}`}
+      className={`notes${detail ? " is-detail" : ""}${FLOAT ? " is-float" : ""}`}
       ref={notesRef}
       style={foldersWidth ? ({ "--folders-w": `${foldersWidth}px` } as React.CSSProperties) : undefined}
     >
@@ -1963,6 +1968,18 @@ export function NotesView() {
             </p>
             {!composing && open && !open.locked && (
               <div className="toolbar-group note-bar-actions">
+                {!FLOAT && !inTrash && (
+                  <button
+                    className="tool"
+                    aria-label={t("notes.floatNote")}
+                    title={t("notes.floatNote")}
+                    onClick={() => {
+                      void flush().then(() => api.noteFloat(open.guid, wordsOnly(open.title))).catch((e) => setError(messageOf(e)));
+                    }}
+                  >
+                    <PictureInPicture2 size={17} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                )}
                 {!inTrash && open.editable && (
                   <>
                     <button

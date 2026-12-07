@@ -446,6 +446,7 @@ export const api = {
   noteBody: (guid: string) => invoke<string | null>("note_body", { guid }),
   /** One note's row as the library lists it now — title, preview, time edited — with no body.
    *  Null when there is no such note any more. */
+  noteFloat: (guid: string, title: string) => invoke<void>("note_float", { guid, title }),
   noteRow: (guid: string) => invoke<Note | null>("note_row", { guid }),
   noteExportMarkdown: (body: string, runs: unknown[], path: string) =>
     invoke<void>("note_export_markdown", { body, runs, path }),

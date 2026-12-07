@@ -469,6 +469,7 @@
     }
   },
   "notes": {
+    "floatNote": "Float Note (always in front)",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",

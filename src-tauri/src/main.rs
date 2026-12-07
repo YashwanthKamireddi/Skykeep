@@ -8053,6 +8053,7 @@ macro_rules! with_commands {
                 notes_cmds::note_unlock,
                 notes_cmds::note_lock_hint,
                 notes_cmds::note_lock_forget,
+                apps::note_float,
                 notes_cmds::note_attach_file,
                 notes_cmds::note_attach_preview,
                 notes_cmds::note_attach_enabled,
@@ -8191,6 +8192,7 @@ fn main() {
             // `restore_window_state` right after it is made, outside that lock.
             let mut kept = tauri_plugin_window_state::Builder::default()
                 .with_state_flags(window_state_kept())
+                .with_filter(|label| !label.starts_with("notefloat-"))
                 .skip_initial_state("main")
                 .skip_initial_state(intake::CAPTURE_WINDOW);
             for (key, _) in apps::APPS {
@@ -8295,7 +8297,10 @@ fn main() {
             // than a new web view built from nothing — and given back for good once it has
             // gone unused for a while, so six put-away windows do not sit on memory.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if !tray_reachable(window.app_handle()) {
+                if window.label().starts_with("notefloat-") {
+                    apps::save_float_geometry(window);
+                }
+                if window.label().starts_with("notefloat-") || !tray_reachable(window.app_handle()) {
                     // Closed for real, so the page is asked to write down what is typed in it
                     // first, off the main thread (its answer comes through the main loop), and
                     // the window destroyed once it has or the wait is up. Let close at once, a
