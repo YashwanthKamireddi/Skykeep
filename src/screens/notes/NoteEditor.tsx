@@ -1,3 +1,4 @@
+import { codeBlocks } from "./codeBlocks";
 import "prosemirror-view/style/prosemirror.css";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { EditorState, Plugin, TextSelection, type Command, type Transaction } from "prosemirror-state";
@@ -852,6 +853,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
         letTabOut,
         autolink,
         numbered,
+        codeBlocks,
         found,
         history(),
         keymap({
@@ -918,6 +920,16 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       // one place in one note, and a pasted copy referred to the same one twice, which made
       // Notes on a phone lag and crash. The copy's text (a table's cells) comes instead.
       // A pasted table, as Notes pastes one into text: a line per row, its cells by tabs.
+      handlePaste(view, event) {
+        if (parentOf(view.state).attrs.style !== STYLE.mono) return false;
+        const text = event.clipboardData?.getData("text/plain");
+        if (!text) return false;
+        const lines = text.replace(/\r\n?/g, "\n").split("\n").map((line) =>
+          schema.nodes.paragraph.create({ style: STYLE.mono }, line ? schema.text(line) : null));
+        const paste = new Slice(Fragment.fromArray(lines), 1, 1);
+        view.dispatch(view.state.tr.replaceSelection(paste).setMeta("paste", true).scrollIntoView());
+        return true;
+      },
       transformPastedHTML(html) {
         return html
           .replace(/<\/t[dh]>\s*<t[dh][^>]*>/gi, "\t")
@@ -947,6 +959,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       // one; in a dashed line "[ ] " or "[x] " makes it a checklist item, so "- [ ] " works
       // (icloud.com's notes3 userDidInsert). The typed marker goes; one undo brings it back.
       handleTextInput(view, from, to, text) {
+        if (view.state.doc.resolve(from).parent.attrs.style === STYLE.mono) return false;
         if (text !== " " || from !== to) return false;
         const $from = view.state.doc.resolve(from);
         const line = $from.parent;

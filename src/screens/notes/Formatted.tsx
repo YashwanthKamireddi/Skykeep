@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { copyCode } from "./codeBlocks";
 /**
  * A note as Notes sets it: titles and headings, bulleted, dashed and numbered lists, checklists
  * with their circles, monospaced blocks, and bold, italic, underlined, struck and linked text —
@@ -143,6 +145,29 @@ function Inline({ span }: { span: Span }) {
  * The body below the title. `skip` is how much of the text the title line takes, so the
  * runs still line up with what is drawn.
  */
+function isCodeParagraph(paragraph: Paragraph) {
+  return paragraph.run?.style === STYLE.mono && !paragraph.spans.some((span) => span.text.includes("\uFFFC"));
+}
+
+function ReadCodeBlock({ text, start }: { text: string; start: number }) {
+  const [folded, setFolded] = useState(false);
+  return (
+    <div data-start={start}>
+      <div className={`nf-code-toolbar${folded ? " is-collapsed" : ""}`}>
+        <button type="button" className="nf-code-toggle" aria-expanded={!folded} onClick={(event) => {
+          event.stopPropagation();
+          setFolded((was) => !was);
+        }}>{t("notes.codeBlock")}</button>
+        <button type="button" className="nf-code-copy" aria-label={t("notes.copyCode")} onClick={(event) => {
+          event.stopPropagation();
+          void copyCode(text);
+        }}>{t("notes.copyCode")}</button>
+      </div>
+      <pre className="nf-mono nf-code-line is-last" hidden={folded}><code>{text}</code></pre>
+    </div>
+  );
+}
+
 export function FormattedBody({
   text,
   runs,
@@ -157,9 +182,18 @@ export function FormattedBody({
   const all = paragraphs(text, runs).filter((p) => p.start >= skip);
   // Counted as the editor counts them: a nested list on its own, the outer one carrying on.
   const numbers = listNumbers(all.map((p) => ({ style: p.run?.style ?? STYLE.body, indent: p.run?.indent ?? 0, start: p.run?.start ?? null })));
+  let codeEnd = 0;
   return (
     <div className="note-formatted">
       {all.map((p, i) => {
+        if (i < codeEnd) return null;
+        if (isCodeParagraph(p)) {
+          codeEnd = i + 1;
+          while (codeEnd < all.length && isCodeParagraph(all[codeEnd])) codeEnd++;
+          const code = all.slice(i, codeEnd).map((line) => line.spans.map((span) => span.text).join(""))
+            .join("\n").replace(/\u2028/g, "\n");
+          return <ReadCodeBlock key={p.start} start={p.start} text={code} />;
+        }
         const style = p.run?.style ?? STYLE.body;
         const indent = { paddingInlineStart: `${(p.run?.indent ?? 0) * 1.5}em` };
         const at = { "data-start": p.start, ...(p.run?.quote ? { "data-quote": "true" } : {}) } as Record<string, number | string>;

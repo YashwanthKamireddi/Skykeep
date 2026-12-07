@@ -469,6 +469,10 @@
     }
   },
   "notes": {
+    "codeBlock": "Code",
+    "copyCode": "Copy code",
+    "codeCopied": "Code copied",
+    "codeCopyFailed": "Couldn't copy the code.",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",
