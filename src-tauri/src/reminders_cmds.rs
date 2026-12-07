@@ -394,6 +394,19 @@ pub async fn reminder_section_rename(
     finish(done, &http, &root, params, &data).await
 }
 
+/// Delete a section of a list, as a phone deletes one: its reminders stay in the list.
+#[tauri::command]
+pub async fn reminder_section_delete(
+    list_guid: String,
+    guid: String,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let done = details::delete_section_cloudkit(&http, &root, params.clone(), &list_guid, &guid).await;
+    finish(done, &http, &root, params, &data).await
+}
+
 /// Move a reminder into a section of its list, or out of every one with `null`. Shown here
 /// at once; a refusal puts it back as Apple has it.
 #[tauri::command]

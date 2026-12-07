@@ -8071,6 +8071,7 @@ macro_rules! with_commands {
                 reminders_cmds::reminder_early_alert_set,
                 reminders_cmds::reminder_section_create,
                 reminders_cmds::reminder_section_rename,
+                reminders_cmds::reminder_section_delete,
                 reminders_cmds::reminder_section_move,
                 drive_sync_folder,
                 drive_children,

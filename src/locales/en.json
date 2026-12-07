@@ -839,6 +839,10 @@
     "deletedMany": "Deleted {count} items"
   },
   "reminders": {
+    "deleteSectionTitle": "Delete the section “{name}”?",
+    "deleteSectionBody": "Its reminders stay in the list.",
+    "renameSectionMenu": "Rename Section",
+    "deleteSectionMenu": "Delete Section",
     "title": "Reminders",
     "smartList": "Smart List",
     "newReminder": "New Reminder",

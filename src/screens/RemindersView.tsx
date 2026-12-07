@@ -1167,6 +1167,27 @@ export function RemindersView() {
     await readItemsRef.current().catch(() => {});
   };
 
+  /** A section's own menu (its heading, right-clicked), as Reminders offers one. */
+  const [sectionMenu, setSectionMenu] = useState<{ guid: string; x: number; y: number } | null>(null);
+  /** A section deleted, asked first; its reminders stay in the list, as on a phone. */
+  const deleteSection = async (guid: string) => {
+    const section = listSections.find((x) => x.guid === guid);
+    if (!REMINDER_DETAIL_WRITES || !section || !listGuid) return;
+    const sure = await confirm({
+      title: t("reminders.deleteSectionTitle", { name: section.title }),
+      body: t("reminders.deleteSectionBody"),
+      action: t("reminders.delete"),
+    });
+    if (!sure) return;
+    try {
+      await remindersApi.sectionDelete(listGuid, guid);
+      setListSections((was) => was.filter((x) => x.guid !== guid));
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    await readItemsRef.current().catch(() => {});
+  };
+
   /** Deleting asks first, as it takes the reminder from every device; Undo can bring it back. */
   const askRemove = async (r: Reminder) => {
     const subtasks = items.filter((x) => x.parentGuid === r.guid).length;
@@ -2414,6 +2435,17 @@ export function RemindersView() {
           </p>
         )}
 
+        {sectionMenu && (
+          <RowMenu
+            at={{ x: sectionMenu.x, y: sectionMenu.y, alignRight: false }}
+            onClose={() => setSectionMenu(null)}
+            entries={[
+              { label: t("reminders.renameSectionMenu"), run: () => setNamingSection(sectionMenu.guid) },
+              null,
+              { label: t("reminders.deleteSectionMenu"), danger: true, run: () => void deleteSection(sectionMenu.guid) },
+            ]}
+          />
+        )}
         {/* Only the lines in view are drawn, and a screenful either side (lib/windowed); the
             rest is held as space of their height. Each section is still a list of its own. */}
         {(() => {
@@ -2541,6 +2573,14 @@ export function RemindersView() {
                       data-line={head}
                       style={section.colour ? { color: section.colour } : undefined}
                       data-section={inList ? section.key : undefined}
+                        onContextMenu={
+                          inList && REMINDER_DETAIL_WRITES && !section.key.startsWith(STAND_IN)
+                            ? (event) => {
+                                event.preventDefault();
+                                setSectionMenu({ guid: section.key, x: event.clientX, y: event.clientY });
+                              }
+                            : undefined
+                        }
                       onDoubleClick={
                         inList && REMINDER_DETAIL_WRITES && !section.key.startsWith(STAND_IN)
                           ? () => setNamingSection(section.key)

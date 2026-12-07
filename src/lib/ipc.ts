@@ -1486,6 +1486,9 @@ export const remindersApi = {
     invoke<ReminderSection>("reminder_section_create", { listGuid, title }),
   sectionRename: (guid: string, title: string) =>
     invoke<void>("reminder_section_rename", { guid, title }),
+  /** A section deleted; its reminders stay in the list. */
+  sectionDelete: (listGuid: string, guid: string) =>
+    invoke<void>("reminder_section_delete", { listGuid, guid }),
   /** Into a section of its list, or out of every one with null. */
   sectionMove: (listGuid: string, guid: string, section: string | null) =>
     invoke<void>("reminder_section_move", { listGuid, guid, section }),
