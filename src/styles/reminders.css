@@ -180,7 +180,7 @@
 }
 /* On a wide window the list keeps together — a reminder, its details and its flag within one
    glance — while the pane scrolls at its own edge. */
-.rx-main > * { max-width: 960px; }
+.rx-main > * { max-width: none; }
 
 /* The view's name in its own colour (the kit's pane head). */
 .rx-head { padding: 0 14px 10px 0; }
@@ -614,3 +614,14 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick.is-on { background: var(--selection); color: var(--on-selection); }
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
+
+/* Sizes as icloud.com's Reminders sets them: the view's name large, each reminder at body
+   size and regular weight, the lists in the sidebar a size up. */
+.rx-head h1 { font-size: 1.875rem; letter-spacing: -0.01em; }
+.rx-title { font-size: var(--t-17); font-weight: 400; line-height: 24px; }
+.rx-add input { font-size: var(--t-17); }
+.rx-lists .source-name, .rx-list-name { font-size: var(--t-15); }
+/* Show Completed at the far right of the view's head. */
+.rx-head { display: flex; align-items: flex-start; gap: 14px; }
+.rx-head > .link:first-of-type { margin-left: auto; }
+.rx-main > .rx-head { max-width: none; }
