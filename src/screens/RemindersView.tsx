@@ -1602,6 +1602,27 @@ export function RemindersView() {
     }
   };
 
+  // The info popup goes away with a click anywhere else, or Escape, as a popover does.
+  useEffect(() => {
+    if (!openGuid) return undefined;
+    const down = (e: MouseEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!el) return;
+      if (el.closest(".rx-detail, [data-info-btn], [role=menu], [role=listbox], .row-menu, .popover, .modal-veil")) return;
+      if (el.closest(`.rx-row[data-guid="${CSS.escape(openGuid)}"]`)) return;
+      setOpenGuid(null);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(e.target as HTMLElement | null)?.closest?.("[role=menu], [role=listbox]")) setOpenGuid(null);
+    };
+    document.addEventListener("mousedown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      window.removeEventListener("keydown", key);
+    };
+  }, [openGuid]);
+
   const heading = inList
     ? (lists.find((l) => l.guid === listGuid)?.title ?? t("reminders.title"))
     : selection.type === "tag"
