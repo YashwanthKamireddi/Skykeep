@@ -6,7 +6,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--folders-w, var(--source-w)) minmax(250px, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--folders-w, var(--source-w)) var(--list-w, minmax(250px, 320px)) minmax(0, 1fr);
   position: relative;
 }
 /* The folders' edge, dragged to make them wider or narrower, as on the Mac; a double-click
@@ -626,3 +626,11 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+/* Handle at the end of the notes-list grid track. */
+.notes-list-edge {
+  position: absolute; grid-column: 2; top: 0; bottom: 0; right: -4px; width: 8px;
+  cursor: col-resize; z-index: 2; touch-action: none;
+}
+.notes-list-edge:focus-visible { outline: var(--focus-ring); }
+@media (max-width: 1000px) { .notes-list-edge { display: none; } }

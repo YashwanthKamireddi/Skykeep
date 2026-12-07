@@ -469,6 +469,7 @@
     }
   },
   "notes": {
+    "resizeList": "Resize notes list",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",
