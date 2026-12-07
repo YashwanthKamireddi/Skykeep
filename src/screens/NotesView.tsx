@@ -1959,7 +1959,7 @@ export function NotesView() {
                   ? <Waiting shown />
                   : saved
                   ? t("notes.saved")
-                  : editorDate(composing ? Math.floor(Date.now() / 1000) : (open?.modifiedAt ?? null))}
+                  : null}
             </p>
             {!composing && open && !open.locked && (
               <div className="toolbar-group note-bar-actions">
@@ -2199,6 +2199,11 @@ export function NotesView() {
           </div>
         ) : (
           loaded && <EmptyState className="note-pick">{t("notes.selectNote")}</EmptyState>
+        )}
+        {(composing || open) && (
+          <p className="note-when note-when-foot">
+            {editorDate(composing ? Math.floor(Date.now() / 1000) : (open?.modifiedAt ?? null))}
+          </p>
         )}
       </article>
       {confirmSheet}
