@@ -1602,6 +1602,23 @@ export function RemindersView() {
     }
   };
 
+  const addToSection = async (section: string, title: string) => {
+    if (!listGuid) return false;
+    setError(null);
+    try {
+      const guid = await api.reminderCreate(listGuid, title, {});
+      if (typeof guid !== "string" || !guid) return false;
+      await remindersApi.sectionMove(listGuid, guid, section).catch((error) => {
+        setError(messageOf(error));
+      });
+      void readItemsRef.current().catch(() => {});
+      return true;
+    } catch (error) {
+      setError(messageOf(error));
+      return false;
+    }
+  };
+
   const heading = inList
     ? (lists.find((l) => l.guid === listGuid)?.title ?? t("reminders.title"))
     : selection.type === "tag"
@@ -2551,6 +2568,10 @@ export function RemindersView() {
                     </h2>
                   ))}
                 <ul className="rx-rows">{rows}</ul>
+                {inList && REMINDER_DETAIL_WRITES && !searching && section.key !== "loose" &&
+                  !section.key.startsWith(STAND_IN) && (
+                  <SectionAdd onAdd={(title) => addToSection(section.key, title)} />
+                )}
               </Fragment>,
             );
           });
@@ -2804,6 +2825,35 @@ type ReminderRowProps = {
  * props compared, ten thousand of them in a big list (desktop audit H7). Here a key draws this
  * field and its preview, and the list is drawn when a reminder is added.
  */
+function SectionAdd({ onAdd }: { onAdd: (title: string) => Promise<boolean> }) {
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      className="rx-add rx-section-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const typed = draft.trim();
+        if (!typed || saving) return;
+        setSaving(true);
+        void onAdd(typed).then((created) => {
+          if (created) setDraft((current) => current.trim() === typed ? "" : current);
+        }).finally(() => setSaving(false));
+      }}
+    >
+      <span className="rx-tick ghost" aria-hidden="true">
+        <Glyph name="plus" />
+      </span>
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={t("reminders.newReminder")}
+        aria-label={t("reminders.newReminder")}
+      />
+    </form>
+  );
+}
+
 const AddReminder = memo(function AddReminder({
   onAdd, label, lists, target, onChooseList,
 }: {
