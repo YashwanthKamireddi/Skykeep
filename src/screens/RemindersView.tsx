@@ -45,7 +45,7 @@ import { Arriving } from "../components/EmptyState";
 import { useArriving, useRevision } from "../lib/sync";
 import { Picker } from "../components/Picker";
 import { RowMenu, type MenuEntry } from "../components/RowMenu";
-import { Glyph, ListEmblem, type GlyphName } from "../components/Glyph";
+import { Glyph, ListEmblem, type GlyphName, EMBLEM_PICKER } from "../components/Glyph";
 import { parseReminder, understood, type QuickReminder } from "./reminderQuick.ts";
 import { useReveal } from "../lib/reveal";
 import { instantIn, wallIn, zoneName, type Wall } from "./calendar/model";
@@ -2680,16 +2680,22 @@ export function RemindersView() {
         <ListInfo
           list={infoFor}
           onClose={() => setInfoFor(null)}
-          onDone={(title, colour) => {
+          onDone={(title, colour, emblem) => {
             const list = infoFor;
             setInfoFor(null);
             // Shown at once; Apple's answer confirms or puts it back.
             setLists((ls) => ls.map((l) => (l.guid === list.guid
-              ? { ...l, title: title || l.title, colour: colour ? LIST_COLOURS.find((c) => c.key === colour)!.hex : l.colour }
+              ? {
+                  ...l,
+                  title: title || l.title,
+                  colour: colour ? LIST_COLOURS.find((c) => c.key === colour)!.hex : l.colour,
+                  emblem: emblem === undefined ? l.emblem : emblem,
+                }
               : l)));
             void listWrite(async () => {
               if (title && title !== list.title) await api.reminderListRename(list.guid, title);
               if (colour) await api.reminderListColour(list.guid, colour);
+              if (emblem !== undefined) await api.reminderListEmblem(list.guid, emblem);
             });
           }}
         />
@@ -3460,9 +3466,11 @@ function sortEntries(list: ReminderList, pick: (sorting: string) => void): MenuE
 function ListInfo({ list, onClose, onDone }: {
   list: ReminderList;
   onClose: () => void;
-  onDone: (title: string, colour: string | null) => void;
+  onDone: (title: string, colour: string | null, emblem: string | null | undefined) => void;
 }) {
   const [title, setTitle] = useState(list.title);
+  // The list's icon, picked from Apple's (undefined: left as it is).
+  const [emblem, setEmblem] = useState<string | null>(list.emblem ?? null);
   const current = LIST_COLOURS.find((c) => c.hex.toLowerCase() === (list.colour ?? "").toLowerCase())?.key ?? null;
   const [colour, setColour] = useState<string | null>(current);
   const shown = LIST_COLOURS.find((c) => c.key === colour)?.hex ?? list.colour ?? "#0068D6";
@@ -3473,14 +3481,14 @@ function ListInfo({ list, onClose, onDone }: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const done = () => onDone(title.trim(), colour !== current ? colour : null);
+  const done = () => onDone(title.trim(), colour !== current ? colour : null, emblem !== (list.emblem ?? null) ? emblem : undefined);
   return (
     <Portal>
     <div className="modal-veil" onClick={onClose}>
       <div ref={sheet} className="modal-sheet rx-info" role="dialog" aria-modal="true" aria-label={t("reminders.listInfoTitle", { title: list.title })} onClick={(e) => e.stopPropagation()}>
         <h2>{t("reminders.listInfoTitle", { title: list.title })}</h2>
         <span className="rx-info-mark" style={{ background: shown }} aria-hidden="true">
-          <Glyph name="list" />
+          <ListEmblem emblem={emblem} />
         </span>
         <input
           className="field rx-info-name"
@@ -3503,6 +3511,20 @@ function ListInfo({ list, onClose, onDone }: {
               style={{ background: c.hex }}
               onClick={() => setColour(c.key)}
             />
+          ))}
+        </div>
+        <div className="rx-info-emblems" role="radiogroup" aria-label={t("reminders.listIcon")}>
+          {EMBLEM_PICKER.map(([name, Icon]) => (
+            <button
+              key={name ?? "list"}
+              role="radio"
+              aria-checked={emblem === name}
+              aria-label={name ?? "list"}
+              className={`rx-info-emblem${emblem === name ? " is-on" : ""}`}
+              onClick={() => setEmblem(name)}
+            >
+              <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
+            </button>
           ))}
         </div>
         <div className="sheet-actions rx-info-actions">
