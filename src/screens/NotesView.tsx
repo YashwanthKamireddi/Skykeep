@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppFoot } from "../components/AppFoot";
 import { usePending } from "../lib/pending";
 import { useErrorToast } from "../components/Toast";
@@ -8,7 +8,7 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, splitTitle, type NoteOrder, type Section } from "./notes/model";
@@ -385,6 +385,12 @@ export function NotesView() {
    *  known to still be there. Read once; null once settled, either way. */
   const left = useRef(keptPlace("notes", isText));
   const [folder, setFolder] = useState<string>(() => left.current?.container ?? ALL);
+  const subfolderListId = useId();
+  const [subfoldersFolded, setSubfoldersFolded] = useState(false);
+  const childFolders = useMemo(
+    () => folders.filter((child) => child.parentGuid === folder && child.guid !== folder && child.guid !== TRASH_FOLDER),
+    [folders, folder],
+  );
   /** The folder shown is someone else's, shared with this account: nothing is made in it here. */
   const sharedFolder = folders.some((f) => f.guid === folder && f.sharedBy != null);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -1639,6 +1645,7 @@ export function NotesView() {
     : folder === ALL
       ? t("notes.allICloud")
       : (folders.find((f) => f.guid === folder)?.title ?? t("sidebar.notes"));
+  const showSubfolders = !searching && childFolders.length > 0;
   const saveFailed = error !== null;
 
   return (
@@ -1881,6 +1888,39 @@ export function NotesView() {
 
         {/* One list box of notes, a group per heading: the open note is its selected option.
             The heading is drawn for the eye; the group's name says it to a screen reader. */}
+          {showSubfolders && (
+            <section className="notes-subfolders" aria-label={t("notes.subfolders")}>
+              <button
+                type="button"
+                className={`notes-section notes-section-fold${subfoldersFolded ? "" : " is-open"}`}
+                aria-expanded={!subfoldersFolded}
+                aria-controls={subfolderListId}
+                onClick={() => setSubfoldersFolded((folded) => !folded)}
+              >
+                <span className="notes-section-name">{t("notes.subfolders")}</span>
+                <ChevronRight className="notes-section-chevron" size={14} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+              <ul id={subfolderListId} className="notes-subfolder-list" hidden={subfoldersFolded}>
+                {childFolders.map((child) => (
+                  <li key={child.guid}>
+                    <button
+                      type="button"
+                      className="source-row notes-subfolder"
+                      onClick={() => {
+                        setFolder(child.guid);
+                        if (rowsRef.current) rowsRef.current.scrollTop = 0;
+                      }}
+                    >
+                      <Folder className="notes-folder-glyph" size={16} aria-hidden="true" />
+                      <span className="source-name notes-folder-name" title={child.title}>{child.title}</span>
+                      <span className="count notes-folder-count">{counts.per.get(child.guid) || ""}</span>
+                      <ChevronRight className="notes-section-chevron" size={13} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         <NoteRows sections={sections} open={openGuid} chosen={chosenNote} rowsRef={rowsRef} onPick={pickRow} onMenu={menuRow} found={foundWords} pictures={pictures} />
         {noteMenu && open?.guid === noteMenu.guid && !open.locked && !shared && (
           <RowMenu
@@ -1912,7 +1952,7 @@ export function NotesView() {
           />
         )}
 
-        {loaded && notes.length === 0 && !error && !(arriving && !searching) && (
+        {loaded && notes.length === 0 && !showSubfolders && !error && !(arriving && !searching) && (
           searching ? (
             <EmptyState className="notes-empty">
               {scoped ? t("notes.nothingMatchesInFolder", { query: query.trim() }) : t("notes.nothingMatches", { query: query.trim() })}

@@ -469,6 +469,7 @@
     }
   },
   "notes": {
+    "subfolders": "Folders",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",
