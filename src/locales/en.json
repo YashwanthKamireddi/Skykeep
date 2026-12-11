@@ -1077,7 +1077,8 @@
     "tagCountMany": "#{tag}, {count} reminders",
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
-    "urlFor": "URL for {title}"
+    "urlFor": "URL for {title}",
+    "newInSection": "New Reminder in {name}"
   },
   "calendar": {
     "newEvent": "New Event",

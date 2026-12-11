@@ -357,8 +357,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (!calendarFixture) return [];
           return [...dueReminders, ...(window.__dueExtra ?? []).filter((r) => r.dueAt >= args.from && r.dueAt < args.to)];
         case "reminder_create":
-          // Kept, as Apple keeps it, with what the view implied.
+          // Kept, as Apple keeps it, with what the view implied; after a slow network's wait
+          // when a test asks for one (`__createDelay`), to see what shows before Apple answers.
           {
+            if (window.__createDelay) await new Promise((r) => setTimeout(r, window.__createDelay));
             // Numbered on from the fixture, never twice: one moved away by a reorder does not
             // free its number for the next.
             window.__madeSeq = (window.__madeSeq ?? reminderItems.length - 1) + 1;

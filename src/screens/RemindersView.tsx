@@ -1538,6 +1538,14 @@ export function RemindersView() {
    * row there, its title being typed. A subtask's next is a subtask of the same reminder, and
    * one in a section stays in that section. Nothing is made until something is typed.
    */
+  /** What a typed line's day or time means for Apple: a day as that day's midnight in UTC, a
+   *  time as the moment it is; nothing when the line names neither. */
+  const impliedBy = (q: QuickReminder | null): { dueAt?: number; allDay?: boolean } => {
+    if (q?.dueAt == null) return {};
+    if (!q.allDay) return { dueAt: q.dueAt, allDay: false };
+    const d = new Date(q.dueAt * 1000);
+    return { dueAt: dayToUtc(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`), allDay: true };
+  };
   /** The reminder the next one goes below; `was` its stand-in's id, once it has its own. */
   const [insertAfter, setInsertAfter] = useState<(Reminder & { was?: string }) | null>(null);
   const addBelow = async (typed: string, anchor: Reminder & { was?: string }, goOn: boolean) => {
@@ -1548,13 +1556,7 @@ export function RemindersView() {
     const title = q ? q.title : line;
     const parentGuid = anchor.parentGuid;
     const section = sectionOf(anchor);
-    const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const implied =
-      q?.dueAt != null
-        ? q.allDay
-          ? { dueAt: dayToUtc(keyOf(new Date(q.dueAt * 1000))), allDay: true }
-          : { dueAt: q.dueAt, allDay: false }
-        : {};
+    const implied = impliedBy(q);
     // Where it goes in the list's order: before the reminder that follows this one's block in
     // the same section, or last in it when there is none.
     const flat = threaded.map((t) => t.reminder);
@@ -1602,23 +1604,48 @@ export function RemindersView() {
     }
   };
 
-  const addToSection = async (section: string, title: string) => {
-    if (!listGuid) return false;
+  /**
+   * A reminder typed at the foot of a section, as on the Mac: shown in that section at once,
+   * the line read as the field above reads one (a day, a time, a priority, a repeat), then
+   * made and filed in the section. Refused, it goes and the words come back to the field.
+   */
+  const addToSection = async (section: string, typed: string): Promise<boolean> => {
+    const line = typed.trim();
+    if (!line || !listGuid) return false;
+    const said = parseReminder(line);
+    const q = understood(said) ? said : null;
+    const title = q ? q.title : line;
+    const implied = impliedBy(q);
+    const standIn = `${STAND_IN}${Date.now()}`;
+    setItems((rows) => [...rows, {
+      guid: standIn, listGuid, title, notes: null,
+      dueAt: implied.dueAt === undefined ? null : implied.allDay ? dayToLocal(implied.dueAt) : implied.dueAt,
+      allDay: implied.allDay ?? false, completedAt: null, priority: q?.priority ?? 0, flagged: false,
+      parentGuid: null, sectionGuid: section, recurFrequency: q?.repeat?.frequency ?? null,
+      recurInterval: q?.repeat?.interval ?? null, etag: null,
+    } as Reminder]);
     setError(null);
     try {
-      const guid = await api.reminderCreate(listGuid, title, {});
-      if (typeof guid !== "string" || !guid) return false;
-      await remindersApi.sectionMove(listGuid, guid, section).catch((error) => {
-        setError(messageOf(error));
-      });
-      void readItemsRef.current().catch(() => {});
+      const made = await api.reminderCreate(listGuid, title, implied);
+      if (typeof made === "string" && made) {
+        await remindersApi.sectionMove(listGuid, made, section).catch((e) => setError(messageOf(e)));
+        if (q?.priority) await api.reminderEdit(made, listGuid, { priority: q.priority }).catch((e) => setError(messageOf(e)));
+        if (q?.repeat) await api.reminderSetRepeat(made, listGuid, q.repeat).catch((e) => setError(messageOf(e)));
+      }
+      await readItemsRef.current();
       return true;
-    } catch (error) {
-      setError(messageOf(error));
+    } catch (err) {
+      setItems((rows) => rows.filter((r) => r.guid !== standIn));
+      setError(messageOf(err));
       return false;
     }
   };
 
+  /** Whether a section has its own field at its foot: a list's named sections, while not searching. */
+  const addsInSection = (key: string) =>
+    inList && REMINDER_DETAIL_WRITES && !searching && key !== "loose" && !key.startsWith(STAND_IN);
+  /** The section whose field holds words being typed: drawn wherever the list is scrolled. */
+  const [typingIn, setTypingIn] = useState<string | null>(null);
   const heading = inList
     ? (lists.find((l) => l.guid === listGuid)?.title ?? t("reminders.title"))
     : selection.type === "tag"
@@ -1904,6 +1931,8 @@ export function RemindersView() {
     const order: string[] = [];
     /** The line of the field for the next reminder, if one is open. */
     let next = -1;
+    /** The line of each section's own field at its foot, by the section's key. */
+    const adds = new Map<string, number>();
     const anchored = (g: string) => insertAfter !== null && (g === insertAfter.guid || g === insertAfter.was);
     for (const section of sections) {
       starts.push(keys.length);
@@ -1931,17 +1960,22 @@ export function RemindersView() {
           kinds.push(LINE.row);
         }
       });
+      if (addsInSection(section.key)) {
+        adds.set(section.key, keys.length);
+        keys.push(`\u0000add:${section.key}`);
+        kinds.push(LINE.row);
+      }
     }
     starts.push(keys.length);
-    return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next };
-  }, [sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
+    return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next, adds };
+  }, [sections, insertAfter, inList, marks, tagsOf, showListName, listById, searching]);
   // Drawn wherever the list is scrolled: the open reminder's row, the one with the focus, the
   // one being dragged, the next reminder's field and the heading being renamed.
   const keyRow = useRef<string | null>(null);
   const lineOf = (guid: string | null) => (guid ? (lines.at.get(guid) ?? -1) : -1);
   const naming = namingSection ? sections.findIndex((s) => s.key === namingSection && s.heading) : -1;
   const keepLines = [
-    lineOf(openGuid), lineOf(keyRow.current), lineOf(dragging), lines.next, naming >= 0 ? lines.starts[naming] : -1,
+    lineOf(openGuid), lineOf(keyRow.current), lineOf(dragging), lines.next, typingIn ? (lines.adds.get(typingIn) ?? -1) : -1, naming >= 0 ? lines.starts[naming] : -1,
   ];
   const keepKey = keepLines.join();
   const keep = useMemo(() => keepLines, [keepKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2523,6 +2557,22 @@ export function RemindersView() {
                 );
               }
             });
+            const addLine = lines.adds.get(section.key);
+            if (addLine !== undefined) {
+              if (!drawn[addLine]) gap += span(addLine, addLine + 1);
+              else {
+                skipped(`skip-add-${section.key}`);
+                rows.push(
+                  <SectionAdd
+                    key={`rx-add-${section.key}`}
+                    line={addLine}
+                    name={section.heading ?? ""}
+                    onAdd={(title) => addToSection(section.key, title)}
+                    onTyping={(typing) => setTypingIn((was) => (typing ? section.key : was === section.key ? null : was))}
+                  />,
+                );
+              }
+            }
             skipped("skip-end");
             // Spaced by a class of its own rather than by what is next to it in the page, which
             // depends on what is drawn: the first section's heading close under the title, and a
@@ -2568,10 +2618,6 @@ export function RemindersView() {
                     </h2>
                   ))}
                 <ul className="rx-rows">{rows}</ul>
-                {inList && REMINDER_DETAIL_WRITES && !searching && section.key !== "loose" &&
-                  !section.key.startsWith(STAND_IN) && (
-                  <SectionAdd onAdd={(title) => addToSection(section.key, title)} />
-                )}
               </Fragment>,
             );
           });
@@ -2825,32 +2871,47 @@ type ReminderRowProps = {
  * props compared, ten thousand of them in a big list (desktop audit H7). Here a key draws this
  * field and its preview, and the list is drawn when a reminder is added.
  */
-function SectionAdd({ onAdd }: { onAdd: (title: string) => Promise<boolean> }) {
+/**
+ * A section's own field at its foot, as the Mac has one: a line of the list (lib/windowed), so
+ * its height counts where the list is scrolled. Return shows the reminder at once and empties the
+ * field for the next; a refusal puts the words back if nothing new was typed meanwhile.
+ */
+function SectionAdd({ line, name, onAdd, onTyping }: {
+  line: number;
+  name: string;
+  onAdd: (title: string) => Promise<boolean>;
+  onTyping: (typing: boolean) => void;
+}) {
   const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
   return (
-    <form
-      className="rx-add rx-section-add"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const typed = draft.trim();
-        if (!typed || saving) return;
-        setSaving(true);
-        void onAdd(typed).then((created) => {
-          if (created) setDraft((current) => current.trim() === typed ? "" : current);
-        }).finally(() => setSaving(false));
-      }}
-    >
-      <span className="rx-tick ghost" aria-hidden="true">
-        <Glyph name="plus" />
-      </span>
-      <input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder={t("reminders.newReminder")}
-        aria-label={t("reminders.newReminder")}
-      />
-    </form>
+    <li className="rx-row rx-section-add" data-line={line}>
+      <form
+        className="rx-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const typed = draft.trim();
+          if (!typed) return;
+          setDraft("");
+          void onAdd(typed).then((made) => {
+            if (!made) setDraft((now) => (now === "" ? typed : now));
+          });
+        }}
+      >
+        <span className="rx-tick ghost" aria-hidden="true">
+          <Glyph name="plus" />
+        </span>
+        <input
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            onTyping(e.target.value !== "");
+          }}
+          onBlur={() => onTyping(draft !== "")}
+          placeholder={t("reminders.newReminder")}
+          aria-label={t("reminders.newInSection", { name })}
+        />
+      </form>
+    </li>
   );
 }
 
