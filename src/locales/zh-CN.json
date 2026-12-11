@@ -616,7 +616,9 @@
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
     "linkRemove": "移除链接",
-    "resizeList": "调整备忘录列表宽度"
+    "resizeList": "调整备忘录列表宽度",
+    "foldSection": "折叠标题",
+    "unfoldSection": "展开标题"
   },
   "photos": {
     "title": "标题",

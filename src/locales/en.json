@@ -616,7 +616,9 @@
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
     "styleNumbered": "Numbered List",
-    "resizeList": "Resize notes list"
+    "resizeList": "Resize notes list",
+    "foldSection": "Collapse Heading",
+    "unfoldSection": "Expand Heading"
   },
   "photos": {
     "title": "Title",

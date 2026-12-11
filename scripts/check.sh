@@ -126,6 +126,8 @@ pooled "popover on screen" node .uiverify/calendar-popover-fit.mjs
 pooled "shortcuts fit"    node .uiverify/shortcuts-fit.mjs
 pooled "webkit: shortcuts fit" env ENGINE=webkit node .uiverify/shortcuts-fit.mjs
 pooled "notes add link"     node .uiverify/notes-add-link.mjs
+pooled "notes heading fold" node .uiverify/notes-heading-fold.mjs
+pooled "webkit: notes heading fold" env ENGINE=webkit node .uiverify/notes-heading-fold.mjs
 pooled "notes list width" node .uiverify/notes-list-width.mjs
 pooled "webkit: notes list width" env ENGINE=webkit node .uiverify/notes-list-width.mjs
 pooled "notes link menu" node .uiverify/notes-link-menu.mjs

@@ -616,7 +616,9 @@
     "linkCopy": "Copier le lien",
     "linkEdit": "Modifier le lien",
     "linkRemove": "Supprimer le lien",
-    "resizeList": "Redimensionner la liste des notes"
+    "resizeList": "Redimensionner la liste des notes",
+    "foldSection": "Réduire le titre",
+    "unfoldSection": "Développer le titre"
   },
   "photos": {
     "title": "Titre",

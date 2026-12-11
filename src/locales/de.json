@@ -616,7 +616,9 @@
     "linkCopy": "Link kopieren",
     "linkEdit": "Link bearbeiten",
     "linkRemove": "Link entfernen",
-    "resizeList": "Breite der Notizliste ändern"
+    "resizeList": "Breite der Notizliste ändern",
+    "foldSection": "Überschrift einklappen",
+    "unfoldSection": "Überschrift ausklappen"
   },
   "photos": {
     "title": "Titel",

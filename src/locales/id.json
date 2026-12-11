@@ -616,7 +616,9 @@
     "linkCopy": "Salin Tautan",
     "linkEdit": "Edit Tautan",
     "linkRemove": "Hapus Tautan",
-    "resizeList": "Ubah lebar daftar catatan"
+    "resizeList": "Ubah lebar daftar catatan",
+    "foldSection": "Ciutkan Judul",
+    "unfoldSection": "Luaskan Judul"
   },
   "photos": {
     "title": "Judul",
