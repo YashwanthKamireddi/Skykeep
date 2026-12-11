@@ -615,6 +615,19 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
 
+.rx-detail-head {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding-bottom: 6px; border-bottom: var(--hairline) solid var(--separator);
+}
+textarea.rx-detail-title {
+  flex: 1; min-width: 0; resize: none; overflow: hidden;
+  font-size: var(--t-17); font-weight: 700; line-height: 1.35;
+}
+.rx-detail-close {
+  border: 0; border-radius: 6px; background: none;
+  color: var(--text-3); padding: 4px 6px; cursor: pointer;
+}
+.rx-detail-close:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 /* Suggestions while a new reminder is typed: what this list has had done, to bring back. */
 .rx-add { position: relative; }
 .rx-suggest { position: absolute; left: 28px; right: 0; top: calc(100% + 2px); z-index: 30; display: flex; flex-direction: column;
