@@ -230,6 +230,8 @@ pooled "drive delete"      node .uiverify/drive-delete.mjs
 pooled "drive delete changed" node .uiverify/drive-delete-changed.mjs
 pooled "notes folders"     node .uiverify/notes-folders.mjs
 pooled "list info"         node .uiverify/reminders-list-info.mjs
+pooled "list icon picker"  node .uiverify/reminders-list-icon-pick.mjs
+pooled "webkit: list icon picker" env ENGINE=webkit node .uiverify/reminders-list-icon-pick.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
 pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs

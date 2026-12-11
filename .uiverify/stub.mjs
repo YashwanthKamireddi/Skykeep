@@ -474,6 +474,16 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (list && hex) list.colour = hex;
           return null;
         }
+        // A list's icon: kept on the list, as Apple keeps it; `__emblemRefused` turns it down.
+        case "reminder_list_emblem": {
+          (window.__listEmblemWrites ??= []).push([args.listGuid, args.emblem]);
+          // `__emblemHold`: Apple's answer waits until the suite calls `__emblemRelease()`.
+          if (window.__emblemHold) await new Promise((r) => { window.__emblemRelease = r; });
+          if (window.__emblemRefused) throw "Apple didn’t take the change. Try again in a moment.";
+          const list = reminderLists.find((l) => l.guid === args.listGuid);
+          if (list) list.emblem = args.emblem;
+          return null;
+        }
         // Sort By: kept on the list, as the library keeps it; `__sortRefused` turns it down.
         case "reminder_list_sort": {
           (window.__listSorts ??= []).push([args.listGuid, args.sorting]);

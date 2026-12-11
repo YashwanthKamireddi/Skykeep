@@ -511,7 +511,9 @@ fn list_from_record(record: &Value) -> Option<ReminderList> {
         title,
         colour: field::string(record, "Color").and_then(|c| hex_colour(&c)),
         ctag: None,
-        emblem: field::string(record, "BadgeEmblem").filter(|e| !e.trim().is_empty()),
+        emblem: field::string(record, "BadgeEmblem")
+            // `default` is the plain bulleted list, as a missing value is (BadgeEmblem in the doc).
+            .filter(|e| !e.trim().is_empty() && e != "default"),
         group_guid: field::reference(record, "ParentList"),
         pinned: pinned_at(record).is_some(),
         pinned_at: pinned_at(record),
@@ -2086,8 +2088,53 @@ pub async fn set_list_sorting_cloudkit(
     Ok(())
 }
 
-/// A list's icon: one of Apple's named icons (`shopping1`, `people3`…), or `None` for the plain
-/// bulleted list. Kept in the list record's `BadgeEmblem`, as icloud.com and the phone keep it.
+/// Apple's named list icons, family and how many it numbers (`shopping1` … `shopping4`); a
+/// count of zero is a family named once, unnumbered (`fitness`). The grid icloud.com's Show
+/// List Info offers (docs/icloud-web/reminders.md, BadgeEmblem), `default` the plain bulleted
+/// list; less `emoji`, which is not a name but a JSON value (`{"Emoji":"🛒"}`).
+const LIST_EMBLEM_FAMILIES: [(&str, u8); 23] = [
+    ("bookmarks", 2),
+    ("celebration", 2),
+    ("education", 5),
+    ("finance", 3),
+    ("fitness", 0),
+    ("sport", 6),
+    ("food", 0),
+    ("wine", 0),
+    ("health", 2),
+    ("lifestyle", 2),
+    ("location", 3),
+    ("media", 5),
+    ("nature", 2),
+    ("people", 3),
+    ("pet", 3),
+    ("shopping", 4),
+    ("transport", 4),
+    ("vacation", 0),
+    ("weather", 5),
+    ("work", 5),
+    ("concept", 3),
+    ("symbol", 7),
+    ("default", 0),
+];
+
+/// Whether `name` is one of the icons Apple's clients offer for a list (`default`, the plain
+/// bulleted list, among them). Anything else is refused before it is sent, so a phone never
+/// reads an icon it cannot draw.
+pub fn is_list_emblem(name: &str) -> bool {
+    LIST_EMBLEM_FAMILIES.iter().any(|&(family, count)| {
+        let Some(number) = name.strip_prefix(family) else {
+            return false;
+        };
+        if count == 0 {
+            return number.is_empty();
+        }
+        !number.starts_with('0') && number.parse::<u8>().is_ok_and(|n| (1..=count).contains(&n))
+    })
+}
+
+/// Change a list's icon, as Show List Info does: `BadgeEmblem` only, with its token advanced
+/// so every device takes the change. `None` puts back the plain bulleted list.
 pub async fn set_list_emblem_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
@@ -2095,10 +2142,13 @@ pub async fn set_list_emblem_cloudkit(
     list_guid: &str,
     emblem: Option<&str>,
 ) -> Result<()> {
-    if let Some(name) = emblem {
-        if name.is_empty() || name.len() > 40 || !name.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return Err(Error::Refused(format!("\u{201c}{name}\u{201d} isn't one of Apple's list icons.")));
-        }
+    // None is the plain list, which icloud.com writes as `default` (it reads a missing value
+    // and `default` as the same).
+    let value = emblem.unwrap_or("default");
+    if !is_list_emblem(value) {
+        return Err(Error::Refused(format!(
+            "\u{201c}{value}\u{201d} isn't one of Apple's list icons."
+        )));
     }
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     client
@@ -2107,7 +2157,7 @@ pub async fn set_list_emblem_cloudkit(
             list_guid,
             "List",
             None,
-            serde_json::json!({ "BadgeEmblem": { "type": "STRING", "value": emblem.unwrap_or("") } }),
+            serde_json::json!({ "BadgeEmblem": { "type": "STRING", "value": value } }),
         )
         .await?;
     Ok(())
@@ -3593,6 +3643,106 @@ mod list_write_tests {
         assert!(op["record"]["fields"].get("Deleted").is_none());
     }
 
+    /// The names icloud.com's grid offers, and only those: a phone reading a name it has no
+    /// icon for draws nothing.
+    #[test]
+    fn only_apples_list_icons_are_taken() {
+        for name in [
+            "default",
+            "bookmarks1",
+            "bookmarks2",
+            "fitness",
+            "food",
+            "wine",
+            "vacation",
+            "sport1",
+            "sport6",
+            "education5",
+            "symbol7",
+            "shopping4",
+            "concept3",
+        ] {
+            assert!(is_list_emblem(name), "{name} is one of Apple's");
+        }
+        for name in [
+            "",
+            "fitness1",
+            "sport0",
+            "sport7",
+            "sport01",
+            "bookmarks3",
+            "shopping",
+            "symbol8",
+            "Shopping1",
+            "shopping1 ",
+            "emoji",
+            "{\"Emoji\":\"x\"}",
+            "rocket1",
+        ] {
+            assert!(!is_list_emblem(name), "{name:?} is not");
+        }
+    }
+
+    /// A name Apple doesn't offer is refused before anything is sent.
+    #[tokio::test]
+    async fn an_unknown_list_icon_is_refused_unsent() {
+        let server = accepting().await;
+        let err = set_list_emblem_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            Some("rocket1"),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::Refused(_)), "{err:?}");
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    /// The icon goes in `BadgeEmblem` alone, its token advanced as Show List Info advances it.
+    #[tokio::test]
+    async fn a_list_icon_is_written_with_its_token() {
+        let server = accepting().await;
+        set_list_emblem_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            Some("shopping1"),
+        )
+        .await
+        .unwrap();
+        let op = sent(&server).await;
+        let fields = &op["record"]["fields"];
+        assert_eq!(op["operationType"], "update");
+        assert_eq!(fields["BadgeEmblem"]["value"], "shopping1");
+        let tokens: Value =
+            serde_json::from_str(fields["ResolutionTokenMap"]["value"].as_str().unwrap()).unwrap();
+        assert_eq!(tokens["map"]["badgeEmblem"]["counter"], 1);
+        let written: Vec<&String> = fields.as_object().unwrap().keys().collect();
+        assert_eq!(written, ["BadgeEmblem", "ResolutionTokenMap"]);
+    }
+
+    /// No icon is the plain list, which icloud.com writes as `default`, not an empty string.
+    #[tokio::test]
+    async fn no_list_icon_writes_default() {
+        let server = accepting().await;
+        set_list_emblem_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            sent(&server).await["record"]["fields"]["BadgeEmblem"]["value"],
+            "default"
+        );
+    }
+
     /// The phone added a reminder to the list between this app reading its order and writing
     /// it: Apple refuses the write, and the retry is worked out again from the list as it now
     /// is — the phone's reminder stays in the order. Resending the array from the first read
@@ -4762,6 +4912,15 @@ mod list_shape_tests {
                 "SortingStyle": { "type": "STRING", "value": "displayDate_asc" },
             }
         })
+    }
+
+    /// `default` is the plain list, as no value is: read back the same, so the list shows no
+    /// chosen icon and Show List Info marks the plain one.
+    #[test]
+    fn a_default_list_icon_reads_as_none() {
+        let mut record = gym_record();
+        record["fields"]["BadgeEmblem"]["value"] = json!("default");
+        assert_eq!(list_from_record(&record).unwrap().emblem, None);
     }
 
     /// The colour arrives as JSON; stored as it came, every list drew white.

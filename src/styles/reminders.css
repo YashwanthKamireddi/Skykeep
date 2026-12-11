@@ -615,12 +615,15 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
 
-/* The list's icons, as Apple's New List lays them out: round grey buttons, the chosen ringed. */
-.rx-info { width: min(620px, 94vw); }
-.rx-info-mark { width: 84px; height: 84px; }
-.rx-info-mark svg { width: 40px; height: 40px; color: #fff; }
-.rx-info-emblems { display: grid; grid-template-columns: repeat(auto-fit, 34px); gap: 10px; justify-content: center; margin: 4px 0 6px; }
-.rx-info-emblem { width: 34px; height: 34px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-2); cursor: default; }
+/* The list's icons: round grey buttons, the chosen ringed. Wider than the sheet was, so the
+   seventy-one sit in a few rows; when the window is too short for them all the grid scrolls,
+   never the name, the colours or Done. */
+.rx-info { width: min(620px, calc(100vw - 32px)); }
+.rx-info > :not(.rx-info-emblems) { flex-shrink: 0; }
+.rx-info-emblems { align-self: stretch; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 34px);
+  gap: 10px; justify-content: center; padding: 5px; }
+.rx-info-emblem { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-2); box-shadow: none; cursor: default; }
 .rx-info-emblem:hover { background: color-mix(in srgb, var(--text) 20%, transparent); }
-.rx-info-emblem.is-on { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--text-3); color: var(--text); }
+.rx-info-emblem.is-on { box-shadow: 0 0 0 2px var(--sheet, var(--bg)), 0 0 0 4px var(--text-3); color: var(--text); }
+.rx-info-emblem:focus-visible { outline: var(--focus-ring); }

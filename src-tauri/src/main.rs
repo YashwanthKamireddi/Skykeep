@@ -4159,9 +4159,15 @@ async fn reminder_list_emblem(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     let (http, root, params) = cloudkit_context(&auth).await?;
-    quince_icloud::reminders::set_list_emblem_cloudkit(&http, &root, params.clone(), &list_guid, emblem.as_deref())
-        .await
-        .map_err(|e| e.to_string())?;
+    quince_icloud::reminders::set_list_emblem_cloudkit(
+        &http,
+        &root,
+        params.clone(),
+        &list_guid,
+        emblem.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     settle(resync_reminders(&http, &root, params, &data).await)
 }
 

@@ -1390,6 +1390,8 @@ export function RemindersView() {
         await readItemsRef.current();
       } catch (e) {
         setError(messageOf(e));
+        // What was shown at once goes back to what the library holds, the refused change not in it.
+        await readLists().catch(() => {});
       } finally {
         setSyncing(false);
       }
@@ -3462,15 +3464,30 @@ function sortEntries(list: ReminderList, pick: (sorting: string) => void): MenuE
   ];
 }
 
-/** List Details: the list's mark, its name, and the twelve colours iCloud keeps for lists. */
+/** The families of Apple's list icons, each with its name in every language. */
+type EmblemFamily = keyof (typeof import("../locales/en.json"))["reminders"]["listIconNames"];
+
+/**
+ * A list icon's name, for a screen reader and the pointer's tooltip. Apple keeps each as a
+ * family and a number (`shopping2`), so it reads that way: "Shopping 2".
+ */
+function emblemLabel(name: string | null): string {
+  const [, family, number] = /^([a-z]+)(\d*)$/.exec(name ?? "default") ?? [];
+  const named = t(`reminders.listIconNames.${(family ?? "default") as EmblemFamily}`);
+  return number ? t("reminders.listIconNumbered", { name: named, number }) : named;
+}
+
+/** List Details: the list's mark, its name, the twelve colours iCloud keeps for lists and Apple's icons. */
 function ListInfo({ list, onClose, onDone }: {
   list: ReminderList;
   onClose: () => void;
   onDone: (title: string, colour: string | null, emblem: string | null | undefined) => void;
 }) {
   const [title, setTitle] = useState(list.title);
-  // The list's icon, picked from Apple's (undefined: left as it is).
-  const [emblem, setEmblem] = useState<string | null>(list.emblem ?? null);
+  // The list's icon as it is, `default` being the plain list as no icon is (BadgeEmblem).
+  const had = list.emblem && list.emblem !== "default" ? list.emblem : null;
+  const [emblem, setEmblem] = useState<string | null>(had);
+  const icons = useRef<(HTMLButtonElement | null)[]>([]);
   const current = LIST_COLOURS.find((c) => c.hex.toLowerCase() === (list.colour ?? "").toLowerCase())?.key ?? null;
   const [colour, setColour] = useState<string | null>(current);
   const shown = LIST_COLOURS.find((c) => c.key === colour)?.hex ?? list.colour ?? "#0068D6";
@@ -3481,7 +3498,19 @@ function ListInfo({ list, onClose, onDone }: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const done = () => onDone(title.trim(), colour !== current ? colour : null, emblem !== (list.emblem ?? null) ? emblem : undefined);
+  const done = () => onDone(title.trim(), colour !== current ? colour : null, emblem !== had ? emblem : undefined);
+  // One stop on Tab for the whole grid, as a radio group is: the chosen icon, or the first when
+  // the list's is one the grid doesn't hold (an emoji); arrows move and choose, as radios do.
+  const chosenAt = Math.max(0, EMBLEM_PICKER.findIndex(([name]) => name === emblem));
+  const pickAt = (i: number) => {
+    const at = (i + EMBLEM_PICKER.length) % EMBLEM_PICKER.length;
+    setEmblem(EMBLEM_PICKER[at][0]);
+    icons.current[at]?.focus();
+  };
+  const across = () => {
+    const first = icons.current[0];
+    return Math.max(1, first ? icons.current.filter((b) => b && b.offsetTop === first.offsetTop).length : 1);
+  };
   return (
     <Portal>
     <div className="modal-veil" onClick={onClose}>
@@ -3514,14 +3543,26 @@ function ListInfo({ list, onClose, onDone }: {
           ))}
         </div>
         <div className="rx-info-emblems" role="radiogroup" aria-label={t("reminders.listIcon")}>
-          {EMBLEM_PICKER.map(([name, Icon]) => (
+          {EMBLEM_PICKER.map(([name, Icon], i) => (
             <button
-              key={name ?? "list"}
+              key={name ?? "default"}
+              ref={(el) => {
+                icons.current[i] = el;
+              }}
               role="radio"
               aria-checked={emblem === name}
-              aria-label={name ?? "list"}
+              aria-label={emblemLabel(name)}
+              title={emblemLabel(name)}
+              tabIndex={i === chosenAt ? 0 : -1}
               className={`rx-info-emblem${emblem === name ? " is-on" : ""}`}
               onClick={() => setEmblem(name)}
+              onKeyDown={(e) => {
+                const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across(), ArrowUp: -across() }[e.key];
+                const to = by ? i + by : e.key === "Home" ? 0 : e.key === "End" ? EMBLEM_PICKER.length - 1 : null;
+                if (to === null) return;
+                e.preventDefault();
+                pickAt(to);
+              }}
             >
               <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
             </button>

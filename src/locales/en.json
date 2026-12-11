@@ -839,7 +839,6 @@
     "deletedMany": "Deleted {count} items"
   },
   "reminders": {
-    "listIcon": "List icon",
     "title": "Reminders",
     "smartList": "Smart List",
     "newReminder": "New Reminder",
@@ -1078,7 +1077,34 @@
     "tagCountMany": "#{tag}, {count} reminders",
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
-    "urlFor": "URL for {title}"
+    "urlFor": "URL for {title}",
+    "listIcon": "List Icon",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Bulleted List",
+      "bookmarks": "Bookmarks",
+      "celebration": "Celebration",
+      "education": "Education",
+      "finance": "Finance",
+      "fitness": "Fitness",
+      "sport": "Sport",
+      "food": "Food",
+      "wine": "Wine",
+      "health": "Health",
+      "lifestyle": "Lifestyle",
+      "location": "Places",
+      "media": "Media",
+      "nature": "Nature",
+      "people": "People",
+      "pet": "Pets",
+      "shopping": "Shopping",
+      "transport": "Transport",
+      "vacation": "Vacation",
+      "weather": "Weather",
+      "work": "Work",
+      "concept": "Concept",
+      "symbol": "Symbol"
+    }
   },
   "calendar": {
     "newEvent": "New Event",

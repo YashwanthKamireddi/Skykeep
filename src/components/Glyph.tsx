@@ -128,13 +128,6 @@ const ICONS: Record<GlyphName, { icon: LucideIcon; filled?: boolean }> = {
   search: { icon: Search },
 };
 
-/**
- * Apple's list icons by family, numbered within each (`shopping1` … `shopping4`): every family
- * the Reminders web app offers (docs/icloud-web/reminders.md, BadgeEmblem). Apple draws them
- * with SF Symbols, which can't be shipped outside its platforms, so each number gets the open
- * glyph nearest its family's meaning, different numbers different glyphs, so two lists with
- * two icons from one family still look apart.
- */
 /** Two exclamation marks, as one of Apple's concept icons draws it; no open glyph has it. */
 const TwoMarks = ((props: { size?: number }) => (
   <svg width={props.size ?? 16} height={props.size ?? 16} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -145,9 +138,10 @@ const TwoMarks = ((props: { size?: number }) => (
 )) as unknown as LucideIcon;
 
 /**
- * Apple's named list icons (BadgeEmblem), each with the open glyph nearest it, in the order
- * icloud.com's New List lays them out. The names are Apple's (read from icloud.com); the
- * pictures are not, as SF Symbols can't be shipped outside Apple's platforms.
+ * Apple's named list icons (BadgeEmblem; docs/icloud-web/reminders.md), every one Show List
+ * Info offers, `null` first for the plain bulleted list. Apple draws them with SF Symbols, which
+ * can't be shipped outside its platforms, so each name gets an open glyph near its meaning, and
+ * no two names share one, so two lists with icons from one family still look apart.
  */
 export const EMBLEM_PICKER: [string | null, LucideIcon][] = [
   [null, List], ["bookmarks1", Bookmark], ["bookmarks2", Pin], ["celebration1", Gift], ["celebration2", Cake],
@@ -172,13 +166,15 @@ export const EMBLEM_PICKER: [string | null, LucideIcon][] = [
 const EMBLEM_ICONS = new Map<string, LucideIcon>(
   EMBLEM_PICKER.filter((e): e is [string, LucideIcon] => e[0] !== null),
 );
-/** A family's own glyph, for a numbered name not in the picker (a newer one of Apple's). */
-const EMBLEMS: Record<string, LucideIcon[]> = {
-  bookmarks: [Bookmark], celebration: [Gift], education: [GraduationCap], finance: [Wallet], fitness: [Dumbbell],
-  sport: [Trophy], food: [Utensils], wine: [Wine], health: [Pill], lifestyle: [House], location: [Building2],
-  media: [Monitor], nature: [Leaf], people: [Users], pet: [PawPrint], shopping: [ShoppingBasket],
-  transport: [Car], vacation: [Umbrella], weather: [Sun], work: [Briefcase], concept: [Lightbulb], symbol: [Star],
-};
+/**
+ * Each family's glyphs in number order, for a numbered name newer than the picker
+ * (`sport7`): it wraps round the family's own, as before, so it still looks like its family.
+ */
+const EMBLEMS: Record<string, LucideIcon[]> = {};
+for (const [name, icon] of EMBLEM_ICONS) {
+  const [, family, n] = /^([a-z]+)(\d*)$/.exec(name)!;
+  (EMBLEMS[family] ??= [])[n ? Number(n) - 1 : 0] = icon;
+}
 
 /** A list's emoji, when its icon is one: Apple keeps it as `{"Emoji":"🛒"}`. */
 function emblemEmoji(emblem: string | null | undefined): string | null {
