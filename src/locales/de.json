@@ -615,7 +615,8 @@
     "linkOpen": "Link öffnen",
     "linkCopy": "Link kopieren",
     "linkEdit": "Link bearbeiten",
-    "linkRemove": "Link entfernen"
+    "linkRemove": "Link entfernen",
+    "resizeList": "Breite der Notizliste ändern"
   },
   "photos": {
     "title": "Titel",
