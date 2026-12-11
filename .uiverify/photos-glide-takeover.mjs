@@ -31,7 +31,11 @@ const jump = async () => {
   await page.getByRole("button", { name: "Go to a Month" }).click();
   const dialog = page.getByRole("dialog", { name: "Go to a Month" });
   await dialog.getByRole("tab").first().click();
-  await dialog.locator(".px-jump-month").first().click();
+  const tile = dialog.locator(".px-jump-month").first();
+  const at = await tile.boundingBox();
+  await tile.click();
+  // Where the pointer was left: the click's own place, over the grid once the sheet has gone.
+  return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
 };
 // Where the month is: a glide left alone ends there.
 await jump();
@@ -41,13 +45,17 @@ ok(Math.abs(month - start) > 3000, `the month is far from the foot  (${start} â†
 
 // Each way of taking over: a wheel, a press on the grid, a key.
 for (const how of ["wheel", "press", "key"]) {
-  await jump();
+  const box = await page.locator(".px-scroll").boundingBox();
+  const pointer = await jump();
   // Part way down the glide, the person takes over.
   await page.waitForTimeout(60);
   const mid = await at();
-  const box = await page.locator(".px-scroll").boundingBox();
   if (how === "wheel") {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // The wheel turned where the pointer already is. A move there first was one more round
+    // trip to the browser inside a 450 ms glide; on a loaded machine the glide had landed on
+    // the month before the wheel reached the page, which reads as not taken over.
+    const over = pointer.x > box.x && pointer.x < box.x + box.width && pointer.y > box.y && pointer.y < box.y + box.height;
+    if (!over) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 40);
   } else if (how === "press") {
     await page.locator(".px-scroll").dispatchEvent("pointerdown", { bubbles: true });
