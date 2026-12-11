@@ -1077,7 +1077,8 @@
     "tagCountMany": "#{tag}, {count} Erinnerungen",
     "urgentOn": "Ein",
     "listInfoTitle": "Infos zu „{title}“",
-    "urlFor": "URL für {title}"
+    "urlFor": "URL für {title}",
+    "others": "Andere"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

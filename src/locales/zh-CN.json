@@ -1077,7 +1077,8 @@
     "tagCountMany": "#{tag}，{count} 个提醒事项",
     "urgentOn": "开",
     "listInfoTitle": "“{title}”信息",
-    "urlFor": "“{title}”的 URL"
+    "urlFor": "“{title}”的 URL",
+    "others": "其他"
   },
   "calendar": {
     "newEvent": "新日程",
