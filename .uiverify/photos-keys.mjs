@@ -33,13 +33,16 @@ ok((await across()) === before, "and − back");
 await page.keyboard.press("i");
 await page.waitForTimeout(600);
 ok((await page.locator(".px-viewer").count()) === 1 && (await page.locator(".px-info").count()) === 1, "I opens the photo with its details");
+// The zoom glides a frame at a time, and frames come late on a loaded machine (WebKit on the
+// GitHub gate showed ×1.00 400 ms after Z): the end of the glide is waited for, not timed.
+const scale = () => page.locator(".px-pan").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
 await page.keyboard.press("z");
-await page.waitForTimeout(400); // the zoom glides
-const k = await page.locator(".px-pan").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+await page.waitForFunction(() => { const el = document.querySelector(".px-pan"); return el && new DOMMatrix(getComputedStyle(el).transform).a > 2; }, null, { timeout: 5000 }).catch(() => {});
+const k = await scale();
 ok(k > 2, `Z zooms in  ×${k.toFixed(2)}`);
 await page.keyboard.press("z");
-await page.waitForTimeout(400); // the zoom glides
-ok((await page.locator(".px-pan").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)) === 1, "and Z again fits it");
+await page.waitForFunction(() => { const el = document.querySelector(".px-pan"); return el && new DOMMatrix(getComputedStyle(el).transform).a === 1; }, null, { timeout: 5000 }).catch(() => {});
+ok((await scale()) === 1, "and Z again fits it");
 await page.keyboard.press("Control+.");
 await page.waitForTimeout(650);
 ok((await page.locator(".px-viewer").count()) === 0, 'Ctrl+"." closes the photo');

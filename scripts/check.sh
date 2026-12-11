@@ -6,14 +6,20 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 fail=0
-# GATE_SHARD="k/n" (the GitHub gate, .github/workflows/gate.yml): this run takes every n-th suite,
-# starting at the k-th, and only shard 0 runs the checks and the Rust lane; every shard builds
-# and warms what its suites need. Unset, everything runs here, as always.
+# GATE_SHARD="k/n" (the GitHub gate, .github/workflows/gate.yml): shard 0 runs the checks and the
+# Rust lane and no browser suite, and shards 1 to n-1 share the suites, each taking every
+# (n-1)-th; every shard builds what it needs. A suite beside the Rust build on a four-core
+# runner was starved: five WebKit suites failed there that pass alone (11 Dec). Unset, everything
+# runs here, as always.
 SHARD_K=0; SHARD_N=1
 if [ -n "${GATE_SHARD:-}" ]; then SHARD_K=${GATE_SHARD%%/*}; SHARD_N=${GATE_SHARD##*/}; fi
 seen=0
 step() {
-  case "$1" in "frontend build"|"warm the browsers") ;; *) [ "$SHARD_K" = 0 ] || return 0 ;; esac
+  case "$1" in
+    "frontend build") ;;
+    "warm the browsers") [ "$SHARD_N" = 1 ] || [ "$SHARD_K" != 0 ] || return 0 ;;
+    *) [ "$SHARD_K" = 0 ] || return 0 ;;
+  esac
   run_step "$@"
 }
 # A step whatever the shard: a timed suite this shard took.
@@ -30,7 +36,7 @@ run_step() {
 # checks measured frames of 450–1000 ms that alone are 17–575 ms). Results print in this file's order.
 JOBS=${CHECK_JOBS:-$(( $(nproc) / 2 ))}; [ "$JOBS" -ge 1 ] || JOBS=1
 out=$(mktemp -d)
-names=() pids=() later=()
+names=() cmds=() pids=() later=() again=()
 # Also alone: photos-strip opens a 2,000-photo library (under six browsers its window took past
 # 30 s to appear), and contacts-lists times "at once" in both modes (9 and 10 Nov, each failed
 # only in the pool and passed 3 of 3 alone). The same for the checks with a clock in them: a
@@ -39,12 +45,13 @@ names=() pids=() later=()
 # photos-viewer-frames, photos-slideshow, photos-loading) and a take-over inside a 450 ms glide
 # (photos-glide-takeover). calendar-optimistic and contacts-keys failed in a pool of three at a
 # load of 20 and passed alone (11 Dec).
-timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*) return 0 ;; esac; return 1; }
+timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*|*glass-motion.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
-  seen=$((seen + 1)); [ $(( (seen - 1) % SHARD_N )) -eq "$SHARD_K" ] || return 0
+  seen=$((seen + 1))
+  if [ "$SHARD_N" -gt 1 ]; then [ $(( (seen - 1) % (SHARD_N - 1) + 1 )) -eq "$SHARD_K" ] || return 0; fi
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
-  local i=${#names[@]}; names+=("$name")
+  local i=${#names[@]}; names+=("$name"); cmds+=("$(printf '%q ' "$@")")
   while :; do
     local live=0 p; for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null && live=$((live + 1)); done
     [ "$live" -lt "$JOBS" ] && break; wait -n "${pids[@]}" 2>/dev/null
@@ -279,8 +286,10 @@ pooled "webkit: done suggestions" env ENGINE=webkit node .uiverify/reminders-sug
 pooled "contacts order"    node .uiverify/contacts-order.mjs
 pooled "contacts CJK names" node .uiverify/contacts-cjk-names.mjs
 pooled "contacts lists"    node .uiverify/contacts-lists.mjs
-pooled "long lists"        node .uiverify/long-lists.mjs
-pooled "webkit: long lists" env ENGINE=webkit node .uiverify/long-lists.mjs
+# A frame's budget is this machine's; GitHub's runner is about 1.7 times slower (Contacts' 50,000
+# cards opened in a 151 ms frame here, 251 ms there), so the gate sets its own (gate.yml).
+pooled "long lists"        env BUDGET="${LONG_LISTS_BUDGET:-250}" node .uiverify/long-lists.mjs
+pooled "webkit: long lists" env ENGINE=webkit BUDGET="${LONG_LISTS_BUDGET:-250}" node .uiverify/long-lists.mjs
 pooled "drive keys"        node .uiverify/drive-keys.mjs
 pooled "drive drag"        node .uiverify/drive-drag.mjs
 pooled "drive recents"     node .uiverify/drive-recents.mjs
@@ -728,10 +737,14 @@ pooled "settings window theme" node .uiverify/settings-window-theme.mjs
 pooled "webkit: settings window theme" env ENGINE=webkit node .uiverify/settings-window-theme.mjs
 
 
-wait "${pids[@]}" 2>/dev/null
+# Not a bare `wait` when this shard ran none: that waits for the preview server, for ever.
+[ "${#pids[@]}" -eq 0 ] || wait "${pids[@]}" 2>/dev/null
 for i in "${!names[@]}"; do
   printf '\n\033[1m── %s ──\033[0m\n' "${names[$i]}"
   if [ "$(cat "$out/$i.rc" 2>/dev/null)" = 0 ]; then printf '\033[32mok\033[0m\n'
+  elif [ -n "${GATE_SHARD:-}" ]; then
+    cat "$out/$i.log"; printf '\033[33mfailed in the pool: run again alone at the end\033[0m\n'
+    again+=("$i")
   else cat "$out/$i.log"; printf '\033[31mFAILED\033[0m\n'; fail=1; fi
 done
 # The checks that measure time, alone on a quiet machine (the Rust lane may still be running, so
@@ -743,6 +756,17 @@ fi
 # Each engine warmed first: the first launch after the build measured a cold disk, not the app.
 step "warm the browsers" bash -c 'node .uiverify/warm.mjs && ENGINE=webkit node .uiverify/warm.mjs'
 for t in "${later[@]}"; do eval "run_step \"\${t%%$'\x1f'*}\" ${t#*$'\x1f'}"; done
+# On GitHub's runners (two browsers to four cores, no GPU, WebKit drawing in software) a suite
+# now and then misses a frame in the pool that it never misses alone: each failed one runs again
+# alone here. Failing again fails the gate; passing, it is named in the run's annotations, so a
+# suite that only passes alone is seen and fixed, never silently absorbed.
+for i in "${again[@]}"; do
+  printf '\n\033[1m── %s (again, alone) ──\033[0m\n' "${names[$i]}"
+  if eval "${cmds[$i]}"; then
+    printf '\033[32mok\033[0m\n'
+    printf '::warning title=Passed only alone::%s failed in the pool and passed alone\n' "${names[$i]}"
+  else printf '\033[31mFAILED\033[0m\n'; fail=1; fi
+done
 rm -rf "$out"
 
 printf '\n'

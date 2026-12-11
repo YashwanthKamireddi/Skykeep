@@ -3155,29 +3155,32 @@ export function PhotosView() {
     };
   }, []);
   const looking = useRef(false);
-  // Read a few times a second, not every frame, and by halving rather than going down every
-  // month: at the foot of three hundred months, measuring each one on every frame was work
-  // the scroll itself was waiting for.
+  /** The month at the top of the grid as it is scrolled now, or null at its very top. Found by
+   *  halving rather than going down every month: at the foot of three hundred months, measuring
+   *  each one was work the scroll itself was waiting for. */
+  const monthAtTop = useCallback((): string | null => {
+    const el = scroller.current;
+    if (!el || album || el.scrollTop < 24) return null;
+    const edge = el.getBoundingClientRect().top + 96;
+    const months = el.querySelectorAll<HTMLElement>(".px-month");
+    let [lo, hi] = [0, months.length - 1];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (months[mid].getBoundingClientRect().bottom > edge) hi = mid;
+      else lo = mid + 1;
+    }
+    return months[lo]?.dataset.month || months[lo]?.getAttribute("aria-label") || null;
+  }, [album]);
+  // The title reads it a few times a second, not every frame.
   const onScroll = useCallback(() => {
     markUnder(scroller.current);
     if (looking.current) return;
     looking.current = true;
     window.setTimeout(() => {
       looking.current = false;
-      const el = scroller.current;
-      if (!el || album) return setHere(null);
-      if (el.scrollTop < 24) return setHere(null);
-      const edge = el.getBoundingClientRect().top + 96;
-      const months = el.querySelectorAll<HTMLElement>(".px-month");
-      let [lo, hi] = [0, months.length - 1];
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (months[mid].getBoundingClientRect().bottom > edge) hi = mid;
-        else lo = mid + 1;
-      }
-      setHere(months[lo]?.dataset.month || months[lo]?.getAttribute("aria-label") || null);
+      setHere(monthAtTop());
     }, 120);
-  }, [album]);
+  }, [monthAtTop]);
   useEffect(() => setHere(null), [view, album]);
 
   /*
@@ -3233,7 +3236,9 @@ export function PhotosView() {
       const d = new Date(p.takenAt * 1000);
       return { year: d.getFullYear(), month: d.getMonth() + 1 };
     }
-    const label = here ?? months[0]?.month;
+    // Read from the grid as it is now: the title's month can be up to a moment behind a scroll,
+    // and a step out straight after one landed at the newest month.
+    const label = monthAtTop() ?? months[0]?.month;
     const g = months.find((m) => m.month === label && m.items.length);
     if (!g || !photos) return null;
     const d = new Date(photos.keys[g.items[0].index] * 1000);

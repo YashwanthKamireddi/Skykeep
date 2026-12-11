@@ -32,6 +32,13 @@ const fan = page.locator(".note-rich .nf-p", { hasText: /^Fan/ }).first();
 await fan.click();
 await page.keyboard.press("End");
 await page.keyboard.press("Shift+Home");
+// The words selected before Ctrl+K, waited for (and said, if not): on a loaded machine the
+// keys and the editor's reading of the selection (on selectionchange) came apart, and Ctrl+K
+// found nothing selected (gate run 48871517923).
+const picked = await page.waitForFunction(() => getSelection()?.toString().startsWith("Fan"), null, { timeout: 5000 })
+  .then(() => "", () => page.evaluate(() => `selection "${getSelection()?.toString()}" in .${document.activeElement?.className}`));
+await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+ok(picked === "", `the words are selected first ${picked}`);
 await page.keyboard.press("Control+k");
 ok(await box.isVisible(), "Ctrl+K opens Add Link");
 ok(await page.evaluate(() => document.activeElement?.closest(".link-box") !== null), "with the address field ready to type in");

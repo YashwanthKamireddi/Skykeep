@@ -100,12 +100,15 @@ await page.waitForTimeout(150);
 ok(await gridTop() === "December 2025", `a month opens All Photos at that month (${await gridTop()})`);
 ok(await page.locator(".px-scroll").evaluate((e) => getComputedStyle(e).display) !== "none" && await page.locator(".px-periods").count() === 0, "…the grid shown, the tiles gone");
 
-// Escape steps out to Months, at the month the grid was at; Ctrl+[ steps out to Years.
-await page.locator(".px-scroll").evaluate((e) => (e.scrollTop += 900));
-await page.waitForTimeout(300);
-// The month the title names, as the grid reads its top.
-const there = await page.locator(".px-heading .px-span").textContent();
-const scrolled = await page.locator(".px-scroll").evaluate((e) => e.scrollTop);
+// Escape steps out to Months, at the month the grid was at; Ctrl+[ steps out to Years. Pressed
+// straight after the scroll, before the title has caught up with it: a step out read the title's
+// month, and on a slower machine (GitHub's) landed at the newest month instead.
+const { there, scrolled } = await page.locator(".px-scroll").evaluate((e) => {
+  e.scrollTop += 900;
+  const edge = e.getBoundingClientRect().top + 96;
+  const m = [...e.querySelectorAll(".px-month")].find((m) => m.getBoundingClientRect().bottom > edge);
+  return { there: m?.dataset.month || m?.getAttribute("aria-label"), scrolled: e.scrollTop };
+});
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Escape");
 await page.locator('.px-periods[data-level="months"] .px-period').first().waitFor();

@@ -85,6 +85,20 @@ const label = await page.evaluate(() => {
   return { text: now.textContent, inside: r.left >= gutter.left - 0.5 && r.right <= gutter.right + 0.5, width: r.width };
 });
 ok(label.inside, `the time of now fits beside the grid  [${label.text}]`, `the time of now is cut: ${JSON.stringify(label)}`);
+// And in DejaVu Sans, wider than ours and the fallback on many Linux systems (GitHub's Ubuntu
+// cut "10:18 PM" when the gutter was a fixed 66px).
+const dejavu = await page.addStyleTag({ content: '* { font-family: "DejaVu Sans", sans-serif !important; }' });
+await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const wide = await page.evaluate(() => {
+  const now = document.querySelector(".cx-now-label");
+  const gutter = now.parentElement.getBoundingClientRect();
+  const r = now.getBoundingClientRect();
+  const gutters = [...document.querySelectorAll(".cal-hours .cx-gutter")].map((g) => g.getBoundingClientRect().width).filter((w) => w > 0);
+  return { text: now.textContent, inside: r.left >= gutter.left - 0.5 && r.right <= gutter.right + 0.5, width: r.width, gutters };
+});
+ok(wide.inside, `and in DejaVu Sans  [${wide.text}]`, `the time of now is cut in DejaVu Sans: ${JSON.stringify(wide)}`);
+ok(wide.gutters.every((w) => Math.abs(w - wide.gutters[0]) < 0.5), "the gutters stay one column", `gutters ${JSON.stringify(wide.gutters)}`);
+await dejavu.evaluate((el) => el.remove());
 
 await page.getByRole("button", { name: "Week", exact: true }).click();
 await page.waitForTimeout(300);
