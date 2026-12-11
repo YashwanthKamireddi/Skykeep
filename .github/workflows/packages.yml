@@ -15,7 +15,7 @@ on:
       version:
         description: "Release to package, without the v (its files must be on GitHub Releases)"
         type: string
-        default: "0.1.60"
+        default: "0.1.61"
       copr:
         description: "Also build and run the Fedora COPR package"
         type: boolean
