@@ -1220,7 +1220,30 @@ fn a_folder_off_a_local_ntfs_drive_is_refused_plainly() {
 struct Live(
     std::sync::Mutex<HashMap<String, Vec<DriveItem>>>,
     Arc<std::sync::Mutex<Vec<String>>>,
+    /// How far behind its writes the listing is, as Apple's can be (#593): `None`, at once.
+    Option<std::time::Duration>,
+    /// Each state the folders were in, and when: what a listing behind its writes shows.
+    std::sync::Mutex<Vec<(std::time::Instant, HashMap<String, Vec<DriveItem>>)>>,
 );
+impl Live {
+    fn new(log: Arc<std::sync::Mutex<Vec<String>>>, behind: Option<std::time::Duration>) -> Self {
+        let empty: HashMap<String, Vec<DriveItem>> = [(ROOT.to_string(), Vec::new())].into();
+        Live(
+            std::sync::Mutex::new(empty.clone()),
+            log,
+            behind,
+            std::sync::Mutex::new(vec![(std::time::Instant::now(), empty)]),
+        )
+    }
+    /// The folders as they now are, kept for a listing behind them.
+    fn remember(&self) {
+        let now = self.0.lock().unwrap().clone();
+        self.3
+            .lock()
+            .unwrap()
+            .push((std::time::Instant::now(), now));
+    }
+}
 impl Remote for Live {
     fn mkdir(&self, _: &DriveItem, _: &str) -> Fut<DriveItem> {
         Box::pin(async { Err("no folders here".to_string()) })
@@ -1238,6 +1261,7 @@ impl Remote for Live {
             .entry(folder.drivewsid.clone())
             .or_default()
             .push(sent.clone());
+        self.remember();
         quince_vfs::sends(async move {
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             Ok(sent)
@@ -1252,11 +1276,28 @@ impl Remote for Live {
         let mut now = item.clone();
         now.size = Some(len);
         now.etag = Some(format!("{}+", item.etag.clone().unwrap_or_default()));
+        // As Apple does: written over only at the version it holds, refused at any other.
+        let held = self
+            .0
+            .lock()
+            .unwrap()
+            .values()
+            .flatten()
+            .find(|i| i.drivewsid == item.drivewsid)
+            .map(|i| i.etag.clone());
+        if held != Some(item.etag.clone()) {
+            self.1
+                .lock()
+                .unwrap()
+                .push(format!("refused {}", item.display_name()));
+            return quince_vfs::sends(async { Ok(None) });
+        }
         for items in self.0.lock().unwrap().values_mut() {
             for i in items.iter_mut().filter(|i| i.drivewsid == now.drivewsid) {
                 *i = now.clone();
             }
         }
+        self.remember();
         // As long as a real one takes: a save lands while it goes.
         quince_vfs::sends(async move {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -1273,13 +1314,20 @@ impl Remote for Live {
         Box::pin(async { Ok(()) })
     }
     fn list(&self, folder: &str) -> Fut<Vec<DriveItem>> {
-        let items = self
-            .0
-            .lock()
-            .unwrap()
-            .get(folder)
-            .cloned()
-            .unwrap_or_default();
+        let items = match self.2 {
+            None => self.0.lock().unwrap().get(folder).cloned(),
+            // The newest state at least `behind` old (none yet: the folders as they began).
+            Some(behind) => {
+                let history = self.3.lock().unwrap();
+                history
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| at.elapsed() >= behind)
+                    .or(history.first())
+                    .and_then(|(_, folders)| folders.get(folder).cloned())
+            }
+        }
+        .unwrap_or_default();
         Box::pin(async move { Ok(items) })
     }
     fn read(&self, item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
@@ -1306,10 +1354,7 @@ fn a_save_during_an_upload_makes_no_conflicted_copy() {
     let out = std::env::temp_dir().join(format!("skykeep-saves-out-{}", std::process::id()));
     std::fs::create_dir_all(&out).unwrap();
     let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let apple = Arc::new(Live(
-        std::sync::Mutex::new([(ROOT.to_string(), Vec::new())].into()),
-        Arc::clone(&log),
-    ));
+    let apple = Arc::new(Live::new(Arc::clone(&log), None));
     let id = cloud::sync_root_id(&format!("saves{}", std::process::id())).unwrap();
     let shown = Shown {
         id: &id,
@@ -1397,9 +1442,10 @@ fn atomic_saves_every_moment_make_no_conflicted_copy() {
     let out = std::env::temp_dir().join(format!("skykeep-atomic-out-{}", std::process::id()));
     std::fs::create_dir_all(&out).unwrap();
     let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let apple = Arc::new(Live(
-        std::sync::Mutex::new([(ROOT.to_string(), Vec::new())].into()),
+    // Apple's listing three seconds behind its writes, as a busy account's can be (#593).
+    let apple = Arc::new(Live::new(
         Arc::clone(&log),
+        Some(std::time::Duration::from_secs(3)),
     ));
     let id = cloud::sync_root_id(&format!("atomic{}", std::process::id())).unwrap();
     let shown = Shown {
