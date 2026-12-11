@@ -113,6 +113,13 @@ export type PictureShown = { id: string; name: string; src: string; srcDark?: st
  *  (NotesView asks which notes have one). */
 export const PICTURE_KEPT_EVENT = "quince:note-picture-kept";
 
+/**
+ * The type of a divider line's inline attachment. Not yet seen in a note read here: it is the
+ * name the other inline kinds (`…inlinetextattachment.hashtag`, `.mention`) lead to, and the one
+ * third-party readers of Notes' own database give for a divider.
+ */
+const DIVIDER_UTI = "com.apple.notes.inlinetextattachment.dividerline";
+
 export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
   const name = info.filename ?? info.title ?? (info.kind === "audio" ? t("notes.recording") : t("notes.attachment"));
   // Opened in the app this computer uses for it; one that cannot be says why, on the chip
@@ -199,6 +206,14 @@ export function drawMedia(dom: HTMLElement, info: NoteAttachment) {
   };
   // A #tag or @mention sits in its line as the words it shows, as Notes sets it — not a file.
   if (info.kind === "inline") {
+    // A divider line (Edit > Insert Divider Line, Command-L, on a Mac) is a rule across the
+    // note, as Notes draws it, not words in a chip.
+    if (info.uti.toLowerCase() === DIVIDER_UTI) {
+      dom.className = "nf-attachment is-divider";
+      dom.title = "";
+      dom.replaceChildren(document.createElement("hr"));
+      return;
+    }
     const words = document.createElement("span");
     words.className = "nf-inline";
     words.textContent = info.title ?? "";

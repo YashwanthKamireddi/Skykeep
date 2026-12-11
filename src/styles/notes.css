@@ -664,3 +664,12 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .notes .notes-folders { overflow: hidden; }
 .notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
 .notes .notes-folders > .side-add { margin-top: 0; flex: none; }
+
+/* A divider line (Edit > Insert Divider Line on a Mac): a rule the width of the note through the
+   middle of its own line, in place of the chip an inline attachment is otherwise drawn in. Inline,
+   not a block: as a block inside its line, the editor's caret holders around it each took a line
+   of their own, and the divider stood in three. */
+.note-rich .nf-attachment.is-divider, .nf-attachment.is-divider {
+  display: inline-block; width: 100%; vertical-align: middle; padding: 0; margin: 0; border-radius: 0; background: none;
+}
+.nf-attachment.is-divider hr { margin: 0; border: 0; border-top: 1px solid var(--separator); }
