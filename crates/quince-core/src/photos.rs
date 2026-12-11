@@ -192,13 +192,13 @@ pub enum View {
     /// Those given stars, the most first.
     Rated,
     RecentlyDeleted,
-    /// Live Photos: a picture with its moment of video (`live_size`, the video's size).
+    /// Live Photos: a picture with its moment of video (kind `live`).
     LivePhotos,
-    /// Bursts: one picture for each burst, as the library shows them.
+    /// Bursts: each burst once, as its chosen photo (`ONE_PER_BURST`).
     Bursts,
     /// RAW: a camera's own file, or Apple ProRAW (DNG).
     Raw,
-    /// Animated: GIFs, as Photos' Animated holds them.
+    /// Animated: GIFs.
     Animated,
 }
 
@@ -271,7 +271,7 @@ fn found_by(query: &str) -> Option<(String, Vec<String>)> {
 }
 
 /// The views whose counts are kept, in the order the sidebar shows them.
-const COUNTED: [View; 9] = [
+const COUNTED: [View; 13] = [
     View::Library,
     View::Favorites,
     View::Videos,
@@ -281,6 +281,10 @@ const COUNTED: [View; 9] = [
     View::Hidden,
     View::Rated,
     View::RecentlyDeleted,
+    View::LivePhotos,
+    View::Bursts,
+    View::Raw,
+    View::Animated,
 ];
 
 /// A view's name in `photo_view_counts`.
@@ -295,7 +299,7 @@ fn view_key(view: View) -> &'static str {
         View::Hidden => "hidden",
         View::Rated => "rated",
         View::RecentlyDeleted => "recentlyDeleted",
-        // Not kept in `photo_view_counts` (no migration for them): counted when asked.
+        // Kept by migration 64's triggers, beside the others.
         View::LivePhotos => "livePhotos",
         View::Bursts => "bursts",
         View::Raw => "raw",
@@ -621,22 +625,25 @@ impl Library {
                 },
                 "COALESCE(deleted_at, taken_at) DESC",
             ),
+            // A Live Photo is kept as kind `live` whatever its video's size says (`live_size`
+            // is missing when Apple sends no size).
             View::LivePhotos => (
-                "deleted = 0 AND hidden = 0 AND live_size IS NOT NULL",
+                "deleted = 0 AND hidden = 0 AND kind = 'live'",
                 "taken_at DESC",
             ),
+            // Every burst photo; shown, as everywhere, once per burst (`ONE_PER_BURST`).
             View::Bursts => (
                 "deleted = 0 AND hidden = 0 AND burst IS NOT NULL",
                 "taken_at DESC",
             ),
+            // By the original's type, as Apple names it (`itemType`): every camera RAW type,
+            // ProRAW's DNG (`com.adobe.raw-image`) among them, ends `raw-image`.
             View::Raw => (
-                "deleted = 0 AND hidden = 0 AND (lower(uti) LIKE '%raw%' OR lower(uti) LIKE '%dng%' \
-                 OR lower(filename) LIKE '%.dng' OR lower(filename) LIKE '%.cr2' OR lower(filename) LIKE '%.cr3' \
-                 OR lower(filename) LIKE '%.nef' OR lower(filename) LIKE '%.arw' OR lower(filename) LIKE '%.raf')",
+                "deleted = 0 AND hidden = 0 AND COALESCE(lower(uti), '') LIKE '%raw-image'",
                 "taken_at DESC",
             ),
             View::Animated => (
-                "deleted = 0 AND hidden = 0 AND (uti = 'com.compuserve.gif' OR lower(filename) LIKE '%.gif')",
+                "deleted = 0 AND hidden = 0 AND COALESCE(lower(uti), '') = 'com.compuserve.gif'",
                 "taken_at DESC",
             ),
         }
@@ -692,7 +699,7 @@ impl Library {
     }
 
     /// How many photos one view holds, with Hidden locked: the launcher's tile, read after
-    /// every service that lands in a pass, wanted only Library's of the nine counts — which,
+    /// every service that lands in a pass, wanted only Library's of the thirteen counts — which,
     /// with one library of two chosen, are each a count over the whole table.
     pub fn photo_count(&self, view: View) -> Result<i64> {
         self.photo_count_shown(view, false)
@@ -2156,8 +2163,121 @@ pub(crate) mod tests {
         (out, n.load(Ordering::SeqCst))
     }
 
+    /// Photos' Media Types beyond Videos, Portrait, Panoramas and Screenshots: each view holds
+    /// what its name says and nothing deleted or hidden, a burst once (as its chosen photo),
+    /// and its count, kept as the rows change, is the photos it shows.
+    #[test]
+    fn live_photos_bursts_raw_and_animated_hold_their_own() {
+        let mut lib = Library::in_memory().unwrap();
+        let mut live = photo("live", 10);
+        live.kind = Kind::Live;
+        live.live_size = Some(2_000_000);
+        // A Live Photo whose video Apple gave no size for is still one.
+        let mut live_unsized = photo("live-unsized", 11);
+        live_unsized.kind = Kind::Live;
+        let burst = |id: &str, t: i64, pick: bool| {
+            let mut p = photo(id, t);
+            p.burst = Some("B1".into());
+            p.burst_pick = pick;
+            p
+        };
+        let mut cr2 = photo("cr2", 20);
+        cr2.uti = Some("com.canon.cr2-raw-image".into());
+        cr2.filename = Some("IMG_1.CR2".into());
+        // ProRAW: a DNG, Apple's type for it as Apple writes it.
+        let mut dng = photo("dng", 21);
+        dng.uti = Some("com.adobe.raw-image".into());
+        let mut gif = photo("gif", 30);
+        gif.uti = Some("com.compuserve.gif".into());
+        let mut no_type = photo("no-type", 31);
+        no_type.uti = None;
+        let mut gone = photo("gone-raw", 40);
+        gone.uti = Some("com.sony.arw-raw-image".into());
+        gone.deleted = true;
+        let mut kept_out = photo("hidden-gif", 41);
+        kept_out.uti = Some("com.compuserve.gif".into());
+        kept_out.hidden = true;
+        let mut hidden_live = photo("hidden-live", 42);
+        hidden_live.kind = Kind::Live;
+        hidden_live.hidden = true;
+        lib.put_photos(&[
+            photo("plain", 1),
+            live,
+            live_unsized,
+            burst("b-1", 50, false),
+            burst("b-2", 51, true),
+            burst("b-3", 52, false),
+            cr2,
+            dng,
+            gif,
+            no_type,
+            gone,
+            kept_out,
+            hidden_live,
+        ])
+        .unwrap();
+        let ids = |lib: &Library, view: View| -> Vec<String> {
+            lib.photos(view)
+                .unwrap()
+                .into_iter()
+                .map(|p| p.id)
+                .collect()
+        };
+        assert_eq!(ids(&lib, View::LivePhotos), ["live-unsized", "live"]);
+        assert_eq!(
+            ids(&lib, View::Bursts),
+            ["b-2"],
+            "a burst once, as its pick"
+        );
+        assert_eq!(lib.photos(View::Bursts).unwrap()[0].burst_count, 3);
+        assert_eq!(ids(&lib, View::Raw), ["dng", "cr2"]);
+        assert_eq!(ids(&lib, View::Animated), ["gif"]);
+        for (view, n) in [
+            (View::LivePhotos, 2),
+            (View::Bursts, 1),
+            (View::Raw, 2),
+            (View::Animated, 1),
+        ] {
+            assert_eq!(lib.photo_count(view).unwrap(), n, "{view:?}");
+        }
+        // Asked of the sidebar's counts, and kept as the rows change: a RAW deleted, a GIF
+        // hidden, the burst's pick gone, a photo that became a Live Photo.
+        let agree = |lib: &Library| {
+            assert_eq!(
+                lib.photo_counts().unwrap(),
+                lib.photo_counts_counted(false).unwrap()
+            );
+        };
+        agree(&lib);
+        let mut changed_dng = lib.photo("dng").unwrap().unwrap();
+        changed_dng.deleted = true;
+        let mut changed_gif = lib.photo("gif").unwrap().unwrap();
+        changed_gif.hidden = true;
+        let mut turned_live = lib.photo("plain").unwrap().unwrap();
+        turned_live.kind = Kind::Live;
+        let mut retyped = lib.photo("no-type").unwrap().unwrap();
+        retyped.uti = Some("com.nikon.raw-image".into());
+        lib.put_photos(&[changed_dng, changed_gif, turned_live, retyped])
+            .unwrap();
+        lib.forget_photos(&["b-2".into()]).unwrap();
+        agree(&lib);
+        assert_eq!(
+            lib.photo_count(View::Raw).unwrap(),
+            2,
+            "cr2 and the retyped one"
+        );
+        assert_eq!(lib.photo_count(View::Animated).unwrap(), 0);
+        assert_eq!(lib.photo_count(View::LivePhotos).unwrap(), 3);
+        // The pick gone, the burst shows whole (`ONE_PER_BURST`), as everywhere else.
+        assert_eq!(ids(&lib, View::Bursts), ["b-3", "b-1"]);
+        assert_eq!(lib.photo_count(View::Bursts).unwrap(), 2);
+        // One library of two chosen: counted over the table, the same rule.
+        lib.set_photo_library(PhotoLibrary::Personal).unwrap();
+        assert_eq!(lib.photo_count(View::Raw).unwrap(), 2);
+    }
+
     /// The launcher wants Library's count alone. With one library of two chosen every view is
-    /// counted over the whole table, so asking all nine to take one read the table nine times.
+    /// counted over the whole table, so asking all of them to take one read the table once a view.
     #[test]
     fn one_views_count_reads_the_library_once_not_nine_times() {
         let mut lib = Library::in_memory().unwrap();
@@ -2169,11 +2289,11 @@ pub(crate) mod tests {
         let library = all.iter().find(|(v, _)| *v == View::Library).unwrap().1;
         assert_eq!(one, library);
         assert_eq!(one, 5_000);
-        // Library's count is the one that walks the table, so it is most of the nine's cost
-        // (3.5 times less on 18 Nov): well under half proves the other eight are not read.
+        // Library's count is the one that walks the table, so it is most of the views' cost
+        // (3.5 times less than nine on 18 Nov): well under half proves the others are not read.
         assert!(
             one_steps * 2 < all_steps,
-            "one view took {one_steps} steps, all nine {all_steps}"
+            "one view took {one_steps} steps, every view {all_steps}"
         );
         // Both libraries: read from the kept counts, and the same answer.
         lib.set_photo_library(PhotoLibrary::Both).unwrap();
@@ -3173,6 +3293,52 @@ mod scale_tests {
 
     /// A library made by 0.1.1–0.1.4 (schema 49), with photos and notes in it, opens at once:
     /// its counts kept from what it holds, and its index triggers firing only on a change.
+    /// A library already holding Live Photos, a burst, a RAW and a GIF when migration 64 adds
+    /// their counts: each counted from the photos there, and kept from then on.
+    #[test]
+    fn media_type_counts_start_from_the_photos_already_kept() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        let before = crate::schema::MIGRATIONS.len() - 1;
+        crate::migrate_with(
+            &mut conn,
+            &crate::schema::MIGRATIONS[..before],
+            crate::schema::FIXUPS,
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO photos (id, master, taken_at, kind, width, height, favorite, hidden, deleted, uti, burst, burst_pick)
+             VALUES ('l', 'ml', 1, 'live', 1, 1, 0, 0, 0, 'public.heic', NULL, 0),
+                    ('r', 'mr', 2, 'image', 1, 1, 0, 0, 0, 'com.adobe.raw-image', NULL, 0),
+                    ('g', 'mg', 3, 'image', 1, 1, 0, 0, 0, 'com.compuserve.gif', NULL, 0),
+                    ('b1', 'mb1', 4, 'image', 1, 1, 0, 0, 0, 'public.jpeg', 'B', 1),
+                    ('b2', 'mb2', 5, 'image', 1, 1, 0, 0, 0, 'public.jpeg', 'B', 0),
+                    ('x', 'mx', 6, 'image', 1, 1, 0, 0, 0, NULL, NULL, 0),
+                    ('gone', 'mgone', 7, 'live', 1, 1, 0, 0, 1, 'com.compuserve.gif', NULL, 0);",
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let count = |conn: &rusqlite::Connection, view: &str| -> i64 {
+            conn.query_row(
+                "SELECT n FROM photo_view_counts WHERE view = ?1",
+                [view],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        // Bursts holds both burst photos; the count shown takes off the burst's other.
+        let counts = |conn: &rusqlite::Connection| {
+            ["livePhotos", "bursts", "raw", "animated"].map(|v| count(conn, v))
+        };
+        assert_eq!(counts(&conn), [1, 2, 1, 1]);
+        conn.execute_batch(
+            "UPDATE photos SET deleted = 1 WHERE id = 'r';
+             UPDATE photos SET uti = 'com.compuserve.gif' WHERE id = 'x';
+             DELETE FROM photos WHERE id = 'l';",
+        )
+        .unwrap();
+        assert_eq!(counts(&conn), [0, 2, 0, 2]);
+    }
+
     #[test]
     fn a_library_from_before_upgrades_cleanly() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();

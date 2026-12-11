@@ -81,13 +81,13 @@ const VIEWS: { key: PhotoView; label: Key; Icon: LucideIcon }[] = [
 /** Photos' Media Types: the library by what kind of picture each is. */
 const MEDIA: typeof VIEWS = [
   { key: "videos", label: "photos.views.videos", Icon: Video },
-  { key: "livePhotos", label: "photos.views.livePhotos" as Key, Icon: CircleDot },
+  { key: "livePhotos", label: "photos.views.livePhotos", Icon: CircleDot },
   { key: "portrait", label: "photos.views.portrait", Icon: Aperture },
   { key: "panoramas", label: "photos.views.panoramas", Icon: RectangleHorizontal },
-  { key: "bursts", label: "photos.views.bursts" as Key, Icon: Layers },
+  { key: "bursts", label: "photos.views.bursts", Icon: SquareStack },
   { key: "screenshots", label: "photos.views.screenshots", Icon: Scan },
-  { key: "raw", label: "photos.views.raw" as Key, Icon: FileImage },
-  { key: "animated", label: "photos.views.animated" as Key, Icon: Film },
+  { key: "raw", label: "photos.views.raw", Icon: FileImage },
+  { key: "animated", label: "photos.views.animated", Icon: Film },
 ];
 /** Photos' Utilities: what is kept out of the library. */
 const UTILITIES: typeof VIEWS = [

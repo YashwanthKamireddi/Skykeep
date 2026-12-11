@@ -1114,6 +1114,28 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE notes ADD COLUMN shared_by TEXT;
     ALTER TABLE note_folders ADD COLUMN shared_by TEXT;
     "#,
+    // 64 — Photos' Live Photos, Bursts, RAW and Animated, counted as the other views are: kept
+    // as the rows change (50), by triggers of their own beside 50's, so the sidebar can offer
+    // each only when the library holds one, as Photos does, without counting the library.
+    // Bursts holds every burst photo; the count shown takes off each burst's others, as for
+    // every view (`photo_count_shown`).
+    r#"
+    INSERT INTO photo_view_counts (view, n) SELECT 'livePhotos', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND kind = 'live');
+    INSERT INTO photo_view_counts (view, n) SELECT 'bursts', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND burst IS NOT NULL);
+    INSERT INTO photo_view_counts (view, n) SELECT 'raw', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND COALESCE(lower(uti), '') LIKE '%raw-image');
+    INSERT INTO photo_view_counts (view, n) SELECT 'animated', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND COALESCE(lower(uti), '') = 'com.compuserve.gif');
+    CREATE TRIGGER photo_media_counts_insert AFTER INSERT ON photos BEGIN
+        UPDATE photo_view_counts SET n = n + (CASE view WHEN 'livePhotos' THEN (new.deleted = 0 AND new.hidden = 0 AND new.kind = 'live') WHEN 'bursts' THEN (new.deleted = 0 AND new.hidden = 0 AND new.burst IS NOT NULL) WHEN 'raw' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') = 'com.compuserve.gif') ELSE 0 END) WHERE view IN ('livePhotos', 'bursts', 'raw', 'animated');
+    END;
+    CREATE TRIGGER photo_media_counts_delete AFTER DELETE ON photos BEGIN
+        UPDATE photo_view_counts SET n = n - (CASE view WHEN 'livePhotos' THEN (old.deleted = 0 AND old.hidden = 0 AND old.kind = 'live') WHEN 'bursts' THEN (old.deleted = 0 AND old.hidden = 0 AND old.burst IS NOT NULL) WHEN 'raw' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') = 'com.compuserve.gif') ELSE 0 END) WHERE view IN ('livePhotos', 'bursts', 'raw', 'animated');
+    END;
+    CREATE TRIGGER photo_media_counts_update AFTER UPDATE OF deleted, hidden, kind, burst, uti ON photos
+    WHEN (old.deleted, old.hidden, old.kind, old.burst, old.uti) IS NOT (new.deleted, new.hidden, new.kind, new.burst, new.uti)
+    BEGIN
+        UPDATE photo_view_counts SET n = n - (CASE view WHEN 'livePhotos' THEN (old.deleted = 0 AND old.hidden = 0 AND old.kind = 'live') WHEN 'bursts' THEN (old.deleted = 0 AND old.hidden = 0 AND old.burst IS NOT NULL) WHEN 'raw' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') = 'com.compuserve.gif') ELSE 0 END) + (CASE view WHEN 'livePhotos' THEN (new.deleted = 0 AND new.hidden = 0 AND new.kind = 'live') WHEN 'bursts' THEN (new.deleted = 0 AND new.hidden = 0 AND new.burst IS NOT NULL) WHEN 'raw' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') = 'com.compuserve.gif') ELSE 0 END) WHERE view IN ('livePhotos', 'bursts', 'raw', 'animated');
+    END;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.
