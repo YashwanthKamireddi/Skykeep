@@ -568,43 +568,55 @@ pub async fn send(
         return Err(crate::Failed::settled(quince_core::drive::SHARED_READ_ONLY));
     }
     let now = remote.list(&folder.drivewsid).await?;
-    let listed = base
+    let current = base
         .and_then(|b| now.iter().find(|i| i.drivewsid == b.drivewsid))
         .or_else(|| now.iter().find(|i| i.display_name() == name))
         .cloned();
-    // The versions this computer knows to be its own: the one it last sent, and the one it
-    // started from. Apple writes over a file only at the version it names and refuses any
-    // other (measured, probe drive_modify_in_place), so that refusal, not the listing, says
-    // whether another device got there first. Apple's listing can still show the version before
-    // a write it has just taken, or not show a file just added: judged by the listing, an
-    // editor saving every few seconds (Obsidian, #593) found its own last save "changed
-    // elsewhere" and put a conflicted copy beside it each time, or sent a new file twice.
-    let mut mine: Vec<&DriveItem> = [ours, base]
-        .into_iter()
-        .flatten()
-        .filter(|m| listed.as_ref().is_none_or(|l| l.drivewsid == m.drivewsid))
-        .collect();
-    mine.dedup_by(|a, b| a.etag == b.etag);
-    // The version the listing shows first, when it is one of ours: no refusal asked for.
-    if let Some(l) = &listed {
-        mine.sort_by_key(|m| m.etag != l.etag);
-    }
-    for known in &mine {
-        match write_over(remote, folder, known, staged, &name).await {
-            Ok(Some(sent)) => return Ok(sent),
-            Ok(None) => {}
-            // Not in the listing and not written over: gone from iCloud (deleted on another
-            // device), as far as can be told. It goes as a new file, as it did before.
-            Err(_) if listed.is_none() => {}
-            Err(e) => return Err(e),
-        }
-    }
-    if listed.is_none() {
-        // Nothing there by that version or name, and none of ours to write over: a new file.
+    let same = |a: &DriveItem, b: &DriveItem| {
+        a.drivewsid == b.drivewsid && a.etag == b.etag && a.size == b.size
+    };
+    let Some(current) = current else {
+        // Nothing there by that version or name: a new file.
         return Ok(Sent {
             item: remote.upload(folder, staged).await?,
             conflicted: false,
         });
+    };
+    let ours_to_replace =
+        base.is_some_and(|b| same(b, &current)) || ours.is_some_and(|o| same(o, &current));
+    if ours_to_replace {
+        // Written over at the version just read; refused by Apple if another device got there
+        // first in the meantime.
+        if let Some(item) = remote.replace(&current, staged).await? {
+            if item.display_name() == name {
+                return Ok(Sent {
+                    item,
+                    conflicted: false,
+                });
+            }
+            // Renamed here while it waited (an earlier send still on its way when it was):
+            // the same file takes its new name. Its contents are at Apple already, so a step
+            // that fails is tried again where it stands, never by sending them again.
+            let mut tries = 0u64;
+            while let Err(e) = remote.rename(&item, &name).await {
+                tries += 1;
+                if tries >= 3 {
+                    return Err(e.into());
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(800 * tries)).await;
+            }
+            // Read back for the version the rename made; sent all the same if that fails.
+            let item = remote
+                .list(&folder.drivewsid)
+                .await
+                .ok()
+                .and_then(|after| after.into_iter().find(|i| i.drivewsid == item.drivewsid))
+                .unwrap_or(item);
+            return Ok(Sent {
+                item,
+                conflicted: false,
+            });
+        }
     }
     // Both kept: this computer's beside the other device's, never over it.
     let copy = staged.with_file_name(conflicted(&name, SystemTime::now()));
