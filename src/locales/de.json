@@ -615,7 +615,10 @@
     "linkOpen": "Link öffnen",
     "linkCopy": "Link kopieren",
     "linkEdit": "Link bearbeiten",
-    "linkRemove": "Link entfernen"
+    "linkRemove": "Link entfernen",
+    "resizeList": "Breite der Notizliste ändern",
+    "foldSection": "Überschrift einklappen",
+    "unfoldSection": "Überschrift ausklappen"
   },
   "photos": {
     "title": "Titel",
@@ -844,6 +847,7 @@
     "deletedMany": "{count} Objekte gelöscht"
   },
   "reminders": {
+    "suggestDone": "In dieser Liste erledigt",
     "title": "Erinnerungen",
     "smartList": "Intelligente Liste",
     "newReminder": "Neue Erinnerung",
@@ -1083,7 +1087,10 @@
     "urgentOn": "Ein",
     "listInfoTitle": "Infos zu „{title}“",
     "urlFor": "URL für {title}",
-    "others": "Andere"
+    "others": "Andere",
+    "newInSection": "Neue Erinnerung in {name}",
+    "collapseGroup": "{name} einklappen",
+    "expandGroup": "{name} ausklappen"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

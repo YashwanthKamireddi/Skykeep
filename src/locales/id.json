@@ -615,7 +615,10 @@
     "linkOpen": "Buka Tautan",
     "linkCopy": "Salin Tautan",
     "linkEdit": "Edit Tautan",
-    "linkRemove": "Hapus Tautan"
+    "linkRemove": "Hapus Tautan",
+    "resizeList": "Ubah lebar daftar catatan",
+    "foldSection": "Ciutkan Judul",
+    "unfoldSection": "Luaskan Judul"
   },
   "photos": {
     "title": "Judul",
@@ -844,6 +847,7 @@
     "deletedMany": "{count} item dihapus"
   },
   "reminders": {
+    "suggestDone": "Selesai dalam daftar ini",
     "title": "Pengingat",
     "smartList": "Daftar Pintar",
     "newReminder": "Pengingat Baru",
@@ -1083,7 +1087,10 @@
     "urgentOn": "Aktif",
     "listInfoTitle": "Info “{title}”",
     "urlFor": "URL untuk {title}",
-    "others": "Lainnya"
+    "others": "Lainnya",
+    "newInSection": "Pengingat Baru di {name}",
+    "collapseGroup": "Ciutkan {name}",
+    "expandGroup": "Luaskan {name}"
   },
   "calendar": {
     "newEvent": "Acara Baru",

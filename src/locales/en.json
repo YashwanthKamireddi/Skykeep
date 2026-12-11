@@ -615,7 +615,10 @@
     "styleMono": "Monospaced",
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
-    "styleNumbered": "Numbered List"
+    "styleNumbered": "Numbered List",
+    "resizeList": "Resize notes list",
+    "foldSection": "Collapse Heading",
+    "unfoldSection": "Expand Heading"
   },
   "photos": {
     "title": "Title",
@@ -844,6 +847,7 @@
     "deletedMany": "Deleted {count} items"
   },
   "reminders": {
+    "suggestDone": "Completed in this list",
     "others": "Others",
     "title": "Reminders",
     "smartList": "Smart List",
@@ -1083,7 +1087,10 @@
     "tagCountMany": "#{tag}, {count} reminders",
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
-    "urlFor": "URL for {title}"
+    "urlFor": "URL for {title}",
+    "newInSection": "New Reminder in {name}",
+    "collapseGroup": "Collapse {name}",
+    "expandGroup": "Expand {name}"
   },
   "calendar": {
     "newEvent": "New Event",

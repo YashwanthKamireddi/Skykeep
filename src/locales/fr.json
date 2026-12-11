@@ -615,7 +615,10 @@
     "linkOpen": "Ouvrir le lien",
     "linkCopy": "Copier le lien",
     "linkEdit": "Modifier le lien",
-    "linkRemove": "Supprimer le lien"
+    "linkRemove": "Supprimer le lien",
+    "resizeList": "Redimensionner la liste des notes",
+    "foldSection": "Réduire le titre",
+    "unfoldSection": "Développer le titre"
   },
   "photos": {
     "title": "Titre",
@@ -844,6 +847,7 @@
     "deletedMany": "{count} éléments supprimés"
   },
   "reminders": {
+    "suggestDone": "Terminés dans cette liste",
     "title": "Rappels",
     "smartList": "Liste intelligente",
     "newReminder": "Nouveau rappel",
@@ -1083,7 +1087,10 @@
     "urgentOn": "Activé",
     "listInfoTitle": "Infos sur « {title} »",
     "urlFor": "URL de {title}",
-    "others": "Autres"
+    "others": "Autres",
+    "newInSection": "Nouveau rappel dans {name}",
+    "collapseGroup": "Réduire {name}",
+    "expandGroup": "Développer {name}"
   },
   "calendar": {
     "newEvent": "Nouvel événement",
