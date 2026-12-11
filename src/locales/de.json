@@ -610,7 +610,12 @@
     "styleMono": "Nichtproportional",
     "styleBulleted": "Aufzählungsliste",
     "styleDashed": "Strichliste",
-    "styleNumbered": "Nummerierte Liste"
+    "styleNumbered": "Nummerierte Liste",
+    "linkOpenNote": "Notiz öffnen",
+    "linkOpen": "Link öffnen",
+    "linkCopy": "Link kopieren",
+    "linkEdit": "Link bearbeiten",
+    "linkRemove": "Link entfernen"
   },
   "photos": {
     "title": "Titel",

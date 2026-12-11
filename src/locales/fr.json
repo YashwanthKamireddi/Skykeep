@@ -610,7 +610,12 @@
     "styleMono": "Chasse fixe",
     "styleBulleted": "Liste à puces",
     "styleDashed": "Liste à tirets",
-    "styleNumbered": "Liste numérotée"
+    "styleNumbered": "Liste numérotée",
+    "linkOpenNote": "Ouvrir la note",
+    "linkOpen": "Ouvrir le lien",
+    "linkCopy": "Copier le lien",
+    "linkEdit": "Modifier le lien",
+    "linkRemove": "Supprimer le lien"
   },
   "photos": {
     "title": "Titre",
