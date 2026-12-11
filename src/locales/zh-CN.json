@@ -1543,7 +1543,8 @@
     "customLabelPlaceholder": "标签",
     "deletedNamed": "已删除“{name}”",
     "deletedOne": "已删除 {count} 个联系人",
-    "deletedMany": "已删除 {count} 个联系人"
+    "deletedMany": "已删除 {count} 个联系人",
+    "mergeSelected": "合并所选名片"
   },
   "drive": {
     "kinds": {

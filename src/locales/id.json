@@ -1543,7 +1543,8 @@
     "customLabelPlaceholder": "label",
     "deletedNamed": "{name} dihapus",
     "deletedOne": "{count} kontak dihapus",
-    "deletedMany": "{count} kontak dihapus"
+    "deletedMany": "{count} kontak dihapus",
+    "mergeSelected": "Gabungkan Kartu yang Dipilih"
   },
   "drive": {
     "kinds": {

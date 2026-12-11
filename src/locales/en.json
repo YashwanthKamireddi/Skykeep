@@ -1333,6 +1333,7 @@
     "fifthAlert": "Fifth alert"
   },
   "contacts": {
+    "mergeSelected": "Merge Selected Cards",
     "title": "Contacts",
     "label": {
       "mobile": "mobile",
