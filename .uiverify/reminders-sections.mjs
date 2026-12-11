@@ -40,10 +40,13 @@ const order = await page.evaluate(() =>
 const at = (x) => order.indexOf(x);
 ok(at("## Errands") > -1 && at("## At home") > at("## Errands"), `sections in the order they were made  ${JSON.stringify(order)}`);
 ok(!order.includes("## Elsewhere"), "another list's sections are not shown");
-ok(at("Plan tomorrow") < at("## Errands") && at("Call the plumber") < at("## Errands"), "loose reminders first, with no heading — a lost section's too");
+// As Reminders keeps them: those in no section (a lost section's too) come last, under Others,
+// which can't be moved (support.apple.com, Edit and organize a list in Reminders on iPhone).
+ok(at("## Others") > at("## At home") && at("Plan tomorrow") > at("## Others") && at("Call the plumber") > at("## Others"),
+  "loose reminders last, under Others — a lost section's too");
 ok(at("Return the library books") > at("## Errands") && at("Buy oat milk") < at("## At home"), "each reminder under its own section");
-ok(at("Fix the balcony light") > at("## At home"), "the last section holds its own");
-ok(await page.locator(".rx-section.is-list-section").count() === 2, "two section headings");
+ok(at("Fix the balcony light") > at("## At home") && at("Fix the balcony light") < at("## Others"), "the last section holds its own");
+ok(await page.locator(".rx-section.is-list-section").count() === 3, "two section headings, and Others");
 
 // The info panel names the section; section writes are on (proven on the iPhone).
 await page.getByRole("button", { name: "Details for Buy oat milk" }).click();
