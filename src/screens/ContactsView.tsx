@@ -525,8 +525,9 @@ export function ContactsView() {
     if (undone.every(Boolean)) toast({ message: t("contacts.mergeUndone"), tone: "done" });
     else toast({ message: "iCloud already has this merge, so the cards stay merged.", tone: "error" });
   }, [read, readLists, readDupes]);
-  const mergeGroups = async (groups: Duplicates[]) => {
-    if (groups.length === 0) return;
+  /** Merged, with Undo; answers the cards each group became. */
+  const mergeGroups = async (groups: Duplicates[]): Promise<string[]> => {
+    if (groups.length === 0) return [];
     const name = (g: Duplicates) => {
       const people = g.guids.map((id) => byGuid.get(id)).filter((c): c is Contact => !!c);
       return people.map(displayName).find((n) => /\p{L}/u.test(n)) ?? "this person";
@@ -542,7 +543,7 @@ export function ContactsView() {
       setBusy(false);
     }
     await Promise.all([read(), readLists(), readDupes()]).catch(() => {});
-    if (kept.length === 0) return;
+    if (kept.length === 0) return kept;
     setLastMerge(kept);
     const left = dupes.length - groups.length;
     if (left <= 0) {
@@ -557,6 +558,7 @@ export function ContactsView() {
       duration: 10000,
       action: { label: t("contacts.undo"), run: () => void undoMerge(kept) },
     });
+    return kept;
   };
   // A list deleted elsewhere is not left open, empty, with nothing to say why.
   // The list Contacts was left in, deleted since, is one of these: All Contacts instead.
@@ -1830,6 +1832,23 @@ export function ContactsView() {
                 </button>
               )}
               <button className="quiet" onClick={() => void exportCards(pickedPeople)}>{t("ui.exportVCards")}</button>
+              {/* Card › Merge Selected Cards, as Contacts on the Mac: the cards chosen made one,
+                  as Duplicates merges them (contacts_merge, My Card kept), with Undo after; the
+                  card they became is opened. */}
+              <button
+                className="quiet"
+                disabled={busy || pickedPeople.some((c) => c.guid.startsWith("pending-"))}
+                onClick={() => {
+                  const guids = pickedPeople.map((c) => c.guid);
+                  void mergeGroups([{ guids, reasons: [] }]).then((kept) => {
+                    if (kept.length === 0) return;
+                    setPicked([]);
+                    setOpenGuid(kept[0]);
+                  });
+                }}
+              >
+                {t("contacts.mergeSelected")}
+              </button>
               <button className="quiet danger" disabled={busy} onClick={() => void removeMany(pickedPeople)}>{t("contacts.delete")}</button>
             </div>
             {pickMenu && (
