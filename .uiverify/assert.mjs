@@ -584,16 +584,20 @@ let failures = 0;
 
   const layout = await page.evaluate(() => {
     const out = [];
-    for (const el of document.querySelectorAll(".rx-section, .rx-rows li")) {
+    // Reminders and headings only: a section's own field at its foot (SectionAdd) is a row of
+    // the list too, but holds no reminder.
+    for (const el of document.querySelectorAll(".rx-section, .rx-rows li:not(.rx-section-add)")) {
       out.push(el.matches(".rx-section") ? `#${el.textContent.trim()}` : (el.querySelector("input")?.value ?? ""));
     }
     return out;
   });
-  const want = ["Loose one", "In a deleted section", "#Morning Habits", "In the section"];
+  // As Reminders keeps them: each section in order, then those in none (a deleted section's
+  // too) last, under Others (support.apple.com, Edit and organize a list in Reminders on iPhone).
+  const want = ["#Morning Habits", "In the section", "#Others", "Loose one", "In a deleted section"];
   const right = JSON.stringify(layout) === JSON.stringify(want);
   console.log(
     right
-      ? "PASS a list shows its sections, loose reminders first"
+      ? "PASS a list shows its sections, then the loose reminders under Others"
       : `FAIL sections laid out as ${JSON.stringify(layout)}`
   );
   if (!right) failures++;
