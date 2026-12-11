@@ -19,6 +19,7 @@ const LOCALES = {
   id: { name: "Bahasa Indonesia", load: () => import("../locales/id.json", { with: { type: "json" } }).then((m) => m.default) },
   fr: { name: "Français", load: () => import("../locales/fr.json", { with: { type: "json" } }).then((m) => m.default) },
   "zh-TW": { name: "繁體中文", load: () => import("../locales/zh-TW.json", { with: { type: "json" } }).then((m) => m.default) },
+  es: { name: "Español", load: () => import("../locales/es.json", { with: { type: "json" } }).then((m) => m.default) },
 } as const satisfies Record<string, { name: string; load: () => Promise<object> }>;
 
 export type ResolvedLanguage = keyof typeof LOCALES;
