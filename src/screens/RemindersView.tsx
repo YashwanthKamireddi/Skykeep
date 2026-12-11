@@ -3157,7 +3157,7 @@ const ReminderRow = memo(function ReminderRow({
         )}
 
         {isOpen && (
-          <div className="rx-detail" role="dialog" aria-label={t("reminders.infoFor", { title: reminder.title })}>
+          <div className="rx-detail" role="group" aria-label={t("reminders.infoFor", { title: reminder.title })}>
             <div className="rx-detail-head">
               {/* The title, edited here too: Return or leaving the field saves it. */}
               <textarea
@@ -3166,7 +3166,7 @@ const ReminderRow = memo(function ReminderRow({
                 defaultValue={reminder.title}
                 key={reminder.title}
                 placeholder={t("reminders.newReminder")}
-                aria-label={t("reminders.title")}
+                aria-label={t("reminders.renameItem", { title: reminder.title })}
                 onInput={(e) => {
                   const el = e.currentTarget;
                   el.style.height = "auto";
@@ -3175,6 +3175,11 @@ const ReminderRow = memo(function ReminderRow({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
                     e.preventDefault();
+                    e.currentTarget.blur();
+                  } else if (e.key === "Escape") {
+                    // Put back as it was, as the row's own title field does.
+                    e.stopPropagation();
+                    e.currentTarget.value = reminder.title;
                     e.currentTarget.blur();
                   }
                 }}
