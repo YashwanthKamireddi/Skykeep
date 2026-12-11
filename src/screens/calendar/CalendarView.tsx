@@ -4001,6 +4001,10 @@ function RepeatRows({ draft, editable, onChange }: {
   );
 }
 
+/** Each alert row's name, as Calendar numbers them: up to five. */
+const ALERT_NAMES = ["calendar.alert", "calendar.secondAlert", "calendar.thirdAlert", "calendar.fourthAlert", "calendar.fifthAlert"] as const;
+const ALERT_ROWS = ["calendar.rowAlert", "calendar.rowSecondAlert", "calendar.rowThirdAlert", "calendar.rowFourthAlert", "calendar.rowFifthAlert"] as const;
+
 function EventPopover({
   draft,
   at,
@@ -4249,24 +4253,28 @@ function EventPopover({
             options={choices.map((c) => ({ value: c.guid, label: c.title }))}
           />
         </div>
-        {/* Alert, and a second once there is a first — icloud.com's own pair and presets. */}
-        {[0, 1].map((n) => {
+        {/* Alerts, as many as Calendar on a phone or a Mac keeps (up to five): one row each, and
+            one more empty row to add another; each with Apple's presets and any time Apple
+            already holds. */}
+        {Array.from({ length: Math.min((draft.alerts?.length ?? 0) + 1, 5) }, (_, n) => n).map((n) => {
           const alerts = draft.alerts;
-          if (n === 1 && !(alerts && alerts.length >= 1)) return null;
           const presets = draft.allDay ? ALL_DAY_ALERTS : ALERTS;
           const current = alerts?.[n];
+          // The phone's presets beyond icloud.com's pair: 10 minutes and a week before.
+          const more = draft.allDay ? [] : [10, 10080].filter((m) => !presets.some((p) => p.minutes === m));
           const options = [
             { value: "none", label: t("calendar.none") },
             ...presets.map((p) => ({ value: String(p.minutes), label: t(p.label) })),
-            ...(current !== undefined && !presets.some((p) => p.minutes === current)
+            ...more.map((m) => ({ value: String(m), label: alertLabel(m) })),
+            ...(current !== undefined && !presets.some((p) => p.minutes === current) && !more.includes(current)
               ? [{ value: String(current), label: alertLabel(current) }]
               : []),
-          ];
+          ].sort((a, b) => (a.value === "none" ? -1 : b.value === "none" ? 1 : Number(a.value) - Number(b.value)));
           return (
             <div className="cx-pop-row cal-field" key={`alert${n}`}>
-              <span>{t(n === 0 ? "calendar.rowAlert" : "calendar.rowSecondAlert")}</span>
+              <span>{t(ALERT_ROWS[n])}</span>
               <Picker
-                label={n === 0 ? t("calendar.alert") : t("calendar.secondAlert")}
+                label={t(ALERT_NAMES[n])}
                 value={alerts === undefined ? "loading" : current === undefined ? "none" : String(current)}
                 disabled={!editable || alerts === undefined}
                 onChange={(v) => {
