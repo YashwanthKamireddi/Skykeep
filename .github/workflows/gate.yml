@@ -1,9 +1,10 @@
 # The full gate (scripts/check.sh) on GitHub's machines: every check, the Rust lane and every
 # browser suite in Chromium and WebKit, as the release asks of main. Started by hand (Actions >
 # Full gate > Run workflow) or `gh workflow run gate.yml -f ref=<branch or sha>`, so a release no
-# longer waits on one laptop being on and idle. Split across six machines (check.sh's
-# GATE_SHARD): shard 0 runs the checks and the Rust lane alone, and shards 1 to 5 each take every
-# fifth browser suite. A runner has four cores, so the whole gate on one would take hours.
+# longer waits on one laptop being on and idle. Split across nine machines (check.sh's
+# GATE_SHARD): shard 0 runs the checks and the Rust lane alone, and shards 1 to 8 each take every
+# eighth browser suite, two at a time. A runner has four cores, so the whole gate on one would
+# take hours; three browsers at a time on one made suites miss their moment (12 Dec 2026).
 name: Full gate
 
 on:
@@ -23,13 +24,13 @@ concurrency:
 
 jobs:
   shard:
-    name: gate ${{ matrix.shard }}/6
+    name: gate ${{ matrix.shard }}/9
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,9 +90,9 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - name: The gate, this shard
         env:
-          GATE_SHARD: ${{ matrix.shard }}/6
+          GATE_SHARD: ${{ matrix.shard }}/9
           GATE_SYSTEM_DEPS: "1"
-          CHECK_JOBS: "3"
+          CHECK_JOBS: "2"
           # Long lists' frame budget, for a runner about 1.7 times slower than the 250 ms machine
           # (scripts/check.sh).
           LONG_LISTS_BUDGET: "425"
