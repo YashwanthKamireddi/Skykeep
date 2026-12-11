@@ -995,8 +995,8 @@ pub fn set_runs(original: &[u8], runs: &[Run]) -> Option<Vec<u8>> {
     set_runs_with(original, runs, &[])
 }
 
-/// [`set_runs`], where a run of `runs` naming an attachment (as get_note gives it back) puts
-/// that attachment's own run on its character. `prior` is the note as Apple held it before
+/// [`set_runs`], where a run of `runs` naming an attachment (as [`runs_from_base64`] read it
+/// and the editor sends it back) puts that attachment's own run on its character. `prior` is the note as Apple held it before
 /// its text was replaced: an attachment moved in the text was dropped from the document by
 /// the text edit, and only its run in `prior` still says what it is. Never makes one: an id
 /// the note did not hold is refused by the soundness check.
@@ -2167,7 +2167,8 @@ pub struct Run {
     pub strike: bool,
     pub link: Option<String>,
     /// The attachment this run's one character stands for — a table, a picture — by id.
-    /// Read only: an attachment's place is kept from Apple's own run, never written from this.
+    /// Only ever moves one the note already holds: its run is Apple's own, carried to the
+    /// character this names, and an id the note did not hold is refused, never made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachment: Option<String>,
     /// Notes' text colour (iOS 18 and later), field 14: 1 purple, 2 pink, 3 orange, 4 mint,
@@ -3517,29 +3518,48 @@ mod run_tests {
         assert!(has_attachments_in_base64(&had) && !has_attachments_in_base64(&gone));
     }
 
-    /// A note rewritten with its pictures moved and reordered (the MCP's edit_note, a note
-    /// split in two): each run naming an attachment, as get_note gave it back, keeps that
-    /// picture on its new character. Before, the text edit dropped a moved picture's run and
+    /// A note saved with its pictures moved and reordered in the editor, a line renamed: each
+    /// run naming an attachment, as the editor sends it back, keeps that picture on its new
+    /// character. Before, the text edit dropped a moved picture's run and
     /// the note reached Apple with bare marks and no pictures.
     #[test]
     fn attachments_named_in_runs_follow_their_marks() {
         let units = |s: &str| s.encode_utf16().count() as u64;
         let mut doc = text_to_base64("Title\nuno\ndos\n");
-        for (id, stamp) in [("00000000-0000-4000-8000-0000000000a1", 1), ("00000000-0000-4000-8000-0000000000b2", 2)] {
+        for (id, stamp) in [
+            ("00000000-0000-4000-8000-0000000000a1", 1),
+            ("00000000-0000-4000-8000-0000000000b2", 2),
+        ] {
             let at = units(&stored_text_from_base64(&doc).unwrap());
-            doc = insert_attachment_in_base64(&doc, at, id, "public.png", stamp).expect("placed").0;
+            doc = insert_attachment_in_base64(&doc, at, id, "public.png", stamp)
+                .expect("placed")
+                .0;
         }
         let ids = |d: &str| -> Vec<String> {
-            runs_from_base64(d).into_iter().filter_map(|r| r.attachment).collect()
+            runs_from_base64(d)
+                .into_iter()
+                .filter_map(|r| r.attachment)
+                .collect()
         };
-        let (x, y) = ("00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000b2");
+        let (x, y) = (
+            "00000000-0000-4000-8000-0000000000a1",
+            "00000000-0000-4000-8000-0000000000b2",
+        );
         assert_eq!(ids(&doc), [x, y]);
 
         // Both pictures moved under the title, in the other order, a line renamed.
         let mark = "\u{FFFC}";
         let text = format!("Title\n{mark}\n{mark}\nuno\nDos y tres\n");
-        let line = |s: &str, style: Option<u64>| Run { length: units(s), style, ..Run::default() };
-        let pic = |id: &str| Run { length: 1, attachment: Some(id.into()), ..Run::default() };
+        let line = |s: &str, style: Option<u64>| Run {
+            length: units(s),
+            style,
+            ..Run::default()
+        };
+        let pic = |id: &str| Run {
+            length: 1,
+            attachment: Some(id.into()),
+            ..Run::default()
+        };
         let runs = vec![
             line("Title\n", Some(0)),
             pic(y),
