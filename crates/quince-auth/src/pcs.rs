@@ -382,13 +382,15 @@ impl Client {
         // key, and an answer with no word of recovery either way: not something to read as
         // "nothing to approve", which would leave its services failing without saying why.
         let said_adp = self.data_protection_on();
-        // MODDED: Advanced Data Protection only remembered from an earlier run — the sign-in
-        // does not say it, nothing was refused in this one — and Apple answering for the
-        // account (web access allowed) with no word of recovery, as it does for an account
-        // without it: the account no longer has it (turned off since, or Apple let go of what
-        // it once showed). Forgotten, so its services are read again; a refusal for want of a
-        // key would bring the approval back. Without this the card failed on every Sync Now
-        // and Notes, Reminders, Photos and iCloud Drive stayed paused for good.
+        // Advanced Data Protection only remembered from an earlier run — the sign-in does not
+        // say it, and nothing has been refused for want of a key in this one — while Apple
+        // answers for the account, web access allowed, with no word of recovery, as it answers
+        // for an account without it: the account has it no longer (turned off since). What was
+        // remembered is forgotten, and any key recorded with it, so the services are read
+        // again. That opens nothing Apple has not: the keys are still Apple's to release, and a
+        // refusal for want of one (`data_access_lapsed`) brings the approval back. Remembered
+        // for good, it failed every Sync Now and left Notes, Reminders, Photos and iCloud Drive
+        // held back for an approval Apple would never ask for.
         if said_adp
             && state.flag("isICDRSDisabled").is_none()
             && state.flag("isWebAccessAllowed") == Some(true)
