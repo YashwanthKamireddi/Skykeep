@@ -225,6 +225,9 @@ const ONLY = new URLSearchParams(window.location.search).get("app");
  * window, and Settings in Skykeep's.
  */
 const SOLO: string = ONLY && ONLY in apps ? ONLY : "settings";
+/** A note's own window (`?app=notes&float=<id>`, apps.rs `note_window_open`): the note alone,
+ *  with no sidebar to show or hide, named for the note by Notes itself. */
+const NOTE_WINDOW = SOLO === "notes" && new URLSearchParams(window.location.search).has("float");
 
 /**
  * The code for the screen this window will most likely open on, asked for as this file loads —
@@ -335,7 +338,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   // The window is named for what it shows: an app's own window that has moved on to Photos
   // is not "Notes" any more. Outside Tauri, or where not permitted, the title simply stays.
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || NOTE_WINDOW) return;
     // Skykeep's own window is Skykeep (the account, sync, Backup and settings), as its icon
     // and the tray name it; an app's window is the app.
     const title = selected === "settings" ? "Skykeep" : appName(selected);
@@ -495,9 +498,10 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
     ) : null;
 
   // The sidebar button: in an app's own window, over an app (not a notice in its place).
-  const side = useSidePane(SOLO !== "settings" && !icloudNotice && webAccess !== false ? SOLO : null);
-  // Float on Top, beside the sidebar button (#40).
-  const float = useFloatOnTop(SOLO !== "settings" && !icloudNotice && webAccess !== false ? SOLO : null);
+  const side = useSidePane(SOLO !== "settings" && !NOTE_WINDOW && !icloudNotice && webAccess !== false ? SOLO : null);
+  // Float on Top, beside the sidebar button (#40); in a note's own window at the top left, and
+  // remembered for note windows apart from Notes' own.
+  const float = useFloatOnTop(SOLO !== "settings" && !icloudNotice && webAccess !== false ? (NOTE_WINDOW ? "note" : SOLO) : null);
 
   // An app's own window: the account and sync status at the foot of the app's own sidebar,
   // opening Settings in the main window (see `choose`).
@@ -518,7 +522,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
       <AppKeys screen={selected} onSettings={() => choose("settings")} />
       <FirstSyncHint />
       <AppFootContext.Provider value={soloFoot}>
-      <div className={`library enter-library is-solo${side.className}`} data-app={SOLO}>
+      <div className={`library enter-library is-solo${side.className}${NOTE_WINDOW ? " is-note-window" : ""}`} data-app={SOLO}>
         {side.button}
         {float}
 

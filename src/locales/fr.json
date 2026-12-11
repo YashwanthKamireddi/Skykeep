@@ -616,6 +616,7 @@
     "linkCopy": "Copier le lien",
     "linkEdit": "Modifier le lien",
     "linkRemove": "Supprimer le lien",
+    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre",
     "resizeList": "Redimensionner la liste des notes",
     "foldSection": "Réduire le titre",
     "unfoldSection": "Développer le titre"

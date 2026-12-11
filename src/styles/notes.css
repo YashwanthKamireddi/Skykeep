@@ -673,3 +673,9 @@ textarea.note-title::placeholder { color: var(--text-3); }
   display: inline-block; width: 100%; vertical-align: middle; padding: 0; margin: 0; border-radius: 0; background: none;
 }
 .nf-attachment.is-divider hr { margin: 0; border: 0; border-top: 1px solid var(--separator); }
+/* A note's own window (apps.rs note_window_open): the note alone, with its bar. */
+.notes.is-float { grid-template-columns: minmax(0, 1fr); }
+.notes.is-float > .notes-folders, .notes.is-float > .notes-list,
+.notes.is-float > .notes-folders-edge, .notes.is-float > .notes-list-edge { display: none; }
+.notes.is-float .note-body { display: flex; padding-left: 16px; }
+.notes.is-float .compact-back, .notes.is-float .note-link-back { display: none; }

@@ -616,6 +616,7 @@
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
     "styleNumbered": "Numbered List",
+    "openInWindow": "Open Note in New Window",
     "resizeList": "Resize notes list",
     "foldSection": "Collapse Heading",
     "unfoldSection": "Expand Heading"

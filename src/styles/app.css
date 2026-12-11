@@ -1834,7 +1834,9 @@
 .float-toggle:focus-visible { outline: var(--focus-ring); }
 .library.is-solo:is([data-app="calendar"], [data-app="photos"]) > .float-toggle { top: 18px; }
 .library.is-solo:is(.side-hidden, .side-folded):not(.side-peek) > .float-toggle { display: none; }
-@media (max-width: 1000px) { .library.is-solo:is([data-app="notes"], [data-app="contacts"]) > .float-toggle { display: none; } }
+@media (max-width: 1000px) { .library.is-solo:is([data-app="notes"], [data-app="contacts"]):not(.is-note-window) > .float-toggle { display: none; } }
+/* A note's own window has no sidebar button: the pin takes its place, at the top left. */
+.library.is-solo.is-note-window > .float-toggle { left: 16px; }
 /* Below 720 px Reminders' sidebar is a column of its own with its search field on top, where the
    pin lay over the field, as the sidebar button would have. Ctrl+Shift+P stays. */
 @media (max-width: 720px) { .library.is-solo[data-app="reminders"] > .float-toggle { display: none; } }

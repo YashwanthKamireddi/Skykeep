@@ -616,6 +616,7 @@
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
     "linkRemove": "移除链接",
+    "openInWindow": "在新窗口中打开备忘录",
     "resizeList": "调整备忘录列表宽度",
     "foldSection": "折叠标题",
     "unfoldSection": "展开标题"
