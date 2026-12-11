@@ -386,7 +386,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ steps.pw.outputs.version }}
       - name: Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+        run: |
+          # --with-deps runs apt-get update; the Microsoft source it would also read is dropped
+          # (its 403s failed jobs, 11 and 12 Dec 2026).
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          npx playwright install --with-deps --only-shell chromium
       - name: Interface smoke, in Chromium
         env:
           ENGINE: chromium

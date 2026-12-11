@@ -36,7 +36,7 @@ run_step() {
 # checks measured frames of 450–1000 ms that alone are 17–575 ms). Results print in this file's order.
 JOBS=${CHECK_JOBS:-$(( $(nproc) / 2 ))}; [ "$JOBS" -ge 1 ] || JOBS=1
 out=$(mktemp -d)
-names=() pids=() later=()
+names=() cmds=() pids=() later=() again=()
 # Also alone: photos-strip opens a 2,000-photo library (under six browsers its window took past
 # 30 s to appear), and contacts-lists times "at once" in both modes (9 and 10 Nov, each failed
 # only in the pool and passed 3 of 3 alone). The same for the checks with a clock in them: a
@@ -51,7 +51,7 @@ pooled() {
   seen=$((seen + 1))
   if [ "$SHARD_N" -gt 1 ]; then [ $(( (seen - 1) % (SHARD_N - 1) + 1 )) -eq "$SHARD_K" ] || return 0; fi
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
-  local i=${#names[@]}; names+=("$name")
+  local i=${#names[@]}; names+=("$name"); cmds+=("$(printf '%q ' "$@")")
   while :; do
     local live=0 p; for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null && live=$((live + 1)); done
     [ "$live" -lt "$JOBS" ] && break; wait -n "${pids[@]}" 2>/dev/null
@@ -742,6 +742,9 @@ pooled "webkit: settings window theme" env ENGINE=webkit node .uiverify/settings
 for i in "${!names[@]}"; do
   printf '\n\033[1m── %s ──\033[0m\n' "${names[$i]}"
   if [ "$(cat "$out/$i.rc" 2>/dev/null)" = 0 ]; then printf '\033[32mok\033[0m\n'
+  elif [ -n "${GATE_SHARD:-}" ]; then
+    cat "$out/$i.log"; printf '\033[33mfailed in the pool: run again alone at the end\033[0m\n'
+    again+=("$i")
   else cat "$out/$i.log"; printf '\033[31mFAILED\033[0m\n'; fail=1; fi
 done
 # The checks that measure time, alone on a quiet machine (the Rust lane may still be running, so
@@ -753,6 +756,17 @@ fi
 # Each engine warmed first: the first launch after the build measured a cold disk, not the app.
 step "warm the browsers" bash -c 'node .uiverify/warm.mjs && ENGINE=webkit node .uiverify/warm.mjs'
 for t in "${later[@]}"; do eval "run_step \"\${t%%$'\x1f'*}\" ${t#*$'\x1f'}"; done
+# On GitHub's runners (two browsers to four cores, no GPU, WebKit drawing in software) a suite
+# now and then misses a frame in the pool that it never misses alone: each failed one runs again
+# alone here. Failing again fails the gate; passing, it is named in the run's annotations, so a
+# suite that only passes alone is seen and fixed, never silently absorbed.
+for i in "${again[@]}"; do
+  printf '\n\033[1m── %s (again, alone) ──\033[0m\n' "${names[$i]}"
+  if eval "${cmds[$i]}"; then
+    printf '\033[32mok\033[0m\n'
+    printf '::warning title=Passed only alone::%s failed in the pool and passed alone\n' "${names[$i]}"
+  else printf '\033[31mFAILED\033[0m\n'; fail=1; fi
+done
 rm -rf "$out"
 
 printf '\n'

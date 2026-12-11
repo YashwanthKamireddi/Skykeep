@@ -87,7 +87,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Chromium and WebKit, with their system libraries
         if: matrix.shard != 0
-        run: npx playwright install --with-deps chromium webkit
+        run: |
+          # --with-deps runs apt-get update: the Microsoft source dropped and Ubuntu's mirrors
+          # listed, as for shard 0 (a 403 from it failed a shard before any suite ran, 12 Dec).
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          npx playwright install --with-deps chromium webkit
       - name: The gate, this shard
         env:
           GATE_SHARD: ${{ matrix.shard }}/9
