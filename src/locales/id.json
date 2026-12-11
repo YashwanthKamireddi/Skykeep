@@ -610,7 +610,9 @@
     "styleMono": "Monospace",
     "styleBulleted": "Daftar Berpoin",
     "styleDashed": "Daftar Bertanda Hubung",
-    "styleNumbered": "Daftar Bernomor"
+    "styleNumbered": "Daftar Bernomor",
+    "foldSection": "Ciutkan Judul",
+    "unfoldSection": "Luaskan Judul"
   },
   "photos": {
     "title": "Judul",

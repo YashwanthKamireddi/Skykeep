@@ -610,7 +610,9 @@
     "styleMono": "Nichtproportional",
     "styleBulleted": "Aufzählungsliste",
     "styleDashed": "Strichliste",
-    "styleNumbered": "Nummerierte Liste"
+    "styleNumbered": "Nummerierte Liste",
+    "foldSection": "Überschrift einklappen",
+    "unfoldSection": "Überschrift ausklappen"
   },
   "photos": {
     "title": "Titel",

@@ -634,7 +634,7 @@ function moveLines(by: 1 | -1): Command {
 }
 
 /**
- * Sections that fold, as Notes has them since iOS 18: a Title, Heading or Subheading carries a
+ * Sections that fold, as Notes has them (Collapse Heading, support.apple.com): a Title, Heading or Subheading carries a
  * small arrow at its left, and a click on it folds away everything after it up to the next
  * line of the same rank or higher. Only drawn: the note itself is never changed by a fold.
  * What is folded is held by where each folded line starts, carried along as the note changes.
@@ -645,9 +645,8 @@ const rankOf = (node: PMNode): number | null => {
   return style !== null && SECTION_STYLES.includes(style) && node.textContent.trim() ? style : null;
 };
 /**
- * What is folded, remembered per note on this computer. Notes on the phone keeps its folds on
- * the phone alone — folding a heading there changes nothing in iCloud (checked 2026-11-22) —
- * so they are kept here the same way: in this window's storage, by note. A folded line is
+ * What is folded, remembered per note on this computer, in this window's storage: a fold is
+ * only how the note is shown here, so nothing of it is ever written to the note. A folded line is
  * known by its style, its words and which of the lines alike it is, so a fold finds its line
  * again in a note reopened or changed elsewhere.
  */
@@ -692,6 +691,13 @@ function saveFolds(guid: string, keys: string[]) {
     // Storage refused or full: the fold still holds on screen.
   }
 }
+/**
+ * `keys` are the folds wanted — the ones remembered and the ones folded by hand — by each line's
+ * style, words and place among lines alike; `folded` where those lines are in the note now. The
+ * keys are the truth: a reopened note's text arrives before its styles, so a remembered title is
+ * not a title for a moment, and a fold kept only by position was lost then. A key whose line is
+ * not in the note is kept until its line is there.
+ */
 type FoldState = { folded: number[]; keys: string[]; marks: DecorationSet };
 function foldMarks(doc: PMNode, folded: number[]): DecorationSet {
   const marks: Decoration[] = [];
@@ -743,25 +749,34 @@ const sectionFold: Plugin<FoldState> = new Plugin<FoldState>({
     apply: (tr, was) => {
       const meta = tr.getMeta(sectionFold) as FoldMeta | undefined;
       if (meta === undefined && !tr.docChanged) return was;
-      let folded = was.folded;
-      if (tr.docChanged) {
-        folded = folded
-          .map((at) => tr.mapping.mapResult(at, 1))
-          .filter((r) => !r.deleted)
-          .map((r) => r.pos)
-          .filter((at) => {
-            const node = tr.doc.nodeAt(at);
-            return node !== null && rankOf(node) !== null;
-          });
-        // A folded line the change rewrote whole (a note come back from the phone) is found
-        // again by what it says, where it is now.
-        const kept = new Set(keysAt(tr.doc, folded));
-        const lost = was.keys.filter((k) => !kept.has(k));
-        if (lost.length) folded = [...new Set([...folded, ...placesOf(tr.doc, lost)])];
+      // Where the folded lines went: a heading edited in place keeps its fold.
+      let folded = !tr.docChanged
+        ? was.folded
+        : was.folded
+            .map((at) => tr.mapping.mapResult(at, 1))
+            .filter((r) => !r.deleted)
+            .map((r) => r.pos)
+            .filter((at) => {
+              const node = tr.doc.nodeAt(at);
+              return node !== null && rankOf(node) !== null;
+            });
+      let keys = meta && typeof meta !== "number" ? meta.restore : was.keys;
+      if (typeof meta === "number") {
+        // Folded or unfolded by hand: that line's key goes in or out with it.
+        const key = sectionKeys(tr.doc).get(meta);
+        if (folded.includes(meta)) {
+          folded = folded.filter((x) => x !== meta);
+          keys = keys.filter((k) => k !== key);
+        } else {
+          folded = [...folded, meta];
+          if (key) keys = [...keys, key];
+        }
       }
-      if (typeof meta === "number") folded = folded.includes(meta) ? folded.filter((x) => x !== meta) : [...folded, meta];
-      else if (meta) folded = placesOf(tr.doc, meta.restore);
-      return { folded, keys: keysAt(tr.doc, folded), marks: foldMarks(tr.doc, folded) };
+      // Every wanted fold whose line is in the note now.
+      folded = [...new Set([...folded, ...placesOf(tr.doc, keys)])];
+      const here = new Set(sectionKeys(tr.doc).values());
+      keys = [...new Set([...keysAt(tr.doc, folded), ...keys.filter((k) => !here.has(k))])];
+      return { folded, keys, marks: foldMarks(tr.doc, folded) };
     },
   },
   props: { decorations: (state): DecorationSet | undefined => sectionFold.getState(state)?.marks },

@@ -610,7 +610,9 @@
     "styleMono": "Chasse fixe",
     "styleBulleted": "Liste à puces",
     "styleDashed": "Liste à tirets",
-    "styleNumbered": "Liste numérotée"
+    "styleNumbered": "Liste numérotée",
+    "foldSection": "Réduire le titre",
+    "unfoldSection": "Développer le titre"
   },
   "photos": {
     "title": "Titre",
