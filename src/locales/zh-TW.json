@@ -616,6 +616,7 @@
     "linkCopy": "拷貝連結",
     "linkEdit": "編輯連結",
     "linkRemove": "移除連結",
+    "resizeList": "調整備忘錄列表寬度",
     "foldSection": "收合標題",
     "unfoldSection": "展開標題"
   },
@@ -1086,7 +1087,8 @@
     "urgentOn": "開",
     "listInfoTitle": "「{title}」資訊",
     "urlFor": "「{title}」的 URL",
-    "others": "其他"
+    "others": "其他",
+    "newInSection": "在「{name}」中新增提醒事項"
   },
   "calendar": {
     "newEvent": "新增行程",

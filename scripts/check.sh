@@ -128,6 +128,8 @@ pooled "webkit: shortcuts fit" env ENGINE=webkit node .uiverify/shortcuts-fit.mj
 pooled "notes add link"     node .uiverify/notes-add-link.mjs
 pooled "notes heading fold" node .uiverify/notes-heading-fold.mjs
 pooled "webkit: notes heading fold" env ENGINE=webkit node .uiverify/notes-heading-fold.mjs
+pooled "notes list width" node .uiverify/notes-list-width.mjs
+pooled "webkit: notes list width" env ENGINE=webkit node .uiverify/notes-list-width.mjs
 pooled "notes link menu" node .uiverify/notes-link-menu.mjs
 pooled "webkit: notes link menu" env ENGINE=webkit node .uiverify/notes-link-menu.mjs
 pooled "launcher status"    node .uiverify/launcher-status.mjs
@@ -236,6 +238,8 @@ pooled "notes folders"     node .uiverify/notes-folders.mjs
 pooled "list info"         node .uiverify/reminders-list-info.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
+pooled "reminder section add" node .uiverify/reminders-section-add.mjs
+pooled "webkit: reminder section add" env ENGINE=webkit node .uiverify/reminders-section-add.mjs
 pooled "reminder detail title" node .uiverify/reminders-detail-title.mjs
 pooled "webkit: reminder detail title" env ENGINE=webkit node .uiverify/reminders-detail-title.mjs
 pooled "reminder sections" node .uiverify/reminders-sections.mjs

@@ -6,7 +6,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--folders-w, var(--source-w)) minmax(250px, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--folders-w, var(--source-w)) var(--list-w, minmax(250px, 320px)) minmax(0, 1fr);
   position: relative;
 }
 /* The folders' edge, dragged to make them wider or narrower, as on the Mac; a double-click
@@ -654,6 +654,13 @@ textarea.note-title::placeholder { color: var(--text-3); }
 /* Room for the fold arrows: the scroller reaches 24px into the note's left padding, and the
    text stays where it was. Without it, its overflow cut the arrows off. */
 .note-editor { margin-left: -24px; padding-left: 24px; }
+/* Handle at the end of the notes-list grid track. */
+.notes-list-edge {
+  position: absolute; grid-column: 2 / 3; grid-row: 1; top: 0; bottom: 0; right: -4px; width: 8px;
+  cursor: col-resize; z-index: 2; touch-action: none;
+}
+.notes-list-edge:focus-visible { outline: var(--focus-ring); }
+@media (max-width: 1000px) { .notes-list-edge { display: none; } }
 .notes .notes-folders { overflow: hidden; }
 .notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
 .notes .notes-folders > .side-add { margin-top: 0; flex: none; }

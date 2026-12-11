@@ -616,6 +616,7 @@
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
     "linkRemove": "移除链接",
+    "resizeList": "调整备忘录列表宽度",
     "foldSection": "折叠标题",
     "unfoldSection": "展开标题"
   },
@@ -1086,7 +1087,8 @@
     "urgentOn": "开",
     "listInfoTitle": "“{title}”信息",
     "urlFor": "“{title}”的 URL",
-    "others": "其他"
+    "others": "其他",
+    "newInSection": "在“{name}”中新建提醒事项"
   },
   "calendar": {
     "newEvent": "新日程",

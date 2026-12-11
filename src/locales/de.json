@@ -616,6 +616,7 @@
     "linkCopy": "Link kopieren",
     "linkEdit": "Link bearbeiten",
     "linkRemove": "Link entfernen",
+    "resizeList": "Breite der Notizliste ändern",
     "foldSection": "Überschrift einklappen",
     "unfoldSection": "Überschrift ausklappen"
   },
@@ -1086,7 +1087,8 @@
     "urgentOn": "Ein",
     "listInfoTitle": "Infos zu „{title}“",
     "urlFor": "URL für {title}",
-    "others": "Andere"
+    "others": "Andere",
+    "newInSection": "Neue Erinnerung in {name}"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",
