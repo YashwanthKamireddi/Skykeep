@@ -4001,6 +4001,10 @@ function RepeatRows({ draft, editable, onChange }: {
   );
 }
 
+/** Each alert row's name, as Calendar numbers them: up to five. */
+const ALERT_NAMES = ["calendar.alert", "calendar.secondAlert", "calendar.thirdAlert", "calendar.fourthAlert", "calendar.fifthAlert"] as const;
+const ALERT_ROWS = ["calendar.rowAlert", "calendar.rowSecondAlert", "calendar.rowThirdAlert", "calendar.rowFourthAlert", "calendar.rowFifthAlert"] as const;
+
 function EventPopover({
   draft,
   at,
@@ -4268,9 +4272,9 @@ function EventPopover({
           ].sort((a, b) => (a.value === "none" ? -1 : b.value === "none" ? 1 : Number(a.value) - Number(b.value)));
           return (
             <div className="cx-pop-row cal-field" key={`alert${n}`}>
-              <span>{t(n === 0 ? "calendar.rowAlert" : "calendar.rowSecondAlert")}</span>
+              <span>{t(ALERT_ROWS[n])}</span>
               <Picker
-                label={n === 0 ? t("calendar.alert") : t("calendar.secondAlert")}
+                label={t(ALERT_NAMES[n])}
                 value={alerts === undefined ? "loading" : current === undefined ? "none" : String(current)}
                 disabled={!editable || alerts === undefined}
                 onChange={(v) => {
