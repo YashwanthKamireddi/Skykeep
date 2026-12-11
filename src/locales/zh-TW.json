@@ -844,6 +844,7 @@
     "deletedMany": "已刪除 {count} 個項目"
   },
   "reminders": {
+    "suggestDone": "此列表中已完成的提醒事項",
     "title": "提醒事項",
     "smartList": "智慧型列表",
     "newReminder": "新增提醒事項",

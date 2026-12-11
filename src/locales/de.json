@@ -844,6 +844,7 @@
     "deletedMany": "{count} Objekte gelöscht"
   },
   "reminders": {
+    "suggestDone": "In dieser Liste erledigt",
     "title": "Erinnerungen",
     "smartList": "Intelligente Liste",
     "newReminder": "Neue Erinnerung",
