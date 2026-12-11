@@ -615,7 +615,8 @@
     "linkOpen": "打開連結",
     "linkCopy": "拷貝連結",
     "linkEdit": "編輯連結",
-    "linkRemove": "移除連結"
+    "linkRemove": "移除連結",
+    "openInWindow": "在新視窗中打開備忘錄"
   },
   "photos": {
     "title": "標題",

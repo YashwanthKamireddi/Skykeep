@@ -615,7 +615,8 @@
     "linkOpen": "打开链接",
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
-    "linkRemove": "移除链接"
+    "linkRemove": "移除链接",
+    "openInWindow": "在新窗口中打开备忘录"
   },
   "photos": {
     "title": "标题",

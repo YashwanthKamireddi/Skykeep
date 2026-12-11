@@ -615,7 +615,8 @@
     "linkOpen": "Ouvrir le lien",
     "linkCopy": "Copier le lien",
     "linkEdit": "Modifier le lien",
-    "linkRemove": "Supprimer le lien"
+    "linkRemove": "Supprimer le lien",
+    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre"
   },
   "photos": {
     "title": "Titre",

@@ -638,7 +638,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
 .notes .notes-folders > .side-add { margin-top: 0; flex: none; }
 
-/* A floated note (apps::note_float): the note alone, with its bar, in a small window. */
+/* A note's own window (apps.rs note_window_open): the note alone, with its bar. */
 .notes.is-float { grid-template-columns: minmax(0, 1fr); }
 .notes.is-float > .notes-folders, .notes.is-float > .notes-list,
 .notes.is-float > .notes-folders-edge, .notes.is-float > .notes-list-edge { display: none; }

@@ -128,6 +128,8 @@ pooled "webkit: shortcuts fit" env ENGINE=webkit node .uiverify/shortcuts-fit.mj
 pooled "notes add link"     node .uiverify/notes-add-link.mjs
 pooled "notes link menu" node .uiverify/notes-link-menu.mjs
 pooled "webkit: notes link menu" env ENGINE=webkit node .uiverify/notes-link-menu.mjs
+pooled "notes own window" node .uiverify/notes-own-window.mjs
+pooled "webkit: notes own window" env ENGINE=webkit node .uiverify/notes-own-window.mjs
 pooled "launcher status"    node .uiverify/launcher-status.mjs
 pooled "webkit: launcher status" env ENGINE=webkit node .uiverify/launcher-status.mjs
 pooled "german"             node .uiverify/german.mjs

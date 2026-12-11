@@ -615,7 +615,8 @@
     "styleMono": "Monospaced",
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
-    "styleNumbered": "Numbered List"
+    "styleNumbered": "Numbered List",
+    "openInWindow": "Open Note in New Window"
   },
   "photos": {
     "title": "Title",

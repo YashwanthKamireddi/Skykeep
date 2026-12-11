@@ -615,7 +615,8 @@
     "linkOpen": "Buka Tautan",
     "linkCopy": "Salin Tautan",
     "linkEdit": "Edit Tautan",
-    "linkRemove": "Hapus Tautan"
+    "linkRemove": "Hapus Tautan",
+    "openInWindow": "Buka Catatan di Jendela Baru"
   },
   "photos": {
     "title": "Judul",

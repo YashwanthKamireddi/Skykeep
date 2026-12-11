@@ -129,10 +129,6 @@ pub fn arrived(app: &AppHandle, args: &[String], cwd: &Path, this_launch: bool) 
         crate::apps::on_event(app, ask, this_launch);
         return true;
     }
-    if args.iter().any(|arg| arg == "--new-note-window") {
-        crate::apps::new_float(app.clone());
-        return true;
-    }
     if let Some(kind) = crate::apps::new_asked(args) {
         // An event is made in Calendar's own window, with its days and times; the others in
         // the one-field capture.
