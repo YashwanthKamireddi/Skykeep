@@ -632,7 +632,11 @@
       "screenshots": "Tangkapan Layar",
       "rated": "Penilaian Foto",
       "hidden": "Tersembunyi",
-      "recentlyDeleted": "Baru Dihapus"
+      "recentlyDeleted": "Baru Dihapus",
+      "livePhotos": "Live Photos",
+      "bursts": "Beruntun",
+      "raw": "RAW",
+      "animated": "Animasi"
     },
     "levels": {
       "years": "Tahun",

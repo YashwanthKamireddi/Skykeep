@@ -632,7 +632,11 @@
       "screenshots": "截屏",
       "rated": "已评分",
       "hidden": "已隐藏",
-      "recentlyDeleted": "最近删除"
+      "recentlyDeleted": "最近删除",
+      "livePhotos": "实况照片",
+      "bursts": "连拍快照",
+      "raw": "RAW",
+      "animated": "动图"
     },
     "levels": {
       "years": "年",
