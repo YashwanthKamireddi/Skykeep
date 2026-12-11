@@ -610,7 +610,8 @@
     "styleMono": "等宽",
     "styleBulleted": "项目符号列表",
     "styleDashed": "短划线列表",
-    "styleNumbered": "编号列表"
+    "styleNumbered": "编号列表",
+    "resizeList": "调整备忘录列表宽度"
   },
   "photos": {
     "title": "标题",

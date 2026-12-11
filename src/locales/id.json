@@ -610,7 +610,8 @@
     "styleMono": "Monospace",
     "styleBulleted": "Daftar Berpoin",
     "styleDashed": "Daftar Bertanda Hubung",
-    "styleNumbered": "Daftar Bernomor"
+    "styleNumbered": "Daftar Bernomor",
+    "resizeList": "Ubah lebar daftar catatan"
   },
   "photos": {
     "title": "Judul",

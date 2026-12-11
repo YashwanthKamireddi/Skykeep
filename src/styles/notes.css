@@ -629,7 +629,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 
 /* Handle at the end of the notes-list grid track. */
 .notes-list-edge {
-  position: absolute; grid-column: 2; top: 0; bottom: 0; right: -4px; width: 8px;
+  position: absolute; grid-column: 2 / 3; grid-row: 1; top: 0; bottom: 0; right: -4px; width: 8px;
   cursor: col-resize; z-index: 2; touch-action: none;
 }
 .notes-list-edge:focus-visible { outline: var(--focus-ring); }

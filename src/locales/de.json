@@ -610,7 +610,8 @@
     "styleMono": "Nichtproportional",
     "styleBulleted": "Aufzählungsliste",
     "styleDashed": "Strichliste",
-    "styleNumbered": "Nummerierte Liste"
+    "styleNumbered": "Nummerierte Liste",
+    "resizeList": "Breite der Notizliste ändern"
   },
   "photos": {
     "title": "Titel",

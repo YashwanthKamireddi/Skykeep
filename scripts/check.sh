@@ -104,6 +104,8 @@ rust_pid=$!
 step "typescript"       npx tsc --noEmit
 step "calendar layout"  node --test .uiverify/calendar-model.test.mjs
 step "notes layout"     node --test .uiverify/notes-model.test.mjs
+pooled "notes list width" node .uiverify/notes-list-width.mjs
+pooled "webkit: notes list width" env ENGINE=webkit node .uiverify/notes-list-width.mjs
 step "notes editor model" node --test .uiverify/notes-rich.test.mjs
 # Every model test, the way CI's "Model tests" runs them, so a test file this list doesn't name
 # can't pass here and fail there.
