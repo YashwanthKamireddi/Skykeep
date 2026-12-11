@@ -469,6 +469,11 @@
     }
   },
   "notes": {
+    "linkOpenNote": "Open Note",
+    "linkOpen": "Open Link",
+    "linkCopy": "Copy Link",
+    "linkEdit": "Edit Link",
+    "linkRemove": "Remove Link",
     "allICloud": "All iCloud",
     "recentlyDeleted": "Recently Deleted",
     "newFolder": "New Folder",
@@ -610,7 +615,10 @@
     "styleMono": "Monospaced",
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
-    "styleNumbered": "Numbered List"
+    "styleNumbered": "Numbered List",
+    "resizeList": "Resize notes list",
+    "foldSection": "Collapse Heading",
+    "unfoldSection": "Expand Heading"
   },
   "photos": {
     "title": "Title",
@@ -839,6 +847,8 @@
     "deletedMany": "Deleted {count} items"
   },
   "reminders": {
+    "suggestDone": "Completed in this list",
+    "others": "Others",
     "title": "Reminders",
     "smartList": "Smart List",
     "newReminder": "New Reminder",
@@ -1078,6 +1088,9 @@
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
     "urlFor": "URL for {title}",
+    "newInSection": "New Reminder in {name}",
+    "collapseGroup": "Collapse {name}",
+    "expandGroup": "Expand {name}",
     "listIcon": "List Icon",
     "listIconNumbered": "{name} {number}",
     "listIconNames": {
@@ -1351,9 +1364,16 @@
     "zoneButton": "Time zone: {city}, {offset}",
     "dayItemsOne": "{date}, {count} item",
     "dayItemsMany": "{date}, {count} items",
-    "subscribeAddress": "webcal:// or https:// address"
+    "subscribeAddress": "webcal:// or https:// address",
+    "rowThirdAlert": "3rd alert",
+    "rowFourthAlert": "4th alert",
+    "rowFifthAlert": "5th alert",
+    "thirdAlert": "Third alert",
+    "fourthAlert": "Fourth alert",
+    "fifthAlert": "Fifth alert"
   },
   "contacts": {
+    "mergeSelected": "Merge Selected Cards",
     "title": "Contacts",
     "label": {
       "mobile": "mobile",

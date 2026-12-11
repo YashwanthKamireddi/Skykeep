@@ -357,8 +357,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (!calendarFixture) return [];
           return [...dueReminders, ...(window.__dueExtra ?? []).filter((r) => r.dueAt >= args.from && r.dueAt < args.to)];
         case "reminder_create":
-          // Kept, as Apple keeps it, with what the view implied.
+          // Kept, as Apple keeps it, with what the view implied; after a slow network's wait
+          // when a test asks for one (`__createDelay`), to see what shows before Apple answers.
           {
+            if (window.__createDelay) await new Promise((r) => setTimeout(r, window.__createDelay));
             // Numbered on from the fixture, never twice: one moved away by a reorder does not
             // free its number for the next.
             window.__madeSeq = (window.__madeSeq ?? reminderItems.length - 1) + 1;
@@ -565,6 +567,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
             return [{ ...plain(6), style: 0 }, plain(11), { ...plain(1), attachment: "H1" }, plain(8)];
           }
+          if (args.guid === "nV" || args.guid === "nV2") {
+            // "Plan\n", "Above\n", a divider line, "\n", "Below\n", then "---" typed as words.
+            const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
+            return [{ ...plain(5), style: 0 }, plain(6), { ...plain(1), attachment: "V1" }, plain(1), plain(6), plain(3)];
+          }
           if (args.guid === "nD") {
             const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
             // "Sketch\n", "See " then "The plan" linked to that note (lower-cased, as a phone links), "\n", the drawing, "\nend".
@@ -762,6 +769,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__tagNote && !noteList.some((n) => n.guid === "nG"))
             noteList.unshift({ guid: "nG", folderGuid: "f1", title: "Pasta", snippet: "", body: "Pasta\nDinner for \uFFFC tonight",
               locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789600000, etag: null });
+          // Opt-in: a note with a divider line in it (Edit › Insert Divider Line), and a line of
+          // dashes typed as words; and the same note shared read-only, drawn by FormattedBody.
+          if (window.__dividerNote && !noteList.some((n) => n.guid === "nV"))
+            noteList.unshift({ guid: "nV", folderGuid: "f1", title: "Plan", snippet: "", body: "Plan\nAbove\n\uFFFC\nBelow\n---",
+              locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789800000, etag: null },
+              { guid: "nV2", folderGuid: "f1", title: "Plan (shared)", snippet: "", body: "Plan\nAbove\n\uFFFC\nBelow\n---",
+              locked: false, editable: false, pinned: false, createdAt: null, modifiedAt: 1789790000, etag: null });
           // Opt-in: a note with a web page saved into it (Share › Notes), as a phone saves one.
           if (window.__savedLinkNote && !noteList.some((n) => n.guid === "nW"))
             noteList.unshift({ guid: "nW", folderGuid: "f1", title: "Reading", snippet: "", body: "Reading\n\uFFFC\uFFFC\nend",
@@ -798,6 +812,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (args.id === "L1") return { id: "L1", uti: "public.url", kind: "link", filename: null, title: "Rust 2024 edition guide", width: null, height: null, size: null, hasPreview: false, url: "https://www.example.org/guide" };
           if (args.id === "L2") return { id: "L2", uti: "public.url", kind: "link", filename: null, title: "A local file", width: null, height: null, size: null, hasPreview: false, url: null };
           if (args.id === "H1") return { id: "H1", uti: "com.apple.notes.inlinetextattachment.hashtag", kind: "inline", filename: null, title: "#Recipes", width: null, height: null, size: null, hasPreview: false };
+          // A divider line: an inline attachment, as note_media.rs kind_of reads its type.
+          if (args.id === "V1") return { id: "V1", uti: "com.apple.notes.inlinetextattachment.dividerline", kind: "inline", filename: null, title: "---", width: null, height: null, size: null, hasPreview: false };
           if (args.id === "D1") return { id: "D1", uti: "com.apple.paper", kind: "drawing", filename: null, title: null, width: 768, height: 621, size: null, hasPreview: true };
           if (args.id === "U1") return { id: "U1", uti: "com.apple.notes.table", kind: "table", filename: null, title: null, width: null, height: null, size: 1116, hasPreview: false };
           // Any other id a table is drawn for (note_table answers it): a table, as the backend

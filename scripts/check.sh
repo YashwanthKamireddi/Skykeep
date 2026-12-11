@@ -126,6 +126,12 @@ pooled "popover on screen" node .uiverify/calendar-popover-fit.mjs
 pooled "shortcuts fit"    node .uiverify/shortcuts-fit.mjs
 pooled "webkit: shortcuts fit" env ENGINE=webkit node .uiverify/shortcuts-fit.mjs
 pooled "notes add link"     node .uiverify/notes-add-link.mjs
+pooled "notes heading fold" node .uiverify/notes-heading-fold.mjs
+pooled "webkit: notes heading fold" env ENGINE=webkit node .uiverify/notes-heading-fold.mjs
+pooled "notes list width" node .uiverify/notes-list-width.mjs
+pooled "webkit: notes list width" env ENGINE=webkit node .uiverify/notes-list-width.mjs
+pooled "notes link menu" node .uiverify/notes-link-menu.mjs
+pooled "webkit: notes link menu" env ENGINE=webkit node .uiverify/notes-link-menu.mjs
 pooled "launcher status"    node .uiverify/launcher-status.mjs
 pooled "webkit: launcher status" env ENGINE=webkit node .uiverify/launcher-status.mjs
 pooled "german"             node .uiverify/german.mjs
@@ -234,7 +240,19 @@ pooled "list icon picker"  node .uiverify/reminders-list-icon-pick.mjs
 pooled "webkit: list icon picker" env ENGINE=webkit node .uiverify/reminders-list-icon-pick.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
+pooled "reminder section folds" node .uiverify/reminders-section-fold.mjs
+pooled "webkit: reminder section folds" env ENGINE=webkit node .uiverify/reminders-section-fold.mjs
+pooled "reminder section add" node .uiverify/reminders-section-add.mjs
+pooled "webkit: reminder section add" env ENGINE=webkit node .uiverify/reminders-section-add.mjs
+pooled "reminder detail title" node .uiverify/reminders-detail-title.mjs
+pooled "webkit: reminder detail title" env ENGINE=webkit node .uiverify/reminders-detail-title.mjs
+pooled "reminder sections" node .uiverify/reminders-sections.mjs
+pooled "webkit: reminder sections" env ENGINE=webkit node .uiverify/reminders-sections.mjs
 pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs
+pooled "reminder details dismiss" node .uiverify/reminders-detail-dismiss.mjs
+pooled "webkit: reminder details dismiss" env ENGINE=webkit node .uiverify/reminders-detail-dismiss.mjs
+pooled "done suggestions" node .uiverify/reminders-suggest-done.mjs
+pooled "webkit: done suggestions" env ENGINE=webkit node .uiverify/reminders-suggest-done.mjs
 pooled "contacts order"    node .uiverify/contacts-order.mjs
 pooled "contacts CJK names" node .uiverify/contacts-cjk-names.mjs
 pooled "contacts lists"    node .uiverify/contacts-lists.mjs
@@ -270,6 +288,8 @@ pooled "webkit: quiet pass, no redraw" env ENGINE=webkit node .uiverify/sync-sto
 pooled "notes tables"      node .uiverify/notes-table.mjs
 pooled "reminder menu"     node .uiverify/reminders-context.mjs
 pooled "notes media"       node .uiverify/notes-media.mjs
+pooled "notes divider"     node .uiverify/notes-divider.mjs
+pooled "webkit: notes divider" env ENGINE=webkit node .uiverify/notes-divider.mjs
 pooled "webkit: tables"    env ENGINE=webkit node .uiverify/notes-table.mjs
 pooled "webkit: labels"    env ENGINE=webkit node .uiverify/contacts-labels.mjs
 pooled "webkit: go to date" env ENGINE=webkit node .uiverify/calendar-goto.mjs
@@ -323,6 +343,8 @@ pooled "contacts select"   node .uiverify/contacts-select.mjs
 pooled "contacts search"   node .uiverify/contacts-search.mjs
 pooled "webkit: contacts search" env ENGINE=webkit node .uiverify/contacts-search.mjs
 pooled "contacts instant"  node .uiverify/contacts-instant.mjs
+pooled "contacts merge selected" node .uiverify/contacts-merge-selected.mjs
+pooled "webkit: contacts merge selected" env ENGINE=webkit node .uiverify/contacts-merge-selected.mjs
 pooled "calendar alerts"   node .uiverify/calendar-alerts.mjs
 pooled "calendar repeat"   node .uiverify/calendar-repeat.mjs
 pooled "reminder add/done"  node .uiverify/reminders-add-done.mjs

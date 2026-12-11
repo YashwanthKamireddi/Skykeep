@@ -6,7 +6,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--folders-w, var(--source-w)) minmax(250px, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--folders-w, var(--source-w)) var(--list-w, minmax(250px, 320px)) minmax(0, 1fr);
   position: relative;
 }
 /* The folders' edge, dragged to make them wider or narrower, as on the Mac; a double-click
@@ -474,6 +474,13 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .nf-picture figcaption { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 12px;
   background: var(--veil-thick); -webkit-backdrop-filter: var(--veil-filter); backdrop-filter: var(--veil-filter);
   box-shadow: var(--veil-float); color: var(--text); font-size: var(--t-13); align-self: center; max-width: 100%; }
+/* The picture's frame: as big as the picture fits; enlarged, the window's whole width and
+   height with scroll bars to move through it. */
+.nf-picture-pane { display: flex; justify-content: center; min-height: 0; border-radius: 12px; }
+.nf-picture-pane img { cursor: zoom-in; }
+.nf-picture.is-zoomed { width: 92vw; max-width: 92vw; height: 90vh; }
+.nf-picture.is-zoomed .nf-picture-pane { flex: 1; overflow: auto; display: block; }
+.nf-picture.is-zoomed .nf-picture-pane img { max-width: none; max-height: none; cursor: zoom-out; display: block; }
 .nf-picture-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* A block quote, as Notes draws one: a grey bar down the left of every quoted line, one
@@ -626,3 +633,43 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+/* Sections that fold (NoteEditor, sectionFold): the arrow sits in the margin left of a Title,
+   Heading or Subheading, seen while the pointer is over it — always while folded — and turns
+   down while open, as Notes draws it. What a fold hides is gone from the page, not the note. */
+.note-rich .nf-section { position: relative; }
+.note-rich .nf-fold {
+  position: absolute; left: -22px; top: 0.25em;
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; color: var(--accent-strong, var(--accent)); cursor: default;
+  opacity: 0; transition: opacity .12s ease;
+  user-select: none;
+}
+.note-rich .nf-fold svg { transform: rotate(90deg); transition: transform .15s ease; }
+.note-rich .nf-fold.is-folded svg { transform: none; }
+.note-rich .nf-section:hover > .nf-fold, .note-rich .nf-fold.is-folded, .note-rich .nf-fold:focus-visible { opacity: 1; }
+.note-rich .nf-fold:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.note-rich .nf-folded-away { display: none; }
+/* Room for the fold arrows: the scroller reaches 24px into the note's left padding, and the
+   text stays where it was. Without it, its overflow cut the arrows off. */
+.note-editor { margin-left: -24px; padding-left: 24px; }
+/* Handle at the end of the notes-list grid track. */
+.notes-list-edge {
+  position: absolute; grid-column: 2 / 3; grid-row: 1; top: 0; bottom: 0; right: -4px; width: 8px;
+  cursor: col-resize; z-index: 2; touch-action: none;
+}
+.notes-list-edge:focus-visible { outline: var(--focus-ring); }
+@media (max-width: 1000px) { .notes-list-edge { display: none; } }
+.notes .notes-folders { overflow: hidden; }
+.notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
+.notes .notes-folders > .side-add { margin-top: 0; flex: none; }
+
+/* A divider line (Edit > Insert Divider Line on a Mac): a rule the width of the note through the
+   middle of its own line, in place of the chip an inline attachment is otherwise drawn in. Inline,
+   not a block: as a block inside its line, the editor's caret holders around it each took a line
+   of their own, and the divider stood in three. */
+.note-rich .nf-attachment.is-divider, .nf-attachment.is-divider {
+  display: inline-block; width: 100%; vertical-align: middle; padding: 0; margin: 0; border-radius: 0; background: none;
+}
+.nf-attachment.is-divider hr { margin: 0; border: 0; border-top: 1px solid var(--separator); }
