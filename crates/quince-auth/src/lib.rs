@@ -22,6 +22,7 @@ macro_rules! quiet {
 }
 
 pub mod diag;
+pub mod fido;
 pub mod keep;
 pub mod pcs;
 pub mod releases;
@@ -462,20 +463,30 @@ pub struct TwoFactorOptions {
     /// Apple refuses further sends for a while.
     pub too_many_codes_sent: bool,
     /// The account signs in with security keys (FIDO): Apple offers a WebAuthn challenge
-    /// (`fsaChallenge`) in place of a code (icloudpd#583, #1423). Skykeep cannot answer one yet,
-    /// so the code screen says so rather than waiting for a code that will not come.
+    /// (`fsaChallenge`) in place of a code (icloudpd#583, #1423), answered by
+    /// [`Client::submit_security_key`].
     pub security_key: bool,
+    /// This build can ask a security key (see [`fido`]). Where it can't, the code screen says
+    /// so rather than waiting for a code that will not come.
+    pub security_key_supported: bool,
 }
 
-/// Whether Apple's two-factor answer offers a security-key challenge: `fsaChallenge` with its
-/// `challenge`, `keyHandles` and `rpId`, as icloudpd reads it.
-fn offers_security_key(v: &Value) -> bool {
+/// Apple's security-key challenge, when its two-factor answer offers one: `fsaChallenge` with
+/// its `challenge`, `keyHandles` and `rpId`, as icloudpd reads it.
+fn security_key_request(v: &Value) -> Option<fido::Request> {
     let c = &v["fsaChallenge"];
-    c.is_object()
-        && ["challenge", "keyHandles", "rpId"].iter().all(|k| {
-            let x = &c[*k];
-            !x.is_null() && x.as_str() != Some("") && x.as_array().is_none_or(|a| !a.is_empty())
-        })
+    let text = |k: &str| c[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let key_handles: Vec<String> = c["keyHandles"]
+        .as_array()?
+        .iter()
+        .filter_map(|h| h.as_str().map(str::to_string))
+        .collect();
+    (!key_handles.is_empty()).then_some(())?;
+    Some(fido::Request {
+        challenge: text("challenge")?,
+        rp_id: text("rpId")?,
+        key_handles,
+    })
 }
 
 /// Where an app goes when it opens with what it kept ([`Client::reopen`]).
@@ -646,6 +657,8 @@ pub struct Client {
     /// The trusted phones Apple last listed, so a code is sent to and checked for each number
     /// the way that number takes one.
     phones: Vec<TrustedPhone>,
+    /// The security-key challenge Apple last offered, for [`Client::submit_security_key`].
+    key_request: Option<fido::Request>,
     /// What this run knows of Advanced Data Protection approvals (see [`pcs`]).
     pcs: pcs::Pcs,
     /// What the passes' session checks remember between them (see [`keep`]).
@@ -908,6 +921,7 @@ impl Client {
             persisted: std::sync::Mutex::new(Persisted::default()),
             cookies,
             phones: Vec::new(),
+            key_request: None,
             pcs: pcs::Pcs::default(),
             keeping: keep::Keeping::default(),
             ended_because: None,
@@ -1642,7 +1656,8 @@ impl Client {
         // A security-key account names no devices and no numbers: its answer is the key
         // challenge. Said as such, so the screen can tell the person, rather than refused as an
         // answer that says nothing.
-        let security_key = places.iter().any(|p| offers_security_key(p));
+        self.key_request = places.iter().find_map(|p| security_key_request(p));
+        let security_key = self.key_request.is_some();
         if !says_where && !security_key {
             return Err(Error::Protocol(
                 "Apple didn't say where it can send a code".into(),
@@ -1670,6 +1685,7 @@ impl Client {
             phones,
             too_many_codes_sent: too_many,
             security_key,
+            security_key_supported: fido::SUPPORTED,
         })
     }
 
@@ -1819,6 +1835,41 @@ impl Client {
             return Err(err);
         }
 
+        self.escrow_if_asked(escrow).await?;
+        self.trust().await?;
+        self.open_after_code().await
+    }
+
+    /// The security-key challenge Apple offered, read by [`Self::two_factor_options`]: for
+    /// [`fido::assert`], run without this client so a wait for a touch holds no lock.
+    pub fn security_key_challenge(&self) -> Option<fido::Request> {
+        self.key_request.clone()
+    }
+
+    /// Send the security key's answer to Apple's challenge, then ask Apple to trust this
+    /// install, as a code does.
+    pub async fn submit_security_key(
+        &mut self,
+        req: &fido::Request,
+        answer: &fido::Assertion,
+    ) -> Result<()> {
+        let mut headers = self.auth_headers();
+        headers.insert("accept", HeaderValue::from_static("application/json"));
+        let r = self
+            .http
+            .post(format!("{}/verify/security/key", self.endpoints.auth))
+            .headers(headers)
+            .body(answer.payload(req).to_string())
+            .send()
+            .await?;
+        self.capture(&r);
+        let status = r.status();
+        let escrow = wants_escrow(&r);
+        let body = r.text().await.unwrap_or_default();
+        if !status.is_success() && status != StatusCode::NO_CONTENT {
+            return Err(apple_error("checking the security key", status, &body));
+        }
+        self.key_request = None;
         self.escrow_if_asked(escrow).await?;
         self.trust().await?;
         self.open_after_code().await
@@ -3295,7 +3346,7 @@ mod sealed_jar_tests {
 
 #[cfg(test)]
 mod security_key_tests {
-    use super::{offers_security_key, two_factor_places};
+    use super::{security_key_request, two_factor_places};
 
     /// Both layouts Apple uses for a security-key account are found: the challenge at the top
     /// and under `fsaVerification`. Neither names a device or a number.
@@ -3309,13 +3360,13 @@ mod security_key_tests {
             assert!(
                 two_factor_places(answer)
                     .iter()
-                    .any(|p| offers_security_key(p)),
+                    .any(|p| security_key_request(p).is_some()),
                 "{answer}"
             );
         }
         let codes = serde_json::json!({ "trustedDeviceCount": 1 });
         assert!(!two_factor_places(&codes)
             .iter()
-            .any(|p| offers_security_key(p)));
+            .any(|p| security_key_request(p).is_some()));
     }
 }

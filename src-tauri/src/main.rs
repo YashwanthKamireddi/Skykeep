@@ -2139,6 +2139,32 @@ async fn auth_submit_code(
     Ok(())
 }
 
+/// Sign in with the security key Apple asked for (issue #591). The touch is waited for without
+/// the sign-in lock — the key gives up by itself after about half a minute — so nothing else
+/// queues behind a key nobody touches.
+#[tauri::command]
+async fn auth_use_security_key(app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<()> {
+    let req = auth
+        .client
+        .lock()
+        .await
+        .security_key_challenge()
+        .ok_or("Apple hasn't asked for a security key. Sign in again.")?;
+    let asked = req.clone();
+    let answer = tauri::async_runtime::spawn_blocking(move || quince_auth::fido::assert(&asked))
+        .await
+        .map_err(|e| e.to_string())??;
+    let mut client = auth.client.lock().await;
+    client
+        .submit_security_key(&req, &answer)
+        .await
+        .map_err(|e| e.to_string())?;
+    signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
+    drop(client);
+    folders_up(&app).await;
+    Ok(())
+}
+
 /// Where Apple can send a code, and whether it already pushed one.
 /// A `trustedDeviceCount` of zero means nothing was sent and waiting is pointless.
 #[tauri::command]
@@ -7948,6 +7974,7 @@ macro_rules! with_commands {
                 auth_sign_in,
                 auth_submit_code,
                 auth_two_factor_options,
+                auth_use_security_key,
                 auth_resend_code,
                 auth_request_code,
                 auth_send_sms,

@@ -1426,6 +1426,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // — a missing row is how a folder gone on another device is told.
         case "drive_item": return window.__driveItems ? driveItems.find((i) => i.drivewsid === args.drivewsid) ?? null : null;
         case "auth_two_factor_options": return twoFactor;
+        case "auth_use_security_key": window.__codeVia = "security key"; return null;
         case "auth_resend_code":    return null;
         // Counted, so a suite can tell a code was asked for only when the person was there.
         case "auth_request_code":

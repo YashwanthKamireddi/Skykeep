@@ -155,6 +155,74 @@ async fn two_factor_sign_in_stores_the_trust_token() {
     );
 }
 
+/// A security-key account (issue #591): Apple's challenge is read from the two-factor answer,
+/// the key's answer goes to `verify/security/key` as pyicloud sends it, and the session is
+/// trusted as a code's is.
+#[tokio::test]
+async fn a_security_key_answer_is_sent_and_the_session_trusted() {
+    let server = MockServer::start().await;
+    mount_init(&server, 200).await;
+    mount_complete(&server, 409).await;
+    Mock::given(method("GET"))
+        .and(path("/appleauth/auth"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "fsaChallenge": { "challenge": "Y2hhbGxlbmdl", "keyHandles": ["a2V5"], "rpId": "apple.com" },
+            "keyNames": ["YubiKey"],
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/appleauth/auth/verify/security/key"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    mount_trust_and_login(&server).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    client
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap();
+    let options = client.two_factor_options().await.unwrap();
+    assert!(options.security_key);
+
+    let req = client
+        .security_key_challenge()
+        .expect("the challenge is kept");
+    assert_eq!(req.rp_id, "apple.com");
+    assert_eq!(req.key_handles, ["a2V5"]);
+    let answer = quince_auth::fido::Assertion {
+        client_data: b"{}".to_vec(),
+        authenticator_data: vec![1],
+        signature: vec![2],
+        credential_id: vec![3],
+        user_handle: None,
+    };
+    client.submit_security_key(&req, &answer).await.unwrap();
+
+    let reqs = server.received_requests().await.unwrap();
+    let sent = requests_to(&reqs, "/verify/security/key");
+    assert_eq!(sent.len(), 1);
+    let body: serde_json::Value = serde_json::from_slice(&sent[0].body).unwrap();
+    assert_eq!(
+        body,
+        json!({
+            "challenge": "Y2hhbGxlbmdl",
+            "clientData": "e30=",
+            "signatureData": "Ag==",
+            "authenticatorData": "AQ==",
+            "userHandle": null,
+            "credentialID": "Aw==",
+            "rpId": "apple.com",
+        })
+    );
+    assert_eq!(
+        client.session().trust_token.as_deref(),
+        Some("trust-token-xyz")
+    );
+}
+
 /// The regression: an abandoned attempt left `scnt` behind, and replaying it into a new
 /// `/signin/init` made Apple answer 409.
 #[tokio::test]
