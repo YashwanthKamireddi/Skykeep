@@ -1324,7 +1324,13 @@
     "zoneButton": "Zona waktu: {city}, {offset}",
     "dayItemsOne": "{date}, {count} item",
     "dayItemsMany": "{date}, {count} item",
-    "subscribeAddress": "alamat webcal:// atau https://"
+    "subscribeAddress": "alamat webcal:// atau https://",
+    "rowThirdAlert": "peringatan ke-3",
+    "rowFourthAlert": "peringatan ke-4",
+    "rowFifthAlert": "peringatan ke-5",
+    "thirdAlert": "Peringatan ketiga",
+    "fourthAlert": "Peringatan keempat",
+    "fifthAlert": "Peringatan kelima"
   },
   "contacts": {
     "title": "Kontak",

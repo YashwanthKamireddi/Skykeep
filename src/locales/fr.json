@@ -1324,7 +1324,13 @@
     "zoneButton": "Fuseau horaire : {city}, {offset}",
     "dayItemsOne": "{date}, {count} élément",
     "dayItemsMany": "{date}, {count} éléments",
-    "subscribeAddress": "adresse webcal:// ou https://"
+    "subscribeAddress": "adresse webcal:// ou https://",
+    "rowThirdAlert": "3e alerte",
+    "rowFourthAlert": "4e alerte",
+    "rowFifthAlert": "5e alerte",
+    "thirdAlert": "Troisième alerte",
+    "fourthAlert": "Quatrième alerte",
+    "fifthAlert": "Cinquième alerte"
   },
   "contacts": {
     "title": "Contacts",

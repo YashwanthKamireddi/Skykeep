@@ -1324,7 +1324,13 @@
     "zoneButton": "Time zone: {city}, {offset}",
     "dayItemsOne": "{date}, {count} item",
     "dayItemsMany": "{date}, {count} items",
-    "subscribeAddress": "webcal:// or https:// address"
+    "subscribeAddress": "webcal:// or https:// address",
+    "rowThirdAlert": "3rd alert",
+    "rowFourthAlert": "4th alert",
+    "rowFifthAlert": "5th alert",
+    "thirdAlert": "Third alert",
+    "fourthAlert": "Fourth alert",
+    "fifthAlert": "Fifth alert"
   },
   "contacts": {
     "title": "Contacts",

@@ -1324,7 +1324,13 @@
     "zoneButton": "時區：{city}，{offset}",
     "dayItemsOne": "{date}，{count} 項",
     "dayItemsMany": "{date}，{count} 項",
-    "subscribeAddress": "webcal:// 或 https:// 位址"
+    "subscribeAddress": "webcal:// 或 https:// 位址",
+    "rowThirdAlert": "第三個提醒",
+    "rowFourthAlert": "第四個提醒",
+    "rowFifthAlert": "第五個提醒",
+    "thirdAlert": "第三個提示",
+    "fourthAlert": "第四個提示",
+    "fifthAlert": "第五個提示"
   },
   "contacts": {
     "title": "聯絡人",
