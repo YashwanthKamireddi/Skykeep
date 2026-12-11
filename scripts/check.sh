@@ -247,6 +247,8 @@ pooled "webkit: reminder detail title" env ENGINE=webkit node .uiverify/reminder
 pooled "reminder sections" node .uiverify/reminders-sections.mjs
 pooled "webkit: reminder sections" env ENGINE=webkit node .uiverify/reminders-sections.mjs
 pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs
+pooled "reminder details dismiss" node .uiverify/reminders-detail-dismiss.mjs
+pooled "webkit: reminder details dismiss" env ENGINE=webkit node .uiverify/reminders-detail-dismiss.mjs
 pooled "done suggestions" node .uiverify/reminders-suggest-done.mjs
 pooled "webkit: done suggestions" env ENGINE=webkit node .uiverify/reminders-suggest-done.mjs
 pooled "contacts order"    node .uiverify/contacts-order.mjs

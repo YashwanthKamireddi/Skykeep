@@ -1215,6 +1215,14 @@ export function RemindersView() {
     field.scrollIntoView({ block: "nearest" });
     setWantAdd(0);
   }, [wantAdd, selection, items]);
+  /**
+   * A field in the open details still being typed in is left before they close: taken off the
+   * page with the focus in it, a field sends no blur, and its blur is what saves what was typed.
+   */
+  const leaveInfoField = () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.closest?.(".rx-detail")) active.blur();
+  };
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
@@ -1299,9 +1307,27 @@ export function RemindersView() {
       const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row");
       const guid = row?.dataset.guid ?? openGuid;
       if (!guid) return;
+      if (openGuid === guid) leaveInfoField();
       setOpenGuid(openGuid === guid ? null : guid);
       // The row keeps the keys, so Ctrl+I again closes what it opened.
       if (row && openGuid === guid) row.focus();
+      return;
+    }
+    // Escape, as in the Mac's info popover: while a field in the details is being typed in it
+    // leaves the field, keeping what it holds; then it closes the details, and the keys go back
+    // to the reminder's row. A field elsewhere (a title, the search) keeps Escape to itself.
+    if (e.key === "Escape" && openGuid && !command && !e.altKey && !e.isComposing) {
+      const row = document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(openGuid)}"]`);
+      const editing = !!target?.matches?.('textarea, [contenteditable], input:not([type="checkbox"]):not([type="radio"])');
+      if (editing && !target?.closest?.(".rx-detail")) return;
+      e.preventDefault();
+      if (editing) {
+        row?.focus();
+        return;
+      }
+      const active = document.activeElement;
+      setOpenGuid(null);
+      if (!active || active === document.body || row?.contains(active)) row?.focus();
       return;
     }
     if (typing || command || e.altKey) return;
@@ -1606,6 +1632,33 @@ export function RemindersView() {
       setError(messageOf(err));
     }
   };
+
+  // A press anywhere outside the reminder whose details are open closes them, as a click away
+  // closes the info popover on the Mac (Escape is in the keys above). A press that dismisses a
+  // menu, a picker's list or a sheet is used up by that, and leaves the details open. They close
+  // as the press ends, not as it begins: drawn in the list, not over it, they take their height
+  // with them, and gone at the press's start they moved what was under the pointer (Add Section,
+  // the next reminder) before the press ended, and it never landed.
+  useEffect(() => {
+    if (!openGuid) return undefined;
+    let away = false;
+    const down = (e: MouseEvent) => {
+      const at = e.target as Element | null;
+      away = !!at && !overlayOpen() && !at.closest?.(`.rx-row[data-guid="${CSS.escape(openGuid)}"]`);
+    };
+    const up = () => {
+      if (!away) return;
+      away = false;
+      leaveInfoField();
+      setOpenGuid(null);
+    };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("mouseup", up);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("mouseup", up);
+    };
+  }, [openGuid]);
 
   /** Sections folded away, kept on this computer: a convenience, so lost storage only unfolds them. */
   const [foldedSections, setFoldedSections] = useState<Set<string>>(() => {
