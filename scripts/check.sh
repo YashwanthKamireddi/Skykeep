@@ -156,6 +156,8 @@ pooled "photos screen quiet" node .uiverify/photos-screen-quiet.mjs
 pooled "webkit: photos screen quiet" env ENGINE=webkit node .uiverify/photos-screen-quiet.mjs
 pooled "deleting a note"  node .uiverify/notes-trash.mjs
 pooled "pinning a note"   node .uiverify/notes-pin.mjs
+pooled "pinned fold"       node .uiverify/notes-pinned-fold.mjs
+pooled "webkit: pinned fold" env ENGINE=webkit node .uiverify/notes-pinned-fold.mjs
 pooled "a long note"      node .uiverify/notes-long.mjs
 pooled "uploading"        node .uiverify/drive-upload.mjs
 pooled "calendar grids"   node .uiverify/calendar.mjs

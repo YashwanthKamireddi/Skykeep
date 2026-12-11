@@ -664,3 +664,14 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .notes .notes-folders { overflow: hidden; }
 .notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
 .notes .notes-folders > .side-add { margin-top: 0; flex: none; }
+
+/* Pinned's heading, which folds its notes away: the heading as the others are drawn, with a
+   chevron at its end that points down while its notes show. */
+.notes-section-fold {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; background: none; font-family: inherit; line-height: inherit; letter-spacing: inherit; text-align: left; cursor: default;
+}
+.notes-section-name { flex: 1; min-width: 0; }
+.notes-section-chevron { display: grid; place-items: center; color: var(--text-3); transition: transform var(--motion-small) var(--motion-ease-out); }
+.notes-section-chevron svg { width: 12px; height: 12px; }
+.notes-section-fold[aria-expanded="true"] .notes-section-chevron { transform: rotate(90deg); }
