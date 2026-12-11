@@ -1144,6 +1144,42 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
           return true;
         },
         click: (_vw, event) => openLinkAt(event),
+        // The right button on a link, as in Notes: its own menu — edit it, open it, copy it,
+        // remove it — in place of the engine's (Open in new window, Inspect…).
+        contextmenu: (vw, event) => {
+          const a = (event.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+          if (!a || !vw.dom.contains(a)) return false;
+          event.preventDefault();
+          const href = a.getAttribute("href") ?? "";
+          // The caret into the link, so Edit and Remove act on this one.
+          const into = () => {
+            try {
+              const pos = vw.posAtDOM(a, 0);
+              const tr = vw.state.tr.setSelection(TextSelection.create(vw.state.doc, Math.min(pos + 1, vw.state.doc.content.size)));
+              if (linkAt(vw.state.apply(tr))?.href !== href) return false;
+              vw.dispatch(tr);
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          openCellMenu?.({
+            at: { x: event.clientX, y: event.clientY, alignRight: false },
+            // In Notes' own order: open it, copy it, edit it, remove it.
+            entries: [
+              { label: /^applenotes:/i.test(href) ? t("notes.linkOpenNote") : t("notes.linkOpen"), run: () => void a.click() },
+              { label: t("notes.linkCopy"), run: () => void navigator.clipboard.writeText(href).catch(() => {}) },
+              ...(vw.editable
+                ? [
+                    { label: t("notes.linkEdit"), run: () => { if (into()) openLinkRef.current(); } },
+                    null,
+                    { label: t("notes.linkRemove"), danger: true, run: () => { if (into()) setLink(null)(vw.state, vw.dispatch); } },
+                  ]
+                : []),
+            ],
+          });
+          return true;
+        },
         blur: () => {
           if (later.current !== null) report();
           // Into the Add Link box: still editing, and the note is left only once it closes.

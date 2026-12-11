@@ -128,6 +128,8 @@ pooled "webkit: shortcuts fit" env ENGINE=webkit node .uiverify/shortcuts-fit.mj
 pooled "notes add link"     node .uiverify/notes-add-link.mjs
 pooled "notes heading fold" node .uiverify/notes-heading-fold.mjs
 pooled "webkit: notes heading fold" env ENGINE=webkit node .uiverify/notes-heading-fold.mjs
+pooled "notes link menu" node .uiverify/notes-link-menu.mjs
+pooled "webkit: notes link menu" env ENGINE=webkit node .uiverify/notes-link-menu.mjs
 pooled "launcher status"    node .uiverify/launcher-status.mjs
 pooled "webkit: launcher status" env ENGINE=webkit node .uiverify/launcher-status.mjs
 pooled "german"             node .uiverify/german.mjs
@@ -234,7 +236,11 @@ pooled "notes folders"     node .uiverify/notes-folders.mjs
 pooled "list info"         node .uiverify/reminders-list-info.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
+pooled "reminder sections" node .uiverify/reminders-sections.mjs
+pooled "webkit: reminder sections" env ENGINE=webkit node .uiverify/reminders-sections.mjs
 pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs
+pooled "done suggestions" node .uiverify/reminders-suggest-done.mjs
+pooled "webkit: done suggestions" env ENGINE=webkit node .uiverify/reminders-suggest-done.mjs
 pooled "contacts order"    node .uiverify/contacts-order.mjs
 pooled "contacts CJK names" node .uiverify/contacts-cjk-names.mjs
 pooled "contacts lists"    node .uiverify/contacts-lists.mjs
@@ -323,6 +329,8 @@ pooled "contacts select"   node .uiverify/contacts-select.mjs
 pooled "contacts search"   node .uiverify/contacts-search.mjs
 pooled "webkit: contacts search" env ENGINE=webkit node .uiverify/contacts-search.mjs
 pooled "contacts instant"  node .uiverify/contacts-instant.mjs
+pooled "contacts merge selected" node .uiverify/contacts-merge-selected.mjs
+pooled "webkit: contacts merge selected" env ENGINE=webkit node .uiverify/contacts-merge-selected.mjs
 pooled "calendar alerts"   node .uiverify/calendar-alerts.mjs
 pooled "calendar repeat"   node .uiverify/calendar-repeat.mjs
 pooled "reminder add/done"  node .uiverify/reminders-add-done.mjs
