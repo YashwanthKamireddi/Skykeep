@@ -1537,7 +1537,8 @@
     "customLabelPlaceholder": "標籤",
     "deletedNamed": "已刪除「{name}」",
     "deletedOne": "已刪除 {count} 位聯絡人",
-    "deletedMany": "已刪除 {count} 位聯絡人"
+    "deletedMany": "已刪除 {count} 位聯絡人",
+    "mergeSelected": "合併所選名片"
   },
   "drive": {
     "kinds": {

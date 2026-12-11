@@ -321,6 +321,8 @@ pooled "contacts select"   node .uiverify/contacts-select.mjs
 pooled "contacts search"   node .uiverify/contacts-search.mjs
 pooled "webkit: contacts search" env ENGINE=webkit node .uiverify/contacts-search.mjs
 pooled "contacts instant"  node .uiverify/contacts-instant.mjs
+pooled "contacts merge selected" node .uiverify/contacts-merge-selected.mjs
+pooled "webkit: contacts merge selected" env ENGINE=webkit node .uiverify/contacts-merge-selected.mjs
 pooled "calendar alerts"   node .uiverify/calendar-alerts.mjs
 pooled "calendar repeat"   node .uiverify/calendar-repeat.mjs
 pooled "reminder add/done"  node .uiverify/reminders-add-done.mjs

@@ -1537,7 +1537,8 @@
     "customLabelPlaceholder": "Etikett",
     "deletedNamed": "{name} gelöscht",
     "deletedOne": "{count} Kontakt gelöscht",
-    "deletedMany": "{count} Kontakte gelöscht"
+    "deletedMany": "{count} Kontakte gelöscht",
+    "mergeSelected": "Ausgewählte Karten zusammenführen"
   },
   "drive": {
     "kinds": {

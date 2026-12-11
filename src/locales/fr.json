@@ -1537,7 +1537,8 @@
     "customLabelPlaceholder": "étiquette",
     "deletedNamed": "Contact « {name} » supprimé",
     "deletedOne": "{count} contact supprimé",
-    "deletedMany": "{count} contacts supprimés"
+    "deletedMany": "{count} contacts supprimés",
+    "mergeSelected": "Fusionner les fiches sélectionnées"
   },
   "drive": {
     "kinds": {

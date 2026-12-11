@@ -1327,7 +1327,7 @@
     "subscribeAddress": "webcal:// or https:// address"
   },
   "contacts": {
-    "mergeSelected": "Merge Cards",
+    "mergeSelected": "Merge Selected Cards",
     "title": "Contacts",
     "label": {
       "mobile": "mobile",
