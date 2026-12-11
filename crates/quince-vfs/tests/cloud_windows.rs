@@ -2019,10 +2019,13 @@ fn room_is_made_from_files_not_kept_or_open() {
 
 /// Apple for the saves below (#265), as it is: what is sent, renamed or deleted shows in the
 /// next listing, a write over a version that is no longer the file's is refused (Apple's
-/// OP_LOCK_FAILURE), and every call is written down. It starts with one file, Report.docx.
+/// OP_LOCK_FAILURE), and every call that changes something is written down; a refused write
+/// changes nothing, so it is written down apart. It starts with one file, Report.docx.
 struct Drive {
     files: std::sync::Mutex<Vec<DriveItem>>,
     log: std::sync::Mutex<Vec<String>>,
+    /// Writes Apple refused, the file being at another version: nothing written (#593).
+    refused: std::sync::Mutex<Vec<String>>,
     /// How long an upload or a replacement takes, in milliseconds: long enough, when set, for
     /// the app to write again while one is on its way.
     slow: std::sync::atomic::AtomicU64,
@@ -2058,7 +2061,6 @@ impl Remote for Drive {
     }
     fn replace(&self, item: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
         let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-        self.said(format!("replace {} {len}", item.display_name()));
         let slow = self.slow();
         let mut files = self.files.lock().unwrap();
         let now = match files.iter_mut().find(|f| f.drivewsid == item.drivewsid) {
@@ -2069,6 +2071,12 @@ impl Remote for Drive {
             }
             _ => None,
         };
+        let line = format!("replace {} {len}", item.display_name());
+        if now.is_some() {
+            self.said(line);
+        } else {
+            self.refused.lock().unwrap().push(line);
+        }
         quince_vfs::sends(async move {
             tokio::time::sleep(slow).await;
             Ok(now)
@@ -2148,6 +2156,7 @@ impl Saves {
         let apple = Arc::new(Drive {
             files: std::sync::Mutex::new(vec![file("rep", "Report", "docx", 5)]),
             log: std::sync::Mutex::default(),
+            refused: std::sync::Mutex::default(),
             slow: std::sync::atomic::AtomicU64::new(0),
         });
         let id = cloud::sync_root_id(&format!("{tag}{}", std::process::id())).unwrap();
@@ -2350,6 +2359,10 @@ fn a_replacing_save_over_a_file_changed_elsewhere_is_one_conflicted_copy() {
         (Some("e2"), Some(7)),
         "theirs untouched"
     );
+    // Ours was offered over the version it was opened at and Apple refused it: that refusal,
+    // not Apple's listing, is what says the file changed elsewhere (a listing can lag, #593).
+    let refused = s.apple.refused.lock().unwrap().clone();
+    assert_eq!(refused.len(), 1, "one write refused: {refused:?}");
 }
 
 /// A file written into in place (still its placeholder) while another device changed it at
