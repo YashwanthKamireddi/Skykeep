@@ -28,8 +28,13 @@ export const OPEN_NOTE_EVENT = "quince:open-note";
  * carries the note's record name, lower-cased (measured on his "Link feature of notes"). */
 export function linkedNote(href: string): string | null {
   const m = /^applenotes:(?:\/\/)?note\/([0-9a-f-]{36})/i.exec(href);
-  return m ? m[1].toUpperCase() : null;
+  if (m) return m[1].toUpperCase();
+  const shown = /^applenotes:(?:\/\/)?showNote\?([^#]*)(?:#.*)?$/i.exec(href.trim());
+  if (!shown) return null;
+  const id = [...new URLSearchParams(shown[1])].find(([name]) => name.toLowerCase() === "identifier")?.[1];
+  return id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id.toUpperCase() : null;
 }
+
 
 /**
  * The address to hand to the computer for a link, or null when it is not one Skykeep opens.
