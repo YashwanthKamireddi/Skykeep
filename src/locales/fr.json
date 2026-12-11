@@ -610,7 +610,12 @@
     "styleMono": "Chasse fixe",
     "styleBulleted": "Liste à puces",
     "styleDashed": "Liste à tirets",
-    "styleNumbered": "Liste numérotée"
+    "styleNumbered": "Liste numérotée",
+    "linkOpenNote": "Ouvrir la note",
+    "linkOpen": "Ouvrir le lien",
+    "linkCopy": "Copier le lien",
+    "linkEdit": "Modifier le lien",
+    "linkRemove": "Supprimer le lien"
   },
   "photos": {
     "title": "Titre",
@@ -1078,6 +1083,7 @@
     "urgentOn": "Activé",
     "listInfoTitle": "Infos sur « {title} »",
     "urlFor": "URL de {title}",
+    "others": "Autres",
     "collapseGroup": "Réduire {name}",
     "expandGroup": "Développer {name}"
   },
@@ -1326,7 +1332,13 @@
     "zoneButton": "Fuseau horaire : {city}, {offset}",
     "dayItemsOne": "{date}, {count} élément",
     "dayItemsMany": "{date}, {count} éléments",
-    "subscribeAddress": "adresse webcal:// ou https://"
+    "subscribeAddress": "adresse webcal:// ou https://",
+    "rowThirdAlert": "3e alerte",
+    "rowFourthAlert": "4e alerte",
+    "rowFifthAlert": "5e alerte",
+    "thirdAlert": "Troisième alerte",
+    "fourthAlert": "Quatrième alerte",
+    "fifthAlert": "Cinquième alerte"
   },
   "contacts": {
     "title": "Contacts",
@@ -1539,7 +1551,8 @@
     "customLabelPlaceholder": "étiquette",
     "deletedNamed": "Contact « {name} » supprimé",
     "deletedOne": "{count} contact supprimé",
-    "deletedMany": "{count} contacts supprimés"
+    "deletedMany": "{count} contacts supprimés",
+    "mergeSelected": "Fusionner les fiches sélectionnées"
   },
   "drive": {
     "kinds": {

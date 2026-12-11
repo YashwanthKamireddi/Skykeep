@@ -1684,6 +1684,7 @@ export function NotesView() {
         }}
       />
       <aside className="notes-folders" aria-label={t("notes.foldersAria")} ref={foldersRef}>
+        <div className="notes-folders-scroll">
         <button className="source-row notes-folder" aria-current={folder === ALL} onClick={() => setFolder(ALL)}>
           <FolderOpen className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
           <span className="source-name notes-folder-name">{t("notes.allICloud")}</span>
@@ -1767,6 +1768,7 @@ export function NotesView() {
             <span className="count notes-folder-count">{counts.per.get(TRASH_FOLDER) || ""}</span>
           </button>
         )}
+        </div>
         <button className="side-add" onClick={() => void newFolder(null)}>
           <FolderPlus size={15} strokeWidth={2} aria-hidden="true" />
           {t("notes.newFolder")}
