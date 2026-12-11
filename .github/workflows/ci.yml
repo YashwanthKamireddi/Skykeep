@@ -209,8 +209,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-archives
-          key: apt-rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.week.outputs.week }}
-          restore-keys: apt-rust-${{ runner.os }}-${{ runner.arch }}-
+          # The runner image (ImageVersion) and the package list (this file) change what is
+          # installed; the week lets updates in. Any older set restores, and apt fetches the rest.
+          key: apt-rust-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ hashFiles('.github/workflows/ci.yml') }}-${{ steps.week.outputs.week }}
+          restore-keys: apt-rust-${{ env.ImageOS }}-
       - name: Build dependencies
         run: |
           # The runner also lists the Microsoft package source, which nothing here installs from;
