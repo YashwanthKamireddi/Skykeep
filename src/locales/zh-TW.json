@@ -633,7 +633,11 @@
       "screenshots": "截圖",
       "rated": "已評分",
       "hidden": "已隱藏",
-      "recentlyDeleted": "最近刪除"
+      "recentlyDeleted": "最近刪除",
+      "livePhotos": "原況照片",
+      "bursts": "連拍快照",
+      "raw": "RAW",
+      "animated": "動態影像"
     },
     "levels": {
       "years": "年",

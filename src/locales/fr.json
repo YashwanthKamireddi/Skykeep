@@ -633,7 +633,11 @@
       "screenshots": "Captures d’écran",
       "rated": "Notées",
       "hidden": "Masquées",
-      "recentlyDeleted": "Suppressions récentes"
+      "recentlyDeleted": "Suppressions récentes",
+      "livePhotos": "Live Photos",
+      "bursts": "Rafales",
+      "raw": "RAW",
+      "animated": "Animations"
     },
     "levels": {
       "years": "Années",

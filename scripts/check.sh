@@ -209,6 +209,8 @@ pooled "photos sort"       node .uiverify/photos-sort.mjs
 pooled "slideshow"         node .uiverify/photos-show.mjs
 pooled "photo captions"    node .uiverify/photos-caption.mjs
 pooled "photos real faults" node .uiverify/photos-real.mjs
+pooled "photos media types" node .uiverify/photos-media-types.mjs
+pooled "webkit: photos media types" env ENGINE=webkit node .uiverify/photos-media-types.mjs
 pooled "whole photos"      node .uiverify/photos-fit.mjs
 pooled "star ratings"      node .uiverify/photos-rating.mjs
 pooled "viewer, real sizes" node .uiverify/photos-viewer-real.mjs

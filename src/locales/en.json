@@ -624,6 +624,10 @@
   "photos": {
     "title": "Title",
     "views": {
+      "livePhotos": "Live Photos",
+      "bursts": "Bursts",
+      "raw": "RAW",
+      "animated": "Animated",
       "library": "Library",
       "favorites": "Favorites",
       "recents": "Recents",
