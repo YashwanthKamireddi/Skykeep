@@ -565,6 +565,33 @@ impl Inner {
             .cloned()
     }
 
+    /// Whether another file being written here now replaces `sent`, the Apple file a send just
+    /// wrote — an editor's save renamed over the file that send was for, which hands that save
+    /// the Apple file and lets go of the first (rename). Such a file was taken over, not deleted:
+    /// the save that took it goes over it next, at the version just made, and nothing is deleted.
+    /// Taken for deleted, it was put in Recently Deleted under that save, which then sent the
+    /// file again as a new one, or, writing over it first, saw it deleted after (#593).
+    fn taken_over(&self, sent: &DriveItem) -> bool {
+        let Some(writes) = &self.writes else {
+            return false;
+        };
+        let mut items = writes
+            .items
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut taken = false;
+        for p in items.values_mut() {
+            if p.replaces
+                .as_ref()
+                .is_some_and(|r| r.drivewsid == sent.drivewsid)
+            {
+                p.replaces = Some(sent.clone());
+                taken = true;
+            }
+        }
+        taken
+    }
+
     fn with_pending<R>(&self, ino: u64, f: impl FnOnce(&mut Pending) -> R) -> Option<R> {
         let writes = self.writes.as_ref()?;
         let mut items = writes
@@ -975,7 +1002,9 @@ impl Inner {
                         // Deleted while on its way: what was just sent goes too, into Recently
                         // Deleted — kept, it came back after the delete had said it was gone.
                         if me.pending(ino).is_none() {
-                            let _ = me.remote.delete(&sent.item).await;
+                            if !me.taken_over(&sent.item) {
+                                let _ = me.remote.delete(&sent.item).await;
+                            }
                             let _ = me.remote.list(&folder.drivewsid).await;
                             return;
                         }
@@ -1019,7 +1048,9 @@ impl Inner {
                             }
                         };
                         let Some(done) = done else {
-                            let _ = me.remote.delete(&sent.item).await;
+                            if !me.taken_over(&sent.item) {
+                                let _ = me.remote.delete(&sent.item).await;
+                            }
                             return;
                         };
                         if sent.conflicted {

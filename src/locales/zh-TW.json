@@ -616,6 +616,9 @@
     "linkCopy": "拷貝連結",
     "linkEdit": "編輯連結",
     "linkRemove": "移除連結",
+    "resizeList": "調整備忘錄列表寬度",
+    "foldSection": "收合標題",
+    "unfoldSection": "展開標題",
     "openInWindow": "在新視窗中打開備忘錄"
   },
   "photos": {
@@ -1085,7 +1088,37 @@
     "urgentOn": "開",
     "listInfoTitle": "「{title}」資訊",
     "urlFor": "「{title}」的 URL",
-    "others": "其他"
+    "others": "其他",
+    "newInSection": "在「{name}」中新增提醒事項",
+    "collapseGroup": "收合「{name}」",
+    "expandGroup": "展開「{name}」",
+    "listIcon": "列表圖像",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "項目符號列表",
+      "bookmarks": "書籤",
+      "celebration": "慶祝",
+      "education": "教育",
+      "finance": "財務",
+      "fitness": "健身",
+      "sport": "運動",
+      "food": "食物",
+      "wine": "葡萄酒",
+      "health": "健康",
+      "lifestyle": "生活風格",
+      "location": "地點",
+      "media": "媒體",
+      "nature": "自然",
+      "people": "人物",
+      "pet": "寵物",
+      "shopping": "購物",
+      "transport": "交通",
+      "vacation": "度假",
+      "weather": "天氣",
+      "work": "工作",
+      "concept": "概念",
+      "symbol": "符號"
+    }
   },
   "calendar": {
     "newEvent": "新增行程",

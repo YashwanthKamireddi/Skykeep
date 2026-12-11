@@ -616,6 +616,9 @@
     "linkCopy": "Link kopieren",
     "linkEdit": "Link bearbeiten",
     "linkRemove": "Link entfernen",
+    "resizeList": "Breite der Notizliste ändern",
+    "foldSection": "Überschrift einklappen",
+    "unfoldSection": "Überschrift ausklappen",
     "openInWindow": "Notiz in neuem Fenster öffnen"
   },
   "photos": {
@@ -1085,7 +1088,37 @@
     "urgentOn": "Ein",
     "listInfoTitle": "Infos zu „{title}“",
     "urlFor": "URL für {title}",
-    "others": "Andere"
+    "others": "Andere",
+    "newInSection": "Neue Erinnerung in {name}",
+    "collapseGroup": "{name} einklappen",
+    "expandGroup": "{name} ausklappen",
+    "listIcon": "Listensymbol",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Aufzählung",
+      "bookmarks": "Lesezeichen",
+      "celebration": "Feier",
+      "education": "Bildung",
+      "finance": "Finanzen",
+      "fitness": "Fitness",
+      "sport": "Sport",
+      "food": "Essen",
+      "wine": "Wein",
+      "health": "Gesundheit",
+      "lifestyle": "Lifestyle",
+      "location": "Orte",
+      "media": "Medien",
+      "nature": "Natur",
+      "people": "Personen",
+      "pet": "Haustiere",
+      "shopping": "Einkaufen",
+      "transport": "Verkehr",
+      "vacation": "Urlaub",
+      "weather": "Wetter",
+      "work": "Arbeit",
+      "concept": "Konzept",
+      "symbol": "Symbol"
+    }
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

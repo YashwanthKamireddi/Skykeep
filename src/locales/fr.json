@@ -616,6 +616,9 @@
     "linkCopy": "Copier le lien",
     "linkEdit": "Modifier le lien",
     "linkRemove": "Supprimer le lien",
+    "resizeList": "Redimensionner la liste des notes",
+    "foldSection": "Réduire le titre",
+    "unfoldSection": "Développer le titre",
     "openInWindow": "Ouvrir la note dans une nouvelle fenêtre"
   },
   "photos": {
@@ -1085,7 +1088,37 @@
     "urgentOn": "Activé",
     "listInfoTitle": "Infos sur « {title} »",
     "urlFor": "URL de {title}",
-    "others": "Autres"
+    "others": "Autres",
+    "newInSection": "Nouveau rappel dans {name}",
+    "collapseGroup": "Réduire {name}",
+    "expandGroup": "Développer {name}",
+    "listIcon": "Icône de la liste",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Liste à puces",
+      "bookmarks": "Signets",
+      "celebration": "Fête",
+      "education": "Éducation",
+      "finance": "Finances",
+      "fitness": "Forme",
+      "sport": "Sport",
+      "food": "Repas",
+      "wine": "Vin",
+      "health": "Santé",
+      "lifestyle": "Style de vie",
+      "location": "Lieux",
+      "media": "Médias",
+      "nature": "Nature",
+      "people": "Personnes",
+      "pet": "Animaux",
+      "shopping": "Courses",
+      "transport": "Transports",
+      "vacation": "Vacances",
+      "weather": "Météo",
+      "work": "Travail",
+      "concept": "Concept",
+      "symbol": "Symbole"
+    }
   },
   "calendar": {
     "newEvent": "Nouvel événement",

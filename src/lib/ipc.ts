@@ -384,6 +384,9 @@ export const api = {
    *  ("dueDate_asc", "priority_desc", …). Kept on the list in iCloud, so the phone agrees. */
   reminderListSort: (listGuid: string, sorting: string) =>
     invoke<void>("reminder_list_sort", { listGuid, sorting }),
+  /** A list's icon: one of Apple's named icons, or null for the plain list. */
+  reminderListEmblem: (listGuid: string, emblem: string | null) =>
+    invoke<void>("reminder_list_emblem", { listGuid, emblem }),
   reminderListDelete: (listGuid: string) =>
     invoke<void>("reminder_list_delete", { listGuid }),
   /** Reminders still to do holding every word typed, across every list. */
