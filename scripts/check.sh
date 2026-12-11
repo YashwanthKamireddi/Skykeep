@@ -233,6 +233,8 @@ pooled "list info"         node .uiverify/reminders-list-info.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
 pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs
+pooled "done suggestions" node .uiverify/reminders-suggest-done.mjs
+pooled "webkit: done suggestions" env ENGINE=webkit node .uiverify/reminders-suggest-done.mjs
 pooled "contacts order"    node .uiverify/contacts-order.mjs
 pooled "contacts CJK names" node .uiverify/contacts-cjk-names.mjs
 pooled "contacts lists"    node .uiverify/contacts-lists.mjs

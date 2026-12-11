@@ -2911,7 +2911,7 @@ const AddReminder = memo(function AddReminder({
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setPicked((i) => Math.max(0, i - 1));
-          } else if (e.key === "Tab") {
+          } else if (e.key === "Tab" && !e.shiftKey) {
             e.preventDefault();
             revive(suggestions[picked] ?? suggestions[0]);
           } else if (e.key === "Escape") {
