@@ -633,3 +633,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .link-box-field { cursor: text; }
 .link-box-field .icon-button { margin-right: -6px; }
 .link-box-wrong { margin: 0 4px; color: var(--danger); font-size: var(--t-12); line-height: 1.35; }
+
+.notes .notes-folders { overflow: hidden; }
+.notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
+.notes .notes-folders > .side-add { margin-top: 0; flex: none; }
