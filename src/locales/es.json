@@ -618,7 +618,8 @@
     "styleNumbered": "Lista numerada",
     "foldSection": "Contraer encabezado",
     "unfoldSection": "Expandir encabezado",
-    "resizeList": "Cambiar el ancho de la lista de notas"
+    "resizeList": "Cambiar el ancho de la lista de notas",
+    "openInWindow": "Abrir nota en una ventana nueva"
   },
   "photos": {
     "title": "Título",

@@ -618,7 +618,8 @@
     "linkRemove": "Supprimer le lien",
     "resizeList": "Redimensionner la liste des notes",
     "foldSection": "Réduire le titre",
-    "unfoldSection": "Développer le titre"
+    "unfoldSection": "Développer le titre",
+    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre"
   },
   "photos": {
     "title": "Titre",

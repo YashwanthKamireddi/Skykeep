@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "note-window",
+  "description": "A note's own window (apps.rs, note_window_open) may also close itself: its page does once its note is deleted or gone from the library, which goes through the same CloseRequested path as its close button (the page writes down what is typed, then the window is destroyed). Nothing else beyond what every window has (default.json); no other window is granted it.",
+  "windows": [
+    "note-*"
+  ],
+  "permissions": [
+    "core:window:allow-close"
+  ]
+}

@@ -8131,6 +8131,7 @@ macro_rules! with_commands {
                 notes_cmds::note_unlock,
                 notes_cmds::note_lock_hint,
                 notes_cmds::note_lock_forget,
+                apps::note_window_open,
                 notes_cmds::note_attach_file,
                 notes_cmds::note_attach_preview,
                 notes_cmds::note_attach_enabled,
@@ -8269,6 +8270,16 @@ fn main() {
             // `restore_window_state` right after it is made, outside that lock.
             let mut kept = tauri_plugin_window_state::Builder::default()
                 .with_state_flags(window_state_kept())
+                // Every note's own window is one to the plugin: a note opened in a window comes
+                // up where the last one was, as on a Mac, and nothing is kept per note.
+                .map_label(|label| {
+                    if apps::is_note_window(label) {
+                        apps::NOTE_WINDOW
+                    } else {
+                        label
+                    }
+                })
+                .skip_initial_state(apps::NOTE_WINDOW)
                 .skip_initial_state("main")
                 .skip_initial_state(intake::CAPTURE_WINDOW);
             for (key, _) in apps::APPS {
@@ -8373,7 +8384,10 @@ fn main() {
             // than a new web view built from nothing — and given back for good once it has
             // gone unused for a while, so six put-away windows do not sit on memory.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if !tray_reachable(window.app_handle()) {
+                // A note's own window is closed for real whether or not there is a tray: it is
+                // one note, opened again from its list in a moment.
+                let note = apps::is_note_window(window.label());
+                if note || !tray_reachable(window.app_handle()) {
                     // Closed for real, so the page is asked to write down what is typed in it
                     // first, off the main thread (its answer comes through the main loop), and
                     // the window destroyed once it has or the wait is up. Let close at once, a
@@ -8384,6 +8398,10 @@ fn main() {
                     std::thread::spawn(move || {
                         apps::flush_windows(&app, std::slice::from_ref(&label));
                         if let Some(w) = app.get_webview_window(&label) {
+                            #[cfg(windows)]
+                            if note {
+                                taskbar::unname_window(&w);
+                            }
                             w.destroy().ok();
                         }
                     });

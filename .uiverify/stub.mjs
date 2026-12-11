@@ -1668,6 +1668,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "app_open": case "app_reveal": case "settings_open":
           (window.__windows ??= []).push({ cmd, ...(args ?? {}) });
           return null;
+        // A note's own window asked for (apps.rs note_window_open), recorded the same way.
+        case "note_window_open":
+          (window.__windows ??= []).push({ cmd, ...(args ?? {}), savesBefore: (window.__noteSaves ?? []).length });
+          return null;
+        // The window plugin, as a page asks it: each title set and each close, recorded.
+        case "plugin:window|set_title": (window.__titles ??= []).push(args.value); return null;
+        case "plugin:window|close": (window.__closed ??= []).push(args.label); return null;
         default: throw new Error(`unstubbed command: ${cmd}`);
       }
     },

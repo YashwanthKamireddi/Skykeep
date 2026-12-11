@@ -618,7 +618,8 @@
     "linkRemove": "Hapus Tautan",
     "resizeList": "Ubah lebar daftar catatan",
     "foldSection": "Ciutkan Judul",
-    "unfoldSection": "Luaskan Judul"
+    "unfoldSection": "Luaskan Judul",
+    "openInWindow": "Buka Catatan di Jendela Baru"
   },
   "photos": {
     "title": "Judul",

@@ -618,7 +618,8 @@
     "styleNumbered": "Numbered List",
     "resizeList": "Resize notes list",
     "foldSection": "Collapse Heading",
-    "unfoldSection": "Expand Heading"
+    "unfoldSection": "Expand Heading",
+    "openInWindow": "Open Note in New Window"
   },
   "photos": {
     "title": "Title",
