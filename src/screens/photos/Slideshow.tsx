@@ -17,7 +17,7 @@
  * A picture that cannot be had is passed over, never shown as a black frame.
  */
 import { t } from "../../lib/i18n";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { api, fitSrc, turnStyle, type Photo, type Turn } from "../../lib/ipc";
 
@@ -201,7 +201,9 @@ export function Slideshow({
       if (!n) return;
       const mine = ++asked.current;
       window.clearTimeout(hold.current);
-      let to = (((from ?? shownAt.current) + by) % n + n) % n;
+      // Before the first picture is up the show already says "1 of": a step then is from it, not
+      // from nothing (→ in that moment showed the first photo again, not the second).
+      let to = (((from ?? (shownAt.current < 0 ? first : shownAt.current)) + by) % n + n) % n;
       // A picture that cannot be had is passed over (a few at most), never shown black.
       for (let tries = 0; tries < Math.min(n, 6); tries++) {
         const p = await fetchAt(to);
@@ -236,7 +238,7 @@ export function Slideshow({
         to = (to + Math.sign(by || 1) + n) % n;
       }
     },
-    [ids, fetchAt, playFilm, videoBase],
+    [ids, first, fetchAt, playFilm, videoBase],
   );
 
   /** The layer behind dissolves in over the one in front, which holds whole until the end. */
@@ -301,7 +303,9 @@ export function Slideshow({
     });
   }, [go, ids.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
+  // Attached before the show is first painted (a layout effect): a passive effect ran after it,
+  // so the show was on screen for a moment while a key pressed went to the screen behind.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       else if (e.key === " ") toggle();

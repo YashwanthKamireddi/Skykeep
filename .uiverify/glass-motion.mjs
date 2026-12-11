@@ -89,7 +89,9 @@ const frames = (page, click, look, n = 14) => page.evaluate(async ([click, look,
   ok(painted[0].sliding, "the thumb is on its way from the first painted frame");
   const xs = painted.filter((f) => f.sliding).map((f) => f.x);
   const toward = Math.sign(painted.at(-1).onX - xs[0]);
-  ok(xs.length >= 3 && xs.every((x, i) => i === 0 || Math.sign(x - xs[i - 1]) !== -toward), `it moves one way only, toward the new segment (${xs.map((x) => x.toFixed(0)).join(" ")})`);
+  // Two samples give the direction: a slide of fixed length paints fewer frames on a slower
+  // renderer (GitHub's WebKit painted two), which is no backwards step.
+  ok(xs.length >= 2 && xs.every((x, i) => i === 0 || Math.sign(x - xs[i - 1]) !== -toward), `it moves one way only, toward the new segment (${xs.map((x) => x.toFixed(0)).join(" ")})`);
   ok(painted.filter((f) => f.sliding).every((f) => f.ghost && f.ghost !== "rgba(0, 0, 0, 0)"), "a cap is drawn on every frame of the way");
   const last = painted.at(-1);
   ok(!last.sliding && last.label === segs[target], `and it settles on ${segs[target]}, the thumb gone, the segment's own cap back`);

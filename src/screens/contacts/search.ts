@@ -73,14 +73,20 @@ export function search(list: Contact[], query: string): Contact[] {
 export type SortBy = "last" | "first";
 const SORT_KEY = "contacts.sortBy";
 const SORT_CHANGED = "quince:contacts-sort";
+/** Read from storage once and kept until it changes: the order asks for it for every card, and
+ *  fifty thousand cards read it from localStorage some 150,000 times on each open. */
+let chosen: SortBy | null = null;
 export function sortBy(): SortBy {
+  if (chosen) return chosen;
   try {
-    return window.localStorage.getItem(SORT_KEY) === "first" ? "first" : "last";
+    chosen = window.localStorage.getItem(SORT_KEY) === "first" ? "first" : "last";
   } catch {
-    return "last";
+    chosen = "last";
   }
+  return chosen;
 }
 export function setSortBy(by: SortBy) {
+  chosen = by;
   try {
     if (by === "last") window.localStorage.removeItem(SORT_KEY);
     else window.localStorage.setItem(SORT_KEY, by);
@@ -92,7 +98,9 @@ export function setSortBy(by: SortBy) {
 // Chosen in Settings, in Skykeep's own window, it reaches Contacts' window too.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === SORT_KEY || e.key === null) window.dispatchEvent(new Event(SORT_CHANGED));
+    if (e.key !== SORT_KEY && e.key !== null) return;
+    chosen = null;
+    window.dispatchEvent(new Event(SORT_CHANGED));
   });
 }
 /** Calls `run` whenever Sort By changes; answers the way to stop. */

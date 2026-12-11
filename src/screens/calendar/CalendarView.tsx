@@ -2952,13 +2952,24 @@ const TimeGrid = memo(function TimeGrid({
 
   const nowMinutes = today.getHours() * 60 + today.getMinutes();
   const todayColumn = days.findIndex((d) => sameDay(d, today));
+  // The gutter is as wide as the widest time of now can be, in this language's clock and the
+  // font on screen: a fixed width cut "10:18 PM" in fonts wider than ours (DejaVu Sans, the
+  // fallback on many Linux systems). Each of the three gutters holds the same unseen times, so
+  // they stay one column.
+  const gutterSize = (
+    <div className="cx-gutter-size" aria-hidden="true">
+      <div>{clock(seconds(new Date(2000, 0, 1, 10, 58)))}</div>
+      <div>{clock(seconds(new Date(2000, 0, 1, 22, 58)))}</div>
+    </div>
+  );
 
   return (
     <div className={`cal-hours${days.length === 1 ? " is-day" : ""}`}>
       <div className="cx-grid-head" style={{ "--cols": days.length } as React.CSSProperties}>
-        <span className="cx-gutter cx-head-week" aria-hidden={!weekNumbers}>
+        <div className="cx-gutter cx-head-week" aria-hidden={!weekNumbers}>
+          {gutterSize}
           {weekNumbers ? `W${weekNumber(startOfWeek(days[0]))}` : ""}
-        </span>
+        </div>
         {days.map((d, i) => (
           <button
             className={`cal-col-head${sameDay(d, today) ? " is-today" : ""}`}
@@ -2973,7 +2984,7 @@ const TimeGrid = memo(function TimeGrid({
       </div>
 
       <div className="cx-allday" style={{ "--cols": days.length, height: `${lanes * LANE + 8}px` } as React.CSSProperties}>
-        <span className="cx-gutter cx-allday-label">{t("calendar.allDayLower")}</span>
+        <div className="cx-gutter cx-allday-label">{gutterSize}<span>{t("calendar.allDayLower")}</span></div>
         <div
           className="cx-allday-lanes"
           ref={alldayEl}
@@ -3089,6 +3100,7 @@ const TimeGrid = memo(function TimeGrid({
       <div className="cx-scroll" ref={scroller}>
         <div className="cx-hours-body" style={{ height: `${24 * HOUR}px` }}>
           <div className="cx-gutter cx-hour-labels" aria-hidden="true">
+            {gutterSize}
             {Array.from({ length: 24 }, (_, h) =>
               // An hour the red "now" label sits over is left out, as Calendar does, rather
               // than drawn underneath it.

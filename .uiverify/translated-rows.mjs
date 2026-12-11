@@ -71,6 +71,14 @@ for (const locale of ["de-DE", "fr-FR", "zh-CN"]) {
     const spill = await page.locator(".cx-popover .cx-pop-row > span:first-child").evaluateAll((els) =>
       els.filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
     ok(spill.length === 0, `${locale}: every row's name fits its column  [${spill.join(" | ")}]`);
+    // And in DejaVu Sans, Ubuntu's own sans and wider than most: French ran past a fixed 64 px
+    // column there ("calendrier", "fréquence") while it fitted on other machines' fonts.
+    const wide = await page.addStyleTag({ content: '.cx-popover, .cx-popover * { font-family: "DejaVu Sans", sans-serif !important; }' });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const wideSpill = await page.locator(".cx-popover .cx-pop-row > span:first-child").evaluateAll((els) =>
+      els.filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+    ok(wideSpill.length === 0, `${locale}: and in Ubuntu's DejaVu Sans  [${wideSpill.join(" | ")}]`);
+    await wide.evaluate((el) => el.remove());
   }
   await page.keyboard.press("Escape");
 

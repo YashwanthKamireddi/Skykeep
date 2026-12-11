@@ -1035,10 +1035,15 @@ export function ContactsView() {
   useEffect(() => onSortByChange(() => setByFirst(sortBy() === "first")), []);
   const sorted = useMemo(() => sortedContacts(shown), [shown, byFirst]);
   /** Each person's letter, worked out once per list rather than twice per row per render. */
-  const lettered = useMemo(() => sorted.map((c, i, all) => {
-    const letter = letterOf(c);
-    return { contact: c, letter, starts: i === 0 || letterOf(all[i - 1]) !== letter };
-  }), [sorted]);
+  const lettered = useMemo(() => {
+    let before = "";
+    return sorted.map((c, i) => {
+      const letter = letterOf(c);
+      const starts = i === 0 || letter !== before;
+      before = letter;
+      return { contact: c, letter, starts };
+    });
+  }, [sorted]);
   const rowsRef = useRef<HTMLUListElement | null>(null);
   /** The row a drag began on, drawn wherever the list scrolls so its drag ends where it began. */
   const [dragFrom, setDragFrom] = useState<string | null>(null);

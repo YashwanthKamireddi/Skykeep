@@ -39,7 +39,7 @@ names=() pids=() later=()
 # photos-viewer-frames, photos-slideshow, photos-loading) and a take-over inside a 450 ms glide
 # (photos-glide-takeover). calendar-optimistic and contacts-keys failed in a pool of three at a
 # load of 20 and passed alone (11 Dec).
-timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*) return 0 ;; esac; return 1; }
+timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*|*glass-motion.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
   seen=$((seen + 1)); [ $(( (seen - 1) % SHARD_N )) -eq "$SHARD_K" ] || return 0
@@ -279,8 +279,10 @@ pooled "webkit: done suggestions" env ENGINE=webkit node .uiverify/reminders-sug
 pooled "contacts order"    node .uiverify/contacts-order.mjs
 pooled "contacts CJK names" node .uiverify/contacts-cjk-names.mjs
 pooled "contacts lists"    node .uiverify/contacts-lists.mjs
-pooled "long lists"        node .uiverify/long-lists.mjs
-pooled "webkit: long lists" env ENGINE=webkit node .uiverify/long-lists.mjs
+# A frame's budget is this machine's; GitHub's runner is about 1.7 times slower (Contacts' 50,000
+# cards opened in a 151 ms frame here, 251 ms there), so the gate sets its own (gate.yml).
+pooled "long lists"        env BUDGET="${LONG_LISTS_BUDGET:-250}" node .uiverify/long-lists.mjs
+pooled "webkit: long lists" env ENGINE=webkit BUDGET="${LONG_LISTS_BUDGET:-250}" node .uiverify/long-lists.mjs
 pooled "drive keys"        node .uiverify/drive-keys.mjs
 pooled "drive drag"        node .uiverify/drive-drag.mjs
 pooled "drive recents"     node .uiverify/drive-recents.mjs

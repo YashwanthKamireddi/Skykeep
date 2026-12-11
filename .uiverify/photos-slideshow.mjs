@@ -152,7 +152,8 @@ await page.waitForTimeout(300);
 ok((await page.locator(".px-show").count()) === 0, "Escape ends it");
 await ctx.close();
 
-// Reduced motion: the change is a cut — no frame in between.
+// Reduced motion: the change is a cut — no frame in between. The show says "1 of" before its
+// first picture is up, and → pressed then goes to the second, not the first again.
 const r = await open(true);
 await r.page.waitForFunction(() => document.querySelector(".px-show-count")?.textContent?.startsWith("1 of"), null, { timeout: 5000 });
 await r.page.evaluate(() => {

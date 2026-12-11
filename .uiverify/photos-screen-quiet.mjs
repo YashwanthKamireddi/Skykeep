@@ -136,7 +136,10 @@ async function open() {
     window.__emit("quince://photo-upload", { id: "u0", batch: "b1", name: "IMG_U0.JPG", within: "", sent: 1000, total: 1000, folder: false, error: null, state: "done" });
     window.__emit("quince://photo-upload", { id: "u0", batch: "b1", name: "IMG_U0.JPG", within: "", sent: 700, total: 1000, folder: false, error: null, state: "sending" });
   });
-  await page.waitForTimeout(200);
+  // Events are laid in once a frame: wait for that frame (no fixed sleep: a slow renderer took
+  // longer than 200 ms), then let two more frames pass so a regression to "sending" would show.
+  await page.waitForFunction(() => document.querySelectorAll(".px-up-row.is-done").length >= 1, null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   ok((await page.locator(".px-up-row.is-done").count()) === 1, "a finished upload stays finished when an older event comes after it");
   await ctx.close();
 }

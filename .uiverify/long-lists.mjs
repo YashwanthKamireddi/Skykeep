@@ -202,8 +202,8 @@ for (const n of SIZES) {
     ok(notes.drawn < 300, `Notes: only the rows near the view are drawn (${notes.drawn})`);
     await ctx.close();
   }
-  // ---- Reminders: a list of n (a multiple of ten), a third loose and a third in each of two
-  // sections. In each ten the first has a subtask (the sixth), every seventh has notes and
+  // ---- Reminders: a list of n (a multiple of ten), a third in each of two sections and a third
+  // in none, which Reminders shows last, under Others. In each ten the first has a subtask (the sixth), every seventh has notes and
   // every third a date, so rows are one, two and three lines tall.
   if (LISTS.includes("reminders")) {
     const { ctx, page } = await open(n, "remindersFixture", (count) => {
@@ -215,17 +215,17 @@ for (const n of SIZES) {
       window.__extraReminders = Array.from({ length: count }, (_, i) => ({
         guid: `bulk${i}`, listGuid: "l1", title: `Errand ${String(i).padStart(6, "0")}`, notes: i % 7 === 0 ? "Some notes on it" : null,
         dueAt: i % 3 === 0 ? now + 86400 + i * 60 : null, allDay: false, completedAt: null, priority: 0, flagged: false,
-        parentGuid: i % 10 === 5 ? `bulk${i - 5}` : null, sectionGuid: i < third ? null : i < 2 * third ? "s1" : "s2",
+        parentGuid: i % 10 === 5 ? `bulk${i - 5}` : null, sectionGuid: i < third ? "s1" : i < 2 * third ? "s2" : null,
         recurFrequency: null, recurInterval: null, etag: null,
       }));
     });
     // In the order shown: each ten's first, its subtask, then the other eight.
     const order = (i) => `bulk${10 * Math.floor(i / 10) + [0, 5, 1, 2, 3, 4, 6, 7, 8, 9][i % 10]}`;
-    // Each section is a list of its own, and its rows say how many it holds: the first's, the
-    // reminders in no section, a third of them and the stub's own three in that list.
+    // Each section is a list of its own, and its rows say how many it holds: the first's,
+    // Errands, a third of them.
     const third = Math.ceil(n / 30) * 10;
     const counts = () => page.evaluate(() => ({
-      said: Number(document.querySelector('.rx-row[data-guid="bulk0"]')?.getAttribute("aria-setsize") ?? NaN) - 3,
+      said: Number(document.querySelector('.rx-row[data-guid="bulk0"]')?.getAttribute("aria-setsize") ?? NaN),
       drawn: document.querySelectorAll(".rx-main .rx-rows > .rx-row").length,
     }));
     // What the list shows, top to bottom, is rows and headings: never space held for rows not drawn.
@@ -282,7 +282,11 @@ for (const n of SIZES) {
     ok(!!walked && await inView(page, `.rx-row[data-guid="${walked}"]`, ".rx-main"), "Reminders: and the row with the focus is in view");
     say("Reminders: End", n, await timed(page, () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }))));
     const ended = await page.evaluate(() => document.activeElement?.closest?.(".rx-row")?.dataset.guid ?? null);
-    ok(ended === order(n - 1), `Reminders: End goes to the last reminder (${ended})`);
+    // The last reminder is the last of the last section, Others: its place is its section's size
+    // (the stub's own loose reminders sit there too, after the bulk ones).
+    const endRow = page.locator(`.rx-row[data-guid="${ended}"]`);
+    const [endPos, endSize] = ended ? [await endRow.getAttribute("aria-posinset"), await endRow.getAttribute("aria-setsize")] : [null, null];
+    ok(endPos !== null && endPos === endSize, `Reminders: End goes to the last reminder (${ended}, ${endPos} of ${endSize})`);
     ok(!!ended && await inView(page, `.rx-row[data-guid="${ended}"]`, ".rx-main"), "Reminders: and shows it");
     // Its details opened, and the list scrolled to the top: its row stays in the page, open.
     await page.keyboard.press("Control+i");
@@ -299,7 +303,7 @@ for (const n of SIZES) {
     const rows = await counts();
     console.log(`  Reminders rows in the document: ${rows.drawn} of ${rows.said}`);
     ok(rows.said === third, `Reminders: every reminder in a section is counted for assistive technology (${rows.said})`);
-    ok(await page.locator(`.rx-row[data-guid="${order(n - 1)}"][aria-posinset="${n - 2 * third}"]`).count() === 1, "Reminders: the last says it is the last of its section");
+    ok(endPos !== null && endPos === endSize, `Reminders: the last says it is the last of its section (${endPos} of ${endSize})`);
     ok(rows.drawn < 300, `Reminders: only the rows near the view are drawn (${rows.drawn})`);
     await ctx.close();
   }

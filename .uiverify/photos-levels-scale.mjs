@@ -54,8 +54,10 @@ await page.waitForTimeout(600);
 const months = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("photos_months").then((m) => m.length));
 const years = await page.evaluate(() => new Set(window.__photos.map((p) => new Date(p.takenAt * 1000).getFullYear())).size);
 
-// A tile on the grid, marked: still the same element after Years and back means it was kept.
-await page.evaluate(() => { document.querySelector(".px-tile").__kept = true; });
+// The grid and every tile on it, marked: the same scroller, its tiles the same elements, after
+// Years and back means it was kept. Not just the first tile: back in view the grid may draw a
+// few rows more around the place than it had, and the first tile is then one of those.
+await page.evaluate(() => { document.querySelector(".px-scroll").__kept = true; document.querySelectorAll(".px-tile").forEach((t) => { t.__kept = true; }); });
 const tilesBefore = await page.locator(".px-tile").count();
 
 /** A click on the switch until its level is drawn and two frames are painted. */
@@ -93,7 +95,8 @@ const allMs = await page.evaluate(async () => {
   return performance.now() - t;
 });
 ok(allMs < SWITCH, `All Photos is back at once (${Math.round(allMs)}ms)`);
-ok(await page.evaluate(() => document.querySelector(".px-tile").__kept === true), `…the very grid it was, kept beneath (${await page.locator(".px-tile").count()} tiles, ${tilesBefore} before)`);
+const kept = await page.evaluate(() => ({ grid: document.querySelector(".px-scroll").__kept === true, tiles: [...document.querySelectorAll(".px-tile")].filter((t) => t.__kept).length }));
+ok(kept.grid && kept.tiles === tilesBefore, `…the very grid it was, kept beneath (${kept.tiles} of its ${tilesBefore} tiles the same, ${await page.locator(".px-tile").count()} drawn)`);
 await timed("Months", '.px-periods[data-level="months"] .px-period');
 
 // Flung from top to bottom at 9,000px a second, a step a frame, its pictures decoding as they

@@ -68,7 +68,8 @@ ok((await focusIsRow()) && (await focusedGuid()) === "r2", "and the row keeps th
 
 // The notes: Escape leaves the field (kept and sent), then closes.
 await open();
-const notes = detail.locator("textarea");
+// The notes, by name: the details also hold the title's own field (#580).
+const notes = detail.getByRole("textbox", { name: "Notes" });
 await notes.click();
 await page.keyboard.type("Bring the slip");
 await page.keyboard.press("Escape");
@@ -98,7 +99,7 @@ await page.keyboard.press("Escape");
 
 // Typing in the notes, then a press outside: closed, and what was typed is saved.
 await open();
-await detail.locator("textarea").click();
+await detail.getByRole("textbox", { name: "Notes" }).click();
 await page.keyboard.press("ControlOrMeta+a");
 await page.keyboard.type("Ring the bell");
 await outside();
