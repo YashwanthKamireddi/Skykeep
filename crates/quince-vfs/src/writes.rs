@@ -90,6 +90,23 @@ pub fn stays_local(name: &str) -> bool {
             .iter()
             .any(|s| lower.ends_with(s))
         || (name.starts_with('#') && name.ends_with('#'))
+        || lower.ends_with("___jb_tmp___")
+        || lower.ends_with("___jb_old___")
+        || atomic_scratch(&lower)
+}
+
+/// An editor's file written whole and renamed over the one it saves, named
+/// `<file>.tmp.<process>.<hex>` as Obsidian names it (#593): gone a moment later, never a file.
+fn atomic_scratch(lower: &str) -> bool {
+    let mut parts = lower.rsplitn(3, '.');
+    let (Some(hex), Some(pid), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    rest.ends_with(".tmp")
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && !hex.is_empty()
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// The trash folders the freedesktop.org Trash spec puts at the top of a mount: `.Trash`,
@@ -1234,10 +1251,21 @@ mod tests {
             ".~lock.Deck.odp#",
             ".goutputstream-ABC123",
             "x.crdownload",
+            "Daily note.md.tmp.4120.1f3a9c",
+            "Main.kt___jb_tmp___",
+            "Main.kt___jb_old___",
         ] {
             assert!(stays_local(n), "{n}");
         }
-        for n in ["Report.docx", "notes.txt", "photo.jpg", "a~b.txt"] {
+        for n in [
+            "Report.docx",
+            "notes.txt",
+            "photo.jpg",
+            "a~b.txt",
+            "backup.tmp.zip",
+            "v1.tmp.notes.md",
+            "data.tmp.2024.final",
+        ] {
             assert!(!stays_local(n), "{n}");
         }
     }
