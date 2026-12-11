@@ -26,6 +26,23 @@ await page.waitForTimeout(300);
 let sent = await page.evaluate(() => window.__eventSaves?.at(-1));
 ok(JSON.stringify(sent?.alerts) === "[60]", `a changed alert is written  ${JSON.stringify(sent?.alerts)}`);
 
+// More alerts, as Calendar keeps them (up to five): each new one gets its own row, named for
+// its place, and five is the last row offered.
+await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+await page.waitForTimeout(300);
+for (const [name, pick] of [["Second alert", "5 minutes before"], ["Third alert", "30 minutes before"], ["Fourth alert", "1 day before"], ["Fifth alert", "2 days before"]]) {
+  const row = page.getByRole("button", { name, exact: true });
+  ok(await row.count() === 1, `a row for the ${name.toLowerCase()} once the one before is set`);
+  await row.click();
+  await page.getByRole("option", { name: pick, exact: true }).click();
+  await page.waitForTimeout(100);
+}
+ok(await page.getByRole("button", { name: /^(Sixth|2nd|Second) alert$/ }).count() === 1, "no sixth row, and only one named second");
+await page.locator('input[placeholder="New Event"]').first().press("Enter");
+await page.waitForTimeout(300);
+sent = await page.evaluate(() => window.__eventSaves?.at(-1));
+ok(JSON.stringify(sent?.alerts) === "[15,5,30,1440,2880]", `all five are written, in their rows' order  ${JSON.stringify(sent?.alerts)}`);
+
 await page.locator(".cx-block", { hasText: "Design review" }).first().click();
 await page.waitForTimeout(300);
 await page.locator('input[placeholder="New Event"]').first().fill("Design review, again");

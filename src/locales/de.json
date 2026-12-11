@@ -610,7 +610,13 @@
     "styleMono": "Nichtproportional",
     "styleBulleted": "Aufzählungsliste",
     "styleDashed": "Strichliste",
-    "styleNumbered": "Nummerierte Liste"
+    "styleNumbered": "Nummerierte Liste",
+    "linkOpenNote": "Notiz öffnen",
+    "linkOpen": "Link öffnen",
+    "linkCopy": "Link kopieren",
+    "linkEdit": "Link bearbeiten",
+    "linkRemove": "Link entfernen",
+    "resizeList": "Breite der Notizliste ändern"
   },
   "photos": {
     "title": "Titel",
@@ -839,6 +845,7 @@
     "deletedMany": "{count} Objekte gelöscht"
   },
   "reminders": {
+    "suggestDone": "In dieser Liste erledigt",
     "title": "Erinnerungen",
     "smartList": "Intelligente Liste",
     "newReminder": "Neue Erinnerung",
@@ -1077,7 +1084,9 @@
     "tagCountMany": "#{tag}, {count} Erinnerungen",
     "urgentOn": "Ein",
     "listInfoTitle": "Infos zu „{title}“",
-    "urlFor": "URL für {title}"
+    "urlFor": "URL für {title}",
+    "others": "Andere",
+    "newInSection": "Neue Erinnerung in {name}"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",
@@ -1324,7 +1333,13 @@
     "zoneButton": "Zeitzone: {city}, {offset}",
     "dayItemsOne": "{date}, {count} Eintrag",
     "dayItemsMany": "{date}, {count} Einträge",
-    "subscribeAddress": "webcal://- oder https://-Adresse"
+    "subscribeAddress": "webcal://- oder https://-Adresse",
+    "rowThirdAlert": "3. Hinweis",
+    "rowFourthAlert": "4. Hinweis",
+    "rowFifthAlert": "5. Hinweis",
+    "thirdAlert": "Dritter Hinweis",
+    "fourthAlert": "Vierter Hinweis",
+    "fifthAlert": "Fünfter Hinweis"
   },
   "contacts": {
     "title": "Kontakte",
@@ -1537,7 +1552,8 @@
     "customLabelPlaceholder": "Etikett",
     "deletedNamed": "{name} gelöscht",
     "deletedOne": "{count} Kontakt gelöscht",
-    "deletedMany": "{count} Kontakte gelöscht"
+    "deletedMany": "{count} Kontakte gelöscht",
+    "mergeSelected": "Ausgewählte Karten zusammenführen"
   },
   "drive": {
     "kinds": {

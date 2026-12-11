@@ -610,7 +610,13 @@
     "styleMono": "等宽",
     "styleBulleted": "项目符号列表",
     "styleDashed": "短划线列表",
-    "styleNumbered": "编号列表"
+    "styleNumbered": "编号列表",
+    "linkOpenNote": "打开备忘录",
+    "linkOpen": "打开链接",
+    "linkCopy": "拷贝链接",
+    "linkEdit": "编辑链接",
+    "linkRemove": "移除链接",
+    "resizeList": "调整备忘录列表宽度"
   },
   "photos": {
     "title": "标题",
@@ -839,6 +845,7 @@
     "deletedMany": "已删除 {count} 个项目"
   },
   "reminders": {
+    "suggestDone": "此列表中已完成的提醒事项",
     "title": "提醒事项",
     "smartList": "智能列表",
     "newReminder": "新提醒事项",
@@ -1077,7 +1084,9 @@
     "tagCountMany": "#{tag}，{count} 个提醒事项",
     "urgentOn": "开",
     "listInfoTitle": "“{title}”信息",
-    "urlFor": "“{title}”的 URL"
+    "urlFor": "“{title}”的 URL",
+    "others": "其他",
+    "newInSection": "在“{name}”中新建提醒事项"
   },
   "calendar": {
     "newEvent": "新日程",
@@ -1324,7 +1333,13 @@
     "zoneButton": "时区：{city}，{offset}",
     "dayItemsOne": "{date}，{count} 项",
     "dayItemsMany": "{date}，{count} 项",
-    "subscribeAddress": "webcal:// 或 https:// 地址"
+    "subscribeAddress": "webcal:// 或 https:// 地址",
+    "rowThirdAlert": "第三个提醒",
+    "rowFourthAlert": "第四个提醒",
+    "rowFifthAlert": "第五个提醒",
+    "thirdAlert": "第三个提醒",
+    "fourthAlert": "第四个提醒",
+    "fifthAlert": "第五个提醒"
   },
   "contacts": {
     "title": "通讯录",
@@ -1537,7 +1552,8 @@
     "customLabelPlaceholder": "标签",
     "deletedNamed": "已删除“{name}”",
     "deletedOne": "已删除 {count} 个联系人",
-    "deletedMany": "已删除 {count} 个联系人"
+    "deletedMany": "已删除 {count} 个联系人",
+    "mergeSelected": "合并所选名片"
   },
   "drive": {
     "kinds": {
