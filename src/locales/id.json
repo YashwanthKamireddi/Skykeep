@@ -844,6 +844,7 @@
     "deletedMany": "{count} item dihapus"
   },
   "reminders": {
+    "suggestDone": "Selesai dalam daftar ini",
     "title": "Pengingat",
     "smartList": "Daftar Pintar",
     "newReminder": "Pengingat Baru",

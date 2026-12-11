@@ -623,3 +623,15 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 }
 .rx-section-fold:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .rx-section-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+/* Suggestions while a new reminder is typed: what this list has had done, to bring back. */
+.rx-add { position: relative; }
+.rx-suggest { position: absolute; left: 28px; right: 0; top: calc(100% + 2px); z-index: 30; display: flex; flex-direction: column;
+  padding: 6px; border-radius: 12px; background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter);
+  backdrop-filter: var(--veil-filter); box-shadow: var(--veil-float, 0 12px 32px rgba(0,0,0,.35)); }
+.rx-suggest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rx-suggest-head { padding: 2px 8px 6px; color: var(--text-3); font-size: var(--t-11, 11px); font-weight: 600; }
+.rx-suggest-item { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 7px; padding: 6px 8px; background: none;
+  color: var(--text); font: inherit; font-size: var(--t-14, 14px); text-align: left; cursor: default; }
+.rx-suggest-item.is-picked { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.rx-suggest-tick { color: var(--text-3); font-size: 12px; width: 14px; text-align: center; }
+.rx-suggest-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
