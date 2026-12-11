@@ -615,7 +615,10 @@
     "styleMono": "Monoespaciado",
     "styleBulleted": "Lista con viñetas",
     "styleDashed": "Lista con guiones",
-    "styleNumbered": "Lista numerada"
+    "styleNumbered": "Lista numerada",
+    "foldSection": "Contraer encabezado",
+    "unfoldSection": "Expandir encabezado",
+    "resizeList": "Cambiar el ancho de la lista de notas"
   },
   "photos": {
     "title": "Título",
@@ -1083,7 +1086,11 @@
     "tagCountMany": "#{tag}, {count} recordatorios",
     "urgentOn": "Activado",
     "listInfoTitle": "Información de “{title}”",
-    "urlFor": "URL de {title}"
+    "urlFor": "URL de {title}",
+    "collapseGroup": "Contraer {name}",
+    "expandGroup": "Expandir {name}",
+    "newInSection": "Nuevo recordatorio en {name}",
+    "suggestDone": "Completados en esta lista"
   },
   "calendar": {
     "newEvent": "Nuevo evento",
