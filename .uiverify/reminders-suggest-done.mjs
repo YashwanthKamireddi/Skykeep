@@ -3,6 +3,7 @@
 // back rather than making another; one still to do, or from another list, is never offered.
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
+import AxeBuilder from "@axe-core/playwright";
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const b = await engine.launch();
 const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
@@ -38,6 +39,11 @@ await field.fill("buy o");
 await page.waitForTimeout(200);
 const more = await page.locator(".rx-suggest-item .rx-suggest-title").allInnerTexts();
 ok(more.includes("Buy oranges") && more.includes("Buy oat milk") && !more.includes("Buy olive oil"), `one still to do is never offered  ${JSON.stringify(more)}`);
+// Open, the field and its suggestions pass the same audit as the rest of the app.
+const { violations } = await new AxeBuilder({ page }).include(".rx-add").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+ok(serious.length === 0, `no serious accessibility faults while suggesting  ${serious.map((v) => v.id).join(", ")}`);
+ok(await field.getAttribute("aria-activedescendant") !== null, "the suggestion the arrows are on is the one read out");
 await page.keyboard.press("Escape");
 await page.waitForTimeout(100);
 ok(await page.locator(".rx-suggest").count() === 0, "Escape puts the suggestions away");

@@ -2836,6 +2836,7 @@ const AddReminder = memo(function AddReminder({
   // What this list has already had done, offered while a new one is typed — as the phone
   // suggests last week's shopping. Read once a line is begun, again for another list.
   const [done, setDone] = useState<{ list: string; items: Reminder[] } | null>(null);
+  const suggestId = useId();
   const [picked, setPicked] = useState(0);
   const [closed, setClosed] = useState(false);
   useEffect(() => {
@@ -2920,27 +2921,36 @@ const AddReminder = memo(function AddReminder({
         }}
         placeholder={t("reminders.newReminder")}
         aria-label={label}
+        // A combobox, as the tag field's: the suggestion the arrows are on is the one read out.
+        role="combobox"
         aria-autocomplete="list"
         aria-expanded={suggestions.length > 0}
+        aria-controls={suggestions.length > 0 ? suggestId : undefined}
+        aria-activedescendant={suggestions[picked] ? `${suggestId}-${picked}` : undefined}
       />
       {suggestions.length > 0 && (
-        <div className="rx-suggest" role="listbox" aria-label={t("reminders.suggestDone")}>
-          <span className="rx-suggest-head">{t("reminders.suggestDone")}</span>
-          {suggestions.map((r, i) => (
-            <button
-              key={r.guid}
-              type="button"
-              role="option"
-              aria-selected={i === picked}
-              className={`rx-suggest-item${i === picked ? " is-picked" : ""}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setPicked(i)}
-              onClick={() => revive(r)}
-            >
-              <span className="rx-suggest-tick" aria-hidden="true">✓</span>
-              <span className="rx-suggest-title">{r.title}</span>
-            </button>
-          ))}
+        <div className="rx-suggest">
+          <span className="rx-suggest-head" aria-hidden="true">{t("reminders.suggestDone")}</span>
+          <ul id={suggestId} role="listbox" aria-label={t("reminders.suggestDone")}>
+            {suggestions.map((r, i) => (
+              <li
+                key={r.guid}
+                id={`${suggestId}-${i}`}
+                role="option"
+                aria-selected={i === picked}
+                className={`rx-suggest-item${i === picked ? " is-picked" : ""}`}
+                onMouseEnter={() => setPicked(i)}
+                // Taken on press, before the field loses its focus; only the main button picks.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (e.button === 0) revive(r);
+                }}
+              >
+                <span className="rx-suggest-tick" aria-hidden="true">✓</span>
+                <span className="rx-suggest-title">{r.title}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {/* From a built-in view, where it lands is a real choice, so it is shown — but only
