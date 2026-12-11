@@ -755,7 +755,19 @@ if [ -n "$rust_pid" ]; then
 fi
 # Each engine warmed first: the first launch after the build measured a cold disk, not the app.
 step "warm the browsers" bash -c 'node .uiverify/warm.mjs && ENGINE=webkit node .uiverify/warm.mjs'
-for t in "${later[@]}"; do eval "run_step \"\${t%%$'\x1f'*}\" ${t#*$'\x1f'}"; done
+for t in "${later[@]}"; do
+  if [ -z "${GATE_SHARD:-}" ]; then eval "run_step \"\${t%%$'\x1f'*}\" ${t#*$'\x1f'}"; continue; fi
+  # On the gate a timed suite that misses its budget is measured once more: a GitHub runner is a
+  # shared machine, and one switch there took 865 ms where every other run took 210-420 (12 Dec).
+  # A slowness that is real misses twice; one that passes the second time is named, as below.
+  printf '\n\033[1m── %s ──\033[0m\n' "${t%%$'\x1f'*}"
+  if eval "${t#*$'\x1f'}"; then printf '\033[32mok\033[0m\n'; continue; fi
+  printf '\033[33mmissed: measured once more\033[0m\n'
+  if eval "${t#*$'\x1f'}"; then
+    printf '\033[32mok\033[0m\n'
+    printf '::warning title=Passed only measured again::%s missed its budget once and passed the second time\n' "${t%%$'\x1f'*}"
+  else printf '\033[31mFAILED\033[0m\n'; fail=1; fi
+done
 # On GitHub's runners (two browsers to four cores, no GPU, WebKit drawing in software) a suite
 # now and then misses a frame in the pool that it never misses alone: each failed one runs again
 # alone here. Failing again fails the gate; passing, it is named in the run's annotations, so a

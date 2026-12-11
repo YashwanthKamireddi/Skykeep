@@ -1966,8 +1966,10 @@ export function PhotosView() {
     }
   }, [open, photos, open !== null && photos?.at(open + 1), open !== null && photos?.at(open - 1)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The viewer's keys: arrows to go through, Escape to close, I for the details.
-  useEffect(() => {
+  // The viewer's keys: arrows to go through, Escape to close, I for the details. Listened for
+  // as the viewer is drawn, not after it is painted: a key pressed in between (Space to close,
+  // straight after Space opened it) found no viewer listening and was lost (12 Dec gate).
+  useLayoutEffect(() => {
     if (open === null) return undefined;
     const current = photos?.at(open) ?? null;
     const onKey = (e: KeyboardEvent) => {
