@@ -28,7 +28,7 @@ ok((await page.locator(".rx-list-row", { hasText: "Daily" }).getByRole("button")
 await page.getByRole("button", { name: "Actions for Daily" }).click();
 await page.getByRole("menuitem", { name: "List Details" }).click();
 await page.waitForTimeout(200);
-ok((await page.getByRole("radio").count()) === 12, "Apple's twelve colours are offered");
+ok((await page.getByRole("radiogroup", { name: "Colour" }).getByRole("radio").count()) === 12, "Apple’s twelve colours are offered");
 await page.getByRole("radio", { name: "purple" }).click();
 await page.getByRole("button", { name: "Done" }).click();
 await page.waitForTimeout(150);
