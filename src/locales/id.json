@@ -610,7 +610,12 @@
     "styleMono": "Monospace",
     "styleBulleted": "Daftar Berpoin",
     "styleDashed": "Daftar Bertanda Hubung",
-    "styleNumbered": "Daftar Bernomor"
+    "styleNumbered": "Daftar Bernomor",
+    "linkOpenNote": "Buka Catatan",
+    "linkOpen": "Buka Tautan",
+    "linkCopy": "Salin Tautan",
+    "linkEdit": "Edit Tautan",
+    "linkRemove": "Hapus Tautan"
   },
   "photos": {
     "title": "Judul",
