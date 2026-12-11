@@ -610,7 +610,12 @@
     "styleMono": "Monospace",
     "styleBulleted": "Daftar Berpoin",
     "styleDashed": "Daftar Bertanda Hubung",
-    "styleNumbered": "Daftar Bernomor"
+    "styleNumbered": "Daftar Bernomor",
+    "linkOpenNote": "Buka Catatan",
+    "linkOpen": "Buka Tautan",
+    "linkCopy": "Salin Tautan",
+    "linkEdit": "Edit Tautan",
+    "linkRemove": "Hapus Tautan"
   },
   "photos": {
     "title": "Judul",
@@ -1078,7 +1083,8 @@
     "tagCountMany": "#{tag}, {count} pengingat",
     "urgentOn": "Aktif",
     "listInfoTitle": "Info “{title}”",
-    "urlFor": "URL untuk {title}"
+    "urlFor": "URL untuk {title}",
+    "others": "Lainnya"
   },
   "calendar": {
     "newEvent": "Acara Baru",
@@ -1325,7 +1331,13 @@
     "zoneButton": "Zona waktu: {city}, {offset}",
     "dayItemsOne": "{date}, {count} item",
     "dayItemsMany": "{date}, {count} item",
-    "subscribeAddress": "alamat webcal:// atau https://"
+    "subscribeAddress": "alamat webcal:// atau https://",
+    "rowThirdAlert": "peringatan ke-3",
+    "rowFourthAlert": "peringatan ke-4",
+    "rowFifthAlert": "peringatan ke-5",
+    "thirdAlert": "Peringatan ketiga",
+    "fourthAlert": "Peringatan keempat",
+    "fifthAlert": "Peringatan kelima"
   },
   "contacts": {
     "title": "Kontak",
@@ -1538,7 +1550,8 @@
     "customLabelPlaceholder": "label",
     "deletedNamed": "{name} dihapus",
     "deletedOne": "{count} kontak dihapus",
-    "deletedMany": "{count} kontak dihapus"
+    "deletedMany": "{count} kontak dihapus",
+    "mergeSelected": "Gabungkan Kartu yang Dipilih"
   },
   "drive": {
     "kinds": {

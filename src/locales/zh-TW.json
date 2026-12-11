@@ -610,7 +610,12 @@
     "styleMono": "等寬",
     "styleBulleted": "項目符號列表",
     "styleDashed": "虛線列表",
-    "styleNumbered": "編號列表"
+    "styleNumbered": "編號列表",
+    "linkOpenNote": "打開備忘錄",
+    "linkOpen": "打開連結",
+    "linkCopy": "拷貝連結",
+    "linkEdit": "編輯連結",
+    "linkRemove": "移除連結"
   },
   "photos": {
     "title": "標題",
@@ -1078,7 +1083,8 @@
     "tagCountMany": "#{tag}，{count} 個提醒事項",
     "urgentOn": "開",
     "listInfoTitle": "「{title}」資訊",
-    "urlFor": "「{title}」的 URL"
+    "urlFor": "「{title}」的 URL",
+    "others": "其他"
   },
   "calendar": {
     "newEvent": "新增行程",
@@ -1325,7 +1331,13 @@
     "zoneButton": "時區：{city}，{offset}",
     "dayItemsOne": "{date}，{count} 項",
     "dayItemsMany": "{date}，{count} 項",
-    "subscribeAddress": "webcal:// 或 https:// 位址"
+    "subscribeAddress": "webcal:// 或 https:// 位址",
+    "rowThirdAlert": "第三個提醒",
+    "rowFourthAlert": "第四個提醒",
+    "rowFifthAlert": "第五個提醒",
+    "thirdAlert": "第三個提示",
+    "fourthAlert": "第四個提示",
+    "fifthAlert": "第五個提示"
   },
   "contacts": {
     "title": "聯絡人",
@@ -1538,7 +1550,8 @@
     "customLabelPlaceholder": "標籤",
     "deletedNamed": "已刪除「{name}」",
     "deletedOne": "已刪除 {count} 位聯絡人",
-    "deletedMany": "已刪除 {count} 位聯絡人"
+    "deletedMany": "已刪除 {count} 位聯絡人",
+    "mergeSelected": "合併所選名片"
   },
   "drive": {
     "kinds": {

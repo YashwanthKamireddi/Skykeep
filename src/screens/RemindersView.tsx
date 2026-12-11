@@ -520,6 +520,8 @@ export function RemindersView() {
     // Tags and smart lists after: an older library without them is still a working one.
     void readExtras().catch(() => {});
   }, []);
+  const readListsRef = useRef(readLists);
+  readListsRef.current = readLists;
 
   /**
    * Tags with each one's reminders, and custom smart lists with what each holds. Three reads,
@@ -734,6 +736,7 @@ export function RemindersView() {
         await before;
         await run();
         release();
+        void readListsRef.current().catch(() => {});
         return await readItemsRef.current();
       } catch (e) {
         release();
@@ -1729,16 +1732,18 @@ export function RemindersView() {
       const loose = threaded.filter(
         (row) => !row.reminder.sectionGuid || !known.has(row.reminder.sectionGuid)
       );
-      return [
-        { key: "loose", heading: null, colour: null, dated: false, rows: loose },
-        ...listSections.map((section) => ({
-          key: section.guid,
-          heading: section.title,
-          colour: null,
-          dated: false,
-          rows: threaded.filter((row) => row.reminder.sectionGuid === section.guid),
-        })),
-      ];
+      const named = listSections.map((section) => ({
+        key: section.guid,
+        heading: section.title as string | null,
+        colour: null,
+        dated: false,
+        rows: threaded.filter((row) => row.reminder.sectionGuid === section.guid),
+      }));
+      // With sections, the reminders in none come last, under Others, as on the phone;
+      // without any, they are the list itself, with no heading.
+      return named.length
+        ? [...named, { key: "loose", heading: t("reminders.others"), colour: null, dated: false, rows: loose }]
+        : [{ key: "loose", heading: null, colour: null, dated: false, rows: loose }];
     }
 
     const kind = smartKind;
@@ -2547,7 +2552,7 @@ export function RemindersView() {
                       style={section.colour ? { color: section.colour } : undefined}
                       data-section={inList ? section.key : undefined}
                       onDoubleClick={
-                        inList && REMINDER_DETAIL_WRITES && !section.key.startsWith(STAND_IN)
+                        inList && REMINDER_DETAIL_WRITES && section.key !== "loose" && !section.key.startsWith(STAND_IN)
                           ? () => setNamingSection(section.key)
                           : undefined
                       }
