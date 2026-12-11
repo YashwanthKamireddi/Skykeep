@@ -2,9 +2,11 @@
  * A note's picture shown large, as clicking one in Notes on the Mac does: over the dimmed
  * window, at once — the picture already drawn in the note, nothing fetched again — with its
  * name and a way to open it in another app. Escape, the close button or a click outside put
- * it away.
+ * it away. A click on the picture enlarges it — to its full size, or twice what fits, where
+ * it is small — around the point clicked, to be moved through with the scroll bars; another
+ * click fits it again.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as PointerClick } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { X } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
@@ -56,6 +58,29 @@ export function NotePicture() {
       live = false;
     };
   }, [shown]);
+  const [zoom, setZoom] = useState<number | null>(null);
+  useEffect(() => setZoom(null), [shown]);
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  const enlarge = (e: PointerClick<HTMLImageElement>) => {
+    if (zoom) {
+      setZoom(null);
+      return;
+    }
+    const img = e.currentTarget;
+    const box = img.getBoundingClientRect();
+    const width = Math.max(img.naturalWidth, box.width * 2);
+    const scale = width / box.width;
+    const fx = (e.clientX - box.left) / box.width;
+    const fy = (e.clientY - box.top) / box.height;
+    setZoom(width);
+    // Where it was clicked stays under the pointer, as near as the edges let it.
+    requestAnimationFrame(() => {
+      const pane = paneRef.current;
+      if (!pane) return;
+      pane.scrollLeft = fx * box.width * scale - (e.clientX - pane.getBoundingClientRect().left);
+      pane.scrollTop = fy * box.height * scale - (e.clientY - pane.getBoundingClientRect().top);
+    });
+  };
   const sheetRef = useRef<HTMLElement | null>(null);
   useModalFocus(sheetRef, shown !== null);
   if (!shown) return null;
@@ -64,7 +89,7 @@ export function NotePicture() {
       <div className="modal-veil nf-picture-veil" onClick={() => setShown(null)}>
         <figure
           ref={sheetRef}
-          className="nf-picture"
+          className={`nf-picture${zoom ? " is-zoomed" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-label={shown.name}
@@ -76,7 +101,15 @@ export function NotePicture() {
               <img src={shown.srcDark} alt={shown.name} draggable={false} className="nf-drawing nf-ink-dark" />
             </>
           ) : (
-            <img src={whole ?? shown.src} alt={shown.name} draggable={false} />
+            <div className="nf-picture-pane" ref={paneRef}>
+              <img
+                src={whole ?? shown.src}
+                alt={shown.name}
+                draggable={false}
+                onClick={enlarge}
+                style={zoom ? { width: `${zoom}px` } : undefined}
+              />
+            </div>
           )}
           <figcaption>
             <span className="nf-picture-name">{problem ?? shown.name}</span>

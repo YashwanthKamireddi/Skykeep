@@ -520,6 +520,8 @@ export function RemindersView() {
     // Tags and smart lists after: an older library without them is still a working one.
     void readExtras().catch(() => {});
   }, []);
+  const readListsRef = useRef(readLists);
+  readListsRef.current = readLists;
 
   /**
    * Tags with each one's reminders, and custom smart lists with what each holds. Three reads,
@@ -734,6 +736,7 @@ export function RemindersView() {
         await before;
         await run();
         release();
+        void readListsRef.current().catch(() => {});
         return await readItemsRef.current();
       } catch (e) {
         release();
@@ -1729,16 +1732,18 @@ export function RemindersView() {
       const loose = threaded.filter(
         (row) => !row.reminder.sectionGuid || !known.has(row.reminder.sectionGuid)
       );
-      return [
-        { key: "loose", heading: null, colour: null, dated: false, rows: loose },
-        ...listSections.map((section) => ({
-          key: section.guid,
-          heading: section.title,
-          colour: null,
-          dated: false,
-          rows: threaded.filter((row) => row.reminder.sectionGuid === section.guid),
-        })),
-      ];
+      const named = listSections.map((section) => ({
+        key: section.guid,
+        heading: section.title as string | null,
+        colour: null,
+        dated: false,
+        rows: threaded.filter((row) => row.reminder.sectionGuid === section.guid),
+      }));
+      // With sections, the reminders in none come last, under Others, as on the phone;
+      // without any, they are the list itself, with no heading.
+      return named.length
+        ? [...named, { key: "loose", heading: t("reminders.others"), colour: null, dated: false, rows: loose }]
+        : [{ key: "loose", heading: null, colour: null, dated: false, rows: loose }];
     }
 
     const kind = smartKind;
@@ -2129,6 +2134,10 @@ export function RemindersView() {
   const addNow = useRef(add);
   addNow.current = add;
   const onAdd = useCallback((typed: string, said: QuickReminder | null) => addNow.current(typed, said), []);
+  // A completed one chosen from the suggestions comes back open, as unticking it does.
+  const toggleNow = useRef(toggle);
+  toggleNow.current = toggle;
+  const onRevive = useCallback((r: Reminder) => toggleNow.current(r), []);
   const addRow = targetListGuid && !searching && canAdd && (
     <AddReminder
       onAdd={onAdd}
@@ -2137,6 +2146,7 @@ export function RemindersView() {
       lists={!inList && targetList && lists.length > 1 ? lists : null}
       target={targetListGuid}
       onChooseList={chooseList}
+      onRevive={onRevive}
     />
   );
 
@@ -2542,7 +2552,7 @@ export function RemindersView() {
                       style={section.colour ? { color: section.colour } : undefined}
                       data-section={inList ? section.key : undefined}
                       onDoubleClick={
-                        inList && REMINDER_DETAIL_WRITES && !section.key.startsWith(STAND_IN)
+                        inList && REMINDER_DETAIL_WRITES && section.key !== "loose" && !section.key.startsWith(STAND_IN)
                           ? () => setNamingSection(section.key)
                           : undefined
                       }
@@ -2804,10 +2814,14 @@ type ReminderRowProps = {
  * props compared, ten thousand of them in a big list (desktop audit H7). Here a key draws this
  * field and its preview, and the list is drawn when a reminder is added.
  */
+const plainWords = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
+
 const AddReminder = memo(function AddReminder({
-  onAdd, label, lists, target, onChooseList,
+  onAdd, label, lists, target, onChooseList, onRevive,
 }: {
   onAdd: (typed: string, said: QuickReminder | null) => Promise<boolean>;
+  /** A completed reminder of the list, chosen from the suggestions: open again, not a copy. */
+  onRevive?: (r: Reminder) => void;
   label: string;
   /** The lists to choose from, when where it lands is a choice; otherwise null. */
   lists: ReminderList[] | null;
@@ -2824,6 +2838,48 @@ const AddReminder = memo(function AddReminder({
     return understood(q) ? q : null;
   }, [draft, literal]);
   const options = useMemo(() => lists?.map((l) => ({ value: l.guid, label: l.title })) ?? [], [lists]);
+  // What this list has already had done, offered while a new one is typed — as the phone
+  // suggests last week's shopping. Read once a line is begun, again for another list.
+  const [done, setDone] = useState<{ list: string; items: Reminder[] } | null>(null);
+  const suggestId = useId();
+  const [picked, setPicked] = useState(0);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (!onRevive || !draft.trim() || done?.list === target) return;
+    let live = true;
+    api.remindersIn(target, true).then(
+      (all) => {
+        if (!live || !Array.isArray(all)) return;
+        const items = all.filter((r) => r.completedAt).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+        setDone({ list: target, items });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [draft, target, onRevive, done?.list]);
+  const suggestions = useMemo(() => {
+    const typed = plainWords(draft);
+    if (!typed || closed || !done || done.list !== target) return [];
+    const seen = new Set<string>();
+    const starts: Reminder[] = [];
+    const inside: Reminder[] = [];
+    for (const r of done.items) {
+      const title = plainWords(r.title);
+      if (!title || seen.has(title) || !title.includes(typed)) continue;
+      seen.add(title);
+      (title.startsWith(typed) ? starts : inside).push(r);
+    }
+    return [...starts, ...inside].slice(0, 6);
+  }, [draft, done, target, closed]);
+  const revive = (r: Reminder) => {
+    setDraft("");
+    setLiteral(false);
+    setPicked(0);
+    setDone((current) => current && ({ ...current, items: current.items.filter((item) => item.guid !== r.guid) }));
+    onRevive?.(r);
+  };
   return (
     <form
       className="rx-add"
@@ -2850,10 +2906,58 @@ const AddReminder = memo(function AddReminder({
         onChange={(e) => {
           setDraft(e.target.value);
           setLiteral(false);
+          setPicked(0);
+          setClosed(false);
+        }}
+        onKeyDown={(e) => {
+          if (!suggestions.length) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setPicked((i) => Math.min(suggestions.length - 1, i + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setPicked((i) => Math.max(0, i - 1));
+          } else if (e.key === "Tab" && !e.shiftKey) {
+            e.preventDefault();
+            revive(suggestions[picked] ?? suggestions[0]);
+          } else if (e.key === "Escape") {
+            setClosed(true);
+          }
         }}
         placeholder={t("reminders.newReminder")}
         aria-label={label}
+        // A combobox, as the tag field's: the suggestion the arrows are on is the one read out.
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={suggestions.length > 0}
+        aria-controls={suggestions.length > 0 ? suggestId : undefined}
+        aria-activedescendant={suggestions[picked] ? `${suggestId}-${picked}` : undefined}
       />
+      {suggestions.length > 0 && (
+        <div className="rx-suggest">
+          <span className="rx-suggest-head" aria-hidden="true">{t("reminders.suggestDone")}</span>
+          <ul id={suggestId} role="listbox" aria-label={t("reminders.suggestDone")}>
+            {suggestions.map((r, i) => (
+              <li
+                key={r.guid}
+                id={`${suggestId}-${i}`}
+                role="option"
+                aria-selected={i === picked}
+                className={`rx-suggest-item${i === picked ? " is-picked" : ""}`}
+                onMouseEnter={() => setPicked(i)}
+                // Taken on press, before the field loses its focus; only the main button picks.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (e.button === 0) revive(r);
+                }}
+              >
+                <span className="rx-suggest-tick" aria-hidden="true">✓</span>
+                <span className="rx-suggest-title">{r.title}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {/* From a built-in view, where it lands is a real choice, so it is shown — but only
           once something is being typed, not as a permanent control on the screen. */}
       {lists && draft.trim() && (
@@ -3158,6 +3262,40 @@ const ReminderRow = memo(function ReminderRow({
 
         {isOpen && (
           <div className="rx-detail" role="group" aria-label={t("reminders.infoFor", { title: reminder.title })}>
+            <div className="rx-detail-head">
+              {/* The title, edited here too: Return or leaving the field saves it. */}
+              <textarea
+                className="field rx-detail-title"
+                rows={1}
+                defaultValue={reminder.title}
+                key={reminder.title}
+                placeholder={t("reminders.newReminder")}
+                aria-label={t("reminders.renameItem", { title: reminder.title })}
+                onInput={(e) => {
+                  const el = e.currentTarget;
+                  el.style.height = "auto";
+                  el.style.height = `${el.scrollHeight}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  } else if (e.key === "Escape") {
+                    // Put back as it was, as the row's own title field does.
+                    e.stopPropagation();
+                    e.currentTarget.value = reminder.title;
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={(e) => {
+                  const typed = e.currentTarget.value.replace(/\s*\n\s*/g, " ").trim();
+                  if (typed && typed !== reminder.title) void act.current.rename(reminder, typed);
+                }}
+              />
+              <button type="button" className="rx-detail-close" aria-label={t("common.close")} onClick={() => act.current.setOpenGuid(null)}>
+                ✕
+              </button>
+            </div>
             <label className="rx-field rx-field-notes">
               <span>{t("reminders.notes")}</span>
               <textarea
