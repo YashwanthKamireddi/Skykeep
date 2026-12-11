@@ -6,7 +6,18 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 fail=0
+# GATE_SHARD="k/n" (the GitHub gate, .github/workflows/gate.yml): this run takes every n-th suite,
+# starting at the k-th, and only shard 0 runs the checks and the Rust lane; every shard builds
+# and warms what its suites need. Unset, everything runs here, as always.
+SHARD_K=0; SHARD_N=1
+if [ -n "${GATE_SHARD:-}" ]; then SHARD_K=${GATE_SHARD%%/*}; SHARD_N=${GATE_SHARD##*/}; fi
+seen=0
 step() {
+  case "$1" in "frontend build"|"warm the browsers") ;; *) [ "$SHARD_K" = 0 ] || return 0 ;; esac
+  run_step "$@"
+}
+# A step whatever the shard: a timed suite this shard took.
+run_step() {
   printf '\n\033[1m── %s ──\033[0m\n' "$1"; shift
   if "$@"; then printf '\033[32mok\033[0m\n'; else printf '\033[31mFAILED\033[0m\n'; fail=1; fi
 }
@@ -31,6 +42,7 @@ names=() pids=() later=()
 timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
+  seen=$((seen + 1)); [ $(( (seen - 1) % SHARD_N )) -eq "$SHARD_K" ] || return 0
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
   local i=${#names[@]}; names+=("$name")
   while :; do
@@ -103,8 +115,8 @@ rust_lane() {
   step "windows compiles" cargo check --workspace --tests --target x86_64-pc-windows-gnu
   return "$fail"
 }
-rust_lane >"$out/rust.log" 2>&1 &
-rust_pid=$!
+rust_pid=""
+if [ "$SHARD_K" = 0 ]; then rust_lane >"$out/rust.log" 2>&1 & rust_pid=$!; fi
 
 step "typescript"       npx tsc --noEmit
 step "calendar layout"  node --test .uiverify/calendar-model.test.mjs
@@ -121,7 +133,9 @@ trap 'kill $preview 2>/dev/null' EXIT
 for _ in $(seq 20); do curl -sf -o /dev/null http://localhost:4173/ && break; sleep 0.5; done
 
 export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1
-step "webkit: set up"   .uiverify/webkit-libs.sh
+# Playwright's WebKit on this Arch machine needs the shim; a runner given Playwright's own system
+# dependencies (playwright install --with-deps, gate.yml) does not.
+[ -n "${GATE_SYSTEM_DEPS:-}" ] || step "webkit: set up"   .uiverify/webkit-libs.sh
 
 pooled "content policy"   node .uiverify/csp.mjs
 pooled "sign out"         node .uiverify/signout.mjs
@@ -722,11 +736,13 @@ for i in "${!names[@]}"; do
 done
 # The checks that measure time, alone on a quiet machine (the Rust lane may still be running, so
 # it is waited for first).
-wait "$rust_pid"; rust_rc=$?
-cat "$out/rust.log"; [ "$rust_rc" -eq 0 ] || fail=1
+if [ -n "$rust_pid" ]; then
+  wait "$rust_pid"; rust_rc=$?
+  cat "$out/rust.log"; [ "$rust_rc" -eq 0 ] || fail=1
+fi
 # Each engine warmed first: the first launch after the build measured a cold disk, not the app.
 step "warm the browsers" bash -c 'node .uiverify/warm.mjs && ENGINE=webkit node .uiverify/warm.mjs'
-for t in "${later[@]}"; do eval "step \"\${t%%$'\x1f'*}\" ${t#*$'\x1f'}"; done
+for t in "${later[@]}"; do eval "run_step \"\${t%%$'\x1f'*}\" ${t#*$'\x1f'}"; done
 rm -rf "$out"
 
 printf '\n'
