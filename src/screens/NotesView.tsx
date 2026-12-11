@@ -80,6 +80,24 @@ function keptFoldersWidth(): number | null {
     return null;
   }
 }
+/** The list of notes' width, dragged at its edge: no wider than the folders may be. */
+const LIST_KEY = "skykeep.notes.listWidth";
+const clampList = (w: number) => Math.round(Math.max(220, Math.min(420, w)));
+function keptListWidth(): number | null {
+  try {
+    const n = Number(window.localStorage.getItem(LIST_KEY));
+    return n > 0 ? clampList(n) : null;
+  } catch {
+    return null;
+  }
+}
+function keepListWidth(w: number) {
+  try {
+    window.localStorage.setItem(LIST_KEY, String(w));
+  } catch {
+    /* a width not kept is only a width not kept */
+  }
+}
 function keepFoldersWidth(w: number) {
   try {
     window.localStorage.setItem(FOLDERS_KEY, String(w));
@@ -345,6 +363,7 @@ export function NotesView() {
   const notesRef = useRef<HTMLDivElement | null>(null);
   const foldersRef = useRef<HTMLElement | null>(null);
   const [foldersWidth, setFoldersWidth] = useState<number | null>(keptFoldersWidth);
+  const [listWidth, setListWidth] = useState<number | null>(keptListWidth);
 
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const kept = useRef(foldersWidth !== null);
@@ -1645,7 +1664,10 @@ export function NotesView() {
     <div
       className={`notes${detail ? " is-detail" : ""}`}
       ref={notesRef}
-      style={foldersWidth ? ({ "--folders-w": `${foldersWidth}px` } as React.CSSProperties) : undefined}
+      style={{
+        ...(foldersWidth ? { "--folders-w": `${foldersWidth}px` } : {}),
+        ...(listWidth ? { "--list-w": `${listWidth}px` } : {}),
+      } as React.CSSProperties}
     >
       <NotePicture />
       <div
@@ -1681,6 +1703,37 @@ export function NotesView() {
             setFoldersWidth(w);
             keepFoldersWidth(w);
           }
+        }}
+      />
+      <div
+        className="notes-list-edge"
+        role="separator"
+        aria-label={t("notes.resizeList")}
+        aria-orientation="vertical"
+        aria-valuemin={220}
+        aria-valuemax={420}
+        aria-valuenow={listWidth ?? 320}
+        tabIndex={0}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          const pane = foldersRef.current?.getBoundingClientRect();
+          if (pane) setListWidth(clampList(event.clientX - pane.right));
+        }}
+        onLostPointerCapture={() => {
+          if (listWidth !== null) keepListWidth(listWidth);
+        }}
+        onKeyDown={(event) => {
+          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === "Home" ? 220 : event.key === "End" ? 420 :
+            clampList((listWidth ?? 320) + (event.key === "ArrowLeft" ? -10 : 10));
+          setListWidth(next);
+          keepListWidth(next);
         }}
       />
       <aside className="notes-folders" aria-label={t("notes.foldersAria")} ref={foldersRef}>
@@ -2120,6 +2173,7 @@ export function NotesView() {
               onStatus={setStatus}
               onBlur={leave}
               found={composing ? undefined : foundWords}
+              noteGuid={composing ? null : open?.guid}
             />
           </div>
           {attaching && (

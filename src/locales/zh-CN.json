@@ -615,7 +615,10 @@
     "linkOpen": "打开链接",
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
-    "linkRemove": "移除链接"
+    "linkRemove": "移除链接",
+    "resizeList": "调整备忘录列表宽度",
+    "foldSection": "折叠标题",
+    "unfoldSection": "展开标题"
   },
   "photos": {
     "title": "标题",
@@ -844,6 +847,7 @@
     "deletedMany": "已删除 {count} 个项目"
   },
   "reminders": {
+    "suggestDone": "此列表中已完成的提醒事项",
     "title": "提醒事项",
     "smartList": "智能列表",
     "newReminder": "新提醒事项",
@@ -1083,7 +1087,10 @@
     "urgentOn": "开",
     "listInfoTitle": "“{title}”信息",
     "urlFor": "“{title}”的 URL",
-    "others": "其他"
+    "others": "其他",
+    "newInSection": "在“{name}”中新建提醒事项",
+    "collapseGroup": "折叠“{name}”",
+    "expandGroup": "展开“{name}”"
   },
   "calendar": {
     "newEvent": "新日程",

@@ -552,8 +552,9 @@ pub fn issue_url(
         .unwrap_or_default()
         .to_string();
     let area = words.area.trim();
-    let log =
-        format!("The attached {zip} has the full report, made by Settings › Report a Problem.");
+    // A link can fill in text but never attach a file, so the box asks for the zip rather than
+    // saying it is there: worded as "attached", reports came without it (#519, #593).
+    let log = format!("Drag {zip} from the Skykeep folder in Downloads into this box.");
     let build = |said: &str| {
         let title: String = format!("{area}: {said}").chars().take(120).collect();
         format!(
@@ -958,7 +959,7 @@ mod tests {
         assert!(url.starts_with("https://github.com/YashwanthKamireddi/Skykeep/issues/new?template=bug_report.yml&title=iCloud%20Drive%3A%20a%20long"));
         assert!(url.contains("&version=0.1.58&"));
         assert!(url.contains("&system=Fedora%20Linux%2043&"));
-        assert!(url.contains("&log=The%20attached%20Skykeep%20report"));
+        assert!(url.contains("&log=Drag%20Skykeep%20report%202026-12-03%2021.07.30.zip%20from%20the%20Skykeep%20folder%20in%20Downloads%20into%20this%20box."));
         let short = issue_url(
             &words,
             "What happened: It hangs & stops\n",
