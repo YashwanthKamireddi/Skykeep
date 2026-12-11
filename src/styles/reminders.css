@@ -623,6 +623,9 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 }
 .rx-section-fold:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .rx-section-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+/* A section's own field at its foot (SectionAdd): a line of the list, laid out as the add field
+   above the list rather than as a reminder's row. */
+.rx-row.rx-section-add { display: block; margin-bottom: 10px; }
 .rx-detail-head {
   display: flex; align-items: flex-start; gap: 10px;
   padding-bottom: 6px; border-bottom: var(--hairline) solid var(--separator);

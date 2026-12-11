@@ -615,7 +615,8 @@
     "styleMono": "Monospaced",
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
-    "styleNumbered": "Numbered List"
+    "styleNumbered": "Numbered List",
+    "resizeList": "Resize notes list"
   },
   "photos": {
     "title": "Title",
@@ -1085,6 +1086,7 @@
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
     "urlFor": "URL for {title}",
+    "newInSection": "New Reminder in {name}",
     "collapseGroup": "Collapse {name}",
     "expandGroup": "Expand {name}"
   },

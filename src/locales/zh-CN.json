@@ -615,7 +615,8 @@
     "linkOpen": "打开链接",
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
-    "linkRemove": "移除链接"
+    "linkRemove": "移除链接",
+    "resizeList": "调整备忘录列表宽度"
   },
   "photos": {
     "title": "标题",
@@ -1085,6 +1086,7 @@
     "listInfoTitle": "“{title}”信息",
     "urlFor": "“{title}”的 URL",
     "others": "其他",
+    "newInSection": "在“{name}”中新建提醒事项",
     "collapseGroup": "折叠“{name}”",
     "expandGroup": "展开“{name}”"
   },
