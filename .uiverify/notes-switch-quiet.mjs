@@ -126,13 +126,10 @@ await page.waitForTimeout(500);
 await page.locator(".note-rich p").last().click();
 await page.keyboard.press("End");
 await page.waitForTimeout(200);
-const before = await page.evaluate(() => ({ rows: window.__rowRenders, commits: window.__commits }));
-await page.keyboard.type(" and blinds", { delay: 30 });
-await page.waitForTimeout(300);
-const typed = await page.evaluate(() => ({ rows: window.__rowRenders, commits: window.__commits }));
-ok(typed.rows - before.rows === 0, `typing eleven characters draws no row of the list again  (${typed.rows - before.rows} rows drawn)`);
-
-// Moving the cursor within a line changes nothing on the bar: nothing is drawn for it.
+// Moving the cursor within a line changes nothing on the bar: nothing is drawn for it. Before
+// any typing, so no save is waiting: measured after the typing below, the pause-then-save
+// (900 ms, NotesView) could fall inside these keys on a busy machine and its commits were
+// counted as the cursor's.
 await page.keyboard.press("Home");
 await page.waitForTimeout(100);
 const moved0 = await page.evaluate(() => window.__commits);
@@ -140,6 +137,14 @@ for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
 await page.waitForTimeout(150);
 const moved = await page.evaluate(() => window.__commits) - moved0;
 ok(moved === 0, `moving the cursor along a line commits nothing  (${moved} commits)`);
+await page.keyboard.press("End");
+await page.waitForTimeout(200);
+
+const before = await page.evaluate(() => ({ rows: window.__rowRenders, commits: window.__commits }));
+await page.keyboard.type(" and blinds", { delay: 30 });
+await page.waitForTimeout(300);
+const typed = await page.evaluate(() => ({ rows: window.__rowRenders, commits: window.__commits }));
+ok(typed.rows - before.rows === 0, `typing eleven characters draws no row of the list again  (${typed.rows - before.rows} rows drawn)`);
 
 // And what was typed is saved, once, as typed.
 await page.waitForTimeout(1300);

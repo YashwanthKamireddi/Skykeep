@@ -22,8 +22,13 @@ out=$(mktemp -d)
 names=() pids=() later=()
 # Also alone: photos-strip opens a 2,000-photo library (under six browsers its window took past
 # 30 s to appear), and contacts-lists times "at once" in both modes (9 and 10 Nov, each failed
-# only in the pool and passed 3 of 3 alone).
-timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*) return 0 ;; esac; return 1; }
+# only in the pool and passed 3 of 3 alone). The same for the checks with a clock in them: a
+# step or a write "at once" in so many milliseconds (calendar-optimistic, contacts-keys,
+# drive-select, drive-paste, list-walk, reminders-perf), a frame-by-frame capture (photos-close,
+# photos-viewer-frames, photos-slideshow, photos-loading) and a take-over inside a 450 ms glide
+# (photos-glide-takeover). calendar-optimistic and contacts-keys failed in a pool of three at a
+# load of 20 and passed alone (11 Dec).
+timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
@@ -132,6 +137,8 @@ pooled "notes list width" node .uiverify/notes-list-width.mjs
 pooled "webkit: notes list width" env ENGINE=webkit node .uiverify/notes-list-width.mjs
 pooled "notes link menu" node .uiverify/notes-link-menu.mjs
 pooled "webkit: notes link menu" env ENGINE=webkit node .uiverify/notes-link-menu.mjs
+pooled "notes own window" node .uiverify/notes-own-window.mjs
+pooled "webkit: notes own window" env ENGINE=webkit node .uiverify/notes-own-window.mjs
 pooled "launcher status"    node .uiverify/launcher-status.mjs
 pooled "webkit: launcher status" env ENGINE=webkit node .uiverify/launcher-status.mjs
 pooled "german"             node .uiverify/german.mjs
@@ -385,6 +392,326 @@ pooled "downloaded"       node .uiverify/settings-downloaded.mjs
 pooled "small fixes"      node .uiverify/ui-small-bugs.mjs
 pooled "webkit: small fixes" env ENGINE=webkit node .uiverify/ui-small-bugs.mjs
 pooled "webkit: downloaded" env ENGINE=webkit node .uiverify/settings-downloaded.mjs
+
+# The whole app around the screens: keys that work anywhere, menus, sheets, appearance and themes,
+# search from Home, what a sync landing does, and the words in every language.
+pooled "a11y keys" node .uiverify/a11y-keys.mjs
+pooled "webkit: a11y keys" env ENGINE=webkit node .uiverify/a11y-keys.mjs
+pooled "appearance accent" node .uiverify/appearance-accent.mjs
+pooled "webkit: appearance accent" env ENGINE=webkit node .uiverify/appearance-accent.mjs
+pooled "appearance switch" node .uiverify/appearance-switch.mjs
+pooled "webkit: appearance switch" env ENGINE=webkit node .uiverify/appearance-switch.mjs
+pooled "app keys" node .uiverify/app-keys.mjs
+pooled "webkit: app keys" env ENGINE=webkit node .uiverify/app-keys.mjs
+pooled "app keys modal" node .uiverify/app-keys-modal.mjs
+pooled "webkit: app keys modal" env ENGINE=webkit node .uiverify/app-keys-modal.mjs
+pooled "design language" node .uiverify/design-language.mjs
+pooled "webkit: design language" env ENGINE=webkit node .uiverify/design-language.mjs
+pooled "float on top" node .uiverify/float-on-top.mjs
+pooled "webkit: float on top" env ENGINE=webkit node .uiverify/float-on-top.mjs
+pooled "frost surfaces" node .uiverify/frost-surfaces.mjs
+pooled "webkit: frost surfaces" env ENGINE=webkit node .uiverify/frost-surfaces.mjs
+pooled "home search" node .uiverify/home-search.mjs
+pooled "webkit: home search" env ENGINE=webkit node .uiverify/home-search.mjs
+pooled "intake" node .uiverify/intake.mjs
+pooled "webkit: intake" env ENGINE=webkit node .uiverify/intake.mjs
+pooled "keyring notice" node .uiverify/keyring-notice.mjs
+pooled "webkit: keyring notice" env ENGINE=webkit node .uiverify/keyring-notice.mjs
+pooled "list arrival" node .uiverify/list-arrival.mjs
+pooled "webkit: list arrival" env ENGINE=webkit node .uiverify/list-arrival.mjs
+pooled "list walk" node .uiverify/list-walk.mjs
+pooled "webkit: list walk" env ENGINE=webkit node .uiverify/list-walk.mjs
+pooled "menu aim" node .uiverify/menu-aim.mjs
+pooled "webkit: menu aim" env ENGINE=webkit node .uiverify/menu-aim.mjs
+pooled "menu keys" node .uiverify/menu-keys.mjs
+pooled "webkit: menu keys" env ENGINE=webkit node .uiverify/menu-keys.mjs
+pooled "reveal addressed" node .uiverify/reveal-addressed.mjs
+pooled "webkit: reveal addressed" env ENGINE=webkit node .uiverify/reveal-addressed.mjs
+pooled "sheet focus" node .uiverify/sheet-focus.mjs
+pooled "webkit: sheet focus" env ENGINE=webkit node .uiverify/sheet-focus.mjs
+pooled "shell quiet" node .uiverify/shell-quiet.mjs
+pooled "webkit: shell quiet" env ENGINE=webkit node .uiverify/shell-quiet.mjs
+pooled "signin code route" node .uiverify/signin-code-route.mjs
+pooled "webkit: signin code route" env ENGINE=webkit node .uiverify/signin-code-route.mjs
+pooled "sync quiet" node .uiverify/sync-quiet.mjs
+pooled "webkit: sync quiet" env ENGINE=webkit node .uiverify/sync-quiet.mjs
+pooled "theme design" node .uiverify/theme-design.mjs
+pooled "webkit: theme design" env ENGINE=webkit node .uiverify/theme-design.mjs
+pooled "theme files" node .uiverify/theme-files.mjs
+pooled "webkit: theme files" env ENGINE=webkit node .uiverify/theme-files.mjs
+pooled "time format" node .uiverify/time-format.mjs
+pooled "webkit: time format" env ENGINE=webkit node .uiverify/time-format.mjs
+pooled "translated rows" node .uiverify/translated-rows.mjs
+pooled "webkit: translated rows" env ENGINE=webkit node .uiverify/translated-rows.mjs
+pooled "zoom" node .uiverify/zoom.mjs
+pooled "webkit: zoom" env ENGINE=webkit node .uiverify/zoom.mjs
+# Calendar.
+pooled "calendar allday drag" node .uiverify/calendar-allday-drag.mjs
+pooled "webkit: calendar allday drag" env ENGINE=webkit node .uiverify/calendar-allday-drag.mjs
+pooled "calendar allday reminders" node .uiverify/calendar-allday-reminders.mjs
+pooled "webkit: calendar allday reminders" env ENGINE=webkit node .uiverify/calendar-allday-reminders.mjs
+pooled "calendar audit" node .uiverify/calendar-audit.mjs
+pooled "webkit: calendar audit" env ENGINE=webkit node .uiverify/calendar-audit.mjs
+pooled "calendar custom repeat" node .uiverify/calendar-custom-repeat.mjs
+pooled "webkit: calendar custom repeat" env ENGINE=webkit node .uiverify/calendar-custom-repeat.mjs
+pooled "calendar default" node .uiverify/calendar-default.mjs
+pooled "webkit: calendar default" env ENGINE=webkit node .uiverify/calendar-default.mjs
+pooled "calendar dragscroll" node .uiverify/calendar-dragscroll.mjs
+pooled "webkit: calendar dragscroll" env ENGINE=webkit node .uiverify/calendar-dragscroll.mjs
+pooled "calendar dst grid" node .uiverify/calendar-dst-grid.mjs
+pooled "webkit: calendar dst grid" env ENGINE=webkit node .uiverify/calendar-dst-grid.mjs
+pooled "calendar event contrast" node .uiverify/calendar-event-contrast.mjs
+pooled "webkit: calendar event contrast" env ENGINE=webkit node .uiverify/calendar-event-contrast.mjs
+pooled "calendar event keys" node .uiverify/calendar-event-keys.mjs
+pooled "webkit: calendar event keys" env ENGINE=webkit node .uiverify/calendar-event-keys.mjs
+pooled "calendar guests" node .uiverify/calendar-guests.mjs
+pooled "webkit: calendar guests" env ENGINE=webkit node .uiverify/calendar-guests.mjs
+pooled "calendar join" node .uiverify/calendar-join.mjs
+pooled "webkit: calendar join" env ENGINE=webkit node .uiverify/calendar-join.mjs
+pooled "calendar locale" node .uiverify/calendar-locale.mjs
+pooled "webkit: calendar locale" env ENGINE=webkit node .uiverify/calendar-locale.mjs
+pooled "calendar month bars" node .uiverify/calendar-month-bars.mjs
+pooled "webkit: calendar month bars" env ENGINE=webkit node .uiverify/calendar-month-bars.mjs
+pooled "calendar monthstep" node .uiverify/calendar-monthstep.mjs
+pooled "webkit: calendar monthstep" env ENGINE=webkit node .uiverify/calendar-monthstep.mjs
+pooled "calendar optimistic" node .uiverify/calendar-optimistic.mjs
+pooled "webkit: calendar optimistic" env ENGINE=webkit node .uiverify/calendar-optimistic.mjs
+pooled "calendar outbox" node .uiverify/calendar-outbox.mjs
+pooled "webkit: calendar outbox" env ENGINE=webkit node .uiverify/calendar-outbox.mjs
+pooled "calendar popover fits" node .uiverify/calendar-popover-fits.mjs
+pooled "webkit: calendar popover fits" env ENGINE=webkit node .uiverify/calendar-popover-fits.mjs
+pooled "calendar quick" node .uiverify/calendar-quick.mjs
+pooled "webkit: calendar quick" env ENGINE=webkit node .uiverify/calendar-quick.mjs
+pooled "calendar reminder card" node .uiverify/calendar-reminder-card.mjs
+pooled "webkit: calendar reminder card" env ENGINE=webkit node .uiverify/calendar-reminder-card.mjs
+pooled "calendar show as" node .uiverify/calendar-show-as.mjs
+pooled "webkit: calendar show as" env ENGINE=webkit node .uiverify/calendar-show-as.mjs
+pooled "calendar sidebar search" node .uiverify/calendar-sidebar-search.mjs
+pooled "webkit: calendar sidebar search" env ENGINE=webkit node .uiverify/calendar-sidebar-search.mjs
+pooled "calendar subscriptions" node .uiverify/calendar-subscriptions.mjs
+pooled "webkit: calendar subscriptions" env ENGINE=webkit node .uiverify/calendar-subscriptions.mjs
+pooled "calendar work week" node .uiverify/calendar-work-week.mjs
+pooled "webkit: calendar work week" env ENGINE=webkit node .uiverify/calendar-work-week.mjs
+# Contacts.
+pooled "contacts address" node .uiverify/contacts-address.mjs
+pooled "webkit: contacts address" env ENGINE=webkit node .uiverify/contacts-address.mjs
+pooled "contacts company" node .uiverify/contacts-company.mjs
+pooled "webkit: contacts company" env ENGINE=webkit node .uiverify/contacts-company.mjs
+pooled "contacts export all" node .uiverify/contacts-export-all.mjs
+pooled "webkit: contacts export all" env ENGINE=webkit node .uiverify/contacts-export-all.mjs
+pooled "contacts fields" node .uiverify/contacts-fields.mjs
+pooled "webkit: contacts fields" env ENGINE=webkit node .uiverify/contacts-fields.mjs
+pooled "contacts keys" node .uiverify/contacts-keys.mjs
+pooled "webkit: contacts keys" env ENGINE=webkit node .uiverify/contacts-keys.mjs
+pooled "contacts merge" node .uiverify/contacts-merge.mjs
+pooled "webkit: contacts merge" env ENGINE=webkit node .uiverify/contacts-merge.mjs
+pooled "contacts quiet" node .uiverify/contacts-quiet.mjs
+pooled "webkit: contacts quiet" env ENGINE=webkit node .uiverify/contacts-quiet.mjs
+pooled "contacts reopen place" node .uiverify/contacts-reopen-place.mjs
+pooled "webkit: contacts reopen place" env ENGINE=webkit node .uiverify/contacts-reopen-place.mjs
+pooled "contacts sort by" node .uiverify/contacts-sort-by.mjs
+pooled "webkit: contacts sort by" env ENGINE=webkit node .uiverify/contacts-sort-by.mjs
+# Drive.
+pooled "drive delete uploading" node .uiverify/drive-delete-uploading.mjs
+pooled "webkit: drive delete uploading" env ENGINE=webkit node .uiverify/drive-delete-uploading.mjs
+pooled "drive ends" node .uiverify/drive-ends.mjs
+pooled "webkit: drive ends" env ENGINE=webkit node .uiverify/drive-ends.mjs
+pooled "drive keep" node .uiverify/drive-keep.mjs
+pooled "webkit: drive keep" env ENGINE=webkit node .uiverify/drive-keep.mjs
+pooled "drive paste clash" node .uiverify/drive-paste-clash.mjs
+pooled "webkit: drive paste clash" env ENGINE=webkit node .uiverify/drive-paste-clash.mjs
+pooled "drive paste" node .uiverify/drive-paste.mjs
+pooled "webkit: drive paste" env ENGINE=webkit node .uiverify/drive-paste.mjs
+pooled "drive search" node .uiverify/drive-search.mjs
+pooled "webkit: drive search" env ENGINE=webkit node .uiverify/drive-search.mjs
+pooled "drive select" node .uiverify/drive-select.mjs
+pooled "webkit: drive select" env ENGINE=webkit node .uiverify/drive-select.mjs
+pooled "drive thumbs" node .uiverify/drive-thumbs.mjs
+pooled "webkit: drive thumbs" env ENGINE=webkit node .uiverify/drive-thumbs.mjs
+pooled "drive two downloads" node .uiverify/drive-two-downloads.mjs
+pooled "webkit: drive two downloads" env ENGINE=webkit node .uiverify/drive-two-downloads.mjs
+pooled "drive watch" node .uiverify/drive-watch.mjs
+pooled "webkit: drive watch" env ENGINE=webkit node .uiverify/drive-watch.mjs
+# Notes.
+pooled "notes attachments" node .uiverify/notes-attachments.mjs
+pooled "webkit: notes attachments" env ENGINE=webkit node .uiverify/notes-attachments.mjs
+pooled "notes autosave quiet" node .uiverify/notes-autosave-quiet.mjs
+pooled "webkit: notes autosave quiet" env ENGINE=webkit node .uiverify/notes-autosave-quiet.mjs
+pooled "notes drawing link" node .uiverify/notes-drawing-link.mjs
+pooled "webkit: notes drawing link" env ENGINE=webkit node .uiverify/notes-drawing-link.mjs
+pooled "notes export" node .uiverify/notes-export.mjs
+pooled "webkit: notes export" env ENGINE=webkit node .uiverify/notes-export.mjs
+pooled "notes folder width" node .uiverify/notes-folder-width.mjs
+pooled "webkit: notes folder width" env ENGINE=webkit node .uiverify/notes-folder-width.mjs
+pooled "notes follow" node .uiverify/notes-follow.mjs
+pooled "webkit: notes follow" env ENGINE=webkit node .uiverify/notes-follow.mjs
+pooled "notes keys" node .uiverify/notes-keys.mjs
+pooled "webkit: notes keys" env ENGINE=webkit node .uiverify/notes-keys.mjs
+pooled "notes linetools" node .uiverify/notes-linetools.mjs
+pooled "webkit: notes linetools" env ENGINE=webkit node .uiverify/notes-linetools.mjs
+pooled "notes link schemes" node .uiverify/notes-link-schemes.mjs
+pooled "webkit: notes link schemes" env ENGINE=webkit node .uiverify/notes-link-schemes.mjs
+pooled "notes links pictures" node .uiverify/notes-links-pictures.mjs
+pooled "webkit: notes links pictures" env ENGINE=webkit node .uiverify/notes-links-pictures.mjs
+pooled "notes live caret" node .uiverify/notes-live-caret.mjs
+pooled "webkit: notes live caret" env ENGINE=webkit node .uiverify/notes-live-caret.mjs
+pooled "notes locked" node .uiverify/notes-locked.mjs
+pooled "webkit: notes locked" env ENGINE=webkit node .uiverify/notes-locked.mjs
+pooled "notes move checked" node .uiverify/notes-move-checked.mjs
+pooled "webkit: notes move checked" env ENGINE=webkit node .uiverify/notes-move-checked.mjs
+pooled "notes numbered" node .uiverify/notes-numbered.mjs
+pooled "webkit: notes numbered" env ENGINE=webkit node .uiverify/notes-numbered.mjs
+pooled "notes open quiet" node .uiverify/notes-open-quiet.mjs
+pooled "webkit: notes open quiet" env ENGINE=webkit node .uiverify/notes-open-quiet.mjs
+pooled "notes paste plain" node .uiverify/notes-paste-plain.mjs
+pooled "webkit: notes paste plain" env ENGINE=webkit node .uiverify/notes-paste-plain.mjs
+pooled "notes quote" node .uiverify/notes-quote.mjs
+pooled "webkit: notes quote" env ENGINE=webkit node .uiverify/notes-quote.mjs
+pooled "notes reopen place" node .uiverify/notes-reopen-place.mjs
+pooled "webkit: notes reopen place" env ENGINE=webkit node .uiverify/notes-reopen-place.mjs
+pooled "notes row menu" node .uiverify/notes-row-menu.mjs
+pooled "webkit: notes row menu" env ENGINE=webkit node .uiverify/notes-row-menu.mjs
+pooled "notes saved links" node .uiverify/notes-saved-links.mjs
+pooled "webkit: notes saved links" env ENGINE=webkit node .uiverify/notes-saved-links.mjs
+pooled "notes search marks" node .uiverify/notes-search-marks.mjs
+pooled "webkit: notes search marks" env ENGINE=webkit node .uiverify/notes-search-marks.mjs
+pooled "notes shared" node .uiverify/notes-shared.mjs
+pooled "webkit: notes shared" env ENGINE=webkit node .uiverify/notes-shared.mjs
+pooled "notes switch quiet" node .uiverify/notes-switch-quiet.mjs
+pooled "webkit: notes switch quiet" env ENGINE=webkit node .uiverify/notes-switch-quiet.mjs
+pooled "notes table typing" node .uiverify/notes-table-typing.mjs
+pooled "webkit: notes table typing" env ENGINE=webkit node .uiverify/notes-table-typing.mjs
+pooled "notes tags" node .uiverify/notes-tags.mjs
+pooled "webkit: notes tags" env ENGINE=webkit node .uiverify/notes-tags.mjs
+pooled "notes trash readonly" node .uiverify/notes-trash-readonly.mjs
+pooled "webkit: notes trash readonly" env ENGINE=webkit node .uiverify/notes-trash-readonly.mjs
+pooled "notes view options" node .uiverify/notes-view-options.mjs
+pooled "webkit: notes view options" env ENGINE=webkit node .uiverify/notes-view-options.mjs
+# Photos.
+pooled "photos anchor" node .uiverify/photos-anchor.mjs
+pooled "webkit: photos anchor" env ENGINE=webkit node .uiverify/photos-anchor.mjs
+pooled "photos arrival" node .uiverify/photos-arrival.mjs
+pooled "webkit: photos arrival" env ENGINE=webkit node .uiverify/photos-arrival.mjs
+pooled "photos burst live" node .uiverify/photos-burst-live.mjs
+pooled "webkit: photos burst live" env ENGINE=webkit node .uiverify/photos-burst-live.mjs
+pooled "photos close" node .uiverify/photos-close.mjs
+pooled "webkit: photos close" env ENGINE=webkit node .uiverify/photos-close.mjs
+pooled "photos compact" node .uiverify/photos-compact.mjs
+pooled "webkit: photos compact" env ENGINE=webkit node .uiverify/photos-compact.mjs
+pooled "photos copy" node .uiverify/photos-copy.mjs
+pooled "webkit: photos copy" env ENGINE=webkit node .uiverify/photos-copy.mjs
+pooled "photos fullscreen" node .uiverify/photos-fullscreen.mjs
+pooled "webkit: photos fullscreen" env ENGINE=webkit node .uiverify/photos-fullscreen.mjs
+pooled "photos glide takeover" node .uiverify/photos-glide-takeover.mjs
+pooled "webkit: photos glide takeover" env ENGINE=webkit node .uiverify/photos-glide-takeover.mjs
+pooled "photos hidden lock" node .uiverify/photos-hidden-lock.mjs
+pooled "webkit: photos hidden lock" env ENGINE=webkit node .uiverify/photos-hidden-lock.mjs
+pooled "photos jump" node .uiverify/photos-jump.mjs
+pooled "webkit: photos jump" env ENGINE=webkit node .uiverify/photos-jump.mjs
+pooled "photos levels added" node .uiverify/photos-levels-added.mjs
+pooled "webkit: photos levels added" env ENGINE=webkit node .uiverify/photos-levels-added.mjs
+pooled "photos loading" node .uiverify/photos-loading.mjs
+pooled "webkit: photos loading" env ENGINE=webkit node .uiverify/photos-loading.mjs
+pooled "photos narrow" node .uiverify/photos-narrow.mjs
+pooled "webkit: photos narrow" env ENGINE=webkit node .uiverify/photos-narrow.mjs
+pooled "photos oldest at foot" node .uiverify/photos-oldest-at-foot.mjs
+pooled "webkit: photos oldest at foot" env ENGINE=webkit node .uiverify/photos-oldest-at-foot.mjs
+pooled "photos place still" node .uiverify/photos-place-still.mjs
+pooled "webkit: photos place still" env ENGINE=webkit node .uiverify/photos-place-still.mjs
+pooled "photos resize" node .uiverify/photos-resize.mjs
+pooled "webkit: photos resize" env ENGINE=webkit node .uiverify/photos-resize.mjs
+pooled "photos search place" node .uiverify/photos-search-place.mjs
+pooled "webkit: photos search place" env ENGINE=webkit node .uiverify/photos-search-place.mjs
+pooled "photos shared" node .uiverify/photos-shared.mjs
+pooled "webkit: photos shared" env ENGINE=webkit node .uiverify/photos-shared.mjs
+pooled "photos shortcuts" node .uiverify/photos-shortcuts.mjs
+pooled "webkit: photos shortcuts" env ENGINE=webkit node .uiverify/photos-shortcuts.mjs
+pooled "photos show over" node .uiverify/photos-show-over.mjs
+pooled "webkit: photos show over" env ENGINE=webkit node .uiverify/photos-show-over.mjs
+pooled "photos slideshow" node .uiverify/photos-slideshow.mjs
+pooled "webkit: photos slideshow" env ENGINE=webkit node .uiverify/photos-slideshow.mjs
+pooled "photos underlay" node .uiverify/photos-underlay.mjs
+pooled "webkit: photos underlay" env ENGINE=webkit node .uiverify/photos-underlay.mjs
+pooled "photos video" node .uiverify/photos-video.mjs
+pooled "webkit: photos video" env ENGINE=webkit node .uiverify/photos-video.mjs
+pooled "photos viewer frames" node .uiverify/photos-viewer-frames.mjs
+pooled "webkit: photos viewer frames" env ENGINE=webkit node .uiverify/photos-viewer-frames.mjs
+pooled "photos viewer gone" node .uiverify/photos-viewer-gone.mjs
+pooled "webkit: photos viewer gone" env ENGINE=webkit node .uiverify/photos-viewer-gone.mjs
+pooled "photos zoom step" node .uiverify/photos-zoom-step.mjs
+pooled "webkit: photos zoom step" env ENGINE=webkit node .uiverify/photos-zoom-step.mjs
+# Reminders.
+pooled "reminders completed" node .uiverify/reminders-completed.mjs
+pooled "webkit: reminders completed" env ENGINE=webkit node .uiverify/reminders-completed.mjs
+pooled "reminders detail writes" node .uiverify/reminders-detail-writes.mjs
+pooled "webkit: reminders detail writes" env ENGINE=webkit node .uiverify/reminders-detail-writes.mjs
+pooled "reminders keys after photos" node .uiverify/reminders-keys-after-photos.mjs
+pooled "webkit: reminders keys after photos" env ENGINE=webkit node .uiverify/reminders-keys-after-photos.mjs
+pooled "reminders list icons" node .uiverify/reminders-list-icons.mjs
+pooled "webkit: reminders list icons" env ENGINE=webkit node .uiverify/reminders-list-icons.mjs
+pooled "reminders narrow" node .uiverify/reminders-narrow.mjs
+pooled "webkit: reminders narrow" env ENGINE=webkit node .uiverify/reminders-narrow.mjs
+pooled "reminders next below" node .uiverify/reminders-next-below.mjs
+pooled "webkit: reminders next below" env ENGINE=webkit node .uiverify/reminders-next-below.mjs
+pooled "reminders parity" node .uiverify/reminders-parity.mjs
+pooled "webkit: reminders parity" env ENGINE=webkit node .uiverify/reminders-parity.mjs
+pooled "reminders perf" node .uiverify/reminders-perf.mjs
+pooled "webkit: reminders perf" env ENGINE=webkit node .uiverify/reminders-perf.mjs
+pooled "reminders pinned order" node .uiverify/reminders-pinned-order.mjs
+pooled "webkit: reminders pinned order" env ENGINE=webkit node .uiverify/reminders-pinned-order.mjs
+pooled "reminders quick add" node .uiverify/reminders-quick-add.mjs
+pooled "webkit: reminders quick add" env ENGINE=webkit node .uiverify/reminders-quick-add.mjs
+pooled "reminders reopen place" node .uiverify/reminders-reopen-place.mjs
+pooled "webkit: reminders reopen place" env ENGINE=webkit node .uiverify/reminders-reopen-place.mjs
+pooled "reminders repeat allday" node .uiverify/reminders-repeat-allday.mjs
+pooled "webkit: reminders repeat allday" env ENGINE=webkit node .uiverify/reminders-repeat-allday.mjs
+pooled "reminders repeat end" node .uiverify/reminders-repeat-end.mjs
+pooled "webkit: reminders repeat end" env ENGINE=webkit node .uiverify/reminders-repeat-end.mjs
+pooled "reminders repeat tick" node .uiverify/reminders-repeat-tick.mjs
+pooled "webkit: reminders repeat tick" env ENGINE=webkit node .uiverify/reminders-repeat-tick.mjs
+pooled "reminders scheduled subtask" node .uiverify/reminders-scheduled-subtask.mjs
+pooled "webkit: reminders scheduled subtask" env ENGINE=webkit node .uiverify/reminders-scheduled-subtask.mjs
+pooled "reminders section drag" node .uiverify/reminders-section-drag.mjs
+pooled "webkit: reminders section drag" env ENGINE=webkit node .uiverify/reminders-section-drag.mjs
+pooled "reminders shortcuts" node .uiverify/reminders-shortcuts.mjs
+pooled "webkit: reminders shortcuts" env ENGINE=webkit node .uiverify/reminders-shortcuts.mjs
+pooled "reminders subtask fold" node .uiverify/reminders-subtask-fold.mjs
+pooled "webkit: reminders subtask fold" env ENGINE=webkit node .uiverify/reminders-subtask-fold.mjs
+pooled "reminders tab focus" node .uiverify/reminders-tab-focus.mjs
+pooled "webkit: reminders tab focus" env ENGINE=webkit node .uiverify/reminders-tab-focus.mjs
+pooled "reminders tags" node .uiverify/reminders-tags.mjs
+pooled "webkit: reminders tags" env ENGINE=webkit node .uiverify/reminders-tags.mjs
+pooled "reminders today allday" node .uiverify/reminders-today-allday.mjs
+pooled "webkit: reminders today allday" env ENGINE=webkit node .uiverify/reminders-today-allday.mjs
+# Settings.
+pooled "settings drive folder" node .uiverify/settings-drive-folder.mjs
+pooled "webkit: settings drive folder" env ENGINE=webkit node .uiverify/settings-drive-folder.mjs
+pooled "settings export" node .uiverify/settings-export.mjs
+pooled "webkit: settings export" env ENGINE=webkit node .uiverify/settings-export.mjs
+pooled "settings flatpak" node .uiverify/settings-flatpak.mjs
+pooled "webkit: settings flatpak" env ENGINE=webkit node .uiverify/settings-flatpak.mjs
+pooled "settings free up" node .uiverify/settings-free-up.mjs
+pooled "webkit: settings free up" env ENGINE=webkit node .uiverify/settings-free-up.mjs
+pooled "settings icloud storage" node .uiverify/settings-icloud-storage.mjs
+pooled "webkit: settings icloud storage" env ENGINE=webkit node .uiverify/settings-icloud-storage.mjs
+pooled "settings narrow sections" node .uiverify/settings-narrow-sections.mjs
+pooled "webkit: settings narrow sections" env ENGINE=webkit node .uiverify/settings-narrow-sections.mjs
+pooled "settings nav" node .uiverify/settings-nav.mjs
+pooled "webkit: settings nav" env ENGINE=webkit node .uiverify/settings-nav.mjs
+pooled "settings no flip" node .uiverify/settings-no-flip.mjs
+pooled "webkit: settings no flip" env ENGINE=webkit node .uiverify/settings-no-flip.mjs
+pooled "settings photo cache" node .uiverify/settings-photo-cache.mjs
+pooled "webkit: settings photo cache" env ENGINE=webkit node .uiverify/settings-photo-cache.mjs
+pooled "settings scroll" node .uiverify/settings-scroll.mjs
+pooled "webkit: settings scroll" env ENGINE=webkit node .uiverify/settings-scroll.mjs
+pooled "settings sort checked" node .uiverify/settings-sort-checked.mjs
+pooled "webkit: settings sort checked" env ENGINE=webkit node .uiverify/settings-sort-checked.mjs
+pooled "settings storage" node .uiverify/settings-storage.mjs
+pooled "webkit: settings storage" env ENGINE=webkit node .uiverify/settings-storage.mjs
+pooled "settings windows" node .uiverify/settings-windows.mjs
+pooled "webkit: settings windows" env ENGINE=webkit node .uiverify/settings-windows.mjs
+pooled "settings window theme" node .uiverify/settings-window-theme.mjs
+pooled "webkit: settings window theme" env ENGINE=webkit node .uiverify/settings-window-theme.mjs
 
 
 wait "${pids[@]}" 2>/dev/null

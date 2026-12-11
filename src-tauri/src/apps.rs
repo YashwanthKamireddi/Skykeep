@@ -492,20 +492,40 @@ fn icon_of(key: &str) -> Option<tauri::image::Image<'static>> {
 
 /// The app's window made, hidden until drawn; `asking` is added to its address.
 fn make(app: &AppHandle, key: &str, asking: &str) {
+    make_as(
+        app,
+        key,
+        &label(key),
+        asking,
+        (1040.0, 720.0),
+        (480.0, 400.0),
+    );
+}
+
+/// A window of `key`'s app made as `label`, hidden until drawn, `size` at first and never
+/// under `least`: an app's own window, or a note's ([`note_window_open`]).
+fn make_as(
+    app: &AppHandle,
+    key: &str,
+    label: &str,
+    asking: &str,
+    size: (f64, f64),
+    least: (f64, f64),
+) {
     let Some((key, name)) = APPS.iter().find(|(k, _)| *k == key).copied() else {
         return;
     };
     crate::timing::mark(format_args!("app {key} asked"));
     let made = WebviewWindowBuilder::new(
         app,
-        label(key),
+        label,
         WebviewUrl::App(format!("index.html?app={key}{asking}").into()),
     )
     .title(name)
-    .inner_size(1040.0, 720.0)
-    .min_inner_size(480.0, 400.0)
+    .inner_size(size.0, size.1)
+    .min_inner_size(least.0, least.1)
     // See-through when the theme asks for frosted (frost.rs): decided as it is made.
-    .transparent(crate::frost::make(app, &label(key)))
+    .transparent(crate::frost::make(app, label))
     // Shown by its own window_ready, once it has drawn: never a blank frame.
     .visible(false)
     .build();
@@ -829,13 +849,78 @@ pub fn window_flushed(window: tauri::WebviewWindow, id: u64) {
     }
 }
 
-/// Signed out: every app's window goes, so the one sign-in is Skykeep's own window's.
+/// Signed out: every app's window goes, and every note's, so the one sign-in is Skykeep's own
+/// window's and nothing of the account stays on screen.
 pub fn close_all(app: &AppHandle) {
     for (key, _) in APPS {
         if let Some(w) = app.get_webview_window(&label(key)) {
             w.destroy().ok();
         }
     }
+    for (label, w) in app.webview_windows() {
+        if is_note_window(&label) {
+            w.destroy().ok();
+        }
+    }
+}
+
+/// How every note's own window is labelled: this, then the note's id.
+pub const NOTE_WINDOW: &str = "note-";
+
+/// Whether `label` is a note's own window.
+pub fn is_note_window(label: &str) -> bool {
+    label.starts_with(NOTE_WINDOW)
+}
+
+/// The label of `guid`'s own window, when it is a note id: letters, digits and dashes, as
+/// Apple's record names are (a label takes nothing else), never empty, never cut short — a
+/// longer one is refused rather than two notes sharing a window.
+fn note_window_label(guid: &str) -> Option<String> {
+    let fits = !guid.is_empty()
+        && guid.len() <= 64
+        && guid.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    fits.then(|| format!("{NOTE_WINDOW}{guid}"))
+}
+
+/// A note opened in a window of its own, as Notes on a Mac opens one: a note double-clicked in
+/// the list "opens in its own window" (support.apple.com/guide/notes/apd8b73d28be/mac), and
+/// Window > Open Note in New Window does it for the selected one. The note alone, with its
+/// bar; kept in front only when the person asks (the page's Keep on Top). One per note: asked
+/// again, the one there comes forward. Made as an app's window is (`make`): hidden until drawn,
+/// then put back at the size and place the last note window was left (main.rs: the window-state
+/// plugin knows them all as one, outside its window-ready hook, #62). Closed, it is closed for
+/// good once the page has written down what was typed (main.rs, `CloseRequested`).
+#[tauri::command]
+pub async fn note_window_open(app: AppHandle, guid: String) -> Result<(), String> {
+    let label = note_window_label(&guid).ok_or("That note can’t be opened in a window.")?;
+    if let Some(w) = app.get_webview_window(&label) {
+        // Still drawing its first frame: it shows itself once drawn.
+        if crate::first_show::owing(&label) {
+            return Ok(());
+        }
+        w.unminimize().ok();
+        show(&w);
+        return Ok(());
+    }
+    // Kept in front is asked of the window manager; a Wayland session has no way to ask it, so
+    // the page offers it only where it can be done.
+    let top = if crate::wayland_session() {
+        ""
+    } else {
+        "&top=1"
+    };
+    make_as(
+        &app,
+        "notes",
+        &label,
+        &format!("&float={guid}{top}"),
+        (460.0, 580.0),
+        (300.0, 240.0),
+    );
+    if app.get_webview_window(&label).is_none() {
+        return Err("The note’s window couldn’t be opened.".into());
+    }
+    Ok(())
 }
 
 /// Skykeep's window, asked from a page (an app's account card, Ctrl+,).
@@ -1298,5 +1383,23 @@ mod tests {
         assert!(!in_front(true, false, false, None));
         assert!(!in_front(true, true, true, None), "minimized");
         assert!(!in_front(false, false, true, None), "hidden");
+    }
+
+    /// A note's window is named for the note alone: an id that is not one, or one too long to
+    /// name it whole, opens nothing rather than another note's window.
+    #[test]
+    fn a_note_window_is_named_for_its_note() {
+        let id = "5F2C2B0E-8C1A-4E57-9B1D-0D3A6C9E7F11";
+        assert_eq!(
+            note_window_label(id).as_deref(),
+            Some("note-5F2C2B0E-8C1A-4E57-9B1D-0D3A6C9E7F11")
+        );
+        assert!(is_note_window(&note_window_label(id).unwrap()));
+        assert!(!is_note_window(&label("notes")));
+        for refused in ["", "a/b", "a b", "../x", "app-notes?x", "é"] {
+            assert_eq!(note_window_label(refused), None, "{refused:?}");
+        }
+        assert_eq!(note_window_label(&"a".repeat(65)), None);
+        assert!(note_window_label(&"a".repeat(64)).is_some());
     }
 }

@@ -8,9 +8,10 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
+import { AppWindow, ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, splitTitle, type NoteOrder, type Section } from "./notes/model";
 import { api, messageOf, nestFolders, noteMediaSrc, notesLockApi, type Note, type NoteFolder, type UnlockedNote } from "../lib/ipc";
 import { LockScreen } from "./notes/LockedNote";
@@ -42,6 +43,24 @@ import { useI18n } from "../lib/i18n";
 import { isText, keepPlace, keptPlace } from "../lib/place";
 
 const ALL = "__all__";
+
+/**
+ * The note this window is for, when it is a note's own window (`?float=<id>`, apps.rs
+ * `note_window_open`): that note alone, with its bar — no folders, no list, nothing kept as
+ * where Notes was left — and the window closed once the note is gone.
+ */
+const FLOAT = new URLSearchParams(window.location.search).get("float");
+
+/** This window's label, as Tauri tells each page its own; undefined outside Tauri. */
+const thisWindow = () =>
+  (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
+
+/** This window closed, as its close button closes it: the page is asked to write down what is
+ *  typed first (main.rs, `CloseRequested`). Only a note's own window may ask (note-window.json). */
+function closeThisWindow() {
+  const label = thisWindow();
+  if (label) void invoke("plugin:window|close", { label }).catch(() => {});
+}
 
 /** A new note's first line set as its title, as Notes sets it, unless it was given a style. */
 function titled(text: string, runs: Run[]): Run[] {
@@ -402,7 +421,7 @@ export function NotesView() {
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   /** Where Notes was left (lib/place): that folder, and that note open in it, once both are
    *  known to still be there. Read once; null once settled, either way. */
-  const left = useRef(keptPlace("notes", isText));
+  const left = useRef(FLOAT ? null : keptPlace("notes", isText));
   const [folder, setFolder] = useState<string>(() => left.current?.container ?? ALL);
   /** The folder shown is someone else's, shared with this account: nothing is made in it here. */
   const sharedFolder = folders.some((f) => f.guid === folder && f.sharedBy != null);
@@ -414,7 +433,7 @@ export function NotesView() {
   const today = dayOf(useClock());
   const sections = useMemo(() => groupNotes(notes, new Date(), listOrder), [notes, listOrder, today, lang]);
   const shownOrder = useMemo(() => sections.flatMap((g) => g.notes.map((n) => n.guid)), [sections]);
-  const [openGuid, setOpenGuid] = useState<string | null>(null);
+  const [openGuid, setOpenGuid] = useState<string | null>(FLOAT);
   /** `openGuid` as last drawn, for work that finishes later — a save landing — to tell whether
    *  the note it was for is still the one on screen. */
   const openGuidRef = useRef(openGuid);
@@ -502,7 +521,14 @@ export function NotesView() {
     const [found, list] = await Promise.all([
       api.noteFolders(),
       // Search reaches every folder, as Apple's does — a note is found wherever it is filed.
-      seeking
+      FLOAT
+        ? api.noteRow(FLOAT).then((note) => {
+            // Gone from the library (deleted for good, here or on another device): a note's
+            // own window has nothing left to show.
+            if (note === null) closeThisWindow();
+            return note ? [note] : [];
+          })
+        : seeking
         ? api.notesSearch(sought).then((found) =>
             scoped && Array.isArray(found) ? found.filter((n) => n.folderGuid === folder) : found)
         : api.notesIn(folder === ALL ? null : folder),
@@ -623,7 +649,7 @@ export function NotesView() {
   // Keep a note open across refreshes where possible; fall back to the first — but never
   // while a new note is being written, which has nothing open behind it on purpose.
   useEffect(() => {
-    if (composingRef.current) return;
+    if (FLOAT || composingRef.current) return;
     // The note Notes was left on, the first time the notes are in.
     const wanted = loaded && left.current ? left.current.item : null;
     if (loaded) left.current = null;
@@ -638,7 +664,7 @@ export function NotesView() {
   // Where Notes is now, kept for the next time it opens — once where it was left is settled,
   // so the moments before the library answers never stand in for it.
   useEffect(() => {
-    if (!loaded || left.current) return;
+    if (FLOAT || !loaded || left.current) return;
     keepPlace("notes", { container: folder, item: openGuid });
   }, [loaded, folder, openGuid]);
 
@@ -1211,8 +1237,10 @@ export function NotesView() {
     const order = shownOrder;
     const at = order.indexOf(gone);
     const next = order[at + 1] ?? order[at - 1] ?? null;
-    setOpenGuid(next);
-    await write(() => api.noteDelete(gone), (rows) => rows.filter((n) => n.guid !== gone));
+    if (!FLOAT) setOpenGuid(next);
+    const done = await write(() => api.noteDelete(gone), (rows) => rows.filter((n) => n.guid !== gone));
+    // A note's own window goes with its note.
+    if (FLOAT && done) closeThisWindow();
   }, [open, write, shownOrder, confirm]);
 
   /** Out of Recently Deleted and back into Notes — Apple's "Notes" folder where there is one. */
@@ -1220,7 +1248,11 @@ export function NotesView() {
     if (!open) return;
     const back = folders.some((f) => f.guid === DEFAULT_FOLDER) ? DEFAULT_FOLDER : null;
     const guid = open.guid;
-    await write(() => api.noteMove(guid, back), (rows) => rows.filter((n) => n.guid !== guid));
+    await write(
+      () => api.noteMove(guid, back),
+      // Out of Recently Deleted on screen; a note's own window keeps showing it, back in Notes.
+      (rows) => FLOAT ? rows.map((n) => (n.guid === guid ? { ...n, folderGuid: back } : n)) : rows.filter((n) => n.guid !== guid),
+    );
   }, [open, write, folders]);
 
   const moveTo = useCallback(
@@ -1476,6 +1508,9 @@ export function NotesView() {
       const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
       const k = e.key.toLowerCase();
       const k_ = keys.current;
+      // A note's own window has no list to step through or search, and makes no notes: only
+      // its note's own Delete.
+      if (FLOAT && !(mod && !e.shiftKey && !typing && (e.key === "Backspace" || e.key === "Delete"))) return;
       if (mod && !e.shiftKey && k === "n") {
         e.preventDefault();
         if (!e.repeat) void k_.create();
@@ -1586,9 +1621,24 @@ export function NotesView() {
     [folders, lang],
   );
 
+  /**
+   * The note in a window of its own (apps.rs `note_window_open`), as Notes on a Mac opens one —
+   * Window > Open Note in New Window, or the note double-clicked in the list
+   * (support.apple.com/guide/notes/apd8b73d28be/mac) — what was typed in it written down first,
+   * so the window opens on the note as it is.
+   */
+  const openInWindow = (guid: string) => {
+    void flush()
+      .then(() => api.noteWindowOpen(guid))
+      .catch((e) => setError(messageOf(e)));
+  };
+
   /** A row clicked: the one function for every row, so the list is not drawn again for it. */
   const pick = (note: Note, e: React.MouseEvent) => {
     pickedBy.current = e.detail > 0 ? "pointer" : "keys";
+    // Double-clicked: in a window of its own, as on a Mac. Not a locked note, whose password is
+    // asked where it is, nor one in Recently Deleted.
+    if (e.detail === 2 && !note.locked && note.folderGuid !== TRASH_FOLDER) openInWindow(note.guid);
     // A locked note clicked again, already open: on into its password field.
     if (e.detail > 0 && note.locked && note.guid === openGuid)
       document.querySelector<HTMLInputElement>(".notes .note-lock-field")?.focus();
@@ -1660,9 +1710,19 @@ export function NotesView() {
       : (folders.find((f) => f.guid === folder)?.title ?? t("sidebar.notes"));
   const saveFailed = error !== null;
 
+  // A note's own window is named for its note, as a Mac names one (Library names an app's own
+  // window for the app, and leaves this one to the note).
+  const windowTitle = FLOAT && open ? wordsOnly(open.title) || t("notes.newNote") : null;
+  useEffect(() => {
+    if (!windowTitle) return;
+    document.title = windowTitle;
+    const label = thisWindow();
+    if (label) void invoke("plugin:window|set_title", { label, value: windowTitle }).catch(() => {});
+  }, [windowTitle]);
+
   return (
     <div
-      className={`notes${detail ? " is-detail" : ""}`}
+      className={`notes${detail ? " is-detail" : ""}${FLOAT ? " is-float" : ""}`}
       ref={notesRef}
       style={{
         ...(foldersWidth ? { "--folders-w": `${foldersWidth}px` } : {}),
@@ -2018,6 +2078,16 @@ export function NotesView() {
             </p>
             {!composing && open && !open.locked && (
               <div className="toolbar-group note-bar-actions">
+                {!FLOAT && !inTrash && (
+                  <button
+                    className="tool note-open-window"
+                    aria-label={t("notes.openInWindow")}
+                    title={t("notes.openInWindow")}
+                    onClick={() => openInWindow(open.guid)}
+                  >
+                    <AppWindow size={17} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                )}
                 {!inTrash && open.editable && (
                   <>
                     <button

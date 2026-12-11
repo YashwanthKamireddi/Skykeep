@@ -8,7 +8,7 @@
 //! it (src/lib/i18n.ts `systemLanguage`). Every alert and menu item was English before, whatever
 //! the window spoke.
 //!
-//! Each word carries all six languages in one place, so none can be missing one; the test
+//! Each word carries all seven languages in one place, so none can be missing one; the test
 //! checks every translation keeps its placeholders.
 
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -25,16 +25,18 @@ pub enum Lang {
     Id,
     Fr,
     ZhTw,
+    Es,
 }
 
 impl Lang {
-    const ALL: [Lang; 6] = [
+    const ALL: [Lang; 7] = [
         Lang::En,
         Lang::De,
         Lang::ZhCn,
         Lang::Id,
         Lang::Fr,
         Lang::ZhTw,
+        Lang::Es,
     ];
 
     /// The window's language for a BCP 47 or POSIX tag ("de", "zh-Hant-HK", "fr_CA.UTF-8"),
@@ -59,6 +61,7 @@ impl Lang {
             "de" => Some(Lang::De),
             "fr" => Some(Lang::Fr),
             "id" | "in" => Some(Lang::Id),
+            "es" => Some(Lang::Es),
             "zh" if rest
                 .first()
                 .is_some_and(|r| matches!(*r, "hant" | "tw" | "hk" | "mo")) =>
@@ -86,7 +89,7 @@ pub fn load(library: &quince_core::Library) {
 }
 
 pub fn set(lang: Lang) {
-    // Lang::ALL has six entries: the index always fits.
+    // Lang::ALL has seven entries: the index always fits.
     CHOSEN.store(u8::try_from(lang.index()).unwrap_or(0), Ordering::Relaxed);
 }
 
@@ -145,7 +148,7 @@ pub fn sentences(first: &str, second: &str) -> String {
 }
 
 /// One thing said, in each language, in `Lang::ALL`'s order.
-pub struct Word([&'static str; 6]);
+pub struct Word([&'static str; 7]);
 
 impl Word {
     pub fn get(&self) -> &'static str {
@@ -158,8 +161,8 @@ impl Word {
 }
 
 macro_rules! words {
-    ($($name:ident = [$en:expr, $de:expr, $zh_cn:expr, $id:expr, $fr:expr, $zh_tw:expr];)*) => {
-        $(pub const $name: Word = Word([$en, $de, $zh_cn, $id, $fr, $zh_tw]);)*
+    ($($name:ident = [$en:expr, $de:expr, $zh_cn:expr, $id:expr, $fr:expr, $zh_tw:expr, $es:expr];)*) => {
+        $(pub const $name: Word = Word([$en, $de, $zh_cn, $id, $fr, $zh_tw, $es]);)*
         #[cfg(test)]
         const EVERY: &[(&str, &Word)] = &[$((stringify!($name), &$name)),*];
     };
@@ -168,38 +171,38 @@ macro_rules! words {
 // The labels match the window's own (src/locales: reminders.markCompleted, quick.openSkykeep,
 // sidebar names) and Apple's own words in each language where Apple has them.
 words! {
-    OPEN = ["Open", "Öffnen", "打开", "Buka", "Ouvrir", "打開"];
-    MARK_COMPLETED = ["Mark as Completed", "Als erledigt markieren", "标记为已完成", "Tandai sebagai Selesai", "Marquer comme terminé", "標示為已完成"];
-    REMIND_HOUR = ["Remind Me in 1 Hour", "In 1 Stunde erinnern", "1 小时后提醒我", "Ingatkan dalam 1 Jam", "Me le rappeler dans 1 heure", "1 小時後提醒我"];
-    REMIND_TOMORROW = ["Remind Me Tomorrow", "Morgen erinnern", "明天提醒我", "Ingatkan Besok", "Me le rappeler demain", "明天提醒我"];
-    TODAY = ["Today", "Heute", "今天", "Hari ini", "Aujourd’hui", "今天"];
-    TOMORROW = ["Tomorrow", "Morgen", "明天", "Besok", "Demain", "明天"];
-    IN_DAYS = ["In {n} days", "In {n} Tagen", "{n} 天后", "Dalam {n} hari", "Dans {n} jours", "{n} 天後"];
-    IN_DAY = ["In 1 day", "In 1 Tag", "1 天后", "Dalam 1 hari", "Dans 1 jour", "1 天後"];
-    NOW = ["Now", "Jetzt", "现在", "Sekarang", "Maintenant", "現在"];
-    IN_MINUTE = ["In 1 minute", "In 1 Minute", "1 分钟后", "Dalam 1 menit", "Dans 1 minute", "1 分鐘後"];
-    IN_MINUTES = ["In {n} minutes", "In {n} Minuten", "{n} 分钟后", "Dalam {n} menit", "Dans {n} minutes", "{n} 分鐘後"];
-    IN_HOUR = ["In 1 hour", "In 1 Stunde", "1 小时后", "Dalam 1 jam", "Dans 1 heure", "1 小時後"];
-    IN_HOURS = ["In {n} hours", "In {n} Stunden", "{n} 小时后", "Dalam {n} jam", "Dans {n} heures", "{n} 小時後"];
-    STARTED_MINUTE = ["Started 1 minute ago", "Vor 1 Minute begonnen", "1 分钟前开始", "Dimulai 1 menit lalu", "Commencé il y a 1 minute", "1 分鐘前開始"];
-    STARTED_MINUTES = ["Started {n} minutes ago", "Vor {n} Minuten begonnen", "{n} 分钟前开始", "Dimulai {n} menit lalu", "Commencé il y a {n} minutes", "{n} 分鐘前開始"];
-    NOTES = ["Notes", "Notizen", "备忘录", "Catatan", "Notes", "備忘錄"];
-    REMINDERS = ["Reminders", "Erinnerungen", "提醒事项", "Pengingat", "Rappels", "提醒事項"];
-    CALENDAR = ["Calendar", "Kalender", "日历", "Kalender", "Calendrier", "行事曆"];
-    CONTACTS = ["Contacts", "Kontakte", "通讯录", "Kontak", "Contacts", "聯絡人"];
-    DRIVE = ["Drive", "Drive", "云盘", "Drive", "Drive", "雲碟"];
-    PHOTOS = ["Photos", "Fotos", "照片", "Foto", "Photos", "照片"];
-    OPEN_SKYKEEP = ["Open Skykeep", "Skykeep öffnen", "打开 Skykeep", "Buka Skykeep", "Ouvrir Skykeep", "打開 Skykeep"];
-    QUIT_SKYKEEP = ["Quit Skykeep", "Skykeep beenden", "退出 Skykeep", "Keluar dari Skykeep", "Quitter Skykeep", "結束 Skykeep"];
-    STILL_HERE = ["Your copy on this computer is still here.", "Deine Kopie auf diesem Computer bleibt erhalten.", "此电脑上的副本仍然保留。", "Salinan Anda di komputer ini masih ada.", "Votre copie sur cet ordinateur est toujours là.", "此電腦上的副本仍然保留。"];
-    SIGN_IN_AGAIN = ["Sign in again to keep syncing", "Erneut anmelden, um weiter zu synchronisieren", "重新登录以继续同步", "Masuk lagi agar tetap sinkron", "Reconnectez-vous pour continuer la synchronisation", "重新登入以繼續同步"];
-    GET_A_CODE = ["Open Skykeep to get a code from Apple.", "Öffne Skykeep, um einen Code von Apple zu erhalten.", "打开 Skykeep 以获取 Apple 发送的验证码。", "Buka Skykeep untuk mendapatkan kode dari Apple.", "Ouvrez Skykeep pour obtenir un code d’Apple.", "打開 Skykeep 以取得 Apple 傳送的驗證碼。"];
-    SIGN_IN_TO_KEEP = ["Sign in to keep iCloud up to date", "Anmelden, um iCloud aktuell zu halten", "登录以保持 iCloud 为最新", "Masuk agar iCloud tetap terbaru", "Connectez-vous pour garder iCloud à jour", "登入以保持 iCloud 為最新"];
-    SIGNED_OUT = ["Apple signed Skykeep out.", "Apple hat Skykeep abgemeldet.", "Apple 已将 Skykeep 退出登录。", "Apple mengeluarkan Skykeep.", "Apple a déconnecté Skykeep.", "Apple 已將 Skykeep 登出。"];
-    AGREE_TERMS = ["Agree to Apple's new iCloud terms", "Den neuen iCloud-Bedingungen von Apple zustimmen", "同意 Apple 的新 iCloud 条款", "Setujui ketentuan iCloud baru dari Apple", "Acceptez les nouvelles conditions d’iCloud d’Apple", "同意 Apple 的新 iCloud 條款"];
-    AGREE_AT_ICLOUD = ["Sign in at icloud.com and agree to them.", "Melde dich bei icloud.com an und stimme ihnen zu.", "登录 icloud.com 并同意这些条款。", "Masuk di icloud.com dan setujui ketentuannya.", "Connectez-vous sur icloud.com et acceptez-les.", "登入 icloud.com 並同意這些條款。"];
-    FINISH_SETUP = ["Finish setting up iCloud", "iCloud fertig einrichten", "完成 iCloud 设置", "Selesaikan penyiapan iCloud", "Terminez la configuration d’iCloud", "完成 iCloud 設定"];
-    FINISH_AT_ICLOUD = ["Sign in at icloud.com to finish.", "Melde dich bei icloud.com an, um fertig zu werden.", "登录 icloud.com 以完成设置。", "Masuk di icloud.com untuk menyelesaikan.", "Connectez-vous sur icloud.com pour terminer.", "登入 icloud.com 以完成設定。"];
+    OPEN = ["Open", "Öffnen", "打开", "Buka", "Ouvrir", "打開", "Abrir"];
+    MARK_COMPLETED = ["Mark as Completed", "Als erledigt markieren", "标记为已完成", "Tandai sebagai Selesai", "Marquer comme terminé", "標示為已完成", "Marcar como completado"];
+    REMIND_HOUR = ["Remind Me in 1 Hour", "In 1 Stunde erinnern", "1 小时后提醒我", "Ingatkan dalam 1 Jam", "Me le rappeler dans 1 heure", "1 小時後提醒我", "Recordármelo en 1 hora"];
+    REMIND_TOMORROW = ["Remind Me Tomorrow", "Morgen erinnern", "明天提醒我", "Ingatkan Besok", "Me le rappeler demain", "明天提醒我", "Recordármelo mañana"];
+    TODAY = ["Today", "Heute", "今天", "Hari ini", "Aujourd’hui", "今天", "Hoy"];
+    TOMORROW = ["Tomorrow", "Morgen", "明天", "Besok", "Demain", "明天", "Mañana"];
+    IN_DAYS = ["In {n} days", "In {n} Tagen", "{n} 天后", "Dalam {n} hari", "Dans {n} jours", "{n} 天後", "En {n} días"];
+    IN_DAY = ["In 1 day", "In 1 Tag", "1 天后", "Dalam 1 hari", "Dans 1 jour", "1 天後", "En 1 día"];
+    NOW = ["Now", "Jetzt", "现在", "Sekarang", "Maintenant", "現在", "Ahora"];
+    IN_MINUTE = ["In 1 minute", "In 1 Minute", "1 分钟后", "Dalam 1 menit", "Dans 1 minute", "1 分鐘後", "En 1 minuto"];
+    IN_MINUTES = ["In {n} minutes", "In {n} Minuten", "{n} 分钟后", "Dalam {n} menit", "Dans {n} minutes", "{n} 分鐘後", "En {n} minutos"];
+    IN_HOUR = ["In 1 hour", "In 1 Stunde", "1 小时后", "Dalam 1 jam", "Dans 1 heure", "1 小時後", "En 1 hora"];
+    IN_HOURS = ["In {n} hours", "In {n} Stunden", "{n} 小时后", "Dalam {n} jam", "Dans {n} heures", "{n} 小時後", "En {n} horas"];
+    STARTED_MINUTE = ["Started 1 minute ago", "Vor 1 Minute begonnen", "1 分钟前开始", "Dimulai 1 menit lalu", "Commencé il y a 1 minute", "1 分鐘前開始", "Empezó hace 1 minuto"];
+    STARTED_MINUTES = ["Started {n} minutes ago", "Vor {n} Minuten begonnen", "{n} 分钟前开始", "Dimulai {n} menit lalu", "Commencé il y a {n} minutes", "{n} 分鐘前開始", "Empezó hace {n} minutos"];
+    NOTES = ["Notes", "Notizen", "备忘录", "Catatan", "Notes", "備忘錄", "Notas"];
+    REMINDERS = ["Reminders", "Erinnerungen", "提醒事项", "Pengingat", "Rappels", "提醒事項", "Recordatorios"];
+    CALENDAR = ["Calendar", "Kalender", "日历", "Kalender", "Calendrier", "行事曆", "Calendario"];
+    CONTACTS = ["Contacts", "Kontakte", "通讯录", "Kontak", "Contacts", "聯絡人", "Contactos"];
+    DRIVE = ["Drive", "Drive", "云盘", "Drive", "Drive", "雲碟", "Drive"];
+    PHOTOS = ["Photos", "Fotos", "照片", "Foto", "Photos", "照片", "Fotos"];
+    OPEN_SKYKEEP = ["Open Skykeep", "Skykeep öffnen", "打开 Skykeep", "Buka Skykeep", "Ouvrir Skykeep", "打開 Skykeep", "Abrir Skykeep"];
+    QUIT_SKYKEEP = ["Quit Skykeep", "Skykeep beenden", "退出 Skykeep", "Keluar dari Skykeep", "Quitter Skykeep", "結束 Skykeep", "Salir de Skykeep"];
+    STILL_HERE = ["Your copy on this computer is still here.", "Deine Kopie auf diesem Computer bleibt erhalten.", "此电脑上的副本仍然保留。", "Salinan Anda di komputer ini masih ada.", "Votre copie sur cet ordinateur est toujours là.", "此電腦上的副本仍然保留。", "Tu copia en este ordenador sigue aquí."];
+    SIGN_IN_AGAIN = ["Sign in again to keep syncing", "Erneut anmelden, um weiter zu synchronisieren", "重新登录以继续同步", "Masuk lagi agar tetap sinkron", "Reconnectez-vous pour continuer la synchronisation", "重新登入以繼續同步", "Vuelve a iniciar sesión para seguir sincronizando"];
+    GET_A_CODE = ["Open Skykeep to get a code from Apple.", "Öffne Skykeep, um einen Code von Apple zu erhalten.", "打开 Skykeep 以获取 Apple 发送的验证码。", "Buka Skykeep untuk mendapatkan kode dari Apple.", "Ouvrez Skykeep pour obtenir un code d’Apple.", "打開 Skykeep 以取得 Apple 傳送的驗證碼。", "Abre Skykeep para obtener un código de Apple."];
+    SIGN_IN_TO_KEEP = ["Sign in to keep iCloud up to date", "Anmelden, um iCloud aktuell zu halten", "登录以保持 iCloud 为最新", "Masuk agar iCloud tetap terbaru", "Connectez-vous pour garder iCloud à jour", "登入以保持 iCloud 為最新", "Inicia sesión para mantener iCloud al día"];
+    SIGNED_OUT = ["Apple signed Skykeep out.", "Apple hat Skykeep abgemeldet.", "Apple 已将 Skykeep 退出登录。", "Apple mengeluarkan Skykeep.", "Apple a déconnecté Skykeep.", "Apple 已將 Skykeep 登出。", "Apple ha cerrado la sesión de Skykeep."];
+    AGREE_TERMS = ["Agree to Apple's new iCloud terms", "Den neuen iCloud-Bedingungen von Apple zustimmen", "同意 Apple 的新 iCloud 条款", "Setujui ketentuan iCloud baru dari Apple", "Acceptez les nouvelles conditions d’iCloud d’Apple", "同意 Apple 的新 iCloud 條款", "Acepta las nuevas condiciones de iCloud"];
+    AGREE_AT_ICLOUD = ["Sign in at icloud.com and agree to them.", "Melde dich bei icloud.com an und stimme ihnen zu.", "登录 icloud.com 并同意这些条款。", "Masuk di icloud.com dan setujui ketentuannya.", "Connectez-vous sur icloud.com et acceptez-les.", "登入 icloud.com 並同意這些條款。", "Inicia sesión en icloud.com y acéptalas."];
+    FINISH_SETUP = ["Finish setting up iCloud", "iCloud fertig einrichten", "完成 iCloud 设置", "Selesaikan penyiapan iCloud", "Terminez la configuration d’iCloud", "完成 iCloud 設定", "Termina de configurar iCloud"];
+    FINISH_AT_ICLOUD = ["Sign in at icloud.com to finish.", "Melde dich bei icloud.com an, um fertig zu werden.", "登录 icloud.com 以完成设置。", "Masuk di icloud.com untuk menyelesaikan.", "Connectez-vous sur icloud.com pour terminer.", "登入 icloud.com 以完成設定。", "Inicia sesión en icloud.com para terminar."];
 }
 
 #[cfg(test)]
@@ -235,6 +238,8 @@ mod tests {
         assert_eq!(Lang::of("zh-Hans-SG"), Some(Lang::ZhCn));
         assert_eq!(Lang::of("id"), Some(Lang::Id));
         assert_eq!(Lang::of("en_IN.UTF-8"), Some(Lang::En));
+        assert_eq!(Lang::of("es_ES.UTF-8"), Some(Lang::Es));
+        assert_eq!(Lang::of("es-419"), Some(Lang::Es));
         assert_eq!(Lang::of("C"), None);
         assert_eq!(Lang::of("ja_JP"), None);
     }
@@ -245,6 +250,10 @@ mod tests {
         assert_eq!(
             IN_MINUTES.in_lang(Lang::Fr).replace("{n}", "15"),
             "Dans 15 minutes"
+        );
+        assert_eq!(
+            IN_MINUTES.in_lang(Lang::Es).replace("{n}", "15"),
+            "En 15 minutos"
         );
     }
 }

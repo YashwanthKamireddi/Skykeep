@@ -104,13 +104,14 @@ const ordinal = (n: number) => {
   if (lang === "zh-CN" || lang === "zh-TW") return `${n} 日`;
   return `${n}`;
 };
-/** A week's place in the month before a weekday ("2nd Tuesday", "2e mardi"): Chinese puts its
- *  "第 … 个" in the locale string, so the number stands alone, never a day's "日". */
+/** A week's place in the month before a weekday ("2nd Tuesday", "2e mardi", "2.º martes"):
+ *  Chinese puts its "第 … 个" in the locale string, so the number stands alone, never a day's "日". */
 const weekPlace = (n: number) => {
   const lang = activeLanguage();
   if (lang === "en") return english(n);
   if (lang === "de") return `${n}.`;
   if (lang === "fr") return n === 1 ? "1er" : `${n}e`;
+  if (lang === "es") return `${n}.º`;
   return `${n}`;
 };
 /** "Tue and Thu", "周二和周四": a list as the language joins one. */

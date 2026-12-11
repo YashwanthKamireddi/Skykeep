@@ -35,11 +35,23 @@ for (const fit of [true, false]) {
       s.scrollTop += r.top - box.top + r.height * 0.8;
     }, share);
     await page.waitForTimeout(700);
+    // The photo at the top is a tile on screen. A month scrolled into is built a moment after it
+    // comes into view (plain boxes until then), and under load that can be after the wait above:
+    // the first tile in the page's order was then one of a month further down, thousands of
+    // pixels below, read as "the top" before and the real one after.
     const seen = () => page.evaluate(() => {
       const s = document.querySelector(".px-scroll");
       const box = s.getBoundingClientRect();
-      const t = [...s.querySelectorAll(".px-tile")].find((x) => x.getBoundingClientRect().bottom > box.top + 60);
+      const t = [...s.querySelectorAll(".px-tile")].find((x) => {
+        const r = x.getBoundingClientRect();
+        return r.bottom > box.top + 60 && r.top < box.bottom;
+      });
+      if (!t) return null;
       return { id: t.dataset.id, top: Math.round((t.getBoundingClientRect().top - box.top) * 10) / 10, scroll: Math.round(s.scrollTop) };
+    });
+    await page.waitForFunction(() => {
+      const s = document.querySelector(".px-scroll"), box = s.getBoundingClientRect();
+      return [...s.querySelectorAll(".px-tile")].some((x) => { const r = x.getBoundingClientRect(); return r.bottom > box.top + 60 && r.top < box.bottom; });
     });
     const before = await seen();
     // Something changes size that moves nothing in the grid: the window made a little shorter.
@@ -48,7 +60,7 @@ for (const fit of [true, false]) {
     const after = await seen();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(400);
-    ok(after.id === before.id && Math.abs(after.top - before.top) < 1,
+    ok(after?.id === before.id && Math.abs(after.top - before.top) < 1,
       `${name}, ${share}: left in the middle of a month, the view stays still  (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
   }
   await ctx.close();

@@ -618,7 +618,8 @@
     "linkRemove": "Link entfernen",
     "resizeList": "Breite der Notizliste ändern",
     "foldSection": "Überschrift einklappen",
-    "unfoldSection": "Überschrift ausklappen"
+    "unfoldSection": "Überschrift ausklappen",
+    "openInWindow": "Notiz in neuem Fenster öffnen"
   },
   "photos": {
     "title": "Titel",
