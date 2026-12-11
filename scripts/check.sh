@@ -207,6 +207,8 @@ pooled "photos sort"       node .uiverify/photos-sort.mjs
 pooled "slideshow"         node .uiverify/photos-show.mjs
 pooled "photo captions"    node .uiverify/photos-caption.mjs
 pooled "photos real faults" node .uiverify/photos-real.mjs
+pooled "photos media types" node .uiverify/photos-media-types.mjs
+pooled "webkit: photos media types" env ENGINE=webkit node .uiverify/photos-media-types.mjs
 pooled "whole photos"      node .uiverify/photos-fit.mjs
 pooled "star ratings"      node .uiverify/photos-rating.mjs
 pooled "viewer, real sizes" node .uiverify/photos-viewer-real.mjs
@@ -236,6 +238,8 @@ pooled "drive delete"      node .uiverify/drive-delete.mjs
 pooled "drive delete changed" node .uiverify/drive-delete-changed.mjs
 pooled "notes folders"     node .uiverify/notes-folders.mjs
 pooled "list info"         node .uiverify/reminders-list-info.mjs
+pooled "list icon picker"  node .uiverify/reminders-list-icon-pick.mjs
+pooled "webkit: list icon picker" env ENGINE=webkit node .uiverify/reminders-list-icon-pick.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
 pooled "reminder section folds" node .uiverify/reminders-section-fold.mjs

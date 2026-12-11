@@ -4150,6 +4150,27 @@ async fn reminder_list_sort(
     Ok(())
 }
 
+/// A list's icon, one of Apple's named ones, or none for the plain list.
+#[tauri::command]
+async fn reminder_list_emblem(
+    list_guid: String,
+    emblem: Option<String>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let (http, root, params) = cloudkit_context(&auth).await?;
+    quince_icloud::reminders::set_list_emblem_cloudkit(
+        &http,
+        &root,
+        params.clone(),
+        &list_guid,
+        emblem.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    settle(resync_reminders(&http, &root, params, &data).await)
+}
+
 #[tauri::command]
 async fn reminder_list_delete(
     list_guid: String,
@@ -7957,6 +7978,7 @@ macro_rules! with_commands {
                 reminder_list_delete,
                 reminder_list_colour,
                 reminder_list_sort,
+                reminder_list_emblem,
                 reminder_reorder,
                 note_folders,
                 note_folder_create,

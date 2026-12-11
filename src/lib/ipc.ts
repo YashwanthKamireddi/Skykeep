@@ -384,6 +384,9 @@ export const api = {
    *  ("dueDate_asc", "priority_desc", …). Kept on the list in iCloud, so the phone agrees. */
   reminderListSort: (listGuid: string, sorting: string) =>
     invoke<void>("reminder_list_sort", { listGuid, sorting }),
+  /** A list's icon: one of Apple's named icons, or null for the plain list. */
+  reminderListEmblem: (listGuid: string, emblem: string | null) =>
+    invoke<void>("reminder_list_emblem", { listGuid, emblem }),
   reminderListDelete: (listGuid: string) =>
     invoke<void>("reminder_list_delete", { listGuid }),
   /** Reminders still to do holding every word typed, across every list. */
@@ -1011,7 +1014,7 @@ export type PhotoMonth = {
   /** Up to three more, spread through it, newest first. */
   more: string[];
 };
-export type PhotoView = "library" | "favorites" | "videos" | "screenshots" | "panoramas" | "portrait" | "recents" | "hidden" | "rated" | "recentlyDeleted";
+export type PhotoView = "library" | "favorites" | "videos" | "screenshots" | "panoramas" | "portrait" | "recents" | "hidden" | "rated" | "recentlyDeleted" | "livePhotos" | "bursts" | "raw" | "animated";
 
 export type Photo = {
   id: string;

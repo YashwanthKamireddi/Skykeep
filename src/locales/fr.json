@@ -632,7 +632,11 @@
       "screenshots": "Captures d’écran",
       "rated": "Notées",
       "hidden": "Masquées",
-      "recentlyDeleted": "Suppressions récentes"
+      "recentlyDeleted": "Suppressions récentes",
+      "livePhotos": "Live Photos",
+      "bursts": "Rafales",
+      "raw": "RAW",
+      "animated": "Animations"
     },
     "levels": {
       "years": "Années",
@@ -1090,7 +1094,34 @@
     "others": "Autres",
     "newInSection": "Nouveau rappel dans {name}",
     "collapseGroup": "Réduire {name}",
-    "expandGroup": "Développer {name}"
+    "expandGroup": "Développer {name}",
+    "listIcon": "Icône de la liste",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Liste à puces",
+      "bookmarks": "Signets",
+      "celebration": "Fête",
+      "education": "Éducation",
+      "finance": "Finances",
+      "fitness": "Forme",
+      "sport": "Sport",
+      "food": "Repas",
+      "wine": "Vin",
+      "health": "Santé",
+      "lifestyle": "Style de vie",
+      "location": "Lieux",
+      "media": "Médias",
+      "nature": "Nature",
+      "people": "Personnes",
+      "pet": "Animaux",
+      "shopping": "Courses",
+      "transport": "Transports",
+      "vacation": "Vacances",
+      "weather": "Météo",
+      "work": "Travail",
+      "concept": "Concept",
+      "symbol": "Symbole"
+    }
   },
   "calendar": {
     "newEvent": "Nouvel événement",

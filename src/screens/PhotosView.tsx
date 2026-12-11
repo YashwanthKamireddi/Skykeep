@@ -13,7 +13,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { pickOpen } from "../lib/pick";
-import { ChevronLeft, ChevronRight, Ellipsis, GalleryThumbnails, CopyMinus, CopyPlus, Download, Clock, Heart, ImagePlus, Images, Info, Minus, Play, Plus, RotateCcw, Scan, Trash2, EyeOff, Lock, ArrowDownUp, MonitorPlay, Square, RectangleHorizontal, Star, Layers, SquareStack, Folder as FolderIcon, Aperture, Video, X, CalendarDays, Maximize2, Minimize2, Users, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, GalleryThumbnails, CopyMinus, CopyPlus, Download, Clock, Heart, ImagePlus, Images, Info, Minus, Play, Plus, RotateCcw, Scan, Trash2, EyeOff, Lock, ArrowDownUp, MonitorPlay, Square, RectangleHorizontal, Star, Layers, SquareStack, Folder as FolderIcon, Aperture, Video, X, CalendarDays, Maximize2, Minimize2, Users, CircleDot, FileImage, Film, type LucideIcon } from "lucide-react";
 import {
   api,
   messageOf,
@@ -81,9 +81,13 @@ const VIEWS: { key: PhotoView; label: Key; Icon: LucideIcon }[] = [
 /** Photos' Media Types: the library by what kind of picture each is. */
 const MEDIA: typeof VIEWS = [
   { key: "videos", label: "photos.views.videos", Icon: Video },
+  { key: "livePhotos", label: "photos.views.livePhotos", Icon: CircleDot },
   { key: "portrait", label: "photos.views.portrait", Icon: Aperture },
   { key: "panoramas", label: "photos.views.panoramas", Icon: RectangleHorizontal },
+  { key: "bursts", label: "photos.views.bursts", Icon: SquareStack },
   { key: "screenshots", label: "photos.views.screenshots", Icon: Scan },
+  { key: "raw", label: "photos.views.raw", Icon: FileImage },
+  { key: "animated", label: "photos.views.animated", Icon: Film },
 ];
 /** Photos' Utilities: what is kept out of the library. */
 const UTILITIES: typeof VIEWS = [

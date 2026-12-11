@@ -476,6 +476,16 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (list && hex) list.colour = hex;
           return null;
         }
+        // A list's icon: kept on the list, as Apple keeps it; `__emblemRefused` turns it down.
+        case "reminder_list_emblem": {
+          (window.__listEmblemWrites ??= []).push([args.listGuid, args.emblem]);
+          // `__emblemHold`: Apple's answer waits until the suite calls `__emblemRelease()`.
+          if (window.__emblemHold) await new Promise((r) => { window.__emblemRelease = r; });
+          if (window.__emblemRefused) throw "Apple didn’t take the change. Try again in a moment.";
+          const list = reminderLists.find((l) => l.guid === args.listGuid);
+          if (list) list.emblem = args.emblem;
+          return null;
+        }
         // Sort By: kept on the list, as the library keeps it; `__sortRefused` turns it down.
         case "reminder_list_sort": {
           (window.__listSorts ??= []).push([args.listGuid, args.sorting]);
@@ -835,6 +845,12 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             screenshots: live.filter((p) => p.subtype === 3), panoramas: live.filter((p) => p.subtype === 1), portrait: live.filter((p) => p.rendered === 8), recentlyDeleted: all.filter((p) => p.deleted),
             hidden: all.filter((p) => !p.deleted && p.hidden),
             rated: live.filter((p) => (p.rating ?? 0) > 0).sort((a, b) => b.rating - a.rating || b.takenAt - a.takenAt),
+            // Media Types by the library's own rules (photos.rs view_query): a burst once, as
+            // its chosen photo (or whole, its choice gone), as ONE_PER_BURST shows it.
+            livePhotos: live.filter((p) => p.kind === "live"),
+            bursts: live.filter((p) => p.burst && (p.burstPick || !live.some((q) => q.burst === p.burst && q.burstPick))),
+            raw: live.filter((p) => /raw-image$/i.test(p.uti ?? "")),
+            animated: live.filter((p) => (p.uti ?? "").toLowerCase() === "com.compuserve.gif"),
           };
           if (cmd === "photos_counts") return Object.entries(views).map(([k, v]) => [k, v.length]);
           // A read that takes its time, so a test can have it land after another view is chosen.

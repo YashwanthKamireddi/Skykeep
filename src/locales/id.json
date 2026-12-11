@@ -632,7 +632,11 @@
       "screenshots": "Tangkapan Layar",
       "rated": "Penilaian Foto",
       "hidden": "Tersembunyi",
-      "recentlyDeleted": "Baru Dihapus"
+      "recentlyDeleted": "Baru Dihapus",
+      "livePhotos": "Live Photos",
+      "bursts": "Beruntun",
+      "raw": "RAW",
+      "animated": "Animasi"
     },
     "levels": {
       "years": "Tahun",
@@ -1090,7 +1094,34 @@
     "others": "Lainnya",
     "newInSection": "Pengingat Baru di {name}",
     "collapseGroup": "Ciutkan {name}",
-    "expandGroup": "Luaskan {name}"
+    "expandGroup": "Luaskan {name}",
+    "listIcon": "Ikon Daftar",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Daftar Berpoin",
+      "bookmarks": "Penanda",
+      "celebration": "Perayaan",
+      "education": "Pendidikan",
+      "finance": "Keuangan",
+      "fitness": "Kebugaran",
+      "sport": "Olahraga",
+      "food": "Makanan",
+      "wine": "Anggur",
+      "health": "Kesehatan",
+      "lifestyle": "Gaya Hidup",
+      "location": "Tempat",
+      "media": "Media",
+      "nature": "Alam",
+      "people": "Orang",
+      "pet": "Hewan Peliharaan",
+      "shopping": "Belanja",
+      "transport": "Transportasi",
+      "vacation": "Liburan",
+      "weather": "Cuaca",
+      "work": "Kerja",
+      "concept": "Konsep",
+      "symbol": "Simbol"
+    }
   },
   "calendar": {
     "newEvent": "Acara Baru",

@@ -623,6 +623,10 @@
   "photos": {
     "title": "Title",
     "views": {
+      "livePhotos": "Live Photos",
+      "bursts": "Bursts",
+      "raw": "RAW",
+      "animated": "Animated",
       "library": "Library",
       "favorites": "Favorites",
       "recents": "Recents",
@@ -1090,7 +1094,34 @@
     "urlFor": "URL for {title}",
     "newInSection": "New Reminder in {name}",
     "collapseGroup": "Collapse {name}",
-    "expandGroup": "Expand {name}"
+    "expandGroup": "Expand {name}",
+    "listIcon": "List Icon",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Bulleted List",
+      "bookmarks": "Bookmarks",
+      "celebration": "Celebration",
+      "education": "Education",
+      "finance": "Finance",
+      "fitness": "Fitness",
+      "sport": "Sport",
+      "food": "Food",
+      "wine": "Wine",
+      "health": "Health",
+      "lifestyle": "Lifestyle",
+      "location": "Places",
+      "media": "Media",
+      "nature": "Nature",
+      "people": "People",
+      "pet": "Pets",
+      "shopping": "Shopping",
+      "transport": "Transport",
+      "vacation": "Vacation",
+      "weather": "Weather",
+      "work": "Work",
+      "concept": "Concept",
+      "symbol": "Symbol"
+    }
   },
   "calendar": {
     "newEvent": "New Event",
