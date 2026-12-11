@@ -632,7 +632,11 @@
       "screenshots": "Capturas de pantalla",
       "rated": "Con estrellas",
       "hidden": "Oculto",
-      "recentlyDeleted": "Eliminados"
+      "recentlyDeleted": "Eliminados",
+      "animated": "Animadas",
+      "bursts": "Ráfagas",
+      "livePhotos": "Live Photos",
+      "raw": "RAW"
     },
     "levels": {
       "years": "Años",
@@ -1090,7 +1094,34 @@
     "collapseGroup": "Contraer {name}",
     "expandGroup": "Expandir {name}",
     "newInSection": "Nuevo recordatorio en {name}",
-    "suggestDone": "Completados en esta lista"
+    "suggestDone": "Completados en esta lista",
+    "listIcon": "Icono de la lista",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "bookmarks": "Marcadores",
+      "celebration": "Celebración",
+      "concept": "Concepto",
+      "default": "Lista con viñetas",
+      "education": "Educación",
+      "finance": "Finanzas",
+      "fitness": "Ejercicio",
+      "food": "Comida",
+      "health": "Salud",
+      "lifestyle": "Estilo de vida",
+      "location": "Lugares",
+      "media": "Multimedia",
+      "nature": "Naturaleza",
+      "people": "Personas",
+      "pet": "Mascotas",
+      "shopping": "Compras",
+      "sport": "Deporte",
+      "symbol": "Símbolo",
+      "transport": "Transporte",
+      "vacation": "Vacaciones",
+      "weather": "Tiempo",
+      "wine": "Vino",
+      "work": "Trabajo"
+    }
   },
   "calendar": {
     "newEvent": "Nuevo evento",
