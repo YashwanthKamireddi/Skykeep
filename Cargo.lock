@@ -4298,7 +4298,7 @@ dependencies = [
 
 [[package]]
 name = "quince-app"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "async-io",
  "base64 0.22.1",
@@ -4353,7 +4353,7 @@ dependencies = [
 
 [[package]]
 name = "quince-auth"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -4383,7 +4383,7 @@ dependencies = [
 
 [[package]]
 name = "quince-backup"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "futures-util",
  "icu_normalizer",
@@ -4406,7 +4406,7 @@ dependencies = [
 
 [[package]]
 name = "quince-core"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.22.1",
  "icu_normalizer",
@@ -4420,7 +4420,7 @@ dependencies = [
 
 [[package]]
 name = "quince-icloud"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -4450,7 +4450,7 @@ dependencies = [
 
 [[package]]
 name = "quince-media"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.22.1",
  "fast_image_resize",
@@ -4465,7 +4465,7 @@ dependencies = [
 
 [[package]]
 name = "quince-mobile"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "jiff",
  "quince-auth",
@@ -4511,7 +4511,7 @@ dependencies = [
 
 [[package]]
 name = "quince-record"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "jiff",
  "serde",
@@ -4522,7 +4522,7 @@ dependencies = [
 
 [[package]]
 name = "quince-sync"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "futures-util",
  "jiff",
@@ -4540,7 +4540,7 @@ dependencies = [
 
 [[package]]
 name = "quince-thumbs"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
@@ -4549,7 +4549,7 @@ dependencies = [
 
 [[package]]
 name = "quince-vfs"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "fuser",
  "image",
