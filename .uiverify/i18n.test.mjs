@@ -175,6 +175,27 @@ test("French translates labels and keeps interpolation parameters", async () => 
   assert.equal(t("sync.updatedMinAgo", { count: 5 }), "Mis à jour il y a 5 min");
 });
 
+test("Spanish translates labels, keeps parameters where Spanish puts them, and is any Spanish region's match", async () => {
+  await setLanguage("es");
+  assert.equal(t("common.cancel"), "Cancelar");
+  assert.equal(appName("reminders"), "Recordatorios");
+  assert.equal(t("reminders.every.YearMany", { count: 2 }), "Cada 2 años");
+  assert.equal(t("photos.removePhotosFromAlbum", { count: 3 }), "Quitar 3 fotos del álbum");
+  assert.equal(languageName("es"), "Español");
+  const real = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  try {
+    for (const tag of ["es", "es-ES", "es-MX", "es-419"]) {
+      Object.defineProperty(globalThis, "navigator", { value: { languages: [tag, "en-US"], language: tag }, configurable: true });
+      assert.equal(systemLanguage(), "es", tag);
+    }
+  } finally {
+    if (real) Object.defineProperty(globalThis, "navigator", real);
+    else delete globalThis.navigator;
+  }
+  // Spanish counts one in the singular and zero in the plural, as English does.
+  assert.deepEqual([0, 1, 2].map((n) => plural(n, "es")), ["Many", "One", "Many"]);
+});
+
 test("a count takes its language's own form, not English's", () => {
   // English: one photo, and every other count (zero too) in the plural.
   assert.deepEqual([0, 1, 2, 1000].map((n) => plural(n, "en")), ["Many", "One", "Many", "Many"]);

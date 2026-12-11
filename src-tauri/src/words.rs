@@ -8,7 +8,7 @@
 //! it (src/lib/i18n.ts `systemLanguage`). Every alert and menu item was English before, whatever
 //! the window spoke.
 //!
-//! Each word carries all six languages in one place, so none can be missing one; the test
+//! Each word carries all seven languages in one place, so none can be missing one; the test
 //! checks every translation keeps its placeholders.
 
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -57,11 +57,11 @@ impl Lang {
         let base = parts.next()?;
         let rest: Vec<&str> = parts.collect();
         match base {
-            "es" => Some(Lang::Es),
             "en" => Some(Lang::En),
             "de" => Some(Lang::De),
             "fr" => Some(Lang::Fr),
             "id" | "in" => Some(Lang::Id),
+            "es" => Some(Lang::Es),
             "zh" if rest
                 .first()
                 .is_some_and(|r| matches!(*r, "hant" | "tw" | "hk" | "mo")) =>
@@ -194,15 +194,15 @@ words! {
     PHOTOS = ["Photos", "Fotos", "照片", "Foto", "Photos", "照片", "Fotos"];
     OPEN_SKYKEEP = ["Open Skykeep", "Skykeep öffnen", "打开 Skykeep", "Buka Skykeep", "Ouvrir Skykeep", "打開 Skykeep", "Abrir Skykeep"];
     QUIT_SKYKEEP = ["Quit Skykeep", "Skykeep beenden", "退出 Skykeep", "Keluar dari Skykeep", "Quitter Skykeep", "結束 Skykeep", "Salir de Skykeep"];
-    STILL_HERE = ["Your copy on this computer is still here.", "Deine Kopie auf diesem Computer bleibt erhalten.", "此电脑上的副本仍然保留。", "Salinan Anda di komputer ini masih ada.", "Votre copie sur cet ordinateur est toujours là.", "此電腦上的副本仍然保留。", "La copia local sigue aquí."];
-    SIGN_IN_AGAIN = ["Sign in again to keep syncing", "Erneut anmelden, um weiter zu synchronisieren", "重新登录以继续同步", "Masuk lagi agar tetap sinkron", "Reconnectez-vous pour continuer la synchronisation", "重新登入以繼續同步", "Vuelve a iniciar sesión para seguir sincronizando."];
-    GET_A_CODE = ["Open Skykeep to get a code from Apple.", "Öffne Skykeep, um einen Code von Apple zu erhalten.", "打开 Skykeep 以获取 Apple 发送的验证码。", "Buka Skykeep untuk mendapatkan kode dari Apple.", "Ouvrez Skykeep pour obtenir un code d’Apple.", "打開 Skykeep 以取得 Apple 傳送的驗證碼。", "Abre Skykeep para obtener un código e iniciar sesión."];
-    SIGN_IN_TO_KEEP = ["Sign in to keep iCloud up to date", "Anmelden, um iCloud aktuell zu halten", "登录以保持 iCloud 为最新", "Masuk agar iCloud tetap terbaru", "Connectez-vous pour garder iCloud à jour", "登入以保持 iCloud 為最新", "Inicia sesión para seguir sincronizando iCloud."];
-    SIGNED_OUT = ["Apple signed Skykeep out.", "Apple hat Skykeep abgemeldet.", "Apple 已将 Skykeep 退出登录。", "Apple mengeluarkan Skykeep.", "Apple a déconnecté Skykeep.", "Apple 已將 Skykeep 登出。", "Apple cerró la sesión de Skykeep."];
+    STILL_HERE = ["Your copy on this computer is still here.", "Deine Kopie auf diesem Computer bleibt erhalten.", "此电脑上的副本仍然保留。", "Salinan Anda di komputer ini masih ada.", "Votre copie sur cet ordinateur est toujours là.", "此電腦上的副本仍然保留。", "Tu copia en este ordenador sigue aquí."];
+    SIGN_IN_AGAIN = ["Sign in again to keep syncing", "Erneut anmelden, um weiter zu synchronisieren", "重新登录以继续同步", "Masuk lagi agar tetap sinkron", "Reconnectez-vous pour continuer la synchronisation", "重新登入以繼續同步", "Vuelve a iniciar sesión para seguir sincronizando"];
+    GET_A_CODE = ["Open Skykeep to get a code from Apple.", "Öffne Skykeep, um einen Code von Apple zu erhalten.", "打开 Skykeep 以获取 Apple 发送的验证码。", "Buka Skykeep untuk mendapatkan kode dari Apple.", "Ouvrez Skykeep pour obtenir un code d’Apple.", "打開 Skykeep 以取得 Apple 傳送的驗證碼。", "Abre Skykeep para obtener un código de Apple."];
+    SIGN_IN_TO_KEEP = ["Sign in to keep iCloud up to date", "Anmelden, um iCloud aktuell zu halten", "登录以保持 iCloud 为最新", "Masuk agar iCloud tetap terbaru", "Connectez-vous pour garder iCloud à jour", "登入以保持 iCloud 為最新", "Inicia sesión para mantener iCloud al día"];
+    SIGNED_OUT = ["Apple signed Skykeep out.", "Apple hat Skykeep abgemeldet.", "Apple 已将 Skykeep 退出登录。", "Apple mengeluarkan Skykeep.", "Apple a déconnecté Skykeep.", "Apple 已將 Skykeep 登出。", "Apple ha cerrado la sesión de Skykeep."];
     AGREE_TERMS = ["Agree to Apple's new iCloud terms", "Den neuen iCloud-Bedingungen von Apple zustimmen", "同意 Apple 的新 iCloud 条款", "Setujui ketentuan iCloud baru dari Apple", "Acceptez les nouvelles conditions d’iCloud d’Apple", "同意 Apple 的新 iCloud 條款", "Acepta las nuevas condiciones de iCloud"];
-    AGREE_AT_ICLOUD = ["Sign in at icloud.com and agree to them.", "Melde dich bei icloud.com an und stimme ihnen zu.", "登录 icloud.com 并同意这些条款。", "Masuk di icloud.com dan setujui ketentuannya.", "Connectez-vous sur icloud.com et acceptez-les.", "登入 icloud.com 並同意這些條款。", "Entra en icloud.com y acepta las condiciones."];
+    AGREE_AT_ICLOUD = ["Sign in at icloud.com and agree to them.", "Melde dich bei icloud.com an und stimme ihnen zu.", "登录 icloud.com 并同意这些条款。", "Masuk di icloud.com dan setujui ketentuannya.", "Connectez-vous sur icloud.com et acceptez-les.", "登入 icloud.com 並同意這些條款。", "Inicia sesión en icloud.com y acéptalas."];
     FINISH_SETUP = ["Finish setting up iCloud", "iCloud fertig einrichten", "完成 iCloud 设置", "Selesaikan penyiapan iCloud", "Terminez la configuration d’iCloud", "完成 iCloud 設定", "Termina de configurar iCloud"];
-    FINISH_AT_ICLOUD = ["Sign in at icloud.com to finish.", "Melde dich bei icloud.com an, um fertig zu werden.", "登录 icloud.com 以完成设置。", "Masuk di icloud.com untuk menyelesaikan.", "Connectez-vous sur icloud.com pour terminer.", "登入 icloud.com 以完成設定。", "Entra en icloud.com y termina la configuración."];
+    FINISH_AT_ICLOUD = ["Sign in at icloud.com to finish.", "Melde dich bei icloud.com an, um fertig zu werden.", "登录 icloud.com 以完成设置。", "Masuk di icloud.com untuk menyelesaikan.", "Connectez-vous sur icloud.com pour terminer.", "登入 icloud.com 以完成設定。", "Inicia sesión en icloud.com para terminar."];
 }
 
 #[cfg(test)]
@@ -238,6 +238,8 @@ mod tests {
         assert_eq!(Lang::of("zh-Hans-SG"), Some(Lang::ZhCn));
         assert_eq!(Lang::of("id"), Some(Lang::Id));
         assert_eq!(Lang::of("en_IN.UTF-8"), Some(Lang::En));
+        assert_eq!(Lang::of("es_ES.UTF-8"), Some(Lang::Es));
+        assert_eq!(Lang::of("es-419"), Some(Lang::Es));
         assert_eq!(Lang::of("C"), None);
         assert_eq!(Lang::of("ja_JP"), None);
     }
@@ -248,6 +250,10 @@ mod tests {
         assert_eq!(
             IN_MINUTES.in_lang(Lang::Fr).replace("{n}", "15"),
             "Dans 15 minutes"
+        );
+        assert_eq!(
+            IN_MINUTES.in_lang(Lang::Es).replace("{n}", "15"),
+            "En 15 minutos"
         );
     }
 }

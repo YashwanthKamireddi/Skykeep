@@ -14,12 +14,12 @@ import { useHourCycle } from "./hourCycle.ts";
  */
 const LOCALES = {
   en: { name: "English", load: () => Promise.resolve(en) },
-  es: { name: "Español", load: () => import("../locales/es.json", { with: { type: "json" } }).then((m) => m.default) },
   de: { name: "Deutsch", load: () => import("../locales/de.json", { with: { type: "json" } }).then((m) => m.default) },
   "zh-CN": { name: "简体中文", load: () => import("../locales/zh-CN.json", { with: { type: "json" } }).then((m) => m.default) },
   id: { name: "Bahasa Indonesia", load: () => import("../locales/id.json", { with: { type: "json" } }).then((m) => m.default) },
   fr: { name: "Français", load: () => import("../locales/fr.json", { with: { type: "json" } }).then((m) => m.default) },
   "zh-TW": { name: "繁體中文", load: () => import("../locales/zh-TW.json", { with: { type: "json" } }).then((m) => m.default) },
+  es: { name: "Español", load: () => import("../locales/es.json", { with: { type: "json" } }).then((m) => m.default) },
 } as const satisfies Record<string, { name: string; load: () => Promise<object> }>;
 
 export type ResolvedLanguage = keyof typeof LOCALES;
