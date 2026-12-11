@@ -90,6 +90,23 @@ pub fn stays_local(name: &str) -> bool {
             .iter()
             .any(|s| lower.ends_with(s))
         || (name.starts_with('#') && name.ends_with('#'))
+        || lower.ends_with("___jb_tmp___")
+        || lower.ends_with("___jb_old___")
+        || atomic_scratch(&lower)
+}
+
+/// An editor's file written whole and renamed over the one it saves, named
+/// `<file>.tmp.<process>.<hex>` as Obsidian names it (#593): gone a moment later, never a file.
+fn atomic_scratch(lower: &str) -> bool {
+    let mut parts = lower.rsplitn(3, '.');
+    let (Some(hex), Some(pid), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    rest.ends_with(".tmp")
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && !hex.is_empty()
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// The trash folders the freedesktop.org Trash spec puts at the top of a mount: `.Trash`,
@@ -568,55 +585,43 @@ pub async fn send(
         return Err(crate::Failed::settled(quince_core::drive::SHARED_READ_ONLY));
     }
     let now = remote.list(&folder.drivewsid).await?;
-    let current = base
+    let listed = base
         .and_then(|b| now.iter().find(|i| i.drivewsid == b.drivewsid))
         .or_else(|| now.iter().find(|i| i.display_name() == name))
         .cloned();
-    let same = |a: &DriveItem, b: &DriveItem| {
-        a.drivewsid == b.drivewsid && a.etag == b.etag && a.size == b.size
-    };
-    let Some(current) = current else {
-        // Nothing there by that version or name: a new file.
+    // The versions this computer knows to be its own: the one it last sent, and the one it
+    // started from. Apple writes over a file only at the version it names and refuses any
+    // other (measured, probe drive_modify_in_place), so that refusal, not the listing, says
+    // whether another device got there first. Apple's listing can still show the version before
+    // a write it has just taken, or not show a file just added: judged by the listing, an
+    // editor saving every few seconds (Obsidian, #593) found its own last save "changed
+    // elsewhere" and put a conflicted copy beside it each time, or sent a new file twice.
+    let mut mine: Vec<&DriveItem> = [ours, base]
+        .into_iter()
+        .flatten()
+        .filter(|m| listed.as_ref().is_none_or(|l| l.drivewsid == m.drivewsid))
+        .collect();
+    mine.dedup_by(|a, b| a.etag == b.etag);
+    // The version the listing shows first, when it is one of ours: no refusal asked for.
+    if let Some(l) = &listed {
+        mine.sort_by_key(|m| m.etag != l.etag);
+    }
+    for known in &mine {
+        match write_over(remote, folder, known, staged, &name).await {
+            Ok(Some(sent)) => return Ok(sent),
+            Ok(None) => {}
+            // Not in the listing and not written over: gone from iCloud (deleted on another
+            // device), as far as can be told. It goes as a new file, as it did before.
+            Err(_) if listed.is_none() => {}
+            Err(e) => return Err(e),
+        }
+    }
+    if listed.is_none() {
+        // Nothing there by that version or name, and none of ours to write over: a new file.
         return Ok(Sent {
             item: remote.upload(folder, staged).await?,
             conflicted: false,
         });
-    };
-    let ours_to_replace =
-        base.is_some_and(|b| same(b, &current)) || ours.is_some_and(|o| same(o, &current));
-    if ours_to_replace {
-        // Written over at the version just read; refused by Apple if another device got there
-        // first in the meantime.
-        if let Some(item) = remote.replace(&current, staged).await? {
-            if item.display_name() == name {
-                return Ok(Sent {
-                    item,
-                    conflicted: false,
-                });
-            }
-            // Renamed here while it waited (an earlier send still on its way when it was):
-            // the same file takes its new name. Its contents are at Apple already, so a step
-            // that fails is tried again where it stands, never by sending them again.
-            let mut tries = 0u64;
-            while let Err(e) = remote.rename(&item, &name).await {
-                tries += 1;
-                if tries >= 3 {
-                    return Err(e.into());
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(800 * tries)).await;
-            }
-            // Read back for the version the rename made; sent all the same if that fails.
-            let item = remote
-                .list(&folder.drivewsid)
-                .await
-                .ok()
-                .and_then(|after| after.into_iter().find(|i| i.drivewsid == item.drivewsid))
-                .unwrap_or(item);
-            return Ok(Sent {
-                item,
-                conflicted: false,
-            });
-        }
     }
     // Both kept: this computer's beside the other device's, never over it.
     let copy = staged.with_file_name(conflicted(&name, SystemTime::now()));
@@ -627,6 +632,48 @@ pub async fn send(
         item: sent?,
         conflicted: true,
     })
+}
+
+/// `staged` written over `known`, the version this computer holds of the file; `None` when
+/// Apple refuses it because the file is at another version now (another device saved it).
+async fn write_over(
+    remote: &dyn Remote,
+    folder: &DriveItem,
+    known: &DriveItem,
+    staged: &Path,
+    name: &str,
+) -> Result<Option<Sent>, crate::Failed> {
+    let Some(item) = remote.replace(known, staged).await? else {
+        return Ok(None);
+    };
+    if item.display_name() == name {
+        return Ok(Some(Sent {
+            item,
+            conflicted: false,
+        }));
+    }
+    // Renamed here while it waited (an earlier send still on its way when it was): the same
+    // file takes its new name. Its contents are at Apple already, so a step that fails is tried
+    // again where it stands, never by sending them again.
+    let mut tries = 0u64;
+    while let Err(e) = remote.rename(&item, name).await {
+        tries += 1;
+        if tries >= 3 {
+            return Err(e.into());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(800 * tries)).await;
+    }
+    // Read back for the version the rename made; sent all the same if that fails.
+    let item = remote
+        .list(&folder.drivewsid)
+        .await
+        .ok()
+        .and_then(|after| after.into_iter().find(|i| i.drivewsid == item.drivewsid))
+        .unwrap_or(item);
+    Ok(Some(Sent {
+        item,
+        conflicted: false,
+    }))
 }
 
 #[cfg(test)]
@@ -647,6 +694,9 @@ mod send_tests {
         next: Mutex<u32>,
         /// The next look at the folder lets other work run first, as a request to Apple does.
         pause_next_look: Mutex<bool>,
+        /// What the listing shows instead of the files, while set: Apple's listing a moment
+        /// behind a write it has taken.
+        behind: Mutex<Option<Vec<DriveItem>>>,
     }
 
     impl Apple {
@@ -674,6 +724,9 @@ mod send_tests {
 
     impl Remote for Apple {
         fn list(&self, _folder: &str) -> Fut<Vec<DriveItem>> {
+            if let Some(behind) = self.behind.lock().unwrap().clone() {
+                return Box::pin(async move { Ok(behind) });
+            }
             if std::mem::take(&mut *self.pause_next_look.lock().unwrap()) {
                 let listed = self.files.lock().unwrap().clone();
                 return Box::pin(async move {
@@ -845,9 +898,12 @@ mod send_tests {
         ))
         .unwrap();
         assert!(sent.conflicted);
-        assert_eq!(apple.log().len(), 1);
+        // Written over at the version this computer had, which Apple refuses: its refusal, not
+        // the listing, says the file changed elsewhere (a listing can be behind, #593).
+        assert_eq!(apple.log().len(), 2);
+        assert_eq!(apple.log()[0], "replace FILE::db");
         assert!(
-            apple.log()[0].starts_with("upload Passwords (conflicted copy "),
+            apple.log()[1].starts_with("upload Passwords (conflicted copy "),
             "{:?}",
             apple.log()
         );
@@ -886,6 +942,87 @@ mod send_tests {
             (Some("v2"), Some(999)),
             "theirs untouched"
         );
+    }
+
+    /// Saved again a moment after a save went, while Apple's listing still shows the version
+    /// before it (#593: Obsidian saves every few seconds): ours, written over, not a conflict.
+    #[test]
+    fn a_listing_behind_our_own_save_makes_no_conflicted_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let apple = Apple::with(vec![file("db", "v1")]);
+        let first = run(send(
+            &apple,
+            &folder(),
+            &staged(dir.path(), b"first save"),
+            Some(&file("db", "v1")),
+            None,
+        ))
+        .unwrap();
+        assert_eq!(first.item.etag.as_deref(), Some("v2"));
+        *apple.behind.lock().unwrap() = Some(vec![file("db", "v1")]);
+        let second = run(send(
+            &apple,
+            &folder(),
+            &staged(dir.path(), b"second save"),
+            Some(&first.item),
+            None,
+        ))
+        .unwrap();
+        assert!(!second.conflicted, "{:?}", apple.log());
+        assert_eq!(
+            second.item.etag.as_deref(),
+            Some("v3"),
+            "written over our own save"
+        );
+        assert_eq!(
+            apple.log(),
+            ["replace FILE::db", "replace FILE::db"],
+            "no copy beside it"
+        );
+        // And a real change elsewhere, listing behind or not, is still never written over.
+        apple.files.lock().unwrap()[0].etag = Some("v9".into());
+        let third = run(send(
+            &apple,
+            &folder(),
+            &staged(dir.path(), b"third save"),
+            Some(&second.item),
+            None,
+        ))
+        .unwrap();
+        assert!(
+            third.conflicted,
+            "another device's save is kept: {:?}",
+            apple.log()
+        );
+        assert_eq!(apple.files.lock().unwrap()[0].etag.as_deref(), Some("v9"));
+    }
+
+    /// Saved again right after it was first added, while Apple's listing does not show it yet:
+    /// written over, never sent a second time as another file.
+    #[test]
+    fn a_new_file_not_listed_yet_is_written_over_not_added_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let apple = Apple::with(Vec::new());
+        let added = run(send(
+            &apple,
+            &folder(),
+            &staged(dir.path(), b"one"),
+            None,
+            None,
+        ))
+        .unwrap();
+        *apple.behind.lock().unwrap() = Some(Vec::new());
+        let again = run(send(
+            &apple,
+            &folder(),
+            &staged(dir.path(), b"one two"),
+            Some(&added.item),
+            None,
+        ))
+        .unwrap();
+        assert!(!again.conflicted);
+        assert_eq!(again.item.drivewsid, added.item.drivewsid, "the same file");
+        assert_eq!(apple.files.lock().unwrap().len(), 1, "{:?}", apple.log());
     }
 
     /// Nothing there by that version or name: a new file.
@@ -1114,10 +1251,21 @@ mod tests {
             ".~lock.Deck.odp#",
             ".goutputstream-ABC123",
             "x.crdownload",
+            "Daily note.md.tmp.4120.1f3a9c",
+            "Main.kt___jb_tmp___",
+            "Main.kt___jb_old___",
         ] {
             assert!(stays_local(n), "{n}");
         }
-        for n in ["Report.docx", "notes.txt", "photo.jpg", "a~b.txt"] {
+        for n in [
+            "Report.docx",
+            "notes.txt",
+            "photo.jpg",
+            "a~b.txt",
+            "backup.tmp.zip",
+            "v1.tmp.notes.md",
+            "data.tmp.2024.final",
+        ] {
             assert!(!stays_local(n), "{n}");
         }
     }

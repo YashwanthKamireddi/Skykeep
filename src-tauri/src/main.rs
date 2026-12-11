@@ -666,9 +666,65 @@ async fn download_reveal(path: String, app: tauri::AppHandle) -> UiResult<()> {
     if !file.starts_with(&downloads) {
         return Err("Only a file in Downloads can be shown.".into());
     }
+    // A file on a network share canonicalises to `\\?\UNC\server\share\…`, which the
+    // shell cannot select (the opener plugin shortens `\\?\C:\…` itself, but not this), so
+    // only its spelling changes for Explorer, after the containment check above.
+    #[cfg(windows)]
+    let file = shell_unc(&file);
     app.opener()
         .reveal_item_in_dir(&file)
         .map_err(|e| e.to_string())
+}
+
+/// `path` as the Windows shell reads it: a verbatim UNC path (`\\?\UNC\server\share\a`)
+/// spelt as an ordinary one (`\\server\share\a`); any other path as it is. Only for a path
+/// `std::fs::canonicalize` gave back, which has no `.` or `..` left in it.
+#[cfg(windows)]
+fn shell_unc(path: &std::path::Path) -> std::path::PathBuf {
+    use std::path::{Component, Prefix};
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return path.to_path_buf();
+    };
+    let Prefix::VerbatimUNC(server, share) = prefix.kind() else {
+        return path.to_path_buf();
+    };
+    let mut unc = std::ffi::OsString::from(r"\\");
+    unc.push(server);
+    unc.push(r"\");
+    unc.push(share);
+    let mut out = std::path::PathBuf::from(unc);
+    out.extend(parts.filter(|part| matches!(part, Component::Normal(_))));
+    out
+}
+
+#[cfg(all(test, windows))]
+mod shell_unc_tests {
+    use super::shell_unc;
+    use std::path::{Path, PathBuf};
+
+    /// A download on a network share is handed to Explorer as an ordinary UNC path, every
+    /// folder kept; a local file and a share already spelt plainly are left alone.
+    #[test]
+    fn a_verbatim_unc_path_is_spelt_for_the_shell() {
+        assert_eq!(
+            shell_unc(Path::new(r"\\?\UNC\nas\home\Downloads\Skykeep\a b.jpg")),
+            PathBuf::from(r"\\nas\home\Downloads\Skykeep\a b.jpg")
+        );
+        assert_eq!(
+            shell_unc(Path::new(r"\\?\UNC\nas\home\a.txt"))
+                .to_str()
+                .unwrap(),
+            r"\\nas\home\a.txt"
+        );
+        for kept in [
+            r"\\?\C:\Users\me\Downloads\a.txt",
+            r"C:\Users\me\Downloads\a.txt",
+            r"\\nas\home\a.txt",
+        ] {
+            assert_eq!(shell_unc(Path::new(kept)), PathBuf::from(kept), "{kept}");
+        }
+    }
 }
 
 /// A plain report of how this install is doing, for a bug report: versions, the system, and
@@ -4148,6 +4204,27 @@ async fn reminder_list_sort(
     }
     outbox::kick();
     Ok(())
+}
+
+/// A list's icon, one of Apple's named ones, or none for the plain list.
+#[tauri::command]
+async fn reminder_list_emblem(
+    list_guid: String,
+    emblem: Option<String>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let (http, root, params) = cloudkit_context(&auth).await?;
+    quince_icloud::reminders::set_list_emblem_cloudkit(
+        &http,
+        &root,
+        params.clone(),
+        &list_guid,
+        emblem.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    settle(resync_reminders(&http, &root, params, &data).await)
 }
 
 #[tauri::command]
@@ -7957,6 +8034,7 @@ macro_rules! with_commands {
                 reminder_list_delete,
                 reminder_list_colour,
                 reminder_list_sort,
+                reminder_list_emblem,
                 reminder_reorder,
                 note_folders,
                 note_folder_create,

@@ -615,7 +615,10 @@
     "linkOpen": "打开链接",
     "linkCopy": "拷贝链接",
     "linkEdit": "编辑链接",
-    "linkRemove": "移除链接"
+    "linkRemove": "移除链接",
+    "resizeList": "调整备忘录列表宽度",
+    "foldSection": "折叠标题",
+    "unfoldSection": "展开标题"
   },
   "photos": {
     "title": "标题",
@@ -629,7 +632,11 @@
       "screenshots": "截屏",
       "rated": "已评分",
       "hidden": "已隐藏",
-      "recentlyDeleted": "最近删除"
+      "recentlyDeleted": "最近删除",
+      "livePhotos": "实况照片",
+      "bursts": "连拍快照",
+      "raw": "RAW",
+      "animated": "动图"
     },
     "levels": {
       "years": "年",
@@ -1084,7 +1091,37 @@
     "urgentOn": "开",
     "listInfoTitle": "“{title}”信息",
     "urlFor": "“{title}”的 URL",
-    "others": "其他"
+    "others": "其他",
+    "newInSection": "在“{name}”中新建提醒事项",
+    "collapseGroup": "折叠“{name}”",
+    "expandGroup": "展开“{name}”",
+    "listIcon": "列表图标",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "项目符号列表",
+      "bookmarks": "书签",
+      "celebration": "庆祝",
+      "education": "教育",
+      "finance": "财务",
+      "fitness": "健身",
+      "sport": "运动",
+      "food": "食物",
+      "wine": "葡萄酒",
+      "health": "健康",
+      "lifestyle": "生活方式",
+      "location": "地点",
+      "media": "媒体",
+      "nature": "自然",
+      "people": "人物",
+      "pet": "宠物",
+      "shopping": "购物",
+      "transport": "交通",
+      "vacation": "度假",
+      "weather": "天气",
+      "work": "工作",
+      "concept": "概念",
+      "symbol": "符号"
+    }
   },
   "calendar": {
     "newEvent": "新日程",

@@ -615,11 +615,18 @@
     "styleMono": "Monospaced",
     "styleBulleted": "Bulleted List",
     "styleDashed": "Dashed List",
-    "styleNumbered": "Numbered List"
+    "styleNumbered": "Numbered List",
+    "resizeList": "Resize notes list",
+    "foldSection": "Collapse Heading",
+    "unfoldSection": "Expand Heading"
   },
   "photos": {
     "title": "Title",
     "views": {
+      "livePhotos": "Live Photos",
+      "bursts": "Bursts",
+      "raw": "RAW",
+      "animated": "Animated",
       "library": "Library",
       "favorites": "Favorites",
       "recents": "Recents",
@@ -1084,7 +1091,37 @@
     "tagCountMany": "#{tag}, {count} reminders",
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
-    "urlFor": "URL for {title}"
+    "urlFor": "URL for {title}",
+    "newInSection": "New Reminder in {name}",
+    "collapseGroup": "Collapse {name}",
+    "expandGroup": "Expand {name}",
+    "listIcon": "List Icon",
+    "listIconNumbered": "{name} {number}",
+    "listIconNames": {
+      "default": "Bulleted List",
+      "bookmarks": "Bookmarks",
+      "celebration": "Celebration",
+      "education": "Education",
+      "finance": "Finance",
+      "fitness": "Fitness",
+      "sport": "Sport",
+      "food": "Food",
+      "wine": "Wine",
+      "health": "Health",
+      "lifestyle": "Lifestyle",
+      "location": "Places",
+      "media": "Media",
+      "nature": "Nature",
+      "people": "People",
+      "pet": "Pets",
+      "shopping": "Shopping",
+      "transport": "Transport",
+      "vacation": "Vacation",
+      "weather": "Weather",
+      "work": "Work",
+      "concept": "Concept",
+      "symbol": "Symbol"
+    }
   },
   "calendar": {
     "newEvent": "New Event",

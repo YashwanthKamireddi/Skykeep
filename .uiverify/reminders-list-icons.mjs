@@ -17,7 +17,8 @@ ok((await badge("Daily").locator(".list-emoji").innerText()) === "🛒", "an emo
 const svg = async (name) => (await badge(name).locator("svg").getAttribute("class")) ?? "";
 const gym = await svg("GYM"), goals = await svg("Life Goals");
 ok(/dumbbell/.test(gym), `fitness shows its own glyph  [${gym}]`);
-ok(/graduation-cap/.test(goals), `education2 shows the family's second glyph  [${goals}]`);
+// Each name its own glyph (Glyph.tsx EMBLEM_PICKER): education1 the cap, education2 the backpack.
+ok(/backpack/.test(goals), `education2 shows its own glyph  [${goals}]`);
 const box = await badge("Daily").boundingBox();
 const emo = await badge("Daily").locator(".list-emoji").boundingBox();
 ok(box && emo && emo.width <= box.width && emo.height <= box.height, `the emoji fits its badge  ${JSON.stringify([box, emo])}`);
