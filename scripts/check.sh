@@ -236,6 +236,8 @@ pooled "notes folders"     node .uiverify/notes-folders.mjs
 pooled "list info"         node .uiverify/reminders-list-info.mjs
 pooled "reminder date"     node .uiverify/reminders-date.mjs
 pooled "reminder keys"     node .uiverify/reminders-keys.mjs
+pooled "reminder detail title" node .uiverify/reminders-detail-title.mjs
+pooled "webkit: reminder detail title" env ENGINE=webkit node .uiverify/reminders-detail-title.mjs
 pooled "reminder sections" node .uiverify/reminders-sections.mjs
 pooled "webkit: reminder sections" env ENGINE=webkit node .uiverify/reminders-sections.mjs
 pooled "tag suggestions"   node .uiverify/reminders-tag-suggest.mjs
