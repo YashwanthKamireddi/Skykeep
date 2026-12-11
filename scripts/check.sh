@@ -6,14 +6,20 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 fail=0
-# GATE_SHARD="k/n" (the GitHub gate, .github/workflows/gate.yml): this run takes every n-th suite,
-# starting at the k-th, and only shard 0 runs the checks and the Rust lane; every shard builds
-# and warms what its suites need. Unset, everything runs here, as always.
+# GATE_SHARD="k/n" (the GitHub gate, .github/workflows/gate.yml): shard 0 runs the checks and the
+# Rust lane and no browser suite, and shards 1 to n-1 share the suites, each taking every
+# (n-1)-th; every shard builds what it needs. A suite beside the Rust build on a four-core
+# runner was starved: five WebKit suites failed there that pass alone (11 Dec). Unset, everything
+# runs here, as always.
 SHARD_K=0; SHARD_N=1
 if [ -n "${GATE_SHARD:-}" ]; then SHARD_K=${GATE_SHARD%%/*}; SHARD_N=${GATE_SHARD##*/}; fi
 seen=0
 step() {
-  case "$1" in "frontend build"|"warm the browsers") ;; *) [ "$SHARD_K" = 0 ] || return 0 ;; esac
+  case "$1" in
+    "frontend build") ;;
+    "warm the browsers") [ "$SHARD_N" = 1 ] || [ "$SHARD_K" != 0 ] || return 0 ;;
+    *) [ "$SHARD_K" = 0 ] || return 0 ;;
+  esac
   run_step "$@"
 }
 # A step whatever the shard: a timed suite this shard took.
@@ -42,7 +48,8 @@ names=() pids=() later=()
 timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*|*glass-motion.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
-  seen=$((seen + 1)); [ $(( (seen - 1) % SHARD_N )) -eq "$SHARD_K" ] || return 0
+  seen=$((seen + 1))
+  if [ "$SHARD_N" -gt 1 ]; then [ $(( (seen - 1) % (SHARD_N - 1) + 1 )) -eq "$SHARD_K" ] || return 0; fi
   if timed "$@"; then later+=("$name"$'\x1f'"$(printf '%q ' "$@")"); return; fi
   local i=${#names[@]}; names+=("$name")
   while :; do

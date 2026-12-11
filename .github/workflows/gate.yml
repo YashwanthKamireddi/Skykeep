@@ -1,9 +1,9 @@
 # The full gate (scripts/check.sh) on GitHub's machines: every check, the Rust lane and every
 # browser suite in Chromium and WebKit, as the release asks of main. Started by hand (Actions >
 # Full gate > Run workflow) or `gh workflow run gate.yml -f ref=<branch or sha>`, so a release no
-# longer waits on one laptop being on and idle. The suites are split across six machines
-# (check.sh's GATE_SHARD): each takes every sixth suite; shard 0 also runs the checks and the
-# Rust lane. A runner has four cores, so the whole gate on one would take hours.
+# longer waits on one laptop being on and idle. Split across six machines (check.sh's
+# GATE_SHARD): shard 0 runs the checks and the Rust lane alone, and shards 1 to 5 each take every
+# fifth browser suite. A runner has four cores, so the whole gate on one would take hours.
 name: Full gate
 
 on:
@@ -85,6 +85,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Chromium and WebKit, with their system libraries
+        if: matrix.shard != 0
         run: npx playwright install --with-deps chromium webkit
       - name: The gate, this shard
         env:
