@@ -276,6 +276,8 @@ pooled "webkit: quiet pass, no redraw" env ENGINE=webkit node .uiverify/sync-sto
 pooled "notes tables"      node .uiverify/notes-table.mjs
 pooled "reminder menu"     node .uiverify/reminders-context.mjs
 pooled "notes media"       node .uiverify/notes-media.mjs
+pooled "notes divider"     node .uiverify/notes-divider.mjs
+pooled "webkit: notes divider" env ENGINE=webkit node .uiverify/notes-divider.mjs
 pooled "webkit: tables"    env ENGINE=webkit node .uiverify/notes-table.mjs
 pooled "webkit: labels"    env ENGINE=webkit node .uiverify/contacts-labels.mjs
 pooled "webkit: go to date" env ENGINE=webkit node .uiverify/calendar-goto.mjs
