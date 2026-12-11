@@ -39,6 +39,7 @@ const asks = (page) => page.evaluate(() => window.__floatAsks ?? []);
   await page.waitForTimeout(500);
   ok(JSON.stringify(await asks(page)) === "[true]", "opened again, the window floats again by itself");
   await page.keyboard.press("Control+/");
+  await page.getByRole("dialog", { name: "Keyboard Shortcuts" }).waitFor();
   ok(await page.getByText("Float the window on top").isVisible(), "the shortcut is listed in Keyboard Shortcuts");
   await ctx.close();
 }
