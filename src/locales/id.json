@@ -1077,7 +1077,9 @@
     "tagCountMany": "#{tag}, {count} pengingat",
     "urgentOn": "Aktif",
     "listInfoTitle": "Info “{title}”",
-    "urlFor": "URL untuk {title}"
+    "urlFor": "URL untuk {title}",
+    "collapseGroup": "Ciutkan {name}",
+    "expandGroup": "Luaskan {name}"
   },
   "calendar": {
     "newEvent": "Acara Baru",

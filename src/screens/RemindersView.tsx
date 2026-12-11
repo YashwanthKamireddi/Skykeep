@@ -1622,6 +1622,14 @@ export function RemindersView() {
       }
       return next;
     });
+  /** A list section's key among the folds, or null where nothing folds: only a list's own
+   *  sections fold, as on the iPhone. Others is per list (every list's is called "loose"). */
+  const foldKey = (section: { key: string; heading: string | null }) =>
+    inList && section.heading ? (section.key === "loose" ? `${listGuid}/loose` : section.key) : null;
+  const isFolded = (section: { key: string; heading: string | null }) => {
+    const key = foldKey(section);
+    return key !== null && foldedSections.has(key);
+  };
   const heading = inList
     ? (lists.find((l) => l.guid === listGuid)?.title ?? t("reminders.title"))
     : selection.type === "tag"
@@ -1914,7 +1922,7 @@ export function RemindersView() {
         keys.push(`\u0000section:${section.key}`);
         kinds.push(inList ? LINE.listHeading : LINE.heading);
       }
-      if (section.heading && foldedSections.has(section.key)) continue;
+      if (isFolded(section)) continue;
       section.rows.forEach(({ reminder: r, depth }, i) => {
         at.set(r.guid, keys.length);
         order.push(r.guid);
@@ -1938,7 +1946,7 @@ export function RemindersView() {
     }
     starts.push(keys.length);
     return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next };
-  }, [foldedSections, sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
+  }, [foldedSections, listGuid, sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
   // Drawn wherever the list is scrolled: the open reminder's row, the one with the focus, the
   // one being dragged, the next reminder's field and the heading being renamed.
   const keyRow = useRef<string | null>(null);
@@ -2462,7 +2470,7 @@ export function RemindersView() {
               if (gap > 0) rows.push(<li key={key} className="list-skip" role="presentation" aria-hidden="true" style={{ height: gap }} />);
               gap = 0;
             };
-            if (!section.heading || !foldedSections.has(section.key)) section.rows.forEach(({ reminder, depth }, i) => {
+            if (!isFolded(section)) section.rows.forEach(({ reminder, depth }, i) => {
               const line = lines.at.get(reminder.guid)!;
               if (!drawn[line]) gap += span(line, line + 1);
               else {
@@ -2569,19 +2577,21 @@ export function RemindersView() {
                       }
                     >
                       {section.heading}
+                      {foldKey(section) !== null && (
                         <button
                           type="button"
                           className="rx-section-fold"
-                          aria-label={t(foldedSections.has(section.key) ? "reminders.expandGroup" : "reminders.collapseGroup", { name: section.heading })}
-                          aria-expanded={!foldedSections.has(section.key)}
+                          aria-label={t(isFolded(section) ? "reminders.expandGroup" : "reminders.collapseGroup", { name: section.heading ?? "" })}
+                          aria-expanded={!isFolded(section)}
                           onClick={(event) => {
                             event.stopPropagation();
-                            foldSection(section.key);
+                            foldSection(foldKey(section)!);
                           }}
                           onDoubleClick={(event) => event.stopPropagation()}
                         >
                           <ChevronDown size={16} aria-hidden="true" />
                         </button>
+                      )}
                     </h2>
                   ))}
                 <ul className="rx-rows">{rows}</ul>
