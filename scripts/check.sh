@@ -737,7 +737,8 @@ pooled "settings window theme" node .uiverify/settings-window-theme.mjs
 pooled "webkit: settings window theme" env ENGINE=webkit node .uiverify/settings-window-theme.mjs
 
 
-wait "${pids[@]}" 2>/dev/null
+# Not a bare `wait` when this shard ran none: that waits for the preview server, for ever.
+[ "${#pids[@]}" -eq 0 ] || wait "${pids[@]}" 2>/dev/null
 for i in "${!names[@]}"; do
   printf '\n\033[1m── %s ──\033[0m\n' "${names[$i]}"
   if [ "$(cat "$out/$i.rc" 2>/dev/null)" = 0 ]; then printf '\033[32mok\033[0m\n'
