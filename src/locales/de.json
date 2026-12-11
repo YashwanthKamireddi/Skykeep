@@ -1084,7 +1084,8 @@
     "urgentOn": "Ein",
     "listInfoTitle": "Infos zu „{title}“",
     "urlFor": "URL für {title}",
-    "others": "Andere"
+    "others": "Andere",
+    "newInSection": "Neue Erinnerung in {name}"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

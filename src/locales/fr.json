@@ -1084,7 +1084,8 @@
     "urgentOn": "Activé",
     "listInfoTitle": "Infos sur « {title} »",
     "urlFor": "URL de {title}",
-    "others": "Autres"
+    "others": "Autres",
+    "newInSection": "Nouveau rappel dans {name}"
   },
   "calendar": {
     "newEvent": "Nouvel événement",
