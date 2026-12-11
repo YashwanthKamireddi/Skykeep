@@ -1088,7 +1088,9 @@
     "listInfoTitle": "「{title}」資訊",
     "urlFor": "「{title}」的 URL",
     "others": "其他",
-    "newInSection": "在「{name}」中新增提醒事項"
+    "newInSection": "在「{name}」中新增提醒事項",
+    "collapseGroup": "收合「{name}」",
+    "expandGroup": "展開「{name}」"
   },
   "calendar": {
     "newEvent": "新增行程",

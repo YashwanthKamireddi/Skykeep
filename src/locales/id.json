@@ -1088,7 +1088,9 @@
     "listInfoTitle": "Info “{title}”",
     "urlFor": "URL untuk {title}",
     "others": "Lainnya",
-    "newInSection": "Pengingat Baru di {name}"
+    "newInSection": "Pengingat Baru di {name}",
+    "collapseGroup": "Ciutkan {name}",
+    "expandGroup": "Luaskan {name}"
   },
   "calendar": {
     "newEvent": "Acara Baru",

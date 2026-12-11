@@ -615,6 +615,14 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
 
+.rx-section:has(.rx-section-fold) { display: flex; align-items: center; gap: 6px; }
+.rx-section-fold {
+  margin-inline-start: auto; display: inline-flex; align-items: center;
+  justify-content: center; border: 0; border-radius: 4px; padding: 4px;
+  color: inherit; background: transparent; cursor: pointer;
+}
+.rx-section-fold:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.rx-section-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
 /* A section's own field at its foot (SectionAdd): a line of the list, laid out as the add field
    above the list rather than as a reminder's row. */
 .rx-row.rx-section-add { display: block; margin-bottom: 10px; }

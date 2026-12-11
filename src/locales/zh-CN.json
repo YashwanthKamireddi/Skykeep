@@ -1088,7 +1088,9 @@
     "listInfoTitle": "“{title}”信息",
     "urlFor": "“{title}”的 URL",
     "others": "其他",
-    "newInSection": "在“{name}”中新建提醒事项"
+    "newInSection": "在“{name}”中新建提醒事项",
+    "collapseGroup": "折叠“{name}”",
+    "expandGroup": "展开“{name}”"
   },
   "calendar": {
     "newEvent": "新日程",

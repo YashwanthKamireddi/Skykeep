@@ -19,7 +19,7 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Portal } from "../components/Portal";
 import { TimeField } from "../components/TimeField";
-import { AlarmClock, ChevronLeft, ChevronRight, Link2, ListFilter, MapPin, MessageCircle, X } from "lucide-react";
+import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Link2, ListFilter, MapPin, MessageCircle, X } from "lucide-react";
 import {
   api,
   MOST_AT_ONCE,
@@ -1607,6 +1607,35 @@ export function RemindersView() {
     }
   };
 
+  /** Sections folded away, kept on this computer: a convenience, so lost storage only unfolds them. */
+  const [foldedSections, setFoldedSections] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("skykeep.reminders.folded") ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const foldSection = (key: string) =>
+    setFoldedSections((was) => {
+      const next = new Set(was);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      try {
+        localStorage.setItem("skykeep.reminders.folded", JSON.stringify([...next]));
+      } catch {
+        /* only a fold not kept */
+      }
+      return next;
+    });
+  /** A list section's key among the folds, or null where nothing folds: only a list's own
+   *  sections fold, as on the iPhone. Others is per list (every list's is called "loose"). */
+  const foldKey = (section: { key: string; heading: string | null }) =>
+    inList && section.heading ? (section.key === "loose" ? `${listGuid}/loose` : section.key) : null;
+  const isFolded = (section: { key: string; heading: string | null }) => {
+    const key = foldKey(section);
+    return key !== null && foldedSections.has(key);
+  };
+
   /**
    * A reminder typed at the foot of a section, as on the Mac: shown in that section at once,
    * the line read as the field above reads one (a day, a time, a priority, a repeat), then
@@ -1945,6 +1974,7 @@ export function RemindersView() {
         keys.push(`\u0000section:${section.key}`);
         kinds.push(inList ? LINE.listHeading : LINE.heading);
       }
+      if (isFolded(section)) continue;
       section.rows.forEach(({ reminder: r, depth }, i) => {
         at.set(r.guid, keys.length);
         order.push(r.guid);
@@ -1973,7 +2003,7 @@ export function RemindersView() {
     }
     starts.push(keys.length);
     return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next, adds };
-  }, [sections, insertAfter, inList, marks, tagsOf, showListName, listById, searching]);
+  }, [foldedSections, listGuid, sections, insertAfter, inList, marks, tagsOf, showListName, listById, searching]);
   // Drawn wherever the list is scrolled: the open reminder's row, the one with the focus, the
   // one being dragged, the next reminder's field and the heading being renamed.
   const keyRow = useRef<string | null>(null);
@@ -2502,7 +2532,7 @@ export function RemindersView() {
               if (gap > 0) rows.push(<li key={key} className="list-skip" role="presentation" aria-hidden="true" style={{ height: gap }} />);
               gap = 0;
             };
-            section.rows.forEach(({ reminder, depth }, i) => {
+            if (!isFolded(section)) section.rows.forEach(({ reminder, depth }, i) => {
               const line = lines.at.get(reminder.guid)!;
               if (!drawn[line]) gap += span(line, line + 1);
               else {
@@ -2625,6 +2655,21 @@ export function RemindersView() {
                       }
                     >
                       {section.heading}
+                      {foldKey(section) !== null && (
+                        <button
+                          type="button"
+                          className="rx-section-fold"
+                          aria-label={t(isFolded(section) ? "reminders.expandGroup" : "reminders.collapseGroup", { name: section.heading ?? "" })}
+                          aria-expanded={!isFolded(section)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            foldSection(foldKey(section)!);
+                          }}
+                          onDoubleClick={(event) => event.stopPropagation()}
+                        >
+                          <ChevronDown size={16} aria-hidden="true" />
+                        </button>
+                      )}
                     </h2>
                   ))}
                 <ul className="rx-rows">{rows}</ul>

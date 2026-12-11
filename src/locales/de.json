@@ -1088,7 +1088,9 @@
     "listInfoTitle": "Infos zu „{title}“",
     "urlFor": "URL für {title}",
     "others": "Andere",
-    "newInSection": "Neue Erinnerung in {name}"
+    "newInSection": "Neue Erinnerung in {name}",
+    "collapseGroup": "{name} einklappen",
+    "expandGroup": "{name} ausklappen"
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

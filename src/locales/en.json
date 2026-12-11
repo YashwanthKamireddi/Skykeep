@@ -1088,7 +1088,9 @@
     "urgentOn": "On",
     "listInfoTitle": "“{title}” Info",
     "urlFor": "URL for {title}",
-    "newInSection": "New Reminder in {name}"
+    "newInSection": "New Reminder in {name}",
+    "collapseGroup": "Collapse {name}",
+    "expandGroup": "Expand {name}"
   },
   "calendar": {
     "newEvent": "New Event",
