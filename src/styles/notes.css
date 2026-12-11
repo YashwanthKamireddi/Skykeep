@@ -638,14 +638,13 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .notes-folders-scroll { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; }
 .notes .notes-folders > .side-add { margin-top: 0; flex: none; }
 
-/* "Fijadas" folds away as Notes folds Pinned: the heading is a button, a pin before it and a
-   chevron at its end that points down while open. */
+/* Pinned's heading, which folds its notes away: the heading as the others are drawn, with a
+   chevron at its end that points down while its notes show. */
 .notes-section-fold {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  border: 0; background: none; text-align: left; cursor: default; border-radius: 6px;
+  border: 0; background: none; font-family: inherit; line-height: inherit; letter-spacing: inherit; text-align: left; cursor: default;
 }
-.notes-section-fold:hover { background: var(--hover, rgba(127,127,127,.12)); }
-.notes-section-pin { color: var(--text-2, currentColor); opacity: .8; }
-.notes-section-name { flex: 1; }
-.notes-section-chevron { opacity: .6; transition: transform .15s ease; }
-.notes-section-fold.is-open .notes-section-chevron { transform: rotate(90deg); }
+.notes-section-name { flex: 1; min-width: 0; }
+.notes-section-chevron { display: grid; place-items: center; color: var(--text-3); transition: transform var(--motion-small) var(--motion-ease-out); }
+.notes-section-chevron svg { width: 12px; height: 12px; }
+.notes-section-fold[aria-expanded="true"] .notes-section-chevron { transform: rotate(90deg); }
