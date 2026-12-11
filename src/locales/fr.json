@@ -839,6 +839,7 @@
     "deletedMany": "{count} éléments supprimés"
   },
   "reminders": {
+    "suggestDone": "Terminés dans cette liste",
     "title": "Rappels",
     "smartList": "Liste intelligente",
     "newReminder": "Nouveau rappel",
