@@ -1091,7 +1091,6 @@ impl Inner {
                     }
                 }
                 let Some(p) = me.pending(ino) else { return };
-                let generation = p.generation;
                 let Some(writes) = me.writes.clone() else {
                     return;
                 };
@@ -1118,6 +1117,10 @@ impl Inner {
                 // finished and replaces it as this computer's own.
                 let lane = writes.lane(&key);
                 let _turn = lane.lock().await;
+                // Read again behind the lane: the send of a new file this one took the place of
+                // may have landed meanwhile and handed it the file it made (`taken_over`).
+                let Some(p) = me.pending(ino) else { return };
+                let generation = p.generation;
                 let ours = writes
                     .sent
                     .lock()
@@ -1646,6 +1649,12 @@ impl Inner {
                 let replaced = match theirs {
                     // Apple's file, at the version the program had (`served_or`).
                     None => Some(me.served_or(&titem)),
+                    // A new file whose first send is on its way: what that send makes, handed
+                    // over when it lands (`taken_over`). Taken for nothing, the first upload was
+                    // deleted as it landed and this save uploaded again as another new file.
+                    Some(t) if t.replaces.is_none() && (t.sending || t.sender) => {
+                        Some(Inodes::local_item(tino, &t.folder, &t.name))
+                    }
                     Some(t) => t.replaces,
                 };
                 // The file this one was copied from, if it was Apple's and is left behind by

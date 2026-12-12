@@ -398,6 +398,49 @@ fn a_change_the_program_read_first_is_no_conflict() {
     assert_eq!(cloud.names(), sorted(&[s.doc, OTHER]));
 }
 
+/// A new document saved again before its first save has reached Apple, by a program writing in
+/// place (Obsidian) and by one renaming its temporary file over it (gedit): one upload, then
+/// writes into that same file; nothing deleted, nothing uploaded twice.
+#[test]
+fn a_new_document_saved_again_while_it_uploads() {
+    for name in ["obsidian", "gedit"] {
+        let s = patterns::session(name, 3);
+        let cloud = Cloud::with(None);
+        *cloud.slow.lock().unwrap() = Duration::from_millis(2500);
+        let Some(folder) = Folder::mount(&cloud) else {
+            return;
+        };
+        for (n, save) in s.saves.iter().enumerate() {
+            folder.replay(save);
+            if n == 0 {
+                // Until the first save is on its way to Apple.
+                std::thread::sleep(quince_vfs::writes::SETTLE + Duration::from_millis(700));
+            } else {
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+        folder.settle();
+        let said = cloud.log();
+        let what = format!(
+            "{}: Apple heard {said:?}; Apple has {:?}",
+            s.app,
+            cloud.names()
+        );
+        assert_eq!(
+            said.iter().filter(|l| l.starts_with("upload ")).count(),
+            1,
+            "uploaded once: {what}"
+        );
+        assert!(
+            said.iter()
+                .all(|l| *l == format!("upload {}", s.doc) || *l == format!("replace {}", s.doc)),
+            "nothing deleted, renamed or put beside it: {what}"
+        );
+        assert_eq!(cloud.names(), sorted(&[s.doc, OTHER]), "{what}");
+        assert_eq!(cloud.bytes_of(s.doc).as_ref(), s.saved.last(), "{what}");
+    }
+}
+
 /// A program saving again after its save went beside another device's as a conflicted copy,
 /// without ever reading that device's version (Obsidian goes on with the note it has): every
 /// later save goes into that one copy. Never over the other device's file, which keeps the
