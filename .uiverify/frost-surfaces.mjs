@@ -51,7 +51,7 @@ const scroll = (sel, by = 320) => async (p) => {
   await p.waitForTimeout(600);
 };
 const SCENES = [
-  ...["Home", "Backup", "This Computer", "Notifications", "General", "Privacy", "Software Update"].map((pane) => ({
+  ...["Home", "Backup", "This Computer", "Notifications", "Connections", "General", "Privacy", "Software Update"].map((pane) => ({
     name: `settings-${pane.toLowerCase().replace(/ /g, "-")}`, app: "Settings", pane,
   })),
   { name: "settings-general-scrolled", app: "Settings", pane: "General", act: scroll(".prefs-main", 400) },
@@ -161,6 +161,9 @@ for (const [look, { scheme, theme }] of Object.entries(LOOKS)) {
     const first = ["Aarav", "Bea", "Chen", "Dana", "Eli", "Farah", "Gita", "Hugo", "Ines", "Jon", "Kiri", "Lena", "Milo", "Nia", "Omar", "Pia"];
     window.__contactsExtra = first.flatMap((f, i) => [0, 1, 2].map((k) => ({ guid: `e${i}${k}`, firstName: `${f}${k || ""}`,
       lastName: `${String.fromCharCode(65 + i)}${"abc"[k]}son`, company: null, isCompany: false, birthday: null, notes: null, etag: null, methods: [] })));
+    // Connections: two apps and a line of their activity, so the pane draws its groups.
+    window.__connections = [{ id: "c1", name: "Claude", createdAt: 1796000000, lastUsedAt: 1796190000, access: [["notes", "add"]] }, { id: "c2", name: "Cursor", createdAt: 1796000000 }];
+    window.__activity = [{ id: 1, clientId: "c1", at: 1796190000, service: "notes", tool: "notes_search", what: "read", sentence: "read 3 notes", items: "[]", count: 3 }];
     const words = ["Garden plan", "Trip to the coast", "Recipes", "Book list"];
     window.__notesExtra = Array.from({ length: 60 }, (_, i) => ({ guid: `x${i}`, folderGuid: "f1", title: `${words[i % 4]} ${i}`, snippet: "A few lines about it.",
       body: `${words[i % 4]} ${i}\nA few lines about it.`, locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1788400000 - i * 86400, etag: null }));

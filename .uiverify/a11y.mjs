@@ -12,6 +12,7 @@
 import { engine as browserEngine, engineName } from "./engine.mjs";
 import { SERVICES, installStub, openScreen, openSettings } from "./stub.mjs";
 import AxeBuilder from "@axe-core/playwright";
+import { seedConnections } from "./connections-fixture.mjs";
 
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
@@ -82,6 +83,40 @@ const scenarios = [
       await openSettings(p);
       await settle(p, 500);
       await p.getByRole("button", { name: "Sign Out" }).click();
+    } },
+  // Settings › Connections: the apps, an app's page, Activity, adding one, and a change waiting
+  // on its card (connections-fixture.mjs).
+  { name: "connections", ready: "#pane-connections .connect-row", init: seedConnections, act: async (p) => {
+      await openSettings(p);
+      await p.getByRole("tab", { name: "Connections", exact: true }).click();
+      await settle(p, 400);
+    } },
+  { name: "connection page", ready: "#pane-connections [data-page-title]", init: seedConnections, act: async (p) => {
+      await openSettings(p);
+      await p.getByRole("tab", { name: "Connections", exact: true }).click();
+      await p.locator('[data-connection="c1"]').click();
+      await settle(p, 400);
+    } },
+  { name: "connections activity", ready: "#pane-connections .connect-activity-page", init: seedConnections, act: async (p) => {
+      await openSettings(p);
+      await p.getByRole("tab", { name: "Connections", exact: true }).click();
+      await p.getByRole("button", { name: "Show All Activity" }).click();
+      await settle(p, 400);
+    } },
+  { name: "add connection", ready: ".connect-add", init: seedConnections, act: async (p) => {
+      await openSettings(p);
+      await p.getByRole("tab", { name: "Connections", exact: true }).click();
+      await p.locator("#pane-connections .connect-actions").getByRole("button", { name: "Add Connection" }).click();
+      await settle(p, 400);
+    } },
+  { name: "connection approval", ready: ".connect-card", act: async (p) => {
+      await openSettings(p);
+      await settle(p, 300);
+      await p.evaluate(() => window.__connAsk({ id: 7, clientId: "c1", clientName: "Claude", service: "reminders", verb: "create",
+        title: "Claude wants to add a reminder to Groceries", items: [{ title: "Buy milk", detail: "Due 15 December", full: null }],
+        shared: "Groceries may be shared with others: whatever is written there can be seen by everyone it is shared with.",
+        allowForAWhile: "Allow adding to Groceries for the next 30 minutes" }));
+      await settle(p, 400);
     } },
   // The other calendar views, each a grid of its own.
   { name: "calendar week", ready: ".cx", act: then(open("Calendar"), async (p) => { await p.keyboard.press("Control+2"); await settle(p, 400); }) },
