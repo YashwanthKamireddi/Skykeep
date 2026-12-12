@@ -58,10 +58,11 @@ pub fn watch(
     // for as long as the walk took (#45). Changes from now on are heard meanwhile (`listen`).
     let found = tx.clone();
     let scanned = root.clone();
+    let known = (!add_only).then(|| Arc::clone(&vacated));
     let _ = std::thread::Builder::new()
         .name("quince:cloud-scan".into())
         .spawn(move || {
-            for path in scan(&scanned) {
+            for path in scan(&scanned, known.as_deref()) {
                 let _ = found.send(path);
             }
         });
@@ -81,23 +82,39 @@ pub fn watch(
 
 /// Every file and folder under `root` that is not in sync, without opening a folder never
 /// listed (that would fetch it) or reading any file.
-fn scan(root: &Path) -> Vec<PathBuf> {
+///
+/// At the start (`known`), each file in sync with all its bytes here is also remembered as that
+/// version (`Vacated::read_unless_known`): what a program that read it before Skykeep started
+/// has, so that program's next save goes over it, in place. Windows tells of no read of a file
+/// whose bytes are here, and a save that puts a new file in its place (renamed over it,
+/// ReplaceFileW, moved in) takes the placeholder, and what it stood for, with no word either:
+/// after every restart such a save of a file opened before it made a conflicted copy (#265).
+fn scan(root: &Path, known: Option<&Vacated>) -> Vec<PathBuf> {
+    use std::os::windows::fs::MetadataExt;
     let mut out = Vec::new();
     let mut dirs = vec![root.to_path_buf()];
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
             let Ok(meta) = entry.metadata() else { continue };
-            let pending = match placeholder_state(&path) {
+            let state = placeholder_state(&path);
+            let pending = match &state {
                 None => true,
-                Some((state, _)) => state != CF_IN_SYNC_STATE_IN_SYNC,
+                Some((state, _)) => *state != CF_IN_SYNC_STATE_IN_SYNC,
             };
             if pending {
                 out.push(path.clone());
             }
+            if let (Some(known), Some((CF_IN_SYNC_STATE_IN_SYNC, Some(identity)))) = (known, &state)
+            {
+                if !meta.is_dir() && meta.file_attributes() & NOT_ALL_HERE == 0 {
+                    if let Ok(item) = serde_json::from_slice::<DriveItem>(identity) {
+                        known.read_unless_known(&path, &item);
+                    }
+                }
+            }
             // A folder placeholder still to be listed (recall on open) is all Apple's: nothing
             // of ours can be in it.
-            use std::os::windows::fs::MetadataExt;
             const RECALL_ON_OPEN: u32 = 0x0004_0000;
             if meta.is_dir() && meta.file_attributes() & RECALL_ON_OPEN == 0 {
                 dirs.push(path);
@@ -162,7 +179,7 @@ fn listen(
         }
         if got == 0 {
             // More changed than fit: everything is looked at again.
-            for path in scan(root) {
+            for path in scan(root, None) {
                 let _ = tx.send(path);
             }
             continue;
@@ -400,7 +417,10 @@ async fn sync_path(
             keep_or_free(path).await;
             return Ok(Went::Done);
         }
-        Some(_) => identity_of(path),
+        // Written in place: over the version the program had (`Vacated::as_read`), never one a
+        // refresh brought since that no program read here: the placeholder renewed to another
+        // device's save and written over from the bytes read before went over that save.
+        Some(_) => identity_of(path).map(|i| vacated.as_read(path, &i)),
         None => match &claimed {
             Some(c) => Some(c.item.clone()),
             None if !add_only => read_here(remote, &folder, path, &name, vacated).await?,
@@ -597,8 +617,8 @@ async fn read_here(
     let now = remote.list(&folder.drivewsid).await?;
     Ok(now
         .iter()
-        .any(|i| i.drivewsid == read.drivewsid && i.display_name() == name)
-        .then_some(read))
+        .find(|i| i.drivewsid == read.id && i.display_name() == name)
+        .map(|i| read.of(i)))
 }
 
 /// Whether the placeholder a replacing save renamed away still stands for the Apple file the

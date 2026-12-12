@@ -1536,6 +1536,10 @@ unsafe extern "system" fn on_deleted(
         if item.shared_with_me() {
             return;
         }
+        // The version a program here had of it, which a save putting a new file at its name goes
+        // over: the one last given to a program (`Vacated::as_read`), never one a refresh brought
+        // since that no program read.
+        let had = provider.vacated.as_read(&req.path, &item);
         provider.vacated.read_moved(&req.path, None);
         let (remote, rt, vacated) = (
             Arc::clone(&provider.remote),
@@ -1550,7 +1554,7 @@ unsafe extern "system" fn on_deleted(
             vacated.leave(
                 &req.path,
                 Left {
-                    item: item.clone(),
+                    item: had,
                     moved_to: None,
                 },
                 std::time::Instant::now(),
@@ -1602,6 +1606,11 @@ unsafe extern "system" fn on_renamed(
                 (!source.is_null()).then(|| full_path(info.VolumeDosName, source))
             })
         };
+        // The version a program here had of it, as for a delete (on_deleted): read before the
+        // record of it moves with the file.
+        let had = from
+            .as_ref()
+            .map_or_else(|| item.clone(), |f| provider.vacated.as_read(f, &item));
         if let Some(f) = &from {
             provider.vacated.read_moved(f, Some(&req.path));
         }
@@ -1623,7 +1632,7 @@ unsafe extern "system" fn on_renamed(
             vacated.leave(
                 from,
                 Left {
-                    item: item.clone(),
+                    item: had,
                     moved_to: Some(req.path.clone()),
                 },
                 std::time::Instant::now(),

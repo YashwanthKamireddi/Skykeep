@@ -44,8 +44,9 @@ struct Entry {
 }
 
 /// The most files kept in the record of what was read (`read`): the files programs have opened
-/// lately, a few hundred bytes each. The oldest goes first.
-pub const READ_MOST: usize = 4096;
+/// lately and, from the start, every file whose bytes are here (`read_unless_known`), under two
+/// hundred bytes each. The oldest goes first.
+pub const READ_MOST: usize = 32_768;
 
 /// Vacated paths, by path. Shared by the folder's callbacks (which fill it) and the watcher
 /// sending what changes (which takes from it).
@@ -56,7 +57,9 @@ pub const READ_MOST: usize = 4096;
 /// rename notice (measured on Windows 11, #265). The new file at the path is still the next
 /// version of the one that was read there, so that version is its base; Apple's check that its
 /// file is still that version keeps a change made elsewhere a conflicted copy. Never the version
-/// a later listing brought: a program holding the old bytes would write over that change.
+/// a later listing brought: a program holding the old bytes would write over that change. The
+/// same holds for a file written into in place, or deleted or renamed away by a save, after a
+/// refresh renewed it to another device's version no program here read (`as_read`).
 #[derive(Default)]
 pub struct Vacated {
     entries: Mutex<HashMap<String, Entry>>,
@@ -66,10 +69,76 @@ pub struct Vacated {
     pub written: crate::writes::WrittenPast,
 }
 
+/// A version of an Apple file, as a program here was given it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub id: String,
+    pub etag: Option<String>,
+    pub size: Option<i64>,
+}
+
+impl Version {
+    fn of_item(item: &DriveItem) -> Version {
+        Version {
+            id: item.drivewsid.clone(),
+            etag: item.etag.clone(),
+            size: item.size,
+        }
+    }
+
+    /// `item` at this version when it is this file, else `item` as it is.
+    #[must_use]
+    pub fn of(&self, item: &DriveItem) -> DriveItem {
+        if item.drivewsid == self.id {
+            DriveItem {
+                etag: self.etag.clone(),
+                size: self.size,
+                ..item.clone()
+            }
+        } else {
+            item.clone()
+        }
+    }
+}
+
+/// What was read, by path (`path_key`), and in which order, to let go of the oldest first.
 #[derive(Default)]
 struct ReadRecord {
-    by_path: HashMap<String, (DriveItem, u64)>,
+    by_path: HashMap<u64, (Version, u64)>,
+    order: std::collections::BTreeMap<u64, u64>,
     next: u64,
+}
+
+impl ReadRecord {
+    fn put(&mut self, key: u64, version: Version) {
+        self.next += 1;
+        let at = self.next;
+        if let Some((_, was)) = self.by_path.insert(key, (version, at)) {
+            self.order.remove(&was);
+        }
+        self.order.insert(at, key);
+        while self.by_path.len() > READ_MOST {
+            let Some((_, oldest)) = self.order.pop_first() else {
+                break;
+            };
+            self.by_path.remove(&oldest);
+        }
+    }
+
+    fn take(&mut self, key: u64) -> Option<Version> {
+        let (version, at) = self.by_path.remove(&key)?;
+        self.order.remove(&at);
+        Some(version)
+    }
+}
+
+/// A path's place in the record of what was read: FNV-1a of its name in any case. Two paths with
+/// one number are told apart where it counts: a version is only ever used for the Apple file it
+/// is of (`Version::of`, `cloud_local::read_here`).
+fn path_key(path: &Path) -> u64 {
+    key(path).bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// Windows names are the same name in any case.
@@ -146,44 +215,48 @@ impl Vacated {
     /// A program read `item`'s bytes at `path` (or Skykeep just put `item` there): the version
     /// the file at `path` now holds.
     pub fn read(&self, path: &Path, item: &DriveItem) {
-        let mut r = self
-            .read
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        r.next += 1;
-        let at = r.next;
-        r.by_path.insert(key(path), (item.clone(), at));
-        if r.by_path.len() > READ_MOST {
-            if let Some(oldest) = r
-                .by_path
-                .iter()
-                .min_by_key(|(_, (_, at))| *at)
-                .map(|(k, _)| k.clone())
-            {
-                r.by_path.remove(&oldest);
-            }
+        self.record().put(path_key(path), Version::of_item(item));
+    }
+
+    /// `item`'s bytes are at `path` (found so at the start), unless a program's read of it is
+    /// known already, which says better what the program has.
+    pub fn read_unless_known(&self, path: &Path, item: &DriveItem) {
+        let mut r = self.record();
+        let key = path_key(path);
+        if !r.by_path.contains_key(&key) {
+            r.put(key, Version::of_item(item));
         }
     }
 
-    /// The version last read at `path`, if any.
-    pub fn last_read(&self, path: &Path) -> Option<DriveItem> {
+    fn record(&self) -> std::sync::MutexGuard<'_, ReadRecord> {
         self.read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The version last read at `path`, if any.
+    pub fn last_read(&self, path: &Path) -> Option<Version> {
+        self.record()
             .by_path
-            .get(&key(path))
-            .map(|(item, _)| item.clone())
+            .get(&path_key(path))
+            .map(|(version, _)| version.clone())
+    }
+
+    /// `item`, the Apple file a file at `path` stands for, at the version a program here last
+    /// had: the one last read there when it is that file, else `item` as it stands. A refresh
+    /// renews a placeholder to another device's save without anyone reading it; a program then
+    /// saving over it from what it read before holds that earlier version.
+    pub fn as_read(&self, path: &Path, item: &DriveItem) -> DriveItem {
+        self.last_read(path)
+            .map_or_else(|| item.clone(), |version| version.of(item))
     }
 
     /// The file at `from` was deleted (`to` None) or renamed to `to`: what was read follows it.
     pub fn read_moved(&self, from: &Path, to: Option<&Path>) {
-        let mut r = self
-            .read
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(was) = r.by_path.remove(&key(from)) {
+        let mut r = self.record();
+        if let Some(was) = r.take(path_key(from)) {
             if let Some(to) = to {
-                r.by_path.insert(key(to), was);
+                r.put(path_key(to), was);
             }
         }
     }
@@ -214,7 +287,7 @@ mod tests {
         v.read(p, &item("A"));
         v.read(&PathBuf::from(r"c:\drive\REPORT.docx"), &item("B"));
         assert_eq!(
-            v.last_read(p).unwrap().drivewsid,
+            v.last_read(p).unwrap().id,
             "FILE::B",
             "the newest, any case"
         );
@@ -224,7 +297,7 @@ mod tests {
             v.last_read(p).is_none(),
             "renamed away: nothing read here now"
         );
-        assert_eq!(v.last_read(to).unwrap().drivewsid, "FILE::B");
+        assert_eq!(v.last_read(to).unwrap().id, "FILE::B");
         v.read_moved(to, None);
         assert!(v.last_read(to).is_none(), "deleted");
         for n in 0..READ_MOST + 10 {
@@ -238,6 +311,43 @@ mod tests {
         assert!(v
             .last_read(&PathBuf::from(format!(r"C:\Drive\{}.txt", READ_MOST + 9)))
             .is_some());
+    }
+
+    /// The version a program here had: the one last read at the path, for the file it is of;
+    /// what a start finds here only where no read is known (`read_unless_known`).
+    #[test]
+    fn what_a_program_had_is_the_version_read_there() {
+        let v = Vacated::default();
+        let p = Path::new(r"C:\Drive\Report.docx");
+        let renewed = DriveItem {
+            etag: Some("e2".into()),
+            size: Some(9),
+            ..item("rep")
+        };
+        assert_eq!(
+            v.as_read(p, &renewed),
+            renewed,
+            "nothing read: as it stands"
+        );
+        v.read_unless_known(p, &item("rep"));
+        let had = v.as_read(p, &renewed);
+        assert_eq!(
+            (had.drivewsid.as_str(), had.etag.as_deref(), had.size),
+            ("FILE::rep", Some("e1"), Some(5)),
+            "the version whose bytes were here, not the one renewed to since"
+        );
+        v.read(p, &renewed);
+        v.read_unless_known(p, &item("rep"));
+        assert_eq!(
+            v.as_read(p, &item("rep")).etag.as_deref(),
+            Some("e2"),
+            "a program's read is never undone by what a start found"
+        );
+        assert_eq!(
+            v.as_read(p, &item("other")),
+            item("other"),
+            "another file at the path is as it stands"
+        );
     }
 
     fn item(id: &str) -> DriveItem {

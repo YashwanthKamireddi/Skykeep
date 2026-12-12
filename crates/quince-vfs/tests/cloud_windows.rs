@@ -5,6 +5,8 @@
 //! can't hold must be there under its look-alike (#9524).
 #![cfg(windows)]
 
+mod patterns;
+
 use quince_core::drive::DriveItem;
 use quince_vfs::cloud::{self, Provider, Shown};
 use quince_vfs::{Arriving, Fut, Landing, Remote, Store, ROOT};
@@ -2584,4 +2586,420 @@ fn a_file_deleted_here_is_deleted_at_apple() {
     assert_eq!(said, ["delete Report.docx"], "{said:?}");
     assert!(s.at_apple().is_empty());
     assert!(dir(&s.place).is_empty());
+}
+
+/// The program in the save tests (tests/patterns): this test binary run again, making one part
+/// of a session — its opening, one save, its closing — in the folder it is given, call by call,
+/// as the program itself makes it. From another process, as every app's calls reach Windows:
+/// Skykeep's own never mark a file out of sync. Does nothing when not run as that program.
+#[test]
+fn a_program_saving() {
+    let Ok(job) = std::env::var("SKYKEEP_SAVE") else {
+        return;
+    };
+    let job: Vec<&str> = job.split('\n').collect();
+    let [dir, name, saves, part] = job[..] else {
+        panic!("SKYKEEP_SAVE: {job:?}");
+    };
+    let s = patterns::session(name, saves.parse().unwrap());
+    let steps = match part {
+        "open" => s.open,
+        "close" => s.close,
+        n => s.saves[n.parse::<usize>().unwrap()].clone(),
+    };
+    patterns::replay(Path::new(dir), &steps);
+}
+
+/// One part of session `name` (`a_program_saving`) made by another program in `dir`.
+fn as_the_program(dir: &Path, name: &str, saves: usize, part: &str) {
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "a_program_saving",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(
+            "SKYKEEP_SAVE",
+            format!("{}\n{name}\n{saves}\n{part}", dir.display()),
+        )
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{name}, {part}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A Drive folder over the save tests' Apple (patterns::apple), taken down when dropped.
+struct Saving {
+    folder: Option<cloud::CloudFolder>,
+    place: PathBuf,
+    out: PathBuf,
+    id: String,
+    cloud: Arc<patterns::apple::Cloud>,
+    rt: tokio::runtime::Runtime,
+}
+
+impl Saving {
+    fn start(tag: &str, cloud: &Arc<patterns::apple::Cloud>) -> Saving {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+        let place = base.join(format!("Skykeep {tag} {}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("skykeep-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&out).unwrap();
+        let id = cloud::sync_root_id(&format!("{tag}{}", std::process::id())).unwrap();
+        let mut me = Saving {
+            folder: None,
+            place,
+            out,
+            id,
+            cloud: Arc::clone(cloud),
+            rt,
+        };
+        me.connect();
+        me
+    }
+
+    fn connect(&mut self) {
+        let shown = Shown {
+            id: &self.id,
+            name: "Skykeep saves",
+            icon: "%SystemRoot%\\system32\\imageres.dll,-1043",
+        };
+        let folder = cloud::start(
+            &self.place,
+            &shown,
+            Provider::new(
+                Arc::new(patterns::apple::Apple(Arc::clone(&self.cloud))) as Arc<dyn Remote>,
+                Arc::new(patterns::apple::Library(Arc::clone(&self.cloud))),
+                self.rt.handle().clone(),
+                self.out.join("sending"),
+            ),
+        )
+        .expect("the cloud folder registers and connects");
+        self.folder = Some(folder);
+    }
+
+    /// Skykeep quit and started again: the folder as Windows kept it, nothing of the last run
+    /// remembered.
+    fn restart(&mut self) {
+        drop(self.folder.take());
+        self.connect();
+        // The start's walk of the folder done.
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+
+    /// The app's library brought up to Apple and the folder brought up to the library, as a sync
+    /// pass does.
+    fn synced(&self) {
+        self.cloud.sync();
+        self.folder.as_ref().unwrap().refresh(ROOT);
+    }
+
+    /// Every change Apple made, once nothing more has come for longer than any save settles.
+    fn said_once_quiet(&self) -> Vec<String> {
+        let mut said = self.cloud.log();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(8));
+            let now = self.cloud.log();
+            if now == said {
+                return said;
+            }
+            said = now;
+        }
+    }
+}
+
+impl Drop for Saving {
+    fn drop(&mut self) {
+        drop(self.folder.take());
+        cloud::unregister(&self.place, &self.id);
+        let _ = std::fs::remove_dir_all(&self.place);
+        let _ = std::fs::remove_dir_all(&self.out);
+    }
+}
+
+/// How a session is played on Windows.
+#[derive(Clone, Copy, Default)]
+struct Played {
+    /// Skykeep restarted after the document was opened here (its bytes here from before).
+    restarted: bool,
+    /// Another device saves the document after the program opened it, brought down here before
+    /// the program saves (a sync pass renews the file).
+    saved_elsewhere: bool,
+}
+
+/// Session `name` played in a folder holding its document at Apple: the document's bytes
+/// brought here by a program reading it, the program's opening, its saves 700 ms apart while
+/// each write to Apple takes 1.5 s, and its closing, each by another program; then left until
+/// nothing more reaches Apple.
+fn played(name: &str, saves: usize, how: Played) -> (Saving, patterns::Session, Vec<String>) {
+    let s = patterns::session(name, saves);
+    let cloud = patterns::apple::Cloud::with(Some(s.doc));
+    *cloud.slow.lock().unwrap() = std::time::Duration::from_millis(1500);
+    let tag: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
+    let mut f = Saving::start(&format!("save{tag}"), &cloud);
+    assert_eq!(dir(&f.place), sorted(&[s.doc, patterns::apple::OTHER]));
+    copy_out(&f.place.join(s.doc), &f.out.join("read"));
+    // Every mark Windows sets after the read settled.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    if how.restarted {
+        f.restart();
+    }
+    as_the_program(&f.place, name, saves, "open");
+    // Open a while: a lock or owner file made at the opening would have been sent by now.
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    if how.saved_elsewhere {
+        cloud.saved_elsewhere();
+        f.synced();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    for n in 0..saves {
+        if n > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        as_the_program(&f.place, name, saves, &n.to_string());
+    }
+    as_the_program(&f.place, name, saves, "close");
+    let said = f.said_once_quiet();
+    (f, s, said)
+}
+
+fn sorted(names: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    v.sort();
+    v
+}
+
+/// The document is still one file at Apple, its own id, written over in place with the last
+/// save; nothing else went to Apple; and the file here is Apple's file again.
+fn kept_as_one_file(f: &Saving, s: &patterns::Session, said: &[String]) {
+    let cloud = &f.cloud;
+    let what = format!(
+        "{}: Apple heard {said:?}, refused {:?}; Apple has {:?}; here {:?}",
+        s.app,
+        cloud.refused.lock().unwrap(),
+        cloud.names(),
+        dir(&f.place)
+    );
+    println!("{what}");
+    assert!(!said.is_empty(), "nothing reached Apple: {what}");
+    assert!(
+        said.iter().all(|l| *l == format!("replace {}", s.doc)),
+        "only writes into the document itself, never an upload, rename or delete: {what}"
+    );
+    assert!(
+        cloud.refused.lock().unwrap().is_empty(),
+        "no write over a version that was not Apple's: {what}"
+    );
+    let at_apple = sorted(&[s.doc, patterns::apple::OTHER]);
+    assert_eq!(
+        cloud.names(),
+        at_apple,
+        "one file, nothing beside it: {what}"
+    );
+    assert_eq!(
+        cloud.file(s.doc).map(|i| i.drivewsid),
+        Some(patterns::apple::DOC.to_string()),
+        "the same file at Apple: {what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(s.doc).as_ref(),
+        s.saved.last(),
+        "Apple has the last save: {what}"
+    );
+    let mut here = at_apple;
+    here.extend(s.kept_here.iter().cloned());
+    here.sort();
+    assert_eq!(dir(&f.place), here, "here as at Apple: {what}");
+    assert_eq!(
+        cloud::identity_of(&f.place.join(s.doc)).map(|i| i.drivewsid),
+        Some(patterns::apple::DOC.to_string()),
+        "the file here is Apple's file again: {what}"
+    );
+}
+
+/// A save over another device's: exactly one conflicted copy, holding this computer's save, the
+/// other device's document left as it saved it, nothing deleted or renamed at Apple.
+fn kept_beside_as_one_copy(f: &Saving, s: &patterns::Session, said: &[String]) {
+    let cloud = &f.cloud;
+    let what = format!(
+        "{}: Apple heard {said:?}, refused {:?}; Apple has {:?}; here {:?}",
+        s.app,
+        cloud.refused.lock().unwrap(),
+        cloud.names(),
+        dir(&f.place)
+    );
+    println!("{what}");
+    let (stem, ext) = s.doc.rsplit_once('.').unwrap();
+    let copies: Vec<String> = cloud
+        .names()
+        .into_iter()
+        .filter(|n| n.starts_with(&format!("{stem} (conflicted copy ")) && n.ends_with(ext))
+        .collect();
+    assert_eq!(copies.len(), 1, "exactly one conflicted copy: {what}");
+    assert!(
+        said.iter()
+            .all(|l| l.starts_with("upload ") || l.starts_with("replace ")),
+        "nothing deleted or renamed at Apple: {what}"
+    );
+    assert_eq!(
+        said.iter().filter(|l| l.starts_with("upload ")).count(),
+        1,
+        "the copy uploaded once: {what}"
+    );
+    assert!(
+        !said.iter().any(|l| *l == format!("replace {}", s.doc)),
+        "the other device's document never written over: {what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(s.doc).as_deref(),
+        Some(patterns::apple::THEIRS),
+        "{what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(&copies[0]).as_ref(),
+        s.saved.last(),
+        "the copy holds this computer's save: {what}"
+    );
+}
+
+/// `name`'s session saved three times over a document nobody else changed.
+fn saves_keep_one_file(name: &str) {
+    let (f, s, said) = played(name, 3, Played::default());
+    kept_as_one_file(&f, &s, &said);
+}
+
+#[test]
+fn obsidian_saves() {
+    saves_keep_one_file("obsidian");
+}
+
+#[test]
+fn vs_code_saves() {
+    saves_keep_one_file("vscode");
+}
+
+#[test]
+fn keepassxc_saves() {
+    saves_keep_one_file("keepassxc");
+}
+
+#[test]
+fn keepassxc_saves_with_safe_saves_off() {
+    saves_keep_one_file("keepassxc-unsafe");
+}
+
+#[test]
+fn keepass_2_saves() {
+    saves_keep_one_file("keepass2");
+}
+
+#[test]
+fn keepass_2_saves_through_transactional_ntfs() {
+    saves_keep_one_file("keepass2-txf");
+}
+
+#[test]
+fn libreoffice_saves() {
+    saves_keep_one_file("libreoffice");
+}
+
+#[test]
+fn jetbrains_ides_save() {
+    saves_keep_one_file("jetbrains");
+}
+
+#[test]
+fn microsoft_word_saves() {
+    saves_keep_one_file("word");
+}
+
+#[test]
+fn microsoft_excel_saves() {
+    saves_keep_one_file("excel");
+}
+
+#[test]
+fn dotnet_file_replace_saves() {
+    saves_keep_one_file("dotnet-replace");
+}
+
+/// File.Replace with a backup: the document keeps its file at Apple; the backup it asks for is a
+/// file of its own beside it (the program's, as it made it), never the document renamed.
+#[test]
+fn dotnet_file_replace_saves_with_a_backup() {
+    let (f, s, said) = played("dotnet-replace-backup", 3, Played::default());
+    let cloud = &f.cloud;
+    let what = format!("Apple heard {said:?}; Apple has {:?}", cloud.names());
+    println!("{what}");
+    assert_eq!(
+        cloud.file(s.doc).map(|i| i.drivewsid),
+        Some(patterns::apple::DOC.to_string()),
+        "the same file at Apple: {what}"
+    );
+    assert_eq!(cloud.bytes_of(s.doc).as_ref(), s.saved.last(), "{what}");
+    assert!(
+        said.iter().all(|l| *l == format!("replace {}", s.doc)
+            || *l == "upload settings.json.bak"
+            || *l == "replace settings.json.bak"),
+        "the document written over in place, the backup its own file: {what}"
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|l| l.starts_with("delete ") || l.starts_with("rename ")),
+        "{what}"
+    );
+    assert_eq!(
+        cloud.names(),
+        sorted(&[s.doc, patterns::apple::OTHER, "settings.json.bak"]),
+        "{what}"
+    );
+}
+
+/// Saves that put a new file in the document's place (renamed over it, moved in, ReplaceFileW,
+/// written whole) of a document opened before Skykeep last started — after every reboot, every
+/// update — go into the same file. Windows tells of none of these, and the last run's memory of
+/// what the file was is gone: each made a conflicted copy (#265).
+#[test]
+fn saves_after_a_restart_keep_one_file() {
+    for name in [
+        "libreoffice",
+        "keepassxc",
+        "keepass2-txf",
+        "dotnet-replace",
+        "obsidian",
+    ] {
+        let (f, s, said) = played(
+            name,
+            2,
+            Played {
+                restarted: true,
+                ..Played::default()
+            },
+        );
+        kept_as_one_file(&f, &s, &said);
+    }
+}
+
+/// Another device saved the document after the program opened it here, and that save was
+/// brought down before the program saved: the program's save is kept beside it as exactly one
+/// conflicted copy, never written over it.
+#[test]
+fn saves_over_a_change_made_elsewhere_are_one_copy() {
+    for name in ["obsidian", "libreoffice", "word", "keepass2"] {
+        let (f, s, said) = played(
+            name,
+            1,
+            Played {
+                saved_elsewhere: true,
+                ..Played::default()
+            },
+        );
+        kept_beside_as_one_copy(&f, &s, &said);
+    }
 }
