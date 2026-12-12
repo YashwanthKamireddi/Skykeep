@@ -428,6 +428,20 @@ impl Topo {
         }
         self.split_at(at);
         self.split_at(at + length);
+
+        // Tombstones are a new edit to existing character IDs. Reusing the original
+        // insertion stamp lets a replica keep the old live version of those characters.
+        let me = self.own_writer();
+        let latest = self
+            .substrings
+            .iter()
+            .filter(|s| s.stamp_writer != 0)
+            .map(|s| s.stamp_clock)
+            .max()
+            .unwrap_or(0);
+        let stamp = self.writers[me].clocks[1].max(latest + 1);
+        self.writers[me].clocks[1] = stamp + 1;
+
         let mut offset = 0;
         for s in &mut self.substrings {
             if s.deleted {
@@ -435,6 +449,8 @@ impl Topo {
             }
             if offset >= at && offset + s.length <= at + length && s.length > 0 {
                 s.deleted = true;
+                s.stamp_writer = me as u64 + 1;
+                s.stamp_clock = stamp;
             }
             offset += s.length;
         }
@@ -646,6 +662,10 @@ mod tests {
         let all: u64 = t.substrings.iter().map(|s| s.length).sum();
         t.edit(2, 5, 0);
         assert_eq!(t.live_length(), 5);
+        let deleted = t.substrings.iter().find(|s| s.deleted).unwrap();
+        assert_eq!((deleted.writer, deleted.clock, deleted.length), (1, 2, 5));
+        assert_eq!((deleted.stamp_writer, deleted.stamp_clock), (1, 1));
+        assert_eq!(t.writers[0].clocks[1], 2);
         // Nothing vanished: the deleted stretch is still there, marked.
         assert_eq!(t.substrings.iter().map(|s| s.length).sum::<u64>(), all);
         assert_eq!(roundtrip(&t), t);
