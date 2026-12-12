@@ -20,6 +20,8 @@ mod backup;
 mod bus;
 mod cli;
 mod clipboard;
+// Other programs using the library through Skykeep: the broker, its channel, `skykeep mcp`.
+mod connections;
 mod contacts_cmds;
 mod contacts_merge;
 #[cfg(any(target_os = "linux", test))]
@@ -1724,6 +1726,12 @@ async fn claim_library(app: &tauri::AppHandle, client: &Client) -> Result<(), St
     };
     let tag = account_tag(dsid);
     let data = app.state::<Data>();
+    // Another account's library about to be set aside: whatever a connection waited on with
+    // it is denied first (connections.rs).
+    let known = data.0.read(|l| l.state(ACCOUNT_KEY)).await.ok().flatten();
+    if known.as_deref().is_some_and(|k| k != tag) {
+        connections::account_changing().await;
+    }
     let mut library = data.0.lock().await;
     let dir = state_dir(app);
     claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
@@ -2318,6 +2326,9 @@ async fn account_unsent(app: tauri::AppHandle, data: State<'_, Data>) -> UiResul
 /// account is removed from this computer. Either way nothing is deleted from iCloud.
 #[tauri::command]
 async fn auth_sign_out(keep: bool, app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<()> {
+    // Connections go with the session, kept copy or not: no program keeps a way in, and what
+    // waited for the person is denied (connections.rs).
+    connections::signed_out(&app).await;
     // What is still being typed in any window is written down first, while the library is the
     // account's and the windows are there to answer: `close_all` below destroys the app
     // windows, and a note's last second of typing went with them (desktop audit C1).
@@ -3936,7 +3947,7 @@ pub async fn create_event_asked(app: &tauri::AppHandle, new: &apps::NewEvent) ->
 }
 
 /// The list a reminder was last added to, as Skykeep's own state.
-const LAST_REMINDER_LIST: &str = "reminders_last_list";
+const LAST_REMINDER_LIST: &str = quince_sync::reminders::LAST_LIST;
 
 /// A reminder another program asked for (`--create-reminder`, #49): into the list named, which
 /// must be one of the account's lists in use; else the list last added to; else the first in
@@ -8175,6 +8186,19 @@ macro_rules! with_commands {
                 drive_item,
                 reminder_set_done,
                 reminder_set_repeat,
+                connections::connections_list,
+                connections::connections_add,
+                connections::connections_rename,
+                connections::connections_set_level,
+                connections::connections_set_options,
+                connections::connections_pause,
+                connections::connections_resume,
+                connections::connections_remove,
+                connections::connections_approvals,
+                connections::connections_decide,
+                connections::connections_activity,
+                connections::connections_undo,
+                connections::connections_clear_activity,
         ]
     };
 }
@@ -8190,6 +8214,12 @@ fn main() {
     // answer from the library on disk, and this launch ends before anything else starts.
     // A create asked for wrongly is refused here too, before a Skykeep is started for it.
     let args: Vec<String> = crate::cli::args().collect();
+    // `skykeep mcp`, started by an AI app: an MCP server on stdin and stdout, handing every
+    // request to the Skykeep running (connections.rs). Nothing else of the app starts in this
+    // process, and nothing but the protocol is ever written to stdout.
+    if args.get(1).map(String::as_str) == Some("mcp") {
+        std::process::exit(connections::mcp());
+    }
     if let Some(code) = cli::answer(&args).or_else(|| cli::refused(&args)) {
         std::process::exit(code);
     }
@@ -8690,6 +8720,9 @@ fn main() {
             // and the library — is in place: started first, its opening pass found neither and
             // its task died, and nothing waiting was sent all session.
             outbox::start(app.handle().clone());
+            // Connections: other programs on this computer asking through the private channel,
+            // answered by the broker on this same library and outbox.
+            connections::serve(app.handle(), &dir);
             appearance::watch(app.handle().clone());
             // The themes folder: every window told when a theme is added, removed or saved.
             themes::watch(app.handle());

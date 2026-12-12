@@ -559,6 +559,87 @@ pub fn tell(app: &AppHandle, from: Sender, title: &str, body: &str) {
     });
 }
 
+/// `text` as a notification shows it whatever it holds: where the server reads markup in a
+/// body (`body-markup`: dunst, KDE, GNOME), `&`, `<` and `>` are written as entities, so
+/// text another program chose is shown as text and never drawn or followed as markup.
+#[must_use]
+pub fn plain(text: &str) -> String {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        static MARKUP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let markup = *MARKUP.get_or_init(|| {
+            notify_rust::get_capabilities().is_ok_and(|c| c.iter().any(|x| x == "body-markup"))
+        });
+        if markup {
+            return escaped(text);
+        }
+    }
+    text.to_string()
+}
+
+/// `&`, `<` and `>` as entities.
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+fn escaped(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// A question from Skykeep with buttons — a connected app's change waiting for the person
+/// (connections.rs): `actions` as (key, label), `answer` called with the key pressed, or
+/// "default" for a click on the notice itself. Kept until answered or taken back with
+/// [`take_back`]. Answers what takes it back: the notification and the server that showed it.
+///
+/// On Linux the notification server's own buttons, heard over the session bus from that server
+/// alone. Elsewhere a plain notice that opens Skykeep, where the card is: Windows' toast buttons
+/// answer through a launch any program could make, which is no way to allow a change.
+#[cfg(target_os = "linux")]
+pub fn ask(
+    app: &AppHandle,
+    title: &str,
+    body: &str,
+    actions: &[(&'static str, &'static str)],
+    answer: impl FnOnce(&str) + Send + 'static,
+) -> Option<(u32, String)> {
+    let icon = icon_path(app, Sender::Skykeep);
+    let mut buttons = vec![("default", words::OPEN.get())];
+    buttons.extend_from_slice(actions);
+    let notice = crate::notices::Notice {
+        app_name: Sender::Skykeep.name(),
+        summary: title,
+        body,
+        icon: icon.unwrap_or("quince"),
+        actions: buttons,
+        category: None,
+        desktop_entry: Some(Sender::Skykeep.desktop_entry(&app.config().identifier)),
+        sound: crate::notices::Sound::Default,
+        resident: true,
+    };
+    let id = crate::notices::show(&notice, answer)?;
+    Some((id, crate::notices::server()?))
+}
+
+/// A question from Skykeep with buttons; outside Linux, a plain notice that opens Skykeep.
+#[cfg(not(target_os = "linux"))]
+pub fn ask(
+    app: &AppHandle,
+    title: &str,
+    body: &str,
+    _actions: &[(&'static str, &'static str)],
+    _answer: impl FnOnce(&str) + Send + 'static,
+) -> Option<(u32, String)> {
+    tell(app, Sender::Skykeep, title, body);
+    None
+}
+
+/// A question [`ask`] showed, taken back: answered in the window, or no longer waiting.
+pub fn take_back(shown: &(u32, String)) {
+    #[cfg(target_os = "linux")]
+    crate::notices::close(shown.0, &shown.1);
+    #[cfg(not(target_os = "linux"))]
+    let _ = shown;
+}
+
 /// A plain notice as a Linux notification server is sent it: from `from`'s name, with its icon
 /// and its launcher entry, opened with a click.
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -1462,6 +1543,16 @@ fn event_lead(
 
 #[cfg(test)]
 mod tests {
+
+    /// Text another program chose is never read as a notification server's markup.
+    #[test]
+    fn markup_is_written_as_text() {
+        assert_eq!(
+            escaped("<a href=\"x\">Pay</a> & go"),
+            "&lt;a href=\"x\"&gt;Pay&lt;/a&gt; &amp; go"
+        );
+    }
+
     /// Each alert shows its own app's icon, made for it (src-tauri/icons/notify-<app>.png):
     /// Reminders' for a reminder, Send's for a send, Skykeep's for the account's own news;
     /// each a different picture, written to a file of its own.

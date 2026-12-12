@@ -28,6 +28,8 @@ quince-auth = { path = "../crates/quince-auth" }
 quince-core = { path = "../crates/quince-core" }
 quince-media = { workspace = true }
 quince-sync = { path = "../crates/quince-sync" }
+# Connections (connections.rs): the broker, its private channel, and `skykeep mcp`.
+quince-connect = { path = "../crates/quince-connect" }
 quince-backup = { path = "../crates/quince-backup" }
 quince-icloud = { path = "../crates/quince-icloud" }
 reqwest.workspace = true
