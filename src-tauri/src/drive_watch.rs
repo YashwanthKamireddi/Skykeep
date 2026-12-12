@@ -140,6 +140,8 @@ async fn read_zones(
         });
     let mut changed: Vec<Changed> = Vec::new();
     let mut failed = None;
+    // What changed in a zone is not known: read for the first time, or its position lost.
+    let mut gap = false;
     for zone in zones {
         let first = !positions.zones.contains_key(zone);
         let mut token = positions.zones.get(zone).cloned();
@@ -147,7 +149,9 @@ async fn read_zones(
         for _ in 0..PAGES_AT_ONCE {
             match drive_changes::page(http, ck, params, zone, token.as_deref()).await {
                 Ok(page) => {
-                    if !first {
+                    if first {
+                        gap = true;
+                    } else {
                         changed.extend(page.changed);
                     }
                     token = page.token.or(token);
@@ -161,6 +165,7 @@ async fn read_zones(
                     // found when each folder is next listed.
                     quiet!("drive watch: {zone}'s position expired; reading it afresh");
                     positions.zones.remove(zone);
+                    gap = true;
                     ok = false;
                     break;
                 }
@@ -177,9 +182,24 @@ async fn read_zones(
             }
         }
     }
-    let folders = {
+    let (folders, backup) = {
         let library = data.0.lock().await;
-        drive_changes::folders_to_list(
+        // For the backup, every changed item by the folder it is in now — known here or not,
+        // since the backup holds all of Drive — and none for one purged, which it keeps.
+        let backup: Vec<Option<String>> = changed
+            .iter()
+            .filter(|c| !c.gone)
+            .map(|c| {
+                c.parent.clone().or_else(|| {
+                    library
+                        .drive_item(&c.drivewsid)
+                        .ok()
+                        .flatten()
+                        .and_then(|i| i.parent_id)
+                })
+            })
+            .collect();
+        let folders = drive_changes::folders_to_list(
             &changed,
             |id| {
                 library
@@ -189,7 +209,8 @@ async fn read_zones(
                     .and_then(|i| i.parent_id)
             },
             |id| id == quince_core::drive::ROOT || library.drive_item(id).ok().flatten().is_some(),
-        )
+        );
+        (folders, backup)
     };
     // What this account's session read goes only into this account's library: another
     // account signing in while the feed was read swapped the library under it.
@@ -228,8 +249,11 @@ async fn read_zones(
         // File Explorer's folders too (Windows), off the async threads: it touches the disk.
         let changed = listed.clone();
         tauri::async_runtime::spawn_blocking(move || crate::mount::drive_changed(&changed));
-        // And into the backup, when it is on and keeps iCloud Drive.
-        crate::backup::drive_changed();
+    }
+    // And into the backup, when it is on and keeps iCloud Drive: all of Drive, not only the
+    // folders listed here.
+    if gap || !backup.is_empty() {
+        crate::backup::drive_changed(&backup, gap);
     }
     failed.map_or(Ok(()), Err)
 }
