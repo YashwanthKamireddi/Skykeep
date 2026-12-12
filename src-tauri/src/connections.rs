@@ -433,8 +433,12 @@ fn setup(key: &str) -> Setup {
             format!("'{}'", s.replace('\'', r"'\''"))
         }
     };
+    // Claude Code's user scope: added once, the server is there in every folder the person
+    // opens, not only the one the line was typed in. The name comes first: `--env` takes every
+    // word after it up to the next option, and a name after it is refused as a variable
+    // (Claude Code 2.1: "Invalid environment variable format: skykeep").
     let claude_code = format!(
-        "claude mcp add --transport stdio --env {}={} skykeep -- {} {}",
+        "claude mcp add skykeep --transport stdio --scope user --env {}={} -- {} {}",
         quince_connect::mcp::KEY_VARIABLE,
         quote(key),
         quote(&command),
@@ -602,6 +606,9 @@ pub struct ActivityView {
     /// Waiting to sync, synced, refused or undone; `null` for a read or a request turned down.
     state: Option<&'static str>,
     can_undo: bool,
+    /// The line in parts (quince-connect words.rs), for the screen to say in its reader's
+    /// language; `null` for a line kept before Activity had parts, which shows its sentence.
+    words: Option<serde_json::Value>,
 }
 
 /// Activity, newest first: one connection's, or everyone's. `before` pages back.
@@ -632,6 +639,10 @@ pub async fn connections_activity(
                 client_removed: who.is_none_or(|c| c.removed_at.is_some()),
                 can_undo: matches!(state, Some("waiting" | "synced")),
                 state,
+                words: line
+                    .words
+                    .as_deref()
+                    .and_then(|w| serde_json::from_str(w).ok()),
                 line,
             }
         })
@@ -661,7 +672,8 @@ mod tests {
     use super::*;
 
     /// The setup an AI app is given runs `skykeep mcp` with the key in its environment, in
-    /// each app's own shape, and quotes what a shell would split.
+    /// each app's own shape, and quotes what a shell would split. Claude Code's line adds the
+    /// server for every folder, its name before `--env`, which would take it for a variable.
     #[test]
     fn the_setup_names_the_command_and_the_key() {
         let s = setup("skc1_abc_0123456789abcdef0123456789abcdef");
@@ -672,10 +684,12 @@ mod tests {
             server["env"]["SKYKEEP_CONNECTION"],
             "skc1_abc_0123456789abcdef0123456789abcdef"
         );
+        assert!(s.claude_code.starts_with(
+            "claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=skc1_abc_"
+        ));
         assert!(s
             .claude_code
-            .starts_with("claude mcp add --transport stdio --env SKYKEEP_CONNECTION=skc1_abc_"));
-        assert!(s.claude_code.contains(" skykeep -- "));
+            .contains("--env SKYKEEP_CONNECTION=skc1_abc_0123456789abcdef0123456789abcdef -- "));
         assert!(s.claude_code.ends_with(" mcp"));
     }
 }

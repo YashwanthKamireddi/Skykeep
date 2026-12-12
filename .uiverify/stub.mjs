@@ -190,18 +190,25 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
       const level = c.access.find(([x]) => x === s)?.[1] ?? "off";
       return [s, Object.fromEntries(["read", "create", "edit", "complete", "delete", "share"].map((v) => [v, decideVerb(level, v, c.askChanges)]))];
     })) });
+  // A card's sentences come in English and in parts (quince-connect words.rs), as the broker
+  // sends them; the screen says the parts.
   const approvalOf = (a) => {
     const destructive = a.verb === "delete";
     return { clientId: "c1", clientName: "Claude", service: "reminders", verb: "create", title: "Claude wants to add a reminder to Groceries",
-      items: [{ title: "Buy milk", detail: null, full: null }], why: null, shared: null, consequence: null, destructive,
-      defaultButton: destructive ? "deny" : "allow", allowForAWhile: null,
+      action: { act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" },
+      items: [{ title: "Buy milk", detail: null, about: null, full: null }], why: null, others: null, shared: null, sharedIn: null,
+      consequence: null, consequenceKey: null, destructive, defaultButton: destructive ? "deny" : "allow", allowForAWhile: null, allowFor: null,
       notificationActions: destructive || (a.items?.length ?? 1) > 1 ? ["review"] : ["allow", "deny"],
       createdAt: now(), expiresAt: now() + 180, ...a };
   };
   const approvalRows = () => (window.__approvalRows ??= (window.__approvals ?? []).map(approvalOf));
   const activityRows = () => (window.__activityRows ??= (window.__activity ?? []).map((l, i) => ({
     id: i + 1, clientId: "c1", at: now() - 60, service: "reminders", tool: "reminders_create", what: "write",
-    sentence: "added “Buy milk” to Groceries", items: "[]", count: 1, reason: null, requestId: null, changes: [], ...l })));
+    sentence: "added “Buy milk” to Groceries", items: "[]", count: 1, reason: null, requestId: null, changes: [],
+    // In parts beside its English, as the broker keeps it; a line given a sentence and no parts
+    // is one kept before lines had them, and shows its sentence.
+    words: l.sentence === undefined ? { key: "did", act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" } : null,
+    ...l })));
   // connections.rs `ActivityView`: who it was, as they are named now, and where the write stands.
   const lineView = (l) => {
     const who = connRows().find((c) => c.id === l.clientId);
@@ -1781,7 +1788,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           connTell("quince://connections-changed");
           return { connection: connView(row), setup: { command, args: ["mcp"], env,
             json: JSON.stringify({ mcpServers: { skykeep: { command, args: ["mcp"], env } } }, null, 2),
-            claudeCode: `claude mcp add --transport stdio --env SKYKEEP_CONNECTION=${key} skykeep -- ${command} mcp` } };
+            claudeCode: `claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=${key} -- ${command} mcp` } };
         }
         case "connections_rename": {
           (window.__connCalls ??= []).push([cmd, args]);
@@ -1848,12 +1855,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           const lines = activityRows();
           const id = Math.max(0, ...lines.map((l) => l.id)) + 1;
           const wants = a.title.replace(`${a.clientName} wants to `, "");
+          // In parts, as the broker keeps the line beside its English (words.rs `Line`).
+          const words = (key) => (a.action ? { key, ...a.action } : null);
           lines.push(args.allow
-            ? { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "write",
+            ? { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "write", words: words("did"),
                 sentence: a.did ?? `did what it asked: ${wants}`, items: JSON.stringify(a.items.map((i, n) => ({ id: `made-${n}`, title: i.title }))),
                 count: a.items.length, reason: null, requestId: null,
                 changes: a.items.map((_, n) => ({ id: id * 100 + n, activityId: id, outboxId: id * 100 + n, service: a.service, record: `made-${n}`, kind: "create", ownEntry: true, state: "waiting" })) }
-            : { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "denied",
+            : { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "denied", words: words("wanted"),
                 sentence: `wanted to ${wants}`, items: "[]", count: 0, requestId: null, changes: [],
                 reason: "The person didn't allow this change in Skykeep (or didn't answer within 3 minutes). Nothing was changed." });
           connTell("quince://connections-settled", { id: a.id });

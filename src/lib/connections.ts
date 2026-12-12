@@ -53,8 +53,31 @@ export type Setup = {
   claudeCode: string;
 };
 
+/**
+ * What a connection did, asks to do or read, in parts (quince-connect words.rs): a key and
+ * typed facts, said in the reader's language by connectionWords.ts. The English sentences
+ * beside them are the AI app's.
+ */
+export type Act = "reminderAdd" | "reminderComplete" | "reminderUncomplete" | "noteAdd" | "noteAppend" | "eventAdd";
+/** One change: what it does, to how many items, the one item's title, and where it goes. */
+export type Action = { act: Act; service: string; verb: string; count: number; title?: string; place?: string };
+/** A line of Activity in parts. */
+export type Words =
+  | ({ key: "did" | "wanted" } & Action)
+  | { key: "read"; noun?: "note" | "reminder" | "event" | "contact"; count: number; title?: string }
+  | { key: "triedRead" | "triedChange" | "couldntChange"; service: string };
+/** One line under an item on the card. Times are unix seconds; a day's reminder is that day's
+ *  midnight UTC; an all-day event runs local midnight to the midnight after its last day. */
+export type About =
+  | { key: "due"; at: number; allDay: boolean }
+  | { key: "inList"; place: string }
+  | { key: "adds"; characters: number }
+  | { key: "when"; start: number; end: number; allDay: boolean };
+/** What a connection read lately that others may have written. */
+export type Others = { from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite"; title: string; owner?: string };
+
 /** One item a waiting change touches, as the card lists it. */
-type ApprovalItem = { title: string; detail: string | null; full: string | null };
+type ApprovalItem = { title: string; detail: string | null; about?: About | null; full: string | null };
 
 /** A change waiting for the person: the card (quince-connect broker.rs ApprovalView). */
 export type Approval = {
@@ -63,19 +86,27 @@ export type Approval = {
   clientName: string;
   service: string;
   verb: string;
-  /** "Claude wants to add 3 reminders to Groceries". */
+  /** "Claude wants to add 3 reminders to Groceries", in English: the screen says `action`. */
   title: string;
+  /** The change in parts; null only on a card kept before cards had them. */
+  action?: Action | null;
   items: ApprovalItem[];
-  /** It read lately what others may have written. */
+  /** It read lately what others may have written, in English; `others` in parts. */
   why: string | null;
-  /** Where it writes may be shared with others. */
+  others?: Others | null;
+  /** Where it writes may be shared with others, in English; `sharedIn` in parts: the lists,
+   *  folder or calendar, or the note (`note`), which is named in quotes. */
   shared: string | null;
-  /** What can't be undone. */
+  sharedIn?: { places: string[]; note?: boolean } | null;
+  /** What can't be undone, in English; `consequenceKey` names it for the screen. */
   consequence: string | null;
+  consequenceKey?: "noRecentlyDeleted" | null;
   destructive: boolean;
   defaultButton: "allow" | "deny";
-  /** "Allow adding to Groceries for the next 30 minutes", where that may be offered. */
+  /** "Allow adding to Groceries for the next 30 minutes", where that may be offered, in
+   *  English; `allowFor` in parts. */
   allowForAWhile: string | null;
+  allowFor?: { place: string; minutes: number } | null;
   createdAt: number;
   expiresAt: number;
 };
@@ -92,8 +123,10 @@ export type ActivityLine = {
   tool: string;
   /** `read`, `write`, `denied` or `failed`. */
   what: string;
-  /** What it did, after the app's name: "added “Milk” to Groceries". */
+  /** What it did, after the app's name, in English: "added “Milk” to Groceries". The screen
+   *  says `words`; this only for a line kept before lines had parts. */
   sentence: string;
+  words?: Words | null;
   /** JSON: the items read or written, `{ id, title }` each. */
   items: string;
   count: number;

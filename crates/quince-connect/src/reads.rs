@@ -7,6 +7,7 @@ use crate::args::Args;
 use crate::guard::visible;
 use crate::protocol::ToolError;
 use crate::times;
+use crate::words::{Noun, Others, Source};
 use jiff::tz::TimeZone;
 use quince_core::Library;
 use serde_json::{json, Value};
@@ -21,14 +22,14 @@ pub struct Read {
     /// How many items it handed over, and which (id and title), for Activity.
     pub items: Vec<(String, String)>,
     /// The first item someone else wrote, or may have (a list, a note or a calendar that may
-    /// be shared, an event that may be an invitation), said for the person: once read, later
-    /// changes ask first, and say why.
-    pub others: Option<String>,
+    /// be shared, an event that may be an invitation), in parts for the person: once read,
+    /// later changes ask first, and say why.
+    pub others: Option<Others>,
     /// What it read, in a few words, after "read": "3 notes", "“Trip plan”".
     pub what: String,
-    /// What one item and several are called, for Activity's "read 12 notes"; `None` for a
-    /// read of one thing by name.
-    pub noun: Option<(&'static str, &'static str)>,
+    /// What kind of thing it counted, for Activity's "read 12 notes"; `None` for a read of
+    /// one thing by name.
+    pub noun: Option<Noun>,
 }
 
 /// Answer the read tool `tool` from `library` at `now`, in `zone`.
@@ -88,21 +89,19 @@ fn note_provenance(shared_by: Option<&str>) -> (Value, Value, Value) {
 /// What a note read says for the person, when someone else may have written in it: one
 /// shared with this account, or one of the account's own, which may be shared out (the
 /// library doesn't hold that). Once read, changes in that chat ask first.
-fn others_note(title: &str, shared_by: Option<&str>) -> Option<String> {
-    let Some(owner) = shared_by else {
-        return Some(format!(
-            "“{}”, a note that may be shared with others",
-            visible(title)
-        ));
-    };
-    Some(if owner.trim().is_empty() {
-        format!("“{}”, a note someone shared with you", visible(title))
-    } else {
-        format!(
-            "“{}”, a note {} shared with you",
-            visible(title),
-            visible(owner)
-        )
+fn others_note(title: &str, shared_by: Option<&str>) -> Option<Others> {
+    let title = visible(title);
+    Some(match shared_by {
+        None => Others {
+            from: Source::Note,
+            title,
+            owner: None,
+        },
+        Some(owner) => Others {
+            from: Source::NoteShared,
+            title,
+            owner: Some(owner).filter(|o| !o.trim().is_empty()).map(visible),
+        },
     })
 }
 
@@ -138,7 +137,7 @@ fn notes_search(library: &Library, args: &Args) -> Result<Read, ToolError> {
         })
         .collect();
     read.what = plural(notes.len(), "note", "notes");
-    read.noun = Some(("note", "notes"));
+    read.noun = Some(Noun::Note);
     read.value = json!({ "notes": notes, "truncated": truncated });
     Ok(read)
 }
@@ -266,10 +265,11 @@ fn reminders_list(
         .take(limit)
         .map(|r| {
             if read.others.is_none() {
-                read.others = Some(format!(
-                    "“{}”, a reminder in a list that may be shared with others",
-                    visible(&r.title)
-                ));
+                read.others = Some(Others {
+                    from: Source::Reminder,
+                    title: visible(&r.title),
+                    owner: None,
+                });
             }
             read.items.push((r.guid.clone(), visible(&r.title)));
             let all_day = r.due_at.is_some() && r.all_day;
@@ -296,7 +296,7 @@ fn reminders_list(
         })
         .collect();
     read.what = plural(items.len(), "reminder", "reminders");
-    read.noun = Some(("reminder", "reminders"));
+    read.noun = Some(Noun::Reminder);
     read.value = json!({
         "lists": lists.iter().map(|(id, title)| json!({ "id": id, "title": title })).collect::<Vec<_>>(),
         "view": view,
@@ -330,16 +330,14 @@ fn calendar_events(
                 .find(|c| c.guid == e.calendar_guid)
                 .is_some_and(|c| !c.writable);
             if read.others.is_none() {
-                read.others = Some(if theirs {
-                    format!(
-                        "“{}”, an event in a calendar someone else keeps",
-                        visible(&e.title)
-                    )
-                } else {
-                    format!(
-                        "“{}”, an event that may be an invitation from someone else",
-                        visible(&e.title)
-                    )
+                read.others = Some(Others {
+                    from: if theirs {
+                        Source::EventTheirs
+                    } else {
+                        Source::EventInvite
+                    },
+                    title: visible(&e.title),
+                    owner: None,
                 });
             }
             read.items.push((e.guid.clone(), visible(&e.title)));
@@ -374,7 +372,7 @@ fn calendar_events(
         })
         .collect();
     read.what = plural(items.len(), "event", "events");
-    read.noun = Some(("event", "events"));
+    read.noun = Some(Noun::Event);
     read.value = json!({
         "calendars": calendars.iter().map(|c| json!({
             "id": c.guid,
@@ -423,7 +421,7 @@ fn contacts_search(library: &Library, args: &Args) -> Result<Read, ToolError> {
         })
         .collect();
     read.what = plural(items.len(), "contact", "contacts");
-    read.noun = Some(("contact", "contacts"));
+    read.noun = Some(Noun::Contact);
     read.value = json!({ "contacts": items, "truncated": truncated });
     Ok(read)
 }

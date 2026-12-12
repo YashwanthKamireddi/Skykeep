@@ -334,9 +334,15 @@ const choose = async (page, label, option) => {
   await p.locator(".connect-row").first().waitFor();
   ok(await p.getByText("Apps auf diesem Computer, die über Skykeep deine iCloud nutzen.").isVisible(), "German: the pane's line");
   ok((await p.locator(".connect-row", { hasText: "Cursor" }).innerText()).includes("Pausiert nach 3 Monaten ohne Nutzung"), "German: a paused row");
+  // Activity said from its parts (quince-connect words.rs): every line German, titles in German quotes.
+  const recent = await p.locator(".connect-line-text").allInnerTexts();
+  ok(recent.join("|") === ["Claude hat 2 Erinnerungen zu Groceries hinzugefügt", "Claude hat „Buy milk“ zu Groceries hinzugefügt",
+    "Claude wollte 3 Erinnerungen zu Groceries hinzufügen", "Claude hat die Notiz „Packing list“ zu Notes hinzugefügt",
+    "Cursor hat „Call the bank“ als erledigt markiert"].join("|"), `German: Activity's lines (${recent.join(" | ")})`);
   await p.locator('[data-connection="c1"]').click();
   ok((await value(p.getByRole("button", { name: "Zugriff auf Notizen" }))) === "Lesen und hinzufügen", "German: a level's name");
   ok(await p.getByText("Kann deine Notizen sehen und neue hinzufügen. Kann nichts ändern oder löschen.").isVisible(), "German: what it means");
+  ok((await p.locator(".connect-line-text").allInnerTexts()).includes("Claude hat 3 Notizen gelesen"), "German: a read, counted");
   await ctx.close();
 }
 

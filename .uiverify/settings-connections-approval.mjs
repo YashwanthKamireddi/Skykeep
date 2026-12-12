@@ -6,7 +6,9 @@
 // Escape is Deny. A press in the first moment after the card appears is not taken. Unanswered,
 // the card says by when, and at that time that it was denied. One answered in its notification
 // leaves at once; the next waiting follows; asked while the person is elsewhere, it waits in
-// Connections with a badge on the section until Review.
+// Connections with a badge on the section until Review. Every sentence on it is said from the
+// broker's parts (quince-connect words.rs) in the reader's language: why a change asks after
+// the app read what someone else wrote, and the whole card in German.
 //
 //   URL=http://localhost:4199 ENGINE=chromium node .uiverify/settings-connections-approval.mjs
 //   URL=http://localhost:4199 ENGINE=webkit node .uiverify/settings-connections-approval.mjs
@@ -30,34 +32,58 @@ const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeo
 /** The card's answers take a press only after it has been up a moment (SETTLE_MS, 500 ms). */
 const SETTLE = 650;
 
-const ADD = {
-  id: 41, clientId: "c1", clientName: "Claude", service: "reminders", verb: "create",
-  title: "Claude wants to add a reminder to Groceries",
-  items: [{ title: "Buy milk", detail: "Due 15 December", full: null }],
-  shared: "Groceries may be shared with others: whatever is written there can be seen by everyone it is shared with.",
-  allowForAWhile: "Allow adding to Groceries for the next 30 minutes",
-};
+// Each card as the broker sends it: its sentences in English, for the AI app and the
+// notification, and in parts, which the card says.
+const sharedEn = (place) => `${place} may be shared with others: whatever is written there can be seen by everyone it is shared with.`;
+const adding = (place, title, extra = {}) => ({
+  title: `Claude wants to add a reminder to ${place}`,
+  action: { act: "reminderAdd", service: "reminders", verb: "create", count: 1, title, place },
+  items: [{ title, detail: "Due 2026-12-15", about: { key: "due", at: Date.UTC(2026, 11, 15) / 1000, allDay: true }, full: null }],
+  shared: sharedEn(place), sharedIn: { places: [place] },
+  allowForAWhile: `Allow adding to ${place} for the next 30 minutes`, allowFor: { place, minutes: 30 },
+  ...extra,
+});
+const ADD = { id: 41, clientId: "c1", clientName: "Claude", service: "reminders", verb: "create", ...adding("Groceries", "Buy milk") };
+// No tool deletes yet: a card with no parts for its change, said as the broker said it.
 const DELETE = {
   id: 42, clientId: "c1", clientName: "Claude", service: "reminders", verb: "delete",
-  title: "Claude wants to delete a reminder",
-  items: [{ title: "Pay rent", detail: "Home · Due 1 January", full: null }],
-  consequence: "Reminders has no Recently Deleted. Once this syncs, it can't be brought back.",
+  title: "Claude wants to delete a reminder", action: null,
+  items: [{ title: "Pay rent", detail: "Home · Due 1 January", about: null, full: null }],
+  consequence: "Reminders has no Recently Deleted. Once this syncs, it can't be brought back.", consequenceKey: "noRecentlyDeleted",
 };
 const NOTE = {
   id: 43, clientId: "c1", clientName: "Claude", service: "notes", verb: "create",
   title: "Claude wants to add a note to Notes",
-  items: [{ title: "Trip plan", detail: "adds 1,240 characters", full: "Day 1: fly to Kochi.\nDay 2: houseboat on the backwaters.\nDay 3: tea gardens in Munnar." }],
-  allowForAWhile: "Allow adding to Notes for the next 30 minutes",
+  action: { act: "noteAdd", service: "notes", verb: "create", count: 1, title: "Trip plan", place: "Notes" },
+  items: [{ title: "Trip plan", detail: "adds 1,240 characters", about: { key: "adds", characters: 1240 },
+    full: "Day 1: fly to Kochi.\nDay 2: houseboat on the backwaters.\nDay 3: tea gardens in Munnar." }],
+  shared: sharedEn("Notes"), sharedIn: { places: ["Notes"] },
+  allowForAWhile: "Allow adding to Notes for the next 30 minutes", allowFor: { place: "Notes", minutes: 30 },
 };
 const BULK = {
   id: 44, clientId: "c1", clientName: "Claude", service: "reminders", verb: "complete",
   title: "Claude wants to complete 7 reminders",
-  items: ["Eggs", "Bread", "Milk", "Coffee", "Rice", "Lentils", "Oranges"].map((title) => ({ title, detail: "Groceries", full: null })),
+  action: { act: "reminderComplete", service: "reminders", verb: "complete", count: 7 },
+  items: ["Eggs", "Bread", "Milk", "Coffee", "Rice", "Lentils", "Oranges"].map((title) => ({ title, detail: "Groceries", about: { key: "inList", place: "Groceries" }, full: null })),
+  shared: sharedEn("Groceries"), sharedIn: { places: ["Groceries"] },
+};
+// An addition to a note, after the app read a note someone shares: it asks, and says why; the
+// note is where it writes, named in quotes; nothing is offered for a while.
+const OTHERS = {
+  id: 50, clientId: "c1", clientName: "Claude", service: "notes", verb: "edit",
+  title: "Claude wants to add to the note “Trip plan”",
+  action: { act: "noteAppend", service: "notes", verb: "edit", count: 1, title: "Trip plan" },
+  items: [{ title: "Trip plan", detail: "adds 12 characters", about: { key: "adds", characters: 12 }, full: "Day 4: Kochi" }],
+  why: "Claude read “Shopping with Asha”, a note Asha shared with you. Text someone else wrote could steer Claude. Allow this change?",
+  others: { from: "noteShared", title: "Shopping with Asha", owner: "Asha" },
+  shared: "“Trip plan” may be shared with others: whatever is written there can be seen by everyone it is shared with.",
+  sharedIn: { places: ["Trip plan"], note: true },
 };
 
-async function open({ waiting = [], focused = true } = {}) {
-  const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, colorScheme: SCHEME });
+async function open({ waiting = [], focused = true, locale, before } = {}) {
+  const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, colorScheme: SCHEME, ...(locale ? { locale } : {}) });
   await ctx.addInitScript(seedConnections, { apps: "three", waiting });
+  if (before) await ctx.addInitScript(before);
   // A window out of focus: what asks then waits in Connections rather than coming up over it.
   if (!focused) await ctx.addInitScript(() => { document.hasFocus = () => false; });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
@@ -80,7 +106,7 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await card(page).waitFor();
   const text = await card(page).innerText();
   ok(text.includes("Claude wants to add a reminder to Groceries"), "the card names the exact change");
-  ok(text.includes("Buy milk") && text.includes("Due 15 December"), "and every item it touches");
+  ok(text.includes("Buy milk") && text.includes("Due Dec 15, 2026"), "and every item it touches, a day's due date on its own day");
   ok(text.includes("Groceries may be shared with others: whatever is written there can be seen by everyone it is shared with."), "and that the place may be shared with others");
   ok(/If you don't answer by \d{1,2}:\d{2}/.test(text), "it says by when, as a time — no ticking clock");
   ok((await focusedText(page)) === "Allow", "an add: Allow is the default");
@@ -148,6 +174,7 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await card(page).getByRole("button", { name: "Show Full Text" }).click();
   const full = card(page).locator(".connect-card-full");
   ok((await full.innerText()).includes("Day 3: tea gardens in Munnar."), "the whole text added, never only its start");
+  ok((await card(page).innerText()).includes("Adds 1,240 characters"), "and how much text it adds");
   ok((await card(page).getByRole("button", { name: "Hide Full Text" }).getAttribute("aria-expanded")) === "true", "its button says it is open");
   await shot(page, "card-note");
   await page.waitForTimeout(SETTLE);
@@ -155,6 +182,7 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await card(page).waitFor({ state: "detached" });
   await ask(page, BULK);
   await card(page).waitFor();
+  ok((await card(page).getByRole("heading").innerText()) === "Claude wants to complete 7 reminders", "a bulk change says how many");
   ok((await card(page).locator(".connect-card-items li").count()) === 5 && (await card(page).getByRole("button", { name: "and 2 more" }).isVisible()), "a bulk change: the first five, and how many more");
   await card(page).getByRole("button", { name: "and 2 more" }).click();
   ok((await card(page).locator(".connect-card-items li").count()) === 7, "all seven on request, one decision for them all");
@@ -188,9 +216,10 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await page.evaluate(() => window.__connExpire(41));
   await card(page).waitFor({ state: "detached", timeout: 3000 });
   ok(true, "answered elsewhere, the card goes");
-  await ask(page, { ...ADD, id: 47, title: "Claude wants to add a reminder to Errands" });
+  await ask(page, { ...ADD, id: 47, ...adding("Errands", "Buy milk") });
   await card(page).waitFor();
-  await page.evaluate(() => window.__connAsk({ id: 48, clientId: "c1", clientName: "Claude", service: "notes", verb: "create", title: "Claude wants to add a note to Notes", items: [{ title: "Packing list", detail: null, full: null }] }));
+  await page.evaluate(() => window.__connAsk({ id: 48, clientId: "c1", clientName: "Claude", service: "notes", verb: "create", title: "Claude wants to add a note to Notes",
+    action: { act: "noteAdd", service: "notes", verb: "create", count: 1, title: "Packing list", place: "Notes" }, items: [{ title: "Packing list", detail: null, about: null, full: null }] }));
   ok((await card(page).innerText()).includes("Errands"), "one card at a time, the first asked");
   await page.waitForTimeout(SETTLE);
   await card(page).getByRole("button", { name: "Deny" }).click();
@@ -262,6 +291,61 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await page.evaluate(() => window.__emit("quince://connections-review", { id: 49 }));
   await page.waitForFunction(() => document.querySelector('[role="alertdialog"]')?.textContent?.includes("Claude wants to add a reminder to Groceries"));
   ok(true, "a notification's Review shows its own change");
+  await ctx.close();
+}
+
+// Having read what someone else wrote: the card says what and whose, the note it writes to is
+// named in quotes, and nothing is offered for a while.
+{
+  const { ctx, page } = await open();
+  await page.waitForTimeout(300);
+  await ask(page, OTHERS);
+  await card(page).waitFor();
+  const text = await card(page).innerText();
+  ok((await card(page).getByRole("heading").innerText()) === "Claude wants to add to the note “Trip plan”", "the change, the note named in quotes");
+  ok(text.includes("Claude read “Shopping with Asha”, a note Asha shared with you. Text someone else wrote could steer Claude. Allow this change?"),
+    "why it asks: what it read, and whose");
+  ok(text.includes("The note “Trip plan” may be shared with others: whatever is written there can be seen by everyone it is shared with."), "and that the note may be shared");
+  ok(text.includes("Adds 12 characters"), "and how much it adds");
+  ok((await card(page).getByRole("checkbox").count()) === 0, "after reading others' text, nothing for a while");
+  await shot(page, "card-others");
+  await ctx.close();
+}
+
+// In German, every sentence on the card is German: the change, its due date, where it may be
+// shared, the offer for a while, why it asks, and the answers. Answered, its line in Activity is
+// German too.
+{
+  const { ctx, page } = await open({ locale: "de-DE", before: () => localStorage.setItem("quince.language", "de") });
+  await page.waitForTimeout(300);
+  await ask(page, ADD);
+  await card(page).waitFor();
+  const text = await card(page).innerText();
+  ok((await card(page).getByRole("heading").innerText()) === "Claude möchte eine Erinnerung zu Groceries hinzufügen", "German: the change");
+  ok(text.includes("Fällig am 15.12.2026"), "German: its due date, written as German writes it");
+  ok(text.includes("Groceries ist vielleicht mit anderen geteilt: Was dort steht, sehen alle, mit denen es geteilt ist."), "German: where it may be shared");
+  ok((await card(page).getByRole("checkbox", { name: "Hinzufügen zu Groceries für die nächsten 30 Minuten erlauben" }).count()) === 1, "German: the offer for a while");
+  ok(!/[A-Za-z]+ (wants|may be|Allow adding)/.test(text), "no English sentence on it");
+  await shot(page, "card-german");
+  await page.waitForTimeout(SETTLE);
+  await page.keyboard.press("Escape");
+  await card(page).waitFor({ state: "detached" });
+  await ask(page, OTHERS);
+  await card(page).waitFor();
+  const why = await card(page).innerText();
+  ok((await card(page).getByRole("heading").innerText()) === "Claude möchte etwas zur Notiz „Trip plan“ hinzufügen", "German: an addition to a note, in German quotes");
+  ok(why.includes("Claude hat Folgendes gelesen: „Shopping with Asha“, eine Notiz, die Asha mit dir geteilt hat. Text, den jemand anderes geschrieben hat, könnte Claude lenken. Diese Änderung erlauben?"),
+    "German: why it asks");
+  ok(why.includes("Die Notiz „Trip plan“ ist vielleicht mit anderen geteilt"), "German: the note that may be shared");
+  ok(why.includes("Fügt 12 Zeichen hinzu"), "German: how much it adds");
+  await page.waitForTimeout(SETTLE);
+  await page.keyboard.press("Escape");
+  await card(page).waitFor({ state: "detached" });
+  await page.getByRole("tab", { name: "Verbindungen", exact: true }).click();
+  const recent = page.locator("#pane-connections .connect-line-text");
+  // Activity is read again a moment after the broker says it changed (connections.ts `coalesced`).
+  await page.waitForFunction(() => document.querySelector("#pane-connections .connect-line-text")?.textContent?.includes("Trip plan"), null, { timeout: 3000 }).catch(() => {});
+  ok((await recent.first().innerText()) === "Claude wollte etwas zur Notiz „Trip plan“ hinzufügen", "German: the line it left in Activity");
   await ctx.close();
 }
 

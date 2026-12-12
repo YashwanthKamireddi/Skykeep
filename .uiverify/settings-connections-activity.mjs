@@ -128,13 +128,15 @@ const chip = (l) => l.locator(".connect-chip").innerText();
   await ctx.close();
 }
 
-// A removed app's lines keep its name, marked; a long history pages back with Show More.
+// A removed app's lines keep its name, marked; a long history pages back with Show More. The
+// oldest line was kept before lines had parts: it shows the sentence it was kept with.
 {
   const { ctx, page } = await open({ apps: "three", removedTrying: true, lines: false }, () => {
     const now = Math.floor(Date.now() / 1000);
     window.__activity = Array.from({ length: 130 }, (_, i) => ({
       id: i + 1, clientId: i === 129 ? "c9" : "c1", at: now - (130 - i) * 60, service: "reminders", tool: "reminders_list", what: "read",
-      sentence: `read ${i + 1} reminders`, items: "[]", count: i + 1,
+      sentence: i === 0 ? "read 1 reminder" : `read ${i + 1} reminders`, items: "[]", count: i + 1,
+      ...(i === 0 ? {} : { words: { key: "read", noun: "reminder", count: i + 1 } }),
     }));
   });
   await line(page, "read 130 reminders").waitFor();
@@ -143,6 +145,7 @@ const chip = (l) => l.locator(".connect-chip").innerText();
   await pane(page).getByRole("button", { name: "Show More" }).click();
   await page.waitForFunction(() => document.querySelectorAll(".connect-line").length === 130);
   ok((await pane(page).getByRole("button", { name: "Show More" }).count()) === 0, "Show More brings the rest, then goes");
+  ok((await pane(page).locator(".connect-line-text").last().innerText()) === "Claude read 1 reminder", "a line kept before lines had parts shows its sentence");
   await ctx.close();
 }
 

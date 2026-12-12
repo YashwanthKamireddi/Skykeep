@@ -19,7 +19,7 @@ import { useModalFocus } from "../lib/focus";
 import { plural, useI18n } from "../lib/i18n";
 import { timeText } from "../lib/when";
 import { connectionsApi, hideApproval, showApproval, useWaiting, type Approval } from "../lib/connections";
-import { said } from "../lib/connectionWords";
+import { aboutSaid, cardTitle, consequenceSaid, forAWhileSaid, said, sharedSaid, whySaid } from "../lib/connectionWords";
 import "../styles/connections.css";
 
 /** Items listed before "and 9 more". */
@@ -28,26 +28,6 @@ const FIRST = 5;
 /** A press this soon after the card appeared is not taken: a key or click meant for what was
  *  under it (a field being typed in) never answers a change. */
 const SETTLE_MS = 500;
-
-/**
- * The broker's fixed sentences, in the reader's language where their parts can be taken out
- * whole: the place a change goes, and how long adds may go on without asking. What it read and
- * the change itself are said as the broker says them (the title names the exact change).
- */
-function words(a: Approval, t: ReturnType<typeof useI18n>["t"]) {
-  const shared = a.shared && /^(.+) may be shared with others: whatever is written there can be seen by everyone it is shared with\.$/s.exec(a.shared);
-  const forAWhile = a.allowForAWhile && /^Allow adding to (.+) for the next (\d+) minutes$/s.exec(a.allowForAWhile);
-  const noBin = a.consequence === "Reminders has no Recently Deleted. Once this syncs, it can't be brought back.";
-  return {
-    shared: shared ? t("connections.card.shared", { place: shared[1] }) : a.shared,
-    forAWhile: forAWhile
-      ? t(`connections.card.forAWhile${plural(Number(forAWhile[2]))}`, { place: forAWhile[1], count: Number(forAWhile[2]) })
-      : a.allowForAWhile,
-    consequence: noBin ? t("connections.card.noRecentlyDeleted") : a.consequence,
-    // What it read is named inside this one, in the broker's words: kept whole.
-    why: a.why,
-  };
-}
 
 /**
  * Skykeep's window holds the card: shown when a change asks while the person is here, when a
@@ -149,12 +129,13 @@ function ApprovalCard({
     if (ended) sheetRef.current?.querySelector<HTMLElement>(".connect-card-ok")?.focus();
   }, [ended]);
 
-  const w = words(a, t);
+  // Every sentence on the card said from the broker's parts, in the reader's language.
+  const w = { title: cardTitle(a), consequence: consequenceSaid(a), why: whySaid(a), shared: sharedSaid(a), forAWhile: forAWhileSaid(a) };
   const answer = (allow: boolean) => {
     if (busy || ended || performance.now() - since.current < SETTLE_MS) return;
     setBusy(true);
     setProblem(null);
-    connectionsApi.decide(a.id, allow, allow && forAWhile && Boolean(a.allowForAWhile)).then(
+    connectionsApi.decide(a.id, allow, allow && forAWhile && Boolean(w.forAWhile)).then(
       () => onAnswered(),
       (e) => {
         setBusy(false);
@@ -198,39 +179,42 @@ function ApprovalCard({
           }}
         >
           {SERVICE_ICONS[a.service] && <img className="connect-card-icon" src={SERVICE_ICONS[a.service]} alt="" draggable={false} />}
-          <h2 id="connect-card-title">{a.title}</h2>
+          <h2 id="connect-card-title">{w.title}</h2>
           <div id="connect-card-body" className="connect-card-body">
             {a.items.length > 0 && (
               <ul className={`connect-card-items${all ? " is-all" : ""}`}>
-                {items.map((item, i) => (
-                  <li key={i}>
-                    <span className="connect-card-item">{item.title}</span>
-                    {item.detail && <span className="connect-card-detail">{item.detail}</span>}
-                    {item.full && (
-                      <>
-                        <button
-                          className="link connect-card-text"
-                          aria-expanded={opened.has(i)}
-                          onClick={() =>
-                            setOpened((o) => {
-                              const n = new Set(o);
-                              if (n.has(i)) n.delete(i);
-                              else n.add(i);
-                              return n;
-                            })
-                          }
-                        >
-                          {opened.has(i) ? t("connections.card.hideText") : t("connections.card.showText")}
-                        </button>
-                        {opened.has(i) && (
-                          <pre className="connect-card-full" tabIndex={0}>
-                            {item.full}
-                          </pre>
-                        )}
-                      </>
-                    )}
-                  </li>
-                ))}
+                {items.map((item, i) => {
+                  const detail = aboutSaid(item);
+                  return (
+                    <li key={i}>
+                      <span className="connect-card-item">{item.title}</span>
+                      {detail && <span className="connect-card-detail">{detail}</span>}
+                      {item.full && (
+                        <>
+                          <button
+                            className="link connect-card-text"
+                            aria-expanded={opened.has(i)}
+                            onClick={() =>
+                              setOpened((o) => {
+                                const n = new Set(o);
+                                if (n.has(i)) n.delete(i);
+                                else n.add(i);
+                                return n;
+                              })
+                            }
+                          >
+                            {opened.has(i) ? t("connections.card.hideText") : t("connections.card.showText")}
+                          </button>
+                          {opened.has(i) && (
+                            <pre className="connect-card-full" tabIndex={0}>
+                              {item.full}
+                            </pre>
+                          )}
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {more > 0 && !all && (

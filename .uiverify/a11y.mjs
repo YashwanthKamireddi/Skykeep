@@ -113,9 +113,11 @@ const scenarios = [
       await openSettings(p);
       await settle(p, 300);
       await p.evaluate(() => window.__connAsk({ id: 7, clientId: "c1", clientName: "Claude", service: "reminders", verb: "create",
-        title: "Claude wants to add a reminder to Groceries", items: [{ title: "Buy milk", detail: "Due 15 December", full: null }],
-        shared: "Groceries may be shared with others: whatever is written there can be seen by everyone it is shared with.",
-        allowForAWhile: "Allow adding to Groceries for the next 30 minutes" }));
+        title: "Claude wants to add a reminder to Groceries",
+        action: { act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" },
+        items: [{ title: "Buy milk", detail: "Due 2026-12-15", about: { key: "due", at: 1797292800, allDay: true }, full: null }],
+        shared: "Groceries may be shared with others: whatever is written there can be seen by everyone it is shared with.", sharedIn: { places: ["Groceries"] },
+        allowForAWhile: "Allow adding to Groceries for the next 30 minutes", allowFor: { place: "Groceries", minutes: 30 } }));
       await settle(p, 400);
     } },
   // The other calendar views, each a grid of its own.

@@ -128,8 +128,10 @@ const nameField = (page) => sheet(page).getByLabel("Name", { exact: true });
   await sheet(page).getByRole("button", { name: "Connect" }).click();
   await sheet(page).getByRole("heading", { name: "Set Up Claude Code" }).waitFor();
   const line = await sheet(page).locator(".connect-code").innerText();
-  ok(line.startsWith("claude mcp add --transport stdio --env SKYKEEP_CONNECTION=skc1_") && line.endsWith(" skykeep -- /usr/bin/skykeep mcp"), "Claude Code: the one line to run");
-  ok((await sheet(page).locator(".connect-steps > li").first().innerText()).includes("Open a terminal in the folder where you use Claude Code."), "and where to run it");
+  ok(line.startsWith("claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=skc1_") && line.endsWith(" -- /usr/bin/skykeep mcp"),
+    "Claude Code: the one line to run, added for every folder");
+  ok((await sheet(page).locator(".connect-steps > li").first().innerText()).includes("Open a terminal. Any folder will do."), "and that any folder will do");
+  ok((await sheet(page).locator(".connect-steps > li").last().innerText()).includes("Start Claude Code. Skykeep is there in every folder you use it in."), "then start it anywhere");
   await shot(page, "add-claude-code");
   await sheet(page).getByRole("button", { name: "Done" }).click();
 

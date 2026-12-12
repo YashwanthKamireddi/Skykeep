@@ -132,7 +132,12 @@
 
 /* ---- Add Connection ---------------------------------------------------------------------- */
 
-.modal-sheet.connect-add { width: min(500px, 94vw); max-height: min(680px, 88vh); }
+/* Solid, not glass, as the shortcuts sheet is: steps and a setup to copy over the pane's list
+   and activity read as two. */
+.modal-sheet.connect-add {
+  width: min(500px, 94vw); max-height: min(680px, 88vh);
+  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 .connect-add h2 { white-space: normal; line-height: 1.3; text-wrap: balance; }
 .connect-add h2:focus { outline: none; }
 /* Only the middle scrolls: the title and the answers stay. */
@@ -176,8 +181,13 @@ body:has(.connect-add) .picker-menu { z-index: 110; }
 
 /* ---- the card a waiting change is answered on ------------------------------------------- */
 
-/* An alert, a size up from a question's (components/Confirm): the items need the room. */
-.modal-sheet.confirm.connect-card { width: min(390px, 94vw); max-height: min(640px, 90vh); gap: 8px; }
+/* An alert, a size up from a question's (components/Confirm): the items need the room. Solid,
+   as the add sheet is: a change is read word for word before it is allowed, and the window's
+   tiles and text showing through the card read as part of it. */
+.modal-sheet.confirm.connect-card {
+  width: min(390px, 94vw); max-height: min(640px, 90vh); gap: 8px;
+  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 .connect-card-icon { width: 40px; height: 40px; margin-bottom: 2px; -webkit-user-drag: none; }
 .connect-card-body { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 0; overflow-y: auto; }
 /* What it touches, each on its own line, read left to right as a list is. */

@@ -37,7 +37,7 @@ import {
   type Level,
   type Service,
 } from "../lib/connections";
-import { said } from "../lib/connectionWords";
+import { cardTitle, lineSaid, said } from "../lib/connectionWords";
 import { SERVICE_ICONS } from "./serviceIcons";
 import "../styles/connections.css";
 
@@ -314,7 +314,7 @@ function ListPage({
             {waiting.list.map((a) => (
               <div className="settings-row" key={a.id}>
                 <img className="connect-service" src={SERVICE_ICONS[a.service]} alt="" draggable={false} />
-                <span className="settings-label">{a.title}</span>
+                <span className="settings-label">{cardTitle(a)}</span>
                 <button className="quiet" onClick={() => showApproval(a.id)}>
                   {t("connections.review")}
                 </button>
@@ -932,7 +932,7 @@ function Line({
     >
       <img className="connect-service" src={SERVICE_ICONS[line.service] ?? SERVICE_ICONS.notes} alt="" draggable={false} />
       <div className="connect-line-body">
-        <p className="connect-line-text">{t("connections.line", { name: who, sentence: line.sentence })}</p>
+        <p className="connect-line-text">{lineSaid(line, who)}</p>
         <p className="connect-line-meta">
           <span>{when}</span>
           {chip && <span className={`connect-chip is-${chip[1]}`}>{chip[0]}</span>}

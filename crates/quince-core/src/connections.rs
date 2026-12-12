@@ -216,6 +216,8 @@ pub struct NewActivity<'a> {
     /// `read`, `write`, `denied` or `failed`.
     pub what: &'a str,
     pub sentence: &'a str,
+    /// The same sentence in parts (JSON), for the window to say in its reader's language.
+    pub words: Option<&'a str>,
     pub items: &'a str,
     pub count: i64,
     pub reason: Option<&'a str>,
@@ -265,6 +267,9 @@ pub struct Activity {
     pub tool: String,
     pub what: String,
     pub sentence: String,
+    /// JSON: the sentence in parts; `None` for a line kept before there were parts.
+    #[serde(skip)]
+    pub words: Option<String>,
     /// JSON: the items read or written.
     pub items: String,
     pub count: i64,
@@ -345,7 +350,8 @@ fn approval_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Approval> {
 }
 
 const ACTIVITY_COLUMNS: &str =
-    "id, client_id, at, service, tool, what, sentence, items, count, reason, request_id, answer";
+    "id, client_id, at, service, tool, what, sentence, items, count, reason, \
+     request_id, answer, words";
 
 fn activity_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Activity> {
     Ok(Activity {
@@ -361,6 +367,7 @@ fn activity_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Activity> {
         reason: r.get(9)?,
         request_id: r.get(10)?,
         answer: r.get(11)?,
+        words: r.get(12)?,
         changes: Vec::new(),
     })
 }
@@ -710,8 +717,8 @@ impl Library {
     pub fn activity_add(&mut self, a: &NewActivity<'_>) -> Result<i64> {
         self.conn.execute(
             "INSERT INTO connection_activity (client_id, at, service, tool, what, sentence, items,
-                                              count, reason, request_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                                              count, reason, request_id, words)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 a.client_id,
                 a.at,
@@ -722,7 +729,8 @@ impl Library {
                 a.items,
                 a.count,
                 a.reason,
-                a.request_id
+                a.request_id,
+                a.words
             ],
         )?;
         let id = self.conn.last_insert_rowid();
@@ -737,8 +745,9 @@ impl Library {
 
     /// A read recorded: folded into the line before it when that is the same connection's
     /// read with the same tool in the same minute (a model reading page after page makes one
-    /// line, not hundreds), else a new line. `sentence` says the read for a total count; the
-    /// items kept are the first 50. Answers the line's id.
+    /// line, not hundreds), else a new line. `said` says the read for a total count — its
+    /// sentence, and the same in parts (JSON); the items kept are the first 50. Answers the
+    /// line's id.
     pub fn activity_read(
         &mut self,
         client_id: &str,
@@ -746,7 +755,7 @@ impl Library {
         service: &str,
         tool: &str,
         items: &[(String, String)],
-        sentence: impl Fn(i64) -> String,
+        said: impl Fn(i64) -> (String, String),
     ) -> Result<i64> {
         let last: Option<(i64, i64, String)> = self
             .conn
@@ -774,20 +783,24 @@ impl Library {
         if let Some((id, count, kept)) = last {
             let kept: Vec<serde_json::Value> = serde_json::from_str(&kept).unwrap_or_default();
             let total = count.saturating_add(new);
+            let (sentence, words) = said(total);
             self.conn.execute(
-                "UPDATE connection_activity SET count = ?2, items = ?3, sentence = ?4, at = ?5
+                "UPDATE connection_activity SET count = ?2, items = ?3, sentence = ?4, at = ?5,
+                        words = ?6
                  WHERE id = ?1",
-                params![id, total, listed(kept), sentence(total), at],
+                params![id, total, listed(kept), sentence, at, words],
             )?;
             return Ok(id);
         }
+        let (sentence, words) = said(new);
         self.activity_add(&NewActivity {
             client_id,
             at,
             service,
             tool,
             what: "read",
-            sentence: &sentence(new),
+            sentence: &sentence,
+            words: Some(&words),
             items: &listed(Vec::new()),
             count: new,
             reason: None,
@@ -1102,6 +1115,7 @@ mod tests {
                 tool: "reminders_create",
                 what: "write",
                 sentence: "added “Milk” to Groceries",
+                words: Some(r#"{"key":"did","act":"reminderAdd","count":1,"title":"Milk"}"#),
                 items: "[]",
                 count: 1,
                 reason: None,
@@ -1188,6 +1202,7 @@ mod tests {
                 tool: "reminders_create",
                 what: "write",
                 sentence: "",
+                words: None,
                 items: "[]",
                 count: 0,
                 reason: None,
@@ -1224,6 +1239,7 @@ mod tests {
             tool: "notes_search",
             what: "read",
             sentence: "read 3 notes",
+            words: None,
             items: "[]",
             count: 3,
             reason: None,
@@ -1245,7 +1261,12 @@ mod tests {
                 .map(|i| ((*i).to_string(), format!("t{i}")))
                 .collect()
         };
-        let say = |n: i64| format!("read {n} notes");
+        let say = |n: i64| {
+            (
+                format!("read {n} notes"),
+                format!(r#"{{"key":"read","noun":"note","count":{n}}}"#),
+            )
+        };
         let a = lib
             .activity_read("c1", 600, "notes", "notes_search", &items(&["a", "b"]), say)
             .unwrap();
@@ -1255,6 +1276,11 @@ mod tests {
         assert_eq!(a, b);
         let line = lib.activity(a).unwrap().unwrap();
         assert_eq!((line.count, line.sentence.as_str()), (4, "read 4 notes"));
+        assert_eq!(
+            line.words.as_deref(),
+            Some(r#"{"key":"read","noun":"note","count":4}"#),
+            "the parts are folded with the sentence, for the total"
+        );
         let kept: Vec<serde_json::Value> = serde_json::from_str(&line.items).unwrap();
         assert_eq!(kept.len(), 3, "each item once");
         let other_tool = lib
@@ -1283,6 +1309,7 @@ mod tests {
                 tool: "notes_search",
                 what: "denied",
                 sentence: "tried",
+                words: None,
                 items: "[]",
                 count: 0,
                 reason: None,

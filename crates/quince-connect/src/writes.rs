@@ -23,6 +23,7 @@ use crate::policy::Verb;
 use crate::protocol::ToolError;
 use crate::reads::library_error;
 use crate::times;
+use crate::words::{About, Act, Action, Shared};
 use jiff::tz::TimeZone;
 use quince_core::Library;
 use quince_sync::calendar::{EventSave, CALENDAR};
@@ -43,15 +44,14 @@ pub struct Plan {
     /// Where it adds (a list, a folder, a calendar), by id and name: what "allow adding to
     /// Groceries for this chat" is scoped to.
     pub into: Option<(String, String)>,
-    /// What the program wants, after "wants to": "add 3 reminders to Groceries".
-    pub wants: String,
-    /// What it did, for Activity: "added “Milk” to Groceries".
-    pub did: String,
+    /// What it does, in parts (words.rs): the card's title and Activity's line, each said in
+    /// the reader's language; [`Plan::wants`] and [`Plan::did`] say it in English.
+    pub action: Action,
     /// Every item, as the approval card lists them.
     pub items: Vec<Item>,
     /// Where it writes, when that place may be shared with other people ("Groceries"): the
     /// card says so, and the write always asks first.
-    pub shared: Option<String>,
+    pub shared: Option<Shared>,
     steps: Vec<Step>,
 }
 
@@ -64,7 +64,19 @@ impl Plan {
             && self.verb == other.verb
             && self.into == other.into
             && self.items == other.items
-            && self.wants == other.wants
+            && self.action == other.action
+    }
+
+    /// What the program wants, in English, after "wants to": "add 3 reminders to Groceries".
+    #[must_use]
+    pub fn wants(&self) -> String {
+        self.action.wants()
+    }
+
+    /// What it did, in English, for the program: "added “Milk” to Groceries".
+    #[must_use]
+    pub fn did(&self) -> String {
+        self.action.did()
     }
 }
 
@@ -73,10 +85,19 @@ impl Plan {
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub title: String,
-    /// One line under the title: a due date, a time, or how much text is added.
+    /// One line under the title, in English: a due date, a time, or how much text is added.
     pub detail: Option<String>,
+    /// The same line in parts, for the window to say in its reader's language.
+    pub about: Option<About>,
     /// The whole text added, for the card to show when opened up: never only its start.
     pub full: Option<String>,
+}
+
+/// How much text an item adds, in parts.
+fn adds_about(text: &str) -> About {
+    About::Adds {
+        characters: i64::try_from(text.chars().count()).unwrap_or(i64::MAX),
+    }
 }
 
 /// "adds 12,400 characters".
@@ -159,10 +180,6 @@ pub struct Entry {
 
 fn bad(code: &str, message: impl Into<String>, next: impl Into<String>) -> ToolError {
     ToolError::new(code, message, next)
-}
-
-fn quoted(title: &str) -> String {
-    format!("“{title}”")
 }
 
 /// A title cut to what a card or a sentence can hold.
@@ -286,27 +303,27 @@ fn reminders_create(library: &Library, args: &Args, zone: &TimeZone) -> Result<P
                     format!("Due {}", times::instant_in(d, zone))
                 }
             }),
+            about: due.map(|at| About::Due {
+                at,
+                all_day: *all_day == Some(true),
+            }),
             full: None,
         })
         .collect::<Vec<_>>();
-    let (wants, did) = if wanted.len() == 1 {
-        (
-            format!("add a reminder to {list_title}"),
-            format!("added {} to {list_title}", quoted(&short(&wanted[0].0))),
-        )
-    } else {
-        (
-            format!("add {} reminders to {list_title}", wanted.len()),
-            format!("added {} reminders to {list_title}", wanted.len()),
-        )
+    let action = Action {
+        act: Act::ReminderAdd,
+        service: REMINDERS.into(),
+        verb: Verb::Create.as_str().into(),
+        count: i64::try_from(wanted.len()).unwrap_or(i64::MAX),
+        title: (wanted.len() == 1).then(|| short(&wanted[0].0)),
+        place: Some(list_title.clone()),
     };
     Ok(Plan {
         service: REMINDERS,
         verb: Verb::Create,
-        shared: Some(list_title.clone()),
+        shared: Some(Shared::place(&list_title)),
         into: Some((list.clone(), list_title)),
-        wants,
-        did,
+        action,
         items,
         steps: wanted
             .into_iter()
@@ -372,34 +389,35 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
         }
         items.push(Item {
             title: visible(&r.title),
+            about: Some(About::InList {
+                place: list.clone(),
+            }),
             detail: Some(list),
             full: None,
         });
         steps.push(Step::Tick { guid: id, done });
     }
-    let (verb_now, verb_past) = if done {
-        ("complete", "completed")
-    } else {
-        ("mark as not done", "marked as not done")
-    };
-    let (wants, did) = if items.len() == 1 {
-        (
-            format!("{verb_now} {}", quoted(&short(&items[0].title))),
-            format!("{verb_past} {}", quoted(&short(&items[0].title))),
-        )
-    } else {
-        (
-            format!("{verb_now} {} reminders", items.len()),
-            format!("{verb_past} {} reminders", items.len()),
-        )
+    let action = Action {
+        act: if done {
+            Act::ReminderComplete
+        } else {
+            Act::ReminderUncomplete
+        },
+        service: REMINDERS.into(),
+        verb: Verb::Complete.as_str().into(),
+        count: i64::try_from(items.len()).unwrap_or(i64::MAX),
+        title: (items.len() == 1).then(|| short(&items[0].title)),
+        place: None,
     };
     Ok(Plan {
         service: REMINDERS,
         verb: Verb::Complete,
-        shared: Some(lists.join(", ")),
+        shared: Some(Shared {
+            places: lists,
+            note: false,
+        }),
         into: None,
-        wants,
-        did,
+        action,
         items,
         steps,
     })
@@ -453,18 +471,25 @@ fn notes_create(library: &Library, args: &Args) -> Result<Plan, ToolError> {
     Ok(Plan {
         service: NOTES,
         verb: Verb::Create,
-        shared: Some(folder_title.clone()),
+        shared: Some(Shared::place(&folder_title)),
         into: Some((
             folder
                 .clone()
                 .unwrap_or_else(|| quince_icloud::notes::DEFAULT_FOLDER.into()),
             folder_title.clone(),
         )),
-        wants: format!("add a note to {folder_title}"),
-        did: format!("added the note {} to {folder_title}", quoted(&title)),
+        action: Action {
+            act: Act::NoteAdd,
+            service: NOTES.into(),
+            verb: Verb::Create.as_str().into(),
+            count: 1,
+            title: Some(title.clone()),
+            place: Some(folder_title.clone()),
+        },
         items: vec![Item {
             title,
             detail: Some(adds(&text)),
+            about: Some(adds_about(&text)),
             full: Some(text.clone()),
         }],
         steps: vec![Step::CreateNote { folder, text }],
@@ -526,13 +551,23 @@ fn notes_append(library: &Library, args: &Args) -> Result<Plan, ToolError> {
     Ok(Plan {
         service: NOTES,
         verb: Verb::Edit,
-        shared: Some(quoted(&title)),
+        shared: Some(Shared {
+            places: vec![title.clone()],
+            note: true,
+        }),
         into: None,
-        wants: format!("add to the note {}", quoted(&title)),
-        did: format!("added to the note {}", quoted(&title)),
+        action: Action {
+            act: Act::NoteAppend,
+            service: NOTES.into(),
+            verb: Verb::Edit.as_str().into(),
+            count: 1,
+            title: Some(title.clone()),
+            place: None,
+        },
         items: vec![Item {
             title,
             detail: Some(adds(&text)),
+            about: Some(adds_about(&text)),
             full: Some(text.clone()),
         }],
         steps: vec![Step::AppendNote { guid: id, appended }],
@@ -641,16 +676,24 @@ fn calendar_create_event(
     Ok(Plan {
         service: CALENDAR,
         verb: Verb::Create,
-        shared: Some(calendar_title.clone()),
+        shared: Some(Shared::place(&calendar_title)),
         into: Some((calendar.guid.clone(), calendar_title.clone())),
-        wants: format!("add an event to {calendar_title}"),
-        did: format!(
-            "added the event {} to {calendar_title}",
-            quoted(&short(&title))
-        ),
+        action: Action {
+            act: Act::EventAdd,
+            service: CALENDAR.into(),
+            verb: Verb::Create.as_str().into(),
+            count: 1,
+            title: Some(short(&title)),
+            place: Some(calendar_title.clone()),
+        },
         items: vec![Item {
             title: short(&title),
             detail: Some(when),
+            about: Some(About::When {
+                start: starts_at,
+                end: ends_at,
+                all_day,
+            }),
             full: None,
         }],
         steps: vec![Step::CreateEvent(Box::new(event))],

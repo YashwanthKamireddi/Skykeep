@@ -1260,6 +1260,13 @@ pub const MIGRATIONS: &[&str] = &[
          WHERE outbox_id = old.id;
     END;
     "#,
+    // 66 — Connections' Activity in parts (quince-connect words.rs): beside each line's English
+    // sentence, what it says as a key and typed facts (the app's change, its count, the item's
+    // title, the list), so the window says it in its reader's language. A line kept before has
+    // none and is shown as it was said.
+    r#"
+    ALTER TABLE connection_activity ADD COLUMN words TEXT;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.
