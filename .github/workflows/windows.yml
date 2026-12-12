@@ -537,6 +537,26 @@ jobs:
             if (-not $sig.SignerCertificate) { throw "the installed skykeep.exe is not signed" }
             "installed skykeep.exe signed by $($sig.SignerCertificate.Subject)"
           }
+          # A read command as another program meets it (src-tauri/tests/cli.rs), asked of the
+          # program people install: a windowed one (main.rs, windows_subsystem in a release
+          # build), whose answer and exit code must still reach the pipes its caller passed down.
+          # `tests` runs cli.rs on its unoptimised build, which Windows makes a console program.
+          # No library in the folders it is pointed at: exit 2, the reason on stderr, stdout empty.
+          $cliHome = Join-Path $env:RUNNER_TEMP "cli-home"
+          New-Item -ItemType Directory -Force "$cliHome\local", "$cliHome\roaming" | Out-Null
+          $psi = New-Object System.Diagnostics.ProcessStartInfo $exe.FullName, "--calendars"
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.EnvironmentVariables["LOCALAPPDATA"] = "$cliHome\local"
+          $psi.EnvironmentVariables["APPDATA"] = "$cliHome\roaming"
+          $ask = [System.Diagnostics.Process]::Start($psi)
+          $out = $ask.StandardOutput.ReadToEnd(); $err = $ask.StandardError.ReadToEnd()
+          $ask.WaitForExit()
+          if ($ask.ExitCode -ne 2 -or $out -or $err -notmatch "no library") {
+            throw "skykeep --calendars, no library: exit $($ask.ExitCode), stdout '$out', stderr '$err'"
+          }
+          "skykeep --calendars through pipes: exit 2, said on stderr: $($err.Trim())"
           # An app ID as the shell reads it: a window's, or a shortcut file's.
           Add-Type -TypeDefinition '
             using System; using System.Runtime.InteropServices;
