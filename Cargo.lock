@@ -4482,6 +4482,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "quince-passwords"
+version = "0.1.61"
+dependencies = [
+ "hmac 0.12.1",
+ "percent-encoding",
+ "publicsuffix",
+ "quince-core",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.10.9",
+ "thiserror 2.0.20",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "quince-probe"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,28 @@
+[package]
+name = "quince-passwords"
+version = "0.1.61"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Skykeep's Passwords, offline core: the items, the vault they are kept in, search and sort, the clipboard timer and the Recently Deleted rule. No network and no Apple protocol code."
+
+[dependencies]
+# Search and sort the way the other apps do: case and accents ignored, numbers as numbers.
+quince-core = { path = "../quince-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2"
+uuid.workspace = true
+# Passwords, notes and setup keys wiped from memory when dropped.
+zeroize = "1"
+# Verification codes (RFC 6238). The versions quince-auth and the app already build.
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+# Which site a website belongs to (its registrable domain, "eTLD+1"): the Public Suffix List,
+# read from the copy in data/ (MPL-2.0). The version the cookie store already builds.
+publicsuffix = "2"
+# Reading a verification code's `otpauth://` link from a QR code or a pasted setup link.
+url = "2"
+percent-encoding = "2"
