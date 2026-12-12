@@ -37,7 +37,7 @@ impl SharedAlbum {
 }
 
 /// Where a shared photo lives, to ask Apple for its pictures again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SharedPlace {
     pub zone: String,
     pub database: String,
