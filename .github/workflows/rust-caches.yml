@@ -19,7 +19,9 @@ name: Rust caches
 
 on:
   push:
-    branches: [main]
+    # EXPERIMENT (reverted before merge): ci/fastest too, as a workflow only on a branch can't be
+    # dispatched.
+    branches: [main, ci/fastest]
     paths:
       - Cargo.lock
       - Cargo.toml
