@@ -10,6 +10,8 @@ import { api, DATA_ACCESS, messageOf, NEW_EVENT, SYNCED, type AccountInfo, type 
 import { ApprovalNotice, ApprovalScreen, awaitsApproval } from "../components/DeviceApproval";
 import { SyncProvider, serviceOf, useSync, useSyncActions } from "../lib/sync";
 import { AccountCard } from "../components/Account";
+import { InUse } from "../components/InUse";
+import { openActivityElsewhere } from "../lib/inUse";
 import { AppFootContext } from "../components/AppFoot";
 import { useFloatOnTop } from "../components/FloatOnTop";
 import { useSidePane } from "../components/SidePane";
@@ -504,16 +506,20 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   const float = useFloatOnTop(SOLO !== "settings" && !icloudNotice && webAccess !== false ? (NOTE_WINDOW ? "note" : SOLO) : null);
 
   // An app's own window: the account and sync status at the foot of the app's own sidebar,
-  // opening Settings in the main window (see `choose`).
+  // opening Settings in the main window (see `choose`); above it, while an app connected
+  // through Skykeep is at work, the line that says so, opening Connections' Activity there.
   const soloFoot = SOLO !== "settings" ? (
-    <AccountCard
-      current={false}
-      onOpen={() => choose("settings")}
-      app={(() => {
-        const app = SCREENS.find((s) => s.key === SOLO);
-        return app && webAccess !== false ? { service: serviceOf(app.key), name: appName(app.key) ?? app.name } : null;
-      })()}
-    />
+    <>
+      <InUse onOpen={openActivityElsewhere} />
+      <AccountCard
+        current={false}
+        onOpen={() => choose("settings")}
+        app={(() => {
+          const app = SCREENS.find((s) => s.key === SOLO);
+          return app && webAccess !== false ? { service: serviceOf(app.key), name: appName(app.key) ?? app.name } : null;
+        })()}
+      />
+    </>
   ) : null;
 
   return (
