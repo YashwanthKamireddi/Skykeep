@@ -620,10 +620,25 @@ impl Library {
     /// stays one word — as Apple's own search finds notes. Recently Deleted is left out, as it
     /// is on the phone. Bodies are never read here, let alone returned.
     pub fn search_notes(&self, query: &str) -> Result<Vec<Note>> {
+        self.notes_found(query, false, None)
+    }
+
+    /// [`Self::search_notes`] for another program (a connection): never a locked note or one in
+    /// Recently Deleted, at most `limit`, and whether more matched. Only the notes answered
+    /// have their text read, for the preview.
+    pub fn search_notes_open(&self, query: &str, limit: usize) -> Result<(Vec<Note>, bool)> {
+        let mut found = self.notes_found(query, true, Some(limit + 1))?;
+        let more = found.len() > limit;
+        found.truncate(limit);
+        Ok((found, more))
+    }
+
+    fn notes_found(&self, query: &str, open: bool, limit: Option<usize>) -> Result<Vec<Note>> {
         let Some(question) = crate::search::match_all(query) else {
             return Ok(Vec::new());
         };
         let words = crate::search::folded_words(query);
+        let limit = limit.map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX));
         let mut stmt = self.conn.prepare_cached(
             "SELECT guid, folder_guid, title,
                     coalesce(snippet, substr(body, 1, 200)), locked, pinned,
@@ -632,9 +647,11 @@ impl Library {
              WHERE guid IN (SELECT d.key FROM search_text
                             JOIN search_docs d ON d.id = search_text.rowid
                             WHERE search_text MATCH ?1 AND d.kind = 'note')
-             ORDER BY pinned DESC, modified_at DESC, title",
+               AND (?2 = 0 OR (locked = 0 AND (folder_guid IS NULL OR folder_guid != ?3)))
+             ORDER BY pinned DESC, modified_at DESC, title
+             LIMIT ?4",
         )?;
-        let rows = stmt.query_map(params![question], |row| {
+        let rows = stmt.query_map(params![question, open, TRASH_FOLDER, limit], |row| {
             let title: String = row.get(2)?;
             let snippet: Option<String> = row.get(3)?;
             let locked = row.get::<_, i64>(4)? != 0;
@@ -717,6 +734,28 @@ mod search_tests {
             None,
             "a locked note keeps no text here"
         );
+    }
+
+    /// A connection's note search never answers a locked note or one in Recently Deleted,
+    /// answers at most the number asked, and says whether more matched.
+    #[test]
+    fn an_open_search_is_bounded_and_leaves_locked_and_deleted_out() {
+        let mut lib = library();
+        let mut locked = note("L", "F", "Plan locked", "plan secret");
+        locked.locked = true;
+        lib.put_notes(&[
+            note("A", "F", "Plan one", "plan"),
+            note("B", "F", "Plan two", "plan"),
+            note("C", TRASH_FOLDER, "Plan gone", "plan"),
+            locked,
+        ])
+        .unwrap();
+        let (one, more) = lib.search_notes_open("plan", 1).unwrap();
+        assert_eq!((one.len(), more), (1, true));
+        let (all, more) = lib.search_notes_open("plan", 10).unwrap();
+        let mut ids: Vec<&str> = all.iter().map(|n| n.guid.as_str()).collect();
+        ids.sort_unstable();
+        assert_eq!((ids, more), (vec!["A", "B"], false));
     }
 
     fn library() -> Library {

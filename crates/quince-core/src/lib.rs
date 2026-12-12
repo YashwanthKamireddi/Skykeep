@@ -8,6 +8,7 @@ pub mod alarms;
 pub mod backup;
 pub mod calendar;
 pub mod changes;
+pub mod connections;
 pub mod contacts;
 pub mod dav;
 pub mod drive;

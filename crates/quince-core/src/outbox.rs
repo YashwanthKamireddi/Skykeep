@@ -257,11 +257,18 @@ impl Library {
         let Some((service, record, kind, payload)) = row else {
             return Ok(false);
         };
-        tx.execute("DELETE FROM outbox WHERE id = ?1", params![id])?;
         tx.execute(
             "INSERT INTO outbox (service, record, kind, payload, made_at) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![service, record, kind, payload, jiff::Timestamp::now().as_second()],
         )?;
+        // A connection's write sent again is that same write, waiting again (connections.rs):
+        // its activity follows the new entry rather than staying "refused".
+        let again = tx.last_insert_rowid();
+        tx.execute(
+            "UPDATE connection_changes SET outbox_id = ?2, state = 'waiting' WHERE outbox_id = ?1",
+            params![id, again],
+        )?;
+        tx.execute("DELETE FROM outbox WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(true)
     }
