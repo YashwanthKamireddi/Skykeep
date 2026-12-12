@@ -4354,6 +4354,7 @@ dependencies = [
  "notify-rust",
  "quince-auth",
  "quince-backup",
+ "quince-connect",
  "quince-core",
  "quince-icloud",
  "quince-media",

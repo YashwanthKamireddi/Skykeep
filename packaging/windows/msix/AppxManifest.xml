@@ -100,6 +100,15 @@
         <desktop:Extension Category="windows.startupTask" Executable="skykeep.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--background">
           <desktop:StartupTask TaskId="SkykeepStartup" Enabled="false" DisplayName="Skykeep" />
         </desktop:Extension>
+        <!-- `skykeep.exe` on the command line, for programs outside the package: an AI app
+             starting `skykeep mcp` (src-tauri/src/connections.rs), and the command line's
+             reads (docs/cli.md). A Store app's own folder can't be started from outside it;
+             the alias, in the user's WindowsApps folder, can. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="skykeep.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="skykeep.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
         <!-- A press on a reminder's toast, answered whether Skykeep runs or not: every press is
              a launch with this address (src-tauri/src/alerts.rs, SCHEME), which starts Skykeep
              or is handed to the copy running. The .exe and .msi register it themselves. -->

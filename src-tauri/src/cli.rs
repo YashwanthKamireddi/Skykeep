@@ -344,7 +344,7 @@ fn end_of_day(now: i64) -> Option<i64> {
 /// The folder Skykeep keeps its library in, found as the app finds it (`state_dir` in main.rs,
 /// `migrate.rs`), before any app exists to ask: the current identifier's, then an earlier
 /// identifier's still in use; on Windows the local folder before the roaming one.
-fn library_dir() -> Option<PathBuf> {
+pub(crate) fn library_dir() -> Option<PathBuf> {
     let roots = crate::migrate::Roots::system()?;
     let current = identifier()?;
     let ids = std::iter::once(current.as_str()).chain(crate::migrate::PREVIOUS.iter().copied());
@@ -363,7 +363,7 @@ fn has_library(dir: &Path) -> bool {
 }
 
 /// tauri.conf.json's identifier, as quince-auth reads it for the keyring.
-fn identifier() -> Option<String> {
+pub(crate) fn identifier() -> Option<String> {
     let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).ok()?;
     Some(conf.get("identifier")?.as_str()?.to_string())
 }
