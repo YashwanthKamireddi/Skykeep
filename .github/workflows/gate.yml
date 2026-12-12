@@ -22,6 +22,15 @@ concurrency:
   group: gate-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
+# ci.yml's own, so the Rust lane builds as its rust job does and reads the same cache (rust-cache's
+# key hashes every CARGO_ variable): our crates without debug info, `CARGO_PROFILE_DEV_OPT_LEVEL`
+# below unoptimised.
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
 jobs:
   shard:
     name: gate ${{ matrix.shard }}/9
@@ -60,9 +69,13 @@ jobs:
         if: matrix.shard == 0
         # rust-toolchain.toml pins the version the gate builds with; the action set up stable.
         run: rustup target add x86_64-pc-windows-gnu
+      # ci.yml's rust job's cache, kept current on main by rust-caches.yml. Its own, saved only by
+      # a gate run on main, was usually old or missing: the Rust lane then took 28 minutes, against
+      # 9 with it current (11 Dec, runs 48888816862 and 48897951724).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: matrix.shard == 0
         with:
+          shared-key: linux-dev
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: matrix.shard == 0
@@ -95,6 +108,10 @@ jobs:
           npx playwright install --with-deps chromium webkit
       - name: The gate, this shard
         env:
+          # Our own crates unoptimised, as ci.yml builds them (`--config profile.dev.opt-level=0`
+          # there), which the cache above holds; set here, not above, so the cache's key stays
+          # ci.yml's. Cargo.toml's opt-level 1 is for the app he runs.
+          CARGO_PROFILE_DEV_OPT_LEVEL: "0"
           GATE_SHARD: ${{ matrix.shard }}/9
           GATE_SYSTEM_DEPS: "1"
           CHECK_JOBS: "2"

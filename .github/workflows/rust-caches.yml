@@ -1,0 +1,136 @@
+# Main's Rust caches, kept current: the compiled dependencies every Rust job restores.
+#   linux           — ci.yml's rust job and the full gate's Rust lane (gate.yml, shard 0): one
+#                     cache, as both build the same way (our crates unoptimised, no debug info);
+#   windows-release — windows.yml's `build`: the installers' program, in release mode;
+#   windows-test    — windows.yml's `tests` and `explorer`: the test suite, unoptimised.
+# Only a run on main can save a cache every branch, pull request and tag reads, and none of those
+# jobs runs on main by itself (pull requests, by hand, or a tag), so after a dependency or version
+# change their caches were missing or old. The Windows one: 0.1.56's tests compiled everything
+# (39 minutes), 0.1.57's, an hour old, 26. The Linux one, saved last on 3 Dec, held nine days
+# of old versions on 12 Dec: each pull request's Rust job compiled 555 crates for clippy and
+# 374 for its tests, 14.5 of its 15 minutes; the gate's Rust lane, without its cache, took 28
+# minutes instead of 9.
+#
+# Each job builds exactly what its jobs build, with the same flags and cache key, and keeps the
+# dependencies. Runs when what they are compiled from changes: the lockfile, a crate's manifest
+# (every release moves the versions), the toolchain, or Windows' setup. Nothing is tested,
+# signed or published here.
+name: Rust caches
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - crates/*/Cargo.toml
+      - src-tauri/Cargo.toml
+      - probe/Cargo.toml
+      - rust-toolchain.toml
+      - .github/actions/windows-setup/**
+      - .github/workflows/rust-caches.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest commit's caches are worth keeping.
+concurrency:
+  group: rust-caches
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # What ci.yml's rust job and the gate's Rust lane (scripts/check.sh) compile: clippy over
+  # everything, the tests (`--no-run`: built, not run), the real-keyring tests as the gate builds
+  # them (quince-auth alone, whose features differ from the workspace's), and the gate's check of
+  # the Windows code (x86_64-pc-windows-gnu).
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # ci.yml's own: rust-cache's key hashes every CARGO_ variable, so these match it exactly.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build dependencies
+        run: |
+          # The runner also lists the Microsoft package source, which nothing here installs from;
+          # its outages failed whole jobs at apt-get update (HTTP 403, 11 Dec 2026). Dropped.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          # gcc-mingw-w64: the Windows check builds ring's C for x86_64-pc-windows-gnu.
+          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsecret-1-dev libheif-dev libheif-plugin-libde265 libfuse3-dev pkg-config \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gcc-mingw-w64-x86-64
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: rustfmt, clippy
+      - name: The pinned toolchain's Windows target
+        run: rustup target add x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux-dev
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # The window's files must exist for the app crate to compile (tauri::generate_context!).
+      - run: npm ci --no-audit --no-fund
+      - run: npx vite build
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+      - name: What ci.yml and the gate compile
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo nextest run --no-run --workspace --lib --bins --tests --locked --config profile.dev.opt-level=0
+          cargo test --no-run -q -p quince-auth --lib --locked --config profile.dev.opt-level=0
+          cargo check --workspace --tests --target x86_64-pc-windows-gnu --locked
+
+  # What windows.yml's `build` compiles: the thumbnail provider, then the program, no installers.
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Saved on main only (windows-setup's rule); a dispatch on a branch proves the build alone.
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          frontend: "false"
+      - name: The program, as the installers build it
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: |
+          cargo build --release -p quince-thumbs --locked
+          npx tauri build --config packaging/windows/bundle-windows.json --no-bundle
+
+  # What windows.yml's `tests` and `explorer` compile, with their flags (`--no-run`: built, not run).
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          cache: windows-test
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+      - name: The tests and the Explorer test, as windows.yml builds them
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: |
+          cargo nextest run --no-run --workspace --exclude quince-mobile --exclude uniffi-bindgen --exclude quince-probe --lib --bins --tests --locked --config profile.dev.opt-level=0 --config profile.dev.debug=false
+          cargo build -p quince-thumbs --locked --config profile.dev.opt-level=0 --config profile.dev.debug=false
+          cargo test --no-run -p quince-vfs --test cloud_windows --locked --config profile.dev.opt-level=0 --config profile.dev.debug=false
