@@ -44,8 +44,9 @@ names=() cmds=() pids=() later=() again=()
 # drive-select, drive-paste, list-walk, reminders-perf), a frame-by-frame capture (photos-close,
 # photos-viewer-frames, photos-slideshow, photos-loading) and a take-over inside a 450 ms glide
 # (photos-glide-takeover). calendar-optimistic and contacts-keys failed in a pool of three at a
-# load of 20 and passed alone (11 Dec).
-timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*|*glass-motion.mjs*) return 0 ;; esac; return 1; }
+# load of 20 and passed alone (11 Dec). settings-connections-approval checks that a press in a
+# card's first 500 ms is not taken: a slow round trip in a busy pool would outlast that moment.
+timed() { case "$*" in *notes-long.mjs*|*photos-scale.mjs*|*photos-scroll.mjs*|*photos-paging.mjs*|*photos-dense-months.mjs*|*photos-levels-scale.mjs*|*photos-strip.mjs*|*contacts-lists.mjs*|*glass-frames.mjs*|*long-lists.mjs*|*photos-month-middle.mjs*|*calendar-optimistic.mjs*|*contacts-keys.mjs*|*drive-select.mjs*|*drive-paste.mjs*|*list-walk.mjs*|*reminders-perf.mjs*|*photos-close.mjs*|*photos-viewer-frames.mjs*|*photos-slideshow.mjs*|*photos-glide-takeover.mjs*|*photos-loading.mjs*|*reminders-tick.mjs*|*photos-open-on-newest.mjs*|*glass-motion.mjs*|*settings-connections-approval.mjs*) return 0 ;; esac; return 1; }
 pooled() {
   local name=$1; shift
   seen=$((seen + 1))
@@ -735,6 +736,14 @@ pooled "settings windows" node .uiverify/settings-windows.mjs
 pooled "webkit: settings windows" env ENGINE=webkit node .uiverify/settings-windows.mjs
 pooled "settings window theme" node .uiverify/settings-window-theme.mjs
 pooled "webkit: settings window theme" env ENGINE=webkit node .uiverify/settings-window-theme.mjs
+pooled "settings connections" node .uiverify/settings-connections.mjs
+pooled "webkit: settings connections" env ENGINE=webkit node .uiverify/settings-connections.mjs
+pooled "settings connections add" node .uiverify/settings-connections-add.mjs
+pooled "webkit: settings connections add" env ENGINE=webkit node .uiverify/settings-connections-add.mjs
+pooled "settings connections approval" node .uiverify/settings-connections-approval.mjs
+pooled "webkit: settings connections approval" env ENGINE=webkit node .uiverify/settings-connections-approval.mjs
+pooled "settings connections activity" node .uiverify/settings-connections-activity.mjs
+pooled "webkit: settings connections activity" env ENGINE=webkit node .uiverify/settings-connections-activity.mjs
 
 
 # Not a bare `wait` when this shard ran none: that waits for the preview server, for ever.

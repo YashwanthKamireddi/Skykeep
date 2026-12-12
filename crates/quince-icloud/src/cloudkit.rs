@@ -582,6 +582,120 @@ impl ZoneWalk {
     }
 }
 
+/// What CloudKit says of sharing: which share a record is the root of, and whom a share
+/// reaches. Read from records a walk already brings — nothing is asked of Apple for it.
+pub mod share {
+    use quince_core::sharing::Sharing;
+    use serde_json::Value;
+
+    /// The record type of a share.
+    pub const RECORD_TYPE: &str = "cloudkit.share";
+
+    /// The share `record` is the root of, by name: CloudKit names it beside the record's
+    /// fields (`share`), as icloud.com reads a shared note, folder or list. `None` where the
+    /// record names none — which is "not shared" only while every share in the service is
+    /// claimed by a place (quince-core sharing.rs), so a field read under the wrong name can't
+    /// make a shared list look private.
+    #[must_use]
+    pub fn of(record: &Value) -> Option<String> {
+        record
+            .pointer("/share/recordName")
+            .and_then(Value::as_str)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+    }
+
+    /// What a pass keeps of a list, folder or note `record`: the share it names, else `""`
+    /// (none named; trusted only while every share is claimed, as above).
+    #[must_use]
+    pub fn kept(record: &Value) -> Option<String> {
+        Some(of(record).unwrap_or_default())
+    }
+
+    /// The record the share `record` shares, where the share names it (`rootRecord`, or its
+    /// `parent`): that place is shared whatever its own record says.
+    #[must_use]
+    pub fn root(record: &Value) -> Option<String> {
+        ["/rootRecord/recordName", "/parent/recordName"]
+            .iter()
+            .find_map(|p| record.pointer(p).and_then(Value::as_str))
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+    }
+
+    /// Whom the share `record` opens what it shares to: anyone with the link where it says it
+    /// is open to the public (`publicPermission` READ_ONLY or READ_WRITE); else everyone on it but its
+    /// owner, invited or joined, as Reminders counts "Shared with"; people, uncounted, where the
+    /// record didn't carry them or no one was counted. Never private: it is a share.
+    #[must_use]
+    pub fn sharing(record: &Value) -> Sharing {
+        // CloudKit's own permissions for anyone with the link; NONE, absent or anything else
+        // is not taken as public (and the share still asks as shared).
+        let public = matches!(
+            record.get("publicPermission").and_then(Value::as_str),
+            Some("READ_ONLY" | "READ_WRITE")
+        );
+        if public {
+            return Sharing::Public;
+        }
+        let Some(participants) = record.get("participants").and_then(Value::as_array) else {
+            return Sharing::People { count: None };
+        };
+        let field = |p: &Value, k: &str| p.get(k).and_then(Value::as_str).map(str::to_owned);
+        let others = participants
+            .iter()
+            .filter(|p| field(p, "type").as_deref() != Some("OWNER"))
+            .filter(|p| field(p, "acceptanceStatus").as_deref() != Some("REMOVED"))
+            .count();
+        Sharing::people(u32::try_from(others).ok())
+    }
+}
+
+#[cfg(test)]
+mod share_tests {
+    use super::share;
+    use quince_core::sharing::Sharing;
+    use serde_json::json;
+
+    /// A record names its share beside its fields, or has none; a share open to anyone with
+    /// the link is public; else it reaches everyone on it but its owner, invited or joined,
+    /// and not who was removed; a share carrying no one is people, uncounted.
+    #[test]
+    fn what_a_share_says() {
+        assert_eq!(
+            share::of(&json!({ "share": { "recordName": "S1" } })).as_deref(),
+            Some("S1")
+        );
+        assert_eq!(share::of(&json!({ "fields": {} })), None);
+        assert_eq!(share::kept(&json!({ "fields": {} })).as_deref(), Some(""));
+        assert_eq!(
+            share::root(&json!({ "rootRecord": { "recordName": "List/A" } })).as_deref(),
+            Some("List/A")
+        );
+        let p = |kind: &str, status: &str| json!({ "type": kind, "acceptanceStatus": status });
+        assert_eq!(
+            share::sharing(&json!({ "publicPermission": "READ_ONLY", "participants": [] })),
+            Sharing::Public
+        );
+        assert_eq!(
+            share::sharing(&json!({ "publicPermission": "NONE", "participants": [
+                p("OWNER", "ACCEPTED"), p("USER", "PENDING"), p("USER", "REMOVED") ] })),
+            Sharing::People { count: Some(1) }
+        );
+        assert_eq!(
+            share::sharing(&json!({ "participants": [p("OWNER", "ACCEPTED")] })),
+            Sharing::People { count: None },
+            "no one but its owner counted: still a share"
+        );
+        assert_eq!(
+            share::sharing(&json!({ "publicPermission": "", "participants": [] })),
+            Sharing::People { count: None },
+            "public only when it says so"
+        );
+        assert_eq!(share::sharing(&json!({})), Sharing::People { count: None });
+    }
+}
+
 /// Field helpers. CloudKit wraps every value as `{"type": …, "value": …}`.
 pub mod field {
     use serde_json::Value;

@@ -6,7 +6,7 @@ import { ConfirmSheet } from "../components/Confirm";
 import { toast, toastSaved, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, House, Laptop, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
@@ -57,12 +57,28 @@ import { Picker } from "../components/Picker";
 import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
-import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural } from "../lib/i18n";
+import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural, activeLanguage } from "../lib/i18n";
+import { InUse } from "../components/InUse";
+import {
+  CHANGED as CONNECTIONS_CHANGED,
+  coalesced,
+  connectionsApi,
+  onConnectionsAsked,
+  showConnections,
+  takeAskedFromOtherWindows,
+  useWaiting,
+  type Connection,
+  type ConnectionsPage,
+} from "../lib/connections";
 
 // Its licence texts are some 400 kB: loaded when the sheet is first opened, not with Settings.
 // Opened only when asked for: its code is not part of Settings' own.
 const ReportSheet = lazy(() => import("../components/ReportProblem").then((m) => ({ default: m.ReportSheet })));
 const LicencesSheet = lazy(() => import("../components/LicencesSheet").then((m) => ({ default: m.LicencesSheet })));
+// Connections' pages and its card: read in as Settings opens (every section is made then), not
+// part of the code Settings needs to draw its first frame.
+const ConnectionsPane = lazy(() => import("../components/Connections").then((m) => ({ default: m.ConnectionsPane })));
+const ApprovalHost = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalHost })));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
 function folderState(f: DriveFolder, t: Translate): string {
@@ -697,6 +713,19 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     setPane(next);
     mainRef.current?.scrollTo({ top: 0 });
   };
+  // Connections asked for — by the in-use line, or by another window's — on the page asked.
+  const [connectionsAsked, setConnectionsAsked] = useState<{ page: ConnectionsPage; at: number } | null>(null);
+  useEffect(
+    () =>
+      onConnectionsAsked((page) => {
+        setPane("connections");
+        mainRef.current?.scrollTo({ top: 0 });
+        setConnectionsAsked({ page, at: Date.now() });
+      }),
+    [],
+  );
+  useEffect(() => takeAskedFromOtherWindows(), []);
+  const waiting = useWaiting();
 
   useEffect(() => {
     api.accountInfo().then(setAccount, () => setAccount({ name: null, email: null }));
@@ -792,6 +821,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     ],
     [
       { id: "notifications", label: t("settings.notifications") },
+      { id: "connections", label: t("connections.title") },
       { id: "general", label: t("settings.general") },
     ],
     [
@@ -818,51 +848,64 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   return (
     <div className="settings prefs">
       <h1 className="visually-hidden">Skykeep</h1>
-      <nav
-        className="prefs-side"
-        role="tablist"
-        aria-orientation="vertical"
-        aria-label={t("settings.sections")}
-        ref={navRef}
-        onKeyDown={onNavKey}
-      >
-        <div className="prefs-group">
-          <button
-            className="source-row"
-            role="tab"
-            data-pane="home"
-            id="tab-home"
-            aria-controls="pane-home"
-            aria-selected={pane === "home"}
-            tabIndex={pane === "home" ? 0 : -1}
-            onClick={() => choose("home")}
-            title={t("settings.home")}
-          >
-            <House className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span className="source-name">{t("settings.home")}</span>
-          </button>
-        </div>
-        {nav.map((group, i) => (
-          <div className="prefs-group" key={i}>
-            {group.map((n) => (
-              <button
-                key={n.id}
-                className="source-row"
-                role="tab"
-                data-pane={n.id}
-                id={`tab-${n.id}`}
-                aria-controls={`pane-${n.id}`}
-                aria-selected={pane === n.id}
-                tabIndex={pane === n.id ? 0 : -1}
-                onClick={() => choose(n.id)}
-                title={n.label}
-              >
-                <NavTile pane={n.id} />
-                <span className="source-name">{n.label}</span>
-              </button>
-            ))}
+      <nav className="prefs-side" ref={navRef} onKeyDown={onNavKey}>
+        {/* The sections, as tabs; the line under them (an app at work) is not one of them. */}
+        <div className="prefs-tabs" role="tablist" aria-orientation="vertical" aria-label={t("settings.sections")}>
+          <div className="prefs-group">
+            <button
+              className="source-row"
+              role="tab"
+              data-pane="home"
+              id="tab-home"
+              aria-controls="pane-home"
+              aria-selected={pane === "home"}
+              tabIndex={pane === "home" ? 0 : -1}
+              onClick={() => choose("home")}
+              title={t("settings.home")}
+            >
+              <House className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span className="source-name">{t("settings.home")}</span>
+            </button>
           </div>
-        ))}
+          {nav.map((group, i) => (
+            <div className="prefs-group" key={i}>
+              {group.map((n) => (
+                <button
+                  key={n.id}
+                  className="source-row"
+                  role="tab"
+                  data-pane={n.id}
+                  id={`tab-${n.id}`}
+                  aria-controls={`pane-${n.id}`}
+                  aria-selected={pane === n.id}
+                  aria-describedby={n.id === "connections" && waiting.list.length > 0 ? "connections-waiting" : undefined}
+                  tabIndex={pane === n.id ? 0 : -1}
+                  onClick={() => choose(n.id)}
+                  title={n.label}
+                >
+                  <NavTile pane={n.id} />
+                  <span className="source-name">{n.label}</span>
+                  {/* Changes waiting for the person, counted in the system's red capsule; said
+                      in words as the tab's description (below), so its name stays "Connections". */}
+                  {n.id === "connections" && waiting.list.length > 0 && (
+                    <span className="prefs-badge" aria-hidden="true">
+                      {waiting.list.length.toLocaleString(activeLanguage())}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        {waiting.list.length > 0 && (
+          <span id="connections-waiting" className="visually-hidden">
+            {t(`connections.waitingBadge${plural(waiting.list.length)}`, { count: waiting.list.length })}
+          </span>
+        )}
+        {/* An app at work through Connections, said while it happens. */}
+        <div className="prefs-foot">
+          <InUse onOpen={() => showConnections({ kind: "activity", client: null })} />
+        </div>
       </nav>
       <div className="prefs-main" ref={mainRef}>
         <div className="prefs-column">
@@ -1005,6 +1048,11 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               )}
             </div>
           </Pane>
+        <Pane id="connections" shown={pane === "connections"} title={t("connections.title")} hideTitle>
+            <Suspense fallback={null}>
+              <ConnectionsPane asked={connectionsAsked} />
+            </Suspense>
+          </Pane>
         <Pane id="general" shown={pane === "general"} title={t("settings.general")}>
             <div className="settings-group">
               <div className="settings-row">
@@ -1133,7 +1181,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
           </Pane>
         {/* What Skykeep talks to, in plain sight: a statement of trust is not hidden behind a link. */}
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
-            <ReachGroup />
+            <ReachGroup onConnections={() => choose("connections")} />
           </Pane>
         <Pane id="updates" shown={pane === "updates"} title={t("settings.softwareUpdate")}>
             <UpdatesGroup />
@@ -1206,6 +1254,10 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
           <LicencesSheet onClose={() => setLicences(false)} />
         </Suspense>
       )}
+      {/* A change an app asks to make, as Skykeep's own alert, over whatever section is open. */}
+      <Suspense fallback={null}>
+        <ApprovalHost />
+      </Suspense>
       {signingOut && (
         <SignOutSheet
           unsent={signingOut}
@@ -1227,13 +1279,14 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "notifications" | "general" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "notifications" | "connections" | "general" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   backup: Archive,
   computer: Laptop,
   notifications: Bell,
+  connections: Plug,
   general: Gear,
   privacy: ShieldCheck,
   updates: ArrowDownCircle,
@@ -1605,7 +1658,7 @@ function Hosts({ hosts }: { hosts: string[] }) {
  * (`quince_auth::releases::RELEASE_HOSTS`) for a copy that updates itself. Each is reached by a
  * client of its own that can reach nothing else.
  */
-function ReachGroup() {
+function ReachGroup({ onConnections }: { onConnections: () => void }) {
   const { t } = useI18n();
   const reach = useReach();
   if (!reach) return null;
@@ -1644,11 +1697,49 @@ function ReachGroup() {
             )}
           </span>
         </div>
+        <AppsReachRow onOpen={onConnections} />
       </section>
     </>
   );
 }
 
+
+/**
+ * The apps on this computer that use iCloud through Skykeep (Settings › Connections), in the
+ * list of everything Skykeep reaches: what each may use is theirs to set there, and nothing
+ * reaches them but over Skykeep's private channel on this computer (quince-connect channel.rs).
+ */
+function AppsReachRow({ onOpen }: { onOpen: () => void }) {
+  const { t } = useI18n();
+  const [list, setList] = useState<Connection[] | null>(null);
+  useEffect(() => {
+    // Not read, nothing is claimed: "none" said of a list that couldn't be read would be untrue.
+    const read = () => void connectionsApi.list().then(setList, () => {});
+    read();
+    const off = listen(CONNECTIONS_CHANGED, coalesced(read));
+    return () => {
+      void off.then((f) => f()).catch(() => {});
+    };
+  }, []);
+  const live = (list ?? []).filter((c) => c.removedAt === null).map((c) => c.name);
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("connections.privacy.label")}
+        <span className="settings-hint settings-hint-wrap">
+          {list === null
+            ? ""
+            : live.length === 0
+              ? t("connections.privacy.none")
+              : t("connections.privacy.some", { names: new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(live) })}
+        </span>
+      </span>
+      <button className="quiet" onClick={onOpen}>
+        {t("common.open")}
+      </button>
+    </div>
+  );
+}
 
 /** When this copy last checked, said as a person would. */
 function checkedLine(at: number | null): string {

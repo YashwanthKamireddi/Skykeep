@@ -20,6 +20,8 @@ mod backup;
 mod bus;
 mod cli;
 mod clipboard;
+// Other programs using the library through Skykeep: the broker, its channel, `skykeep mcp`.
+mod connections;
 mod contacts_cmds;
 mod contacts_merge;
 #[cfg(any(target_os = "linux", test))]
@@ -78,6 +80,7 @@ mod recover;
 mod refresh;
 mod reminders_cmds;
 mod report;
+mod rollback;
 use quince_backup::saving;
 mod send;
 // Skykeep's results in GNOME's and KDE's own search, on the session bus.
@@ -1315,8 +1318,10 @@ fn read_session(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = SessionFacts::of(&reading);
             auth.read.store(true, Ordering::Release);
+            let signed_in = reading.has_stored_session();
             drop(reading);
             timing::mark("session read");
+            rollback::session_read(signed_in);
             work.done();
         });
     if let Err(e) = spawned {
@@ -1363,6 +1368,7 @@ fn open_library(app: tauri::AppHandle, dir: PathBuf, opening: library_lock::Open
             adopt_writer(&mut library);
             opening.open(&app.state::<Data>().0, library);
             timing::mark("library open");
+            rollback::library_open();
             work.done();
         });
     if let Err(e) = spawned {
@@ -1724,6 +1730,12 @@ async fn claim_library(app: &tauri::AppHandle, client: &Client) -> Result<(), St
     };
     let tag = account_tag(dsid);
     let data = app.state::<Data>();
+    // Another account's library about to be set aside: whatever a connection waited on with
+    // it is denied first (connections.rs).
+    let known = data.0.read(|l| l.state(ACCOUNT_KEY)).await.ok().flatten();
+    if known.as_deref().is_some_and(|k| k != tag) {
+        connections::account_changing().await;
+    }
     let mut library = data.0.lock().await;
     let dir = state_dir(app);
     claim_as(&mut library, &dir, &tag, &AppHandover(&data.0)).await
@@ -2318,6 +2330,9 @@ async fn account_unsent(app: tauri::AppHandle, data: State<'_, Data>) -> UiResul
 /// account is removed from this computer. Either way nothing is deleted from iCloud.
 #[tauri::command]
 async fn auth_sign_out(keep: bool, app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<()> {
+    // Connections go with the session, kept copy or not: no program keeps a way in, and what
+    // waited for the person is denied (connections.rs).
+    connections::signed_out(&app).await;
     // What is still being typed in any window is written down first, while the library is the
     // account's and the windows are there to answer: `close_all` below destroys the app
     // windows, and a note's last second of typing went with them (desktop audit C1).
@@ -3936,7 +3951,7 @@ pub async fn create_event_asked(app: &tauri::AppHandle, new: &apps::NewEvent) ->
 }
 
 /// The list a reminder was last added to, as Skykeep's own state.
-const LAST_REMINDER_LIST: &str = "reminders_last_list";
+const LAST_REMINDER_LIST: &str = quince_sync::reminders::LAST_LIST;
 
 /// A reminder another program asked for (`--create-reminder`, #49): into the list named, which
 /// must be one of the account's lists in use; else the list last added to; else the first in
@@ -7050,6 +7065,8 @@ pub(crate) fn tiling_compositor() -> bool {
 #[tauri::command]
 fn window_ready(app: tauri::AppHandle, window: tauri::WebviewWindow, needs_you: Option<bool>) {
     timing::mark(format_args!("window_ready {}", window.label()));
+    // A page drew: the first part of a start coming up (rollback.rs).
+    rollback::page_drew();
     // An app's own window (Notes, Reminders…): shown once it has drawn.
     // Only while its first show is still owed: a window closed since, or a page loaded again,
     // is never brought back by it (first_show).
@@ -7195,6 +7212,8 @@ fn download_record() -> Vec<quince_record::Day> {
 fn wind_down(app: &tauri::AppHandle) {
     static ENDING: AtomicBool = AtomicBool::new(false);
     if !ENDING.swap(true, Ordering::SeqCst) {
+        // Ended as Quit ends it: a start of an update on trial is not a failed one (rollback.rs).
+        rollback::ended();
         // Where each window was, kept before the quick exit below skips the usual teardown.
         save_window_places(app);
         let _ = quince_record::RECORD.save(&state_dir(app).join("download-record.json"));
@@ -8175,6 +8194,19 @@ macro_rules! with_commands {
                 drive_item,
                 reminder_set_done,
                 reminder_set_repeat,
+                connections::connections_list,
+                connections::connections_add,
+                connections::connections_rename,
+                connections::connections_set_level,
+                connections::connections_set_options,
+                connections::connections_pause,
+                connections::connections_resume,
+                connections::connections_remove,
+                connections::connections_approvals,
+                connections::connections_decide,
+                connections::connections_activity,
+                connections::connections_undo,
+                connections::connections_clear_activity,
         ]
     };
 }
@@ -8190,6 +8222,12 @@ fn main() {
     // answer from the library on disk, and this launch ends before anything else starts.
     // A create asked for wrongly is refused here too, before a Skykeep is started for it.
     let args: Vec<String> = crate::cli::args().collect();
+    // `skykeep mcp`, started by an AI app: an MCP server on stdin and stdout, handing every
+    // request to the Skykeep running (connections.rs). Nothing else of the app starts in this
+    // process, and nothing but the protocol is ever written to stdout.
+    if args.get(1).map(String::as_str) == Some("mcp") {
+        std::process::exit(connections::mcp());
+    }
     if let Some(code) = cli::answer(&args).or_else(|| cli::refused(&args)) {
         std::process::exit(code);
     }
@@ -8200,6 +8238,9 @@ fn main() {
         mount::forget_on_uninstall();
         return;
     }
+    // On Windows, an update that never got as far as coming up, twice in a row, is put back:
+    // this launch opens the version kept from before instead, and ends here (rollback.rs).
+    rollback::at_launch();
     // Started by an update: the version it replaced finishes exiting first, so this launch is
     // not handed to it as a second one (single instance, below).
     updates::after_update();
@@ -8622,6 +8663,8 @@ fn main() {
                 }
                 Ok(None) => {
                     eprintln!("Skykeep is already running.");
+                    // Handed over, not a start that failed (rollback.rs).
+                    rollback::ended();
                     std::process::exit(0);
                 }
                 // Neither a lock nor its stand-in: never run beside another unseen.
@@ -8690,6 +8733,9 @@ fn main() {
             // and the library — is in place: started first, its opening pass found neither and
             // its task died, and nothing waiting was sent all session.
             outbox::start(app.handle().clone());
+            // Connections: other programs on this computer asking through the private channel,
+            // answered by the broker on this same library and outbox.
+            connections::serve(app.handle(), &dir);
             appearance::watch(app.handle().clone());
             // The themes folder: every window told when a theme is added, removed or saved.
             themes::watch(app.handle());

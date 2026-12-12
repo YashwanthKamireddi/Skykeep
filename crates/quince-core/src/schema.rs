@@ -1260,6 +1260,35 @@ pub const MIGRATIONS: &[&str] = &[
          WHERE outbox_id = old.id;
     END;
     "#,
+    // 66 — Connections' Activity in parts (quince-connect words.rs): beside each line's English
+    // sentence, what it says as a key and typed facts (the app's change, its count, the item's
+    // title, the list), so the window says it in its reader's language. A line kept before has
+    // none and is shown as it was said.
+    r#"
+    ALTER TABLE connection_activity ADD COLUMN words TEXT;
+    "#,
+    // 67 — Whom each reminder list, calendar, note and Notes folder reaches besides this
+    // account (sharing.rs), so a connection's change into the person's own unshared list goes
+    // ahead at the level they chose and one into a shared list says whom it reaches. `share`
+    // is NULL until a pass reads the place (not known), empty for none, else the share's name;
+    // `shares` holds whom each share reaches. Nothing is read again for it: every pass of
+    // Calendar reads every calendar, and the daily whole pass of Notes and Reminders every
+    // note, folder and list.
+    r#"
+    ALTER TABLE reminder_lists ADD COLUMN share TEXT;
+    ALTER TABLE calendars ADD COLUMN share TEXT;
+    ALTER TABLE note_folders ADD COLUMN share TEXT;
+    ALTER TABLE notes ADD COLUMN share TEXT;
+    CREATE TABLE shares (
+        service TEXT NOT NULL,
+        name    TEXT NOT NULL,
+        sharing INTEGER NOT NULL,
+        PRIMARY KEY (service, name)
+    ) WITHOUT ROWID;
+    -- Whether a share is claimed by any note is asked before a note is taken as the person's
+    -- alone (sharing.rs): found by its name, not by reading every note.
+    CREATE INDEX notes_by_share ON notes (share);
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

@@ -161,6 +161,96 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
     // One store, so a write to either is seen by both.
     demo.noteList = noteList; demo.reminderItems = reminderItems;
   }
+  // Connections (src-tauri/src/connections.rs): other programs using the library through
+  // Skykeep. A suite gives its own before this reads them: `__connections` (rows, an id and a
+  // name being enough), `__approvals` (changes waiting, as the card's ApprovalView) and
+  // `__activity` (Activity's lines). Every command is kept in `__connCalls`, and what the broker
+  // would do on its own is played in with `__connAsk(view)` (a change asks), `__connUse(id,
+  // service)` (a request arrives) and `__connExpire(id)` (a wait runs out). Answers and
+  // refusals are the backend's own words, so the screen is tested against what it will be told.
+  const now = () => Math.floor(Date.now() / 1000);
+  const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts"];
+  const RANK = { off: 0, read: 1, add: 2, full: 3 };
+  // quince-connect policy.rs `decide`, for the `can` each connection is shown with.
+  const decideVerb = (level, verb, ask) => {
+    const r = RANK[level] ?? 0;
+    const askOr = ask ? "ask" : "allow";
+    if (verb === "read") return r >= 1 ? "allow" : "deny";
+    if (verb === "create") return r >= 2 ? askOr : "deny";
+    if (verb === "edit" || verb === "complete") return r >= 3 ? askOr : "deny";
+    if (verb === "delete") return r >= 3 ? "ask" : "deny";
+    return "deny";
+  };
+  const connRows = () => (window.__connRows ??= (window.__connections ?? []).map((c, i) => ({
+    id: `c${i + 1}`, name: "Claude", kind: "mcp", createdAt: now() - 3 * 86400, lastUsedAt: null, removedAt: null,
+    pausedAt: null, pausedWhy: null, askChanges: true, askAfterOthers: true, changeLimit: 20, pauseUnused: true,
+    oldKeyAt: null, access: [], ...c })));
+  const connView = (c) => ({ ...c, access: c.access.map(([s, l]) => [s, l]),
+    can: Object.fromEntries(SERVICES_SHOWN.map((s) => {
+      const level = c.access.find(([x]) => x === s)?.[1] ?? "off";
+      return [s, Object.fromEntries(["read", "create", "edit", "complete", "delete", "share"].map((v) => [v, decideVerb(level, v, c.askChanges)]))];
+    })) });
+  // A card's sentences come in English and in parts (quince-connect words.rs), as the broker
+  // sends them; the screen says the parts.
+  const approvalOf = (a) => {
+    const destructive = a.verb === "delete";
+    return { clientId: "c1", clientName: "Claude", service: "reminders", verb: "create", title: "Claude wants to add a reminder to Groceries",
+      action: { act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" },
+      items: [{ title: "Buy milk", detail: null, about: null, full: null }], why: null, others: null, shared: null, sharedIn: null,
+      consequence: null, consequenceKey: null, destructive, defaultButton: destructive ? "deny" : "allow", allowForAWhile: null, allowFor: null,
+      notificationActions: destructive || (a.items?.length ?? 1) > 1 ? ["review"] : ["allow", "deny"],
+      createdAt: now(), expiresAt: now() + 180, ...a };
+  };
+  const approvalRows = () => (window.__approvalRows ??= (window.__approvals ?? []).map(approvalOf));
+  const activityRows = () => (window.__activityRows ??= (window.__activity ?? []).map((l, i) => ({
+    id: i + 1, clientId: "c1", at: now() - 60, service: "reminders", tool: "reminders_create", what: "write",
+    sentence: "added “Buy milk” to Groceries", items: "[]", count: 1, reason: null, requestId: null, changes: [],
+    // In parts beside its English, as the broker keeps it; a line given a sentence and no parts
+    // is one kept before lines had them, and shows its sentence.
+    words: l.sentence === undefined ? { key: "did", act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" } : null,
+    ...l })));
+  // connections.rs `ActivityView`: who it was, as they are named now, and where the write stands.
+  const lineView = (l) => {
+    const who = connRows().find((c) => c.id === l.clientId);
+    const any = (s) => l.changes.some((c) => c.state === s);
+    const state = l.what !== "write" || l.changes.length === 0 ? null
+      : any("refused") ? "refused" : any("waiting") ? "waiting" : l.changes.every((c) => c.state === "undone") ? "undone" : "synced";
+    return { ...l, changes: l.changes.map((c) => ({ ...c })), clientName: who?.name ?? "", clientRemoved: !who || who.removedAt !== null,
+      state, canUndo: state === "waiting" || state === "synced" };
+  };
+  const connTell = (event, payload = null) => setTimeout(() => window.__emit?.(event, payload), 0);
+  // What the broker does to whatever a connection waited on once its access changes: denied.
+  const denyWaitingFor = (client) => {
+    const rows = approvalRows();
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i].clientId !== client) continue;
+      const [gone] = rows.splice(i, 1);
+      connTell("quince://connections-settled", { id: gone.id });
+    }
+  };
+  const liveConnection = (id) => {
+    const c = connRows().find((x) => x.id === id && x.removedAt === null);
+    if (!c) throw "That connection was removed.";
+    return c;
+  };
+  window.__connAsk = (view) => {
+    const a = approvalOf(view);
+    approvalRows().push(a);
+    window.__emit?.("quince://connections-approval", a);
+    window.__emit?.("quince://connections-changed", null);
+  };
+  window.__connUse = (id, service) => {
+    const c = connRows().find((x) => x.id === id);
+    if (c) c.lastUsedAt = now();
+    window.__emit?.("quince://connections-using", { clientId: id, name: c?.name ?? "", service, at: now() });
+  };
+  window.__connExpire = (id) => {
+    const rows = approvalRows();
+    const at = rows.findIndex((a) => a.id === id);
+    if (at >= 0) rows.splice(at, 1);
+    window.__emit?.("quince://connections-settled", { id });
+    window.__emit?.("quince://connections-changed", null);
+  };
   // Tauri's event plugin keeps this beside the internals: an unlisten (React's development
   // mode unmounts every effect once) calls it.
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
@@ -197,12 +287,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           // A heavy account, for measuring: `window.__manyEvents = n` adds n events spread over
           // the year around today, several a day.
           const n = window.__manyEvents ?? 0;
-          // A subscription's fixtures: two matches this week, read-only.
+          // A subscription's fixtures: two matches today, read-only. Today, so they are in the
+          // week shown whatever the weekday: "tomorrow" fell outside it on a Saturday (en-US
+          // weeks start on Sunday) and the suite failed every Saturday.
           const subbed = (window.__subs ?? []).flatMap((x) => [
             { guid: `quince:sub:${x.id}:m1:1`, calendarGuid: `quince:sub:${x.id}`, title: "Arsenal v Chelsea", location: "Emirates Stadium",
-              startsAt: base + DAY + 8 * HOUR, endsAt: base + DAY + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
+              startsAt: base + 8 * HOUR, endsAt: base + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
             { guid: `quince:sub:${x.id}:m2:1`, calendarGuid: `quince:sub:${x.id}`, title: "Liverpool v Spurs", location: null,
-              startsAt: base + 2 * DAY + 8 * HOUR, endsAt: base + 2 * DAY + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
+              startsAt: base + 12 * HOUR, endsAt: base + 14 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
           ]);
           // A suite's own events at fixed moments (`window.__fixedEvents`), for a given day —
           // and, with `__eventsSlow` set, only those inside the range asked for, answered that
@@ -1675,6 +1767,140 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // The window plugin, as a page asks it: each title set and each close, recorded.
         case "plugin:window|set_title": (window.__titles ??= []).push(args.value); return null;
         case "plugin:window|close": (window.__closed ??= []).push(args.label); return null;
+        // Connections, as connections.rs answers (see `connRows` above).
+        case "connections_list":
+          (window.__connCalls ??= []).push([cmd, args]);
+          if (window.__connListFails) throw window.__connListFails;
+          return connRows().map(connView);
+        case "connections_add": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const name = String(args.name ?? "").trim();
+          if (!name || [...name].length > 60) throw "A connection needs a name of 1 to 60 characters.";
+          if (args.kind !== "mcp") throw "Only AI apps can be connected so far.";
+          if (window.__connAddFails) throw window.__connAddFails;
+          const rows = connRows();
+          let n = rows.length + 1;
+          while (rows.some((c) => c.id === `c${n}`)) n++;
+          const row = { id: `c${n}`, name, kind: "mcp", createdAt: now(), lastUsedAt: null, removedAt: null, pausedAt: null, pausedWhy: null,
+            askChanges: true, askAfterOthers: true, changeLimit: 20, pauseUnused: true, oldKeyAt: null, access: [] };
+          rows.push(row);
+          const key = `skc1_c${n}_0123456789abcdef0123456789abcdef`;
+          const command = "/usr/bin/skykeep";
+          const env = { SKYKEEP_CONNECTION: key };
+          connTell("quince://connections-changed");
+          return { connection: connView(row), setup: { command, args: ["mcp"], env,
+            json: JSON.stringify({ mcpServers: { skykeep: { command, args: ["mcp"], env } } }, null, 2),
+            claudeCode: `claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=${key} -- ${command} mcp` } };
+        }
+        case "connections_rename": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const name = String(args.name ?? "").trim();
+          if (!name || [...name].length > 60) throw "A connection needs a name of 1 to 60 characters.";
+          const c = liveConnection(args.id);
+          c.name = name;
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_set_level": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          if (!(args.level in RANK)) throw "A level is off, read, add or full.";
+          if (window.__levelFails) throw window.__levelFails;
+          const c = liveConnection(args.id);
+          c.access = c.access.filter(([s]) => s !== args.service);
+          if (args.level !== "off") c.access.push([args.service, args.level]);
+          c.access.sort(([a], [b]) => SERVICES_SHOWN.indexOf(a) - SERVICES_SHOWN.indexOf(b));
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_set_options": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const c = liveConnection(args.id);
+          const o = args.options ?? {};
+          for (const k of ["askChanges", "askAfterOthers", "pauseUnused"]) if (typeof o[k] === "boolean") c[k] = o[k];
+          if (typeof o.changeLimit === "number") c.changeLimit = Math.max(0, o.changeLimit);
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_pause": case "connections_resume": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const c = liveConnection(args.id);
+          if (cmd === "connections_pause" && c.pausedAt === null) Object.assign(c, { pausedAt: now(), pausedWhy: "you" });
+          if (cmd === "connections_resume") Object.assign(c, { pausedAt: null, pausedWhy: null, lastUsedAt: Math.max(c.lastUsedAt ?? 0, now()) });
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_remove": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          denyWaitingFor(args.id);
+          const c = connRows().find((x) => x.id === args.id && x.removedAt === null);
+          if (c) Object.assign(c, { removedAt: now(), access: [] });
+          connTell("quince://connections-changed");
+          return null;
+        }
+        case "connections_approvals":
+          (window.__connCalls ??= []).push([cmd, args]);
+          return approvalRows().filter((a) => a.expiresAt > now()).map((a) => ({ ...a, items: a.items.map((i) => ({ ...i })) }));
+        case "connections_decide": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const rows = approvalRows();
+          const at = rows.findIndex((a) => a.id === args.id && a.expiresAt > now());
+          // `__decideFails`: the answer reaches the broker a moment after the change stopped
+          // waiting (its time ran out, or the app stopped it), as a race can have it.
+          if (at < 0 || window.__decideFails) throw window.__decideFails ?? "This request is no longer waiting: it was answered, it timed out, or the AI app stopped it.";
+          const [a] = rows.splice(at, 1);
+          (window.__decisions ??= []).push({ id: a.id, allow: args.allow, forAWhile: args.forAWhile ?? null });
+          // What the broker records once the request hears the answer: the change, or a no.
+          const lines = activityRows();
+          const id = Math.max(0, ...lines.map((l) => l.id)) + 1;
+          const wants = a.title.replace(`${a.clientName} wants to `, "");
+          // In parts, as the broker keeps the line beside its English (words.rs `Line`).
+          const words = (key) => (a.action ? { key, ...a.action } : null);
+          lines.push(args.allow
+            ? { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "write", words: words("did"),
+                sentence: a.did ?? `did what it asked: ${wants}`, items: JSON.stringify(a.items.map((i, n) => ({ id: `made-${n}`, title: i.title }))),
+                count: a.items.length, reason: null, requestId: null,
+                changes: a.items.map((_, n) => ({ id: id * 100 + n, activityId: id, outboxId: id * 100 + n, service: a.service, record: `made-${n}`, kind: "create", ownEntry: true, state: "waiting" })) }
+            : { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "denied", words: words("wanted"),
+                sentence: `wanted to ${wants}`, items: "[]", count: 0, requestId: null, changes: [],
+                reason: "The person didn't allow this change in Skykeep (or didn't answer within 3 minutes). Nothing was changed." });
+          connTell("quince://connections-settled", { id: a.id });
+          connTell("quince://connections-changed");
+          return null;
+        }
+        case "connections_activity": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          if (window.__activityFails) throw window.__activityFails;
+          let lines = activityRows().slice().sort((a, b) => b.id - a.id);
+          if (args.client) lines = lines.filter((l) => l.clientId === args.client);
+          if (args.before !== null && args.before !== undefined) lines = lines.filter((l) => l.id < args.before);
+          return lines.slice(0, Math.min(500, Math.max(1, args.limit ?? 50))).map(lineView);
+        }
+        case "connections_undo": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const refusal = window.__undoRefusals?.[args.activity];
+          if (refusal) throw refusal;
+          const line = activityRows().find((l) => l.id === args.activity && l.what === "write");
+          if (!line) throw "There is no change to undo there.";
+          const open = line.changes.filter((c) => c.state !== "undone");
+          if (open.length === 0) throw "This change is already undone.";
+          if (open.every((c) => c.state === "refused")) throw "Apple refused this change, so nothing changed in iCloud.";
+          const dropped = open.every((c) => c.state === "waiting");
+          for (const c of open) if (c.state !== "refused") { c.state = "undone"; c.outboxId = null; }
+          connTell("quince://connections-changed");
+          return dropped ? "Undone before it was sent: iCloud never had it." : "Undone: the opposite change is on its way to iCloud.";
+        }
+        case "connections_clear_activity": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const lines = activityRows();
+          const kept = lines.filter((l) => l.changes.some((c) => c.state === "waiting"));
+          lines.splice(0, lines.length, ...kept);
+          connTell("quince://connections-changed");
+          return null;
+        }
         default: throw new Error(`unstubbed command: ${cmd}`);
       }
     },

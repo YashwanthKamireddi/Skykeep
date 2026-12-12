@@ -28,6 +28,8 @@ quince-auth = { path = "../crates/quince-auth" }
 quince-core = { path = "../crates/quince-core" }
 quince-media = { workspace = true }
 quince-sync = { path = "../crates/quince-sync" }
+# Connections (connections.rs): the broker, its private channel, and `skykeep mcp`.
+quince-connect = { path = "../crates/quince-connect" }
 quince-backup = { path = "../crates/quince-backup" }
 quince-icloud = { path = "../crates/quince-icloud" }
 reqwest.workspace = true
@@ -145,6 +147,11 @@ glib = "0.18"
 # The web views' memory cache sized for an app, not a browser (main.rs, app_cache): the same
 # build wry already compiles, so nothing new is built.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+
+[features]
+# Only for windows.yml's rollback job, never a release: an update that can't start, one version
+# on, crashing natively a few seconds after its first page draws (rollback.rs, `proof`).
+crash-after-window = []
 
 [dev-dependencies]
 tempfile = "3"
