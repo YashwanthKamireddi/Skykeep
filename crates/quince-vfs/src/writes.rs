@@ -438,7 +438,11 @@ impl Writes {
         if from == to {
             return Ok(());
         }
-        std::fs::rename(self.staging(ino, from), self.staging(ino, to))
+        std::fs::rename(self.staging(ino, from), self.staging(ino, to))?;
+        // On the disk before the journal names the new name: after a crash between the journal's
+        // line and the rename reaching the disk, the bytes would be under neither name it knows,
+        // and the file's save would be dropped.
+        sync_dir(&self.dir.join(ino.to_string()))
     }
 
     /// The bytes let go of, once sent or given up.
@@ -1913,4 +1917,14 @@ mod tests {
         assert_eq!(placed.len(), 1);
         assert_eq!(std::fs::read(w.staging(2, "a.txt")).unwrap(), b"kept");
     }
+}
+
+/// A folder's entries (a rename in it) made durable, as `fsync` on the folder does on Unix.
+/// NTFS journals its own metadata, so on Windows there is nothing more to do.
+fn sync_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }

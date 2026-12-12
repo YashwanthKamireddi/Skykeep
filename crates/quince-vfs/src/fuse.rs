@@ -2014,6 +2014,11 @@ impl Filesystem for DriveFs {
                     p.modified = SystemTime::now();
                 });
                 if inner.pending(ino.0).is_some_and(|p| p.open == 0) {
+                    // Cut by path with no program holding it (truncate(2)): no close will come
+                    // to flush the bytes and write the change down, so it is done here, as a
+                    // close does, before the reply.
+                    w.flush_bytes(ino.0);
+                    w.save();
                     Inner::schedule(inner, ino.0, writes::SETTLE);
                 }
             }
