@@ -287,12 +287,14 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           // A heavy account, for measuring: `window.__manyEvents = n` adds n events spread over
           // the year around today, several a day.
           const n = window.__manyEvents ?? 0;
-          // A subscription's fixtures: two matches this week, read-only.
+          // A subscription's fixtures: two matches today, read-only. Today, so they are in the
+          // week shown whatever the weekday: "tomorrow" fell outside it on a Saturday (en-US
+          // weeks start on Sunday) and the suite failed every Saturday.
           const subbed = (window.__subs ?? []).flatMap((x) => [
             { guid: `quince:sub:${x.id}:m1:1`, calendarGuid: `quince:sub:${x.id}`, title: "Arsenal v Chelsea", location: "Emirates Stadium",
-              startsAt: base + DAY + 8 * HOUR, endsAt: base + DAY + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
+              startsAt: base + 8 * HOUR, endsAt: base + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
             { guid: `quince:sub:${x.id}:m2:1`, calendarGuid: `quince:sub:${x.id}`, title: "Liverpool v Spurs", location: null,
-              startsAt: base + 2 * DAY + 8 * HOUR, endsAt: base + 2 * DAY + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
+              startsAt: base + 12 * HOUR, endsAt: base + 14 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
           ]);
           // A suite's own events at fixed moments (`window.__fixedEvents`), for a given day —
           // and, with `__eventsSlow` set, only those inside the range asked for, answered that
