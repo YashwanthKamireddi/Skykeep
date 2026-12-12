@@ -7,7 +7,7 @@ import { t } from "./i18n.ts";
  * share, a `search-ms:` query, a `.desktop` file. Only the kinds a person means by "a link" go
  * out: a web page, an email, a call, a place on a map. Anything else stays text.
  *
- * The same list is kept in Rust, where the window's navigation is refused (main.rs, `links`),
+ * The same list is kept in Rust, where the window's navigation is refused (lib.rs, `links`),
  * so a link that slips past this still goes nowhere.
  */
 

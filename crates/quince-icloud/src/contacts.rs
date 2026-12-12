@@ -367,7 +367,7 @@ pub async fn photo_bytes(
         return Err(Error::Busy(None));
     }
     // Gone for good, unlike a lapsed session or a busy server: asking again will not bring it
-    // back, and the desktop stops asking (main.rs, warm_contact_photos).
+    // back, and the desktop stops asking (lib.rs, warm_contact_photos).
     if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
         return Err(Error::NotFound);
     }

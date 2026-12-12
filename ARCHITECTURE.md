@@ -40,7 +40,8 @@ event names (`quince://synced`) and some comments. Don't rename them.
 | `quince-thumbs` | none | vfs, app; also a DLL File Explorer loads |
 | `quince-mobile` | auth, core, icloud, media, sync, vfs | the Android app |
 | `uniffi-bindgen` | none | the Android build, to write the Kotlin bindings |
-| `quince-app` (`src-tauri/`) | all but mobile | the desktop app |
+| `quince-desktop` | auth, core, icloud, sync, vfs | app: its parts that need none of its state (system facts, buses, crash records, file grants) |
+| `quince-app` (`src-tauri/`) | all but mobile | the desktop app: `lib.rs` and its modules; `main.rs` only starts it |
 | `quince-probe` (`probe/`) | auth, core, icloud, media, vfs | people, by hand |
 
 `quince-icloud` does not depend on `quince-auth`. It takes a `reqwest::Client` (built by
@@ -159,7 +160,7 @@ A library names its owner in its state table (`queue::ACCOUNT_KEY`) as `account_
 SHA-256 of the account's Apple id. The id itself is never stored as the owner.
 
 - **Desktop.** One library lives in the data folder. On sign-in, `claim_library` (in
-  `main.rs`) runs while the auth lock is still held. Another account's library is moved whole
+  `lib.rs`) runs while the auth lock is still held. Another account's library is moved whole
   to `accounts/<tag>/`, and this account's, if it was set aside before, is brought back with
   its caches and unsent changes. A library with records but no owner is set aside as
   unclaimed. Nothing is merged or deleted. The folders are released and the readers closed
@@ -181,7 +182,7 @@ window (Notes, Reminders, Calendar, Contacts, Drive, Photos; `apps.rs`) are webv
 same commands. Each window shows one thing: an app's window is that app alone, and the main
 window is Settings; another app asked for from either opens in its own window.
 
-- **Commands** are in `main.rs` and the `*_cmds.rs` files. Their TypeScript types and wrappers
+- **Commands** are in `lib.rs` and the `*_cmds.rs` files. Their TypeScript types and wrappers
   are in `src/lib/ipc.ts`.
 - **The window is untrusted.** It serves its own built bundle (no dev server; `scripts/check.sh`
   refuses a `devUrl`), its content policy lets it reach only the engine, a file path it names
@@ -275,11 +276,11 @@ How each service lands on the phone:
   callback.
 - **Start-up:** the window comes first. The session is read from the keyring and the library
   opened (migrations, a damaged one set aside) on threads of their own (`read_session`,
-  `open_library` in `main.rs`). Both are in place from the start, each held by what opens it
+  `open_library` in `lib.rs`). Both are in place from the start, each held by what opens it
   (`LibraryLock::opening`, the client's lock), so every command waits its turn instead of
   finding them missing. A failure in either is still a failed start (`crash::start_work`).
 - **Per-service pass mutexes** (`NOTES_PASS`, `REMINDERS_PASS`, `CONTACTS_PASS`,
-  `CALENDAR_PASS`, `PHOTOS_PASS` in `main.rs`, `dav::PASS`) put a service's sync pass and its
+  `CALENDAR_PASS`, `PHOTOS_PASS` in `lib.rs`, `dav::PASS`) put a service's sync pass and its
   writes in turn.
 - **Android:** one tokio runtime for the process (two workers, `runtime()` in
   `quince-mobile`). Exported calls block on it; Kotlin calls them from `Dispatchers.IO`.
@@ -292,9 +293,9 @@ How each service lands on the phone:
 
 | Service | Apple side (`quince-icloud/src/`) | Library (`quince-core/src/`) | Shared (`quince-sync`) | Desktop (`src-tauri/src/`) | Window (`src/screens/`) | Android (`.../skykeep/`) |
 |---|---|---|---|---|---|---|
-| Notes | `notes.rs`, `topotext.rs` (CRDT), `ckdocument.rs`, `table.rs`, `notes_attach.rs`, `notes_locked.rs` | `notes.rs` | `notes.rs` | `notes_cmds.rs`, `main.rs` | `NotesView.tsx`, `notes/` | `sync/NotesSync.kt`, `ui/Notes.kt` |
+| Notes | `notes.rs`, `topotext.rs` (CRDT), `ckdocument.rs`, `table.rs`, `notes_attach.rs`, `notes_locked.rs` | `notes.rs` | `notes.rs` | `notes_cmds.rs`, `lib.rs` | `NotesView.tsx`, `notes/` | `sync/NotesSync.kt`, `ui/Notes.kt` |
 | Reminders | `reminders.rs`, `reminders_details.rs`, `reminders_more.rs` | `reminders.rs`, `alarms.rs` | `reminders.rs` | `reminders_cmds.rs`, `alerts.rs` | `RemindersView.tsx` | `sync/RemindersSync.kt`, `sync/ReminderAlerts.kt`, `ui/Reminders.kt` |
-| Calendar | `calendar.rs`, `sync.rs`, `rrule.rs`, `calendar_feeds.rs`, `occasions.rs`, `caldav.rs`, `ical_edit.rs` | `calendar.rs`, `dav.rs` | `calendar.rs` | `main.rs` (`calendar_*`), `dav.rs`, `outbox.rs` | `calendar/` | `sync/CalendarSync.kt`, `ui/NotSent.kt` |
+| Calendar | `calendar.rs`, `sync.rs`, `rrule.rs`, `calendar_feeds.rs`, `occasions.rs`, `caldav.rs`, `ical_edit.rs` | `calendar.rs`, `dav.rs` | `calendar.rs` | `lib.rs` (`calendar_*`), `dav.rs`, `outbox.rs` | `calendar/` | `sync/CalendarSync.kt`, `ui/NotSent.kt` |
 | Contacts | `contacts.rs`, `contacts_address.rs`, `contacts_merge.rs` | `contacts.rs`, `contacts_labels.rs`, `contacts_merge.rs` | `contacts.rs` | `contacts_cmds.rs`, `contacts_merge.rs`, `outbox.rs` | `ContactsView.tsx`, `contacts/` | `sync/ContactsSync.kt`, `sync/GroupsSync.kt`, `ui/NotSent.kt` |
 | Drive | `drive.rs`, `drive_changes.rs` | `drive.rs` | none (`quince-vfs`) | `mount.rs`, `drive_watch.rs`, `folder_download.rs` | `DriveView.tsx` | `sync/DriveProvider.kt`, `sync/DriveFiles.kt`, `ui/Drive.kt` |
 | Photos | `photos.rs`, `photos_upload.rs`, `shared_albums.rs`, `shared_collections.rs` | `photos.rs`, `shared.rs`, `backup.rs` | `photos.rs` | `photos.rs`, `photo_cache.rs`, `mount_photos.rs`, `backup.rs`, `video.rs` | `PhotosView.tsx`, `photos/` | `sync/PhotosSync.kt`, `sync/PhotoBackup.kt`, `ui/Photos.kt` |

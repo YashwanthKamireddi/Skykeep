@@ -368,7 +368,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
     let started = std::time::Instant::now();
     let ctx = context(client).await;
     // How many times the cookies had been renewed when this pass's were read: its refused
-    // services are passed again once that has moved (main.rs `again_if_renewed`).
+    // services are passed again once that has moved (lib.rs `again_if_renewed`).
     let generation = ctx.generation;
     let (from, to, zone) = default_window();
 

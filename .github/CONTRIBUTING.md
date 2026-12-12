@@ -267,7 +267,7 @@ change.
   record names or tokens in code, tests, fixtures, logs or screenshots. Use `example.invalid`
   or `example.com` addresses and 555-01xx numbers. CI runs gitleaks over every commit.
 - **Writes not yet proven on real devices** sit behind a `const …: bool = false` (today
-  `TABLE_LINE_WRITES` in `src-tauri/src/main.rs`). Don't turn one on without showing the change
+  `TABLE_LINE_WRITES` in `src-tauri/src/lib.rs`). Don't turn one on without showing the change
   appearing correctly on an iPhone and a second device.
 
 ## CI
@@ -383,7 +383,7 @@ one) before starting so two people don't take the same thing.
 **Rust**
 
 - **`skykeep --help` and `--version`.** Today `--help` starts the app. Parse both first thing in
-  `main()` (`src-tauri/src/main.rs`), before the updater and the single-instance plugin, and
+  `run()` (`src-tauri/src/lib.rs`), before the updater and the single-instance plugin, and
   list the flags the app reads: `--app` and `--new` (`apps.rs`), `--background` and
   `--search-provider` (`login.rs`), `--send-to-iphone` (`send.rs`). Take the version from
   `CARGO_PKG_VERSION`. Unit test the parsing in `apps.rs`.
@@ -396,7 +396,7 @@ one) before starting so two people don't take the same thing.
   `crates/quince-icloud/src/contacts.rs` writes every number as `TYPE=CELL`. Use the column
   heading (Home, Business/Work, Mobile; Google's `… - Label` / `… - Type` columns). Test with
   synthetic rows only.
-- **Contacts import: other encodings and `;` separators.** `contacts_import` in `main.rs`
+- **Contacts import: other encodings and `;` separators.** `contacts_import` in `lib.rs`
   reads with `read_to_string` (fails on anything not UTF-8) and `intake.rs` `load()` uses
   `from_utf8_lossy`. One shared decoder for UTF-8 with or without BOM, UTF-16 with BOM and a
   Windows-1252 fallback; `csv_rows()` splitting on `;` when the header uses it.

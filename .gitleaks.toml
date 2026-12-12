@@ -8,3 +8,10 @@ useDefault = true
 description = "The updater's public signing key"
 paths = ['''src-tauri/tauri\.conf\.json''']
 regexes = ['''"pubkey":\s*"[A-Za-z0-9+/=]+"''']
+
+# The tests' placeholder key, 0123456789abcdef over and over: no key at all. It was allowed by
+# fingerprint (.gitleaksignore) where it stood in src-tauri/src/main.rs, a fingerprint a file's
+# new name does not match (main.rs became lib.rs).
+[[allowlists]]
+description = "The tests' placeholder key"
+regexes = ['''^(0123456789abcdef)+$''']

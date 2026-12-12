@@ -4356,6 +4356,7 @@ dependencies = [
  "quince-backup",
  "quince-connect",
  "quince-core",
+ "quince-desktop",
  "quince-icloud",
  "quince-media",
  "quince-record",
@@ -4382,7 +4383,6 @@ dependencies = [
  "webkit2gtk",
  "webview2-com",
  "windows 0.62.2",
- "windows-future 0.3.2",
  "wiremock",
  "zbus 5.19.0",
 ]
@@ -4473,6 +4473,32 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "quince-desktop"
+version = "0.1.61"
+dependencies = [
+ "async-io",
+ "futures-util",
+ "gdk",
+ "glib 0.18.5",
+ "gtk",
+ "jiff 0.2.37",
+ "libc",
+ "quince-auth",
+ "quince-core",
+ "quince-icloud",
+ "quince-sync",
+ "quince-vfs",
+ "serde",
+ "tauri",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "tokio",
+ "windows 0.62.2",
+ "windows-future 0.3.2",
+ "zbus 5.19.0",
 ]
 
 [[package]]

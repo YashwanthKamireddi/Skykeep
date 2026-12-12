@@ -92,7 +92,7 @@ export function QuickCapture({ initial }: { initial: Kind }) {
     };
   }, [kind]);
 
-  // Shown once in the page (window_ready, main.rs) — not after an animation frame, which a
+  // Shown once in the page (window_ready, lib.rs) — not after an animation frame, which a
   // hidden window never draws, so the capture waited out the three-second fallback.
   useEffect(() => {
     invoke("window_ready", { needsYou: true }).catch(() => {});

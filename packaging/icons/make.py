@@ -8,7 +8,7 @@
 #   packaging/icons/skykeep-1024.png        the README, the Store's tiles (msix/pack.ps1)
 #   src-tauri/icons/{16..64}x*.png, 128x128(@2x).png, icon.png (512), icon.ico (16-256, PNG)
 #                                           the window, the bundles and every Linux package
-#   src-tauri/icons/tray*.png               the tray (main.rs): the logo's tile, filling the square
+#   src-tauri/icons/tray*.png               the tray (lib.rs): the logo's tile, filling the square
 #   src-tauri/icons/notify*.png             notifications (alerts.rs)
 #   android/.../mipmap-*/ic_launcher_foreground.png and @color/ic_launcher_background
 # The tray and notifications show the tile itself, filling the square (bars and notification
@@ -144,7 +144,7 @@ for name, s in [("16x16", 16), ("24x24", 24), ("32x32", 32), ("48x48", 48), ("64
     save(resize(logo, s), f"{ICONS}/{name}.png")
 ico(logo, f"{ICONS}/icon.ico")
 
-# The tray (main.rs picks the size the panel asks for; tray.png is the fallback): Skykeep's own
+# The tray (lib.rs picks the size the panel asks for; tray.png is the fallback): Skykeep's own
 # logo, the app icon's tile cropped to its own edges so it fills the whole square, sharpened at
 # each small size. Bars draw tray icons square at about 16-22 px (kestrel, waybar, KDE, GNOME's
 # AppIndicator): a mark squeezed into a circle, or a black tile on a black bar, read as a speck.

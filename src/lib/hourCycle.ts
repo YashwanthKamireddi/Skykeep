@@ -31,7 +31,7 @@ function readChoice(): TimeFormat {
 /** The choice, read once and kept: times are written hundreds of times a redraw. */
 let choice: TimeFormat = typeof window === "undefined" ? "auto" : readChoice();
 /** This computer's clock, as the backend last said it; put in the window before its first line
- * runs (main.rs, "time-locale"), so the first frame already has it. Null: it says nothing. */
+ * runs (lib.rs, "time-locale"), so the first frame already has it. Null: it says nothing. */
 let system: HourCycle | null =
   typeof window === "undefined" ? null : asCycle((window as { __hourCycle?: unknown }).__hourCycle);
 
