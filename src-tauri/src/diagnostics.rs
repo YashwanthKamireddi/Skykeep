@@ -12,6 +12,7 @@
 //! reads it, and attaches it to an issue if they choose.
 
 use serde::Serialize;
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -221,6 +222,8 @@ fn turn_on(by: By) -> Status {
         quince_vfs::set_notes(line);
         quince_icloud::set_notes(line);
         quince_icloud::set_diagnostics(refused);
+        quince_auth::diag::set_quiet(quiet_line);
+        quince_icloud::set_quiet(quiet_line);
     });
     status_of(log.switch, now)
 }
@@ -284,6 +287,78 @@ fn write(log: &mut Log, text: &str) {
         let _ = writeln!(file, "{at} {text}");
     }
 }
+
+/// The app's `quiet!`: on the terminal in a development build, and in the log while it is on.
+pub fn quiet(at: &'static str, line: std::fmt::Arguments<'_>) {
+    if cfg!(debug_assertions) {
+        eprintln!("{line}");
+    }
+    quiet_line(at, line);
+}
+
+/// A background loop's line (`quiet!`, the app's and the engine's) in the log while it is on:
+/// what failed and why, for a report. A few a minute from each place in the code at most, so a
+/// loop failing every second never fills the log, and how many were left out is said with the
+/// next one written. Each passes `quince_auth::diag::public` first: no address, id or query.
+fn quiet_line(at: &'static str, line: std::fmt::Arguments<'_>) {
+    if !ON.load(Ordering::Relaxed) {
+        return;
+    }
+    let left_out = {
+        let mut limit = LIMIT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(left_out) = limit
+            .get_or_insert_with(HashMap::new)
+            .entry(at)
+            .or_default()
+            .admit(Instant::now())
+        else {
+            return;
+        };
+        left_out
+    };
+    let text = quince_auth::diag::public(&line.to_string());
+    if left_out == 0 {
+        self::line(&format!("background: {text}"));
+    } else {
+        self::line(&format!(
+            "background: {text} (and {left_out} more like it left out)"
+        ));
+    }
+}
+
+/// Lines from one place in the code that the log takes in a minute.
+const PER_MINUTE: u32 = 3;
+
+/// One place's lines this minute, and those left out since the last written.
+#[derive(Default)]
+struct Said {
+    since: Option<Instant>,
+    lines: u32,
+    left_out: u32,
+}
+
+impl Said {
+    /// Whether a line at `now` is written, with how many were left out before it.
+    fn admit(&mut self, now: Instant) -> Option<u32> {
+        if self
+            .since
+            .is_none_or(|s| now.duration_since(s) >= Duration::from_secs(60))
+        {
+            self.since = Some(now);
+            self.lines = 0;
+        }
+        if self.lines >= PER_MINUTE {
+            self.left_out += 1;
+            return None;
+        }
+        self.lines += 1;
+        Some(std::mem::take(&mut self.left_out))
+    }
+}
+
+static LIMIT: Mutex<Option<HashMap<&'static str, Said>>> = Mutex::new(None);
 
 /// A refusal from one of the iCloud services: its status and Apple's codes, nothing more.
 fn refused(context: &str, status: u16, body: &str) {
