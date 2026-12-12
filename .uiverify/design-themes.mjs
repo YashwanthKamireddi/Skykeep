@@ -1,6 +1,6 @@
 // Three themes that use every design key (docs/theming.md, Design), each written the way a
 // desktop of that family would write it: Skykeep draws all three through the same keys, with no
-// look of any of them built in. Used by theme-design.mjs and themes.test.mjs.
+// look of any of them built in. Used by themes.test.mjs.
 
 // Kestrel's own Settings (its Black look): a flush sidebar, filled borderless cards at radius 12
 // with inset hairlines, a raised chosen segment of ink 14% on an ink 8% track, the switch's knob

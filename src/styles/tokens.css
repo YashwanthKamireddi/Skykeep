@@ -97,7 +97,7 @@
        Frost (--veil-frost) — chrome that stays up while what is under it scrolls: the
        sidebar, toolbars' capsules, toasts, the upload tray. Frosted nearly to opaque, never
        blurred, in every engine: a blur is worked out again on every frame of the scroll
-       beneath it, and measured (.uiverify/glass-frames.mjs) Photos' capsules blurred took
+       beneath it, and measured frame by frame, Photos' capsules blurred took
        its scroll from 16.7 to 200ms a frame at p95 in Chromium.
 
      WebKitGTK (Linux, the engine he uses) gets no live blur at all — it blurs what is

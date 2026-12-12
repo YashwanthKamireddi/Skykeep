@@ -1,0 +1,62 @@
+# The performance checks, by hand only (Actions > Performance > Run workflow, or
+# `gh workflow run perf.yml -f ref=<branch or sha>`): huge libraries kept quick, each guarding a
+# slowness people really met. Fifty thousand contacts or Drive files opened and walked
+# (long-lists), a 2,000-photo scroll (photos-scroll), a 50,000-photo library paged over IPC
+# (photos-paging) and pictures let go once far from the view (#11, photos-memory). Frame times on
+# a shared runner vary from run to run, so these never gate a merge or a release: run them
+# before and after a change to Photos' grid, the long lists or the stores behind them, and
+# compare. Each runs alone, in Chromium and WebKit, after both engines are warmed.
+name: Performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to measure (default: the branch this runs on)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  perf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Chromium and WebKit, with their system libraries
+        run: |
+          # The Microsoft package source fails apt-get update now and then (403s, 11-12 Dec 2026).
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          npx playwright install --with-deps chromium webkit
+      - run: npx vite build
+      - name: Each check alone, in both engines
+        env:
+          # A runner is about 1.7 times slower than the machine long-lists' 250 ms was set on.
+          BUDGET: "425"
+        run: |
+          npx vite preview --port 4173 --strictPort >"$RUNNER_TEMP/preview.log" 2>&1 &
+          for _ in $(seq 60); do curl -sf -o /dev/null http://localhost:4173/ && break; sleep 0.5; done
+          # The first launch after a build reads the browser and the bundle from a cold disk.
+          node .uiverify/warm.mjs && ENGINE=webkit node .uiverify/warm.mjs
+          failed=()
+          for t in long-lists photos-scroll photos-paging photos-memory; do
+            for e in chromium webkit; do
+              echo "::group::$t ($e)"
+              ENGINE=$e node ".uiverify/$t.mjs" || failed+=("$t ($e)")
+              echo "::endgroup::"
+            done
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then echo "::error::over budget: ${failed[*]}"; exit 1; fi

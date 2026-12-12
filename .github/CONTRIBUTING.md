@@ -184,22 +184,34 @@ To narrow a run, use `cargo nextest run -p quince-core` or a filter such as
 
 ### Interface suites
 
-[`.uiverify/`](../.uiverify) holds Playwright scripts that drive the real built interface:
-screenshots, keyboard paths, accessibility (axe), narrow windows, other locales and time zones,
-and frame-by-frame motion checks. Skykeep draws in WebKitGTK on Linux and WebView2 (Edge) on
-Windows, so many suites run in more than one engine:
+[`.uiverify/`](../.uiverify) holds Playwright suites that drive the real built interface
+against an IPC stub. Skykeep draws in WebKitGTK on Linux and WebView2 (Edge) on Windows, so every
+suite runs in Chromium and WebKit:
 
 ```sh
 npx vite preview --port 4173 --strictPort &
 node .uiverify/notes-compose.mjs                   # Chromium
-ENGINE=webkit node .uiverify/notes-table.mjs       # WebKit (run .uiverify/webkit-libs.sh once on non-Ubuntu distros)
-WEBVIEW2=1 node .uiverify/photos-drag.mjs          # Chromium as the Windows window behaves
-ENGINE=msedge node .uiverify/menus.mjs             # Edge, on Windows
+ENGINE=webkit node .uiverify/notes-flush.mjs       # WebKit (run .uiverify/webkit-libs.sh once on non-Ubuntu distros)
+ENGINE=msedge node .uiverify/csp.mjs               # Edge, on Windows
 ```
 
-When you change a screen, run its suites in Chromium and WebKit. When you add behaviour, add
-or extend a suite and list it in `scripts/check.sh`. CI runs a smaller list (`suites=` in `ci.yml`),
-and `scripts/check.sh` fails if CI names a suite it doesn't run itself.
+### What gets a test
+
+A test is there because a bug in that place would cost someone data or trust:
+
+- **Data and sync:** the outbox, merges and conflicts, a note saved before quit, Drive saves and
+  deletes, backup and export, writes that keep the fields an editor does not show.
+- **Security and permissions:** sign-in and what Apple sends to a phone, the window's content
+  policy, locked notes and the Hidden album, what a connected app may read and change.
+- **Apple's formats:** every field read or written, in Rust (`quince-icloud`) or a model test.
+- **A bug that really happened** and cost one of the above: one small regression test.
+
+Layout, pixels, words, animation, timing and glue are not tested. Logic goes in a model test
+(`.uiverify/*.test.mjs`, plain `node --test`, milliseconds); a browser suite only for a critical
+flow that only the real interface can show. `scripts/check.sh` lists the suites (`SUITES`), CI runs
+a smaller list (`suites=` in `ci.yml`), and `scripts/check.sh` fails if CI names a suite it doesn't
+run itself. Frame-budget checks for huge libraries run by hand in
+[`perf.yml`](workflows/perf.yml), never in the gate.
 
 **A test must fail without its fix.** Before calling a bug fixed, check that the new test fails
 on the old code.
@@ -358,7 +370,7 @@ Skykeep follows the look and keys of Apple's own apps.
 - Formats (week start, 12/24-hour time, dates) follow the system. A translation comes in as a
   whole language: open an issue first, then one `src/locales/<code>.json` with every key of
   `en.json` (the same placeholders and bold parts), checked on every screen in Chromium and
-  WebKit, light and dark, as `.uiverify/german.mjs` checks German. Its translator keeps it in
+  WebKit, light and dark, and passing the locale parity test (`.uiverify/i18n.test.mjs`). Its translator keeps it in
   step when `en.json` changes. The Android app speaks the same languages from
   `android/app/src/main/res/values*/strings.xml`, in the desktop's wording where the text is the
   same; `StringsParityTest` fails on a key or placeholder missing in any of them.
@@ -402,7 +414,7 @@ one) before starting so two people don't take the same thing.
 - **Drive: Ctrl+Shift+N makes a new folder**, as Finder does (Notes already has it). In
   `src/screens/DriveView.tsx`, open the New Folder field in the folder shown; do nothing in
   Recents or Recently Deleted, while renaming, or with a sheet open (`overlayOpen()`). Add it to
-  `ShortcutsSheet.tsx` and `.uiverify/drive-keys.mjs`.
+  `ShortcutsSheet.tsx`.
 - **Contacts: ask before discarding an edited card.** `startNew()` and Ctrl+N in
   `src/screens/ContactsView.tsx` replace the draft without checking it. Compare against
   `draftBase` and ask through `useConfirm()` only when something changed.
