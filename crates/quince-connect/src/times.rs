@@ -51,10 +51,16 @@ pub fn parse_instant(s: &str, field: &str) -> Result<i64, String> {
     ))
 }
 
-/// A plain date (`2026-12-15`), if that is what `s` is.
+/// A plain date (`2026-12-15`), if that is what `s` is: a date alone. jiff, as Temporal does,
+/// reads a date out of a whole date and time too, offset and all, which made a reminder due
+/// at 9:00 (`2026-12-15T09:00:00+05:30`) one due all day.
 #[must_use]
 pub fn parse_day(s: &str) -> Option<Date> {
-    s.trim().parse::<Date>().ok()
+    let s = s.trim();
+    if !s.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+        return None;
+    }
+    s.parse::<Date>().ok()
 }
 
 /// Midnight starting `day` in `zone`, as unix seconds.
@@ -87,6 +93,12 @@ mod tests {
             Some(jiff::civil::date(2026, 12, 15))
         );
         assert_eq!(parse_day("2026-12-15T09:00:00Z"), None);
+        assert_eq!(
+            parse_day("2026-12-15T09:00:00+05:30"),
+            None,
+            "a time is not a day"
+        );
+        assert_eq!(parse_day("2026-12-15T09:00:00"), None);
         assert_eq!(
             midnight(jiff::civil::date(1970, 1, 2), &TimeZone::UTC),
             Ok(86_400)
