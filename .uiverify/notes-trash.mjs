@@ -1,8 +1,11 @@
-import { openScreen } from "./stub.mjs";
+// Recently Deleted, as on the phone: a deleted note can be recovered, the only final delete is
+// the one asked about first, and a note there is read, never edited.
+import { openScreen, SERVICES, installStub } from "./stub.mjs";
+import { engine as chromium, engine } from "./engine.mjs";
+
 // Recently Deleted behaves as it does on the phone: a deleted note can be recovered, and the
 // only final delete is the one asked about first.
-import { engine as chromium } from "./engine.mjs";
-
+async function notes_trash() {
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1280, height: 820 } });
 await ctx.addInitScript(() => {
@@ -67,4 +70,40 @@ const moves = await page.evaluate(() => window.__moves);
 ok(moves.length === 1 && moves[0].guid === "T1" && !moves[0].folderGuid,
   "Recover puts it back in Notes", `Recover sent ${JSON.stringify(moves)}`);
 await b.close();
-process.exitCode = failures === 0 ? 0 : 1;
+return failures;
+}
+
+// A note in Recently Deleted is read, not edited, as on the phone and icloud.com: there is no
+// box to type into, and nothing typed there is saved — recovering it is how to edit it again.
+async function notes_trash_readonly() {
+const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
+const b = await engine.launch();
+let failures = 0;
+const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
+const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
+await ctx.addInitScript(() => {
+  window.__notesExtra = [{ guid: "nTr", folderGuid: "TrashFolder-CloudKit", title: "Old packing list", snippet: "", body: "Old packing list\nSocks",
+    locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789900000, etag: null }];
+});
+await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, notesFixture: true });
+const page = await ctx.newPage();
+page.on("pageerror", (e) => { console.log(`FAIL page error: ${e.message}`); failures++; });
+await page.goto(BASE, { waitUntil: "networkidle" });
+await openScreen(page, "Notes");
+await page.locator('.note-row[data-guid="nTr"]').click();
+await page.waitForTimeout(500);
+ok((await page.locator(".note-rich[contenteditable='true']").count()) === 0, "no box to type into");
+ok(/Socks/.test(await page.locator(".note-editor").innerText()), "its words are shown");
+ok((await page.getByRole("button", { name: "Recover" }).count()) === 1, "Recover is offered");
+await page.locator(".note-editor").click();
+await page.keyboard.type("xyz");
+await page.waitForTimeout(1300);
+const saves = await page.evaluate(() => (window.__noteSaves ?? []).filter((s) => s.guid === "nTr").length);
+ok(saves === 0, `nothing typed is saved  (${saves} saves)`);
+await b.close();
+return failures;
+}
+
+let failed = 0;
+for (const part of [notes_trash, notes_trash_readonly]) failed += await part();
+if (failed) process.exitCode = 1;

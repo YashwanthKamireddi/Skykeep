@@ -1,10 +1,11 @@
 # The full gate (scripts/check.sh) on GitHub's machines: every check, the Rust lane and every
 # browser suite in Chromium and WebKit, as the release asks of main. Started by hand (Actions >
 # Full gate > Run workflow) or `gh workflow run gate.yml -f ref=<branch or sha>`, so a release no
-# longer waits on one laptop being on and idle. Split across nine machines (check.sh's
-# GATE_SHARD): shard 0 runs the checks and the Rust lane alone, and shards 1 to 8 each take every
-# eighth browser suite, two at a time. A runner has four cores, so the whole gate on one would
-# take hours; three browsers at a time on one made suites miss their moment (12 Dec 2026).
+# longer waits on one laptop being on and idle. Split across four machines (check.sh's
+# GATE_SHARD): shard 0 runs the checks and the Rust lane alone, and shards 1 to 3 each take every
+# third browser suite, two at a time. Sixty suites in two engines since the lean suite (12 Dec
+# 2026; nine machines carried 583 runs before it); three browsers at a time on a four-core
+# runner starved them.
 name: Full gate
 
 on:
@@ -33,13 +34,13 @@ env:
 
 jobs:
   shard:
-    name: gate ${{ matrix.shard }}/9
+    name: gate ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,12 +113,9 @@ jobs:
           # there), which the cache above holds; set here, not above, so the cache's key stays
           # ci.yml's. Cargo.toml's opt-level 1 is for the app he runs.
           CARGO_PROFILE_DEV_OPT_LEVEL: "0"
-          GATE_SHARD: ${{ matrix.shard }}/9
+          GATE_SHARD: ${{ matrix.shard }}/4
           GATE_SYSTEM_DEPS: "1"
           CHECK_JOBS: "2"
-          # Long lists' frame budget, for a runner about 1.7 times slower than the 250 ms machine
-          # (scripts/check.sh).
-          LONG_LISTS_BUDGET: "425"
         run: ./scripts/check.sh
 
   gate-ok:

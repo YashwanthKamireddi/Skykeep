@@ -144,14 +144,18 @@ fn changes_through_the_folder_are_made_at_apple() {
         ],
     );
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let cache = tempfile::tempdir().unwrap();
+    let (cache, staging) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let at = tempfile::tempdir().unwrap();
+    // Writable, as the app mounts iCloud Drive: a file's delete then settles before it is made
+    // at Apple, and `rm -r` still empties a folder file by file and deletes it.
     let fs = fuse::DriveFs::new(
         Arc::new(Apple(Arc::clone(&world))),
         Arc::new(Library(Arc::clone(&world))),
         Arc::new(Cache::new(cache.path()).unwrap()),
         rt.handle().clone(),
-    );
+    )
+    .with_writes(staging.path())
+    .unwrap();
     let session = fuse::mount(fs, at.path()).expect("mounted");
     let root = at.path();
 

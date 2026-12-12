@@ -1506,9 +1506,14 @@ fn a_hundred_thousand_files_in_bounded_memory() {
 }
 
 async fn hundred_thousand_files() {
-    const FOLDERS: usize = 1000;
+    // A pull request's CI runs a fifth of it (SKYKEEP_SCALE_FOLDERS=200): twenty thousand files,
+    // still twice the ten thousand the early measure is taken at.
+    let folders: usize = std::env::var("SKYKEEP_SCALE_FOLDERS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1000);
     const EACH: usize = 100;
-    let uri = synthetic_drive(FOLDERS, EACH).await;
+    let uri = synthetic_drive(folders, EACH).await;
     let drive = Drive {
         http: reqwest::Client::new(),
         drivews: uri.clone(),
@@ -1556,7 +1561,7 @@ async fn hundred_thousand_files() {
     for dir in std::fs::read_dir(downloads.path().join("Archive")).unwrap() {
         files += std::fs::read_dir(dir.unwrap().path()).unwrap().count();
     }
-    assert_eq!(files, FOLDERS * EACH);
+    assert_eq!(files, folders * EACH);
     assert!(
         report.peak_waiting <= AHEAD + AT_ONCE + 1,
         "{} files waited at once",
@@ -1564,18 +1569,19 @@ async fn hundred_thousand_files() {
     );
     let heard = events.load(Ordering::Relaxed);
     assert!(
-        heard <= FOLDERS * EACH + 100,
+        heard <= folders * EACH + 100,
         "{heard} events for {} files",
-        FOLDERS * EACH
+        folders * EACH
     );
     let early = early.load(Ordering::Relaxed);
     eprintln!(
-        "100k files in {took:?}: {heard} events, at most {} waiting, {early} kB resident after 10k files, {late} kB after 100k",
+        "{} files in {took:?}: {heard} events, at most {} waiting, {early} kB resident after 10k files, {late} kB at the end",
+        folders * EACH,
         report.peak_waiting
     );
     if early > 0 && late > 0 {
-        // Ninety thousand more files fetched, and next to nothing more held: memory that grew
-        // with the files would be hundreds of megabytes by now.
+        // Every file past the first ten thousand fetched, and next to nothing more held: memory
+        // that grew with the files would be hundreds of megabytes by now.
         assert!(
             late.saturating_sub(early) < 48 * 1024,
             "grew from {early} kB to {late} kB"

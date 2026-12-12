@@ -75,7 +75,60 @@ struct Inner {
     /// New files can be added and anything deleted, nothing else (the Photos folder: a photo is
     /// added or deleted, never rewritten in place, renamed or given a folder).
     add_only: bool,
+    /// Files deleted here whose delete at Apple waits for the save it may be part of, by folder
+    /// and name (`vacate`).
+    gone: Mutex<std::collections::HashMap<(String, String), Gone>>,
+    /// The version of each Apple file whose bytes the folder last gave a program, by Apple's id:
+    /// the version a program saving it next has (`served_or`).
+    served: Mutex<Served>,
+    /// What this computer's own sends made, so a listing a moment behind them never undoes them
+    /// (#593).
+    written: writes::WrittenPast,
+    /// Files whose save went beside another device's as a conflicted copy, by the Apple file's
+    /// id: the version the program had, and the copy its saves go into from then on
+    /// (`copy_for`).
+    diverged: Mutex<std::collections::HashMap<String, Diverged>>,
 }
+
+/// A file's save that went beside another device's as a conflicted copy (`Inner::diverged`).
+struct Diverged {
+    /// The version of the file the program had, which Apple refused to write over.
+    had: DriveItem,
+    /// The conflicted copy, as its last send made it.
+    copy: DriveItem,
+}
+
+/// What `Inner::served` keeps: each file's version as last given, and when, to let go of the
+/// oldest first.
+#[derive(Default)]
+struct Served {
+    by_id: std::collections::HashMap<String, (DriveItem, u64)>,
+    next: u64,
+}
+
+/// What a new file's first send is known by until it lands: its own local id
+/// (`Inodes::local_item`).
+fn landing(ino: u64) -> String {
+    format!("LOCAL::{ino}")
+}
+
+/// A file deleted here, its Apple file (`item`) still there until the delete settles (`vacate`).
+struct Gone {
+    item: DriveItem,
+    /// Being deleted at Apple now: no new file takes it any more.
+    deleting: bool,
+    /// Which delete this is: the wait for an earlier delete of the name, taken by a save since,
+    /// never ends this one's.
+    id: u64,
+}
+
+/// Each delete's own number (`Gone::id`).
+static GONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The most files whose served version is kept (`Inner::served`): the ones programs read
+/// lately, a few hundred bytes each. Past it, the oldest go, and a save of one of those is
+/// checked against the file as the folder shows it.
+const SERVED_MOST: usize = 4096;
 
 pub struct DriveFs(Arc<Inner>);
 
@@ -176,6 +229,10 @@ impl DriveFs {
             again: std::sync::atomic::AtomicBool::new(false),
             read_only: false,
             add_only: false,
+            gone: Mutex::new(std::collections::HashMap::new()),
+            served: Mutex::new(Served::default()),
+            written: writes::WrittenPast::default(),
+            diverged: Mutex::new(std::collections::HashMap::new()),
         }))
     }
 
@@ -571,24 +628,125 @@ impl Inner {
     /// the save that took it goes over it next, at the version just made, and nothing is deleted.
     /// Taken for deleted, it was put in Recently Deleted under that save, which then sent the
     /// file again as a new one, or, writing over it first, saw it deleted after (#593).
-    fn taken_over(&self, sent: &DriveItem) -> bool {
+    ///
+    /// `from` is the file here that send was for: a new file's first send is known by it until
+    /// it lands (`landing`), so a save taking its place meanwhile is handed what it made, never
+    /// a second upload with the first deleted. A file deleted here, its delete still settling
+    /// (`vacate`), is handed it too, and deletes that version if nothing takes its name.
+    fn taken_over(&self, sent: &DriveItem, from: u64) -> bool {
         let Some(writes) = &self.writes else {
             return false;
         };
-        let mut items = writes
+        let landing = landing(from);
+        let ours = |r: &DriveItem| r.drivewsid == sent.drivewsid || r.drivewsid == landing;
+        let mut taken = writes
             .items
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        items.change_each(|p| {
-            let taken = p
-                .replaces
-                .as_ref()
-                .is_some_and(|r| r.drivewsid == sent.drivewsid);
-            if taken {
-                p.replaces = Some(sent.clone());
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .change_each(|p| {
+                let mine = p.replaces.as_ref().is_some_and(ours);
+                if mine {
+                    p.replaces = Some(sent.clone());
+                }
+                mine
+            });
+        for g in self
+            .gone
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values_mut()
+        {
+            if ours(&g.item) {
+                g.item = sent.clone();
+                taken = true;
             }
-            taken
-        })
+        }
+        taken
+    }
+
+    /// `item` as a program saving it holds it: at the version whose bytes the folder last gave a
+    /// program (`read`), else as it stands. A file changed on another device and shown here
+    /// since, which the program never read, is then written over only at the version it had, and
+    /// Apple's refusal keeps both (#593's check). Without it a save went over the other device's
+    /// version: brought down a moment before by the folder being listed, it was what the folder
+    /// showed, though not what the program had. By Apple's id, not the inode: once a conflicted
+    /// copy has taken the file's inode, the other device's version under the file's name is
+    /// still one the program never read.
+    fn served_or(&self, item: &DriveItem) -> DriveItem {
+        let served = self
+            .served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match served.by_id.get(&item.drivewsid) {
+            Some((had, _)) => DriveItem {
+                etag: had.etag.clone(),
+                size: had.size,
+                ..item.clone()
+            },
+            None => item.clone(),
+        }
+    }
+
+    /// The conflicted copy a save made from `had` goes into: the program saving a file whose
+    /// save already went beside another device's, from the same version it had then, without
+    /// having read that device's since, is going on with its own line of the file. It goes into
+    /// that copy, as the Windows folder's saves do while a program holds the file (#497) — never
+    /// beside it as one more copy each time it is saved, nor over the other device's file.
+    fn copy_for(&self, had: &DriveItem) -> Option<DriveItem> {
+        self.diverged
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&had.drivewsid)
+            .filter(|d| d.had.etag == had.etag)
+            .map(|d| d.copy.clone())
+    }
+
+    /// A save from `had` went beside the other device's version as `copy` (or went on into it).
+    fn diverge(&self, had: &DriveItem, copy: &DriveItem) {
+        let mut diverged = self
+            .diverged
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if diverged.len() >= SERVED_MOST && !diverged.contains_key(&had.drivewsid) {
+            diverged.clear();
+        }
+        diverged.insert(
+            had.drivewsid.clone(),
+            Diverged {
+                had: had.clone(),
+                copy: copy.clone(),
+            },
+        );
+    }
+
+    /// The bytes of `item` given to a program reading it (or written by one and sent).
+    fn serve(&self, item: &DriveItem) {
+        let mut served = self
+            .served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        served.next += 1;
+        let at = served.next;
+        if let Some((had, when)) = served.by_id.get_mut(&item.drivewsid) {
+            *when = at;
+            if had != item {
+                *had = item.clone();
+            }
+            return;
+        }
+        if served.by_id.len() >= SERVED_MOST {
+            if let Some(oldest) = served
+                .by_id
+                .iter()
+                .min_by_key(|(_, (_, when))| *when)
+                .map(|(id, _)| id.clone())
+            {
+                served.by_id.remove(&oldest);
+            }
+        }
+        served
+            .by_id
+            .insert(item.drivewsid.clone(), (item.clone(), at));
     }
 
     fn with_pending<R>(&self, ino: u64, f: impl FnOnce(&mut Pending) -> R) -> Option<R> {
@@ -684,10 +842,24 @@ impl Inner {
                 .collect();
         }
         local.sort_by_key(|(i, _)| *i);
-        let local_key: Vec<LocalKey> = local
+        let mut local_key: Vec<LocalKey> = local
             .iter()
             .map(|(i, p)| (*i, p.name.clone(), p.replaces.clone()))
             .collect();
+        // Files deleted here, their delete at Apple settling (`vacate`): not shown.
+        let mut gone: Vec<(String, DriveItem)> = self
+            .gone
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|((f, _), _)| *f == folder.drivewsid)
+            .map(|((_, name), g)| (name.clone(), g.item.clone()))
+            .collect();
+        gone.sort_by(|a, b| a.0.cmp(&b.0));
+        local_key.extend(
+            gone.iter()
+                .map(|(name, item)| (u64::MAX, name.clone(), Some(item.clone()))),
+        );
         if let Some(version) = version {
             let generation = self
                 .inodes
@@ -710,7 +882,7 @@ impl Inner {
         // A folder Apple says has things in it, with nothing stored, was never listed.
         let listed = stored.filter(|s| !s.is_empty() || folder.child_count == Some(0));
         let from_store = listed.is_some();
-        let mut items = match listed {
+        let items = match listed {
             Some(items) => items,
             None => {
                 let remote = Arc::clone(&self.remote);
@@ -723,6 +895,14 @@ impl Inner {
                     .map_err(|_| Errno::EIO)?
             }
         };
+        // A listing a moment behind this computer's own saves shows them as they made them: the
+        // folder never goes back to a version written past, nor loses a file just sent (#593).
+        let mut items = if self.add_only {
+            items
+        } else {
+            self.written.over(&folder.drivewsid, items)
+        };
+        items.retain(|i| !gone.iter().any(|(_, g)| g.drivewsid == i.drivewsid));
         let mut inodes = self
             .inodes
             .lock()
@@ -853,7 +1033,13 @@ impl Inner {
                         .clone()
                         .unwrap_or_else(|| crate::ROOT.to_string()),
                     name,
-                    replaces: Some(item.clone()),
+                    // Kept, its bytes are the file's as it stands, written further; cut to
+                    // nothing, it is written whole from what the program has (`served_or`).
+                    replaces: Some(if keep {
+                        item.clone()
+                    } else {
+                        self.served_or(item)
+                    }),
                     open: 0,
                     dirty: !keep,
                     generation: 0,
@@ -915,7 +1101,6 @@ impl Inner {
                     }
                 }
                 let Some(p) = me.pending(ino) else { return };
-                let generation = p.generation;
                 let Some(writes) = me.writes.clone() else {
                     return;
                 };
@@ -942,16 +1127,36 @@ impl Inner {
                 // finished and replaces it as this computer's own.
                 let lane = writes.lane(&key);
                 let _turn = lane.lock().await;
+                // Read again behind the lane: the send of a new file this one took the place of
+                // may have landed meanwhile and handed it the file it made (`taken_over`).
+                let Some(p) = me.pending(ino) else { return };
+                let generation = p.generation;
                 let ours = writes
                     .sent
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .get(&key)
                     .cloned();
+                // A new file's first send still on its way, known by its local id until it
+                // lands, is nothing of Apple's to write over yet.
+                let base = p
+                    .replaces
+                    .clone()
+                    .filter(|r| !r.drivewsid.starts_with("LOCAL::"));
+                // The program's own line of a file that went beside another device's: into its
+                // conflicted copy, by the copy's name (`copy_for`).
+                let copy = base
+                    .as_ref()
+                    .filter(|_| !me.add_only)
+                    .and_then(|b| me.copy_for(b));
+                let (base, ours, name) = match &copy {
+                    Some(c) => (Some(c.clone()), None, c.display_name()),
+                    None => (base, ours, p.name.clone()),
+                };
                 // Sent from a copy of the bytes as they are now: a write during the send
                 // changes the file, never what is on its way.
                 let out_dir = writes.staging(ino, &p.name).with_file_name(".out");
-                let out = out_dir.join(&p.name);
+                let out = out_dir.join(&name);
                 let copied = std::fs::create_dir_all(&out_dir).is_ok()
                     && std::fs::copy(writes.staging(ino, &p.name), &out).is_ok();
                 me.with_pending(ino, |p| p.sending = true);
@@ -971,7 +1176,7 @@ impl Inner {
                             me.remote.as_ref(),
                             &folder,
                             &out,
-                            p.replaces.as_ref(),
+                            base.as_ref(),
                             ours.as_ref(),
                         )
                         .await
@@ -990,7 +1195,15 @@ impl Inner {
                 });
                 match result {
                     Ok(sent) => {
-                        if !sent.conflicted {
+                        // Gone beside the other device's version, or on into the copy that did:
+                        // the file here is that copy (`became_copy`), and the program's next
+                        // saves from the version it had go into it (`copy_for`).
+                        let into = sent.conflicted || copy.is_some();
+                        if into {
+                            if let Some(had) = p.replaces.as_ref() {
+                                me.diverge(had, &sent.item);
+                            }
+                        } else {
                             // This computer's own, so its next save replaces it as such.
                             writes
                                 .sent
@@ -998,11 +1211,16 @@ impl Inner {
                                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                                 .insert(key, sent.item.clone());
                         }
+                        if !me.add_only {
+                            me.written
+                                .sent(&sent.item, &[p.replaces.as_ref(), ours.as_ref()]);
+                        }
                         // Deleted while on its way: what was just sent goes too, into Recently
                         // Deleted — kept, it came back after the delete had said it was gone.
                         if me.pending(ino).is_none() {
-                            if !me.taken_over(&sent.item) {
+                            if !me.taken_over(&sent.item, ino) {
                                 let _ = me.remote.delete(&sent.item).await;
+                                me.written.forget(&sent.item.drivewsid);
                             }
                             let _ = me.remote.list(&folder.drivewsid).await;
                             return;
@@ -1029,17 +1247,21 @@ impl Inner {
                                         // renamed it to that name, which Apple refuses while
                                         // the other device's file has it; tried again, it
                                         // found the copy changed and made another (#497).
-                                        let copy = sent.item.display_name();
-                                        if sent.conflicted
+                                        let named = sent.item.display_name();
+                                        if into
                                             && now.name == p.name
-                                            && w.rename_staging(ino, &now.name, &copy).is_ok()
+                                            && w.rename_staging(ino, &now.name, &named).is_ok()
                                         {
-                                            now.name = copy;
+                                            now.name = named;
                                         }
                                         Some(false)
                                     }
                                     Some(_) => {
                                         items.remove(&ino);
+                                        // Its bytes let go of in the same step: let go of after,
+                                        // a save opening the file again in between lost its own,
+                                        // made in that same folder.
+                                        w.drop_staging(ino);
                                         Some(true)
                                     }
                                     None => None,
@@ -1047,12 +1269,13 @@ impl Inner {
                             }
                         };
                         let Some(done) = done else {
-                            if !me.taken_over(&sent.item) {
+                            if !me.taken_over(&sent.item, ino) {
                                 let _ = me.remote.delete(&sent.item).await;
+                                me.written.forget(&sent.item.drivewsid);
                             }
                             return;
                         };
-                        if sent.conflicted {
+                        if into {
                             me.became_copy(ino, &folder, &sent.item);
                             if let Some(w) = &me.writes {
                                 w.save();
@@ -1060,14 +1283,15 @@ impl Inner {
                         }
                         if done {
                             if let Some(w) = &me.writes {
-                                w.drop_staging(ino);
                                 w.save();
                             }
-                            if !sent.conflicted {
+                            if !into {
                                 me.inodes
                                     .lock()
                                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                                     .bind(ino, &sent.item);
+                                // What the program has is what was just sent.
+                                me.serve(&sent.item);
                                 // A save is written into the same file at Apple; should it
                                 // ever come back under another id, a file chosen to be kept on
                                 // this computer stays kept as its new self.
@@ -1106,10 +1330,11 @@ impl Inner {
     }
 
     /// A file or (an empty) folder deleted, into Apple's Recently Deleted. A file made here
-    /// and never sent is simply let go of.
-    fn remove(&self, parent: u64, name: &OsStr, folder: bool) -> Result<(), Errno> {
-        let from = self.item(parent).ok_or(Errno::ENOENT)?;
-        let (ino, item) = self.child(parent, name)?;
+    /// and never sent is simply let go of; a file's delete waits for the save it may be part of
+    /// (`vacate`).
+    fn remove(me: &Arc<Self>, parent: u64, name: &OsStr, folder: bool) -> Result<(), Errno> {
+        let from = me.item(parent).ok_or(Errno::ENOENT)?;
+        let (ino, item) = me.child(parent, name)?;
         // Someone else's share, or anything in it: never deleted from here (a mount has no
         // way to say what Apple would do to their copy too).
         if item.shared_with_me() || from.shared_with_me() {
@@ -1122,8 +1347,13 @@ impl Inner {
                 Errno::EISDIR
             });
         }
-        if let Some(p) = self.pending(ino) {
-            if let Some(w) = &self.writes {
+        if !folder && !me.add_only && me.writes.is_some() {
+            let name = name.to_str().ok_or(Errno::EINVAL)?;
+            return Self::vacate(me, &from, ino, &item, name);
+        }
+        let this = me.as_ref();
+        if let Some(p) = this.pending(ino) {
+            if let Some(w) = &this.writes {
                 w.items
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -1132,19 +1362,177 @@ impl Inner {
                 w.save();
             }
             return match p.replaces {
-                Some(old) => self.change(self.remote.delete(&old), &[&from]),
+                Some(old) => this.change(this.remote.delete(&old), &[&from]),
                 None => Ok(()),
             };
         }
         // A folder goes only when empty, as on any disk: Apple would take everything in it,
         // and a file manager or `rm -r` empties it first, file by file.
-        if folder && !self.children(ino).map(|c| c.is_empty()).unwrap_or(false) {
+        if folder && !this.children(ino).map(|c| c.is_empty()).unwrap_or(false) {
             return Err(Errno::ENOTEMPTY);
         }
         if folder {
-            self.empty_at_apple(&item)?;
+            // Its files' deletes made first: Apple's folder is empty only once they are.
+            this.delete_settling_now(Some((&item.drivewsid, None)));
+            this.empty_at_apple(&item)?;
         }
-        self.change(self.remote.delete(&item), &[&from])
+        this.change(this.remote.delete(&item), &[&from])
+    }
+
+    /// A file deleted here. Its Apple file goes into Recently Deleted once the delete has settled
+    /// (`writes::SETTLE`), unless a new file takes its name first: a save that deletes the file
+    /// and puts its new version in its place — KeePass 2 (`<name>.tmp` renamed in), Excel (its
+    /// temporary file renamed in), KeePassXC with safe saves off (copied in) — goes into the same
+    /// file at Apple, its id and version history kept (`take_over`), as the Windows folder's do
+    /// (crate::vacated). Deleted at once, the save went up as a new file and the old one into
+    /// Recently Deleted. Not shown here meanwhile. Skykeep stopping within the moment makes it
+    /// at once (`delete_settling_now`); a crash in it leaves the file there, never deletes a
+    /// newer version for an old delete.
+    fn vacate(
+        me: &Arc<Self>,
+        folder: &DriveItem,
+        ino: u64,
+        item: &DriveItem,
+        name: &str,
+    ) -> Result<(), Errno> {
+        let target = match me.pending(ino) {
+            Some(p) => {
+                if let Some(w) = &me.writes {
+                    w.items
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .remove(&ino);
+                    w.drop_staging(ino);
+                    w.save();
+                }
+                match p.replaces {
+                    Some(old) => old,
+                    // A new file whose first send is on its way: what that send makes, once it
+                    // lands (`taken_over`).
+                    None if p.sending || p.sender => Inodes::local_item(ino, &p.folder, &p.name),
+                    // Never sent: nothing of it at Apple.
+                    None => return Ok(()),
+                }
+            }
+            None => me.served_or(item),
+        };
+        let id = GONE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        me.gone
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(
+                (folder.drivewsid.clone(), name.to_string()),
+                Gone {
+                    item: target,
+                    deleting: false,
+                    id,
+                },
+            );
+        Self::delete_once_settled(me, folder.clone(), name.to_string(), id);
+        Ok(())
+    }
+
+    /// A file deleted here (`vacate`) deleted at Apple once the delete has settled, unless a new
+    /// file took its name meanwhile; tried again until Apple has done it, or has no such file
+    /// any more, and shown gone for good only once the folder has been listed without it.
+    fn delete_once_settled(me: &Arc<Self>, folder: DriveItem, name: String, id: u64) {
+        let me = Arc::clone(me);
+        let rt = me.rt.clone();
+        rt.spawn(async move {
+            tokio::time::sleep(writes::SETTLE).await;
+            let Some(writes) = me.writes.clone() else {
+                return;
+            };
+            // Behind any send of the name, and ahead of the next: a file given the name once the
+            // delete has begun goes when Apple's is gone, never beside it.
+            let lane = writes.lane(&format!("{}/{name}", folder.drivewsid));
+            let _turn = lane.lock().await;
+            let key = (folder.drivewsid.clone(), name);
+            let mut wait = Duration::from_secs(5);
+            loop {
+                let item = {
+                    let mut gone = me
+                        .gone
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    // Taken by a save, or made at once (`delete_settling_now`): nothing more to
+                    // do. Deleted again since, its own wait goes on.
+                    let Some(g) = gone.get_mut(&key).filter(|g| g.id == id) else {
+                        return;
+                    };
+                    g.deleting = true;
+                    g.item.clone()
+                };
+                // A new file's first send that never went: nothing of it at Apple.
+                if item.drivewsid.starts_with("LOCAL::") {
+                    break;
+                }
+                let deleted = tokio::time::timeout(CHANGE_WAIT, me.remote.delete(&item)).await;
+                if matches!(deleted, Ok(Ok(()))) {
+                    me.written.forget(&item.drivewsid);
+                    break;
+                }
+                // Gone from Apple already (deleted on another device): done too.
+                let listed =
+                    tokio::time::timeout(LIST_WAIT, me.remote.list(&folder.drivewsid)).await;
+                if let Ok(Ok(now)) = listed {
+                    if !now.iter().any(|i| i.drivewsid == item.drivewsid) {
+                        break;
+                    }
+                }
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(LONGEST_RETRY);
+            }
+            let _ = tokio::time::timeout(LIST_WAIT, me.remote.list(&folder.drivewsid)).await;
+            let mut gone = me
+                .gone
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if gone.get(&key).is_some_and(|g| g.id == id) {
+                gone.remove(&key);
+            }
+        });
+    }
+
+    /// Every delete still settling (`vacate`) made at Apple now — all of them (`only` None), a
+    /// folder's (`(folder, None)`) or one name's: for the folder going away, so a file deleted a
+    /// moment before is not there again at the next start; for a folder being deleted, which
+    /// Apple's file in it would keep from being empty (`rm -r`); and for a name about to be taken
+    /// by a rename or a new folder, which Apple refuses while its file has it.
+    fn delete_settling_now(&self, only: Option<(&str, Option<&str>)>) {
+        self.delete_settling(only, CHANGE_WAIT, true);
+    }
+
+    /// `delete_settling_now`, each delete given `wait`, and the folder listed after it when
+    /// `relist`: the folder going away gives each a moment only, so turning the folder off with
+    /// Apple out of reach never hangs on them.
+    fn delete_settling(&self, only: Option<(&str, Option<&str>)>, wait: Duration, relist: bool) {
+        let now: Vec<((String, String), DriveItem)> = self
+            .gone
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|(k, g)| {
+                !g.deleting && only.is_none_or(|(f, n)| k.0 == f && n.is_none_or(|n| k.1 == n))
+            })
+            .map(|(k, g)| (k.clone(), g.item.clone()))
+            .collect();
+        for (key, item) in now {
+            if !item.drivewsid.starts_with("LOCAL::") {
+                self.written.forget(&item.drivewsid);
+                let remote = Arc::clone(&self.remote);
+                let _ = self.rt.block_on(async move {
+                    tokio::time::timeout(wait, remote.delete(&item)).await
+                });
+                if relist {
+                    self.relist(&key.0);
+                }
+            }
+            self.gone
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&key);
+        }
     }
 
     /// A folder about to go is asked of Apple first, right before: empty here can be empty as
@@ -1180,6 +1568,8 @@ impl Inner {
         name: &OsStr,
         newname: &str,
     ) -> Result<(), Errno> {
+        // Sent under its old name or folder: no longer shown there for a listing behind.
+        self.written.forget(&item.drivewsid);
         if from.drivewsid != to.drivewsid {
             self.change(self.remote.move_to(item, to), &[from, to])?;
         }
@@ -1207,6 +1597,7 @@ impl Inner {
         if self.child(parent, OsStr::new(name)).is_ok() {
             return Err(Errno::EEXIST);
         }
+        self.delete_settling_now(Some((&folder.drivewsid, Some(name))));
         self.change(self.remote.mkdir(&folder, name), &[&folder])?;
         self.child(parent, OsStr::new(name))
     }
@@ -1233,6 +1624,12 @@ impl Inner {
             return Err(Errno::EACCES);
         }
         let target = me.child(newparent, OsStr::new(newname)).ok();
+        // A name a delete is settling on (`vacate`), taken by anything but a new file's save
+        // (an Apple file renamed there, one being written): Apple's file goes first, as a rename
+        // over it would take it; Apple refuses the name while its file has it.
+        if target.is_none() && me.pending(ino).is_none_or(|p| p.replaces.is_some()) {
+            me.delete_settling_now(Some((&to.drivewsid, Some(newname))));
+        }
         if let Some((tino, titem)) = &target {
             if *tino == ino {
                 return Ok(());
@@ -1272,7 +1669,17 @@ impl Inner {
                         .remove(&tino);
                     w.drop_staging(tino);
                 }
-                let replaced = theirs.map_or(Some(titem), |t| t.replaces);
+                let replaced = match theirs {
+                    // Apple's file, at the version the program had (`served_or`).
+                    None => Some(me.served_or(&titem)),
+                    // A new file whose first send is on its way: what that send makes, handed
+                    // over when it lands (`taken_over`). Taken for nothing, the first upload was
+                    // deleted as it landed and this save uploaded again as another new file.
+                    Some(t) if t.replaces.is_none() && (t.sending || t.sender) => {
+                        Some(Inodes::local_item(tino, &t.folder, &t.name))
+                    }
+                    Some(t) => t.replaces,
+                };
                 // The file this one was copied from, if it was Apple's and is left behind by
                 // the rename, goes as a rename would take it.
                 if let Some(old) = p
@@ -1280,6 +1687,7 @@ impl Inner {
                     .as_ref()
                     .filter(|o| replaced.as_ref().is_none_or(|r| r.drivewsid != o.drivewsid))
                 {
+                    me.written.forget(&old.drivewsid);
                     me.change(me.remote.delete(old), &[&from])?;
                 }
                 me.restage(ino, &p.name, newname)?;
@@ -1303,10 +1711,14 @@ impl Inner {
                             w.drop_staging(tino);
                         }
                         if let Some(old) = t.replaces {
+                            me.written.forget(&old.drivewsid);
                             me.change(me.remote.delete(&old), &[&to])?;
                         }
                     }
-                    None => me.change(me.remote.delete(&titem), &[&to])?,
+                    None => {
+                        me.written.forget(&titem.drivewsid);
+                        me.change(me.remote.delete(&titem), &[&to])?;
+                    }
                 }
                 if aside {
                     me.set_aside(ino, &item, newname)?;
@@ -1392,6 +1804,10 @@ impl Inner {
     fn set_aside(&self, ino: u64, item: &DriveItem, newname: &str) -> Result<(), Errno> {
         if self.pending(ino).is_none() {
             self.begin_writing(ino, item, true)?;
+            // Its bytes are the file's as it stands; what takes its name is the program's next
+            // version of what it had (`served_or`).
+            let had = self.served_or(item);
+            self.with_pending(ino, |now| now.replaces = Some(had));
         }
         let p = self.pending(ino).ok_or(Errno::EIO)?;
         self.restage(ino, &p.name, newname)?;
@@ -1404,12 +1820,24 @@ impl Inner {
         Ok(())
     }
 
-    /// The Apple file set aside under a scratch name in `folder` (`set_aside`) whose name a new
-    /// file `name` takes: that file is what the new one is sent into, and the scratch copy is
-    /// this computer's own from now on — deleted, as the editor deletes its backup, nothing goes
-    /// at Apple.
+    /// The Apple file a new file `name` in `folder` takes the place of: one deleted here a moment
+    /// ago (`vacate`), or one set aside under a scratch name (`set_aside`) — the scratch copy is
+    /// then this computer's own, deleted as the editor deletes its backup with nothing going at
+    /// Apple. That file is what the new one is sent into.
     fn take_over(&self, folder: &str, name: &str) -> Option<DriveItem> {
         let writes = self.writes.as_ref()?;
+        // A file deleted here a moment ago, its delete settling (`vacate`): this is its new
+        // version, sent into it, and nothing is deleted.
+        {
+            let mut gone = self
+                .gone
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let key = (folder.to_string(), name.to_string());
+            if gone.get(&key).is_some_and(|g| !g.deleting) {
+                return gone.remove(&key).map(|g| g.item);
+            }
+        }
         let (ino, scratch, taken) = {
             let mut items = writes
                 .items
@@ -1444,6 +1872,7 @@ impl Inner {
             || crate::shown_name(&copy.display_name(), crate::Names::HERE),
             |p| p.name,
         );
+        self.serve(copy);
         let mut inodes = self
             .inodes
             .lock()
@@ -1489,6 +1918,20 @@ fn guarded(f: impl FnOnce()) {
 }
 
 impl Filesystem for DriveFs {
+    /// The kernel told to pass a truncating open on as one (`open`'s O_TRUNC): without it, it
+    /// opened the file as it stood and cut it after, so a save writing a file whole first copied
+    /// all of it here — fetched from Apple when it was not — only to throw it away.
+    fn init(&mut self, _req: &Request, config: &mut fuser::KernelConfig) -> std::io::Result<()> {
+        let _ = config.add_capabilities(fuser::InitFlags::FUSE_ATOMIC_O_TRUNC);
+        Ok(())
+    }
+
+    /// The folder going away (Skykeep quitting, or restarting for an update): every delete still
+    /// settling is made now (`Inner::vacate`).
+    fn destroy(&mut self) {
+        guarded(|| self.0.delete_settling(None, Duration::from_secs(5), false));
+    }
+
     fn lookup(&self, _req: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEntry) {
         guarded(|| {
             let inner = &self.0;
@@ -1557,6 +2000,13 @@ impl Filesystem for DriveFs {
                     .is_ok();
                 if !ok {
                     return reply.error(Errno::EIO);
+                }
+                // Cut to nothing before anything was written since it was opened (opened, then
+                // ftruncate): written whole from what the program has, as a truncating open is.
+                if size == 0 && p.generation == 0 && !p.sending {
+                    if let Some(had) = p.replaces.as_ref().map(|r| inner.served_or(r)) {
+                        inner.with_pending(ino.0, |p| p.replaces = Some(had));
+                    }
                 }
                 inner.with_pending(ino.0, |p| {
                     p.dirty = true;
@@ -1843,6 +2293,7 @@ impl Filesystem for DriveFs {
             let Some(item) = inner.item(ino.0) else {
                 return reply.error(Errno::ENOENT);
             };
+            inner.serve(&item);
             // What a program reading here makes Skykeep download is counted under its name
             // (quince_record): the folder's reads are where a file manager or an indexer that
             // opens every file shows up.
@@ -2022,7 +2473,7 @@ impl Filesystem for DriveFs {
             if self.0.read_only {
                 return reply.error(Errno::EROFS);
             }
-            match self.0.remove(parent.0, name, false) {
+            match Inner::remove(&self.0, parent.0, name, false) {
                 Ok(()) => reply.ok(),
                 Err(e) => reply.error(e),
             }
@@ -2034,7 +2485,7 @@ impl Filesystem for DriveFs {
             if self.0.read_only || self.0.add_only {
                 return reply.error(Errno::EROFS);
             }
-            match self.0.remove(parent.0, name, true) {
+            match Inner::remove(&self.0, parent.0, name, true) {
                 Ok(()) => reply.ok(),
                 Err(e) => reply.error(e),
             }
@@ -2433,13 +2884,13 @@ mod listing_tests {
             rt.handle().clone(),
         );
         assert!(matches!(
-            fs.0.remove(1, OsStr::new("Old"), true),
+            Inner::remove(&fs.0, 1, OsStr::new("Old"), true),
             Err(Errno::ENOTEMPTY)
         ));
         assert!(remote.deleted.lock().unwrap().is_empty(), "nothing deleted");
 
         remote.filled.store(false, Ordering::SeqCst);
-        assert!(fs.0.remove(1, OsStr::new("Old"), true).is_ok());
+        assert!(Inner::remove(&fs.0, 1, OsStr::new("Old"), true).is_ok());
         assert_eq!(
             *remote.deleted.lock().unwrap(),
             vec!["FOLDER::Old".to_string()]
@@ -2595,8 +3046,8 @@ mod listing_tests {
         let (trip, folder) = fs.0.child(1, OsStr::new("Trip")).unwrap();
         let (pic_ino, pic) = fs.0.child(trip, OsStr::new("pic")).unwrap();
         let denied = |r: Result<(), Errno>| assert!(matches!(r, Err(Errno::EACCES)), "{r:?}");
-        denied(fs.0.remove(trip, OsStr::new("pic"), false));
-        denied(fs.0.remove(1, OsStr::new("Trip"), true));
+        denied(Inner::remove(&fs.0, trip, OsStr::new("pic"), false));
+        denied(Inner::remove(&fs.0, 1, OsStr::new("Trip"), true));
         denied(Inner::rename(
             &fs.0,
             trip,

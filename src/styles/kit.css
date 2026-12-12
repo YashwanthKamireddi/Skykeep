@@ -99,7 +99,7 @@
 /* A group of a toolbar's controls, floated together: one capsule, its controls round
    inside it, concentric. Nearly solid rather than a live blur — these sit over scrolling
    photos and lists, and every engine blurs what is behind again on every frame of a scroll:
-   measured (.uiverify/glass-frames.mjs), Photos' six capsules blurred took a scroll from
+   measured frame by frame, Photos' six capsules blurred took a scroll from
    16.7 to 200ms at p95 in Chromium and froze frames for 280ms. */
 .toolbar-group {
   display: inline-flex;
