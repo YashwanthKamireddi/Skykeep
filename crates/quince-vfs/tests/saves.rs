@@ -205,6 +205,50 @@ fn one_file(folder: &Folder, s: &Session) {
     );
 }
 
+/// A save over another device's: exactly one conflicted copy, holding this computer's save, the
+/// other device's document left as it saved it, nothing deleted or renamed.
+fn one_copy(folder: &Folder, s: &Session) {
+    let cloud = &folder.cloud;
+    let said = cloud.log();
+    let what = format!(
+        "{}: Apple heard {said:?}, refused {:?}; Apple has {:?}; here {:?}",
+        s.app,
+        cloud.refused.lock().unwrap(),
+        cloud.names(),
+        folder.here()
+    );
+    let (stem, ext) = s.doc.rsplit_once('.').unwrap();
+    let copies: Vec<String> = cloud
+        .names()
+        .into_iter()
+        .filter(|n| n.starts_with(&format!("{stem} (conflicted copy ")) && n.ends_with(ext))
+        .collect();
+    assert_eq!(copies.len(), 1, "exactly one conflicted copy: {what}");
+    assert!(
+        said.iter()
+            .all(|l| l.starts_with("upload ") || l.starts_with("replace ")),
+        "nothing deleted or renamed at Apple: {what}"
+    );
+    assert_eq!(
+        said.iter().filter(|l| l.starts_with("upload ")).count(),
+        1,
+        "the copy uploaded once: {what}"
+    );
+    assert!(
+        !said.iter().any(|l| *l == format!("replace {}", s.doc)),
+        "the other device's document never written over: {what}"
+    );
+    assert_eq!(cloud.bytes_of(s.doc).as_deref(), Some(THEIRS), "{what}");
+    assert_eq!(
+        cloud.bytes_of(&copies[0]).as_ref(),
+        s.saved.last(),
+        "the copy holds this computer's save: {what}"
+    );
+    let mut want = vec![s.doc.to_string(), copies[0].clone(), OTHER.to_string()];
+    want.sort();
+    assert_eq!(cloud.names(), want, "{what}");
+}
+
 /// `name`'s session saved three times, 700 ms apart, over a document nobody else changed, while
 /// each write to Apple takes 1.5 s: every save after the first lands while the last is still on
 /// its way (#169).
@@ -224,6 +268,25 @@ fn saves_one_file(name: &str) {
         },
     );
     one_file(&folder, &s);
+}
+
+/// `name`'s session saved once over a document another device saved after the program opened
+/// it here.
+fn conflict_is_one_copy(name: &str) {
+    let s = patterns::session(name, 1);
+    let cloud = Cloud::with(Some(s.doc));
+    let Some(folder) = Folder::mount(&cloud) else {
+        return;
+    };
+    play(
+        &folder,
+        &s,
+        Play {
+            saved_elsewhere: true,
+            ..Play::default()
+        },
+    );
+    one_copy(&folder, &s);
 }
 
 #[test]
@@ -289,6 +352,26 @@ fn microsoft_word() {
 #[test]
 fn microsoft_excel() {
     saves_one_file("excel");
+}
+
+#[test]
+fn obsidian_over_a_change_made_elsewhere() {
+    conflict_is_one_copy("obsidian");
+}
+
+#[test]
+fn libreoffice_over_a_change_made_elsewhere() {
+    conflict_is_one_copy("libreoffice");
+}
+
+#[test]
+fn microsoft_word_over_a_change_made_elsewhere() {
+    conflict_is_one_copy("word");
+}
+
+#[test]
+fn keepass_2_over_a_change_made_elsewhere() {
+    conflict_is_one_copy("keepass2");
 }
 
 /// A change made on another device that the program read before saving (Obsidian reloads a note

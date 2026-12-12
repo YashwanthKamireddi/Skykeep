@@ -78,6 +78,17 @@ struct Inner {
     /// Files deleted here whose delete at Apple waits for the save it may be part of, by folder
     /// and name (`vacate`).
     gone: Mutex<std::collections::HashMap<(String, String), Gone>>,
+    /// The version of each Apple file whose bytes the folder last gave a program, by Apple's id:
+    /// the version a program saving it next has (`served_or`).
+    served: Mutex<Served>,
+}
+
+/// What `Inner::served` keeps: each file's version as last given, and when, to let go of the
+/// oldest first.
+#[derive(Default)]
+struct Served {
+    by_id: std::collections::HashMap<String, (DriveItem, u64)>,
+    next: u64,
 }
 
 /// What a new file's first send is known by until it lands: its own local id
@@ -98,6 +109,11 @@ struct Gone {
 
 /// Each delete's own number (`Gone::id`).
 static GONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The most files whose served version is kept (`Inner::served`): the ones programs read
+/// lately, a few hundred bytes each. Past it, the oldest go, and a save of one of those is
+/// checked against the file as the folder shows it.
+const SERVED_MOST: usize = 4096;
 
 pub struct DriveFs(Arc<Inner>);
 
@@ -199,6 +215,7 @@ impl DriveFs {
             read_only: false,
             add_only: false,
             gone: Mutex::new(std::collections::HashMap::new()),
+            served: Mutex::new(Served::default()),
         }))
     }
 
@@ -631,6 +648,59 @@ impl Inner {
         taken
     }
 
+    /// `item` as a program saving it holds it: at the version whose bytes the folder last gave a
+    /// program (`read`), else as it stands. A file changed on another device and shown here
+    /// since, which the program never read, is then written over only at the version it had, and
+    /// Apple's refusal keeps both (#593's check). Without it a save went over the other device's
+    /// version: brought down a moment before by the folder being listed, it was what the folder
+    /// showed, though not what the program had. By Apple's id, not the inode: once a conflicted
+    /// copy has taken the file's inode, the other device's version under the file's name is
+    /// still one the program never read.
+    fn served_or(&self, item: &DriveItem) -> DriveItem {
+        let served = self
+            .served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match served.by_id.get(&item.drivewsid) {
+            Some((had, _)) => DriveItem {
+                etag: had.etag.clone(),
+                size: had.size,
+                ..item.clone()
+            },
+            None => item.clone(),
+        }
+    }
+
+    /// The bytes of `item` given to a program reading it (or written by one and sent).
+    fn serve(&self, item: &DriveItem) {
+        let mut served = self
+            .served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        served.next += 1;
+        let at = served.next;
+        if let Some((had, when)) = served.by_id.get_mut(&item.drivewsid) {
+            *when = at;
+            if had != item {
+                *had = item.clone();
+            }
+            return;
+        }
+        if served.by_id.len() >= SERVED_MOST {
+            if let Some(oldest) = served
+                .by_id
+                .iter()
+                .min_by_key(|(_, (_, when))| *when)
+                .map(|(id, _)| id.clone())
+            {
+                served.by_id.remove(&oldest);
+            }
+        }
+        served
+            .by_id
+            .insert(item.drivewsid.clone(), (item.clone(), at));
+    }
+
     fn with_pending<R>(&self, ino: u64, f: impl FnOnce(&mut Pending) -> R) -> Option<R> {
         let writes = self.writes.as_ref()?;
         let mut items = writes
@@ -908,7 +978,13 @@ impl Inner {
                         .clone()
                         .unwrap_or_else(|| crate::ROOT.to_string()),
                     name,
-                    replaces: Some(item.clone()),
+                    // Kept, its bytes are the file's as it stands, written further; cut to
+                    // nothing, it is written whole from what the program has (`served_or`).
+                    replaces: Some(if keep {
+                        item.clone()
+                    } else {
+                        self.served_or(item)
+                    }),
                     open: 0,
                     dirty: !keep,
                     generation: 0,
@@ -1129,6 +1205,8 @@ impl Inner {
                                     .lock()
                                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                                     .bind(ino, &sent.item);
+                                // What the program has is what was just sent.
+                                me.serve(&sent.item);
                                 // A save is written into the same file at Apple; should it
                                 // ever come back under another id, a file chosen to be kept on
                                 // this computer stays kept as its new self.
@@ -1251,7 +1329,7 @@ impl Inner {
                     None => return Ok(()),
                 }
             }
-            None => item.clone(),
+            None => me.served_or(item),
         };
         let id = GONE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         me.gone
@@ -1502,7 +1580,11 @@ impl Inner {
                         .remove(&tino);
                     w.drop_staging(tino);
                 }
-                let replaced = theirs.map_or(Some(titem), |t| t.replaces);
+                let replaced = match theirs {
+                    // Apple's file, at the version the program had (`served_or`).
+                    None => Some(me.served_or(&titem)),
+                    Some(t) => t.replaces,
+                };
                 // The file this one was copied from, if it was Apple's and is left behind by
                 // the rename, goes as a rename would take it.
                 if let Some(old) = p
@@ -1622,6 +1704,10 @@ impl Inner {
     fn set_aside(&self, ino: u64, item: &DriveItem, newname: &str) -> Result<(), Errno> {
         if self.pending(ino).is_none() {
             self.begin_writing(ino, item, true)?;
+            // Its bytes are the file's as it stands; what takes its name is the program's next
+            // version of what it had (`served_or`).
+            let had = self.served_or(item);
+            self.with_pending(ino, |now| now.replaces = Some(had));
         }
         let p = self.pending(ino).ok_or(Errno::EIO)?;
         self.restage(ino, &p.name, newname)?;
@@ -1686,6 +1772,7 @@ impl Inner {
             || crate::shown_name(&copy.display_name(), crate::Names::HERE),
             |p| p.name,
         );
+        self.serve(copy);
         let mut inodes = self
             .inodes
             .lock()
@@ -1731,6 +1818,14 @@ fn guarded(f: impl FnOnce()) {
 }
 
 impl Filesystem for DriveFs {
+    /// The kernel told to pass a truncating open on as one (`open`'s O_TRUNC): without it, it
+    /// opened the file as it stood and cut it after, so a save writing a file whole first copied
+    /// all of it here — fetched from Apple when it was not — only to throw it away.
+    fn init(&mut self, _req: &Request, config: &mut fuser::KernelConfig) -> std::io::Result<()> {
+        let _ = config.add_capabilities(fuser::InitFlags::FUSE_ATOMIC_O_TRUNC);
+        Ok(())
+    }
+
     /// The folder going away (Skykeep quitting, or restarting for an update): every delete still
     /// settling is made now (`Inner::vacate`).
     fn destroy(&mut self) {
@@ -1805,6 +1900,13 @@ impl Filesystem for DriveFs {
                     .is_ok();
                 if !ok {
                     return reply.error(Errno::EIO);
+                }
+                // Cut to nothing before anything was written since it was opened (opened, then
+                // ftruncate): written whole from what the program has, as a truncating open is.
+                if size == 0 && p.generation == 0 && !p.sending {
+                    if let Some(had) = p.replaces.as_ref().map(|r| inner.served_or(r)) {
+                        inner.with_pending(ino.0, |p| p.replaces = Some(had));
+                    }
                 }
                 inner.with_pending(ino.0, |p| {
                     p.dirty = true;
@@ -2091,6 +2193,7 @@ impl Filesystem for DriveFs {
             let Some(item) = inner.item(ino.0) else {
                 return reply.error(Errno::ENOENT);
             };
+            inner.serve(&item);
             // What a program reading here makes Skykeep download is counted under its name
             // (quince_record): the folder's reads are where a file manager or an indexer that
             // opens every file shows up.
