@@ -138,6 +138,21 @@ pub enum Launch {
 /// and is no start at all.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn launch(state: &State, me: &str, kept: Option<&str>, this: This, another: bool) -> Launch {
+    let back = kept.is_some_and(|k| k != me);
+    if this == This::Installed && state.refused.iter().any(|r| r == me) {
+        // Gone back from here: the kept copy, at once, until a newer version replaces this
+        // one — even while another launch is under way (the one still showing why it went
+        // back), so a second click never runs the version that can't start. With no copy left
+        // (the folder removed), this one runs: there is nothing else.
+        return if back {
+            Launch::Kept {
+                tell: false,
+                state: None,
+            }
+        } else {
+            Launch::Start(None)
+        };
+    }
     if another {
         return Launch::Start(None);
     }
@@ -150,19 +165,6 @@ pub fn launch(state: &State, me: &str, kept: Option<&str>, this: This, another: 
                 .map_or(Launch::Start(None), Launch::Installed);
         }
         This::Installed => {}
-    }
-    let back = kept.is_some_and(|k| k != me);
-    if state.refused.iter().any(|r| r == me) {
-        // Gone back from here: the kept copy, at once, until a newer version replaces this
-        // one. With no copy left (the folder removed), this one runs: there is nothing else.
-        return if back {
-            Launch::Kept {
-                tell: false,
-                state: None,
-            }
-        } else {
-            Launch::Start(None)
-        };
     }
     if state.good.as_deref() == Some(me) {
         return Launch::Start(None);
@@ -769,6 +771,23 @@ mod tests {
         assert_eq!(
             launch(&s, "0.2.1", Some("0.2.0"), INSTALLED, true),
             Launch::Start(None)
+        );
+    }
+
+    /// A launch while the one that went back is still saying why (or the kept copy is running)
+    /// goes to the kept copy too: it never runs the version that can't start here.
+    #[test]
+    fn a_launch_beside_the_one_that_went_back_goes_back_too() {
+        let s = State {
+            refused: vec!["0.2.1".into()],
+            ..good("0.2.0")
+        };
+        assert_eq!(
+            launch(&s, "0.2.1", Some("0.2.0"), INSTALLED, true),
+            Launch::Kept {
+                tell: false,
+                state: None
+            }
         );
     }
 
