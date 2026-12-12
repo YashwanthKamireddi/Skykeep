@@ -142,13 +142,20 @@ export function whySaid(a: Approval): string | null {
   return t("connections.words.why", { name: a.clientName, what });
 }
 
-/** Where the change writes may be shared with others. */
+/** Where the change writes is shared with others, or may be: whom one place reaches, where
+ *  the library knows. */
 export function sharedSaid(a: Approval): string | null {
   const s = a.sharedIn;
   if (!s || s.places.length === 0) return a.shared;
-  return s.note
-    ? t("connections.card.sharedNote", { title: joined(s.places.map(quoted)) })
-    : t("connections.card.shared", { place: joined(s.places) });
+  const facts = { place: joined(s.places), title: joined(s.places.map(quoted)) };
+  const r = s.reach;
+  if (r?.key === "public") return t(s.note ? "connections.card.publishedNote" : "connections.card.published", facts);
+  if (r?.key === "people" && r.count != null) {
+    const n = plural(r.count);
+    return t(s.note ? `connections.card.sharedNoteWith${n}` : `connections.card.sharedWith${n}`, { ...facts, count: counted(r.count) });
+  }
+  if (r?.key === "people") return t(s.note ? "connections.card.sharedNoteOthers" : "connections.card.sharedOthers", facts);
+  return t(s.note ? "connections.card.sharedNote" : "connections.card.shared", facts);
 }
 
 /** "Allow adding to Groceries for the next 30 minutes", where adds may go on for a while. */

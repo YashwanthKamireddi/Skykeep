@@ -8,10 +8,12 @@
 //! those), a locked note, guests on an event (Apple would email them). Text written has its
 //! hidden steering characters taken out, as text read does.
 //!
-//! What may still reach other people: a reminder list, a calendar or one of your own notes or
-//! folders can be shared out by you, and the library doesn't hold whether it is. So every
-//! write into one is planned as "may be shared" ([`Plan::shared`]), and the broker asks the
-//! person before it, whatever the connection's Ask First setting — never assumed private.
+//! What may still reach other people: a reminder list, a calendar, or one of your own notes or
+//! folders can be shared out by you. The library keeps whom each reaches, as Apple last said
+//! (quince-core sharing.rs). A write into a place known to be the person's alone follows the
+//! level they chose; one into a place shared — or not known, never assumed private — is planned
+//! with where it reaches ([`Plan::shared`]), and the broker asks the person before it, whatever
+//! the connection's Ask First setting, the card saying whom it reaches.
 //!
 //! The plan is made twice: once to ask, and again under the library's lock right before it is
 //! made, so nothing that changed while the person was deciding (a note locked, a list deleted,
@@ -25,6 +27,7 @@ use crate::reads::library_error;
 use crate::times;
 use crate::words::{About, Act, Action, Shared};
 use jiff::tz::TimeZone;
+use quince_core::sharing::{Place, Sharing};
 use quince_core::Library;
 use quince_sync::calendar::{EventSave, CALENDAR};
 use quince_sync::notes::NOTES;
@@ -49,22 +52,53 @@ pub struct Plan {
     pub action: Action,
     /// Every item, as the approval card lists them.
     pub items: Vec<Item>,
-    /// Where it writes, when that place may be shared with other people ("Groceries"): the
-    /// card says so, and the write always asks first.
+    /// Where it writes, when that place is shared with other people or may be ("Groceries",
+    /// shared with 2 people): the card says so, and the write always asks first. `None` when
+    /// every place it writes into is known to be the person's alone.
     pub shared: Option<Shared>,
     steps: Vec<Step>,
 }
 
 impl Plan {
-    /// Whether `other` is the same change as this one, for what the person saw: a plan made
-    /// again before writing must match the one they allowed.
+    /// Whether this plan, made again right before writing, is the same change as `allowed`,
+    /// for what the person saw: and where it writes reaches no wider than when it was allowed
+    /// — a change that went ahead without asking because its place was the person's alone, or
+    /// one allowed for a list shared with 2, isn't written once it reaches more.
     #[must_use]
-    pub fn same_as(&self, other: &Plan) -> bool {
-        self.service == other.service
-            && self.verb == other.verb
-            && self.into == other.into
-            && self.items == other.items
-            && self.action == other.action
+    pub fn same_as(&self, allowed: &Plan) -> bool {
+        self.service == allowed.service
+            && self.verb == allowed.verb
+            && self.into == allowed.into
+            && self.items == allowed.items
+            && self.action == allowed.action
+            && self.reach_rank() <= allowed.reach_rank()
+    }
+
+    /// How widely where it writes reaches, for comparing two plans of one change: the
+    /// person's alone, then not known, then people (more is wider; uncounted widest of them),
+    /// then anyone with the link.
+    fn reach_rank(&self) -> u64 {
+        match &self.shared {
+            None => 0,
+            Some(Shared { reach: None, .. }) => 1,
+            Some(Shared {
+                reach: Some(Sharing::People { count: Some(n) }),
+                ..
+            }) => 2 + u64::from(*n),
+            Some(Shared {
+                reach: Some(Sharing::People { count: None }),
+                ..
+            }) => u64::MAX - 1,
+            Some(Shared {
+                reach: Some(Sharing::Public),
+                ..
+            }) => u64::MAX,
+            // Never planned: a place that is the person's alone is left out of `shared`.
+            Some(Shared {
+                reach: Some(Sharing::Private),
+                ..
+            }) => 1,
+        }
     }
 
     /// What the program wants, in English, after "wants to": "add 3 reminders to Groceries".
@@ -180,6 +214,11 @@ pub struct Entry {
 
 fn bad(code: &str, message: impl Into<String>, next: impl Into<String>) -> ToolError {
     ToolError::new(code, message, next)
+}
+
+/// Whom `guid`, a place of the kind `place`, reaches besides the person; `None` not known.
+fn reach(library: &Library, place: Place, guid: &str) -> Result<Option<Sharing>, ToolError> {
+    library.sharing(place, guid).map_err(|e| library_error(&e))
 }
 
 /// A title cut to what a card or a sentence can hold.
@@ -318,10 +357,11 @@ fn reminders_create(library: &Library, args: &Args, zone: &TimeZone) -> Result<P
         title: (wanted.len() == 1).then(|| short(&wanted[0].0)),
         place: Some(list_title.clone()),
     };
+    let reaches = reach(library, Place::ReminderList, &list)?;
     Ok(Plan {
         service: REMINDERS,
         verb: Verb::Create,
-        shared: Some(Shared::place(&list_title)),
+        shared: Shared::of(vec![(list_title.clone(), reaches)], false),
         into: Some((list.clone(), list_title)),
         action,
         items,
@@ -356,7 +396,8 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
     })?;
     let mut steps = Vec::new();
     let mut items = Vec::new();
-    let mut lists: Vec<String> = Vec::new();
+    // Each list a reminder is in, once, by id and name.
+    let mut lists: Vec<(String, String)> = Vec::new();
     let titles: Vec<(String, String)> = library
         .reminder_lists()
         .map_err(|e| library_error(&e))?
@@ -384,8 +425,8 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
             .iter()
             .find(|(g, _)| *g == r.list_guid)
             .map_or_else(|| "Reminders".to_string(), |(_, t)| t.clone());
-        if !lists.contains(&list) {
-            lists.push(list.clone());
+        if !lists.iter().any(|(id, _)| *id == r.list_guid) {
+            lists.push((r.list_guid.clone(), list.clone()));
         }
         items.push(Item {
             title: visible(&r.title),
@@ -409,13 +450,14 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
         title: (items.len() == 1).then(|| short(&items[0].title)),
         place: None,
     };
+    let places = lists
+        .into_iter()
+        .map(|(id, title)| Ok((title, reach(library, Place::ReminderList, &id)?)))
+        .collect::<Result<Vec<_>, ToolError>>()?;
     Ok(Plan {
         service: REMINDERS,
         verb: Verb::Complete,
-        shared: Some(Shared {
-            places: lists,
-            note: false,
-        }),
+        shared: Shared::of(places, false),
         into: None,
         action,
         items,
@@ -468,16 +510,15 @@ fn notes_create(library: &Library, args: &Args) -> Result<Plan, ToolError> {
     let (folder, folder_title) = folder_for(library, args.opt_text("folder")?.as_deref())?;
     let (title, _) = quince_icloud::notes::title_and_snippet(&text);
     let title = short(&title);
+    let folder_id = folder
+        .clone()
+        .unwrap_or_else(|| quince_icloud::notes::DEFAULT_FOLDER.into());
+    let reaches = reach(library, Place::NoteFolder, &folder_id)?;
     Ok(Plan {
         service: NOTES,
         verb: Verb::Create,
-        shared: Some(Shared::place(&folder_title)),
-        into: Some((
-            folder
-                .clone()
-                .unwrap_or_else(|| quince_icloud::notes::DEFAULT_FOLDER.into()),
-            folder_title.clone(),
-        )),
+        shared: Shared::of(vec![(folder_title.clone(), reaches)], false),
+        into: Some((folder_id, folder_title.clone())),
         action: Action {
             act: Act::NoteAdd,
             service: NOTES.into(),
@@ -548,13 +589,11 @@ fn notes_append(library: &Library, args: &Args) -> Result<Plan, ToolError> {
         format!("\n{text}")
     };
     let title = short(&visible(&note.title));
+    let reaches = reach(library, Place::Note, &id)?;
     Ok(Plan {
         service: NOTES,
         verb: Verb::Edit,
-        shared: Some(Shared {
-            places: vec![title.clone()],
-            note: true,
-        }),
+        shared: Shared::of(vec![(title.clone(), reaches)], true),
         into: None,
         action: Action {
             act: Act::NoteAppend,
@@ -673,10 +712,11 @@ fn calendar_create_event(
         notes: None,
         etag: None,
     };
+    let reaches = reach(library, Place::Calendar, &calendar.guid)?;
     Ok(Plan {
         service: CALENDAR,
         verb: Verb::Create,
-        shared: Some(Shared::place(&calendar_title)),
+        shared: Shared::of(vec![(calendar_title.clone(), reaches)], false),
         into: Some((calendar.guid.clone(), calendar_title.clone())),
         action: Action {
             act: Act::EventAdd,

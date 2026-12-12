@@ -109,9 +109,11 @@ pub struct ApprovalView {
     pub why: Option<String>,
     /// The same reason in parts: what it read, and whose it may be.
     pub others: Option<Others>,
-    /// Where it writes may be shared with others, said plainly.
+    /// Where it writes is shared with others, or may be, said plainly: whom it reaches where
+    /// the library knows.
     pub shared: Option<String>,
-    /// The same in parts: that place's name, for the window to say it in its reader's language.
+    /// The same in parts: that place's name and whom it reaches, for the window to say it in
+    /// its reader's language.
     pub shared_in: Option<Shared>,
     /// What can't be undone, said on the card (a delete).
     pub consequence: Option<String>,
@@ -952,8 +954,9 @@ impl<H: Host> Broker<H> {
                 return Err(paused_error(&paused));
             }
         }
-        // Whether to ask the person: the connection asks before changes; the place may be shared
-        // with others; or it read lately what others may have written. Only an add into a place
+        // Whether to ask the person: the connection asks before changes; the place is shared
+        // with others, or not known to be the person's alone; or it read lately what others may
+        // have written. Only an add into a place
         // the person allowed for a while, with nothing read from others since, goes ahead.
         let (others, allowed_until) = {
             let mut state = lock(&self.state);

@@ -24,6 +24,7 @@ pub mod reminders;
 pub mod schema;
 pub mod search;
 pub mod shared;
+pub mod sharing;
 
 use rusqlite::Connection;
 use std::path::Path;
