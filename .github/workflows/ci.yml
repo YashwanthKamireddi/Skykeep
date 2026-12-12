@@ -277,16 +277,9 @@ jobs:
       # the tests that move a lot of data still run fast; the same tests run, with debug
       # assertions as before. A flag, not a CARGO_ variable: rust-cache's key hashes those.
       - if: steps.scope.outputs.scope != 'none'
-        run: cargo nextest run ${{ steps.scope.outputs.sel }} --locked --config profile.dev.opt-level=0 --profile ci --timings
+        run: cargo nextest run ${{ steps.scope.outputs.sel }} --locked --config profile.dev.opt-level=0 --profile ci
         env:
           TZ: America/Chicago
-      # EXPERIMENT (reverted before merge): the compile's critical path, for the CI speed study.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: timings-linux-tests
-          path: target/cargo-timings/cargo-timing.html
-          if-no-files-found: ignore
       # The keyring code against a real, throwaway gnome-keyring on a private bus (scripts/check.sh's
       # "real keyring"): what the keyring crate saved reads with ours, and a burst is survived.
       # The ignored tests below run through nextest with the suite's own selection, so they

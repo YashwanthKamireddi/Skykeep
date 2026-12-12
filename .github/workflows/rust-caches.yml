@@ -19,9 +19,7 @@ name: Rust caches
 
 on:
   push:
-    # EXPERIMENT (reverted before merge): ci/fastest too, as a workflow only on a branch can't be
-    # dispatched.
-    branches: [main, ci/fastest]
+    branches: [main]
     paths:
       - Cargo.lock
       - Cargo.toml
@@ -80,8 +78,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: linux-dev
-          # EXPERIMENT (reverted before merge): also saved on ci/fastest, so its proof runs start warm.
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/fastest' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -123,10 +120,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # EXPERIMENT (reverted before merge): also saved on ci/fastest, so its proof runs start warm.
       - uses: ./.github/actions/windows-setup
         with:
-          save: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/fastest' }}
+          save: ${{ github.ref == 'refs/heads/main' }}
           cache: windows-test
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
