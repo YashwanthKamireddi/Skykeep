@@ -85,8 +85,6 @@ modules:
         XDG_CACHE_HOME: /run/build/skykeep/flatpak-node/cache
         npm_config_cache: /run/build/skykeep/flatpak-node/npm-cache
         npm_config_offline: 'true'
-        # esbuild's binary, placed by node-sources.json for the build architecture.
-        ESBUILD_BINARY_PATH: /run/build/skykeep/flatpak-node/cache/esbuild/bin/esbuild-current
     build-commands:
       # The frontend into dist/, which tauri::generate_context! embeds at compile time.
       - npm ci --offline --no-audit --no-fund

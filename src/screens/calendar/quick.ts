@@ -95,11 +95,11 @@ export function parseQuick(text: string, now: Date = new Date(), dmy: boolean = 
   /** "Tonight": a bare hour is the evening's, and with none it is seven. */
   let evening = false;
 
-  /** Take the first match of `re` out of what is left, and hand its groups to `use`. */
-  const take = (re: RegExp, use: (m: RegExpExecArray) => boolean | void) => {
+  /** Take the first match of `re` out of what is left, and hand its groups to `apply`. */
+  const take = (re: RegExp, apply: (m: RegExpExecArray) => boolean | void) => {
     const m = re.exec(rest);
     if (!m) return false;
-    if (use(m) === false) return false;
+    if (apply(m) === false) return false;
     rest = `${rest.slice(0, m.index)} ${rest.slice(m.index + m[0].length)}`;
     return true;
   };
