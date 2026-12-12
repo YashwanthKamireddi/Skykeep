@@ -34,9 +34,9 @@ on:
 permissions:
   contents: read
 
-# Only the newest commit's caches are worth keeping.
+# Only the newest commit's caches are worth keeping; a run on another branch never cancels main's.
 concurrency:
-  group: rust-caches
+  group: rust-caches-${{ github.ref }}
   cancel-in-progress: true
 
 env:
