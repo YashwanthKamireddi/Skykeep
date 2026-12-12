@@ -121,7 +121,14 @@ jobs:
         run: >-
           cargo nextest run --workspace --exclude quince-mobile --exclude uniffi-bindgen
           --exclude quince-probe --lib --bins --tests --locked --profile ci-windows
-          --config profile.dev.opt-level=0 --config profile.dev.debug=false
+          --config profile.dev.opt-level=0 --config profile.dev.debug=false --timings
+      # EXPERIMENT (reverted before merge): the compile's critical path, for the CI speed study.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: timings-windows-tests
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
 
   # iCloud Drive in File Explorer on this Windows: a cloud folder registered, listed and read by
   # another process, its output shown (whether the shell took the registration). With the
@@ -213,10 +220,17 @@ jobs:
           if [ "$SIGNED" = true ]; then
             npx tauri build --config packaging/windows/bundle-windows.json --no-bundle
           else
-            npx tauri build --config packaging/windows/bundle-windows.json
+            npx tauri build --config packaging/windows/bundle-windows.json -- --timings
           fi
           # The provider is in the installers: a missing DLL is a broken feature, not a quiet one.
           ls target/release/quince_thumbs.dll
+      # EXPERIMENT (reverted before merge): the release compile's critical path.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: timings-windows-build
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
       - if: github.ref == 'refs/heads/main' && inputs.ref == '' && steps.bundler-tools.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
