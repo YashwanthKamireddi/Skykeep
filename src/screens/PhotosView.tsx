@@ -3,8 +3,6 @@
  * for how many across; a photo opens on a dark stage with the arrows to go through them. Everything draws from the local library at once; thumbnails come
  * from the disk cache and are fetched once.
  */
-import { dateLocale } from "../lib/when";
-import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { t, activeLanguage, plural, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { useUndoDelete } from "../lib/undo";
@@ -210,6 +208,7 @@ const SHOWN = 54;
 const GAP = 2;
 const REACH = 30;
 function Filmstrip({ photos, at, onPick }: { photos: PhotoList; at: number; onPick: (index: number) => void }) {
+  const { t } = useI18n();
   // Its slips' photos as they land: the screen no longer draws again for every page (see
   // PhotosView's store subscription), so the strip watches the store itself.
   useSyncExternalStore(photos.store.subscribe, () => photos.store.version);
@@ -403,7 +402,7 @@ const Tile = memo(function Tile({
   act: Acts;
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const { dateLocale, plural, t, withHourCycle } = useI18n();
   const born = useRef(performance.now());
   // Just arrived from the phone: its picture fades in once, briefly — the one thing that moves.
   const arriving = useRef<boolean | null>(null);
@@ -1025,7 +1024,7 @@ const Month = memo(function Month({
 
 export function PhotosView() {
   // Read through the hook so the screen draws again when the language changes.
-  const { t } = useI18n();
+  const { t, plural, withHourCycle, lang } = useI18n();
   const revision = useRevision("photos");
   /** Flag changes on their way to Apple, and those it turned down (kept, to send again). */
   const outbox = useOutbox("photos");
@@ -4366,7 +4365,7 @@ export function PhotosView() {
                   {videoBase && (
                     <p className="px-video-note" role="status">
                       {videoSupport && videoSupport.missing.length > 0
-                        ? t("photos.videoMissing", { what: new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(videoSupport.missing) })
+                        ? t("photos.videoMissing", { what: new Intl.ListFormat(lang, { type: "conjunction" }).format(videoSupport.missing) })
                         : t("photos.videoCantPlay")}
                     </p>
                   )}

@@ -1,6 +1,7 @@
 import { Fragment, createElement, useSyncExternalStore, type ReactNode } from "react";
 import en from "../locales/en.json" with { type: "json" };
-import { useHourCycle } from "./hourCycle.ts";
+import { onHourCycle, said as clockSaid, twelveHour, withHourCycle } from "./hourCycle.ts";
+import { dateLocale, dateText, rangeText, timeText, twelveHourClock } from "./when.ts";
 
 /**
  * Every language the interface speaks, by BCP 47 tag, with its own name for the picker. Adding
@@ -63,7 +64,12 @@ export function loadLanguage(lang: ResolvedLanguage): Promise<void> {
 }
 
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+/** Counts every change of language, or of its strings coming in (`useI18n`'s snapshot). */
+let generation = 0;
+const notify = () => {
+  generation++;
+  listeners.forEach((l) => l());
+};
 
 /** Subscribe to language changes (compatible with useSyncExternalStore). */
 /** Hear every change of language, in this window or another (`followLanguage`). */
@@ -215,10 +221,71 @@ export function rich(text: string): ReactNode {
   return createElement(Fragment, null, ...parts);
 }
 
-/** The language and `t`, redrawing the component when the language changes, or the clock its
- * times are written in (Settings › Time Format, hourCycle.ts), which is the locale's too. */
-export function useI18n() {
-  const lang = useSyncExternalStore(subscribeLanguage, activeLanguage, activeLanguage);
-  useHourCycle();
-  return { t, lang, choice: storedLanguage(), setLanguage };
+/**
+ * Everything a component writes words and times with, in the language and the clock now in
+ * effect. The functions read the window's language and clock when called; what makes them
+ * safe to draw with is that the whole set is a new value whenever either changes (or a
+ * language's strings come in), so the React Compiler's memoized output that used one of them
+ * is worked out again, and a row drawn in English is redrawn in German. Read with `useI18n`
+ * while drawing. Called directly instead (`t`, `dateText`, … imported), they suit only an
+ * event handler, an effect or code outside React, which always run at the moment they mean.
+ */
+export type Words = {
+  t: Translate;
+  plural: (n: number) => "One" | "Many";
+  appName: (key: string) => string | null;
+  dateText: typeof dateText;
+  timeText: typeof timeText;
+  rangeText: typeof rangeText;
+  withHourCycle: typeof withHourCycle;
+  dateLocale: typeof dateLocale;
+  twelveHourClock: typeof twelveHourClock;
+  twelveHour: typeof twelveHour;
+  /** The language shown, and the choice in Settings ("auto" follows the system). */
+  lang: ResolvedLanguage;
+  choice: LanguageChoice;
+  setLanguage: typeof setLanguage;
+};
+
+const snapshot = () => `${generation}:${storedLanguage()}:${activeLanguage()}:${clockSaid()}`;
+function subscribeWords(fn: () => void) {
+  const stopLanguage = subscribeLanguage(fn);
+  const stopClock = onHourCycle(fn);
+  return () => {
+    stopLanguage();
+    stopClock();
+  };
 }
+
+let made: { at: string; words: Words } | null = null;
+function wordsAt(at: string): Words {
+  if (made?.at !== at) {
+    made = {
+      at,
+      words: {
+        t: (key, params) => t(key, params),
+        plural: (n) => plural(n),
+        appName: (key) => appName(key),
+        dateText: (date, options) => dateText(date, options),
+        timeText: (date, options) => timeText(date, options),
+        rangeText: (start, end, options) => rangeText(start, end, options),
+        withHourCycle: (options) => withHourCycle(options),
+        dateLocale: () => dateLocale(),
+        twelveHourClock: () => twelveHourClock(),
+        twelveHour: (locale) => twelveHour(locale),
+        lang: activeLanguage(),
+        choice: storedLanguage(),
+        setLanguage,
+      },
+    };
+  }
+  return made.words;
+}
+
+/** The window's words as they are now (`Words`), redrawing the component when they change. */
+export function useI18n(): Words {
+  return wordsAt(useSyncExternalStore(subscribeWords, snapshot, snapshot));
+}
+
+/** The same set outside drawing: for a handler or effect handing a helper its `Words`. */
+export const wordsNow = (): Words => wordsAt(snapshot());

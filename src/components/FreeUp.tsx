@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
-import { useI18n, type Key, plural } from "../lib/i18n";
+import { useI18n, type Key } from "../lib/i18n";
 import { dateLocale } from "../lib/when";
 import { icloudSize } from "../lib/icloudSize";
 import {
@@ -77,7 +77,7 @@ function FreeUpSheet({
   folder: string;
   onClose: (freed: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t, dateLocale, plural } = useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   const [what, setWhat] = useState<"photos" | "drive">("photos");
@@ -374,7 +374,7 @@ function toggled(set: Set<string>, id: string): Set<string> {
 /** One month: its name, count and size, and its photos — drawn only once it scrolls near view,
  *  so a library of tens of thousands opens as fast as one of ten. */
 function Month({ month, kept, onToggle }: { month: MonthGroup; kept: Set<string>; onToggle: (id: string) => void }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const ref = useRef<HTMLElement | null>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {

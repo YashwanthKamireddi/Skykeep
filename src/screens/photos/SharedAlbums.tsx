@@ -5,7 +5,7 @@
  * a card opens the album in the grid, to look through, copy and save. Making albums, adding to
  * them and comments come once Apple's ways of writing them are mapped.
  */
-import { t } from "../../lib/i18n";
+import { t, useI18n } from "../../lib/i18n";
 import { dateLocale } from "../../lib/when";
 import { EmptyState } from "../../components/EmptyState";
 import { PaneTitle } from "../../components/PaneTitle";
@@ -30,6 +30,7 @@ function Cover({ id }: { id: string | null }) {
 }
 
 export function SharedAlbums({ onError, onOpen }: { onError: (message: string) => void; onOpen: (album: SharedAlbum) => void }) {
+  const { t } = useI18n();
   const [albums, setAlbums] = useState<SharedAlbum[] | null>(null);
   // Read again whenever a sync changed Photos: an album new, changed or gone redraws the page.
   const revision = useRevision("photos");

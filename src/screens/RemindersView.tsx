@@ -1,7 +1,7 @@
 import { dateLocale, dateText, dayOf, pad2, timeText, useClock } from "../lib/when";
-import { useHourCycle, withHourCycle } from "../lib/hourCycle";
+import { withHourCycle } from "../lib/hourCycle";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
+import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { refusedLink, outsideHref } from "../lib/links";
 import { composing } from "../lib/keys";
@@ -368,7 +368,7 @@ const sameSelection = (a: Selection, b: Selection) =>
 
 export function RemindersView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  useI18n();
+  const { dateText, plural, t } = useI18n();
   const [lists, setLists] = useState<ReminderList[]>([]);
   /** Each list by its id: every row looks its own up, and a search through the array per row
    *  was a thousand walks of it per draw. */
@@ -2998,6 +2998,7 @@ function SectionAdd({ line, name, onAdd, onTyping }: {
   onAdd: (title: string) => Promise<boolean>;
   onTyping: (typing: boolean) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
   return (
     <li className="rx-row rx-section-add" data-line={line}>
@@ -3044,6 +3045,7 @@ const AddReminder = memo(function AddReminder({
   target: string;
   onChooseList: (guid: string) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState("");
   /** The line is added exactly as typed, its dates and marks left in the title (the preview's
    *  Add as Typed). Cleared once the line changes or is added. */
@@ -3216,7 +3218,7 @@ const ReminderRow = memo(function ReminderRow({
   kids, kidsHidden,
 }: ReminderRowProps) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const { t } = useI18n();
   const due = reminder.dueAt === null ? null : dueLabel(reminder.dueAt, dated, reminder.allDay);
   const repeat = repeatLabel(reminder);
   const mark = priorityMark(reminder.priority);
@@ -3711,6 +3713,7 @@ const ReminderRow = memo(function ReminderRow({
  * in it adds them.
  */
 function NextReminder({ line, subtask, onAdd, onCancel }: { line: number; subtask: boolean; onAdd: (text: string, goOn: boolean) => void; onCancel: () => void }) {
+  const { t } = useI18n();
   const done = useRef(false);
   return (
     <li className={`rx-row rx-next${subtask ? " is-subtask" : ""}`} data-line={line}>
@@ -3829,6 +3832,7 @@ function ListInfo({ list, onClose, onDone }: {
   onClose: () => void;
   onDone: (title: string, colour: string | null, emblem: string | null | undefined) => void;
 }) {
+  const { t } = useI18n();
   const [title, setTitle] = useState(list.title);
   // The list's icon as it is, `default` being the plain list as no icon is (BadgeEmblem).
   const had = list.emblem && list.emblem !== "default" ? list.emblem : null;
@@ -3929,6 +3933,7 @@ function ListInfo({ list, onClose, onDone }: {
  * day — all day, no alert; on, at the time chosen. Each change is saved when it is made.
  */
 function DueField({ reminder, onChange }: { reminder: Reminder; onChange: (day: string, time: string | null) => void }) {
+  const { t } = useI18n();
   // Read on the clock of the reminder's own zone, where it has one.
   const w = reminder.dueAt === null ? null : reminder.allDay ? localWall(reminder.dueAt) : wallIn(zoneOf(reminder), reminder.dueAt);
   const day = w ? `${w.y}-${pad2(w.m)}-${pad2(w.d)}` : "";
@@ -3977,6 +3982,7 @@ function DueField({ reminder, onChange }: { reminder: Reminder; onChange: (day: 
  * the change (REMINDER_DETAIL_WRITES); until then shown only where there is one.
  */
 function UrlField({ reminder, url, onSave }: { reminder: Reminder; url: string | null; onSave: (url: string | null) => void }) {
+  const { t } = useI18n();
   if (!REMINDER_DETAIL_WRITES) {
     if (!url) return null;
     // A link of a kind Skykeep does not open (lib/links.ts) is shown, never followed.
@@ -4032,6 +4038,7 @@ function EarlyField({ reminder, alerts, onChange }: {
   alerts: { count: number; unit: number }[];
   onChange: (alert: [number, number] | null) => void;
 }) {
+  const { t } = useI18n();
   const said = alerts.map((a) => earlyText(a.count, a.unit)).join(", ");
   if (!REMINDER_DETAIL_WRITES) {
     if (!alerts.length) return null;
@@ -4094,6 +4101,7 @@ function TagsField({ reminder, tags, known, onOpen, onAdd, onRemove }: {
   onAdd: (name: string) => void;
   onRemove: (name: string) => void;
 }) {
+  const { t } = useI18n();
   const [typed, setTyped] = useState("");
   /** Whether the field is being typed in: the suggestions show only then. */
   const [typing, setTyping] = useState(false);
@@ -4267,6 +4275,7 @@ function RepeatField({ reminder, rule, onChange }: {
   rule: RepeatRule | null;
   onChange: (repeat: { frequency: number; interval: number } | null, endAt: number | null, days?: number[]) => void;
 }) {
+  const { t } = useI18n();
   const [customOpen, setCustomOpen] = useState(false);
   const days = rule?.daysOfWeek ?? [];
   useEffect(() => setCustomOpen(false), [reminder.guid]);
@@ -4456,6 +4465,7 @@ function RepeatField({ reminder, rule, onChange }: {
 
 /** The phone's Time Zone row, and Urgent where it is on. */
 function ZoneAndUrgent({ reminder, more }: { reminder: Reminder; more: ReminderMore }) {
+  const { t } = useI18n();
   const zone = more.timeZone;
   const timed = reminder.dueAt !== null && !reminder.allDay;
   const named = zone && timed ? zoneName(zone, reminder.dueAt!) : null;
@@ -4486,6 +4496,7 @@ function ZoneAndUrgent({ reminder, more }: { reminder: Reminder; more: ReminderM
 
 /** Places & People: where it rings, and who it comes up for when messaging. */
 function PlacesAndPeople({ more }: { more: ReminderMore }) {
+  const { t } = useI18n();
   const { location, messaging } = more;
   if (!location && !messaging) return null;
   const side = location?.proximity === "arriving" ? t("reminders.proximityArriving") : location?.proximity === "leaving" ? t("reminders.proximityLeaving") : null;

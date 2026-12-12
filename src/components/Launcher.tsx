@@ -12,7 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { SYNCED, type ServiceReport } from "../lib/ipc";
 import { freshness } from "../lib/sync";
-import { appName, useI18n, t } from "../lib/i18n";
+import { useI18n, t } from "../lib/i18n";
 import { withHourCycle } from "../lib/hourCycle";
 import { shortFailure } from "../lib/failureWords";
 import notesIcon from "../assets/apps/notes.png";
@@ -101,7 +101,7 @@ export function Launcher({
   syncing: boolean;
   driveFree: string | null;
 }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const [summary, setSummary] = useState<Summary | null>(null);
   const read = useCallback(() => {
     void invoke<Summary>("launcher_summary").then(setSummary, () => {});

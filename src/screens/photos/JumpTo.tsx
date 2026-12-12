@@ -3,7 +3,7 @@
  * year's months as tiles with a photo from each, in the calendar's order. A tile takes the grid
  * to that month. Only months the library has photos in are offered.
  */
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { dateText } from "../../lib/when";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fitSrc } from "../../lib/ipc";
@@ -30,6 +30,7 @@ export function JumpTo({
   onPick: (label: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const years = useMemo(() => [...new Set(months.map((m) => m.year))].sort((a, b) => b - a), [months]);
   const startYear = months.find((m) => m.label === current)?.year ?? years[0];
   const [year, setYear] = useState(startYear);

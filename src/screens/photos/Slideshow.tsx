@@ -16,7 +16,7 @@
  *
  * A picture that cannot be had is passed over, never shown as a black frame.
  */
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { api, fitSrc, turnStyle, type Photo, type Turn } from "../../lib/ipc";
@@ -84,6 +84,7 @@ export function Slideshow({
   videoBase?: string | null;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const first = Math.max(0, Math.min(start, ids.length - 1));
   const have = useRef(new Map<string, Photo>());
   /** The photo at `i`, fetched with the few after it when it is not here. */

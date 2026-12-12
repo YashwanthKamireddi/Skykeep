@@ -15,7 +15,7 @@ import { SERVICE_ICONS } from "./serviceIcons";
 import { useModalFocus } from "../lib/focus";
 import { copyText } from "../lib/clipboard";
 import { onWindows } from "../lib/platform";
-import { appName, useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key } from "../lib/i18n";
 import { useInUse } from "../lib/inUse";
 import { LEVELS, SERVICES, connectionsApi, type Connection, type Level, type Service, type Setup } from "../lib/connections";
 import { said } from "../lib/connectionWords";
@@ -65,7 +65,7 @@ export function AddSheet({
   connections: Connection[];
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   useModalFocus(sheetRef);

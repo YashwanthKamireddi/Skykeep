@@ -18,7 +18,7 @@ import { Picker } from "./Picker";
 import { toast, useErrorToast } from "./Toast";
 import { AddSheet } from "./ConnectionAdd";
 import { servicesSaid } from "./InUse";
-import { activeLanguage, appName, plural, useI18n } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { dateText, timeText } from "../lib/when";
 import { api, SYNCED } from "../lib/ipc";
 import { useInUse, useTick } from "../lib/inUse";
@@ -74,7 +74,8 @@ const timeSaid = (at: number) => timeText(new Date(at * 1000), { hour: "numeric"
 /** A connection's mark: its first letter on a plain tile. Skykeep has no picture of another
  *  app and fetches none, so none is pretended. */
 function Mark({ name, large }: { name: string; large?: boolean }) {
-  const letter = [...name.trim()][0]?.toLocaleUpperCase(activeLanguage()) ?? "?";
+  const { lang } = useI18n();
+  const letter = [...name.trim()][0]?.toLocaleUpperCase(lang) ?? "?";
   return (
     <span className={`connect-mark${large ? " is-large" : ""}`} aria-hidden="true">
       {letter}
@@ -393,10 +394,10 @@ function ConnectionRow({
   onOpen: () => void;
   onResume: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, appName, lang } = useI18n();
   const allowed = SERVICES.filter((s) => levelOf(c, s) !== "off").map((s) => appName(s) ?? s);
   const what = allowed.length
-    ? new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(allowed)
+    ? new Intl.ListFormat(lang, { type: "conjunction" }).format(allowed)
     : t("connections.chooseAccess");
   const paused = c.pausedAt !== null;
   let state: ReactNode;
@@ -460,7 +461,7 @@ function DetailPage({
   onRemove: () => void;
   onShowAll: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, appName, dateText, plural } = useI18n();
   useTick(30_000);
   const added = dateText(new Date(c.createdAt * 1000), {
     day: "numeric",
@@ -671,7 +672,7 @@ function ActivityPage({
   onBack: () => void;
   onError: (m: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const [client, setClient] = useState<string | null>(firstClient);
   const [service, setService] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);

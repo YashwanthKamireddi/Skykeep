@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
 import { describe, drawMedia } from "./NoteEditor";
 import { addressesIn, openLinkAt } from "./links";
 import { listNumbers } from "./rich";
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { refusedLink, linkedNote, outsideHref } from "../../lib/links";
 export type Run = {
   length: number;
@@ -154,6 +154,7 @@ export function FormattedBody({
   skip: number;
   onTick?: (paragraphStart: number, checked: boolean) => void;
 }) {
+  const { t } = useI18n();
   const all = paragraphs(text, runs).filter((p) => p.start >= skip);
   // Counted as the editor counts them: a nested list on its own, the outer one carrying on.
   const numbers = listNumbers(all.map((p) => ({ style: p.run?.style ?? STYLE.body, indent: p.run?.indent ?? 0, start: p.run?.start ?? null })));

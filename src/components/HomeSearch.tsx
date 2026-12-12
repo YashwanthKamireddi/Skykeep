@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api, contactPhotoSrc, nextSearchSeq, pictureSrc, type SearchGroup, type SearchHit } from "../lib/ipc";
-import { appName, t, useI18n } from "../lib/i18n";
+import { t, useI18n } from "../lib/i18n";
 import { composing } from "../lib/keys";
 import { modalOpen } from "../lib/screen";
 import { dateText } from "../lib/when";
@@ -85,7 +85,7 @@ export function HomeSearch({ onSummon, children }: {
   /** Home itself, shown while nothing is searched. */
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const [query, setQuery] = useState("");
   /** The newest answer drawn, and the words it answered. */
   const [found, setFound] = useState<{ q: string; groups: SearchGroup[] } | null>(null);

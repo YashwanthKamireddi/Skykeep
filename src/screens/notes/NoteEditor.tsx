@@ -24,7 +24,7 @@ import { autolink, openLinkAt } from "./links";
 import { linkAt, setLink } from "./linking";
 import { LinkBox, type LinkAsk } from "./LinkBox";
 import { composing } from "../../lib/keys";
-import { t } from "../../lib/i18n";
+import { t, useI18n } from "../../lib/i18n";
 
 /** `content` with every attachment taken out, a table's cells kept as text in its place. */
 function withoutAttachments(content: Fragment): Fragment {
@@ -930,6 +930,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
   { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, found: words, noteGuid },
   ref,
 ) {
+  const { t } = useI18n();
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onStatus, onBlur, noteGuid });

@@ -1,4 +1,4 @@
-import { t, plural } from "../lib/i18n";
+import { t, plural, useI18n } from "../lib/i18n";
 import { withHourCycle } from "../lib/hourCycle";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,6 +14,7 @@ import "../styles/intake.css";
  * without reading it.
  */
 export default function ArrivalSheet({ arrival: current, onDone: done }: { arrival: Arrival; onDone: () => void }) {
+  const { t } = useI18n();
   return createPortal(
     <div className="modal-veil ix-veil">
       {current.kind === "events" ? (
@@ -95,6 +96,7 @@ function repeatPhrase(e: ImportEvent): string | null {
 }
 
 function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "events" }>; onDone: () => void }) {
+  const { plural, t } = useI18n();
   const [calendars, setCalendars] = useState<Calendar[] | null>(null);
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState<{ done: number; failed: string[] } | null>(null);
@@ -210,6 +212,7 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
 }
 
 function ContactsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "contacts" }>; onDone: () => void }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = useRef(true);

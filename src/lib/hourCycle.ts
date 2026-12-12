@@ -75,14 +75,14 @@ export function withHourCycle(options: Intl.DateTimeFormatOptions): Intl.DateTim
 }
 
 /** Told whenever the clock changes; answers a function to stop. */
-function onHourCycle(fn: () => void): () => void {
+export function onHourCycle(fn: () => void): () => void {
   heard.add(fn);
   return () => heard.delete(fn);
 }
 
 /** The choice and the desktop's clock in one value, so a change of either redraws (Settings'
  * own buttons too, when choosing 12-hour on a 12-hour desktop leaves the clock as it was). */
-const said = () => `${choice}:${system ?? ""}`;
+export const said = () => `${choice}:${system ?? ""}`;
 
 /** The clock in effect, redrawing the component when it, or the choice, changes. */
 export function useHourCycle(): HourCycle | null {

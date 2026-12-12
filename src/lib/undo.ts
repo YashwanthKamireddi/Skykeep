@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dismissToast, toast } from "../components/Toast";
-import { t } from "./i18n";
+import { useI18n } from "./i18n";
 import { overlayOpen } from "./screen";
 
 /** One delete that can still be taken back, and what the toast said about it. */
@@ -22,6 +22,7 @@ export function useUndoDelete<T>(
   undo: (step: T) => unknown,
   { inside, editing }: { inside?: string; editing?: () => boolean } = {},
 ) {
+  const { t } = useI18n();
   const [last, setLast] = useState<Undoable<T> | null>(null);
   const lastRef = useRef(last);
   lastRef.current = last;

@@ -1,5 +1,5 @@
 import { ChevronRight, UsersRound } from "lucide-react";
-import { t, activeLanguage, type Key, plural } from "../../lib/i18n";
+import { t, activeLanguage, useI18n, type Key } from "../../lib/i18n";
 import { displayName, type Contact, type Duplicates } from "../../lib/ipc";
 
 /** What a group of cards shares, in a sentence. */
@@ -24,6 +24,7 @@ function groupName(people: Contact[]): string {
  * quiet line, never in the way, that opens the cards to look at.
  */
 export function DuplicatesBanner({ count, onOpen }: { count: number; onOpen: () => void }) {
+  const { plural, t } = useI18n();
   return (
     <button type="button" className="dupes-banner" onClick={onOpen}>
       <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" />
@@ -52,6 +53,7 @@ export function DuplicatesView({ groups, book, Face, onMerge, onMergeAll, onShow
   onShow: (guid: string) => void;
   busy: boolean;
 }) {
+  const { t } = useI18n();
   const shown = groups
     .map((g) => ({ g, people: g.guids.map((id) => book.get(id)).filter((c): c is Contact => !!c) }))
     .filter((x) => x.people.length > 1);

@@ -1,4 +1,4 @@
-import { t } from "../lib/i18n";
+import { t, useI18n } from "../lib/i18n";
 import { Progress } from "./Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, type UploadEvent } from "../lib/ipc";
@@ -168,6 +168,7 @@ export function UploadTray({
   /** Stops uploads by id, or a whole batch; Drive's unless the screen says otherwise. */
   cancel?: (ids: string[], batch?: string) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const uploads = useSyncExternalStore(store.subscribe, store.get);
   const [open, setOpen] = useState<string | null>(null);
   const items = group(uploads);

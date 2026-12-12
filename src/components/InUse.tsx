@@ -1,4 +1,4 @@
-import { activeLanguage, appName, plural, useI18n } from "../lib/i18n";
+import { activeLanguage, appName, useI18n } from "../lib/i18n";
 import { useInUse } from "../lib/inUse";
 
 /** "Notes and Reminders", in the reader's language; Skykeep's own status read as Skykeep. */
@@ -14,11 +14,11 @@ export function servicesSaid(services: string[]): string {
  * the app's last request. Pressed, it opens Settings › Connections on Activity.
  */
 export function InUse({ onOpen }: { onOpen: () => void }) {
-  const { t } = useI18n();
+  const { t, plural, lang } = useI18n();
   const apps = useInUse();
   if (apps.length === 0) return null;
   const services = servicesSaid(apps.flatMap((a) => a.services));
-  const names = new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(apps.map((a) => a.name));
+  const names = new Intl.ListFormat(lang, { type: "conjunction" }).format(apps.map((a) => a.name));
   const line = t(`connections.inUse${plural(apps.length)}`, { names, services });
   return (
     <button className="in-use" onClick={onOpen} title={t("connections.inUseOpen")}>

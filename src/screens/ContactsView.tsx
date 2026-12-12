@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { t, useI18n, type Key, plural } from "../lib/i18n";
+import { t, useI18n, type Key } from "../lib/i18n";
 import { familyFirst, personName as ordered } from "../lib/names";
 import { AppFoot } from "../components/AppFoot";
 import { Face } from "../components/Face";
@@ -182,7 +182,7 @@ type ContactsDeleted = {
 
 export function ContactsView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  useI18n();
+  const { plural, t } = useI18n();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [search, setSearch] = useState("");
   /**
@@ -2092,6 +2092,7 @@ const ContactRow = memo(function ContactRow({ contact, line, place, of, chosen, 
   waiting: boolean;
   actions: RowActions;
 }) {
+  const { t } = useI18n();
   const current = useIsChosen(chosen, contact.guid);
   return (
     <li
@@ -2203,6 +2204,7 @@ function ListRow({
   onDragLeave?: React.DragEventHandler;
   onDrop?: React.DragEventHandler;
 }) {
+  const { t } = useI18n();
   const Glyph = everyone ? UsersRound : UserRound;
   return (
     <div
@@ -2391,6 +2393,7 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
   onCustom: (custom: boolean) => void;
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
   const match = ADDRESS_LABELS.find((v) => v === address.label?.toUpperCase());
   const typing = custom || (address.label !== null && !match);
   const field = (part: (typeof ADDRESS_PARTS)[number], extra?: { autoFocus?: boolean }) => (

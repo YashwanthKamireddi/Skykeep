@@ -7,15 +7,18 @@
     // A warning, not a failure: most of what it names is on purpose (a cheaper value stands in
     // for a callback, as `lang` does for `t`), so each one is read, not obeyed.
     "react/exhaustive-deps": "warn",
-    // React Compiler rules (refs read in render, setState in an effect, …): the app isn't
-    // compiled, and its windowed lists and editor read refs during render on purpose. Revisit
-    // with the compiler.
-    "react/refs": "off",
+    // The React Compiler's rules: the code each one names is code the compiler would skip or
+    // get wrong (vite.config.ts fails the build on a component it skips).
+    "react/refs": "error",
+    "react/immutability": "error",
+    "react/purity": "error",
+    "react/preserve-manual-memoization": "error",
+    "react/static-components": "error",
+    "react/unsupported-syntax": "error",
+    // Not a correctness rule: a state set in an effect is one extra draw, and here it is how a
+    // screen follows what the engine reports (a list reset when its folder changes, a field
+    // filled when its row arrives). The compiler compiles it unchanged.
     "react/set-state-in-effect": "off",
-    "react/immutability": "off",
-    "react/purity": "off",
-    "react/preserve-manual-memoization": "off",
-    "react/static-components": "off",
     // `a && b()` and comma steps are written on purpose; the type check catches unused values.
     "no-unused-expressions": "off",
     "no-unused-vars": ["error", { "ignoreRestSiblings": true }]

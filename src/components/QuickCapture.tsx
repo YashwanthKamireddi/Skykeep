@@ -1,5 +1,5 @@
 import { listenHere } from "../lib/listenHere";
-import { t } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api, intakeApi, CAPTURE } from "../lib/ipc";
@@ -29,6 +29,7 @@ const stored = (key: string) => {
  * Escape leaves without making anything.
  */
 export function QuickCapture({ initial }: { initial: Kind }) {
+  const { t } = useI18n();
   const [kind, setKind] = useState<Kind>(initial);
   const [text, setText] = useState("");
   const [where, setWhere] = useState<PickerOption[] | null>(null);

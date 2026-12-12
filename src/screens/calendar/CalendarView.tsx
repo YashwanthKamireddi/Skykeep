@@ -1,6 +1,5 @@
 import { toast, dismissToast, useErrorToast } from "../../components/Toast";
 import { t, activeLanguage, useI18n, type Key, plural } from "../../lib/i18n";
-import { useHourCycle } from "../../lib/hourCycle";
 import { AppFoot } from "../../components/AppFoot";
 import { mapsHref, refusedLink, outsideHref } from "../../lib/links";
 import { follow } from "../../lib/follow";
@@ -66,7 +65,7 @@ import {
   zoneName,
   meetingOf,
 } from "./model";
-import { dateLocale, dateText, midnight, pad2, timeText } from "../../lib/when";
+import { dateText, midnight, pad2 } from "../../lib/when";
 import { reveal, useReveal } from "../../lib/reveal";
 import { composing } from "../../lib/keys";
 
@@ -258,6 +257,7 @@ const REFRESHES = [
 /** An event's guests and their answers, as Calendar lists them: read from Apple when the event
  *  opens; nothing shown for an event with none, or before the answer comes. */
 function Guests({ guid }: { guid: string | null | undefined }) {
+  const { t } = useI18n();
   const [guests, setGuests] = useState<Guest[]>([]);
   useEffect(() => {
     setGuests([]);
@@ -298,6 +298,7 @@ function Guests({ guid }: { guid: string | null | undefined }) {
 
 /** Join, for an event with a video call: the call's own link, opened in its app or browser. */
 function JoinButton({ event }: { event: { url?: string | null; location?: string | null; notes?: string | null } }) {
+  const { t } = useI18n();
   const meeting = useMemo(() => meetingOf(event), [event.url, event.location, event.notes]);
   if (!meeting) return null;
   return (
@@ -402,6 +403,7 @@ const useShowReminder = () => {
 };
 
 function Ring({ reminder, quiet = false }: { reminder: Reminder; quiet?: boolean }) {
+  const { t } = useI18n();
   const ctx = useContext(TickContext);
   const done = ctx?.ticked.has(reminder.guid) ?? false;
   const press = {
@@ -492,7 +494,7 @@ type Anchor = { x: number; y: number; left?: number };
 
 export function CalendarView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  useI18n();
+  const { dateLocale, dateText, t } = useI18n();
   const today = useMemo(() => new Date(), []);
   const [now, setNow] = useState(() => new Date());
   // Today, as the views that show days (the months, the year) read it: a string, so it is
@@ -2157,6 +2159,7 @@ const MiniMonth = memo(function MiniMonth({
   onPick: (d: Date) => void;
   weekNumbers?: boolean;
 }) {
+  const { dateText, t } = useI18n();
   const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   const [shown, setShown] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1));
   useEffect(() => {
@@ -2290,7 +2293,7 @@ const MonthView = memo(function MonthView({
 }) {
   const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const { dateText, plural, t } = useI18n();
   const listColour = useListColour();
   const showReminder = useShowReminder();
 
@@ -2486,7 +2489,7 @@ const MonthView = memo(function MonthView({
                         ? dateText(day, { month: "short", day: "numeric" })
                         : day.getDate()}
                     </span>
-                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} {...(tiny ? { inert: "" } : {})} style={{ marginTop: `${lanesHere * LANE}px` }}>
+                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} inert={tiny} style={{ marginTop: `${lanesHere * LANE}px` }}>
                       {visible.map((item) =>
                         item.kind === "event" ? (
                           <li key={item.event.guid}>
@@ -2626,7 +2629,7 @@ const TimeGrid = memo(function TimeGrid({
   workday: { starts: number; ends: number };
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const { dateText, t } = useI18n();
   const listColour = useListColour();
   const showReminder = useShowReminder();
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -3344,6 +3347,7 @@ const YearView = memo(function YearView({
   busy: (d: Date) => boolean;
   onPick: (d: Date) => void;
 }) {
+  const { dateText } = useI18n();
   const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   // One Tab stop for the year's 365 days, the arrows moving a day or a week through it.
   const [at, setAt] = useState<Date>(() => (today.getFullYear() === year ? today : new Date(year, 0, 1)));
@@ -3461,6 +3465,7 @@ function When({
   zone: string;
   onChange: (s: number) => void;
 }) {
+  const { t } = useI18n();
   const w = wallIn(zone, at);
   const day = `${w.y}-${pad2(w.m)}-${pad2(w.d)}`;
   const at_ = (date: string, h: number, min: number) => {
@@ -3495,6 +3500,7 @@ function When({
  * (9:00 stays 9:00, now in that zone), as Calendar does.
  */
 function ZoneField({ zone, at, editable, onChange }: { zone: string; at: number; editable: boolean; onChange: (z: string) => void }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState<string | null>(null);
   const [lit, setLit] = useState(0);
   const named = zoneName(zone, at);
@@ -3594,6 +3600,7 @@ function ReminderCard({ reminder, at, list, onClose }: {
   list: string | null;
   onClose: () => void;
 }) {
+  const { dateText, t, timeText } = useI18n();
   const box = useRef<HTMLDivElement | null>(null);
   const ctx = useContext(TickContext);
   const listColour = useListColour();
@@ -3729,6 +3736,7 @@ function RepeatRows({ draft, editable, onChange }: {
   editable: boolean;
   onChange: (patch: Partial<Draft>) => void;
 }) {
+  const { dateText, plural, t } = useI18n();
   const [customOpen, setCustomOpen] = useState(false);
   useEffect(() => setCustomOpen(false), [draft.guid]);
   const rule = draft.repeat;
@@ -4048,6 +4056,7 @@ function EventPopover({
   /** Saved here and not yet at Apple. */
   waiting?: boolean;
 }) {
+  const { dateText, t, timeText } = useI18n();
   const box = useRef<HTMLFormElement | null>(null);
   // Put away, the focus goes back to the event it was open for, or the day it was made on.
   useReturnFocus(() =>
@@ -4395,7 +4404,7 @@ const DayPane = memo(function DayPane({
   children?: React.ReactNode;
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const { dateText, t } = useI18n();
   const listColour = useListColour();
   const showReminder = useShowReminder();
   const from = seconds(day);
@@ -4514,6 +4523,7 @@ function QuickEvent({ calendar, onAdd, onClose }: {
   onAdd: (text: string, details: boolean, at: Anchor) => void;
   onClose: () => void;
 }) {
+  const { dateText, t } = useI18n();
   const [text, setText] = useState("");
   const box = useRef<HTMLFormElement | null>(null);
   const q = useMemo(() => (text.trim() ? parseQuick(text) : null), [text]);
@@ -4606,6 +4616,7 @@ function NextcloudForm({ initial, leaving, onDone, onCancel }: {
   onDone: (account: DavAccount) => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [server, setServer] = useState(initial ?? "");
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -4705,6 +4716,7 @@ function CalDavForm({ onNextcloud, onDone, onCancel }: {
   onDone: (account: DavAccount) => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [server, setServer] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -4765,6 +4777,7 @@ function SubscribeForm({ onDone, onCancel }: {
   onDone: (sub: CalendarSubscription) => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

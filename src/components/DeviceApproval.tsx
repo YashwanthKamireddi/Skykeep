@@ -1,4 +1,4 @@
-import { t, activeLanguage, type Key } from "../lib/i18n";
+import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { fadeIn } from "../lib/fade";
@@ -66,6 +66,7 @@ export function ApprovalScreen({
   access: DataAccess;
   onAccess: (a: DataAccess) => void;
 }) {
+  const { t } = useI18n();
   const { ask, asking, error } = useSyncNow(onAccess);
   const waiting = access.state === "waiting";
   const line = standing(access, error ?? access.problem);
@@ -100,6 +101,7 @@ export function ApprovalNotice({
   lastSyncedAt: number | null;
   onAccess: (a: DataAccess) => void;
 }) {
+  const { t } = useI18n();
   const { ask, asking, error } = useSyncNow(onAccess);
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => fadeIn(card.current, { duration: 140 }), []);

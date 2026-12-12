@@ -7,7 +7,7 @@
  * out from the width alone, so a jump to any one lands exactly, and only the rows near the screen
  * are made, their pictures fetched.
  */
-import { plural, t } from "../../lib/i18n";
+import { plural, t, useI18n } from "../../lib/i18n";
 import { dateLocale } from "../../lib/when";
 import { useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { fitSrc, type PhotoMonth } from "../../lib/ipc";
@@ -100,6 +100,7 @@ export function Periods({
   onYear: (year: number) => void;
   onMonth: (year: number, month: number) => void;
 }) {
+  const { t } = useI18n();
   const box = useRef<HTMLDivElement | null>(null);
   // Come in (its months arrive after the step is taken), it says at once whether anything is
   // under the header, in place of the grid it stands over.

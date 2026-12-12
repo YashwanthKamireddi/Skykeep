@@ -16,7 +16,7 @@ import { AppFootContext } from "../components/AppFoot";
 import { useFloatOnTop } from "../components/FloatOnTop";
 import { useSidePane } from "../components/SidePane";
 import { reveal, revealInAddress, takeWaiting, type Reveal } from "../lib/reveal";
-import { appName, rich, useI18n } from "../lib/i18n";
+import { rich, useI18n } from "../lib/i18n";
 
 /*
  * Each app is its own chunk, so the window opens on the code for the app it shows, not all
@@ -246,7 +246,7 @@ function Drawn({ then }: { then: () => void }) {
 }
 
 export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => Promise<void>; onShown?: () => void }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const [services, setServices] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

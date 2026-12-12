@@ -16,8 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Portal } from "./Portal";
 import { SERVICE_ICONS } from "./serviceIcons";
 import { useModalFocus } from "../lib/focus";
-import { plural, useI18n } from "../lib/i18n";
-import { timeText } from "../lib/when";
+import { useI18n } from "../lib/i18n";
 import { connectionsApi, hideApproval, showApproval, useWaiting, type Approval } from "../lib/connections";
 import { aboutSaid, cardTitle, consequenceSaid, forAWhileSaid, said, sharedSaid, whySaid } from "../lib/connectionWords";
 import "../styles/connections.css";
@@ -104,7 +103,7 @@ function ApprovalCard({
   onAnswered: () => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural, timeText } = useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   const [forAWhile, setForAWhile] = useState(false);

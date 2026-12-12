@@ -1,4 +1,3 @@
-import { dateLocale, timeText } from "../lib/when";
 import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
 import { onWindows } from "../lib/platform";
@@ -45,7 +44,7 @@ import { setBlack, storedBlack } from "../lib/look";
 import { chooseThemeFile, onThemes, storedThemeFile, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
-import { setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
+import { onHourCycle, setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
 import remindersIcon from "../assets/apps/reminders.png";
 import driveIcon from "../assets/apps/drive.png";
 import photosIcon from "../assets/apps/photos.png";
@@ -57,7 +56,7 @@ import { Picker } from "../components/Picker";
 import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
-import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural, activeLanguage } from "../lib/i18n";
+import { t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural } from "../lib/i18n";
 import { InUse } from "../components/InUse";
 import {
   CHANGED as CONNECTIONS_CHANGED,
@@ -292,7 +291,7 @@ const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?
  * included only once unlocked, with the sheet Photos unlocks it with.
  */
 function BackupRow({ onError }: { onError: (m: string) => void }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const [state, setState] = useState<BackupStatus | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   useEffect(() => {
@@ -455,7 +454,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
 }
 
 function ExportRow({ onError }: { onError: (m: string) => void }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const state = useSyncExternalStore(subscribeExport, () => exportState);
   const running = state.phase === "running";
   const p = running ? state.progress : null;
@@ -665,7 +664,7 @@ function StorageBar({ storage, used }: { storage: ICloudStorage | null; used: nu
 }
 
 export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Promise<void> }) {
-  const { t } = useI18n();
+  const { t, plural, lang } = useI18n();
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [storage, setStorage] = useState<ICloudStorage | null>(null);
   const [storageUnread, setStorageUnread] = useState(false);
@@ -889,7 +888,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                       in words as the tab's description (below), so its name stays "Connections". */}
                   {n.id === "connections" && waiting.list.length > 0 && (
                     <span className="prefs-badge" aria-hidden="true">
-                      {waiting.list.length.toLocaleString(activeLanguage())}
+                      {waiting.list.length.toLocaleString(lang)}
                     </span>
                   )}
                 </button>
@@ -1343,6 +1342,7 @@ const said = (n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
  * (frost.ts). Only what needs the person is said: a theme file gone or not readable.
  */
 function ThemeRow() {
+  const { t } = useI18n();
   const [file, setFile] = useState<string | null>(storedThemeFile);
   const [list, setList] = useState(themesFound);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
@@ -1397,6 +1397,7 @@ function ThemeRow() {
 
 /** Pure Black: in Dark, black behind everything, for OLED screens. */
 function BlackRow() {
+  const { t } = useI18n();
   const [on, set] = useState(storedBlack);
   return (
     <div className="settings-row">
@@ -1475,8 +1476,8 @@ function LanguageRow() {
  * time written as it now reads, so what Automatic gives is plain without words.
  */
 function TimeFormatRow() {
-  const { t } = useI18n();
-  const chosen = storedTimeFormat();
+  const { t, timeText } = useI18n();
+  const chosen = useSyncExternalStore(onHourCycle, storedTimeFormat, storedTimeFormat);
   const example = timeText(new Date(2026, 0, 1, 13, 30), { hour: "numeric", minute: "2-digit" });
   return (
     <div className="settings-row">
@@ -1497,7 +1498,7 @@ function TimeFormatRow() {
 
 /** Calendar's first day of the week: the locale's, or one chosen here, as Calendar on a Mac. */
 function WeekStartRow() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [choice, setChoice] = useState<WeekStartChoice>(weekStartChoice);
   const day = (n: number) => new Intl.DateTimeFormat(dateLocale(), { weekday: "long" }).format(new Date(2026, 0, 4 + n));
   // The locale's own day, named in Automatic, so it is clear what Automatic gives.
@@ -1573,7 +1574,7 @@ function DefaultCalendarRow() {
  *  General: Week shows seven days or Monday to Friday, and Day and Week open at the day's start
  *  and shade the hours outside it. Kept on this computer, as the Mac keeps them. */
 function WorkWeekRows() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [days, setDays] = useState<DaysPerWeek>(daysPerWeek);
   const [day, setDay] = useState(workingDay);
   const hours = (from: number, to: number) =>
@@ -1710,7 +1711,7 @@ function ReachGroup({ onConnections }: { onConnections: () => void }) {
  * reaches them but over Skykeep's private channel on this computer (quince-connect channel.rs).
  */
 function AppsReachRow({ onOpen }: { onOpen: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [list, setList] = useState<Connection[] | null>(null);
   useEffect(() => {
     // Not read, nothing is claimed: "none" said of a list that couldn't be read would be untrue.
@@ -1731,7 +1732,7 @@ function AppsReachRow({ onOpen }: { onOpen: () => void }) {
             ? ""
             : live.length === 0
               ? t("connections.privacy.none")
-              : t("connections.privacy.some", { names: new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(live) })}
+              : t("connections.privacy.some", { names: new Intl.ListFormat(lang, { type: "conjunction" }).format(live) })}
         </span>
       </span>
       <button className="quiet" onClick={onOpen}>

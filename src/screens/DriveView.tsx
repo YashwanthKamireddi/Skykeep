@@ -37,8 +37,7 @@ import { startDownload } from "../lib/downloads";
 import { listen } from "@tauri-apps/api/event";
 import { Picker } from "../components/Picker";
 import { RowMenu } from "../components/RowMenu";
-import { dateLocale, dateText, timeText } from "../lib/when";
-import { useHourCycle, withHourCycle } from "../lib/hourCycle";
+import { dateText, timeText } from "../lib/when";
 import { Clock, Cloud, Trash2 } from "lucide-react";
 import { reveal, useReveal } from "../lib/reveal";
 import { SearchField } from "../components/SearchField";
@@ -133,6 +132,7 @@ function passing(message: string): boolean {
  * does, because nothing brings it back.
  */
 function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered: (ids: string[]) => void }) {
+  const { t } = useI18n();
   const [rows, setRows] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
@@ -261,6 +261,7 @@ function DriveSearch({ query, onShow, onCount }: {
   /** How many were found, for the bar's count; null while it looks. */
   onCount: (count: number | null) => void;
 }) {
+  const { t } = useI18n();
   const [found, setFound] = useState<Found[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -390,6 +391,7 @@ function DriveSearch({ query, onShow, onCount }: {
  * time it is opened, since what was opened on the phone a minute ago belongs here too.
  */
 function DriveRecents({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const [rows, setRows] = useState<RecentItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
@@ -525,6 +527,7 @@ function kindName(item: DriveItem) {
 
 /** File Info, as icloud.com shows it: the mark, the name, then what it is and where. */
 function InfoSheet({ item, where, thumb, onClose }: { item: DriveItem; where: string; thumb?: string; onClose: () => void }) {
+  const { dateLocale, plural, t, withHourCycle } = useI18n();
   const done = useRef<HTMLButtonElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
@@ -631,7 +634,7 @@ function folderNowWords(now: FolderNow): string {
 
 export function DriveView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  useI18n();
+  const { plural, t } = useI18n();
   const [trail, setTrail] = useState<Crumb[]>([{ id: DRIVE_ROOT, name: t("drive.title") }]);
   // Asked before a folder that changed since it was shown is deleted.
   const [confirm, confirmSheet] = useConfirm();
@@ -2517,7 +2520,7 @@ const DriveRow = memo(function DriveRow({
   actions: DriveRowActions;
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const { t } = useI18n();
   const selected = useIsChosen(chosen, item.drivewsid);
   const container = isContainer(item);
   if (renaming) {
@@ -2631,6 +2634,7 @@ function QuickLook({ item, thumb, busy, onOpen, onClose }: {
   onOpen: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const container = isContainer(item);
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
@@ -2675,6 +2679,7 @@ function MoveDialog({
   onCancel: () => void;
   onMove: (destinationId: string) => void;
 }) {
+  const { t } = useI18n();
   const [trail, setTrail] = useState<Crumb[]>([{ id: DRIVE_ROOT, name: t("drive.title") }]);
   const [folders, setFolders] = useState<DriveItem[]>([]);
   const [loading, setLoading] = useState(false);

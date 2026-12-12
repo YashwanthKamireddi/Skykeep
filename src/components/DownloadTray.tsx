@@ -1,4 +1,4 @@
-import { t } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Progress } from "./Spinner";
 import { FileGlyph } from "./FileGlyph";
@@ -23,6 +23,7 @@ import {
  * Folder is what it is for.
  */
 export function DownloadTray() {
+  const { t } = useI18n();
   const lines = useDownloads();
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {

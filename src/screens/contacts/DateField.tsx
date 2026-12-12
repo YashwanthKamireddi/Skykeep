@@ -1,6 +1,6 @@
 import { dateLocale, dateText } from "../../lib/when";
 import { useEffect, useMemo, useState } from "react";
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { Picker } from "../../components/Picker";
 
 /** The year Apple writes for a date given without one. */
@@ -51,6 +51,7 @@ export function DateField({ value, onChange, label, autoFocus, compact }: {
   label: string;
   autoFocus?: boolean;
 }) {
+  const { dateLocale, t } = useI18n();
   const [parts, setParts] = useState<Parts>(() => parse(value));
   const [seen, setSeen] = useState(value);
   // A value changed from outside (another date picked, the card re-read) is taken up.

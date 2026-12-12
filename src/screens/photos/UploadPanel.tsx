@@ -4,7 +4,7 @@
  * and, at the end, what did not go and why ("Duplicate item."), until Done slides it away. A
  * clean finish goes by itself after a moment.
  */
-import { t, plural } from "../../lib/i18n";
+import { t, plural, useI18n } from "../../lib/i18n";
 import { Progress, Spinner } from "../../components/Spinner";
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -96,6 +96,7 @@ function Thumb({ id }: { id: string }) {
  * frame, an import of thousands spent its frames on rows that had not moved.
  */
 const Row = memo(function Row({ u, cancel }: { u: UploadEvent; cancel: (ids: string[], batch?: string) => Promise<void> }) {
+  const { t } = useI18n();
   return (
     <li className={`px-up-row is-${u.state}`}>
       <Thumb id={u.id} />
@@ -139,6 +140,7 @@ export function UploadPanel({
   cancel: (ids: string[], batch?: string) => Promise<void>;
   onDismiss: () => void;
 }) {
+  const { t } = useI18n();
   const uploads = useSyncExternalStore(store.subscribe, store.list);
   const files = uploads.filter((u) => !u.folder && u.state !== "planned");
   const active = files.some((u) => !ended(u));
