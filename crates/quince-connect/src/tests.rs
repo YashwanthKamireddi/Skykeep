@@ -574,6 +574,179 @@ async fn adds_allowed_for_a_while_stop_after_reading_what_others_may_have_writte
     );
 }
 
+/// The card and Activity come in parts — a key and typed facts — for the window to say in its
+/// reader's language: the change, each item's line, where it may be shared, the offer for a
+/// while, what was read that others wrote, and each line of Activity. A card read back from
+/// the library has the same parts as the one asked.
+#[tokio::test]
+async fn the_card_and_activity_come_in_parts() {
+    use crate::words::{About, Act, Action, AllowFor, Line, Noun, Others, Shared, Source};
+    let (broker, key) = broker_with(
+        &[("reminders", Level::Add), ("notes", Level::Full)],
+        Duration::from_secs(2),
+    )
+    .await;
+    let s = session(&broker, &key).await;
+
+    answer_next(&broker, true, false);
+    call(
+        &broker,
+        &s,
+        "reminders_create",
+        json!({ "list": "L1", "reminders": [
+            { "title": "Eggs", "due": "2026-12-15" },
+            { "title": "Tea", "due": "2026-12-15T09:00:00+05:30" }
+        ] }),
+    )
+    .await
+    .unwrap();
+    let card = asked(&broker)[0].clone();
+    let add = Action {
+        act: Act::ReminderAdd,
+        service: "reminders".into(),
+        verb: "create".into(),
+        count: 2,
+        title: None,
+        place: Some("Groceries".into()),
+    };
+    assert_eq!(card.action.as_ref(), Some(&add));
+    assert_eq!(
+        card.items[0].about,
+        Some(About::Due {
+            at: 1_797_292_800,
+            all_day: true
+        }),
+        "a day's reminder: that day's midnight UTC"
+    );
+    assert_eq!(
+        card.items[1].about,
+        Some(About::Due {
+            at: 1_797_305_400,
+            all_day: false
+        })
+    );
+    assert_eq!(card.shared_in, Some(Shared::place("Groceries")));
+    assert_eq!(
+        card.allow_for,
+        Some(AllowFor {
+            place: "Groceries".into(),
+            minutes: 30
+        })
+    );
+    assert_eq!(card.others, None);
+    let sent = serde_json::to_value(&card).unwrap();
+    assert_eq!(
+        sent["action"],
+        json!({ "act": "reminderAdd", "service": "reminders", "verb": "create", "count": 2,
+                "place": "Groceries" })
+    );
+    assert_eq!(sent["sharedIn"], json!({ "places": ["Groceries"] }));
+    assert_eq!(
+        sent["allowFor"],
+        json!({ "place": "Groceries", "minutes": 30 })
+    );
+    assert_eq!(
+        sent["items"][0]["about"],
+        json!({ "key": "due", "at": 1_797_292_800, "allDay": true })
+    );
+
+    // Having read a note someone shares, an addition to a note asks, and says why in parts;
+    // the note is the place that may be shared, named by its title.
+    call(&broker, &s, "notes_search", json!({ "query": "Asha" }))
+        .await
+        .unwrap();
+    let waiting = {
+        let (b, s) = (Arc::clone(&broker), Arc::clone(&s));
+        tokio::spawn(async move {
+            call(
+                &b,
+                &s,
+                "notes_append",
+                json!({ "id": "N1", "text": "and eggs" }),
+            )
+            .await
+        })
+    };
+    let card = until_asked(&broker, 2).await;
+    assert_eq!(
+        card.action,
+        Some(Action {
+            act: Act::NoteAppend,
+            service: "notes".into(),
+            verb: "edit".into(),
+            count: 1,
+            title: Some("Shopping".into()),
+            place: None,
+        })
+    );
+    assert_eq!(
+        card.others,
+        Some(Others {
+            from: Source::NoteShared,
+            title: "Shopping with Asha".into(),
+            owner: Some("Asha".into()),
+        })
+    );
+    assert_eq!(
+        card.shared_in,
+        Some(Shared {
+            places: vec!["Shopping".into()],
+            note: true
+        })
+    );
+    assert!(matches!(
+        card.items[0].about,
+        Some(About::Adds { characters }) if characters >= 8
+    ));
+    assert_eq!(card.allow_for, None, "never offered for a change");
+    let kept = broker.approvals().await.unwrap();
+    let back = kept.iter().find(|a| a.id == card.id).unwrap();
+    assert_eq!(
+        (&back.action, &back.others, &back.shared_in, &back.items),
+        (&card.action, &card.others, &card.shared_in, &card.items),
+        "the card read back says the same"
+    );
+    broker.decide(card.id, false, false).await.unwrap();
+    assert_eq!(waiting.await.unwrap().unwrap_err().code, "denied");
+
+    // A read of a service it may not.
+    call(&broker, &s, "calendar_events", json!({}))
+        .await
+        .unwrap_err();
+
+    let lines = broker
+        .host()
+        .library()
+        .lock()
+        .await
+        .activities(None, None, 10)
+        .unwrap();
+    let words: Vec<Line> = lines
+        .iter()
+        .map(|a| serde_json::from_str(a.words.as_deref().unwrap()).unwrap())
+        .collect();
+    assert!(words.contains(&Line::Did { action: add }), "{words:?}");
+    assert!(words.contains(&Line::Read {
+        noun: Some(Noun::Note),
+        count: 1,
+        title: None
+    }));
+    assert!(words.iter().any(|w| matches!(
+        w,
+        Line::Wanted { action } if action.act == Act::NoteAppend
+    )));
+    assert!(words.contains(&Line::TriedRead {
+        service: "calendar".into()
+    }));
+    for (line, said) in lines.iter().zip(&words) {
+        assert_eq!(
+            line.sentence,
+            said.english(),
+            "the sentence kept is the parts'"
+        );
+    }
+}
+
 /// Reading a note someone shares makes changes ask, and the card says which note and whose.
 #[tokio::test]
 async fn reading_what_others_wrote_makes_changes_ask() {

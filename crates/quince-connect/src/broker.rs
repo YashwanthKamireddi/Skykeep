@@ -21,6 +21,7 @@ use crate::args::Args;
 use crate::channel::{Listener, Stream};
 use crate::policy::{decide, level_for, level_name, Decision, Verb};
 use crate::protocol::{self, Answer, Call, Request, Response, ToolError};
+use crate::words::{service_name, AllowFor, Line, Others, Shared};
 use crate::writes::{self, Item, Plan};
 use crate::{guard, reads, times, tools};
 use jiff::tz::TimeZone;
@@ -97,16 +98,25 @@ pub struct ApprovalView {
     pub client_name: String,
     pub service: String,
     pub verb: String,
-    /// "Claude wants to add 3 reminders to Groceries".
+    /// "Claude wants to add 3 reminders to Groceries", in English (the notification and the AI
+    /// app's side); the window says [`Self::action`] in its reader's language.
     pub title: String,
+    /// What it wants, in parts (words.rs). `None` only for a change recorded before parts were.
+    pub action: Option<crate::words::Action>,
     pub items: Vec<Item>,
     /// Why it asks, when it is more than "this connection asks first": it read something
     /// others may have written, lately.
     pub why: Option<String>,
+    /// The same reason in parts: what it read, and whose it may be.
+    pub others: Option<Others>,
     /// Where it writes may be shared with others, said plainly.
     pub shared: Option<String>,
+    /// The same in parts: that place's name, for the window to say it in its reader's language.
+    pub shared_in: Option<Shared>,
     /// What can't be undone, said on the card (a delete).
     pub consequence: Option<String>,
+    /// The same, as a key the window has words for: `noRecentlyDeleted`.
+    pub consequence_key: Option<&'static str>,
     pub destructive: bool,
     /// The button Enter presses: Deny for anything destructive.
     pub default_button: &'static str,
@@ -114,6 +124,8 @@ pub struct ApprovalView {
     /// offered: adds only, never a change or a delete, and never after reading what others
     /// may have written.
     pub allow_for_a_while: Option<String>,
+    /// The same offer in parts: the place, and for how many minutes.
+    pub allow_for: Option<AllowFor>,
     /// The notification's buttons: Allow and Deny for one add or change; only Review (open
     /// Skykeep) for a delete or a bulk change, so nothing irreversible is one click from a
     /// notification.
@@ -143,8 +155,8 @@ struct ClientState {
     changes: guard::Window,
     reads: guard::Window,
     turned_down: guard::Window,
-    /// What it read lately that others may have written, and when.
-    others: Option<(String, i64)>,
+    /// What it read lately that others may have written (in parts), and when.
+    others: Option<(Others, i64)>,
     /// Places it may add to without asking, until when: (service, place) → until.
     allowed: HashMap<(String, String), i64>,
     sockets: usize,
@@ -181,17 +193,6 @@ fn now() -> i64 {
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The service's name as a person reads it.
-fn service_name(service: &str) -> &'static str {
-    match service {
-        "notes" => "Notes",
-        "reminders" => "Reminders",
-        "calendar" => "Calendar",
-        "contacts" => "Contacts",
-        _ => "Skykeep",
-    }
 }
 
 /// What a connection's key is: `skc1_<connection id>_<secret>`. The id names the row; the
@@ -728,8 +729,10 @@ impl<H: Host> Broker<H> {
     ) -> Result<Value, ToolError> {
         if decide(client.level(spec.service), Verb::Read, client.ask_changes) != Decision::Allow {
             let error = Self::not_allowed(client, spec.service, Verb::Read);
-            let sentence = format!("tried to read {}", service_name(spec.service));
-            self.turned_down(client, spec, "denied", &sentence, &error.message, None, at)
+            let line = Line::TriedRead {
+                service: spec.service.to_string(),
+            };
+            self.turned_down(client, spec, "denied", &line, &error.message, None, at)
                 .await;
             return Err(error);
         }
@@ -766,15 +769,17 @@ impl<H: Host> Broker<H> {
         let (client_id, service) = (client.id.clone(), spec.service);
         let (items, noun) = (read.items.clone(), read.noun);
         self.record(move |l| {
-            let _ = l.activity_read(&client_id, at, service, tool, &items, |n| match noun {
-                Some((one, _)) if n == 1 => format!("read 1 {one}"),
-                Some((_, many)) => format!("read {n} {many}"),
-                None => format!(
-                    "read {}",
-                    items
-                        .first()
-                        .map_or_else(String::new, |(_, t)| format!("“{t}”"))
-                ),
+            let _ = l.activity_read(&client_id, at, service, tool, &items, |n| {
+                // Counted by kind, or one thing read by name.
+                let line = Line::Read {
+                    noun,
+                    count: n,
+                    title: noun
+                        .is_none()
+                        .then(|| items.first().map(|(_, t)| t.clone()))
+                        .flatten(),
+                };
+                (line.english(), line.json())
             });
         });
         self.host.activity();
@@ -789,17 +794,18 @@ impl<H: Host> Broker<H> {
         client: &Client,
         spec: &tools::Spec,
         what: &str,
-        sentence: &str,
+        said: &Line,
         reason: &str,
         request_key: Option<&str>,
         at: i64,
     ) {
-        let (client_id, service, tool, what, sentence, reason, request_key) = (
+        let (client_id, service, tool, what, sentence, words, reason, request_key) = (
             client.id.clone(),
             spec.service,
             spec.name,
             what.to_string(),
-            sentence.to_string(),
+            said.english(),
+            said.json(),
             reason.to_string(),
             request_key.map(str::to_string),
         );
@@ -812,6 +818,7 @@ impl<H: Host> Broker<H> {
                     tool,
                     what: &what,
                     sentence: &sentence,
+                    words: Some(&words),
                     items: "[]",
                     count: 0,
                     reason: Some(&reason),
@@ -898,12 +905,14 @@ impl<H: Host> Broker<H> {
         let decision = decide(client.level(spec.service), spec.verb, client.ask_changes);
         if decision == Decision::Deny {
             let error = Self::not_allowed(client, spec.service, spec.verb);
-            let sentence = format!("tried to change {}", service_name(spec.service));
+            let line = Line::TriedChange {
+                service: spec.service.to_string(),
+            };
             self.turned_down(
                 client,
                 spec,
                 "denied",
-                &sentence,
+                &line,
                 &error.message,
                 key.as_deref(),
                 at,
@@ -914,12 +923,14 @@ impl<H: Host> Broker<H> {
         let plan = match self.plan(spec, arguments).await? {
             Ok(plan) => plan,
             Err(error) => {
-                let sentence = format!("couldn't change {}", service_name(spec.service));
+                let line = Line::CouldntChange {
+                    service: spec.service.to_string(),
+                };
                 self.turned_down(
                     client,
                     spec,
                     "failed",
-                    &sentence,
+                    &line,
                     &error.message,
                     key.as_deref(),
                     at,
@@ -964,14 +975,8 @@ impl<H: Host> Broker<H> {
             )
         };
         let tainted = client.ask_after_others && others.is_some();
-        let why = tainted.then(|| {
-            format!(
-                "{} read {}. Text someone else wrote could steer {}. Allow this change?",
-                client.name,
-                others.unwrap_or_default(),
-                client.name
-            )
-        });
+        // Why it asks, in parts: what it read that others may have written.
+        let why = others.filter(|_| tainted);
         let allowed_for_a_while =
             spec.verb == Verb::Create && !tainted && allowed_until.is_some_and(|u| u > at);
         let must_ask = decision == Decision::Ask || plan.shared.is_some() || tainted;
@@ -981,12 +986,14 @@ impl<H: Host> Broker<H> {
                 .await?;
             if !decided.allow {
                 let error = denied_error();
-                let sentence = format!("wanted to {}", plan.wants);
+                let line = Line::Wanted {
+                    action: plan.action.clone(),
+                };
                 self.turned_down(
                     client,
                     spec,
                     "denied",
-                    &sentence,
+                    &line,
                     &error.message,
                     key.as_deref(),
                     at,
@@ -1084,13 +1091,17 @@ impl<H: Host> Broker<H> {
                     .iter()
                     .map(|m| json!({ "id": m.id, "title": m.title }))
                     .collect();
+                let did = Line::Did {
+                    action: plan.action.clone(),
+                };
                 let line = l.activity_add(&NewActivity {
                     client_id: &client,
                     at,
                     service: spec.service,
                     tool: spec.name,
                     what: "write",
-                    sentence: &plan.did,
+                    sentence: &did.english(),
+                    words: Some(&did.json()),
                     items: &Value::Array(items).to_string(),
                     count: i64::try_from(made.len()).unwrap_or(i64::MAX),
                     reason: None,
@@ -1135,9 +1146,10 @@ impl<H: Host> Broker<H> {
         client: &Client,
         spec: &tools::Spec,
         plan: &Plan,
-        why: Option<String>,
+        others: Option<Others>,
         progress: &(dyn Fn(String) + Send + Sync),
     ) -> Result<Decided, ToolError> {
+        let why = others.as_ref().map(|o| o.why(&client.name));
         {
             let waiting = lock(&self.waiting);
             let theirs = waiting.values().filter(|w| w.client == client.id).count();
@@ -1154,13 +1166,14 @@ impl<H: Host> Broker<H> {
             + i64::try_from(self.approval_wait.as_secs())
                 .unwrap_or(180)
                 .max(1);
-        let title = format!("{} wants to {}", client.name, plan.wants);
-        let shared = plan.shared.as_ref().map(|place| {
-            format!(
-                "{place} may be shared with others: whatever is written there can be seen by everyone it is shared with."
-            )
+        let title = format!("{} wants to {}", client.name, plan.wants());
+        let shared = plan.shared.as_ref().map(Shared::english);
+        // The card's parts are kept with it, so it is said in the reader's language however
+        // often it is read back.
+        let stored = json!({
+            "items": plan.items, "into": plan.into, "shared": shared, "sharedIn": plan.shared,
+            "action": plan.action, "others": others,
         });
-        let stored = json!({ "items": plan.items, "into": plan.into, "shared": shared });
         let reason = if why.is_some() {
             "others"
         } else if shared.is_some() {
@@ -1207,11 +1220,16 @@ impl<H: Host> Broker<H> {
             client,
             plan.service,
             plan.verb,
-            &title,
-            plan.items.clone(),
-            plan.into.as_ref().map(|(_, name)| name.as_str()),
-            why,
-            shared,
+            Said {
+                title: &title,
+                action: Some(plan.action.clone()),
+                why,
+                others,
+                shared,
+                shared_in: plan.shared.clone(),
+                items: plan.items.clone(),
+                into: plan.into.as_ref().map(|(_, name)| name.as_str()),
+            },
             at,
             expires,
         );
@@ -1329,6 +1347,7 @@ impl<H: Host> Broker<H> {
                             .map(|x| Item {
                                 title: x["title"].as_str().unwrap_or_default().to_string(),
                                 detail: x["detail"].as_str().map(str::to_string),
+                                about: serde_json::from_value(x["about"].clone()).ok(),
                                 full: x["full"].as_str().map(str::to_string),
                             })
                             .collect()
@@ -1340,11 +1359,16 @@ impl<H: Host> Broker<H> {
                     client,
                     &a.service,
                     verb,
-                    &a.summary,
-                    items,
-                    stored["into"][1].as_str(),
-                    a.why_detail,
-                    stored["shared"].as_str().map(str::to_string),
+                    Said {
+                        title: &a.summary,
+                        action: serde_json::from_value(stored["action"].clone()).ok(),
+                        why: a.why_detail,
+                        others: serde_json::from_value(stored["others"].clone()).ok(),
+                        shared: stored["shared"].as_str().map(str::to_string),
+                        shared_in: serde_json::from_value(stored["sharedIn"].clone()).ok(),
+                        items,
+                        into: stored["into"][1].as_str(),
+                    },
                     a.created_at,
                     a.expires_at,
                 ))
@@ -1530,46 +1554,59 @@ impl<H: Host> Drop for Settle<H> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// What a card says, in English and in parts, as it was asked or as it was kept.
+struct Said<'a> {
+    title: &'a str,
+    action: Option<crate::words::Action>,
+    why: Option<String>,
+    others: Option<Others>,
+    shared: Option<String>,
+    shared_in: Option<Shared>,
+    items: Vec<Item>,
+    /// The place it adds to, by name: what "for a while" is offered for.
+    into: Option<&'a str>,
+}
+
 fn view_of(
     id: i64,
     client: &Client,
     service: &str,
     verb: Verb,
-    title: &str,
-    items: Vec<Item>,
-    into: Option<&str>,
-    why: Option<String>,
-    shared: Option<String>,
+    said: Said<'_>,
     created_at: i64,
     expires_at: i64,
 ) -> ApprovalView {
     let destructive = verb == Verb::Delete;
-    let bulk = items.len() > 1;
+    let bulk = said.items.len() > 1;
+    let allow_for = (verb == Verb::Create && said.why.is_none())
+        .then(|| {
+            said.into.map(|name| AllowFor {
+                place: name.to_string(),
+                minutes: ALLOW_FOR / 60,
+            })
+        })
+        .flatten();
+    let no_bin = destructive && service == "reminders";
     ApprovalView {
         id,
         client_id: client.id.clone(),
         client_name: client.name.clone(),
         service: service.to_string(),
         verb: verb.as_str().to_string(),
-        title: title.to_string(),
-        items,
-        allow_for_a_while: (verb == Verb::Create && why.is_none())
-            .then(|| {
-                into.map(|name| {
-                    format!(
-                        "Allow adding to {name} for the next {} minutes",
-                        ALLOW_FOR / 60
-                    )
-                })
-            })
-            .flatten(),
-        why,
-        shared,
-        consequence: (destructive && service == "reminders").then(|| {
+        title: said.title.to_string(),
+        action: said.action,
+        items: said.items,
+        allow_for_a_while: allow_for.as_ref().map(AllowFor::english),
+        allow_for,
+        why: said.why,
+        others: said.others,
+        shared: said.shared,
+        shared_in: said.shared_in,
+        consequence: no_bin.then(|| {
             "Reminders has no Recently Deleted. Once this syncs, it can't be brought back."
                 .to_string()
         }),
+        consequence_key: no_bin.then_some("noRecentlyDeleted"),
         destructive,
         default_button: if destructive { "deny" } else { "allow" },
         notification_actions: if destructive || bulk {
@@ -1612,7 +1649,7 @@ fn message(plan: &Plan, made: &[writes::Made]) -> String {
     if queued == 0 {
         return "Nothing needed changing: everything was already as asked.".to_string();
     }
-    let mut did = plan.did.clone();
+    let mut did = plan.did();
     if let Some(first) = did.get_mut(0..1) {
         first.make_ascii_uppercase();
     }
