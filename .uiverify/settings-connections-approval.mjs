@@ -312,6 +312,57 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await ctx.close();
 }
 
+// A place the library knows is shared says whom it reaches (quince-core sharing.rs): a list
+// shared with 2 people, a note open to anyone with its link, a calendar shared with people Apple
+// didn't count — and in German, one person.
+const KNOWN = [
+  {
+    view: { ...ADD, id: 61, ...adding("Groceries", "Buy milk", {
+      shared: "Groceries is shared with 2 people: whatever is written there can be seen by all of them.",
+      sharedIn: { places: ["Groceries"], reach: { key: "people", count: 2 } },
+    }) },
+    en: "Groceries is shared with 2 people: whatever is written there can be seen by all of them.",
+  },
+  {
+    view: { ...OTHERS, id: 62, why: null, others: null,
+      shared: "“Trip plan” is published: anyone with its link can see whatever is written there.",
+      sharedIn: { places: ["Trip plan"], note: true, reach: { key: "public" } } },
+    en: "The note “Trip plan” is published: anyone with its link can see whatever is written there.",
+  },
+  {
+    view: { id: 63, clientId: "c1", clientName: "Claude", service: "calendar", verb: "create",
+      title: "Claude wants to add an event to Family",
+      action: { act: "eventAdd", service: "calendar", verb: "create", count: 1, title: "Dinner", place: "Family" },
+      items: [{ title: "Dinner", detail: null, about: null, full: null }],
+      shared: "Family is shared with others: whatever is written there can be seen by everyone it is shared with.",
+      sharedIn: { places: ["Family"], reach: { key: "people", count: null } } },
+    en: "Family is shared with others: whatever is written there can be seen by everyone it is shared with.",
+  },
+];
+{
+  const { ctx, page } = await open();
+  await page.waitForTimeout(300);
+  for (const { view, en } of KNOWN) {
+    await ask(page, view);
+    await card(page).waitFor();
+    const text = await card(page).innerText();
+    ok(text.includes(en), `whom it reaches: ${en}`);
+    ok(!text.includes("may be shared"), "and not \"may be shared\" where it is known");
+    await page.waitForTimeout(SETTLE);
+    await page.keyboard.press("Escape");
+    await card(page).waitFor({ state: "detached" });
+  }
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open({ locale: "de-DE", before: () => localStorage.setItem("quince.language", "de") });
+  await page.waitForTimeout(300);
+  await ask(page, { ...KNOWN[0].view, sharedIn: { places: ["Groceries"], reach: { key: "people", count: 1 } } });
+  await card(page).waitFor();
+  ok((await card(page).innerText()).includes("Groceries ist mit 1 Person geteilt: Was dort steht, sieht diese Person."), "German: shared with one person");
+  await ctx.close();
+}
+
 // In German, every sentence on the card is German: the change, its due date, where it may be
 // shared, the offer for a while, why it asks, and the answers. Answered, its line in Activity is
 // German too.

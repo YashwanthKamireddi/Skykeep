@@ -9,6 +9,7 @@ use crate::protocol::ToolError;
 use crate::times;
 use crate::words::{Noun, Others, Source};
 use jiff::tz::TimeZone;
+use quince_core::sharing::{Place, Sharing};
 use quince_core::Library;
 use serde_json::{json, Value};
 
@@ -21,9 +22,9 @@ pub struct Read {
     pub value: Value,
     /// How many items it handed over, and which (id and title), for Activity.
     pub items: Vec<(String, String)>,
-    /// The first item someone else wrote, or may have (a list, a note or a calendar that may
-    /// be shared, an event that may be an invitation), in parts for the person: once read,
-    /// later changes ask first, and say why.
+    /// The first item someone else wrote, or may have (a list, a note or a calendar shared or
+    /// not known to be the person's alone, an event that may be an invitation), in parts for
+    /// the person: once read, later changes ask first, and say why.
     pub others: Option<Others>,
     /// What it read, in a few words, after "read": "3 notes", "“Trip plan”".
     pub what: String,
@@ -71,38 +72,50 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Where a note came from: shared with this account by someone (its owner named, as Apple
-/// gave it), or this account's own — which may itself be shared out, something the library
-/// doesn't hold, so that is said as not known rather than as "not shared".
-fn note_provenance(shared_by: Option<&str>) -> (Value, Value, Value) {
-    match shared_by {
-        Some(owner) => (
+/// gave it), or this account's own — the person's alone where the library knows it is (its
+/// own `reach`), else shared out by them or not known, which is said as "can't tell" rather
+/// than as "not shared".
+fn note_provenance(shared_by: Option<&str>, reach: Option<Sharing>) -> (Value, Value, Value) {
+    match (shared_by, reach) {
+        (Some(owner), _) => (
             json!(true),
             Some(owner)
                 .filter(|o| !o.trim().is_empty())
                 .map_or(Value::Null, |o| json!(visible(o))),
             json!(true),
         ),
-        None => (Value::Null, Value::Null, Value::Null),
+        (None, Some(Sharing::Private)) => (json!(false), Value::Null, json!(false)),
+        (None, Some(_)) => (json!(false), Value::Null, Value::Null),
+        (None, None) => (Value::Null, Value::Null, Value::Null),
     }
 }
 
 /// What a note read says for the person, when someone else may have written in it: one
-/// shared with this account, or one of the account's own, which may be shared out (the
-/// library doesn't hold that). Once read, changes in that chat ask first.
-fn others_note(title: &str, shared_by: Option<&str>) -> Option<Others> {
+/// shared with this account, or one of the account's own that is shared out or not known to
+/// be the person's alone. Once read, changes in that chat ask first. `None` for a note the
+/// library knows only the person sees.
+fn others_note(title: &str, shared_by: Option<&str>, reach: Option<Sharing>) -> Option<Others> {
     let title = visible(title);
-    Some(match shared_by {
-        None => Others {
-            from: Source::Note,
-            title,
-            owner: None,
-        },
-        Some(owner) => Others {
+    match (shared_by, reach) {
+        (Some(owner), _) => Some(Others {
             from: Source::NoteShared,
             title,
             owner: Some(owner).filter(|o| !o.trim().is_empty()).map(visible),
-        },
-    })
+        }),
+        (None, Some(Sharing::Private)) => None,
+        (None, _) => Some(Others {
+            from: Source::Note,
+            title,
+            owner: None,
+        }),
+    }
+}
+
+/// Whom a note reaches besides the person, as the library knows it.
+fn note_reach(library: &Library, guid: &str) -> Result<Option<Sharing>, ToolError> {
+    library
+        .sharing(Place::Note, guid)
+        .map_err(|e| library_error(&e))
 }
 
 fn notes_search(library: &Library, args: &Args) -> Result<Read, ToolError> {
@@ -114,28 +127,26 @@ fn notes_search(library: &Library, args: &Args) -> Result<Read, ToolError> {
         .search_notes_open(&query, limit)
         .map_err(|e| library_error(&e))?;
     let mut read = Read::default();
-    let notes: Vec<Value> = found
-        .into_iter()
-        .take(limit)
-        .map(|n| {
-            let (shared, owner, from_others) = note_provenance(n.shared_by.as_deref());
-            if read.others.is_none() {
-                read.others = others_note(&n.title, n.shared_by.as_deref());
-            }
-            read.items.push((n.guid.clone(), visible(&n.title)));
-            json!({
-                "id": n.guid,
-                "folder": n.folder_guid,
-                "title": visible(&n.title),
-                "snippet": n.snippet.as_deref().map(visible),
-                "modified": n.modified_at.map(times::instant),
-                "pinned": n.pinned,
-                "shared": shared,
-                "owner": owner,
-                "fromOthers": from_others,
-            })
-        })
-        .collect();
+    let mut notes: Vec<Value> = Vec::new();
+    for n in found.into_iter().take(limit) {
+        let reach = note_reach(library, &n.guid)?;
+        let (shared, owner, from_others) = note_provenance(n.shared_by.as_deref(), reach);
+        if read.others.is_none() {
+            read.others = others_note(&n.title, n.shared_by.as_deref(), reach);
+        }
+        read.items.push((n.guid.clone(), visible(&n.title)));
+        notes.push(json!({
+            "id": n.guid,
+            "folder": n.folder_guid,
+            "title": visible(&n.title),
+            "snippet": n.snippet.as_deref().map(visible),
+            "modified": n.modified_at.map(times::instant),
+            "pinned": n.pinned,
+            "shared": shared,
+            "owner": owner,
+            "fromOthers": from_others,
+        }));
+    }
     read.what = plural(notes.len(), "note", "notes");
     read.noun = Some(Noun::Note);
     read.value = json!({ "notes": notes, "truncated": truncated });
@@ -186,10 +197,11 @@ fn notes_get(library: &Library, args: &Args) -> Result<Read, ToolError> {
             .nth(end - offset)
             .map_or(body.len() - from, |(b, _)| b);
     let page = visible(&body[from..to]);
-    let (shared, owner, from_others) = note_provenance(note.shared_by.as_deref());
+    let reach = note_reach(library, &note.guid)?;
+    let (shared, owner, from_others) = note_provenance(note.shared_by.as_deref(), reach);
     Ok(Read {
         items: vec![(note.guid.clone(), visible(&note.title))],
-        others: others_note(&note.title, note.shared_by.as_deref()),
+        others: others_note(&note.title, note.shared_by.as_deref(), reach),
         what: format!("“{}”", visible(&note.title)),
         noun: None,
         value: json!({
@@ -209,15 +221,21 @@ fn notes_get(library: &Library, args: &Args) -> Result<Read, ToolError> {
     })
 }
 
-/// Reminders' lists in use, as `reminders_list` gives them.
-fn lists_in_use(library: &Library) -> Result<Vec<(String, String)>, ToolError> {
-    Ok(library
+/// Reminders' lists in use, as `reminders_list` gives them, each with whom it reaches
+/// besides the person (`None`: not known).
+fn lists_in_use(library: &Library) -> Result<Vec<(String, String, Option<Sharing>)>, ToolError> {
+    library
         .reminder_lists()
         .map_err(|e| library_error(&e))?
         .into_iter()
         .filter(|l| l.enabled)
-        .map(|l| (l.guid, visible(&l.title)))
-        .collect())
+        .map(|l| {
+            let reach = library
+                .sharing(Place::ReminderList, &l.guid)
+                .map_err(|e| library_error(&e))?;
+            Ok((l.guid, visible(&l.title), reach))
+        })
+        .collect()
 }
 
 fn reminders_list(
@@ -230,7 +248,7 @@ fn reminders_list(
     let lists = lists_in_use(library)?;
     let (view, reminders) = match args.opt_text("list")? {
         Some(list) => {
-            if !lists.iter().any(|(id, _)| *id == list) {
+            if !lists.iter().any(|(id, ..)| *id == list) {
                 return Err(ToolError::new(
                     "not_found",
                     format!("No list in use has the id {list}."),
@@ -264,7 +282,11 @@ fn reminders_list(
         .into_iter()
         .take(limit)
         .map(|r| {
-            if read.others.is_none() {
+            // In a list only the person sees, no one else wrote it.
+            let alone = lists
+                .iter()
+                .any(|(id, _, reach)| *id == r.list_guid && *reach == Some(Sharing::Private));
+            if read.others.is_none() && !alone {
                 read.others = Some(Others {
                     from: Source::Reminder,
                     title: visible(&r.title),
@@ -288,17 +310,18 @@ fn reminders_list(
                 "flagged": r.flagged,
                 "priority": r.priority,
                 "parent": r.parent_guid,
-                // Whether a list is shared with others is not something the library holds.
-                "shared": null,
+                // Lists others share with this account aren't read; one the person shares
+                // out may hold what others wrote, and one not known may be shared.
+                "shared": if alone { json!(false) } else { Value::Null },
                 "owner": null,
-                "fromOthers": null,
+                "fromOthers": if alone { json!(false) } else { Value::Null },
             })
         })
         .collect();
     read.what = plural(items.len(), "reminder", "reminders");
     read.noun = Some(Noun::Reminder);
     read.value = json!({
-        "lists": lists.iter().map(|(id, title)| json!({ "id": id, "title": title })).collect::<Vec<_>>(),
+        "lists": lists.iter().map(|(id, title, _)| json!({ "id": id, "title": title })).collect::<Vec<_>>(),
         "view": view,
         "reminders": items,
         "truncated": truncated,

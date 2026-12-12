@@ -7,6 +7,7 @@
 use crate::calendar::{CalendarClient, Snapshot};
 use crate::{Error, Result};
 use jiff::civil::Date;
+use quince_core::sharing::{Place, Sharing};
 use quince_core::Library;
 
 /// Apple rejects a calendar window wider than about a month with a bare 400, so requests are
@@ -82,6 +83,7 @@ pub async fn fetch_calendar(
     let windows = chunks(parse_date(from)?, parse_date(to)?);
 
     let mut calendars = Vec::new();
+    let mut sharing = Vec::new();
     let mut events = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
@@ -121,6 +123,7 @@ pub async fn fetch_calendar(
         let (startup, windowed) = answer?;
         if calendars.is_empty() {
             calendars = startup.calendars;
+            sharing = startup.sharing;
         }
         for event in startup.events.into_iter().chain(windowed.events) {
             if seen.insert(event.guid.clone()) {
@@ -154,6 +157,7 @@ pub async fn fetch_calendar(
         calendars,
         events,
         covers: Some((edge(first)?, edge(after_last)?)),
+        sharing,
     })
 }
 
@@ -387,6 +391,29 @@ pub fn apply_calendar(library: &mut Library, snapshot: Snapshot) -> Result<SyncS
         ));
     }
     library.put_calendars(&snapshot.calendars)?;
+    // Whom each calendar reaches: a calendar names its own share, kept by its id.
+    let shares: Vec<(String, String)> = snapshot
+        .sharing
+        .iter()
+        .map(|(guid, s)| {
+            (
+                guid.clone(),
+                if s.is_shared() {
+                    guid.clone()
+                } else {
+                    String::new()
+                },
+            )
+        })
+        .collect();
+    let shared: Vec<(String, Sharing)> = snapshot
+        .sharing
+        .iter()
+        .filter(|(_, s)| s.is_shared())
+        .cloned()
+        .collect();
+    library.set_shares(Place::Calendar, &shares)?;
+    library.put_shares(Place::Calendar, &shared, &[], true)?;
 
     // Drop events belonging to calendars Apple did not report: storing them would fail the
     // foreign key, and they are not ours to show.

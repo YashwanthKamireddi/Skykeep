@@ -1267,6 +1267,25 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE connection_activity ADD COLUMN words TEXT;
     "#,
+    // 67 — Whom each reminder list, calendar, note and Notes folder reaches besides this
+    // account (sharing.rs), so a connection's change into the person's own unshared list goes
+    // ahead at the level they chose and one into a shared list says whom it reaches. `share`
+    // is NULL until a pass reads the place (not known), empty for none, else the share's name;
+    // `shares` holds whom each share reaches. Nothing is read again for it: every pass of
+    // Calendar reads every calendar, and the daily whole pass of Notes and Reminders every
+    // note, folder and list.
+    r#"
+    ALTER TABLE reminder_lists ADD COLUMN share TEXT;
+    ALTER TABLE calendars ADD COLUMN share TEXT;
+    ALTER TABLE note_folders ADD COLUMN share TEXT;
+    ALTER TABLE notes ADD COLUMN share TEXT;
+    CREATE TABLE shares (
+        service TEXT NOT NULL,
+        name    TEXT NOT NULL,
+        sharing INTEGER NOT NULL,
+        PRIMARY KEY (service, name)
+    ) WITHOUT ROWID;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

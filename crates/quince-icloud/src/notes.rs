@@ -7,9 +7,10 @@
 //! Text arrives in two shapes. Bodies are wrapped in Apple's document protobuf; titles and
 //! folder names are bare UTF-8. One decoder handles both.
 
-use crate::cloudkit::{field, Database, ZoneClient};
+use crate::cloudkit::{field, share, Database, ZoneClient};
 use crate::{Error, Result};
 use quince_core::notes::{shared_zone_key, Note, NoteFolder, TRASH_FOLDER};
+use quince_core::sharing::Place;
 use serde_json::Value;
 
 const CONTAINER: &str = "com.apple.notes";
@@ -422,7 +423,13 @@ fn apply_cloudkit_whole(
 
     let mut read = read_records(&records);
     let template = read.template.take();
+    let sharing = std::mem::take(&mut read.sharing);
     let (folders, notes) = store_read(library, read, incremental)?;
+    // Whom each note and folder reaches, beside them; a share's own record may come without
+    // them (someone invited, someone leaving), so it is kept apart.
+    library.set_shares(Place::NoteFolder, &sharing.folders)?;
+    library.set_shares(Place::Note, &sharing.notes)?;
+    library.put_shares(Place::Note, &sharing.shares, &sharing.gone, !incremental)?;
     // A full pass is the whole truth; an incremental one only carries changes, where
     // absence means unchanged rather than deleted.
     if !incremental {
@@ -456,6 +463,19 @@ struct Read {
     locked_notes: std::collections::HashSet<String>,
     /// Tables found in this pass: id and Apple's data for it (None when gone).
     tables: Vec<(String, Option<String>)>,
+    /// Whom what this pass read reaches (sharing.rs).
+    sharing: SharingRead,
+}
+
+/// What one pass says of sharing: the share each note and folder it read is the root of
+/// (`""` none), whom each share it read reaches, and the names of records gone (any may have
+/// been a share: a tombstone doesn't say).
+#[derive(Default)]
+struct SharingRead {
+    notes: Vec<(String, String)>,
+    folders: Vec<(String, String)>,
+    shares: Vec<(String, quince_core::sharing::Sharing)>,
+    gone: Vec<String>,
 }
 
 fn read_records(records: &[Value]) -> Read {
@@ -477,6 +497,7 @@ fn read_records(records: &[Value]) -> Read {
                     // folder too — removing one this library does not have does nothing — or
                     // a folder deleted on a phone stayed in the sidebar here for good.
                     out.gone_folders.push(name.clone());
+                    out.sharing.gone.push(name.clone());
                     out.gone.push(name);
                 }
             }
@@ -505,14 +526,31 @@ fn read_records(records: &[Value]) -> Read {
                             .filter(|d| crate::ckdocument::has_merge_records(d))
                             .map(ToString::to_string);
                     }
-                    out.notes.extend(note_from_record(record));
+                    if let Some(note) = note_from_record(record) {
+                        out.sharing
+                            .notes
+                            .push((note.guid.clone(), share::of(record)));
+                        out.notes.push(note);
+                    }
                 }
             }
             "Folder" => {
                 if removed || field::flag(record, "Deleted") {
                     out.gone_folders.extend(field::record_name(record));
-                } else {
-                    out.folders.extend(folder_from_record(record));
+                } else if let Some(folder) = folder_from_record(record) {
+                    out.sharing
+                        .folders
+                        .push((folder.guid.clone(), share::of(record)));
+                    out.folders.push(folder);
+                }
+            }
+            share::RECORD_TYPE => {
+                if let Some(name) = field::record_name(record) {
+                    if removed {
+                        out.sharing.gone.push(name);
+                    } else {
+                        out.sharing.shares.push((name, share::sharing(record)));
+                    }
                 }
             }
             // A table: Apple's data for it, kept beside the library's settings under its id,
@@ -574,6 +612,7 @@ fn store_read(
         pins,
         locked_notes,
         tables,
+        sharing: _,
     } = read;
     for (name, data) in &tables {
         library.set_state(
@@ -4515,6 +4554,56 @@ mod shared_tests {
             key: shared_zone_key(OWNER, "Notes"),
             walk,
         }
+    }
+
+    /// This account's own folder, shared out: the folder names its share, the share whom it
+    /// reaches, and a note in it is shared with it; a note in an unshared folder is the
+    /// person's alone. A pass carrying only the share (someone invited) says whom it reaches
+    /// now; the folder without its share and the share's tombstone, that no one else does.
+    #[test]
+    fn whom_this_accounts_own_notes_reach() {
+        use quince_core::sharing::{Place, Sharing};
+        let mut library = Library::in_memory().unwrap();
+        let shared_folder = |share: bool| {
+            let mut f = folder("F", "Trip plans");
+            if share {
+                f["share"] = json!({ "recordName": "Share-1D3E5F70", "zoneID": zone_id() });
+            }
+            f
+        };
+        let records = vec![
+            shared_folder(true),
+            folder("G", "Home"),
+            share(),
+            note("A", "Lisbon", "Lisbon", "F"),
+            note("B", "Milk", "Milk", "G"),
+        ];
+        apply_cloudkit(&mut library, pass(records, false, None)).unwrap();
+        let of = |l: &Library, place, guid| l.sharing(place, guid).unwrap();
+        let one = Some(Sharing::People { count: Some(1) });
+        assert_eq!(of(&library, Place::Note, "A"), one, "in the shared folder");
+        assert_eq!(of(&library, Place::NoteFolder, "F"), one);
+        assert_eq!(of(&library, Place::Note, "B"), Some(Sharing::Private));
+
+        let mut wider = share();
+        wider["participants"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "type": "USER", "acceptanceStatus": "PENDING" }));
+        apply_cloudkit(&mut library, pass(vec![wider], true, None)).unwrap();
+        assert_eq!(
+            of(&library, Place::Note, "A"),
+            Some(Sharing::People { count: Some(2) }),
+            "someone invited, the folder unchanged"
+        );
+
+        let gone = json!({ "recordName": "Share-1D3E5F70", "deleted": true });
+        apply_cloudkit(
+            &mut library,
+            pass(vec![shared_folder(false), gone], true, None),
+        )
+        .unwrap();
+        assert_eq!(of(&library, Place::Note, "A"), Some(Sharing::Private));
     }
 
     /// Each zone prunes only itself: a whole pass of this account's own zone leaves shared

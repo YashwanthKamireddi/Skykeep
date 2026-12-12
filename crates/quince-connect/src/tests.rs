@@ -480,9 +480,9 @@ async fn a_change_waits_for_the_person() {
     );
 }
 
-/// Finding 4: a reminder list, a calendar or an own note may be shared with others, and the
-/// library doesn't hold whether it is: a write there asks even when the person turned Ask
-/// First off, and the card says the place may be shared.
+/// Finding 4: a reminder list, a calendar or an own note may be shared with others; where the
+/// library doesn't know whether it is (nothing read since it was kept), a write there asks
+/// even when the person turned Ask First off, and the card says the place may be shared.
 #[tokio::test]
 async fn a_write_where_others_may_see_it_always_asks() {
     let (broker, key) = broker_with(
@@ -533,6 +533,310 @@ async fn a_write_where_others_may_see_it_always_asks() {
         l.outbox_all_pending().unwrap().len(),
         0,
         "nothing made unasked"
+    );
+}
+
+/// Mark what the library knows of whom each place reaches, as a pass would: `places` are
+/// (kind, id, share name or "" for none); `shares` whom each named share reaches.
+async fn sharing(
+    broker: &Arc<Broker<TestHost>>,
+    places: &[(Place, &str, &str)],
+    shares: &[(Place, &str, Sharing)],
+) {
+    let mut l = broker.host().library().lock().await;
+    for (place, guid, share) in places {
+        l.set_shares(*place, &[((*guid).to_string(), (*share).to_string())])
+            .unwrap();
+    }
+    for (place, name, reach) in shares {
+        l.put_shares(*place, &[((*name).to_string(), *reach)], &[], false)
+            .unwrap();
+    }
+}
+
+use quince_core::sharing::{Place, Sharing};
+
+/// Every place the person's alone, by what Apple last said.
+const ALONE: &[(Place, &str, &str)] = &[
+    (Place::ReminderList, "L1", ""),
+    (Place::Calendar, "C1", ""),
+    (Place::NoteFolder, "F1", ""),
+    (Place::Note, "N1", ""),
+];
+
+/// The writes that add or change, one into each kind of place.
+fn writes_into_each_place() -> [(&'static str, Value); 5] {
+    [
+        (
+            "reminders_create",
+            json!({ "list": "L1", "reminders": [{ "title": "Eggs" }] }),
+        ),
+        ("reminders_complete", json!({ "ids": ["R1"] })),
+        (
+            "calendar_create_event",
+            json!({ "title": "Dentist", "start": "2026-12-15T09:00:00Z" }),
+        ),
+        ("notes_append", json!({ "id": "N1", "text": "more" })),
+        ("notes_create", json!({ "folder": "F1", "text": "Plan" })),
+    ]
+}
+
+/// A write into a list, calendar, folder or note the library knows only the person sees
+/// follows the level they chose: made without a card when they turned Ask First off, and
+/// asked as an ordinary change, saying nothing of sharing, when it is on.
+#[tokio::test]
+async fn a_write_into_the_persons_own_place_follows_the_level() {
+    let (broker, key) = broker_with(
+        &[
+            ("reminders", Level::Full),
+            ("calendar", Level::Add),
+            ("notes", Level::Full),
+        ],
+        Duration::from_millis(300),
+    )
+    .await;
+    sharing(&broker, ALONE, &[]).await;
+    let s = session(&broker, &key).await;
+
+    // Ask First on: each asks as any change does, the card saying nothing of sharing.
+    for (tool, args) in writes_into_each_place() {
+        let before = asked(&broker).len();
+        let err = call(&broker, &s, tool, args).await.unwrap_err();
+        assert_eq!(err.code, "denied", "{tool}: asked, nobody answered");
+        let card = asked(&broker)[before].clone();
+        assert_eq!((card.shared, card.shared_in), (None, None), "{tool}");
+        let kept = broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .approval(card.id)
+            .unwrap();
+        assert_eq!(
+            kept.unwrap().why,
+            "asks",
+            "{tool}: asked as any change asks"
+        );
+    }
+
+    set_options(
+        &broker,
+        Options {
+            ask_changes: Some(false),
+            ..Options::default()
+        },
+    )
+    .await;
+    let before = asked(&broker).len();
+    for (tool, args) in writes_into_each_place() {
+        call(&broker, &s, tool, args)
+            .await
+            .unwrap_or_else(|e| panic!("{tool}: {}", e.message));
+    }
+    assert_eq!(asked(&broker).len(), before, "nothing asked");
+    let l = broker.host().library().lock().await;
+    for service in ["reminders", "calendar", "notes"] {
+        assert!(pending(&l, service) > 0, "{service}: made");
+    }
+}
+
+/// A write into a place the library knows is shared asks even with Ask First off, and the
+/// card says whom it reaches: the people counted, anyone with its link, or people Apple
+/// didn't count — a note in a shared folder is shared with it.
+#[tokio::test]
+async fn a_write_into_a_shared_place_says_whom_it_reaches() {
+    let (broker, key) = broker_with(
+        &[
+            ("reminders", Level::Full),
+            ("calendar", Level::Full),
+            ("notes", Level::Full),
+        ],
+        Duration::from_millis(300),
+    )
+    .await;
+    set_options(
+        &broker,
+        Options {
+            ask_changes: Some(false),
+            ..Options::default()
+        },
+    )
+    .await;
+    sharing(
+        &broker,
+        &[
+            (Place::ReminderList, "L1", "S-list"),
+            (Place::Calendar, "C1", "C1"),
+            (Place::NoteFolder, "F1", "S-folder"),
+            (Place::Note, "N1", ""),
+        ],
+        &[
+            (Place::ReminderList, "S-list", Sharing::people(Some(2))),
+            (Place::Calendar, "C1", Sharing::Public),
+        ],
+    )
+    .await;
+    let s = session(&broker, &key).await;
+    let two = Sharing::People { count: Some(2) };
+    let uncounted = Sharing::People { count: None };
+    for ((tool, args), (reach, says)) in writes_into_each_place().into_iter().zip([
+        (two, "Groceries is shared with 2 people"),
+        (two, "Groceries is shared with 2 people"),
+        (Sharing::Public, "Home is published"),
+        (uncounted, "“Shopping” is shared with others"),
+        (uncounted, "Trips is shared with others"),
+    ]) {
+        let before = asked(&broker).len();
+        let err = call(&broker, &s, tool, args).await.unwrap_err();
+        assert_eq!(err.code, "denied", "{tool}: asked, nobody answered");
+        let card = asked(&broker)[before].clone();
+        assert_eq!(card.shared_in.unwrap().reach, Some(reach), "{tool}");
+        let said = card.shared.unwrap();
+        assert!(said.starts_with(says), "{tool}: {said}");
+        let kept = broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .approval(card.id)
+            .unwrap();
+        assert_eq!(kept.unwrap().why, "shared", "{tool}");
+    }
+    let l = broker.host().library().lock().await;
+    assert_eq!(
+        l.outbox_all_pending().unwrap().len(),
+        0,
+        "nothing made unasked"
+    );
+}
+
+/// Reading the person's own unshared list or note is reading what only they wrote: a change
+/// after it follows the level. Reading a list they share, or a note someone shares with them,
+/// still makes changes ask — into their own unshared list too — and says why.
+#[tokio::test]
+async fn reading_only_what_the_person_wrote_doesnt_make_changes_ask() {
+    let (broker, key) = broker_with(
+        &[("reminders", Level::Add), ("notes", Level::Full)],
+        Duration::from_millis(300),
+    )
+    .await;
+    set_options(
+        &broker,
+        Options {
+            ask_changes: Some(false),
+            ..Options::default()
+        },
+    )
+    .await;
+    sharing(&broker, ALONE, &[]).await;
+    let s = session(&broker, &key).await;
+    let add = json!({ "list": "L1", "reminders": [{ "title": "Eggs" }] });
+
+    let list = call(&broker, &s, "reminders_list", json!({ "list": "L1" }))
+        .await
+        .unwrap();
+    assert_eq!(
+        list["reminders"][0]["fromOthers"], false,
+        "only the person's"
+    );
+    let page = call(&broker, &s, "notes_get", json!({ "id": "N1" }))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&page["shared"], &page["fromOthers"]),
+        (&json!(false), &json!(false))
+    );
+    call(&broker, &s, "reminders_create", add.clone())
+        .await
+        .unwrap();
+    assert!(
+        asked(&broker).is_empty(),
+        "nothing read from others: not asked"
+    );
+
+    // Read a note someone shares: the next add into the person's own list asks, and why.
+    call(&broker, &s, "notes_search", json!({ "query": "Asha" }))
+        .await
+        .unwrap();
+    let err = call(&broker, &s, "reminders_create", add.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "denied");
+    let card = asked(&broker)[0].clone();
+    assert!(card.why.unwrap().contains("a note Asha shared with you"));
+    assert_eq!(card.shared_in, None, "the list is still the person's alone");
+
+    // A fresh connection reading a list the person shares is tainted by it.
+    sharing(
+        &broker,
+        &[(Place::ReminderList, "L1", "S-list")],
+        &[(Place::ReminderList, "S-list", Sharing::people(Some(1)))],
+    )
+    .await;
+    let other = connect_client(
+        &broker,
+        "Other",
+        &[("reminders", Level::Add), ("notes", Level::Full)],
+    )
+    .await;
+    let o = session(&broker, &other).await;
+    let list = call(&broker, &o, "reminders_list", json!({ "list": "L1" }))
+        .await
+        .unwrap();
+    assert!(
+        list["reminders"][0]["fromOthers"].is_null(),
+        "others may have written"
+    );
+    let before = asked(&broker).len();
+    answer_next(&broker, false, false);
+    call(
+        &broker,
+        &o,
+        "notes_create",
+        json!({ "folder": "F1", "text": "Plan" }),
+    )
+    .await
+    .unwrap_err();
+    let card = asked(&broker)[before].clone();
+    assert!(
+        card.why
+            .unwrap()
+            .contains("a reminder in a list that may be shared with others"),
+        "into the person's own folder, after reading a shared list"
+    );
+}
+
+/// A change that went ahead without asking because its place was the person's alone isn't
+/// written into that place once it is shared: the plan made again right before writing is
+/// not the one allowed.
+#[tokio::test]
+async fn a_place_shared_since_it_was_planned_is_not_written_unasked() {
+    let mut l = library();
+    for (place, guid, share) in ALONE {
+        l.set_shares(*place, &[((*guid).to_string(), (*share).to_string())])
+            .unwrap();
+    }
+    let args = json!({ "list": "L1", "reminders": [{ "title": "Eggs" }] });
+    let zone = jiff::tz::TimeZone::UTC;
+    let plan = |l: &Library| {
+        crate::writes::plan(
+            l,
+            "reminders_create",
+            &crate::args::Args(&args),
+            &zone,
+            &|_: &str| "E".to_string(),
+        )
+        .unwrap()
+    };
+    let alone = plan(&l);
+    assert!(alone.shared.is_none());
+    l.set_shares(Place::ReminderList, &[("L1".into(), "S-list".into())])
+        .unwrap();
+    let shared = plan(&l);
+    assert!(!shared.same_as(&alone), "shared since: not what went ahead");
+    assert!(
+        alone.same_as(&shared),
+        "asked as maybe shared, the person's alone since: same"
     );
 }
 
@@ -691,7 +995,8 @@ async fn the_card_and_activity_come_in_parts() {
         card.shared_in,
         Some(Shared {
             places: vec!["Shopping".into()],
-            note: true
+            note: true,
+            reach: None,
         })
     );
     assert!(matches!(

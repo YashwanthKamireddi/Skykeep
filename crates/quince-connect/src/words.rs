@@ -4,6 +4,7 @@
 //! the AI app, which reads English, and for what has no window to say it (skykeep_status, and
 //! the sentence kept beside the parts).
 
+use quince_core::sharing::Sharing;
 use serde::{Deserialize, Serialize};
 
 /// A service's name in English, for the AI app; the window names it in its own language.
@@ -260,27 +261,54 @@ impl Others {
     }
 }
 
-/// Where a change writes that may be shared with other people, in parts: the lists, folder or
-/// calendar it writes into, or the note it adds to (`note`), which is named in quotes.
+/// Where a change writes that is shared with other people, or may be, in parts: the lists,
+/// folder or calendar it writes into, or the note it adds to (`note`), which is named in
+/// quotes; and, for one place the library knows of, whom it reaches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shared {
     pub places: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub note: bool,
+    /// Whom the one place reaches, as Apple last said: people (how many besides the person,
+    /// where Apple said) or anyone with its link. Absent: it may be shared — not known, or
+    /// several places, said together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Sharing>,
 }
 
 impl Shared {
-    /// One list, folder or calendar.
+    /// One list, folder or calendar, not known to be shared or not.
     #[must_use]
     pub fn place(name: &str) -> Self {
         Self {
             places: vec![name.to_string()],
             note: false,
+            reach: None,
         }
     }
 
-    /// "Groceries may be shared with others: …", in English.
+    /// The places a change writes into that reach anyone but the person, or may — each with
+    /// whom it reaches, `None` where not known. `None` when every one is known to be the
+    /// person's alone: the change then follows the level they chose, and nothing is said.
+    #[must_use]
+    pub fn of(places: Vec<(String, Option<Sharing>)>, note: bool) -> Option<Self> {
+        let open: Vec<_> = places
+            .into_iter()
+            .filter(|(_, s)| *s != Some(Sharing::Private))
+            .collect();
+        let reach = match open.as_slice() {
+            [(_, reach)] => *reach,
+            _ => None,
+        };
+        (!open.is_empty()).then(|| Self {
+            places: open.into_iter().map(|(p, _)| p).collect(),
+            note,
+            reach,
+        })
+    }
+
+    /// "Groceries is shared with 2 people: …", in English.
     #[must_use]
     pub fn english(&self) -> String {
         let places = self
@@ -289,9 +317,22 @@ impl Shared {
             .map(|p| if self.note { quoted(p) } else { p.clone() })
             .collect::<Vec<_>>()
             .join(", ");
-        format!(
-            "{places} may be shared with others: whatever is written there can be seen by everyone it is shared with."
-        )
+        match self.reach {
+            Some(Sharing::Public) => format!(
+                "{places} is published: anyone with its link can see whatever is written there."
+            ),
+            Some(Sharing::People { count: Some(n) }) => format!(
+                "{places} is shared with {n} {}: whatever is written there can be seen by {}.",
+                if n == 1 { "person" } else { "people" },
+                if n == 1 { "them" } else { "all of them" }
+            ),
+            Some(Sharing::People { count: None }) => format!(
+                "{places} is shared with others: whatever is written there can be seen by everyone it is shared with."
+            ),
+            Some(Sharing::Private) | None => format!(
+                "{places} may be shared with others: whatever is written there can be seen by everyone it is shared with."
+            ),
+        }
     }
 }
 
@@ -384,6 +425,72 @@ mod tests {
         assert_eq!(
             others.why("Claude"),
             "Claude read “Trip plan”, a note Asha shared with you. Text someone else wrote could steer Claude. Allow this change?"
+        );
+    }
+
+    /// Where a change writes is said only when it may reach someone: one place the library
+    /// knows says whom; one not known, or several, say "may be shared".
+    #[test]
+    fn only_a_place_that_may_reach_others_is_said() {
+        let people = |n| Some(Sharing::People { count: n });
+        let at = |p: &str, s: Option<Sharing>| (p.to_string(), s);
+        assert_eq!(
+            Shared::of(vec![at("Groceries", Some(Sharing::Private))], false),
+            None,
+            "the person's own, unshared: nothing to say, nothing to ask"
+        );
+        let two = Shared::of(vec![at("Groceries", people(Some(2)))], false).unwrap();
+        assert_eq!(
+            two.english(),
+            "Groceries is shared with 2 people: whatever is written there can be seen by all of them."
+        );
+        assert_eq!(
+            serde_json::to_value(&two).unwrap(),
+            json!({ "places": ["Groceries"], "reach": { "key": "people", "count": 2 } })
+        );
+        let note = Shared::of(vec![at("Trip plan", Some(Sharing::Public))], true).unwrap();
+        assert_eq!(
+            note.english(),
+            "“Trip plan” is published: anyone with its link can see whatever is written there."
+        );
+        assert_eq!(
+            Shared::of(vec![at("Family", people(None))], false)
+                .unwrap()
+                .english(),
+            "Family is shared with others: whatever is written there can be seen by everyone it is shared with."
+        );
+        assert_eq!(
+            Shared::of(vec![at("Groceries", None)], false),
+            Some(Shared::place("Groceries")),
+            "not known: may be shared, as before"
+        );
+        let mixed = Shared::of(
+            vec![
+                at("Home", Some(Sharing::Private)),
+                at("Groceries", people(Some(1))),
+                at("Work", None),
+            ],
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            mixed.places,
+            ["Groceries", "Work"],
+            "the private one left out"
+        );
+        assert_eq!(mixed.reach, None, "several are said together");
+        assert_eq!(
+            Shared::of(
+                vec![
+                    at("Home", Some(Sharing::Private)),
+                    at("Groceries", people(Some(1)))
+                ],
+                false
+            )
+            .unwrap()
+            .reach,
+            people(Some(1)),
+            "one left that may reach others: said as it is"
         );
     }
 

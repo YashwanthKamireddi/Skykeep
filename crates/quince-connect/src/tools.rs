@@ -430,7 +430,8 @@ fn status() -> Value {
 /// Where an item came from, on every item read.
 fn provenance(props: &mut Value) {
     props["shared"] = json!({ "type": ["boolean", "null"],
-        "description": "true: shared with you by someone else. null: Skykeep can't tell." });
+        "description": "true: shared with you by someone else. false: your own. null: Skykeep \
+                        can't tell." });
     props["owner"] = json!({ "type": ["string", "null"],
         "description": "Who shared it with you, when someone did." });
     props["fromOthers"] = json!({ "type": ["boolean", "null"],

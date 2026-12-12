@@ -74,6 +74,10 @@ export type About =
   | { key: "adds"; characters: number }
   | { key: "when"; start: number; end: number; allDay: boolean };
 /** What a connection read lately that others may have written. */
+/** Whom one place reaches besides the person (quince-core sharing.rs): people, how many
+ *  where Apple said, or anyone with its link. */
+export type Reach = { key: "people"; count?: number | null } | { key: "public" };
+
 export type Others = { from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite"; title: string; owner?: string };
 
 /** One item a waiting change touches, as the card lists it. */
@@ -94,10 +98,11 @@ export type Approval = {
   /** It read lately what others may have written, in English; `others` in parts. */
   why: string | null;
   others?: Others | null;
-  /** Where it writes may be shared with others, in English; `sharedIn` in parts: the lists,
-   *  folder or calendar, or the note (`note`), which is named in quotes. */
+  /** Where it writes is shared with others, or may be, in English; `sharedIn` in parts: the
+   *  lists, folder or calendar, or the note (`note`), which is named in quotes, and for one
+   *  place the library knows of, whom it reaches (`reach`). */
   shared: string | null;
-  sharedIn?: { places: string[]; note?: boolean } | null;
+  sharedIn?: { places: string[]; note?: boolean; reach?: Reach | null } | null;
   /** What can't be undone, in English; `consequenceKey` names it for the screen. */
   consequence: string | null;
   consequenceKey?: "noRecentlyDeleted" | null;
