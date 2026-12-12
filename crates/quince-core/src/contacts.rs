@@ -817,6 +817,32 @@ impl Library {
         self.cards_among(None, Some(guids))
     }
 
+    /// Contacts matching `query` for another program (a connection), found in the search
+    /// index rather than by reading the whole address book: at most `limit`, in the book's
+    /// order, and whether more matched.
+    pub fn search_contacts_bounded(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<(Vec<Contact>, bool)> {
+        let Some(question) = crate::search::match_all(query) else {
+            return Ok((Vec::new(), false));
+        };
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT d.key FROM search_text JOIN search_docs d ON d.id = search_text.rowid
+             WHERE search_text MATCH ?1 AND d.kind = 'contact'
+             ORDER BY d.sort COLLATE NOCASE, d.key LIMIT ?2",
+        )?;
+        let wanted = i64::try_from(limit + 1).unwrap_or(i64::MAX);
+        let mut ids: Vec<String> = stmt
+            .query_map(params![question, wanted], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let more = ids.len() > limit;
+        ids.truncate(limit);
+        let cards = self.cards_by_guid(&ids)?;
+        Ok((cards.into_iter().map(|c| c.contact).collect(), more))
+    }
+
     fn cards_among(&self, search: Option<&str>, only: Option<&[String]>) -> Result<Vec<Card>> {
         let words = crate::fold::words(search.unwrap_or(""));
         // The ids as one JSON array, matched in SQL: no statement built per count of them.
@@ -1027,6 +1053,28 @@ mod tests {
 
     /// Cards asked for by id come whole — numbers and the rest of the name — and only those
     /// still here, the same as the whole book has them.
+    /// A connection's contact search reads the index and the cards it answers, no more: at
+    /// most the number asked for, and says whether more matched.
+    #[test]
+    fn a_bounded_search_reads_only_what_it_answers() {
+        let mut lib = Library::in_memory().unwrap();
+        lib.put_contacts(&[
+            contact("1", Some("Sam"), Some("Rivera")),
+            contact("2", Some("Sam"), Some("Chen")),
+            contact("3", Some("Jamie"), None),
+        ])
+        .unwrap();
+        let (one, more) = lib.search_contacts_bounded("sam", 1).unwrap();
+        assert_eq!((one.len(), more), (1, true));
+        let (both, more) = lib.search_contacts_bounded("sam", 5).unwrap();
+        assert_eq!((both.len(), more), (2, false));
+        assert!(lib
+            .search_contacts_bounded("nobody", 5)
+            .unwrap()
+            .0
+            .is_empty());
+    }
+
     #[test]
     fn cards_by_id_are_the_cards_the_book_has() {
         let mut lib = Library::in_memory().unwrap();
