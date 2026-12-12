@@ -249,7 +249,7 @@ impl DriveFs {
                     },
                 );
         }
-        writes.save();
+        writes.save_all();
         Ok(self)
     }
 }
@@ -579,17 +579,16 @@ impl Inner {
             .items
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut taken = false;
-        for p in items.values_mut() {
-            if p.replaces
+        items.change_each(|p| {
+            let taken = p
+                .replaces
                 .as_ref()
-                .is_some_and(|r| r.drivewsid == sent.drivewsid)
-            {
+                .is_some_and(|r| r.drivewsid == sent.drivewsid);
+            if taken {
                 p.replaces = Some(sent.clone());
-                taken = true;
             }
-        }
-        taken
+            taken
+        })
     }
 
     fn with_pending<R>(&self, ino: u64, f: impl FnOnce(&mut Pending) -> R) -> Option<R> {
@@ -1416,7 +1415,7 @@ impl Inner {
                 .items
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let (ino, p) = items.iter_mut().find(|(_, p)| {
+            let (ino, p) = items.find_mut(|p| {
                 p.folder == folder
                     && !p.sending
                     && writes::stays_local(&p.name)
@@ -1424,7 +1423,7 @@ impl Inner {
                         crate::shown_name(&r.display_name(), crate::Names::HERE) == name
                     })
             })?;
-            (*ino, p.name.clone(), p.replaces.take()?)
+            (ino, p.name.clone(), p.replaces.take()?)
         };
         self.inodes
             .lock()
@@ -1976,6 +1975,8 @@ impl Filesystem for DriveFs {
             match last {
                 Some(Some(true)) => {
                     if let Some(w) = &inner.writes {
+                        // Its bytes on the disk before the journal names them as ready to go.
+                        w.flush_bytes(ino.0);
                         w.save();
                     }
                     Inner::schedule(inner, ino.0, writes::SETTLE);
