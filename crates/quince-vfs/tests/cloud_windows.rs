@@ -1430,10 +1430,11 @@ fn a_save_during_an_upload_makes_no_conflicted_copy() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
-/// An editor that saves as Obsidian does (#593): every save written to `note.md.tmp.<pid>.<hex>`
-/// and renamed over the note, every 700 ms while it is typed in, as uploads take seconds. Each
-/// save is a new file replacing the old one, never written in place; the scratch file is never
-/// a file of its own at Apple, and no save is taken for a change made on another device.
+/// A note saved every 700 ms while it is typed in through an atomic-write helper (#593; tools and
+/// plugins writing into a vault do this, Obsidian itself writes in place): every save written to
+/// `note.md.tmp.<pid>.<hex>` and renamed over the note, as uploads take seconds. Each save is a
+/// new file replacing the old one, never written in place; the scratch file is never a file of
+/// its own at Apple, and no save is taken for a change made on another device.
 #[test]
 fn atomic_saves_every_moment_make_no_conflicted_copy() {
     let rt = tokio::runtime::Runtime::new().unwrap();

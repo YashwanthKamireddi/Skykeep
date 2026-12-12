@@ -242,6 +242,11 @@ fn gedit() {
 }
 
 #[test]
+fn kate() {
+    saves_one_file("kate");
+}
+
+#[test]
 fn keepassxc() {
     saves_one_file("keepassxc");
 }
@@ -264,6 +269,11 @@ fn libreoffice() {
 #[test]
 fn jetbrains_ides() {
     saves_one_file("jetbrains");
+}
+
+#[test]
+fn microsoft_word() {
+    saves_one_file("word");
 }
 
 /// A change made on another device that the program read before saving (Obsidian reloads a note

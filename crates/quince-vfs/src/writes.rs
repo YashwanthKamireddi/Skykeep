@@ -77,7 +77,9 @@ pub struct Waiting {
 
 /// Names programs use for their own scratch files, which never leave this computer: Vim's
 /// swap files and its "4913" probe, Emacs's locks and backups, LibreOffice's lock files,
-/// GLib's atomic-save temporaries, and anything ending "~".
+/// Microsoft Office's owner files ("~$" and the document's name, there while it is open), Kate's
+/// swap files, GLib's atomic-save temporaries, and anything ending "~". The same names Nextcloud
+/// and Dropbox leave unsynced (Nextcloud's sync-exclude.lst).
 #[must_use]
 pub fn stays_local(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -85,18 +87,28 @@ pub fn stays_local(name: &str) -> bool {
         || name.ends_with('~')
         || name.starts_with(".#")
         || name.starts_with(".~lock.")
+        || name.starts_with("~$")
         || name.starts_with(".goutputstream-")
-        || [".swp", ".swo", ".swx", ".tmp", ".part", ".crdownload"]
-            .iter()
-            .any(|s| lower.ends_with(s))
+        || [
+            ".swp",
+            ".swo",
+            ".swx",
+            ".tmp",
+            ".part",
+            ".crdownload",
+            ".kate-swp",
+        ]
+        .iter()
+        .any(|s| lower.ends_with(s))
         || (name.starts_with('#') && name.ends_with('#'))
         || lower.ends_with("___jb_tmp___")
         || lower.ends_with("___jb_old___")
         || atomic_scratch(&lower)
 }
 
-/// An editor's file written whole and renamed over the one it saves, named
-/// `<file>.tmp.<process>.<hex>` as Obsidian names it (#593): gone a moment later, never a file.
+/// A file written whole and renamed over the one it saves, named `<file>.tmp.<process>.<hex>`
+/// as atomic-write helpers of tools and plugins writing into notes name theirs (#593; Obsidian
+/// itself writes a note in place): gone a moment later, never a file.
 fn atomic_scratch(lower: &str) -> bool {
     let mut parts = lower.rsplitn(3, '.');
     let (Some(hex), Some(pid), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
@@ -1254,6 +1266,11 @@ mod tests {
             "Daily note.md.tmp.4120.1f3a9c",
             "Main.kt___jb_tmp___",
             "Main.kt___jb_old___",
+            // Word's and Excel's owner files, there while a document is open.
+            "~$port.docx",
+            "~$Budget.xlsx",
+            // Kate's swap file, there while edits are unsaved.
+            ".plan.txt.kate-swp",
         ] {
             assert!(stays_local(n), "{n}");
         }

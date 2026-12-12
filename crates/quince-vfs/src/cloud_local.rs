@@ -36,9 +36,10 @@ fn windows_own(name: &str) -> bool {
     name.eq_ignore_ascii_case("desktop.ini") || name.eq_ignore_ascii_case("thumbs.db")
 }
 
-/// Never sent, never marked: editors' scratch files and Office's "~$" locks.
+/// Never sent, never marked: editors' scratch files and Office's "~$" owner files
+/// (`writes::stays_local`).
 pub(crate) fn scratch(name: &str) -> bool {
-    stays_local(name) || name.starts_with("~$")
+    stays_local(name)
 }
 
 /// Watch `root` and send what changes there, until `stop` is set. Starts with a scan.
