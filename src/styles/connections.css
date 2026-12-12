@@ -1,0 +1,236 @@
+/* Settings › Connections (components/Connections, ConnectionAdd, ApprovalCard): the kit's own
+   grouped rows, pop-up buttons, switches, sheets and questions, with what only this pane has —
+   a connection's mark, the way back from a pushed page, Activity's lines and their state, the
+   setup to copy, and the card a waiting change is answered on. Colours are the tokens', so
+   light, dark, a theme's colours and a frosted window all follow; nothing here moves but by a
+   colour, and sheets fade in as every sheet does (lib/fade). */
+
+/* ---- the pane's head ------------------------------------------------------------------- */
+
+.connect-head { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.connect-head .prefs-title { margin: 0; }
+.connect-subtitle { margin: 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
+/* Back to the page this one was opened from, named for it, in the accent: System Settings'
+   own way back. */
+.connect-back {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 1px; max-width: 100%;
+  height: 28px; margin: -2px 0 6px -6px; padding: 0 8px 0 2px; border: 0; border-radius: 7px;
+  background: none; color: var(--accent-strong); font: inherit; font-size: var(--t-13); cursor: default;
+}
+.connect-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-back:hover { background: var(--fill-hover); }
+.connect-back:focus-visible { outline: var(--focus-ring); }
+/* A connection's page: its mark beside its name, the line about it under the name. */
+.connect-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.connect-title-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.connect-title-text .prefs-title { overflow-wrap: anywhere; }
+/* A page's title takes the focus as it opens, for the keys and a screen reader; only a keyboard
+   sees it ringed. */
+.connect [data-page-title]:focus { outline: none; }
+.connect [data-page-title]:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+
+/* ---- the pane's parts ------------------------------------------------------------------ */
+
+/* The pane lays its groups out in Settings' columns (app.css .prefs-pane): each block is one
+   cell, its heading kept with its group; what reads across both spans them. */
+.connect { display: contents; }
+.connect-wide, .connect-foot, .connect-empty { grid-column: 1 / -1; }
+.connect-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.connect-block > .settings-heading, .connect-day-head { margin: 0; }
+/* A line under a group, at the inset of its rows' words. */
+.connect-note { margin: 0 14px; color: var(--text-2); font-size: var(--t-12); line-height: 1.45; }
+.connect-foot { margin: 0 14px; color: var(--text-3); font-size: var(--t-12); line-height: 1.45; }
+.connect-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.connect-actions.is-split { justify-content: space-between; }
+.connect-empty { padding-top: 40px; }
+
+/* A connection's mark: its first letter on a plain tile, an app icon's size. Skykeep shows no
+   picture of another app it doesn't have. */
+.connect-mark {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 6px;
+  background: var(--fill-selected); color: var(--text-2); font-size: var(--t-12); font-weight: 650; line-height: 1;
+}
+.connect-mark.is-large { width: 40px; height: 40px; border-radius: 10px; font-size: var(--t-20); }
+
+/* A connection's row opens its page: the row is the button, reaching its edges, the chevron
+   at the end; pressed, the row darkens as a Mac list row does. */
+.connect-row { gap: 8px; }
+.connect-open {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  margin: -7px 0 -7px -14px; padding: 7px 0 7px 14px; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: default;
+}
+.connect-open:focus-visible { outline: var(--focus-ring); outline-offset: -3px; border-radius: 9px; }
+.connect-row:has(.connect-open:active) { background: var(--fill-press); }
+.connect-name { font-weight: var(--row-weight); overflow-wrap: anywhere; }
+.connect-chevron { flex: none; color: var(--text-3); }
+.connect-row.is-stale .connect-mark { opacity: 0.55; }
+/* A row's state, in words: in use now with a green dot, waiting for the person with a red one,
+   paused for going over its limit in the system's orange. */
+.connect-live, .connect-asking {
+  display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px;
+  background: var(--sk-green);
+}
+.connect-asking { background: var(--sk-red-deep); }
+.settings-hint.is-limit { color: var(--sk-orange-strong); }
+.connect-hint-glyph { display: inline-block; vertical-align: -2px; margin-right: 4px; }
+/* The services' icons, at the size Settings draws an app's icon in a row. */
+.connect-service { flex: none; width: 24px; height: 24px; -webkit-user-drag: none; }
+
+/* A level's pop-up: one width for all four rows, so the column lines up. */
+.connect-level { flex: none; min-width: 136px; }
+/* What a connection can't change, with a lock: deleting always asks, sharing never. */
+.connect-fixed { display: inline-flex; align-items: center; gap: 6px; }
+.connect-fixed svg { color: var(--text-3); }
+/* The name, typed where it is shown. */
+.connect-name-field { width: min(240px, 55%); }
+
+/* A paused connection's page opens on why, with Resume. Over its limit, a tint of the orange. */
+.connect-paused {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px;
+  border-radius: var(--r-plateau); background: var(--card-fill); border: var(--hairline) solid var(--card-edge);
+  font-size: var(--t-13);
+}
+.connect-paused p { flex: 1; min-width: 0; margin: 0; line-height: 1.45; }
+.connect-paused.is-limit { background: color-mix(in srgb, var(--sk-orange) 10%, var(--card-fill)); }
+.connect-paused-glyph { flex: none; color: var(--sk-orange-strong); }
+
+/* ---- Activity --------------------------------------------------------------------------- */
+
+.connect-activity { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.connect-day { display: flex; flex-direction: column; gap: 6px; }
+.connect-day + .connect-day { margin-top: 10px; }
+.connect-activity-page { max-width: 760px; }
+.connect-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 760px; }
+.connect-clear { margin-left: auto; }
+.connect-lines { margin: 0; padding: 0; list-style: none; }
+/* One thing an app did: its service, the sentence, when and where it stands, its buttons. */
+.connect-line { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 14px; font-size: var(--t-13); }
+.connect-line + .connect-line, .connect-lines + .connect-more { border-top: var(--hairline) solid var(--card-line); }
+.connect-line:focus { outline: none; }
+.connect-line:focus-visible { outline: var(--focus-ring); outline-offset: -3px; border-radius: 9px; }
+.connect-line > .connect-service { margin-top: -1px; }
+.connect-line-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.connect-line-text { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.connect-line-meta {
+  margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  color: var(--text-2); font-size: var(--t-11); font-variant-numeric: tabular-nums;
+}
+.connect-line-note { margin: 0; color: var(--text-2); font-size: var(--t-11); line-height: 1.4; overflow-wrap: anywhere; }
+.connect-line-note.is-trouble { color: var(--danger); }
+.connect-line-items { margin: 2px 0 0; padding: 0 0 0 16px; color: var(--text-2); font-size: var(--t-12); line-height: 1.5; overflow-wrap: anywhere; }
+.connect-line-show, .connect-undo { flex: none; align-self: center; }
+/* Where a change stands, in words on a small capsule: the words say it, the tint only helps;
+   one Apple refused in the danger colour's. */
+.connect-chip {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--r-pill);
+  background: var(--fill); color: var(--text-2); font-size: var(--t-11); font-weight: 600; white-space: nowrap;
+}
+.connect-chip.is-refused { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.connect-more { min-height: 38px; }
+.connect-more .link { margin-left: -4px; }
+
+/* ---- Add Connection ---------------------------------------------------------------------- */
+
+/* Solid, not glass, as the shortcuts sheet is: steps and a setup to copy over the pane's list
+   and activity read as two. */
+.modal-sheet.connect-add {
+  width: min(500px, 94vw); max-height: min(680px, 88vh);
+  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.connect-add h2 { white-space: normal; line-height: 1.3; text-wrap: balance; }
+.connect-add h2:focus { outline: none; }
+/* Only the middle scrolls: the title and the answers stay. */
+.connect-add-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; margin: 0 -22px; padding: 2px 22px; }
+.connect-add > :not(.connect-add-body) { flex: none; }
+/* The apps, one choice of them, as a list with a tick against the one chosen. */
+.connect-apps { flex: none; }
+.connect-app { width: 100%; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--t-13); text-align: left; cursor: default; }
+.connect-app:focus-visible { outline: var(--focus-ring); outline-offset: -3px; border-radius: 9px; }
+.connect-app:active { background: var(--fill-press); }
+.connect-check { flex: none; color: var(--accent-strong); visibility: hidden; }
+.connect-app[aria-checked="true"] .connect-check { visibility: visible; }
+.connect-field { display: flex; flex-direction: column; gap: 5px; }
+.connect-field-label { font-size: var(--t-13); font-weight: 600; }
+.connect-field-hint { color: var(--text-2); font-size: var(--t-11); line-height: 1.4; }
+.connect-problem { margin: 0; color: var(--danger); font-size: var(--t-13); line-height: 1.45; }
+.connect-add .connect-note { margin: 0; }
+/* The steps, numbered, with the setup to copy under the one that pastes it. */
+.connect-steps { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px; font-size: var(--t-13); line-height: 1.45; }
+.connect-steps li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.connect-setup { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+/* The setup as it is pasted: JSON keeps its indentation (it scrolls rather than wraps); the one
+   command line wraps, so all of it can be read before it is run. */
+.connect-code {
+  margin: 0; max-height: 170px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--fill);
+  color: var(--text); font-family: var(--font-mono); font-size: var(--t-11); line-height: 1.5;
+  white-space: pre; -webkit-user-select: text; user-select: text; cursor: text;
+}
+.connect-code.is-line { white-space: pre-wrap; word-break: break-all; }
+.connect-code:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.connect-copy { display: flex; align-items: center; gap: 10px; }
+.connect-copy .quiet { flex: none; min-width: 76px; }
+/* Waiting for the app's first request, then connected. */
+.connect-wait { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-field); background: var(--fill); font-size: var(--t-13); }
+.connect-wait .spinner { margin-top: 2px; color: var(--text-2); }
+.connect-wait-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.connect-wait.is-done .connect-wait-text { font-weight: 600; }
+.connect-done-glyph { flex: none; margin-top: 1px; color: var(--sk-green); }
+/* A pop-up's menu opens over the sheet, not under its dim (menus sit at 80, sheets at 100). */
+body:has(.connect-add) .picker-menu { z-index: 110; }
+
+/* ---- the card a waiting change is answered on ------------------------------------------- */
+
+/* An alert, a size up from a question's (components/Confirm): the items need the room. Solid,
+   as the add sheet is: a change is read word for word before it is allowed, and the window's
+   tiles and text showing through the card read as part of it. */
+.modal-sheet.confirm.connect-card {
+  width: min(390px, 94vw); max-height: min(640px, 90vh); gap: 8px;
+  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.connect-card-icon { width: 40px; height: 40px; margin-bottom: 2px; -webkit-user-drag: none; }
+.connect-card-body { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 0; overflow-y: auto; }
+/* What it touches, each on its own line, read left to right as a list is. */
+.connect-card-items {
+  margin: 2px 0 0; padding: 2px 0; list-style: none; text-align: left;
+  border-radius: 10px; background: var(--fill);
+}
+.connect-card-items li { display: flex; flex-direction: column; gap: 1px; padding: 6px 12px; min-width: 0; }
+.connect-card-items li + li { border-top: var(--hairline) solid var(--separator); }
+.connect-card-items.is-all { max-height: 240px; overflow-y: auto; }
+.connect-card-item { font-size: var(--t-13); font-weight: 600; overflow-wrap: anywhere; }
+.connect-card-detail { font-size: var(--t-12); color: var(--text-2); overflow-wrap: anywhere; }
+.connect-card-text { align-self: flex-start; margin-left: -4px; font-size: var(--t-12); }
+.connect-card-full {
+  margin: 4px 0 2px; max-height: 160px; overflow: auto; padding: 8px 10px; border-radius: 7px; background: var(--fill);
+  font: inherit; font-size: var(--t-12); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text; cursor: text;
+}
+.connect-card-full:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.connect-card-more { align-self: center; font-size: var(--t-12); }
+/* Adds for a while: a box left unticked, never a button and never what Return does. */
+.connect-card-while { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin-top: 2px; text-align: left; font-size: var(--t-13); line-height: 1.4; }
+.connect-card-deadline { margin: 2px 0 0; color: var(--text-3); font-size: var(--t-11); line-height: 1.4; text-wrap: balance; }
+.connect-card-ended { margin: 6px 0 0; color: var(--text); font-weight: 600; }
+.connect-card .confirm-actions { margin-top: 8px; }
+.connect-card .connect-problem { text-align: center; }
+
+/* A box to tick, drawn as Calendar's are (WebKitGTK paints its toolkit's white box). */
+.connect-check-box {
+  flex: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1px solid var(--field-edge); border-radius: 4px;
+  background: var(--field) center / 10px no-repeat; appearance: none; -webkit-appearance: none;
+  transition: background-color 120ms var(--ease);
+}
+.connect-check-box:checked {
+  border-color: var(--selection); background-color: var(--selection);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.3 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.connect-check-box:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+
+/* Windows' contrast themes: the system's own box, and dots in the text colour. */
+@media (forced-colors: active) {
+  .connect-check-box { appearance: auto; -webkit-appearance: auto; }
+  .connect-live, .connect-asking { forced-color-adjust: none; background: CanvasText; }
+  .connect-chip { border: 1px solid CanvasText; }
+  .connect-mark { border: 1px solid CanvasText; }
+}

@@ -1,5 +1,5 @@
 // Settings in a narrow window (a third of a screen, tiled): the sections in one row along the
-// top, each its symbol and the open one its name too, all of them inside the window — none cut
+// top, each its symbol and the open one its name too, all eight inside the window — none cut
 // off at the edge, as "G…" was — every one still named for screen readers and as its tooltip,
 // and each opening its section. Light and dark, 495 and 420 wide, and 300 (too narrow even for
 // the symbols: the row scrolls and the first ones stay reachable).
@@ -9,7 +9,7 @@ const b = await engine.launch();
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
 const shots = process.env.SHOTS;
-const NAMES = ["Home", "Backup", "This Computer", "Notifications", "General", "Privacy", "Software Update"];
+const NAMES = ["Home", "Backup", "This Computer", "Notifications", "Connections", "General", "Privacy", "Software Update"];
 for (const [scheme, width] of [["dark", 495], ["light", 495], ["light", 420], ["dark", 300]]) {
   const at = `${scheme} ${width}px`;
   const ctx = await b.newContext({ viewport: { width, height: 700 }, colorScheme: scheme });
