@@ -32,8 +32,10 @@ export type TwoFactorOptions = {
   trustedDeviceCount: number;
   phones: TrustedPhone[];
   tooManyCodesSent: boolean;
-  /** The account signs in with a security key, which Skykeep can't use yet. */
+  /** The account signs in with a security key: Apple asks for the key, not a code. */
   securityKey?: boolean;
+  /** This build can use a security key (Linux, for now). */
+  securityKeySupported?: boolean;
 };
 
 /** How one service's refresh ended. `paused`: Advanced Data Protection keeps it until the
@@ -200,6 +202,8 @@ export const api = {
     invoke<SignInResult>("auth_sign_in", { appleId, password }),
   submitCode: (code: string) => invoke<void>("auth_submit_code", { code }),
   twoFactorOptions: () => invoke<TwoFactorOptions>("auth_two_factor_options"),
+  /** Waits for the security key to be touched, then signs in with it. */
+  useSecurityKey: () => invoke<void>("auth_use_security_key"),
   resendCode: () => invoke<void>("auth_resend_code"),
   /** The code screen is open: Apple sends the code, unless this sign-in already asked. */
   requestCode: () => invoke<void>("auth_request_code"),

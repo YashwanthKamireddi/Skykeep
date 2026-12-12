@@ -1,6 +1,7 @@
-// An Apple Account that signs in with a security key gets no code — Apple asks for the key,
-// which Skykeep can't use yet. The code screen says so plainly, with a way back, instead of six
-// empty boxes waiting for a code that never comes (icloudpd#583, #1423).
+// An Apple Account that signs in with a security key gets no code — Apple asks for the key.
+// Where Skykeep can use one (Linux), the screen asks for it (issue #591); elsewhere it says so
+// plainly, with a way back, instead of six empty boxes waiting for a code that never comes
+// (icloudpd#583, #1423).
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub } from "./stub.mjs";
 const URL = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
@@ -28,6 +29,17 @@ async function codeScreen(twoFactor) {
   await page.getByRole("button", { name: "Use a different Apple Account" }).click();
   await page.waitForTimeout(200);
   ok(await page.locator('input[aria-label="Password"]').isVisible(), "and the way back is there");
+  await ctx.close();
+}
+
+{
+  const { ctx, page } = await codeScreen({ trustedDeviceCount: 0, phones: [], tooManyCodesSent: false, securityKey: true, securityKeySupported: true });
+  ok(await page.getByRole("heading", { name: "Use your security key" }).isVisible(), "where a key can be used, it is asked for");
+  ok(!(await page.locator('[aria-label="Digit 1"]').count()), "with no code boxes");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => window.__codeVia) === "security key", "Continue signs in with the key");
+  ok(!(await page.getByRole("heading", { name: "Use your security key" }).count()), "and the screen moves on");
   await ctx.close();
 }
 
