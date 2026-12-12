@@ -1925,6 +1925,7 @@ mod tests {
             kind: kind.into(),
             payload,
             tries: 0,
+            faults: 0,
         };
         let tick = || {
             let d = Done {

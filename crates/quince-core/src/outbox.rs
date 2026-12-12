@@ -25,6 +25,8 @@ pub struct Pending {
     pub payload: String,
     /// How many times it has been sent (or begun to be).
     pub tries: i64,
+    /// How many of those met a fault rather than an Apple out of reach (`outbox_retry`).
+    pub faults: i64,
 }
 
 /// A change Apple turned down for good, kept with its reason.
@@ -36,7 +38,7 @@ pub struct Refused {
     pub refused_at: i64,
 }
 
-const COLUMNS: &str = "id, service, record, kind, payload, tries";
+const COLUMNS: &str = "id, service, record, kind, payload, tries, faults";
 
 fn pending(r: &rusqlite::Row<'_>) -> rusqlite::Result<Pending> {
     Ok(Pending {
@@ -46,6 +48,7 @@ fn pending(r: &rusqlite::Row<'_>) -> rusqlite::Result<Pending> {
         kind: r.get(3)?,
         payload: r.get(4)?,
         tries: r.get(5)?,
+        faults: r.get(6)?,
     })
 }
 
@@ -193,11 +196,12 @@ impl Library {
         Ok(())
     }
 
-    /// Not taken this time; tried again later. The reason is kept for the record.
-    pub fn outbox_retry(&mut self, id: i64, error: &str) -> Result<()> {
+    /// Not taken this time; tried again later. The reason is kept for the record, and a
+    /// `fault` (anything but Apple out of reach) counted toward the change's last try.
+    pub fn outbox_retry(&mut self, id: i64, error: &str, fault: bool) -> Result<()> {
         self.conn.execute(
-            "UPDATE outbox SET error = ?2 WHERE id = ?1",
-            params![id, error],
+            "UPDATE outbox SET error = ?2, faults = faults + ?3 WHERE id = ?1",
+            params![id, error, i64::from(fault)],
         )?;
         Ok(())
     }
@@ -220,9 +224,9 @@ impl Library {
         let rows = stmt.query_map([], |r| {
             Ok(Refused {
                 change: pending(r)?,
-                reason: r.get(6)?,
-                made_at: r.get(7)?,
-                refused_at: r.get(8)?,
+                reason: r.get(7)?,
+                made_at: r.get(8)?,
+                refused_at: r.get(9)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -334,7 +338,7 @@ mod tests {
         // One already taken to be sent is never replaced: it may be on its way.
         let taken = lib.outbox_take("reminders").unwrap().unwrap();
         assert_eq!((taken.record.as_str(), taken.tries), ("r2", 1));
-        lib.outbox_retry(taken.id, "offline").unwrap();
+        lib.outbox_retry(taken.id, "offline", false).unwrap();
         lib.outbox_push("reminders", "r2", "done", "false").unwrap();
         assert_eq!(lib.outbox_pending("reminders").unwrap().len(), 3);
         for x in lib.outbox_pending("reminders").unwrap() {

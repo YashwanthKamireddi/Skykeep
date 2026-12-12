@@ -489,7 +489,9 @@ where
         .flat_map(|(at, _)| at.iter().copied())
         .collect();
     left.sort_unstable();
-    let waits = failed.iter().position(|(_, e)| transient(e, pending.tries));
+    let waits = failed
+        .iter()
+        .position(|(_, e)| transient(e, pending.faults));
     library.lock().await.atomically(|l| {
         settle(l, flag, &change, &done)?;
         if left.is_empty() {

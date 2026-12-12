@@ -22,25 +22,55 @@ pub enum Outcome {
     Later,
 }
 
-/// How many times an answer this app does not understand (or a conflict a merge did not
-/// settle) is retried before the change is held as refused — a fault that will never clear
-/// held every change queued after it forever, each shown as made.
-pub const PROTOCOL_TRIES: i64 = 5;
+/// How many faults a change meets before it is held as refused: an answer this app does not
+/// understand, a conflict a merge did not settle, or this computer failing to read or save
+/// what the change needs (an attachment's file, the library). A fault that never clears held
+/// every change queued after it for ever, each shown as made. Counted apart from its tries
+/// (`Pending::faults`): a change that waited offline for hours had dozens of those.
+pub const FAULT_TRIES: i64 = 5;
 
-/// Whether Apple could not be reached (keep it) rather than said no (hold it as refused).
-/// `tries` counts this one.
-pub fn transient(e: &Error, tries: i64) -> bool {
+/// Whether to keep the change queued and try it again — Apple could not be reached, or a fault
+/// still has tries left — rather than hold it as refused. `faults` counts those met before
+/// this one.
+pub fn transient(e: &Error, faults: i64) -> bool {
     match e {
         Error::Network(_)
         | Error::Stalled
         | Error::ReauthRequired
         | Error::StaleCursor
         | Error::Busy(_)
-        | Error::NeedsDeviceApproval
-        | Error::Io(_)
-        | Error::Storage(_) => true,
-        Error::Protocol(_) | Error::Conflict => tries < PROTOCOL_TRIES,
+        | Error::NeedsDeviceApproval => true,
+        // A file that is not there, or not what it should be, will not be there next time.
+        Error::Io(io) if settled(io) => false,
+        _ if fault(e) => faults + 1 < FAULT_TRIES,
         _ => false,
+    }
+}
+
+/// A failure that counts toward [`FAULT_TRIES`]: anything kept for another try that is not
+/// Apple out of reach.
+pub fn fault(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Protocol(_) | Error::Conflict | Error::Io(_) | Error::Storage(_)
+    )
+}
+
+/// A disk's answer that trying again cannot change.
+fn settled(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{InvalidData, InvalidInput, NotFound};
+    matches!(e.kind(), NotFound | InvalidData | InvalidInput)
+}
+
+/// Why a change is held as refused, said to the person: Apple's own words, or — when this
+/// computer could not read or save what it needed — that nothing reached iCloud and the change
+/// is kept for Try Again.
+fn refused_words(e: &Error) -> String {
+    match e {
+        Error::Io(_) | Error::Storage(_) => format!(
+            "This computer couldn\u{2019}t read or save what this change needs ({e}), so nothing was changed in iCloud. Your change is kept here: Try Again once that is fixed."
+        ),
+        _ => e.to_string(),
     }
 }
 
@@ -134,7 +164,7 @@ where
                 return report;
             }
         };
-        let (id, tries, record) = (p.id, p.tries, p.record.clone());
+        let (id, faults, record) = (p.id, p.faults, p.record.clone());
         // A panic while sending one change is that change refused, said with the rest — never
         // the whole queue stopped behind it, retried for ever, its edit laid back over the
         // screen each time (an empty note's formatting once did this).
@@ -153,14 +183,28 @@ where
                 let _ = library.lock().await.outbox_done(id);
                 report.sent = true;
             }
-            Err(e) if transient(&e, tries) => {
-                let _ = library.lock().await.outbox_retry(id, &e.to_string());
+            // Waits, and everything of the service behind it: sent in order once it goes.
+            Err(e) if transient(&e, faults) => {
+                if let Err(why) = library
+                    .lock()
+                    .await
+                    .outbox_retry(id, &e.to_string(), fault(&e))
+                {
+                    crate::quiet!("outbox: a {service} change's fault was not counted ({why})");
+                }
                 report.outcome = Outcome::Later;
                 return report;
             }
+            // Held as refused, kept for Try Again, and out of the way of what follows it.
             Err(e) => {
-                let _ = library.lock().await.outbox_refuse(id, &e.to_string());
-                report.refused.push((record, e.to_string()));
+                let why = refused_words(&e);
+                if let Err(e) = library.lock().await.outbox_refuse(id, &why) {
+                    // Not held: still first in the queue, it is tried again next pass.
+                    crate::quiet!("outbox: a refused {service} change was not held ({e})");
+                    report.outcome = Outcome::Later;
+                    return report;
+                }
+                report.refused.push((record, why));
             }
         }
     }
@@ -253,4 +297,81 @@ pub fn content_of(p: &Pending) -> String {
         _ => None,
     }
     .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quince_core::Library;
+
+    /// A change this computer keeps failing to send — its attachment gone from the disk, the
+    /// library refusing a write — was retried for ever, and every change of the service queued
+    /// after it waited behind it, each shown as made. Now it is held as refused with why, its
+    /// content kept for Try Again, and what follows it goes; a change that waited offline for
+    /// many tries still has all its fault tries.
+    #[tokio::test]
+    async fn a_change_failing_on_this_computer_is_held_and_the_rest_go() {
+        let mut l = Library::in_memory().unwrap();
+        for (record, payload) in [("A", "gone"), ("B", "busy"), ("C", "fine")] {
+            l.outbox_append("reminders", record, "edit", payload)
+                .unwrap();
+        }
+        let lib = LibraryLock::new(l, None);
+        let pass = Mutex::new(());
+        let offline = std::sync::atomic::AtomicBool::new(true);
+        let send = |p: Pending| {
+            let offline = offline.load(std::sync::atomic::Ordering::SeqCst);
+            async move {
+                match p.payload.as_str() {
+                    _ if offline => Err(Error::Stalled),
+                    "gone" => Err(Error::Io(std::io::ErrorKind::NotFound.into())),
+                    "busy" => Err(Error::Storage(quince_core::Error::Io(
+                        std::io::Error::other("disk I/O error"),
+                    ))),
+                    _ => Ok(()),
+                }
+            }
+        };
+        // Offline for a long while: waits, in order, whatever its tries.
+        for _ in 0..FAULT_TRIES * 2 {
+            let report = drain(&lib, "reminders", &pass, send).await;
+            assert_eq!(report.outcome, Outcome::Later);
+            assert!(report.refused.is_empty());
+        }
+        offline.store(false, std::sync::atomic::Ordering::SeqCst);
+        // Back online: the missing file can never be sent, so it is held at once; the failing
+        // write gets its tries, holding the rest in order meanwhile, then is held too.
+        let mut passes = 0;
+        let report = loop {
+            passes += 1;
+            let report = drain(&lib, "reminders", &pass, send).await;
+            if report.outcome != Outcome::Later {
+                break report;
+            }
+            assert!(passes < FAULT_TRIES, "retried past its fault tries");
+            let waiting = lib.lock().await.outbox_pending("reminders").unwrap();
+            assert_eq!(waiting.len(), 2, "C waits behind B: {waiting:?}");
+        };
+        assert_eq!(passes, FAULT_TRIES);
+        assert!(report.sent, "C went");
+        let l = lib.lock().await;
+        assert!(l.outbox_pending("reminders").unwrap().is_empty());
+        let held = l.outbox_refused().unwrap();
+        let held: Vec<(&str, &str)> = held
+            .iter()
+            .map(|r| (r.change.record.as_str(), r.change.payload.as_str()))
+            .collect();
+        assert_eq!(
+            held,
+            [("A", "gone"), ("B", "busy")],
+            "kept, with what they hold"
+        );
+        for r in l.outbox_refused().unwrap() {
+            assert!(
+                r.reason.contains("nothing was changed in iCloud"),
+                "{}",
+                r.reason
+            );
+        }
+    }
 }
