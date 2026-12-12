@@ -217,6 +217,11 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # The gate's Rust lane builds the same way and reads the same cache, which
+          # rust-caches.yml keeps current on main whenever a dependency moves. This job never
+          # runs on main, so its own copy was saved last on 3 Dec: nine days later, every pull
+          # request compiled 555 crates for clippy and 374 for the tests (14.5 minutes).
+          shared-key: linux-dev
           # Only main writes the cache; pull requests read it, so they cannot crowd it out.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
