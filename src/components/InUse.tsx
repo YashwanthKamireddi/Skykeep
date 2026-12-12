@@ -1,10 +1,10 @@
-import { activeLanguage, appName, useI18n } from "../lib/i18n";
+import { useI18n, type Words } from "../lib/i18n";
 import { useInUse } from "../lib/inUse";
 
 /** "Notes and Reminders", in the reader's language; Skykeep's own status read as Skykeep. */
-export function servicesSaid(services: string[]): string {
+export function servicesSaid({ appName, lang }: Words, services: string[]): string {
   const names = services.map((s) => appName(s) ?? "Skykeep");
-  return new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format([...new Set(names)]);
+  return new Intl.ListFormat(lang, { type: "conjunction" }).format([...new Set(names)]);
 }
 
 /**
@@ -14,10 +14,11 @@ export function servicesSaid(services: string[]): string {
  * the app's last request. Pressed, it opens Settings › Connections on Activity.
  */
 export function InUse({ onOpen }: { onOpen: () => void }) {
-  const { t, plural, lang } = useI18n();
+  const words = useI18n();
+  const { t, plural, lang } = words;
   const apps = useInUse();
   if (apps.length === 0) return null;
-  const services = servicesSaid(apps.flatMap((a) => a.services));
+  const services = servicesSaid(words, apps.flatMap((a) => a.services));
   const names = new Intl.ListFormat(lang, { type: "conjunction" }).format(apps.map((a) => a.name));
   const line = t(`connections.inUse${plural(apps.length)}`, { names, services });
   return (

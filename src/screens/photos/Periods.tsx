@@ -7,9 +7,8 @@
  * out from the width alone, so a jump to any one lands exactly, and only the rows near the screen
  * are made, their pictures fetched.
  */
-import { plural, t, useI18n } from "../../lib/i18n";
-import { dateLocale } from "../../lib/when";
-import { useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useI18n, type Words } from "../../lib/i18n";
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fitSrc, type PhotoMonth } from "../../lib/ipc";
 
 export type Level = "years" | "months" | "all";
@@ -17,7 +16,7 @@ export type Level = "years" | "months" | "all";
 export type Place = { year: number; month?: number };
 
 /** "October 2026": the grid's own words for a month (PhotosView's monthOf), so the two agree. */
-export const monthName = (year: number, month: number) =>
+export const monthName = ({ dateLocale }: Words, year: number, month: number) =>
   new Date(year, month - 1, 15).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" });
 
 /**
@@ -34,7 +33,7 @@ export const markUnder = (scroller: HTMLElement | null) => {
 };
 
 /** "212 Photos, 4 Videos", as the foot of the library counts. */
-const tally = (count: number, videos: number) => {
+const tally = ({ t, plural }: Words, count: number, videos: number) => {
   const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${plural(n)}`, { count: n.toLocaleString() });
   const stills = count - videos;
   if (stills && videos) return t("photos.tallyBoth", { photos: part(stills, "photo"), videos: part(videos, "video") });
@@ -84,7 +83,7 @@ export function Periods({
   months,
   oldest,
   land,
-  at,
+  atRef,
   onYear,
   onMonth,
 }: {
@@ -96,11 +95,12 @@ export function Periods({
   /** Where to land as this level is shown (the place carried from the last one). */
   land: Place | null;
   /** The place at the top of the view now, kept current for a step to another level. */
-  at: MutableRefObject<Place | null>;
+  atRef: RefObject<Place | null>;
   onYear: (year: number) => void;
   onMonth: (year: number, month: number) => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const box = useRef<HTMLDivElement | null>(null);
   // Come in (its months arrive after the step is taken), it says at once whether anything is
   // under the header, in place of the grid it stands over.
@@ -109,10 +109,10 @@ export function Periods({
   const tiles = useMemo(() => {
     const list =
       level === "years"
-        ? years.map((y) => ({ id: `${y.year}`, year: y.year, month: undefined as number | undefined, key: y.key, more: [] as string[], title: `${y.year}`, sub: tally(y.count, y.videos) }))
-        : months.map((m) => ({ id: `${m.year}-${m.month}`, year: m.year, month: m.month as number | undefined, key: m.key, more: m.more, title: monthName(m.year, m.month), sub: tally(m.count, m.videos) }));
+        ? years.map((y) => ({ id: `${y.year}`, year: y.year, month: undefined as number | undefined, key: y.key, more: [] as string[], title: `${y.year}`, sub: tally(words, y.count, y.videos) }))
+        : months.map((m) => ({ id: `${m.year}-${m.month}`, year: m.year, month: m.month as number | undefined, key: m.key, more: m.more, title: monthName(words, m.year, m.month), sub: tally(words, m.count, m.videos) }));
     return oldest ? list.reverse() : list;
-  }, [level, years, months, oldest]);
+  }, [level, years, months, oldest, words]);
 
   /*
    * Laid out here, not by the engine: every tile is the same shape, so its column, its row and
@@ -171,29 +171,33 @@ export function Periods({
     setTop(el.scrollTop);
   };
 
-  // Landed on before the first frame: the tile's row at the top under the bar, and the tile
-  // focused, so the keys go on from it. At the top when there is nowhere to land.
-  useLayoutEffect(() => {
-    if (!width) return;
-    const i = Math.max(0, target);
-    setCurrent(i);
-    at.current = where(i);
-    scrollTo(target < 0 ? 0 : rowTop(i));
-    if (target >= 0) focusing.current = i;
-    holdAt.current = target < 0 ? null : i;
-    setLanded({ level, land });
-    // Only on arriving at a level (and once it has a width): a sync leaves it be.
-  }, [level, land, width > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * The tile landed on, kept at the top until the person moves: the layout can still change
    * under it — WebKit takes its scrollbar out of the width once the level is taller than the
    * window, a row then holds fewer tiles, and the landed month was rows away from the top.
    */
   const holdAt = useRef<number | null>(null);
+  // Landed on before the first frame: the tile's row at the top under the bar, and the tile
+  // focused, so the keys go on from it. At the top when there is nowhere to land.
+  const arrive = useEffectEvent(() => {
+    const i = Math.max(0, target);
+    setCurrent(i);
+    atRef.current = where(i);
+    scrollTo(target < 0 ? 0 : rowTop(i));
+    if (target >= 0) focusing.current = i;
+    holdAt.current = target < 0 ? null : i;
+    setLanded({ level, land });
+  });
+  // Only on arriving at a level (and once it has a width): a sync leaves it be.
+  const measured = width > 0;
   useLayoutEffect(() => {
+    if (measured) arrive();
+  }, [level, land, measured]);
+  const keepHeld = useEffectEvent(() => {
     const i = holdAt.current;
     if (i !== null && rowH > shape.gap) scrollTo(rowTop(i));
-  }, [across, rowH]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useLayoutEffect(() => keepHeld(), [across, rowH]);
   const moved = () => {
     holdAt.current = null;
   };
@@ -216,7 +220,7 @@ export function Periods({
     // The tile the keys rest on while its row is on screen; else the first of the top row.
     const y = rowTop(current);
     const seen = y > el.scrollTop - rowH / 2 && y < el.scrollTop + el.clientHeight - topRoom(el) - rowH / 2;
-    at.current = where(seen ? current : Math.min(tiles.length - 1, Math.round(el.scrollTop / rowH) * across));
+    atRef.current = where(seen ? current : Math.min(tiles.length - 1, Math.round(el.scrollTop / rowH) * across));
   };
 
   // The arrows move between tiles as laid out, as Photos' do; Home and End go to either end.
@@ -235,7 +239,7 @@ export function Periods({
     if (e.key === "ArrowDown" && to >= tiles.length && Math.floor(from / across) < Math.floor((tiles.length - 1) / across)) to = tiles.length - 1;
     if (to < 0 || to >= tiles.length) return;
     setCurrent(to);
-    at.current = where(to);
+    atRef.current = where(to);
     // Brought into view as little as it takes, as the grid's arrows do.
     const y = rowTop(to);
     if (y < el.scrollTop) scrollTo(y);
@@ -267,7 +271,7 @@ export function Periods({
             tabIndex={i === current || ((current < first * across || current >= last * across) && k === 0) ? 0 : -1}
             onFocus={() => {
               if (current !== i) setCurrent(i);
-              at.current = where(i);
+              atRef.current = where(i);
             }}
             onClick={() => (t.month === undefined ? onYear(t.year) : onMonth(t.year, t.month))}
           >

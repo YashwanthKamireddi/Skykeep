@@ -213,6 +213,11 @@ export function ListEmblem({ emblem }: { emblem: string | null | undefined }) {
       </span>
     );
   }
+  return emblemGlyph(emblem);
+}
+
+/** The glyph for Apple's named icon, drawn as every list's icon is. */
+function emblemGlyph(emblem: string | null | undefined) {
   const Icon = emblemIcon(emblem);
   return <Icon size={16} strokeWidth={2.1} fill="none" aria-hidden="true" focusable="false" />;
 }

@@ -15,6 +15,24 @@ import { useI18n } from "../lib/i18n";
 
 const remembered = (app: string) => `skykeep.float.${app}`;
 
+/** Whether the app's window was last left floating; not kept, it starts off. */
+function wasFloating(app: string): boolean {
+  try {
+    return localStorage.getItem(remembered(app)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Kept for the app's next window; where it can't be kept, for this window only. */
+function rememberFloating(app: string, on: boolean) {
+  try {
+    localStorage.setItem(remembered(app), on ? "1" : "0");
+  } catch {
+    /* kept for this window only */
+  }
+}
+
 export function useFloatOnTop(app: string | null) {
   const { t } = useI18n();
   const [possible, setPossible] = useState(false);
@@ -27,13 +45,7 @@ export function useFloatOnTop(app: string | null) {
       (can) => {
         if (!live || !can) return;
         setPossible(true);
-        let wanted = false;
-        try {
-          wanted = localStorage.getItem(remembered(app)) === "1";
-        } catch {
-          /* not kept: starts off */
-        }
-        if (wanted) api.windowFloat(true).then((now) => live && setOn(now), () => {});
+        if (wasFloating(app)) api.windowFloat(true).then((now) => live && setOn(now), () => {});
       },
       () => {},
     );
@@ -49,11 +61,7 @@ export function useFloatOnTop(app: string | null) {
     api.windowFloat(next).then(
       (now) => {
         setOn(now);
-        try {
-          localStorage.setItem(remembered(app), now ? "1" : "0");
-        } catch {
-          /* kept for this window only */
-        }
+        rememberFloating(app, now);
       },
       () => setOn(!next),
     );

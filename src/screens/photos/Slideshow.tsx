@@ -17,7 +17,7 @@
  * A picture that cannot be had is passed over, never shown as a black frame.
  */
 import { useI18n } from "../../lib/i18n";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import { api, fitSrc, turnStyle, type Photo, type Turn } from "../../lib/ipc";
 
@@ -66,6 +66,53 @@ function warm(url: string) {
 /** One of the two layers: its picture, and its film when it holds a video. */
 type Layer = { root: HTMLDivElement; img: HTMLImageElement; box: HTMLDivElement; film: HTMLVideoElement };
 
+/** A layer's film stopped and let go, and the film hidden. */
+function stopFilm(l: Layer | null) {
+  if (!l) return;
+  const v = l.film;
+  v.onended = v.onerror = null;
+  v.pause();
+  if (v.getAttribute("src")) {
+    v.removeAttribute("src");
+    v.load();
+  }
+  v.style.opacity = "0";
+  l.box.hidden = true;
+}
+
+/** The layer behind dissolves in over the one in front, which holds whole until the end.
+ *  `fading` keeps the frame asked for, so a step taken meanwhile cancels it. */
+const dissolve = (inc: Layer, out: Layer, cut: boolean, fading: { current: number }) =>
+  new Promise<void>((done) => {
+    cancelAnimationFrame(fading.current);
+    inc.root.style.zIndex = "2";
+    out.root.style.zIndex = "1";
+    if (cut) {
+      inc.root.style.opacity = "1";
+      out.root.style.opacity = "0";
+      done();
+      return;
+    }
+    inc.root.style.opacity = "0";
+    out.root.style.opacity = "1";
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - t0) / FADE));
+      // Eased both ways, as a dissolve on a Mac: no jump at either end.
+      const k = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
+      inc.root.style.opacity = String(k);
+      // Whole beneath the arriving photo for nearly all of it — no dip to black where the two
+      // overlap — and gone by the end where it is wider than the arriving one.
+      out.root.style.opacity = String(1 - k ** 4);
+      if (t < 1) fading.current = requestAnimationFrame(step);
+      else {
+        out.root.style.opacity = "0";
+        done();
+      }
+    };
+    fading.current = requestAnimationFrame(step);
+  });
+
 /**
  * `ids` are the photos in order — a whole library's worth is only its ids; each photo is fetched
  * (`load`) a few ahead of its turn and held only while the show is near it. `videoBase` is the
@@ -110,27 +157,14 @@ export function Slideshow({
   /** Playing, as the timers that outlive a render read it. */
   const playingNow = useRef(true);
 
-  const a = useRef<Layer | null>(null);
-  const b = useRef<Layer | null>(null);
-  /** The layer in front, showing `shownAt`. */
+  const layers = useRef<{ a: Layer | null; b: Layer | null }>({ a: null, b: null });
+  /** The layer in front, showing `shownAt`; as drawn, for which layer is read out. */
   const front = useRef<"a" | "b">("a");
+  const [frontShown, setFrontShown] = useState<"a" | "b">("a");
   const shownAt = useRef(-1);
   const asked = useRef(0);
   const fading = useRef(0);
   const hold = useRef<number | undefined>(undefined);
-  const layer = (k: "a" | "b") => (k === "a" ? a.current : b.current);
-  const stopFilm = (l: Layer | null) => {
-    if (!l) return;
-    const v = l.film;
-    v.onended = v.onerror = null;
-    v.pause();
-    if (v.getAttribute("src")) {
-      v.removeAttribute("src");
-      v.load();
-    }
-    v.style.opacity = "0";
-    l.box.hidden = true;
-  };
 
   /** The film of a video in the front layer: over its picture once a frame of it is here. */
   const playFilm = useCallback(
@@ -197,100 +231,75 @@ export function Slideshow({
 
   /** To the photo `by` along, once its picture is decoded in the layer behind. */
   const go = useCallback(
-    async (by: number, from?: number) => {
-      const n = ids.length;
-      if (!n) return;
-      const mine = ++asked.current;
-      window.clearTimeout(hold.current);
-      // Before the first picture is up the show already says "1 of": a step then is from it, not
-      // from nothing (→ in that moment showed the first photo again, not the second).
-      let to = (((from ?? (shownAt.current < 0 ? first : shownAt.current)) + by) % n + n) % n;
-      // A picture that cannot be had is passed over (a few at most), never shown black.
-      for (let tries = 0; tries < Math.min(n, 6); tries++) {
-        const p = await fetchAt(to);
-        if (mine !== asked.current) return;
-        const url = p ? screenSrc(p) : null;
-        if (p && url && (await warm(url))) {
-          const back = layer(front.current === "a" ? "b" : "a");
-          const top = layer(front.current);
-          if (!back || !top) return;
-          stopFilm(back);
-          back.img.src = url;
-          back.img.alt = p.filename ?? t("photos.photo");
-          // Decoded on the element that will show it, so its first painted frame is whole.
-          await back.img.decode().catch(() => undefined);
+    (by: number, from?: number) => {
+      // The show moving on by itself steps again from here.
+      const run = async (by: number, from?: number): Promise<void> => {
+        const n = ids.length;
+        if (!n) return;
+        const mine = ++asked.current;
+        window.clearTimeout(hold.current);
+        // Before the first picture is up the show already says "1 of": a step then is from it, not
+        // from nothing (→ in that moment showed the first photo again, not the second).
+        let to = (((from ?? (shownAt.current < 0 ? first : shownAt.current)) + by) % n + n) % n;
+        // A picture that cannot be had is passed over (a few at most), never shown black.
+        for (let tries = 0; tries < Math.min(n, 6); tries++) {
+          const p = await fetchAt(to);
           if (mine !== asked.current) return;
-          await dissolve(back, top, shownAt.current < 0 || still());
-          if (mine !== asked.current) return;
-          front.current = front.current === "a" ? "b" : "a";
-          shownAt.current = to;
-          setAt(to);
-          setReady(true);
-          stopFilm(top);
-          // Ready before its turn: the next one's picture.
-          void fetchAt((to + 1) % n).then((q) => q && warm(screenSrc(q)));
-          const next = () => {
-            if (playingNow.current && mine === asked.current) void go(1);
-          };
-          if (p.kind === "video" && videoBase) void playFilm(back, p, mine, next);
-          else if (playingNow.current && n > 1) hold.current = window.setTimeout(next, HOLD);
-          return;
-        }
-        to = (to + Math.sign(by || 1) + n) % n;
-      }
-    },
-    [ids, first, fetchAt, playFilm, videoBase],
-  );
-
-  /** The layer behind dissolves in over the one in front, which holds whole until the end. */
-  const dissolve = (inc: Layer, out: Layer, cut: boolean) =>
-    new Promise<void>((done) => {
-      cancelAnimationFrame(fading.current);
-      inc.root.style.zIndex = "2";
-      out.root.style.zIndex = "1";
-      if (cut) {
-        inc.root.style.opacity = "1";
-        out.root.style.opacity = "0";
-        done();
-        return;
-      }
-      inc.root.style.opacity = "0";
-      out.root.style.opacity = "1";
-      const t0 = performance.now();
-      const step = (now: number) => {
-        const t = Math.max(0, Math.min(1, (now - t0) / FADE));
-        // Eased both ways, as a dissolve on a Mac: no jump at either end.
-        const k = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
-        inc.root.style.opacity = String(k);
-        // Whole beneath the arriving photo for nearly all of it — no dip to black where the two
-        // overlap — and gone by the end where it is wider than the arriving one.
-        out.root.style.opacity = String(1 - k ** 4);
-        if (t < 1) fading.current = requestAnimationFrame(step);
-        else {
-          out.root.style.opacity = "0";
-          done();
+          const url = p ? screenSrc(p) : null;
+          if (p && url && (await warm(url))) {
+            const back = layers.current[front.current === "a" ? "b" : "a"];
+            const top = layers.current[front.current];
+            if (!back || !top) return;
+            stopFilm(back);
+            back.img.src = url;
+            back.img.alt = p.filename ?? t("photos.photo");
+            // Decoded on the element that will show it, so its first painted frame is whole.
+            await back.img.decode().catch(() => undefined);
+            if (mine !== asked.current) return;
+            await dissolve(back, top, shownAt.current < 0 || still(), fading);
+            if (mine !== asked.current) return;
+            front.current = front.current === "a" ? "b" : "a";
+            setFrontShown(front.current);
+            shownAt.current = to;
+            setAt(to);
+            setReady(true);
+            stopFilm(top);
+            // Ready before its turn: the next one's picture.
+            void fetchAt((to + 1) % n).then((q) => q && warm(screenSrc(q)));
+            const next = () => {
+              if (playingNow.current && mine === asked.current) void run(1);
+            };
+            if (p.kind === "video" && videoBase) void playFilm(back, p, mine, next);
+            else if (playingNow.current && n > 1) hold.current = window.setTimeout(next, HOLD);
+            return;
+          }
+          to = (to + Math.sign(by || 1) + n) % n;
         }
       };
-      fading.current = requestAnimationFrame(step);
-    });
+      return run(by, from);
+    },
+    [ids, first, fetchAt, playFilm, videoBase, t],
+  );
 
   // The first photo, then on round the show; everything let go at the end.
+  const begin = useEffectEvent(() => void go(0, first));
+  const end = useEffectEvent(() => {
+    asked.current++;
+    window.clearTimeout(hold.current);
+    cancelAnimationFrame(fading.current);
+    stopFilm(layers.current.a);
+    stopFilm(layers.current.b);
+  });
   useEffect(() => {
-    void go(0, first);
-    return () => {
-      asked.current++;
-      window.clearTimeout(hold.current);
-      cancelAnimationFrame(fading.current);
-      stopFilm(a.current);
-      stopFilm(b.current);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    begin();
+    return () => end();
+  }, []);
 
   const toggle = useCallback(() => {
     setPlaying((was) => {
       const now = !was;
       playingNow.current = now;
-      const l = layer(front.current);
+      const l = layers.current[front.current];
       const filming = !!l?.film.getAttribute("src") && !l.box.hidden;
       if (!now) {
         window.clearTimeout(hold.current);
@@ -302,7 +311,7 @@ export function Slideshow({
       }
       return now;
     });
-  }, [go, ids.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [go, ids.length]);
 
   // Attached before the show is first painted (a layout effect): a passive effect ran after it,
   // so the show was on screen for a moment while a key pressed went to the screen behind.
@@ -325,7 +334,7 @@ export function Slideshow({
     // Before the screen's own keys, which would otherwise step the photo behind or close it.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [go, toggle, onClose]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [go, toggle, onClose]);
 
   // A film playing in the viewer behind stops as the show begins: it went on, heard and
   // unseen, under the show.
@@ -342,18 +351,18 @@ export function Slideshow({
     window.clearTimeout(idle.current);
     idle.current = window.setTimeout(() => setAwake(false), 2200);
   };
+  const wakeFirst = useEffectEvent(wake);
   useEffect(() => {
-    wake();
+    wakeFirst();
     return () => window.clearTimeout(idle.current);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const mount = (k: "a" | "b") => (root: HTMLDivElement | null) => {
-    const ref = k === "a" ? a : b;
     if (!root) {
-      ref.current = null;
+      layers.current[k] = null;
       return;
     }
-    ref.current = {
+    layers.current[k] = {
       root,
       img: root.querySelector("img") as HTMLImageElement,
       box: root.querySelector(".px-slide-film") as HTMLDivElement,
@@ -361,7 +370,7 @@ export function Slideshow({
     };
   };
   const slide = (k: "a" | "b") => (
-    <div ref={mount(k)} className="px-slide" style={{ opacity: 0 }} aria-hidden={k !== front.current || undefined}>
+    <div ref={mount(k)} className="px-slide" style={{ opacity: 0 }} aria-hidden={k !== frontShown || undefined}>
       <img alt="" decoding="sync" draggable={false} />
       <div className="px-slide-film" hidden>
         <video playsInline preload="auto" aria-label={t("photos.videoAria")} />

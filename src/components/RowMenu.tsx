@@ -1,6 +1,6 @@
 import { Portal } from "./Portal";
 import { useReturnFocus } from "../lib/focus";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * One line of a menu, or `null` for a separator. An entry with `submenu` leads on to a menu
@@ -149,7 +149,12 @@ function Panel({
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   // Nothing highlighted until the pointer or a key says so, as a Mac menu opens.
   const [active, setActive] = useState(focusFirst ? 0 : -1);
-  const [sub, setSub] = useState<{ index: number; byKeyboard: boolean } | null>(null);
+  /** The submenu open, and where the line that opened it was as it opened. */
+  const [sub, setSub] = useState<{ index: number; byKeyboard: boolean; rect: DOMRect } | null>(null);
+  const openSub = (index: number, byKeyboard: boolean) => {
+    const rect = lines.current[index]?.getBoundingClientRect();
+    setSub(rect ? { index, byKeyboard, rect } : null);
+  };
   const typeSelect = useTypeSelect(() => items.map((e) => e.label));
   /**
    * Menu aim, as macOS has it: with a submenu open, a pointer heading into it — inside the
@@ -190,7 +195,8 @@ function Panel({
   };
   useEffect(() => stopAim, []);
 
-  useLayoutEffect(() => {
+  // Placed once, where it opened.
+  const place = useEffectEvent(() => {
     const el = box.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
@@ -210,9 +216,8 @@ function Panel({
     left = Math.max(pad, Math.min(left, window.innerWidth - width - pad));
     top = Math.max(pad, Math.min(top, window.innerHeight - height - pad));
     setPos({ left, top });
-    // Placed once, where it opened.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useLayoutEffect(() => place(), []);
   // Focus once it is placed: drawn hidden while it is measured, and a hidden element cannot
   // take focus — the keys went to whatever had it before.
   const placed = pos !== null;
@@ -224,14 +229,20 @@ function Panel({
     const item = items[i];
     if (!item) return;
     if (item.submenu) {
-      setSub({ index: i, byKeyboard });
+      openSub(i, byKeyboard);
       return;
     }
     if (!item.keep) onDone();
     item.run?.();
   };
 
-  let n = -1;
+  // Each entry's place among the lines (the separators are not lines); -1 for a separator.
+  const lineOf: number[] = [];
+  let counted = 0;
+  for (const entry of entries) {
+    lineOf.push(entry ? counted : -1);
+    if (entry) counted += 1;
+  }
   const open = sub ? items[sub.index] : null;
   return (
     <>
@@ -288,8 +299,7 @@ function Panel({
       >
         {entries.map((entry, i) => {
           if (!entry) return <div key={`sep${i}`} className="row-menu-sep" role="separator" />;
-          n += 1;
-          const index = n;
+          const index = lineOf[i];
           return (
             <button
               key={`${entry.label}-${index}`}
@@ -309,7 +319,8 @@ function Panel({
                   if (sub && !entry.submenu) box.current?.focus({ preventScroll: true });
                   setActive(index);
                   // Hovering a line with a submenu opens it; any other line closes one.
-                  setSub(entry.submenu ? { index, byKeyboard: false } : null);
+                  if (entry.submenu) openSub(index, false);
+                  else setSub(null);
                 };
                 stopAim();
                 if (sub && sub.index !== index && heading(e.clientX, e.clientY)) aim.current = window.setTimeout(go, 280);
@@ -337,11 +348,11 @@ function Panel({
           );
         })}
       </div>
-      {open?.submenu && sub && lines.current[sub.index] && (
+      {open?.submenu && sub && (
         <Panel
           key={sub.index}
           entries={open.submenu}
-          anchor={{ kind: "beside", rect: lines.current[sub.index]!.getBoundingClientRect() }}
+          anchor={{ kind: "beside", rect: sub.rect }}
           onDone={onDone}
           onBack={() => {
             setSub(null);

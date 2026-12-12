@@ -1,7 +1,6 @@
-import { dateLocale, dateText, dayOf, pad2, timeText, useClock } from "../lib/when";
-import { withHourCycle } from "../lib/hourCycle";
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, activeLanguage, useI18n, type Key } from "../lib/i18n";
+import { dayOf, pad2, useClock } from "../lib/when";
+import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useI18n, wordsNow, type Key, type Words } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { refusedLink, outsideHref } from "../lib/links";
 import { composing } from "../lib/keys";
@@ -66,6 +65,14 @@ const SMART: { kind: SmartList; title: Key; glyph: GlyphName; colour: string }[]
   { kind: "completed", title: "reminders.smart.completed", glyph: "completed", colour: "#778392" },
 ];
 
+/** Pinned lists in the order they were pinned; one with no date last, in the lists' order. */
+const pinOrder = (a: { l: ReminderList; i: number }, b: { l: ReminderList; i: number }) =>
+  (a.l.pinnedAt ?? Infinity) - (b.l.pinnedAt ?? Infinity) || a.i - b.i;
+
+/** Lists in the sidebar's order, then by name. */
+const listOrder = (a: ReminderList | undefined, b: ReminderList | undefined) =>
+  (a?.sortOrder ?? 0) - (b?.sortOrder ?? 0) || (a?.title ?? "").localeCompare(b?.title ?? "");
+
 /** A list's own colour, or Skykeep's blue for one that has none. */
 const colourOf = (list: ReminderList | undefined | null) =>
   list?.colour && /^#[0-9a-f]{6}$/i.test(list.colour) ? list.colour : "var(--sk-blue)";
@@ -76,6 +83,16 @@ function readFolded(): Set<string> {
   try {
     const raw = window.localStorage.getItem(FOLDED_KEY);
     return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** List sections folded away, kept on this computer: a convenience, so lost storage only
+ *  unfolds them. */
+function readFoldedSections(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem("skykeep.reminders.folded") ?? "[]") as string[]);
   } catch {
     return new Set();
   }
@@ -127,16 +144,23 @@ function daysApart(from: Date, to: Date): number {
  * screen read as almost-right.
  */
 /** A repeat in words, as the phone's Repeat row says it: "Daily", "Every 2 Weeks". */
-function repeatWords(r: { frequency: number; interval: number }): string {
+function repeatWords({ t }: Words, r: { frequency: number; interval: number }): string {
   const unit = UNIT_KEYS[r.frequency] ?? "Day";
   if (r.interval === 1) return t(ADVERB_KEYS[r.frequency] ?? "reminders.repeat.daily");
   return t(`reminders.every.${unit}Many`, { count: r.interval });
 }
 
-function dueLabel(seconds: number, dated = false, allDay = false): { text: string; overdue: boolean } {
+function dueLabel(
+  { t, dateText, timeText }: Words,
+  seconds: number,
+  dated: boolean,
+  allDay: boolean | undefined,
+  /** The local midnight that began today (ms), and whether the moment it is due has passed. */
+  today: number,
+  past: boolean,
+): { text: string; overdue: boolean } {
   const due = new Date(seconds * 1000);
-  const now = new Date();
-  const days = daysApart(now, due);
+  const days = daysApart(new Date(today), due);
   // A day has no time to show, and is overdue only once the day itself has passed.
   if (allDay) {
     if (dated || days === 0) return { text: dated ? "" : t("reminders.today"), overdue: false };
@@ -148,7 +172,7 @@ function dueLabel(seconds: number, dated = false, allDay = false): { text: strin
     minute: "2-digit",
   });
   if (dated) {
-    return { text: time, overdue: days < 0 || (days === 0 && due.getTime() < now.getTime()) };
+    return { text: time, overdue: days < 0 || (days === 0 && past) };
   }
   if (days < 0)
     return {
@@ -159,7 +183,7 @@ function dueLabel(seconds: number, dated = false, allDay = false): { text: strin
       overdue: true,
     };
   if (days === 0)
-    return { text: t("reminders.todayAt", { time }), overdue: due.getTime() < now.getTime() };
+    return { text: t("reminders.todayAt", { time }), overdue: past };
   if (days === 1) return { text: t("reminders.tomorrowAt", { time }), overdue: false };
   return {
     text: dateText(due, { day: "numeric", month: "short" }),
@@ -182,12 +206,12 @@ const priorityMark = (priority: number) =>
 const UNIT_KEYS = ["Day", "Week", "Month", "Year", "Hour"] as const;
 const ADVERB_KEYS: Key[] = ["reminders.repeat.daily", "reminders.repeat.weekly", "reminders.repeat.monthly", "reminders.repeat.yearly", "reminders.repeat.hourly"];
 /** Weekday and month names in the reader's language, from the system's own calendar data. */
-const weekdayShort = (i: number) => dateText(new Date(2023, 0, 1 + i), { weekday: "short" });
-const weekdayName = (i: number) => dateText(new Date(2023, 0, 1 + i), { weekday: "long" });
-const monthShort = (i: number) => dateText(new Date(2023, i, 1), { month: "short" });
+const weekdayShort = ({ dateText }: Words, i: number) => dateText(new Date(2023, 0, 1 + i), { weekday: "short" });
+const weekdayName = ({ dateText }: Words, i: number) => dateText(new Date(2023, 0, 1 + i), { weekday: "long" });
+const monthShort = ({ dateText }: Words, i: number) => dateText(new Date(2023, i, 1), { month: "short" });
 /** "Monday and Tuesday", "星期一和星期二": a list as the language joins one. */
-const list = (items: string[], style: "long" | "narrow" = "long") =>
-  new Intl.ListFormat(activeLanguage(), { style, type: "conjunction" }).format(items);
+const list = ({ lang }: Words, items: string[], style: "long" | "narrow" = "long") =>
+  new Intl.ListFormat(lang, { style, type: "conjunction" }).format(items);
 
 /**
  * The iPhone's Repeat menu, in its order. Each preset is a frequency and an interval, which
@@ -236,7 +260,7 @@ function repeatKey(r: Reminder, rule?: RepeatRule | null, days: number[] = rule?
 }
 
 /** "Every day", "Every 2 weeks" — or null when this happens only once. */
-function repeatLabel(r: Reminder): string | null {
+function repeatLabel({ t }: Words, r: Reminder): string | null {
   if (r.recurFrequency === null || r.recurFrequency === undefined) return null;
   const unit = UNIT_KEYS[r.recurFrequency];
   if (!unit) return t("reminders.repeat.repeats");
@@ -250,14 +274,15 @@ function repeatLabel(r: Reminder): string | null {
  * The arrow alone says something repeats without saying how often, which is the one thing
  * worth knowing about it at a glance.
  */
-function repeatWord(r: Reminder, days: number[] = []): string | null {
+function repeatWord(words: Words, r: Reminder, days: number[] = []): string | null {
+  const { t } = words;
   if (r.recurFrequency === null || r.recurFrequency === undefined) return null;
   if (r.recurFrequency === 1 && (r.recurInterval ?? 1) === 1 && days.length > 0) {
     if (sameDays(days, WEEKDAYS)) return t("reminders.repeat.weekdays");
     if (sameDays(days, WEEKENDS)) return t("reminders.repeat.weekends");
-    return list(days.map((d) => weekdayShort(d - 1)), "narrow");
+    return list(words, days.map((d) => weekdayShort(words, d - 1)), "narrow");
   }
-  if ((r.recurInterval ?? 1) > 1) return repeatLabel(r);
+  if ((r.recurInterval ?? 1) > 1) return repeatLabel(words, r);
   return t(ADVERB_KEYS[r.recurFrequency] ?? "reminders.repeat.repeats");
 }
 
@@ -308,7 +333,7 @@ const EARLY_CHOICES: [number, number][] = [
 /** This computer's own zone. */
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 /** "11:00 AM GMT-4": a time on another zone's clock, as the phone writes it in a row. */
-function zonedClock(zone: string, s: number): string {
+function zonedClock({ dateLocale, withHourCycle }: Words, zone: string, s: number): string {
   try {
     const time = new Intl.DateTimeFormat(dateLocale(), withHourCycle({ hour: "numeric", minute: "2-digit", timeZone: zone })).format(new Date(s * 1000));
     return `${time} ${zoneName(zone, s).offset.replace("−", "-")}`;
@@ -368,7 +393,8 @@ const sameSelection = (a: Selection, b: Selection) =>
 
 export function RemindersView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  const { dateText, plural, t } = useI18n();
+  const words = useI18n();
+  const { dateText, plural, t } = words;
   const [lists, setLists] = useState<ReminderList[]>([]);
   /** Each list by its id: every row looks its own up, and a search through the array per row
    *  was a thousand walks of it per draw. */
@@ -414,14 +440,15 @@ export function RemindersView() {
    */
   /** Where Reminders was left (lib/place): that view, and that reminder's details open in it,
    *  once both are known to still be there. Read once; null once settled, either way. */
-  const left = useRef(keptPlace("reminders", isSelection));
+  const [left] = useState(() => keptPlace("reminders", isSelection));
   /** Whether where it was left is settled: until then nothing is kept over it. */
-  const [placed, setPlaced] = useState(left.current === null);
-  const [picked, setSelection] = useState<Selection>(() => left.current?.container ?? TODAY);
+  const [placed, setPlaced] = useState(left === null);
+  const [picked, setSelection] = useState<Selection>(() => left?.container ?? TODAY);
   const [selection, setShown] = useState<Selection>(picked);
   // A reminder found by the search across everything: its list opened, its details shown,
   // and its row brought into view once the list has come.
   const revealing = useRef<string | null>(null);
+  const [openGuid, setOpenGuid] = useState<string | null>(null);
   useReveal("reminders", (r) => {
     if (r.within) setSelection({ type: "list", guid: r.within });
     revealing.current = r.id;
@@ -444,14 +471,15 @@ export function RemindersView() {
         ?.closest(".rx-row")
         ?.scrollIntoView({ block: "center" }),
     );
-  }, [items]);
+  }, [items, t]);
   const [showDone, setShowDone] = useState(false);
   const [syncing, setSyncing] = useState(false);
   /** Every reminder with a write still on its way — a set, since several can be at once. */
-  const [openGuid, setOpenGuid] = useState<string | null>(null);
   /** The reminder open now — read after an await, when the one open before it may have changed. */
   const openRef = useRef<string | null>(null);
-  openRef.current = openGuid;
+  useLayoutEffect(() => {
+    openRef.current = openGuid;
+  });
   const [newList, setNewList] = useState("");
   const [addingList, setAddingList] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -506,29 +534,14 @@ export function RemindersView() {
   const gathered = selection.type === "tag" || selection.type === "custom";
   const openCustom = selection.type === "custom" ? (customLists.find((x) => x.guid === selection.guid) ?? null) : null;
 
-  const readLists = useCallback(async () => {
-    const [found, tally, folders] = await Promise.all([
-      api.reminderLists(),
-      api.reminderCounts(endOfToday()),
-      // An older library without groups is still a working one.
-      api.reminderGroups().catch(() => [] as ReminderGroup[]),
-    ]);
-    setLists(Array.isArray(found) ? found : []);
-    setGroups(Array.isArray(folders) ? folders : []);
-    setCounts(tally);
-    setLoaded(true);
-    // Tags and smart lists after: an older library without them is still a working one.
-    void readExtras().catch(() => {});
-  }, []);
-  const readListsRef = useRef(readLists);
-  readListsRef.current = readLists;
-
+  /** Whether the tags and hand-made smart lists have been read once. */
+  const [extrasIn, setExtrasIn] = useState(false);
   /**
    * Tags with each one's reminders, and custom smart lists with what each holds. Three reads,
    * whatever the account holds: this asked for every tag's reminders and every smart list's
    * whole, one call each, only to know which tags each row carries and how many each list has.
    */
-  const readExtras = async () => {
+  const readExtras = useCallback(async () => {
     const [allTags, smart, extras] = await Promise.all([
       remindersApi.tags().catch(() => [] as TagCount[]),
       remindersApi.smartLists().catch(() => [] as ReminderSmartList[]),
@@ -549,9 +562,26 @@ export function RemindersView() {
     setCustomLists(custom);
     setCustomCounts(new Map(custom.map((x) => [x.guid, extras?.customCounts?.[x.guid] ?? 0])));
     setExtrasIn(true);
-  };
-  /** Whether the tags and hand-made smart lists have been read once. */
-  const [extrasIn, setExtrasIn] = useState(false);
+  }, []);
+  const readLists = useCallback(async () => {
+    const [found, tally, folders] = await Promise.all([
+      api.reminderLists(),
+      api.reminderCounts(endOfToday()),
+      // An older library without groups is still a working one.
+      api.reminderGroups().catch(() => [] as ReminderGroup[]),
+    ]);
+    setLists(Array.isArray(found) ? found : []);
+    setGroups(Array.isArray(folders) ? folders : []);
+    setCounts(tally);
+    setLoaded(true);
+    // Tags and smart lists after: an older library without them is still a working one.
+    void readExtras().catch(() => {});
+  }, [readExtras]);
+  const readListsRef = useRef(readLists);
+  useLayoutEffect(() => {
+    readListsRef.current = readLists;
+  });
+
 
   // A list's headings are read with its reminders (readItems), so they arrive together.
 
@@ -632,8 +662,12 @@ export function RemindersView() {
   // again by the outbox's own word after the pass (`outbox.tick`, below), once: listening for
   // the pass's words along the way too read the list three times for one pass. Why a change
   // was refused is said by its own notice (Unsent), which keeps what it held.
+  /** Moved on to read the view again, once the library has taken a change made here. */
+  const [reread, setReread] = useState(0);
   const readItemsRef = useRef(readItems);
-  readItemsRef.current = readItems;
+  useLayoutEffect(() => {
+    readItemsRef.current = readItems;
+  });
   useEffect(() => {
     // Urgent read from Apple behind the marks' answer, merged in as it comes.
     const off = listen<UrgentRead[]>(REMINDER_URGENT, (e) => {
@@ -661,15 +695,16 @@ export function RemindersView() {
 
   useEffect(() => {
     readItems().catch((e) => setError(messageOf(e)));
-    // `outbox.tick`: a change sent, or turned down, changes what the library holds.
-  }, [readItems, revision, outbox.tick]);
+    // `outbox.tick`: a change sent, or turned down, changes what the library holds; `reread`, a
+    // change made here that the library has taken (a list sorted).
+  }, [readItems, revision, outbox.tick, reread]);
 
   // Where Reminders was left, settled once the library says whether it is still there: a list,
   // tag or smart list deleted since falls back to Today; the reminder's details open again
   // once that view's reminders are in, if it is still among them.
   useEffect(() => {
-    const was = left.current;
-    if (!was || !loaded) return;
+    const was = left;
+    if (placed || !was || !loaded) return;
     const c = was.container;
     if ((c.type === "tag" || c.type === "custom") && !extrasIn) return;
     const there =
@@ -678,16 +713,14 @@ export function RemindersView() {
         : c.type === "tag" ? tags.some((x) => x.name === c.name)
           : customLists.some((x) => x.guid === c.guid));
     if (!there) {
-      left.current = null;
       setPlaced(true);
       setSelection(TODAY);
       return;
     }
     if (itemsIn === 0 || !sameSelection(selection, c)) return;
-    left.current = null;
     setPlaced(true);
     if (was.item && items.some((r) => r.guid === was.item)) setOpenGuid(was.item);
-  }, [loaded, extrasIn, lists, tags, customLists, itemsIn, selection, items]);
+  }, [placed, left, loaded, extrasIn, lists, tags, customLists, itemsIn, selection, items]);
 
   // Where Reminders is now, kept for the next time it opens.
   useEffect(() => {
@@ -732,24 +765,26 @@ export function RemindersView() {
       let done = () => {};
       const mine = new Promise<void>((r) => (done = r));
       queue.current.set(reminder.guid, mine);
+      let read: Reminder[] | null;
       try {
         await before;
         await run();
         release();
         void readListsRef.current().catch(() => {});
-        return await readItemsRef.current();
+        read = await readItemsRef.current();
       } catch (e) {
         release();
         // Not in the library at all — deleted on another device and synced away. Nothing to
         // say about it: the list is read again and the row goes, as on the phone.
         if (messageOf(e) !== REMINDER_GONE) setError(messageOf(e));
         readItemsRef.current().catch(() => {});
-        return null;
-      } finally {
-        done();
-        if (queue.current.get(reminder.guid) === mine) queue.current.delete(reminder.guid);
-        release();
+        read = null;
       }
+      // However it went, the next change to this reminder may go.
+      done();
+      if (queue.current.get(reminder.guid) === mine) queue.current.delete(reminder.guid);
+      release();
+      return read;
     },
     [hold],
   );
@@ -768,6 +803,48 @@ export function RemindersView() {
   const [leaving, setLeaving] = useState<Set<string>>(() => new Set());
   const [departed, setDeparted] = useState<Set<string>>(() => new Set());
   const departure = useRef(new Map<string, number[]>());
+  // What is on screen: the list less any ticked reminder that has already left it.
+  const shownItems = useMemo(
+    () => (departed.size ? items.filter((r) => !departed.has(r.guid)) : items),
+    [items, departed],
+  );
+  const threaded = useMemo(() => {
+    const children = new Map<string, Reminder[]>();
+    for (const r of shownItems) {
+      if (!r.parentGuid) continue;
+      const bucket = children.get(r.parentGuid);
+      if (bucket) bucket.push(r);
+      else children.set(r.parentGuid, [r]);
+    }
+    const known = new Set(shownItems.map((r) => r.guid));
+    const out: { reminder: Reminder; depth: number }[] = [];
+    // Open reminders first, in their list's own order; completed ones beneath them, the most
+    // recently completed first, as Reminders shows them. In the list's stored order they came
+    // out scattered among the open ones, in no order a person could follow.
+    const open = shownItems.filter((r) => !r.completedAt);
+    const done = shownItems
+      .filter((r) => r.completedAt)
+      .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+    for (const r of [...open, ...done]) {
+      // A subtask whose parent is not in this view — filtered out, or in another list —
+      // has to appear at the top level rather than vanish.
+      if (r.parentGuid && known.has(r.parentGuid)) continue;
+      out.push({ reminder: r, depth: 0 });
+      // Folded away under it, its subtasks are not drawn at all — until it is opened again.
+      if (hiddenSubtasks.has(r.guid)) continue;
+      for (const child of children.get(r.guid) ?? []) {
+        out.push({ reminder: child, depth: 1 });
+      }
+    }
+    return out;
+  }, [shownItems, hiddenSubtasks]);
+  /** How many subtasks each reminder in view has, for the arrow that folds them. */
+  const kidsOf = useMemo(() => {
+    const known = new Set(shownItems.map((r) => r.guid));
+    const out = new Map<string, number>();
+    for (const r of shownItems) if (r.parentGuid && known.has(r.parentGuid)) out.set(r.parentGuid, (out.get(r.parentGuid) ?? 0) + 1);
+    return out;
+  }, [shownItems]);
   const stay = (guid: string) => {
     for (const t of departure.current.get(guid) ?? []) window.clearTimeout(t);
     departure.current.delete(guid);
@@ -780,6 +857,27 @@ export function RemindersView() {
     setLeaving(without);
     setDeparted(without);
   };
+  /** The row the keys are on, drawn wherever the list is scrolled (see `keepLines`). */
+  const [keyRow, setKeyRow] = useState<string | null>(null);
+  /**
+   * The keys to a reminder's row (or its title), drawn first if it is out of view: the arrows
+   * go by the order of the reminders, not by the rows in the page.
+   */
+  const focusRow = (guid: string | null, title?: { caret: number }) => {
+    if (!guid) return;
+    const find = () => document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(guid)}"]`);
+    // Not drawn: it is, once it is the keys' row.
+    if (!find()) flushSync(() => setKeyRow(guid));
+    const row = find();
+    if (!title) return row?.focus();
+    const field = row?.querySelector<HTMLInputElement>(".rx-title");
+    if (!field) return;
+    field.focus();
+    const at = Math.min(title.caret, field.value.length);
+    field.setSelectionRange(at, at);
+  };
+  /** What the keys walk, kept for handlers that run after this draw (a timer, a frame). */
+  const walk = useRef<{ order: string[]; leaving: Set<string> }>({ order: [], leaving: new Set() });
   const depart = (guid: string) => {
     stay(guid);
     // A moment to see the tick land (and undo a mistaken one), then the row fades and goes.
@@ -797,7 +895,7 @@ export function RemindersView() {
         const at = keys ? order.indexOf(guid) : -1;
         let heirGuid: string | null = null;
         for (let i = at + 1; at >= 0 && i < order.length && !heirGuid; i++) if (!going.has(order[i])) heirGuid = order[i];
-        if (at >= 0) heirGuid ??= order[at - 1] ?? null;
+        if (at >= 0 && heirGuid === null) heirGuid = order[at - 1] ?? null;
         const gone = () => {
           setDeparted((was) => new Set(was).add(guid));
           if (heirGuid) {
@@ -832,7 +930,7 @@ export function RemindersView() {
   const held = useRef(new Set<string>());
   const SETTLE_MS = 1500;
   /** Whether ticking it moves it on: a repeat, unless this is the last time before its end. */
-  const rollsOn = (r: Reminder) => repeatLabel(r) !== null && !ending.has(r.guid);
+  const rollsOn = (r: Reminder) => repeatLabel(words, r) !== null && !ending.has(r.guid);
   const toggle = (r: Reminder) => {
     if (r.guid.startsWith(STAND_IN)) return;
     const wasOpen = !r.completedAt;
@@ -883,7 +981,8 @@ export function RemindersView() {
     const after = fresh.find((x) => x.guid === r.guid);
     if (after && after.dueAt !== null && after.dueAt !== r.dueAt) {
       // A day's reminder moves to a day: said without the time it does not have.
-      setMoved({ guid: r.guid, text: dueLabel(after.dueAt, false, after.allDay).text });
+      const now = Date.now();
+      setMoved({ guid: r.guid, text: dueLabel(wordsNow(), after.dueAt, false, after.allDay, dayOf(now), after.dueAt * 1000 <= now).text });
     }
   };
   const flag = (r: Reminder) =>
@@ -915,18 +1014,25 @@ export function RemindersView() {
     );
   };
   const undoRef = useRef(undoDelete);
-  undoRef.current = undoDelete;
-  // Deleted, said in a toast with Undo, as Calendar says it; Ctrl+Z does the same after.
-  useEffect(() => {
-    if (!undoable) return undefined;
+  useLayoutEffect(() => {
+    undoRef.current = undoDelete;
+  });
+  // Deleted, said in a toast with Undo, as Calendar says it; Ctrl+Z does the same after. Said
+  // once for each delete, in the language of that moment.
+  const sayUndoable = useEffectEvent(() => {
+    if (!undoable) return null;
     const u = undoable;
-    const id = toast({
+    return toast({
       message: t("reminders.undo.deleted", { title: u.reminder.title || t("reminders.newReminder") }),
       action: { label: t("reminders.undo.undo"), run: () => void undoRef.current(u) },
       duration: 8000,
     });
-    return () => dismissToast(id);
-  }, [undoable?.at]);
+  });
+  const undoneAt = undoable?.at ?? null;
+  useEffect(() => {
+    const id = sayUndoable();
+    return id === null ? undefined : () => dismissToast(id);
+  }, [undoneAt]);
   const rename = (r: Reminder, title: string) =>
     title.trim() && title.trim() !== r.title
       ? write(
@@ -1027,7 +1133,7 @@ export function RemindersView() {
   // The rows' marks, read again when the rows or Apple's copy change.
   const markKey = useMemo(() => items.map((r) => r.guid).join(","), [items]);
   useEffect(() => {
-    const guids = items.filter((r) => !r.guid.startsWith(STAND_IN)).map((r) => r.guid);
+    const guids = markKey.split(",").filter((g) => g && !g.startsWith(STAND_IN));
     if (!guids.length) return;
     let live = true;
     remindersApi
@@ -1037,7 +1143,6 @@ export function RemindersView() {
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markKey, revision, outbox.tick]);
   /** The rest of the open reminder's Details, read again with it. */
   useEffect(() => {
@@ -1058,8 +1163,7 @@ export function RemindersView() {
   // Tags and smart lists hold what is still to do, so a change sent or ticked moves them.
   useEffect(() => {
     void readExtras().catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outbox.tick]);
+  }, [readExtras, outbox.tick]);
 
   const openTag = (name: string) => {
     setQuery("");
@@ -1148,11 +1252,12 @@ export function RemindersView() {
       d.setMonth(d.getMonth() - months);
       before = Math.floor(d.getTime() / 1000);
     }
-    try {
+    // False when nothing was asked of the library (none to clear, or not confirmed).
+    const asked = await (async () => {
       const count = await api.remindersCompletedCount(list, before);
       if (count === 0) {
         toast(t("reminders.clear.none"));
-        return;
+        return false;
       }
       const sure = await confirm({
         title: count === 1 ? t("reminders.clear.titleOne") : t("reminders.clear.titleMany", { count }),
@@ -1161,13 +1266,15 @@ export function RemindersView() {
         danger: true,
         symbol: "trash",
       });
-      if (!sure) return;
+      if (!sure) return false;
       setItems((rows) => rows.filter((r) => r.completedAt === null || (before !== null && r.completedAt >= before)));
       await api.reminderClearCompleted(list, before);
-    } catch (e) {
+      return true;
+    })().catch((e: unknown) => {
       setError(messageOf(e));
-    }
-    await readItemsRef.current().catch(() => {});
+      return true;
+    });
+    if (asked) await readItemsRef.current().catch(() => {});
   };
 
   /** Deleting asks first, as it takes the reminder from every device; Undo can bring it back. */
@@ -1223,129 +1330,6 @@ export function RemindersView() {
     const active = document.activeElement as HTMLElement | null;
     if (active?.closest?.(".rx-detail")) active.blur();
   };
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  keys.current = (e: KeyboardEvent) => {
-    if (e.defaultPrevented) return;
-    // A menu, a picker's list or a sheet over the screen has the keys to itself — not a screen's
-    // own list of rows, which overlayOpen skips.
-    if (overlayOpen()) return;
-    const target = e.target as HTMLElement | null;
-    const typing = !!target?.closest?.("input, textarea, select, [contenteditable]");
-    const command = (e.ctrlKey || e.metaKey) && !e.altKey;
-    const k = e.key.toLowerCase();
-    if (command && k === "n") {
-      e.preventDefault();
-      if (e.shiftKey) {
-        setDetail(false);
-        setAddingList(true);
-        document.querySelector<HTMLInputElement>(".rx-new-list input")?.focus();
-        return;
-      }
-      if (!targetListGuid) return;
-      setDetail(true);
-      if (searching) setQuery("");
-      if (!canAdd) setSelection({ type: "list", guid: targetListGuid });
-      setWantAdd((n) => n + 1);
-      return;
-    }
-    if (command && !e.shiftKey && k === "f") {
-      e.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
-      return;
-    }
-    // Ctrl+Z, Edit ▸ Undo: the last delete taken back. A field being typed in keeps its own undo.
-    if (command && !e.shiftKey && k === "z" && !typing && undoable) {
-      e.preventDefault();
-      if (e.repeat) return;
-      void undoDelete(undoable);
-      return;
-    }
-    // The reminder the keys act on: the row the focus is in, or the one whose details are open.
-    const chosen = () => {
-      const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row");
-      // In a row with no reminder yet (the next one being typed), there is none to act on.
-      const guid = row ? (row.dataset.guid ?? null) : openGuid;
-      return guid ? (items.find((r) => r.guid === guid) ?? null) : null;
-    };
-    if (command && e.shiftKey && (k === "f" || k === "c")) {
-      e.preventDefault();
-      if (e.repeat) return;
-      const r = chosen();
-      if (!r || r.guid.startsWith(STAND_IN)) return;
-      if (k === "f") void flag(r);
-      else toggle(r);
-      return;
-    }
-    if (command && k === "e") {
-      // Show All Subtasks (Ctrl+E) and Hide All Subtasks (Ctrl+Shift+E), as the View menu has them.
-      e.preventDefault();
-      const next = e.shiftKey ? new Set([...hiddenSubtasks, ...kidsOf.keys()]) : new Set<string>();
-      setHiddenSubtasks(next);
-      keepHiddenSubtasks(next);
-      return;
-    }
-    if (command && e.shiftKey && k === "h") {
-      e.preventDefault();
-      if (inList) setShowDone((v) => !v);
-      return;
-    }
-    if (command && !e.shiftKey && k === "t") {
-      // Due Today: the day moves to today; a time it had is kept, on its own zone's clock.
-      e.preventDefault();
-      if (e.repeat) return;
-      const r = chosen();
-      if (!r || r.guid.startsWith(STAND_IN)) return;
-      const now = new Date();
-      const day = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-      const w = r.dueAt !== null && !r.allDay ? wallIn(zoneOf(r), r.dueAt) : null;
-      void setDue(r, day, w ? `${pad2(w.h)}:${pad2(w.min)}` : null);
-      return;
-    }
-    if (command && !e.shiftKey && k === "i") {
-      e.preventDefault();
-      const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row");
-      const guid = row?.dataset.guid ?? openGuid;
-      if (!guid) return;
-      if (openGuid === guid) leaveInfoField();
-      setOpenGuid(openGuid === guid ? null : guid);
-      // The row keeps the keys, so Ctrl+I again closes what it opened.
-      if (row && openGuid === guid) row.focus();
-      return;
-    }
-    // Escape, as in the Mac's info popover: while a field in the details is being typed in it
-    // leaves the field, keeping what it holds; then it closes the details, and the keys go back
-    // to the reminder's row. A field elsewhere (a title, the search) keeps Escape to itself.
-    if (e.key === "Escape" && openGuid && !command && !e.altKey && !e.isComposing) {
-      const row = document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(openGuid)}"]`);
-      const editing = !!target?.matches?.('textarea, [contenteditable], input:not([type="checkbox"]):not([type="radio"])');
-      if (editing && !target?.closest?.(".rx-detail")) return;
-      e.preventDefault();
-      if (editing) {
-        row?.focus();
-        return;
-      }
-      const active = document.activeElement;
-      setOpenGuid(null);
-      if (!active || active === document.body || row?.contains(active)) row?.focus();
-      return;
-    }
-    if (typing || command || e.altKey) return;
-    // Arrows from nowhere in particular start at the first (or last) reminder.
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !target?.closest?.(".rx-row, .rx-side, button, [role]")) {
-      const order = walk.current.order;
-      const pick = e.key === "ArrowDown" ? order[0] : order[order.length - 1];
-      if (pick) {
-        e.preventDefault();
-        focusRow(pick);
-      }
-    }
-  };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => keys.current(e);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   /** Drag and drop: what is being dragged (state, for its own row's look; a ref, for the rows
    *  it passes over), and the row it would land before — marked on that row's element. */
@@ -1421,11 +1405,10 @@ export function RemindersView() {
         setError(messageOf(e));
         // What was shown at once goes back to what the library holds, the refused change not in it.
         await readLists().catch(() => {});
-      } finally {
-        setSyncing(false);
       }
+      setSyncing(false);
     },
-    [readLists, readItems],
+    [readLists],
   );
 
   /**
@@ -1437,13 +1420,14 @@ export function RemindersView() {
     if ((list.sorting ?? "manual") === sorting) return;
     const was = list.sorting ?? null;
     setLists((ls) => ls.map((l) => (l.guid === list.guid ? { ...l, sorting } : l)));
-    try {
-      await api.reminderListSort(list.guid, sorting);
-      await readItemsRef.current();
-    } catch (e) {
-      setLists((ls) => ls.map((l) => (l.guid === list.guid ? { ...l, sorting: was } : l)));
-      setError(messageOf(e));
-    }
+    await api.reminderListSort(list.guid, sorting).then(
+      // The rows read back in the new order, in whatever view is open by then.
+      () => setReread((n) => n + 1),
+      (e: unknown) => {
+        setLists((ls) => ls.map((l) => (l.guid === list.guid ? { ...l, sorting: was } : l)));
+        setError(messageOf(e));
+      },
+    );
   };
 
   /**
@@ -1541,7 +1525,7 @@ export function RemindersView() {
         recurFrequency: said?.repeat?.frequency ?? null, recurInterval: said?.repeat?.interval ?? null, etag: null,
       } as Reminder,
     ]);
-    try {
+    const added = await (async () => {
       const made = await api.reminderCreate(targetListGuid, title, implied);
       // The priority and repeat the line named, through the same edits the detail panel makes.
       if (said && typeof made === "string" && made) {
@@ -1555,13 +1539,13 @@ export function RemindersView() {
       }
       await readItemsRef.current();
       return true;
-    } catch (err) {
+    })().catch((err: unknown) => {
       setItems((rows) => rows.filter((r) => r.guid !== standIn));
       setError(messageOf(err));
       return false;
-    } finally {
-      setSyncing(false);
-    }
+    });
+    setSyncing(false);
+    return added;
   }
 
   /**
@@ -1616,7 +1600,7 @@ export function RemindersView() {
     // Return goes on to another below this one; leaving the field ends there.
     setInsertAfter(goOn ? shown : null);
     setError(null);
-    try {
+    await (async () => {
       const made = await api.reminderCreate(listGuid, title, implied);
       if (typeof made === "string" && made) {
         // The field below follows the real reminder once it has its id.
@@ -1628,11 +1612,11 @@ export function RemindersView() {
         if (q?.repeat) await api.reminderSetRepeat(made, listGuid, q.repeat).catch((e) => setError(messageOf(e)));
       }
       await readItemsRef.current();
-    } catch (err) {
+    })().catch((err: unknown) => {
       setItems((rows) => rows.filter((r) => r.guid !== standIn));
       setInsertAfter((was) => (was?.guid === standIn ? null : was));
       setError(messageOf(err));
-    }
+    });
   };
 
   // A press anywhere outside the reminder whose details are open closes them, as a click away
@@ -1663,13 +1647,7 @@ export function RemindersView() {
   }, [openGuid]);
 
   /** Sections folded away, kept on this computer: a convenience, so lost storage only unfolds them. */
-  const [foldedSections, setFoldedSections] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem("skykeep.reminders.folded") ?? "[]") as string[]);
-    } catch {
-      return new Set();
-    }
-  });
+  const [foldedSections, setFoldedSections] = useState<Set<string>>(readFoldedSections);
   const foldSection = (key: string) =>
     setFoldedSections((was) => {
       const next = new Set(was);
@@ -1684,12 +1662,18 @@ export function RemindersView() {
     });
   /** A list section's key among the folds, or null where nothing folds: only a list's own
    *  sections fold, as on the iPhone. Others is per list (every list's is called "loose"). */
-  const foldKey = (section: { key: string; heading: string | null }) =>
-    inList && section.heading ? (section.key === "loose" ? `${listGuid}/loose` : section.key) : null;
-  const isFolded = (section: { key: string; heading: string | null }) => {
-    const key = foldKey(section);
-    return key !== null && foldedSections.has(key);
-  };
+  const foldKey = useCallback(
+    (section: { key: string; heading: string | null }) =>
+      inList && section.heading ? (section.key === "loose" ? `${listGuid}/loose` : section.key) : null,
+    [inList, listGuid],
+  );
+  const isFolded = useCallback(
+    (section: { key: string; heading: string | null }) => {
+      const key = foldKey(section);
+      return key !== null && foldedSections.has(key);
+    },
+    [foldKey, foldedSections],
+  );
 
   /**
    * A reminder typed at the foot of a section, as on the Mac: shown in that section at once,
@@ -1712,7 +1696,7 @@ export function RemindersView() {
       recurInterval: q?.repeat?.interval ?? null, etag: null,
     } as Reminder]);
     setError(null);
-    try {
+    return (async () => {
       const made = await api.reminderCreate(listGuid, title, implied);
       if (typeof made === "string" && made) {
         await remindersApi.sectionMove(listGuid, made, section).catch((e) => setError(messageOf(e)));
@@ -1721,16 +1705,18 @@ export function RemindersView() {
       }
       await readItemsRef.current();
       return true;
-    } catch (err) {
+    })().catch((err: unknown) => {
       setItems((rows) => rows.filter((r) => r.guid !== standIn));
       setError(messageOf(err));
       return false;
-    }
+    });
   };
 
   /** Whether a section has its own field at its foot: a list's named sections, while not searching. */
-  const addsInSection = (key: string) =>
-    inList && REMINDER_DETAIL_WRITES && !searching && key !== "loose" && !key.startsWith(STAND_IN);
+  const addsInSection = useCallback(
+    (key: string) => inList && REMINDER_DETAIL_WRITES && !searching && key !== "loose" && !key.startsWith(STAND_IN),
+    [inList, searching],
+  );
   /** The section whose field holds words being typed: drawn wherever the list is scrolled. */
   const [typingIn, setTypingIn] = useState<string | null>(null);
   const heading = inList
@@ -1764,48 +1750,6 @@ export function RemindersView() {
    * top level and wrong for what hangs off it: a subtask sorted away from its parent reads
    * as an unrelated fragment. This re-threads them without re-sorting either level.
    */
-  // What is on screen: the list less any ticked reminder that has already left it.
-  const shownItems = useMemo(
-    () => (departed.size ? items.filter((r) => !departed.has(r.guid)) : items),
-    [items, departed],
-  );
-  const threaded = useMemo(() => {
-    const children = new Map<string, Reminder[]>();
-    for (const r of shownItems) {
-      if (!r.parentGuid) continue;
-      const bucket = children.get(r.parentGuid);
-      if (bucket) bucket.push(r);
-      else children.set(r.parentGuid, [r]);
-    }
-    const known = new Set(shownItems.map((r) => r.guid));
-    const out: { reminder: Reminder; depth: number }[] = [];
-    // Open reminders first, in their list's own order; completed ones beneath them, the most
-    // recently completed first, as Reminders shows them. In the list's stored order they came
-    // out scattered among the open ones, in no order a person could follow.
-    const open = shownItems.filter((r) => !r.completedAt);
-    const done = shownItems
-      .filter((r) => r.completedAt)
-      .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
-    for (const r of [...open, ...done]) {
-      // A subtask whose parent is not in this view — filtered out, or in another list —
-      // has to appear at the top level rather than vanish.
-      if (r.parentGuid && known.has(r.parentGuid)) continue;
-      out.push({ reminder: r, depth: 0 });
-      // Folded away under it, its subtasks are not drawn at all — until it is opened again.
-      if (hiddenSubtasks.has(r.guid)) continue;
-      for (const child of children.get(r.guid) ?? []) {
-        out.push({ reminder: child, depth: 1 });
-      }
-    }
-    return out;
-  }, [shownItems, hiddenSubtasks]);
-  /** How many subtasks each reminder in view has, for the arrow that folds them. */
-  const kidsOf = useMemo(() => {
-    const known = new Set(shownItems.map((r) => r.guid));
-    const out = new Map<string, number>();
-    for (const r of shownItems) if (r.parentGuid && known.has(r.parentGuid)) out.set(r.parentGuid, (out.get(r.parentGuid) ?? 0) + 1);
-    return out;
-  }, [shownItems]);
   /**
    * The rows arranged the way Apple arranges them.
    *
@@ -1875,7 +1819,7 @@ export function RemindersView() {
     }
 
     const kind = smartKind;
-    const now = new Date();
+    const now = new Date(clock);
     const listOf = (guid: string) => listById.get(guid);
 
     if (kind === "today") {
@@ -1985,11 +1929,7 @@ export function RemindersView() {
       else byList.set(row.reminder.listGuid, [row]);
     }
     return [...byList.entries()]
-      .sort(
-        ([a], [b]) =>
-          (listOf(a)?.sortOrder ?? 0) - (listOf(b)?.sortOrder ?? 0) ||
-          (listOf(a)?.title ?? "").localeCompare(listOf(b)?.title ?? ""),
-      )
+      .sort(([a], [b]) => listOrder(listOf(a), listOf(b)))
       .map(([guid, rows]) => ({
         key: guid,
         heading: listOf(guid)?.title ?? t("reminders.title"),
@@ -1998,7 +1938,7 @@ export function RemindersView() {
         dated: false,
         rows,
       }));
-  }, [threaded, inList, selection, listById, listSections, searching, clock]);
+  }, [threaded, inList, smartKind, listById, listSections, searching, clock, t, dateText]);
 
   /**
    * The view as lines, for drawing only those in view (lib/windowed): each section's heading,
@@ -2058,65 +1998,41 @@ export function RemindersView() {
     }
     starts.push(keys.length);
     return { keys, kinds: Uint8Array.from(kinds), starts, at, order, next, adds };
-  }, [foldedSections, listGuid, sections, insertAfter, inList, marks, tagsOf, showListName, listById, searching]);
+  }, [isFolded, addsInSection, sections, insertAfter, inList, marks, tagsOf, showListName, listById]);
   // Drawn wherever the list is scrolled: the open reminder's row, the one with the focus, the
   // one being dragged, the next reminder's field and the heading being renamed.
-  const keyRow = useRef<string | null>(null);
   const lineOf = (guid: string | null) => (guid ? (lines.at.get(guid) ?? -1) : -1);
   const naming = namingSection ? sections.findIndex((s) => s.key === namingSection && s.heading) : -1;
   const keepLines = [
-    lineOf(openGuid), lineOf(keyRow.current), lineOf(dragging), lines.next, typingIn ? (lines.adds.get(typingIn) ?? -1) : -1, naming >= 0 ? lines.starts[naming] : -1,
+    lineOf(openGuid), lineOf(keyRow), lineOf(dragging), lines.next, typingIn ? (lines.adds.get(typingIn) ?? -1) : -1, naming >= 0 ? lines.starts[naming] : -1,
   ];
-  const keepKey = keepLines.join();
-  const keep = useMemo(() => keepLines, [keepKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const { parts, span } = useWindowed(mainRef, {
     count: lines.keys.length,
     kinds: lines.kinds,
     keys: lines.keys,
     scope: `${JSON.stringify(selection)}\u0000${searching}`,
     estimate: LINE_HEIGHTS,
-    keep,
+    keep: keepLines,
   });
   const drawn = useMemo(() => {
     const on = new Uint8Array(lines.keys.length);
     for (const p of parts) if (!("skip" in p)) on.fill(1, p.from, p.to);
     return on;
   }, [parts, lines]);
-  /** A redraw, for a row the keys go to that is not drawn: it is, once it is the keys' row. */
-  const [, redraw] = useState(0);
-  /**
-   * The keys to a reminder's row (or its title), drawn first if it is out of view: the arrows
-   * go by the order of the reminders, not by the rows in the page.
-   */
-  const focusRow = (guid: string | null, title?: { caret: number }) => {
-    if (!guid) return;
-    const find = () => document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(guid)}"]`);
-    if (!find()) {
-      keyRow.current = guid;
-      flushSync(() => redraw((n) => n + 1));
-    }
-    const row = find();
-    if (!title) return row?.focus();
-    const field = row?.querySelector<HTMLInputElement>(".rx-title");
-    if (!field) return;
-    field.focus();
-    const at = Math.min(title.caret, field.value.length);
-    field.setSelectionRange(at, at);
-  };
-  // The row with the focus, followed without a draw: kept drawn by the next one (a scroll's), so
-  // scrolling far from it never takes the focus with it.
+  // The row with the focus, kept drawn wherever the list is scrolled, so scrolling far from it
+  // never takes the focus with it.
   useEffect(() => {
     const main = mainRef.current;
     if (!main) return undefined;
     const onFocus = (e: FocusEvent) => {
-      keyRow.current = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row[data-guid]")?.dataset.guid ?? null;
+      setKeyRow((e.target as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row[data-guid]")?.dataset.guid ?? null);
     };
     main.addEventListener("focusin", onFocus);
     return () => main.removeEventListener("focusin", onFocus);
   }, []);
-  /** What the keys walk, kept for handlers that run after this draw (a timer, a frame). */
-  const walk = useRef({ order: lines.order, leaving });
-  walk.current = { order: lines.order, leaving };
+  useLayoutEffect(() => {
+    walk.current = { order: lines.order, leaving };
+  });
 
   const countOf = (guid: string) => counts?.lists.find(([g]) => g === guid)?.[1] ?? 0;
   const openList = inList ? (lists.find((l) => l.guid === listGuid) ?? null) : null;
@@ -2141,7 +2057,7 @@ export function RemindersView() {
   const pinned = lists
     .filter((l) => l.pinned)
     .map((l, i) => ({ l, i }))
-    .sort((a, b) => (a.l.pinnedAt ?? Infinity) - (b.l.pinnedAt ?? Infinity) || a.i - b.i)
+    .sort(pinOrder)
     .map(({ l }) => l);
   const topLevel = [
     ...lists
@@ -2268,12 +2184,17 @@ export function RemindersView() {
   // Completed has nothing to add to, as on the Mac: a reminder begins open.
   const canAdd = (!gathered || (selection.type === "tag" && REMINDER_DETAIL_WRITES)) && smartKind !== "completed";
   const addNow = useRef(add);
-  addNow.current = add;
+  useLayoutEffect(() => {
+    addNow.current = add;
+  });
   const onAdd = useCallback((typed: string, said: QuickReminder | null) => addNow.current(typed, said), []);
   // A completed one chosen from the suggestions comes back open, as unticking it does.
   const toggleNow = useRef(toggle);
-  toggleNow.current = toggle;
-  const onRevive = useCallback((r: Reminder) => toggleNow.current(r), []);
+  useLayoutEffect(() => {
+    toggleNow.current = toggle;
+  });
+  // Reads only the ref, so the compiler keeps it the same function for the row's whole life.
+  const onRevive = (r: Reminder) => toggleNow.current(r);
   const addRow = targetListGuid && !searching && canAdd && (
     <AddReminder
       onAdd={onAdd}
@@ -2287,7 +2208,7 @@ export function RemindersView() {
   );
 
   const rowActions = useRef<RowActions>(null!);
-  rowActions.current = {
+  const actions: RowActions = {
     toggle, askRemove, rename, indent, outdent, flag, setNotes, setUrl, setDue, setEarly, setRepeat,
     tagAdd, tagRemove, setPriority, moveToList, moveToSection, openTag, setOpenGuid, reorder,
     foldSubtasks,
@@ -2328,6 +2249,133 @@ export function RemindersView() {
     },
     markDrop,
   };
+  // Set after each draw, before any row can be pressed: every row reads the latest.
+  useLayoutEffect(() => {
+    rowActions.current = actions;
+  });
+  // The window's keys, read with everything as it is when each is pressed.
+  const keys = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    // A menu, a picker's list or a sheet over the screen has the keys to itself — not a screen's
+    // own list of rows, which overlayOpen skips.
+    if (overlayOpen()) return;
+    const target = e.target as HTMLElement | null;
+    const typing = !!target?.closest?.("input, textarea, select, [contenteditable]");
+    const command = (e.ctrlKey || e.metaKey) && !e.altKey;
+    const k = e.key.toLowerCase();
+    if (command && k === "n") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        setDetail(false);
+        setAddingList(true);
+        document.querySelector<HTMLInputElement>(".rx-new-list input")?.focus();
+        return;
+      }
+      if (!targetListGuid) return;
+      setDetail(true);
+      if (searching) setQuery("");
+      if (!canAdd) setSelection({ type: "list", guid: targetListGuid });
+      setWantAdd((n) => n + 1);
+      return;
+    }
+    if (command && !e.shiftKey && k === "f") {
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+      return;
+    }
+    // Ctrl+Z, Edit ▸ Undo: the last delete taken back. A field being typed in keeps its own undo.
+    if (command && !e.shiftKey && k === "z" && !typing && undoable) {
+      e.preventDefault();
+      if (e.repeat) return;
+      void undoDelete(undoable);
+      return;
+    }
+    // The reminder the keys act on: the row the focus is in, or the one whose details are open.
+    const chosen = () => {
+      const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row");
+      // In a row with no reminder yet (the next one being typed), there is none to act on.
+      const guid = row ? (row.dataset.guid ?? null) : openGuid;
+      return guid ? (items.find((r) => r.guid === guid) ?? null) : null;
+    };
+    if (command && e.shiftKey && (k === "f" || k === "c")) {
+      e.preventDefault();
+      if (e.repeat) return;
+      const r = chosen();
+      if (!r || r.guid.startsWith(STAND_IN)) return;
+      if (k === "f") void flag(r);
+      else toggle(r);
+      return;
+    }
+    if (command && k === "e") {
+      // Show All Subtasks (Ctrl+E) and Hide All Subtasks (Ctrl+Shift+E), as the View menu has them.
+      e.preventDefault();
+      const next = e.shiftKey ? new Set([...hiddenSubtasks, ...kidsOf.keys()]) : new Set<string>();
+      setHiddenSubtasks(next);
+      keepHiddenSubtasks(next);
+      return;
+    }
+    if (command && e.shiftKey && k === "h") {
+      e.preventDefault();
+      if (inList) setShowDone((v) => !v);
+      return;
+    }
+    if (command && !e.shiftKey && k === "t") {
+      // Due Today: the day moves to today; a time it had is kept, on its own zone's clock.
+      e.preventDefault();
+      if (e.repeat) return;
+      const r = chosen();
+      if (!r || r.guid.startsWith(STAND_IN)) return;
+      const now = new Date();
+      const day = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      const w = r.dueAt !== null && !r.allDay ? wallIn(zoneOf(r), r.dueAt) : null;
+      void setDue(r, day, w ? `${pad2(w.h)}:${pad2(w.min)}` : null);
+      return;
+    }
+    if (command && !e.shiftKey && k === "i") {
+      e.preventDefault();
+      const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row");
+      const guid = row?.dataset.guid ?? openGuid;
+      if (!guid) return;
+      if (openGuid === guid) leaveInfoField();
+      setOpenGuid(openGuid === guid ? null : guid);
+      // The row keeps the keys, so Ctrl+I again closes what it opened.
+      if (row && openGuid === guid) row.focus();
+      return;
+    }
+    // Escape, as in the Mac's info popover: while a field in the details is being typed in it
+    // leaves the field, keeping what it holds; then it closes the details, and the keys go back
+    // to the reminder's row. A field elsewhere (a title, the search) keeps Escape to itself.
+    if (e.key === "Escape" && openGuid && !command && !e.altKey && !e.isComposing) {
+      const row = document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(openGuid)}"]`);
+      const editing = !!target?.matches?.('textarea, [contenteditable], input:not([type="checkbox"]):not([type="radio"])');
+      if (editing && !target?.closest?.(".rx-detail")) return;
+      e.preventDefault();
+      if (editing) {
+        row?.focus();
+        return;
+      }
+      const active = document.activeElement;
+      setOpenGuid(null);
+      if (!active || active === document.body || row?.contains(active)) row?.focus();
+      return;
+    }
+    if (typing || command || e.altKey) return;
+    // Arrows from nowhere in particular start at the first (or last) reminder.
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !target?.closest?.(".rx-row, .rx-side, button, [role]")) {
+      const order = walk.current.order;
+      const pick = e.key === "ArrowDown" ? order[0] : order[order.length - 1];
+      if (pick) {
+        e.preventDefault();
+        focusRow(pick);
+      }
+    }
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div
@@ -2524,7 +2572,7 @@ export function RemindersView() {
           <RowMenu
             at={sortMenu}
             onClose={() => setSortMenu(null)}
-            entries={sortEntries(openList, (sorting) => void sortList(openList, sorting))}
+            entries={sortEntries(words, openList, (sorting) => void sortList(openList, sorting))}
           />
         )}
         {clearMenu && listGuid && (
@@ -2602,7 +2650,8 @@ export function RemindersView() {
                     of={section.rows.length}
                     depth={depth}
                     dated={section.dated}
-                    clock={reminder.dueAt === null || reminder.completedAt ? "" : `${today}:${reminder.dueAt * 1000 <= clock ? 1 : 0}`}
+                    today={reminder.dueAt === null ? 0 : today}
+                    pastDue={reminder.dueAt !== null && reminder.dueAt * 1000 <= clock}
                     isOpen={isOpen}
                     marks={marks.get(reminder.guid)}
                     tags={isOpen && detailOf?.guid === reminder.guid ? detailOf.tags : (tagsOf.get(reminder.guid) ?? NO_TAGS)}
@@ -2617,7 +2666,7 @@ export function RemindersView() {
                     canReorder={canReorder}
                     inList={inList}
                     act={rowActions}
-                    focused={focusedBeforePress}
+                    focusedRef={focusedBeforePress}
                     // What only the open row's details read: left out of every other row, so a
                     // change to any of it draws one row again, not a thousand.
                     detailOf={isOpen ? detailOf : null}
@@ -2829,7 +2878,7 @@ export function RemindersView() {
             { label: t("reminders.renameList"), run: () => setRenaming(listMenu.list.guid) },
             {
               label: t("reminders.sort.sortBy"),
-              submenu: sortEntries(listMenu.list, (sorting) => void sortList(listMenu.list, sorting)),
+              submenu: sortEntries(words, listMenu.list, (sorting) => void sortList(listMenu.list, sorting)),
             },
             null,
             {
@@ -2952,8 +3001,10 @@ type ReminderRowProps = {
   depth: number;
   /** Under a heading that already says the day, so the row says only the time. */
   dated: boolean;
-  /** Moves when this row's due label or its red can change: at midnight, and as it falls due. */
-  clock: string;
+  /** What its due label is said against, moving only when the label or its red can change:
+   *  the local midnight that began today (ms; 0 with no due date), and whether it is past due. */
+  today: number;
+  pastDue: boolean;
   isOpen: boolean;
   marks: ReminderMarks | undefined;
   tags: string[];
@@ -2969,7 +3020,7 @@ type ReminderRowProps = {
   canReorder: boolean;
   inList: boolean;
   act: React.MutableRefObject<RowActions>;
-  focused: React.MutableRefObject<Element | null>;
+  focusedRef: React.RefObject<Element | null>;
   detailOf: ReminderDetail | null;
   moreOf: ReminderMore | null;
   lists: ReminderList[];
@@ -3045,7 +3096,10 @@ const AddReminder = memo(function AddReminder({
   target: string;
   onChooseList: (guid: string) => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
+  // What the typed date is read against: "Tomorrow" says tomorrow after midnight too.
+  const clock = useClock();
   const [draft, setDraft] = useState("");
   /** The line is added exactly as typed, its dates and marks left in the title (the preview's
    *  Add as Typed). Cleared once the line changes or is added. */
@@ -3191,8 +3245,8 @@ const AddReminder = memo(function AddReminder({
         <div className="rx-add-understood" role="status">
           <span className="rx-add-reading">
             {[
-              quick.dueAt !== null && dueLabel(quick.dueAt, false, quick.allDay).text,
-              quick.repeat && repeatWords(quick.repeat),
+              quick.dueAt !== null && dueLabel(words, quick.dueAt, false, quick.allDay, dayOf(clock), quick.dueAt * 1000 <= clock).text,
+              quick.repeat && repeatWords(words, quick.repeat),
               quick.priority === 1 ? t("reminders.priority.highAria") : quick.priority === 5 ? t("reminders.priority.mediumAria") : quick.priority === 9 ? t("reminders.priority.lowAria") : null,
             ]
               .filter(Boolean)
@@ -3213,19 +3267,20 @@ const AddReminder = memo(function AddReminder({
  * each row the pointer crossed while dragging.
  */
 const ReminderRow = memo(function ReminderRow({
-  reminder, line, place, of, depth, dated, isOpen, marks: rowMarks, tags: rowTags, knownTags, home, showListName, justMoved, waiting,
-  leaving, settling, isDragging, canReorder, inList, act, focused, detailOf, moreOf, lists, sections, section, subtasks,
+  reminder, line, place, of, depth, dated, today, pastDue, isOpen, marks: rowMarks, tags: rowTags, knownTags, home, showListName, justMoved, waiting,
+  leaving, settling, isDragging, canReorder, inList, act, focusedRef, detailOf, moreOf, lists, sections, section, subtasks,
   kids, kidsHidden,
 }: ReminderRowProps) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  const { t } = useI18n();
-  const due = reminder.dueAt === null ? null : dueLabel(reminder.dueAt, dated, reminder.allDay);
-  const repeat = repeatLabel(reminder);
+  const words = useI18n();
+  const { t } = words;
+  const due = reminder.dueAt === null ? null : dueLabel(words, reminder.dueAt, dated, reminder.allDay, today, pastDue);
+  const repeat = repeatLabel(words, reminder);
   const mark = priorityMark(reminder.priority);
   // Kept in another zone, the phone adds that zone's clock: "8:30 PM (11:00 AM GMT-4)".
   const elsewhere =
     due && reminder.dueAt !== null && !reminder.allDay && reminder.timezone && reminder.timezone !== LOCAL_ZONE
-      ? zonedClock(reminder.timezone, reminder.dueAt)
+      ? zonedClock(words, reminder.timezone, reminder.dueAt)
       : null;
   const chips = rowMarks && (rowMarks.location || rowMarks.messaging || rowMarks.url) ? rowMarks : null;
   // The title field is the reminder's for its life, and takes a new title from a sync only
@@ -3289,13 +3344,13 @@ const ReminderRow = memo(function ReminderRow({
       onMouseDownCapture={() => {
         // What had focus before this press: the press itself focuses a title it
         // lands on, which is not the same as someone already typing in it.
-        focused.current = document.activeElement;
+        focusedRef.current = document.activeElement;
       }}
       onContextMenu={(e) => {
         // Text being edited keeps its own menu; anywhere else on the row, the
         // reminder's — its title included, until someone is typing in it.
         const field = (e.target as HTMLElement).closest("input, textarea, [contenteditable=true]");
-        if (field && field === focused.current) return;
+        if (field && field === focusedRef.current) return;
         (document.activeElement as HTMLElement | null)?.blur?.();
         e.preventDefault();
         act.current.openMenu(reminder, { x: e.clientX, y: e.clientY, alignRight: false });
@@ -3428,7 +3483,7 @@ const ReminderRow = memo(function ReminderRow({
                 )}
                 {repeat && (
                   <span className="rx-repeat" title={repeat}>
-                    <span aria-hidden="true">↻</span> {repeatWord(reminder, rowMarks?.daysOfWeek)}
+                    <span aria-hidden="true">↻</span> {repeatWord(words, reminder, rowMarks?.daysOfWeek)}
                     <span className="visually-hidden">{repeat}</span>
                   </span>
                 )}
@@ -3793,7 +3848,7 @@ function sortParts(sorting: string | null | undefined): { key: string; dir: "asc
 }
 
 /** Sort By's menu for a list: Manual and the four keys, then the chosen key's two directions. */
-function sortEntries(list: ReminderList, pick: (sorting: string) => void): MenuEntry[] {
+function sortEntries({ t }: Words, list: ReminderList, pick: (sorting: string) => void): MenuEntry[] {
   const now = sortParts(list.sorting);
   const chosen = SORT_KEYS.find((k) => k.key === now.key);
   return [
@@ -3820,7 +3875,7 @@ type EmblemFamily = keyof (typeof import("../locales/en.json"))["reminders"]["li
  * A list icon's name, for a screen reader and the pointer's tooltip. Apple keeps each as a
  * family and a number (`shopping2`), so it reads that way: "Shopping 2".
  */
-function emblemLabel(name: string | null): string {
+function emblemLabel({ t }: Words, name: string | null): string {
   const [, family, number] = /^([a-z]+)(\d*)$/.exec(name ?? "default") ?? [];
   const named = t(`reminders.listIconNames.${(family ?? "default") as EmblemFamily}`);
   return number ? t("reminders.listIconNumbered", { name: named, number }) : named;
@@ -3832,7 +3887,8 @@ function ListInfo({ list, onClose, onDone }: {
   onClose: () => void;
   onDone: (title: string, colour: string | null, emblem: string | null | undefined) => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [title, setTitle] = useState(list.title);
   // The list's icon as it is, `default` being the plain list as no icon is (BadgeEmblem).
   const had = list.emblem && list.emblem !== "default" ? list.emblem : null;
@@ -3901,8 +3957,8 @@ function ListInfo({ list, onClose, onDone }: {
               }}
               role="radio"
               aria-checked={emblem === name}
-              aria-label={emblemLabel(name)}
-              title={emblemLabel(name)}
+              aria-label={emblemLabel(words, name)}
+              title={emblemLabel(words, name)}
               tabIndex={i === chosenAt ? 0 : -1}
               className={`rx-info-emblem${emblem === name ? " is-on" : ""}`}
               onClick={() => setEmblem(name)}
@@ -3982,7 +4038,8 @@ function DueField({ reminder, onChange }: { reminder: Reminder; onChange: (day: 
  * the change (REMINDER_DETAIL_WRITES); until then shown only where there is one.
  */
 function UrlField({ reminder, url, onSave }: { reminder: Reminder; url: string | null; onSave: (url: string | null) => void }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   if (!REMINDER_DETAIL_WRITES) {
     if (!url) return null;
     // A link of a kind Skykeep does not open (lib/links.ts) is shown, never followed.
@@ -3995,7 +4052,7 @@ function UrlField({ reminder, url, onSave }: { reminder: Reminder; url: string |
             {url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
           </a>
         ) : (
-          <span className="rx-url" title={refusedLink()}>{url}</span>
+          <span className="rx-url" title={refusedLink(words)}>{url}</span>
         )}
       </div>
     );
@@ -4257,7 +4314,7 @@ const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const MONTHS = Array.from({ length: 12 }, (_, i) => i);
 
 /** "every day", "every 2 weeks", "every hour". */
-function everyText(frequency: number, interval: number): string {
+function everyText({ t }: Words, frequency: number, interval: number): string {
   const unit = UNIT_KEYS[frequency] ?? "Day";
   return interval > 1 ? t(`reminders.repeats.${unit}Many`, { count: interval }) : t(`reminders.repeats.${unit}`);
 }
@@ -4275,7 +4332,8 @@ function RepeatField({ reminder, rule, onChange }: {
   rule: RepeatRule | null;
   onChange: (repeat: { frequency: number; interval: number } | null, endAt: number | null, days?: number[]) => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [customOpen, setCustomOpen] = useState(false);
   const days = rule?.daysOfWeek ?? [];
   useEffect(() => setCustomOpen(false), [reminder.guid]);
@@ -4305,10 +4363,10 @@ function RepeatField({ reminder, rule, onChange }: {
     if (!due) return "";
     if (frequency === 1) {
       const on = days.length ? days : [dueWeekday + 1];
-      return t("reminders.repeats.onDays", { days: list(on.map((d) => weekdayName(d - 1))) });
+      return t("reminders.repeats.onDays", { days: list(words, on.map((d) => weekdayName(words, d - 1))) });
     }
     if (frequency === 2) return t("reminders.repeats.onDay", { day: due.d });
-    if (frequency === 3) return t("reminders.repeats.inMonth", { month: monthShort(due.m - 1) });
+    if (frequency === 3) return t("reminders.repeats.inMonth", { month: monthShort(words, due.m - 1) });
     return "";
   })();
   return (
@@ -4383,7 +4441,7 @@ function RepeatField({ reminder, rule, onChange }: {
                     key={i}
                     type="button"
                     className={`rx-day is-pick${on ? " is-on" : ""}`}
-                    aria-label={weekdayName(i)}
+                    aria-label={weekdayName(words, i)}
                     aria-pressed={on}
                     disabled={fromPhone}
                     onClick={() => {
@@ -4414,13 +4472,13 @@ function RepeatField({ reminder, rule, onChange }: {
               {MONTHS.map((m, i) => (
                 <span key={m} className={`rx-day${!fromPhone && due?.m === i + 1 ? " is-on" : ""}`}
                   aria-current={!fromPhone && due?.m === i + 1 ? "true" : undefined}>
-                  {monthShort(m)}
+                  {monthShort(words, m)}
                 </span>
               ))}
             </div>
           )}
           <p className="rx-hint rx-custom-hint">
-            {on ? t("reminders.repeats.sentenceOn", { repeats: everyText(frequency, interval), on }) : t("reminders.repeats.sentence", { repeats: everyText(frequency, interval) })}
+            {on ? t("reminders.repeats.sentenceOn", { repeats: everyText(words, frequency, interval), on }) : t("reminders.repeats.sentence", { repeats: everyText(words, frequency, interval) })}
             {frequency >= 2 && frequency <= 3 && !fromPhone && " Pick other days on your iPhone or iPad."}
           </p>
         </div>

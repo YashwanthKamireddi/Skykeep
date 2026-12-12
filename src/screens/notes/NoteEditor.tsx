@@ -1,5 +1,5 @@
 import "prosemirror-view/style/prosemirror.css";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { EditorState, Plugin, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { history, undo, redo } from "prosemirror-history";
@@ -926,6 +926,20 @@ function statusOf(state: EditorState): EditorStatus {
  * Aa styles, the checklist button and the keys all change the same document, which is read
  * back as Apple's text and runs on every change.
  */
+/** The caret into the link `a` (to `href`), so Edit and Remove act on this one; false when
+ *  it is not there to move into. */
+function caretIntoLink(vw: EditorView, a: HTMLAnchorElement, href: string): boolean {
+  try {
+    const pos = vw.posAtDOM(a, 0);
+    const tr = vw.state.tr.setSelection(TextSelection.create(vw.state.doc, Math.min(pos + 1, vw.state.doc.content.size)));
+    if (linkAt(vw.state.apply(tr))?.href !== href) return false;
+    vw.dispatch(tr);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
   { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, found: words, noteGuid },
   ref,
@@ -934,7 +948,9 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onStatus, onBlur, noteGuid });
-  callbacks.current = { onChange, onStatus, onBlur, noteGuid };
+  useLayoutEffect(() => {
+    callbacks.current = { onChange, onStatus, onBlur, noteGuid };
+  });
   /** The toolbar's state as last told: told again only when something in it changed. Every
    *  move of the cursor told it anew, and the whole screen was drawn again for each. */
   const told = useRef<EditorStatus | null>(null);
@@ -957,7 +973,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
   const [linkAsk, setLinkAsk] = useState<LinkAsk | null>(null);
   const linking = useRef(false);
   const openLinkRef = useRef(() => {});
-  openLinkRef.current = () => {
+  const openLink = () => {
     const v = view.current;
     if (!v || !v.editable) return;
     const { state } = v;
@@ -974,6 +990,9 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       needsText: state.selection.empty && !around,
     });
   };
+  useLayoutEffect(() => {
+    openLinkRef.current = openLink;
+  });
   /** The box closed: back into the note, or — clicked away elsewhere — the note left then. */
   const closeLink = (back: boolean) => {
     linking.current = false;
@@ -1009,8 +1028,9 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
     }, REPORT_MS);
   };
 
-  useEffect(() => {
-    if (!host.current) return undefined;
+  // The view, made once with what the editor was given when it mounted: the parent keys it by
+  // the note, and replace() takes later text. Its handlers are made here, with that render's.
+  const mount = useEffectEvent((into: HTMLDivElement) => {
     const state = EditorState.create({
       doc: toDoc(text, runs),
       plugins: [
@@ -1058,7 +1078,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
         keymap(baseKeymap),
       ],
     });
-    const v = new EditorView(host.current, {
+    const v = new EditorView(into, {
       state,
       nodeViews: { attachment: (node) => attachmentView(node) },
       editable: () => editable,
@@ -1167,18 +1187,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
           if (!a || !vw.dom.contains(a)) return false;
           event.preventDefault();
           const href = a.getAttribute("href") ?? "";
-          // The caret into the link, so Edit and Remove act on this one.
-          const into = () => {
-            try {
-              const pos = vw.posAtDOM(a, 0);
-              const tr = vw.state.tr.setSelection(TextSelection.create(vw.state.doc, Math.min(pos + 1, vw.state.doc.content.size)));
-              if (linkAt(vw.state.apply(tr))?.href !== href) return false;
-              vw.dispatch(tr);
-              return true;
-            } catch {
-              return false;
-            }
-          };
+          const into = () => caretIntoLink(vw, a, href);
           openCellMenu?.({
             at: { x: event.clientX, y: event.clientY, alignRight: false },
             // In Notes' own order: open it, copy it, edit it, remove it.
@@ -1234,9 +1243,8 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
       v.destroy();
       view.current = null;
     };
-    // One editor per note: the parent keys it by the note, and replace() takes later text.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => (host.current ? mount(host.current) : undefined), []);
 
   useEffect(() => {
     view.current?.setProps({ editable: () => editable });
@@ -1244,7 +1252,7 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
 
   // The search's words, marked; a new search marks its own, and leaving it clears them.
   const wordsKey = (words ?? []).join("\u0000");
-  useEffect(() => {
+  const mark = useEffectEvent(() => {
     const v = view.current;
     if (!v) return;
     const now = words ?? [];
@@ -1262,8 +1270,8 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
         if (at.top < box.top || at.bottom > box.bottom) first.scrollIntoView({ block: "center" });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wordsKey]);
+  });
+  useEffect(() => mark(), [wordsKey]);
 
   useImperativeHandle(ref, () => ({
     setStyle: (style) => {

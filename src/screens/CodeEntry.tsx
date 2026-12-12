@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Mark } from "../components/Mark";
 import { CodeInput } from "../components/CodeInput";
 import { StatusLine } from "../components/StatusLine";
@@ -35,6 +35,17 @@ export function CodeEntry({
     api.twoFactorOptions().then(setOptions).catch(() => setOptions(null));
   }, []);
 
+  async function run(action: () => Promise<void>, done: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    await action().then(
+      () => setNotice(done || null),
+      (err: unknown) => setError(sentence(messageOf(err))),
+    );
+    setBusy(false);
+  }
+
   /** Apple has been asked for this sign-in's code. */
   const [asked, setAsked] = useState(request === undefined);
   const askForCode = () =>
@@ -42,10 +53,11 @@ export function CodeEntry({
       await api.requestCode();
       setAsked(true);
     }, "");
-  useEffect(() => {
+  // Once, as the screen opens.
+  const askAtOpen = useEffectEvent(() => {
     if (request === "now") void askForCode();
-    // Once, as the screen opens.
-  }, []);
+  });
+  useEffect(() => askAtOpen(), []);
 
   // If Apple pushed to nothing, say so immediately rather than letting someone wait.
   const nothingSent = options?.trustedDeviceCount === 0;
@@ -81,20 +93,6 @@ export function CodeEntry({
       setCode("");
       setBusy(false);
       setVerifying(false);
-    }
-  }
-
-  async function run(action: () => Promise<void>, done: string) {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await action();
-      setNotice(done || null);
-    } catch (err) {
-      setError(sentence(messageOf(err)));
-    } finally {
-      setBusy(false);
     }
   }
 

@@ -68,9 +68,8 @@ export function SignIn({
     if (!ready) return;
     setBusy(true);
     setError(null);
-    try {
-      onResult(await api.signIn(appleId.trim(), password));
-    } catch (err) {
+    // The fields come back however the try ended, as it is told.
+    await api.signIn(appleId.trim(), password).then(onResult).catch((err: unknown) => {
       const message = messageOf(err);
       const seconds = /Try again in (\d+) seconds/.exec(message);
       if (seconds) {
@@ -84,10 +83,9 @@ export function SignIn({
             : sentence(message),
         );
       }
-    } finally {
-      setPassword("");
-      setBusy(false);
-    }
+    });
+    setPassword("");
+    setBusy(false);
   }
 
   function edit(set: (v: string) => void) {

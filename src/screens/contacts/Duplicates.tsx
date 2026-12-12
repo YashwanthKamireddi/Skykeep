@@ -1,20 +1,20 @@
 import { ChevronRight, UsersRound } from "lucide-react";
-import { t, activeLanguage, useI18n, type Key } from "../../lib/i18n";
+import { useI18n, type Key, type Words } from "../../lib/i18n";
 import { displayName, type Contact, type Duplicates } from "../../lib/ipc";
 
 /** What a group of cards shares, in a sentence. */
-function shared(reasons: string[]): string {
+function shared({ t, lang }: Words, reasons: string[]): string {
   const one: Record<string, Key> = { name: "contacts.dupes.sameName", phone: "contacts.dupes.samePhone", email: "contacts.dupes.sameEmail" };
   const word: Record<string, Key> = { name: "contacts.dupes.partName", phone: "contacts.dupes.partPhone", email: "contacts.dupes.partEmail" };
   const known = reasons.filter((r) => word[r]);
   if (known.length === 0) return t("contacts.dupes.lookAlike");
   if (known.length === 1) return t(one[known[0]]);
-  const list = new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(known.map((r) => t(word[r])));
+  const list = new Intl.ListFormat(lang, { type: "conjunction" }).format(known.map((r) => t(word[r])));
   return t("contacts.dupes.sameMany", { list });
 }
 
 /** The person a group is, by the name most of its cards give. */
-function groupName(people: Contact[]): string {
+function groupName({ t }: Words, people: Contact[]): string {
   const named = people.map(displayName);
   return named.find((n) => /\p{L}/u.test(n)) ?? named[0] ?? t("contacts.dupes.noName");
 }
@@ -53,7 +53,8 @@ export function DuplicatesView({ groups, book, Face, onMerge, onMergeAll, onShow
   onShow: (guid: string) => void;
   busy: boolean;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const shown = groups
     .map((g) => ({ g, people: g.guids.map((id) => book.get(id)).filter((c): c is Contact => !!c) }))
     .filter((x) => x.people.length > 1);
@@ -85,9 +86,9 @@ export function DuplicatesView({ groups, book, Face, onMerge, onMergeAll, onShow
               {people.slice(0, 3).map((c) => <Face key={c.guid} contact={c} />)}
             </div>
             <div className="dupes-who">
-              <span className="dupes-name">{groupName(people)}</span>
+              <span className="dupes-name">{groupName(words, people)}</span>
               <span className="dupes-why">
-                {people.length} cards. {shared(g.reasons)}
+                {people.length} cards. {shared(words, g.reasons)}
               </span>
               <span className="dupes-cards">
                 {people.map((c) => (
@@ -101,7 +102,7 @@ export function DuplicatesView({ groups, book, Face, onMerge, onMergeAll, onShow
               type="button"
               className="quiet dupes-merge"
               disabled={busy}
-              aria-label={t("contacts.dupes.merge", { name: groupName(people) })}
+              aria-label={t("contacts.dupes.merge", { name: groupName(words, people) })}
               onClick={() => onMerge(g)}
             >
               {t("contacts.dupes.mergeButton")}

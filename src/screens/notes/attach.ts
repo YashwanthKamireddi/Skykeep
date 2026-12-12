@@ -16,7 +16,7 @@ export function useAttachEnabled(): boolean {
   useEffect(() => {
     if (known !== null) return setOn(known);
     let live = true;
-    asking ??= notesLockApi.noteAttachEnabled().then((v) => (known = v));
+    if (asking === null) asking = notesLockApi.noteAttachEnabled().then((v) => (known = v));
     void asking.then((v) => live && setOn(v));
     return () => {
       live = false;

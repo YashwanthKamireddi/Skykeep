@@ -1,5 +1,5 @@
 import { useI18n } from "../lib/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Progress } from "./Spinner";
 import { FileGlyph } from "./FileGlyph";
 import { toast } from "./Toast";
@@ -23,36 +23,26 @@ import {
  * Folder is what it is for.
  */
 export function DownloadTray() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const lines = useDownloads();
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
     void offerUnfinished();
   }, []);
-  // Progress only ever moves forward: four files arrive at once and report out of step, and a
-  // bar that slid back on every report read as broken.
-  const highest = useRef<Map<string, number>>(new Map());
-  const forward = (key: string, value: number | null) => {
-    if (value === null) return null;
-    const now = Math.max(highest.current.get(key) ?? 0, value);
-    highest.current.set(key, now);
-    return now;
-  };
-  if (lines.length === 0) {
-    highest.current.clear();
-    return null;
-  }
-  const views = lines.map(view);
+  // Progress only ever moves forward (downloadModel's `peak`).
+  if (lines.length === 0) return null;
+  const views = lines.map((line) => view(words, line));
   const active = views.some((v) => v.running);
   const one = views.length === 1 ? views[0] : null;
-  const headPercent = one?.running ? forward(`head:${one.batch}`, one.percent) : null;
+  const headPercent = one?.running ? one.percent : null;
   const reveal = (path: string) =>
     void api.downloadReveal(path).catch((e) => toast({ message: messageOf(e), tone: "error" }));
 
   return (
     <section className="upload-tray download-tray" aria-label={t("downloads.title")} aria-live="polite">
       <header className="upload-tray-head">
-        <span className="upload-tray-title">{heading(views)}</span>
+        <span className="upload-tray-title">{heading(words, views)}</span>
         {active ? (
           <span className="upload-tray-actions">
             {headPercent !== null && <span className="upload-tray-percent">{headPercent}%</span>}
@@ -72,7 +62,7 @@ export function DownloadTray() {
       {active && one && <Progress value={headPercent === null ? null : headPercent / 100} className="upload-bar" />}
       <ul className="upload-rows">
         {views.map((v) => {
-          const p = forward(v.batch, v.percent);
+          const p = v.percent;
           const unfolds = v.failures.length > 0 && !v.running;
           return (
             <li key={v.batch} className={`upload-row is-${v.tone}`}>

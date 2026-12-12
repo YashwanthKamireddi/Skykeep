@@ -56,7 +56,7 @@ import { Picker } from "../components/Picker";
 import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
-import { t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural } from "../lib/i18n";
+import { useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, type Words, systemLanguage, languageName } from "../lib/i18n";
 import { InUse } from "../components/InUse";
 import {
   CHANGED as CONNECTIONS_CHANGED,
@@ -69,6 +69,7 @@ import {
   type Connection,
   type ConnectionsPage,
 } from "../lib/connections";
+import { useTick } from "../lib/inUse";
 
 // Its licence texts are some 400 kB: loaded when the sheet is first opened, not with Settings.
 // Opened only when asked for: its code is not part of Settings' own.
@@ -80,7 +81,7 @@ const ConnectionsPane = lazy(() => import("../components/Connections").then((m) 
 const ApprovalHost = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalHost })));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
-function folderState(f: DriveFolder, t: Translate): string {
+function folderState({ t, plural }: Words, f: DriveFolder): string {
   const w = f.waiting;
   if (!w || w.files === 0) return t("settings.driveUpToDate", { path: f.path });
   if (w.failure) return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure: w.failure });
@@ -91,7 +92,7 @@ function folderState(f: DriveFolder, t: Translate): string {
 }
 
 /** A size on this computer, with the system's decimal mark: "6.8 GB", "6,8 GB". */
-function size(bytes: number): string {
+function size({ t }: Words, bytes: number): string {
   const gb = bytes / 1024 ** 3;
   const places = gb >= 10 ? 0 : 1;
   if (gb >= 1) return `${gb.toLocaleString(undefined, { minimumFractionDigits: places, maximumFractionDigits: places })} GB`;
@@ -108,7 +109,7 @@ function size(bytes: number): string {
 type Unsent = { changes: number; files: number; photos: number };
 
 /** What has not reached iCloud yet, as a sentence's subject: "2 changes and 1 file". */
-function unsentPhrase(u: Unsent, t: Translate): string | null {
+function unsentPhrase({ t, plural }: Words, u: Unsent): string | null {
   const parts = [
     u.changes > 0 && t(`settings.unsentChange${plural(u.changes)}`, { count: u.changes }),
     u.files > 0 && t(`settings.unsentFile${plural(u.files)}`, { count: u.files }),
@@ -137,8 +138,9 @@ function SignOutSheet({
   onCancel: () => void;
   onChoose: (keep: boolean) => void;
 }) {
-  const { t } = useI18n();
-  const waiting = unsentPhrase(unsent, t);
+  const words = useI18n();
+  const { t } = words;
+  const waiting = unsentPhrase(words, unsent);
   const total = unsent.changes + unsent.files + unsent.photos;
   return (
     <ConfirmSheet<boolean>
@@ -291,7 +293,8 @@ const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?
  * included only once unlocked, with the sheet Photos unlocks it with.
  */
 function BackupRow({ onError }: { onError: (m: string) => void }) {
-  const { t, plural } = useI18n();
+  const words = useI18n();
+  const { t, plural } = words;
   const [state, setState] = useState<BackupStatus | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   useEffect(() => {
@@ -303,8 +306,8 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
       void off.then((f) => f());
     };
   }, []);
-  const set = (folder: string | null, hidden: boolean, drive = state?.drive ?? true) =>
-    backupApi.set(folder, hidden, drive).then(setState, (e) => onError(messageOf(e)));
+  const set = (folder: string | null, hidden: boolean, drive?: boolean) =>
+    backupApi.set(folder, hidden, drive ?? state?.drive ?? true).then(setState, (e) => onError(messageOf(e)));
   const choose = async () => {
     const picked = await pickOpen({ directory: true, title: t("settings.chooseBackupLocation") }).catch((e) => {
       onError(messageOf(e));
@@ -325,12 +328,12 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
       ? t("settings.photosCountOfTotal", {
           copied: state.copied.toLocaleString(),
           total: state.total.toLocaleString(),
-          copiedSize: size(state.photosBytes),
-          totalSize: size(state.photosBytesTotal),
+          copiedSize: size(words, state.photosBytes),
+          totalSize: size(words, state.photosBytesTotal),
         })
       : t(`settings.photosCountAndSize${plural(state.total)}`, {
           count: state.total.toLocaleString(),
-          size: size(state.photosBytesTotal),
+          size: size(words, state.photosBytesTotal),
         });
   const driveLine = !state
     ? ""
@@ -341,14 +344,14 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
           ? t("settings.driveFilesOfTotal", {
               copied: state.driveFiles.toLocaleString(),
               total: state.driveFilesTotal.toLocaleString(),
-              copiedSize: size(state.driveBytes),
-              totalSize: size(state.driveBytesTotal),
+              copiedSize: size(words, state.driveBytes),
+              totalSize: size(words, state.driveBytesTotal),
             })
           : t("settings.readingDrive")
         : state.driveFiles > 0
           ? t(`settings.driveFilesCountAndSize${plural(state.driveFiles)}`, {
               count: state.driveFiles.toLocaleString(),
-              size: size(state.driveBytes),
+              size: size(words, state.driveBytes),
             })
           : t("settings.driveHint");
   return (
@@ -523,7 +526,8 @@ function localDate(back: number): string {
  * keeps on this computer (quince-record); nothing here leaves it.
  */
 function Downloaded() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [days, setDays] = useState<RecordDay[] | null>(null);
   useEffect(() => {
     downloadRecordApi.days().then(setDays, () => setDays([]));
@@ -548,7 +552,7 @@ function Downloaded() {
           <span className="settings-hint">
             {weekTotal < 1024 ** 2
               ? t("settings.downloadedNone")
-              : t("settings.downloadedHint", { today: size(today ? total(today) : 0), week: size(weekTotal) })}
+              : t("settings.downloadedHint", { today: size(words, today ? total(today) : 0), week: size(words, weekTotal) })}
           </span>
         </span>
       </div>
@@ -558,11 +562,11 @@ function Downloaded() {
             {t(`settings.why.${why}`)}
             {why === "folders" && readers.length > 0 && (
               <span className="settings-hint">
-                {readers.map(([name, n]) => t("settings.programRead", { program: name, size: size(n) })).join(", ")}
+                {readers.map(([name, n]) => t("settings.programRead", { program: name, size: size(words, n) })).join(", ")}
               </span>
             )}
           </span>
-          <span className="settings-value">{size(bytes)}</span>
+          <span className="settings-value">{size(words, bytes)}</span>
         </div>
       ))}
     </div>
@@ -570,7 +574,8 @@ function Downloaded() {
 }
 
 function PhotoCacheCap({ onError }: { onError: (m: string) => void }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [cache, setCache] = useState<PhotoCache | null>(null);
   useEffect(() => {
     photoCacheApi.status().then(setCache, () => {});
@@ -584,8 +589,8 @@ function PhotoCacheCap({ onError }: { onError: (m: string) => void }) {
         {t("settings.keepPhotosUpTo")}
         <span className="settings-hint">
           {cache.limit < cache.cap
-            ? t("settings.diskRoomHint", { size: size(cache.limit) })
-            : t("settings.photosOfflineHint", { size: size(cache.used) })}
+            ? t("settings.diskRoomHint", { size: size(words, cache.limit) })
+            : t("settings.photosOfflineHint", { size: size(words, cache.used) })}
         </span>
       </span>
       <Picker
@@ -664,7 +669,8 @@ function StorageBar({ storage, used }: { storage: ICloudStorage | null; used: nu
 }
 
 export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Promise<void> }) {
-  const { t, plural, lang } = useI18n();
+  const words = useI18n();
+  const { t, plural, lang } = words;
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [storage, setStorage] = useState<ICloudStorage | null>(null);
   const [storageUnread, setStorageUnread] = useState(false);
@@ -976,7 +982,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                     off={onWindows ? t("settings.driveFolderExplorerHint") : t("settings.driveFolderFilesHint")}
                     folder={folder}
                     busy={folderBusy}
-                    line={(f) => folderState(f, t)}
+                    line={(f) => folderState(words, f)}
                     onOpen={api.driveFolderOpen}
                     unread={folderUnread}
                     onSet={(on) => folder && setFolderOn(folder, on, setFolder, setFolderBusy, api.driveFolderSet)}
@@ -1004,10 +1010,10 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <span className="settings-label settings-stack">
                   {t("settings.cachedPictures")}
                   <span className="settings-hint" aria-live="polite">
-                    {freed != null ? t("settings.clearedHint", { size: size(freed) }) : t("settings.cachedPicturesHint")}
+                    {freed != null ? t("settings.clearedHint", { size: size(words, freed) }) : t("settings.cachedPicturesHint")}
                   </span>
                 </span>
-                {local && local.clearable >= MB && <span className="settings-value">{size(local.clearable)}</span>}
+                {local && local.clearable >= MB && <span className="settings-value">{size(words, local.clearable)}</span>}
                 <button className="quiet" onClick={clearPictures} disabled={!local || clearing || local.clearable < MB}>
                   {clearing ? t("common.clearing") : t("common.clear")}
                 </button>
@@ -1335,14 +1341,18 @@ function Pane({
  * what in it was left out, is said beneath it.
  */
 /** A theme file's note, in the reader's language. */
-const said = (n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
+const said = ({ t }: Words, n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
 /**
  * Theme: the one choice of look. Skykeep's own takes the desktop's accent colour by itself where
  * the desktop has one (look.ts); a theme file brings everything else, a frosted window included
  * (frost.ts). Only what needs the person is said: a theme file gone or not readable.
  */
+/** The folder theme files are put in, in the file manager. */
+const openThemesFolder = () => import("@tauri-apps/api/core").then(({ invoke }) => invoke("themes_open"));
+
 function ThemeRow() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [file, setFile] = useState<string | null>(storedThemeFile);
   const [list, setList] = useState(themesFound);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
@@ -1359,7 +1369,7 @@ function ThemeRow() {
   let note: string | null = null;
   if (openFailed) note = openFailed;
   else if (file && !current) note = t("settings.themeMissing", { file });
-  else if (current?.parsed.error) note = said(current.parsed.error);
+  else if (current?.parsed.error) note = said(words, current.parsed.error);
   const choose = (v: string) => {
     setFile(v || null);
     chooseThemeFile(v || null);
@@ -1374,9 +1384,7 @@ function ThemeRow() {
         className="quiet"
         onClick={() => {
           setOpenFailed(null);
-          void import("@tauri-apps/api/core")
-            .then(({ invoke }) => invoke("themes_open"))
-            .catch((e) => setOpenFailed(messageOf(e)));
+          openThemesFolder().catch((e) => setOpenFailed(messageOf(e)));
         }}
       >
         {t("settings.themesFolder")}
@@ -1574,13 +1582,14 @@ function DefaultCalendarRow() {
  *  General: Week shows seven days or Monday to Friday, and Day and Week open at the day's start
  *  and shade the hours outside it. Kept on this computer, as the Mac keeps them. */
 function WorkWeekRows() {
-  const { t, dateLocale } = useI18n();
+  const words = useI18n();
+  const { t, dateLocale } = words;
   const [days, setDays] = useState<DaysPerWeek>(daysPerWeek);
   const [day, setDay] = useState(workingDay);
   const hours = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i).map((h) => ({
       value: String(h),
-      label: h === 0 || h === 24 ? t("settings.midnight") : hourLabel(h),
+      label: h === 0 || h === 24 ? t("settings.midnight") : hourLabel(words, h),
     }));
   const choose = (starts: number, ends: number) => {
     // A day that would end before it starts moves its end along, as Calendar's pickers do.
@@ -1742,18 +1751,16 @@ function AppsReachRow({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** When this copy last checked, said as a person would. */
-function checkedLine(at: number | null): string {
-  return checkedFreshness(at);
-}
-
 /**
  * Software Update: Check for Updates Automatically, and Check for Updates — or, for a copy a
  * package manager installed, who updates it instead. What is found is offered by the update
  * notice; here it can be installed too.
  */
 function UpdatesGroup() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
+  // "Checked 4 min ago" moves on by itself.
+  const now = useTick(60_000);
   const [status, setStatus] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
   if (!status) return null;
@@ -1794,10 +1801,10 @@ function UpdatesGroup() {
       trouble = true;
       break;
     case "current":
-      line = t("settings.upToDate", { version: status.current, checked: checkedLine(status.checkedAt) });
+      line = t("settings.upToDate", { version: status.current, checked: checkedFreshness(words, status.checkedAt, now) });
       break;
     default:
-      line = t("settings.versionChecked", { version: status.current, checked: checkedLine(status.checkedAt) });
+      line = t("settings.versionChecked", { version: status.current, checked: checkedFreshness(words, status.checkedAt, now) });
   }
   return (
     <>
@@ -1929,23 +1936,29 @@ function ContactsSortRow() {
   );
 }
 
+function movesChecked(): boolean {
+  try {
+    return localStorage.getItem(MOVE_CHECKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function keepMovesChecked(on: boolean) {
+  try {
+    localStorage.setItem(MOVE_CHECKED_KEY, on ? "1" : "0");
+  } catch {
+    /* kept for this session only */
+  }
+}
+
 /** Notes' Sort Checked Items, Automatically: on this computer, as each iPhone keeps its own. */
 function MoveCheckedRow() {
   const { t } = useI18n();
-  const [on, setOn] = useState(() => {
-    try {
-      return localStorage.getItem(MOVE_CHECKED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [on, setOn] = useState(movesChecked);
   const choose = (next: boolean) => {
     setOn(next);
-    try {
-      localStorage.setItem(MOVE_CHECKED_KEY, next ? "1" : "0");
-    } catch {
-      /* kept for this session only */
-    }
+    keepMovesChecked(next);
   };
   // Apple's own choice, worded as Apple words it: Sort Checked Items, Manually or Automatically.
   return (

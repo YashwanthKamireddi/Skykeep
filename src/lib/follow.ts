@@ -1,5 +1,6 @@
 import { toast } from "../components/Toast";
 import { OPEN_NOTE_EVENT, refusedLink, linkedNote, outsideHref } from "./links";
+import { wordsNow } from "./i18n";
 
 /**
  * The one way a link is followed, from anywhere in the window. The engine never follows one
@@ -18,7 +19,7 @@ export function follow(href: string): boolean {
   }
   const out = outsideHref(href);
   if (!out) {
-    toast(refusedLink());
+    toast(refusedLink(wordsNow()));
     return false;
   }
   window.location.assign(out);

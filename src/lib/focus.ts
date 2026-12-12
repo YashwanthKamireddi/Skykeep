@@ -4,7 +4,7 @@
  * back to what had it before, as a Mac sheet does. Without the second half, closing a sheet
  * left the focus on the page itself and a keyboard user started again from the top.
  */
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 
 const TABBABLE = [
   "a[href]",
@@ -107,14 +107,16 @@ if (typeof document !== "undefined") {
 export function useReturnFocus(fallback?: () => HTMLElement | null) {
   // Read while drawing, before the layer's own effects move the focus into it.
   const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  // Asked as the layer goes, of whoever opened it then.
+  const found = useEffectEvent(() => fallback?.() ?? null);
   useEffect(
     () => () => {
       const now = document.activeElement;
       const lost = !now || now === document.body || !now.isConnected;
       if (!lost || !byKeys) return;
-      const back = opener && opener !== document.body && opener.isConnected ? opener : fallback?.() ?? null;
+      const back = opener && opener !== document.body && opener.isConnected ? opener : found();
       back?.focus({ preventScroll: true });
     },
-    [opener], // eslint-disable-line react-hooks/exhaustive-deps
+    [opener],
   );
 }

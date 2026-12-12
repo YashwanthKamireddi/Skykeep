@@ -119,8 +119,7 @@ export function onSortByChange(run: () => void): () => void {
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 type Order = { key: string; letter: string };
 const orders = { last: new WeakMap<Contact, Order>(), first: new WeakMap<Contact, Order>() };
-function order(c: Contact): Order {
-  const by = sortBy();
+function order(c: Contact, by: SortBy): Order {
   let o = orders[by].get(c);
   if (!o) {
     const parts = by === "first" ? [c.firstName, c.middleName, c.lastName] : [c.lastName, c.firstName, c.middleName];
@@ -131,10 +130,11 @@ function order(c: Contact): Order {
   }
   return o;
 }
-export const letterOf = (c: Contact) => order(c).letter;
-export function sortedContacts(list: Contact[]): Contact[] {
+/** The order is passed in, not read here: a list drawn with it is redrawn when it changes. */
+export const letterOf = (c: Contact, by: SortBy) => order(c, by).letter;
+export function sortedContacts(list: Contact[], by: SortBy): Contact[] {
   return list
-    .map((c) => ({ c, o: order(c) }))
+    .map((c) => ({ c, o: order(c, by) }))
     .sort((a, b) => {
       const la = a.o.letter === "#", lb = b.o.letter === "#";
       if (la !== lb) return la ? 1 : -1;
@@ -143,10 +143,10 @@ export function sortedContacts(list: Contact[]): Contact[] {
     .map((x) => x.c);
 }
 /** Who comes first in that order, without sorting everyone. */
-export function firstContact(list: Contact[]): Contact | undefined {
+export function firstContact(list: Contact[], by: SortBy): Contact | undefined {
   let best: { c: Contact; o: Order } | undefined;
   for (const c of list) {
-    const o = order(c);
+    const o = order(c, by);
     if (!best) { best = { c, o }; continue; }
     const la = o.letter === "#", lb = best.o.letter === "#";
     if (la !== lb ? !la : collator.compare(o.key, best.o.key) < 0) best = { c, o };

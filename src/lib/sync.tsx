@@ -4,13 +4,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useEffectEvent,
   useRef,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, messageOf, SYNCED, type ItemChanges, type Refresh } from "./ipc";
-import { t } from "./i18n";
+import { useI18n, type Words } from "./i18n";
 
 /**
  * One refresh for the whole account, shared by every screen.
@@ -178,53 +179,56 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     // Each service that stored something says so as it lands (the backend's event); a pass
     // that cannot say so has every screen read again, as before.
     let told = false;
-    try {
-      const done = await api.syncAll(asked);
-      told = Array.isArray(done?.changed);
-      store.set({ report: done });
-    } catch (e) {
-      store.set({ error: messageOf(e) });
-    } finally {
-      inFlight.current = false;
-      store.set({ syncing: false, passStartedAt: null });
-      if (!told) bump();
-    }
+    await api
+      .syncAll(asked)
+      .then((done) => {
+        told = Array.isArray(done?.changed);
+        store.set({ report: done });
+      })
+      .catch((e: unknown) => store.set({ error: messageOf(e) }));
+    inFlight.current = false;
+    store.set({ syncing: false, passStartedAt: null });
+    if (!told) bump();
   }, [bump, store]);
 
   const refreshService = useCallback(async (service: string, asked?: boolean) => {
     if (serviceInFlight.current.has(service)) return;
     serviceInFlight.current.add(service);
-    store.set(({ serviceErrors: { [service]: _gone, ...rest } }) => ({
-      updating: [...serviceInFlight.current],
-      ...(_gone === undefined ? {} : { serviceErrors: rest }),
-    }));
+    store.set((was) => {
+      const updating = [...serviceInFlight.current];
+      if (was.serviceErrors[service] === undefined) return { updating };
+      const rest = { ...was.serviceErrors };
+      delete rest[service];
+      return { updating, serviceErrors: rest };
+    });
     let told = false;
-    try {
-      const part = await api.syncSome([service], asked);
-      told = Array.isArray(part?.changed);
-      // The backend's event brings the whole picture; this keeps the answer on screen even
-      // where no event arrives, by folding this service's own report into the last one.
-      // A reply with no report in it leaves the last one as it was.
-      if (Array.isArray(part?.services))
-        store.set(({ report: was }) => ({
-          report: was
-            ? {
-                ...was,
-                services: [
-                  ...was.services.filter((s) => !part.services.some((p) => p.service === s.service)),
-                  ...part.services,
-                ],
-              }
-            : part,
-        }));
-    } catch (e) {
-      const reason = messageOf(e);
-      store.set((was) => ({ serviceErrors: { ...was.serviceErrors, [service]: reason } }));
-    } finally {
-      serviceInFlight.current.delete(service);
-      store.set({ updating: [...serviceInFlight.current] });
-      if (!told) bump();
-    }
+    await api
+      .syncSome([service], asked)
+      .then((part) => {
+        told = Array.isArray(part?.changed);
+        // The backend's event brings the whole picture; this keeps the answer on screen even
+        // where no event arrives, by folding this service's own report into the last one.
+        // A reply with no report in it leaves the last one as it was.
+        if (Array.isArray(part?.services))
+          store.set(({ report: was }) => ({
+            report: was
+              ? {
+                  ...was,
+                  services: [
+                    ...was.services.filter((s) => !part.services.some((p) => p.service === s.service)),
+                    ...part.services,
+                  ],
+                }
+              : part,
+          }));
+      })
+      .catch((e: unknown) => {
+        const reason = messageOf(e);
+        store.set((was) => ({ serviceErrors: { ...was.serviceErrors, [service]: reason } }));
+      });
+    serviceInFlight.current.delete(service);
+    store.set({ updating: [...serviceInFlight.current] });
+    if (!told) bump();
   }, [bump, store]);
 
   useEffect(() => {
@@ -349,16 +353,15 @@ export function useRevision(...services: string[]): number {
 export function useItemChanges(service: string, apply: (items: ItemChanges) => void): number {
   const { subscribe } = useSyncActions();
   const whole = useSyncSelect((s) => revisionOf(s.wholeRevisions, [service]));
-  const latest = useRef(apply);
-  latest.current = apply;
-  useEffect(() => subscribe(service, (items) => latest.current(items)), [service, subscribe]);
+  const applied = useEffectEvent(apply);
+  useEffect(() => subscribe(service, (items) => applied(items)), [service, subscribe]);
   return whole;
 }
 
-/** "just now", "4 min ago", "yesterday" — how old the library is, in words. */
-export function freshness(asOf: number | null): string {
+/** "just now", "4 min ago", "yesterday" — how old the library is at `now` (ms), in words. */
+export function freshness({ t }: Words, asOf: number | null, now: number): string {
   if (asOf === null) return t("sync.notSyncedYet");
-  const seconds = Math.max(0, Math.floor(Date.now() / 1000) - asOf);
+  const seconds = Math.max(0, Math.floor(now / 1000) - asOf);
   if (seconds < 60) return t("sync.updatedJustNow");
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return t("sync.updatedMinAgo", { count: minutes });
@@ -368,10 +371,11 @@ export function freshness(asOf: number | null): string {
   return days === 1 ? t("sync.updatedYesterday") : t("sync.updatedDaysAgo", { count: days });
 }
 
-/** "checked just now", "checked 4 min ago" — when an update check was last run. */
-export function checkedFreshness(asOf: number | null): string {
+/** "checked just now", "checked 4 min ago" — when an update check was last run, as of `now`
+ *  (ms). */
+export function checkedFreshness({ t }: Words, asOf: number | null, now: number): string {
   if (asOf === null) return t("sync.notCheckedYet");
-  const seconds = Math.max(0, Math.floor(Date.now() / 1000) - asOf);
+  const seconds = Math.max(0, Math.floor(now / 1000) - asOf);
   if (seconds < 60) return t("sync.checkedJustNow");
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return t("sync.checkedMinAgo", { count: minutes });
@@ -423,7 +427,8 @@ type ServiceState = {
  * Reminders is done long before Photos is.
  */
 export function useServiceState(service: string): ServiceState {
-  return useSyncSelect((s) => serviceStateOf(s, service), sameServiceState);
+  const { t } = useI18n();
+  return useSyncSelect((s) => serviceStateOf(s, service, t), sameServiceState);
 }
 
 /**
@@ -431,7 +436,8 @@ export function useServiceState(service: string): ServiceState {
  * again each time a pass lands and moves the service's other state on.
  */
 export function usePreparing(service: string): string | null {
-  return useSyncSelect((s) => serviceStateOf(s, service).preparing);
+  const { t } = useI18n();
+  return useSyncSelect((s) => serviceStateOf(s, service, t).preparing);
 }
 
 const sameServiceState = (a: ServiceState, b: ServiceState) =>
@@ -440,6 +446,7 @@ const sameServiceState = (a: ServiceState, b: ServiceState) =>
 function serviceStateOf(
   { report, syncing, passStartedAt, updating, serviceErrors }: SyncState,
   service: string,
+  t: Words["t"],
 ): ServiceState {
   const mine = report?.services.find((s) => s.service === service);
   const lastSyncedAt = mine?.lastSyncedAt ?? null;

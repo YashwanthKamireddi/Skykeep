@@ -123,7 +123,7 @@ export function AddSheet({
       try {
         await connectionsApi.setLevel(added.connection.id, s, levels[s]);
       } catch (e) {
-        failed ??= said(e);
+        if (failed === null) failed = said(e);
       }
     }
     setMade({ ...added, failed });

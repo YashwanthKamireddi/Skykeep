@@ -12,8 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
-import { useI18n, type Key } from "../lib/i18n";
-import { dateLocale } from "../lib/when";
+import { useI18n, type Key, type Words } from "../lib/i18n";
 import { icloudSize } from "../lib/icloudSize";
 import {
   backupApi,
@@ -77,7 +76,10 @@ function FreeUpSheet({
   folder: string;
   onClose: (freed: boolean) => void;
 }) {
-  const { t, dateLocale, plural } = useI18n();
+  const words = useI18n();
+  const { t, dateLocale, plural } = words;
+  // Whatever is sent now is gone for good 30 days from when the sheet opened.
+  const [opened] = useState(() => Date.now());
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   const [what, setWhat] = useState<"photos" | "drive">("photos");
@@ -133,8 +135,8 @@ function FreeUpSheet({
   // has no such part, so the bar always says what the figures say.
   const kindKey = what === "photos" ? "photos" : "docs";
   const after = Math.max(0, storage.usedBytes - leavingBytes);
-  const months_ = useMemo(() => byMonth(plan?.items ?? []), [plan]);
-  const until = new Date(Date.now() + 30 * 86_400_000).toLocaleDateString(dateLocale(), { day: "numeric", month: "long" });
+  const months_ = useMemo(() => byMonth(words, plan?.items ?? []), [words, plan]);
+  const until = new Date(opened + 30 * 86_400_000).toLocaleDateString(dateLocale(), { day: "numeric", month: "long" });
   const drive = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
   const running = started && (progress?.running ?? true);
   const done = started && progress && !progress.running && progress.checked > 0;
@@ -210,7 +212,7 @@ function FreeUpSheet({
                   if (going > 0)
                     parts.push(
                       <span key={`${k.key}-going`} className="storage-part is-leaving"
-                        style={{ width: `${(going / total) * 100}%`, ["--leaving" as string]: k.color ?? "var(--accent)" }} />,
+                        style={{ width: `${(going / total) * 100}%`, "--leaving": k.color ?? "var(--accent)" } as React.CSSProperties} />,
                     );
                   return parts;
                 })
@@ -347,7 +349,7 @@ function FreeUpSheet({
 
 type MonthGroup = { key: string; label: string; items: FreeItem[]; bytes: number };
 
-function byMonth(items: FreeItem[]): MonthGroup[] {
+function byMonth({ dateLocale }: Words, items: FreeItem[]): MonthGroup[] {
   const groups: MonthGroup[] = [];
   const fmt = new Intl.DateTimeFormat(dateLocale(), { month: "long", year: "numeric" });
   for (const item of items) {

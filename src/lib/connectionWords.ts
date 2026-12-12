@@ -3,14 +3,17 @@
  * read in with the pane and the card, not with Settings' first frame.
  */
 import { messageOf } from "./ipc.ts";
-import { activeLanguage, appName, plural, t, type Key } from "./i18n.ts";
-import { dateLocale, dateText, rangeText } from "./when.ts";
-import type { About, Act, Action, ActivityLine, Approval, Others, Words } from "./connections.ts";
+import { t, type Key, type Words } from "./i18n.ts";
+import type { About, Act, Action, ActivityLine, Approval, Others, Words as LineWords } from "./connections.ts";
 
 /**
  * What the backend says in English and the screen says in the reader's language: its answers
  * and refusals word for word (connections.rs, quince-connect broker.rs and writes.rs). Anything
  * not here — Apple's own reasons, a library error — is shown as it was said, as ipc.ts does.
+ *
+ * What is drawn takes the window's words (`useI18n`) as its first argument, so a card or a line
+ * drawn in one language is drawn again in the next. `said` answers a press, so reads them as it
+ * is called.
  */
 const SAID: Record<string, Key> = {
   "Undone before it was sent: iCloud never had it.": "connections.said.undoneBeforeSent",
@@ -50,13 +53,13 @@ export function said(e: unknown): string {
  */
 
 /** A title in the reader's quotation marks: “Milk”, „Milch“, « Lait », 「牛奶」. */
-const quoted = (title: string) => t("connections.words.quoted", { title });
+const quoted = ({ t }: Words, title: string) => t("connections.words.quoted", { title });
 
 /** A count as the reader writes numbers: 12,404, 12.404, 12 404. */
-const counted = (n: number) => new Intl.NumberFormat(dateLocale()).format(n);
+const counted = ({ dateLocale }: Words, n: number) => new Intl.NumberFormat(dateLocale()).format(n);
 
 /** Names joined as the language joins them: "Groceries and Home", "Groceries und Home". */
-const joined = (names: string[]) => new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(names);
+const joined = ({ lang }: Words, names: string[]) => new Intl.ListFormat(lang, { type: "conjunction" }).format(names);
 
 /** Each change's words: one item, by its title, and several, by their count. */
 const WANTS: Record<Act, [Key, Key]> = {
@@ -75,7 +78,7 @@ const DID: Record<Act, [Key, Key]> = {
   noteAppend: ["connections.words.did.noteAppend", "connections.words.did.noteAppend"],
   eventAdd: ["connections.words.did.eventAdd", "connections.words.did.eventAdd"],
 };
-const READ: Record<NonNullable<Extract<Words, { key: "read" }>["noun"]>, [Key, Key]> = {
+const READ: Record<NonNullable<Extract<LineWords, { key: "read" }>["noun"]>, [Key, Key]> = {
   note: ["connections.words.read.noteOne", "connections.words.read.noteMany"],
   reminder: ["connections.words.read.reminderOne", "connections.words.read.reminderMany"],
   event: ["connections.words.read.eventOne", "connections.words.read.eventMany"],
@@ -91,26 +94,27 @@ const OTHERS: Record<Others["from"] | "noteSharedBy", Key> = {
 };
 
 /** A change's facts, ready for its words. One item is said by its title, several by count. */
-function facts(a: Action) {
-  return { count: counted(a.count), title: quoted(a.title ?? ""), place: a.place ?? "" };
+function facts(w: Words, a: Action) {
+  return { count: counted(w, a.count), title: quoted(w, a.title ?? ""), place: a.place ?? "" };
 }
 
 /** What a change does, as the rest of "Claude wants to …"; null for one with no words here. */
-function wants(a: Action): string | null {
+function wants(w: Words, a: Action): string | null {
   const keys = WANTS[a.act];
-  return keys ? t(keys[a.count === 1 ? 0 : 1], facts(a)) : null;
+  return keys ? w.t(keys[a.count === 1 ? 0 : 1], facts(w, a)) : null;
 }
 
 /** The card's title, and its row under Waiting for You: "Claude wants to add 3 reminders to
  *  Groceries". */
-export function cardTitle(a: Approval): string {
-  const action = a.action ? wants(a.action) : null;
-  return action ? t("connections.words.wants", { name: a.clientName, action }) : a.title;
+export function cardTitle(w: Words, a: Approval): string {
+  const action = a.action ? wants(w, a.action) : null;
+  return action ? w.t("connections.words.wants", { name: a.clientName, action }) : a.title;
 }
 
 /** The line under an item on the card: when it is due, its list, how much text it adds, or
  *  when the event is. */
-export function aboutSaid(item: { detail: string | null; about?: About | null }): string | null {
+export function aboutSaid(w: Words, item: { detail: string | null; about?: About | null }): string | null {
+  const { t, plural, dateText, rangeText } = w;
   const a = item.about;
   switch (a?.key) {
     case "due": {
@@ -122,7 +126,7 @@ export function aboutSaid(item: { detail: string | null; about?: About | null })
     case "inList":
       return a.place;
     case "adds":
-      return t(`connections.words.adds${plural(a.characters)}`, { count: counted(a.characters) });
+      return t(`connections.words.adds${plural(a.characters)}`, { count: counted(w, a.characters) });
     case "when":
       // Whole days run to the midnight after the last one, which is not a day of the event.
       return a.allDay
@@ -134,60 +138,63 @@ export function aboutSaid(item: { detail: string | null; about?: About | null })
 }
 
 /** Why a change asks: what the app read lately that someone else may have written. */
-export function whySaid(a: Approval): string | null {
+export function whySaid(w: Words, a: Approval): string | null {
+  const { t } = w;
   const o = a.others;
   const key = o && OTHERS[o.from === "noteShared" && o.owner ? "noteSharedBy" : o.from];
   if (!o || !key) return a.why;
-  const what = t(key, { title: quoted(o.title), owner: o.owner ?? "" });
+  const what = t(key, { title: quoted(w, o.title), owner: o.owner ?? "" });
   return t("connections.words.why", { name: a.clientName, what });
 }
 
 /** Where the change writes is shared with others, or may be: whom one place reaches, where
  *  the library knows. */
-export function sharedSaid(a: Approval): string | null {
+export function sharedSaid(w: Words, a: Approval): string | null {
+  const { t, plural } = w;
   const s = a.sharedIn;
   if (!s || s.places.length === 0) return a.shared;
-  const facts = { place: joined(s.places), title: joined(s.places.map(quoted)) };
+  const facts = { place: joined(w, s.places), title: joined(w, s.places.map((place) => quoted(w, place))) };
   const r = s.reach;
   if (r?.key === "public") return t(s.note ? "connections.card.publishedNote" : "connections.card.published", facts);
   if (r?.key === "people" && r.count != null) {
     const n = plural(r.count);
-    return t(s.note ? `connections.card.sharedNoteWith${n}` : `connections.card.sharedWith${n}`, { ...facts, count: counted(r.count) });
+    return t(s.note ? `connections.card.sharedNoteWith${n}` : `connections.card.sharedWith${n}`, { ...facts, count: counted(w, r.count) });
   }
   if (r?.key === "people") return t(s.note ? "connections.card.sharedNoteOthers" : "connections.card.sharedOthers", facts);
   return t(s.note ? "connections.card.sharedNote" : "connections.card.shared", facts);
 }
 
 /** "Allow adding to Groceries for the next 30 minutes", where adds may go on for a while. */
-export function forAWhileSaid(a: Approval): string | null {
+export function forAWhileSaid({ t, plural }: Words, a: Approval): string | null {
   const f = a.allowFor;
   return f ? t(`connections.card.forAWhile${plural(f.minutes)}`, { place: f.place, count: f.minutes }) : a.allowForAWhile;
 }
 
 /** What can't be taken back once the change syncs. */
-export function consequenceSaid(a: Approval): string | null {
+export function consequenceSaid({ t }: Words, a: Approval): string | null {
   return a.consequenceKey === "noRecentlyDeleted" ? t("connections.card.noRecentlyDeleted") : a.consequence;
 }
 
 /** A line of Activity, the app named as `name`: "Claude added “Milk” to Groceries". */
-export function lineSaid(line: ActivityLine, name: string): string {
-  return (line.words && wordsSaid(line.words, name)) || t("connections.line", { name, sentence: line.sentence });
+export function lineSaid(w: Words, line: ActivityLine, name: string): string {
+  return (line.words && wordsSaid(w, line.words, name)) || w.t("connections.line", { name, sentence: line.sentence });
 }
 
-function wordsSaid(w: Words, name: string): string | null {
+function wordsSaid(words: Words, w: LineWords, name: string): string | null {
+  const { t, plural, appName } = words;
   switch (w.key) {
     case "did": {
       const keys = DID[w.act];
-      return keys ? t(keys[w.count === 1 ? 0 : 1], { name, ...facts(w) }) : null;
+      return keys ? t(keys[w.count === 1 ? 0 : 1], { name, ...facts(words, w) }) : null;
     }
     case "wanted": {
-      const action = wants(w);
+      const action = wants(words, w);
       return action ? t("connections.words.wanted", { name, action }) : null;
     }
     case "read": {
       const keys = w.noun && READ[w.noun];
-      if (keys) return t(keys[plural(w.count) === "One" ? 0 : 1], { name, count: counted(w.count) });
-      return w.title === undefined ? null : t("connections.words.read.title", { name, title: quoted(w.title) });
+      if (keys) return t(keys[plural(w.count) === "One" ? 0 : 1], { name, count: counted(words, w.count) });
+      return w.title === undefined ? null : t("connections.words.read.title", { name, title: quoted(words, w.title) });
     }
     case "triedRead":
     case "triedChange":

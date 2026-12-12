@@ -18,8 +18,7 @@ import { Picker } from "./Picker";
 import { toast, useErrorToast } from "./Toast";
 import { AddSheet } from "./ConnectionAdd";
 import { servicesSaid } from "./InUse";
-import { useI18n } from "../lib/i18n";
-import { dateText, timeText } from "../lib/when";
+import { useI18n, type Words } from "../lib/i18n";
 import { api, SYNCED } from "../lib/ipc";
 import { useInUse, useTick } from "../lib/inUse";
 import {
@@ -44,10 +43,10 @@ import "../styles/connections.css";
 /** The outbox's word for a change it has sent on (outbox.rs CHANGED): a write's state moved. */
 const OUTBOX_CHANGED = "quince://outbox-changed";
 
-/** How long ago, as the row says it: "Used 4 min ago". */
-function usedSaid(at: number | null, t: ReturnType<typeof useI18n>["t"]): string {
+/** How long ago, as the row says it at `now` (ms): "Used 4 min ago". */
+function usedSaid(at: number | null, t: Words["t"], now: number): string {
   if (at === null) return t("connections.notUsedYet");
-  const seconds = Math.max(0, Math.floor(Date.now() / 1000) - at);
+  const seconds = Math.max(0, Math.floor(now / 1000) - at);
   if (seconds < 60) return t("connections.usedJustNow");
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return t("connections.usedMinAgo", { count: minutes });
@@ -60,16 +59,17 @@ function usedSaid(at: number | null, t: ReturnType<typeof useI18n>["t"]): string
 /** The local midnight that began the day of `at` (seconds), in ms. */
 const dayStart = (at: number) => new Date(at * 1000).setHours(0, 0, 0, 0);
 
-/** "Today", "Yesterday" or the date, as a list of the past groups its days. */
-function daySaid(at: number, t: ReturnType<typeof useI18n>["t"]): string {
-  const today = new Date().setHours(0, 0, 0, 0);
+/** "Today", "Yesterday" or the date, as a list of the past groups its days, on the day of
+ *  `now` (ms). */
+function daySaid({ t, dateText }: Words, at: number, now: number): string {
+  const today = new Date(now).setHours(0, 0, 0, 0);
   const day = dayStart(at);
   if (day === today) return t("connections.today");
   if (today - day <= 86_400_000 * 1.5) return t("connections.yesterday");
   return dateText(new Date(at * 1000), { weekday: "short", day: "numeric", month: "short" });
 }
 
-const timeSaid = (at: number) => timeText(new Date(at * 1000), { hour: "numeric", minute: "2-digit" });
+const timeSaid = ({ timeText }: Words, at: number) => timeText(new Date(at * 1000), { hour: "numeric", minute: "2-digit" });
 
 /** A connection's mark: its first letter on a plain tile. Skykeep has no picture of another
  *  app and fetches none, so none is pretended. */
@@ -83,13 +83,13 @@ function Mark({ name, large }: { name: string; large?: boolean }) {
   );
 }
 
-/** Whether a removed connection's app still tries its old setup lately: worth saying, so the
- *  person knows why that app can't reach Skykeep. */
-const stillTried = (c: Connection) =>
-  c.removedAt !== null && c.oldKeyAt !== null && c.oldKeyAt > c.removedAt && Date.now() / 1000 - c.oldKeyAt < 30 * 86_400;
+/** Whether a removed connection's app still tries its old setup lately (as of `now`, ms):
+ *  worth saying, so the person knows why that app can't reach Skykeep. */
+const stillTried = (c: Connection, now: number) =>
+  c.removedAt !== null && c.oldKeyAt !== null && c.oldKeyAt > c.removedAt && now / 1000 - c.oldKeyAt < 30 * 86_400;
 
 /** What a paused connection says on its row. */
-function pausedSaid(c: Connection, t: ReturnType<typeof useI18n>["t"]): string {
+function pausedSaid(c: Connection, t: Words["t"]): string {
   if (c.pausedWhy === "limit") return t("connections.pausedLimit");
   if (c.pausedWhy === "unused") return t("connections.pausedUnused");
   return t("connections.paused");
@@ -268,12 +268,13 @@ function ListPage({
   onResume: (c: Connection) => void;
   onShowAll: () => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const waiting = useWaiting();
   const inUse = useInUse();
-  useTick(30_000);
+  const now = useTick(30_000);
   const live = (list ?? []).filter((c) => c.removedAt === null);
-  const tried = (list ?? []).filter(stillTried);
+  const tried = (list ?? []).filter((c) => stillTried(c, now));
   const head = (
     <div className="connect-head">
       {/* The pane's own heading names it for screen readers (SettingsView's Pane); this is
@@ -315,7 +316,7 @@ function ListPage({
             {waiting.list.map((a) => (
               <div className="settings-row" key={a.id}>
                 <img className="connect-service" src={SERVICE_ICONS[a.service]} alt="" draggable={false} />
-                <span className="settings-label">{cardTitle(a)}</span>
+                <span className="settings-label">{cardTitle(words, a)}</span>
                 <button className="quiet" onClick={() => showApproval(a.id)}>
                   {t("connections.review")}
                 </button>
@@ -340,6 +341,7 @@ function ListPage({
                 c={c}
                 using={inUse.find((a) => a.clientId === c.id)?.services ?? null}
                 asking={waiting.list.some((a) => a.clientId === c.id)}
+                now={now}
                 onOpen={() => onOpen(c.id)}
                 onResume={() => onResume(c)}
               />
@@ -351,7 +353,7 @@ function ListPage({
                   <span className="connect-name">{t("connections.removedName", { name: c.name })}</span>
                   <span className="settings-hint is-trouble">
                     <TriangleAlert size={12} strokeWidth={2.2} aria-hidden="true" className="connect-hint-glyph" />
-                    {t("connections.oldSetup", { when: t("connections.dayTime", { day: daySaid(c.oldKeyAt!, t), time: timeSaid(c.oldKeyAt!) }) })}
+                    {t("connections.oldSetup", { when: t("connections.dayTime", { day: daySaid(words, c.oldKeyAt!, now), time: timeSaid(words, c.oldKeyAt!) }) })}
                   </span>
                 </span>
                 <button className="quiet" onClick={() => onAdd(c.name)}>
@@ -385,16 +387,20 @@ function ConnectionRow({
   c,
   using,
   asking,
+  now,
   onOpen,
   onResume,
 }: {
   c: Connection;
   using: string[] | null;
   asking: boolean;
+  /** The time its "Used 4 min ago" is said at (ms). */
+  now: number;
   onOpen: () => void;
   onResume: () => void;
 }) {
-  const { t, appName, lang } = useI18n();
+  const words = useI18n();
+  const { t, appName, lang } = words;
   const allowed = SERVICES.filter((s) => levelOf(c, s) !== "off").map((s) => appName(s) ?? s);
   const what = allowed.length
     ? new Intl.ListFormat(lang, { type: "conjunction" }).format(allowed)
@@ -409,16 +415,16 @@ function ConnectionRow({
       </span>
     );
   } else {
-    const now = asking
+    const lately = asking
       ? t("connections.waitingForYou")
       : using
-        ? t("connections.usingNow", { services: servicesSaid(using) })
-        : usedSaid(c.lastUsedAt, t);
+        ? t("connections.usingNow", { services: servicesSaid(words, using) })
+        : usedSaid(c.lastUsedAt, t, now);
     state = (
       <span className="settings-hint">
         {using && !asking && <span className="connect-live" aria-hidden="true" />}
         {asking && <span className="connect-asking" aria-hidden="true" />}
-        {t("connections.joined", { first: what, second: now })}
+        {t("connections.joined", { first: what, second: lately })}
       </span>
     );
   }
@@ -462,13 +468,13 @@ function DetailPage({
   onShowAll: () => void;
 }) {
   const { t, appName, dateText, plural } = useI18n();
-  useTick(30_000);
+  const now = useTick(30_000);
   const added = dateText(new Date(c.createdAt * 1000), {
     day: "numeric",
     month: "short",
-    ...(new Date(c.createdAt * 1000).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+    ...(new Date(c.createdAt * 1000).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}),
   });
-  const meta = [t("connections.namedByYou"), t("connections.added", { date: added }), usedSaid(c.lastUsedAt, t)];
+  const meta = [t("connections.namedByYou"), t("connections.added", { date: added }), usedSaid(c.lastUsedAt, t, now)];
   const paused = c.pausedAt !== null;
   const setLevel = (s: Service, level: Level) =>
     change(c, { ...c, access: [...c.access.filter(([x]) => x !== s), ...(level === "off" ? [] : [[s, level] as [string, Level]])] }, () =>
@@ -755,14 +761,15 @@ function ActivityList({
   grouped?: boolean;
   onShowAll?: () => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [lines, setLines] = useState<ActivityLine[] | null>(null);
   const [count, setCount] = useState(limit);
   const [more, setMore] = useState(false);
   const [problems, setProblems] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [refused, setRefused] = useState<Map<number, string>>(new Map());
-  useTick(60_000);
+  const now = useTick(60_000);
   const read = useCallback(() => {
     connectionsApi.activity(client, null, count).then(
       (l) => {
@@ -791,7 +798,11 @@ function ActivityList({
 
   const undo = (line: ActivityLine) => {
     setBusy(line.id);
-    setProblems(({ [line.id]: _, ...rest }) => rest);
+    setProblems((was) => {
+      const rest = { ...was };
+      delete rest[line.id];
+      return rest;
+    });
     connectionsApi
       .undo(line.id)
       .then(
@@ -832,7 +843,7 @@ function ActivityList({
   }
   const days: [string, ActivityLine[]][] = [];
   for (const l of shown) {
-    const label = daySaid(l.at, t);
+    const label = daySaid(words, l.at, now);
     const last = days[days.length - 1];
     if (grouped && last && last[0] === label) last[1].push(l);
     else if (grouped || days.length === 0) days.push([grouped ? label : "", [l]]);
@@ -850,6 +861,7 @@ function ActivityList({
                   key={l.id}
                   line={l}
                   dated={!grouped}
+                  now={now}
                   focusable={l.id === stop}
                   onFocus={() => setAt(l.id)}
                   busy={busy === l.id}
@@ -881,7 +893,7 @@ function ActivityList({
 }
 
 /** What a line's state chip says, and its kind for the eye. */
-function chipOf(line: ActivityLine, t: ReturnType<typeof useI18n>["t"]): [string, string] | null {
+function chipOf(line: ActivityLine, t: Words["t"]): [string, string] | null {
   if (line.what === "denied") return [t("connections.state.denied"), "denied"];
   if (line.what === "failed") return [t("connections.state.failed"), "denied"];
   switch (line.state) {
@@ -901,6 +913,7 @@ function chipOf(line: ActivityLine, t: ReturnType<typeof useI18n>["t"]): [string
 function Line({
   line,
   dated,
+  now,
   focusable,
   onFocus,
   busy,
@@ -910,6 +923,8 @@ function Line({
 }: {
   line: ActivityLine;
   dated: boolean;
+  /** The time its day is said against (ms): "Today" until midnight passes. */
+  now: number;
   focusable: boolean;
   onFocus: () => void;
   busy: boolean;
@@ -917,13 +932,14 @@ function Line({
   refusedBecause: string | null;
   onUndo: () => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [open, setOpen] = useState(false);
   const id = useId();
   const items = itemsOf(line);
   const who = line.clientName ? (line.clientRemoved ? t("connections.removedName", { name: line.clientName }) : line.clientName) : t("connections.anApp");
   const chip = chipOf(line, t);
-  const when = dated && dayStart(line.at) !== new Date().setHours(0, 0, 0, 0) ? t("connections.dayTime", { day: daySaid(line.at, t), time: timeSaid(line.at) }) : timeSaid(line.at);
+  const when = dated && dayStart(line.at) !== new Date(now).setHours(0, 0, 0, 0) ? t("connections.dayTime", { day: daySaid(words, line.at, now), time: timeSaid(words, line.at) }) : timeSaid(words, line.at);
   return (
     <li
       className="connect-line"
@@ -933,7 +949,7 @@ function Line({
     >
       <img className="connect-service" src={SERVICE_ICONS[line.service] ?? SERVICE_ICONS.notes} alt="" draggable={false} />
       <div className="connect-line-body">
-        <p className="connect-line-text">{lineSaid(line, who)}</p>
+        <p className="connect-line-text">{lineSaid(words, line, who)}</p>
         <p className="connect-line-meta">
           <span>{when}</span>
           {chip && <span className={`connect-chip is-${chip[1]}`}>{chip[0]}</span>}

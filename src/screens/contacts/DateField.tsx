@@ -1,6 +1,5 @@
-import { dateLocale, dateText } from "../../lib/when";
 import { useEffect, useMemo, useState } from "react";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, type Words } from "../../lib/i18n";
 import { Picker } from "../../components/Picker";
 
 /** The year Apple writes for a date given without one. */
@@ -25,7 +24,7 @@ function written({ month, day, year }: Parts): string | null {
 }
 
 /** Month, day and year in the order this machine writes a date. */
-function order(): ("month" | "day" | "year")[] {
+function order({ dateLocale }: Words): ("month" | "day" | "year")[] {
   try {
     const parts = new Intl.DateTimeFormat(dateLocale(), { year: "numeric", month: "long", day: "numeric" })
       .formatToParts(new Date(2000, 10, 22))
@@ -51,7 +50,8 @@ export function DateField({ value, onChange, label, autoFocus, compact }: {
   label: string;
   autoFocus?: boolean;
 }) {
-  const { dateLocale, t } = useI18n();
+  const words = useI18n();
+  const { dateLocale, t } = words;
   const [parts, setParts] = useState<Parts>(() => parse(value));
   const [seen, setSeen] = useState(value);
   // A value changed from outside (another date picked, the card re-read) is taken up.
@@ -64,7 +64,7 @@ export function DateField({ value, onChange, label, autoFocus, compact }: {
   const months = useMemo(() => {
     const f = new Intl.DateTimeFormat(dateLocale(), { month: compact ? "short" : "long" });
     return Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: f.format(new Date(2000, i, 1)) }));
-  }, [compact]);
+  }, [compact, dateLocale]);
   const set = (next: Parts) => {
     setParts(next);
     const v = written(next);
@@ -102,11 +102,11 @@ export function DateField({ value, onChange, label, autoFocus, compact }: {
     day: number("day", 31, 2),
     year: number("year", 9999, 4),
   };
-  return <span className="date-field">{order().map((k) => fields[k])}</span>;
+  return <span className="date-field">{order(words).map((k) => fields[k])}</span>;
 }
 
 /** "17 March", or "17 March 1998" when the year is known — as a card shows a date. */
-export function dateWords(raw: string): string {
+export function dateWords({ dateText }: Words, raw: string): string {
   const { month, day, year } = parse(raw);
   if (!month || !day) return raw;
   const date = new Date(year ?? 2000, month - 1, day);

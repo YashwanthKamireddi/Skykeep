@@ -4,9 +4,9 @@
  * and, at the end, what did not go and why ("Duplicate item."), until Done slides it away. A
  * clean finish goes by itself after a moment.
  */
-import { t, plural, useI18n } from "../../lib/i18n";
+import { useI18n, type Words } from "../../lib/i18n";
 import { Progress, Spinner } from "../../components/Spinner";
-import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Check, CloudAlert, CloudUpload, Info, X } from "lucide-react";
 import type { UploadEvent } from "../../lib/ipc";
@@ -72,7 +72,7 @@ const bytes = (n: number) => {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 };
 
-const items = (n: number) => t(`photos.upItem${plural(n)}`, { count: n.toLocaleString() });
+const items = ({ t, plural }: Words, n: number) => t(`photos.upItem${plural(n)}`, { count: n.toLocaleString() });
 
 /** The file's own picture, made small by the app; a plain glyph for what cannot be drawn. */
 function Thumb({ id }: { id: string }) {
@@ -140,7 +140,8 @@ export function UploadPanel({
   cancel: (ids: string[], batch?: string) => Promise<void>;
   onDismiss: () => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const uploads = useSyncExternalStore(store.subscribe, store.list);
   const files = uploads.filter((u) => !u.folder && u.state !== "planned");
   const active = files.some((u) => !ended(u));
@@ -150,9 +151,9 @@ export function UploadPanel({
   const sent = files.reduce((n, u) => n + (u.state === "done" ? u.total : u.sent), 0);
   // The bar only ever goes forward: events arrive out of order, and a bar that steps back reads
   // as something gone wrong.
-  const most = useRef(0);
-  if (files.length === 0) most.current = 0;
-  const percent = (most.current = Math.max(most.current, total ? sent / total : 0));
+  const [most, setMost] = useState(0);
+  const percent = Math.max(files.length === 0 ? 0 : most, total ? sent / total : 0);
+  if (percent !== most) setMost(percent);
   const processing = active && files.every((u) => ended(u) || u.state === "verifying");
 
   // Gone at once, as it came: a panel the window's height sliding was a large layer moving,
@@ -171,14 +172,14 @@ export function UploadPanel({
   const title = active
     ? processing
       ? t("photos.finalizing")
-      : t("photos.uploadingTo", { items: items(files.length) })
+      : t("photos.uploadingTo", { items: items(words, files.length) })
     : failed.length
       ? failed.length === files.length
-        ? t("photos.allNotUploaded", { items: items(failed.length) })
-        : t("photos.someNotUploaded", { count: failed.length, items: items(files.length) })
+        ? t("photos.allNotUploaded", { items: items(words, failed.length) })
+        : t("photos.someNotUploaded", { count: failed.length, items: items(words, files.length) })
       : cancelled && !done
         ? t("photos.uploadStopped")
-        : t("photos.uploadedItems", { items: items(done) });
+        : t("photos.uploadedItems", { items: items(words, done) });
   const batches = [...new Set(files.filter((u) => !ended(u)).map((u) => u.batch))];
 
   return (

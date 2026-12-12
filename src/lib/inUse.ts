@@ -83,12 +83,13 @@ export function openActivityElsewhere() {
   void invoke("settings_open").catch(() => {});
 }
 
-/** Redraw every `ms` while the window is seen, for times said as "4 min ago". */
-export function useTick(ms: number) {
-  const [, tick] = useState(0);
+/** The time, moved on every `ms` while the window is seen, for times said as "4 min ago": a
+ *  component that writes them reads it, so they are written again as it moves. */
+export function useTick(ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const redraw = () => {
-      if (!document.hidden) tick((n) => n + 1);
+      if (!document.hidden) setNow(Date.now());
     };
     const id = window.setInterval(redraw, ms);
     document.addEventListener("visibilitychange", redraw);
@@ -97,4 +98,5 @@ export function useTick(ms: number) {
       document.removeEventListener("visibilitychange", redraw);
     };
   }, [ms]);
+  return now;
 }

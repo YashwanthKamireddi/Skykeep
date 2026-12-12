@@ -1,4 +1,4 @@
-import { t } from "./i18n.ts";
+import type { Words } from "./i18n.ts";
 
 /**
  * Which links Skykeep opens. Much of what the window shows was written by someone else — a
@@ -14,9 +14,9 @@ import { t } from "./i18n.ts";
 /** The kinds of address handed to the computer: everything else is refused. */
 const OUTSIDE_SCHEMES = ["http:", "https:", "mailto:", "tel:", "geo:"] as const;
 
-/** What a refused link says, once, when clicked. */
-/** What a link Skykeep will not open says, in the interface's language. */
-export const refusedLink = () => t("common.refusedLink");
+/** What a link Skykeep will not open says, in the interface's language: drawn with the
+ *  window's words (`useI18n`), or `wordsNow()` when clicked. */
+export const refusedLink = ({ t }: Words) => t("common.refusedLink");
 
 /** A place or an address on one line, for the map app this computer opens `geo:` links with. */
 export const mapsHref = (place: string) => `geo:0,0?q=${encodeURIComponent(place.split("\n").join(", "))}`;

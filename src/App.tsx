@@ -24,6 +24,8 @@ export default function App() {
   const [codeLapse, setCodeLapse] = useState(false);
   // Why the stored session could not be taken up, said once on the sign-in screen.
   const [why, setWhy] = useState<string | null>(null);
+  /** Apple signed the session out while the library was open (see NEEDS_SIGNIN below). */
+  const [lapsed, setLapsed] = useState(false);
   // The window is shown once the first real screen (the library, or sign-in) is in the page:
   // never the session check before it (see window_ready, main.rs). Said as soon as React has
   // put it there, not after an animation frame: the window is hidden until then, and a hidden
@@ -52,47 +54,52 @@ export default function App() {
   // a returning user should never see the sign-in screen.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const status = await api.status();
-        // Always resume rather than trusting stored metadata. Apple's service endpoints
-        // authenticate by cookie, and holding a token is not the same as being able to call
-        // them — resuming is what establishes the cookies that make the session usable.
-        if (status.hasStoredSession && status.libraryReady) {
-          // The library is this session's account's already: it opens at once on what it
-          // holds, and the session is taken up behind it — a round trip to Apple (seconds on
-          // a slow network) is never what stands between a launch and the window. The first
-          // refresh waits on it in the engine. Apple wanting a code shows the code screen;
-          // a session it will not take back leaves the library readable with the sign-in
-          // line over it, as a lapse does.
-          const resumed = api.resume();
-          setPhase("library");
-          // A resume that failed says why (a locked account, say); only Apple declining the
-          // session is "signed you out".
-          const next = await resumed.catch((err) => {
-            if (!cancelled) setWhy(messageOf(err));
-            return "signin" as const;
-          });
-          if (cancelled) return;
-          if (next === "code") setCodeLapse(true);
-          else if (next === "signin") setLapsed(true);
-          return;
-        }
-        if (status.hasStoredSession) {
-          // A resume that could not be made says why on the sign-in screen — a keyring that
-          // is locked, most often — rather than a bare form that reads as signed out.
-          const next = await api.resume().catch((err) => {
-            if (!cancelled) setWhy(messageOf(err));
-            return "signin" as const;
-          });
-          if (next === "code") setCodeRequest("ask");
-          if (next !== "signin") return !cancelled && setPhase(next);
-        }
-      } catch {
-        /* fall through to sign-in */
+    // True once it has settled where the window goes; false, or failing, leaves sign-in.
+    const launch = async (): Promise<boolean> => {
+      const status = await api.status();
+      // Always resume rather than trusting stored metadata. Apple's service endpoints
+      // authenticate by cookie, and holding a token is not the same as being able to call
+      // them — resuming is what establishes the cookies that make the session usable.
+      if (status.hasStoredSession && status.libraryReady) {
+        // The library is this session's account's already: it opens at once on what it
+        // holds, and the session is taken up behind it — a round trip to Apple (seconds on
+        // a slow network) is never what stands between a launch and the window. The first
+        // refresh waits on it in the engine. Apple wanting a code shows the code screen;
+        // a session it will not take back leaves the library readable with the sign-in
+        // line over it, as a lapse does.
+        const resumed = api.resume();
+        setPhase("library");
+        // A resume that failed says why (a locked account, say); only Apple declining the
+        // session is "signed you out".
+        const next = await resumed.catch((err) => {
+          if (!cancelled) setWhy(messageOf(err));
+          return "signin" as const;
+        });
+        if (cancelled) return true;
+        if (next === "code") setCodeLapse(true);
+        else if (next === "signin") setLapsed(true);
+        return true;
       }
-      if (!cancelled) setPhase("signin");
-    })();
+      if (status.hasStoredSession) {
+        // A resume that could not be made says why on the sign-in screen — a keyring that
+        // is locked, most often — rather than a bare form that reads as signed out.
+        const next = await api.resume().catch((err) => {
+          if (!cancelled) setWhy(messageOf(err));
+          return "signin" as const;
+        });
+        if (next === "code") setCodeRequest("ask");
+        if (next !== "signin") {
+          if (!cancelled) setPhase(next);
+          return true;
+        }
+      }
+      return false;
+    };
+    void launch()
+      .catch(() => false)
+      .then((settled) => {
+        if (!settled && !cancelled) setPhase("signin");
+      });
     return () => {
       cancelled = true;
     };
@@ -109,8 +116,7 @@ export default function App() {
 
   // Apple signed the session out: the library stays — still readable — with one line over it
   // saying so, and the sign-in a click away rather than forced in its place. Apple's reason,
-  // when it gave one (the account locked, say), is that line.
-  const [lapsed, setLapsed] = useState(false);
+  // when it gave one (the account locked, say), is that line (`lapsed`, above).
   useEffect(() => {
     const stop = listen<string | null>(NEEDS_SIGNIN, (e) => {
       if (e.payload) setWhy(messageOf(e.payload));

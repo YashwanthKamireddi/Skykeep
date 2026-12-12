@@ -1,5 +1,4 @@
-import { t, plural, useI18n } from "../lib/i18n";
-import { withHourCycle } from "../lib/hourCycle";
+import { useI18n, type Words } from "../lib/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Arrival, type Calendar, type ImportEvent } from "../lib/ipc";
@@ -64,7 +63,7 @@ function Shell({ label, onCancel, children }: { label: string; onCancel: () => v
 
 
 /** When an event is, as Calendar says it: the day, and its time in its own zone. */
-function when(e: ImportEvent): string {
+function when({ t, withHourCycle }: Words, e: ImportEvent): string {
   const day: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short", year: "numeric" };
   if (e.allDay) {
     const last = e.endsAt - 86400;
@@ -72,11 +71,11 @@ function when(e: ImportEvent): string {
     return last > e.startsAt ? `${first} – ${new Date(last * 1000).toLocaleDateString(undefined, day)}` : t("arrival.allDay", { day: first });
   }
   const zone = e.timezone ?? undefined;
-  const fmt = (t: number, o: Intl.DateTimeFormatOptions) => {
+  const fmt = (at: number, o: Intl.DateTimeFormatOptions) => {
     try {
-      return new Date(t * 1000).toLocaleString(undefined, withHourCycle({ ...o, timeZone: zone }));
+      return new Date(at * 1000).toLocaleString(undefined, withHourCycle({ ...o, timeZone: zone }));
     } catch {
-      return new Date(t * 1000).toLocaleString(undefined, withHourCycle(o));
+      return new Date(at * 1000).toLocaleString(undefined, withHourCycle(o));
     }
   };
   const time: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
@@ -87,7 +86,7 @@ function when(e: ImportEvent): string {
   return `${start}${end}${elsewhere}`;
 }
 
-function repeatPhrase(e: ImportEvent): string | null {
+function repeatPhrase({ t, plural }: Words, e: ImportEvent): string | null {
   const r = e.repeat;
   if (!r) return null;
   const unit = ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[r.freq];
@@ -95,8 +94,27 @@ function repeatPhrase(e: ImportEvent): string | null {
   return r.count ? t(`calendar.times${plural(r.count)}`, { repeat: every, count: r.count }) : every;
 }
 
+/** One event that arrived, saved as a new event in `calendarGuid`. */
+function saveArrived(e: ImportEvent, calendarGuid: string) {
+  return api.eventSave({
+    guid: null,
+    calendarGuid,
+    title: e.title,
+    location: e.location,
+    startsAt: e.startsAt,
+    endsAt: e.endsAt,
+    allDay: e.allDay,
+    timezone: e.timezone,
+    notes: e.notes,
+    url: e.url,
+    ...(e.alerts ? { alerts: e.alerts } : {}),
+    ...(e.repeat ? { repeat: e.repeat, repeatChanged: true } : {}),
+  });
+}
+
 function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "events" }>; onDone: () => void }) {
-  const { plural, t } = useI18n();
+  const words = useI18n();
+  const { plural, t } = words;
   const [calendars, setCalendars] = useState<Calendar[] | null>(null);
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState<{ done: number; failed: string[] } | null>(null);
@@ -120,24 +138,11 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
     let failed: string[] = [];
     setBusy({ done: 0, failed });
     for (const [i, e] of fresh.entries()) {
-      try {
-        await api.eventSave({
-          guid: null,
-          calendarGuid: target,
-          title: e.title,
-          location: e.location,
-          startsAt: e.startsAt,
-          endsAt: e.endsAt,
-          allDay: e.allDay,
-          timezone: e.timezone,
-          notes: e.notes,
-          url: e.url,
-          ...(e.alerts ? { alerts: e.alerts } : {}),
-          ...(e.repeat ? { repeat: e.repeat, repeatChanged: true } : {}),
-        });
-      } catch (err) {
-        failed = [...failed, `${e.title}: ${String(err)}`];
-      }
+      const problem = await saveArrived(e, target).then(
+        () => null,
+        (err: unknown) => `${e.title}: ${String(err)}`,
+      );
+      if (problem) failed = [...failed, problem];
       setBusy({ done: i + 1, failed });
     }
     // The calendar's screens redraw from the library once the pass lands.
@@ -174,9 +179,9 @@ function EventsSheet({ arrival, onDone }: { arrival: Extract<Arrival, { kind: "e
         {arrival.events.map((e, i) => (
           <li key={i} className={e.duplicate ? "is-skipped" : undefined}>
             <span className="ix-title">{e.title}</span>
-            <span className="ix-sub">{when(e)}</span>
-            {(repeatPhrase(e) || e.duplicate) && (
-              <span className="ix-sub">{e.duplicate ? t("ui.alreadyInCalendar") : repeatPhrase(e)}</span>
+            <span className="ix-sub">{when(words, e)}</span>
+            {(repeatPhrase(words, e) || e.duplicate) && (
+              <span className="ix-sub">{e.duplicate ? t("ui.alreadyInCalendar") : repeatPhrase(words, e)}</span>
             )}
           </li>
         ))}

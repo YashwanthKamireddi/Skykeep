@@ -12,7 +12,7 @@
  * denied. The notification answers the same change (connections.rs), so a change answered there,
  * or withdrawn by the app, takes the card down at once.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Portal } from "./Portal";
 import { SERVICE_ICONS } from "./serviceIcons";
 import { useModalFocus } from "../lib/focus";
@@ -52,16 +52,6 @@ export function ApprovalHost() {
     if (!a) return;
     setCard((c) => (c && c.approval.id === a.id ? c : { approval: a, ended: false }));
   }, [shown, list]);
-  // Gone while up, not answered here: past its time, it says it was denied; answered in its
-  // notification or withdrawn by the app, it simply goes.
-  useEffect(() => {
-    if (!card || card.ended || list.some((a) => a.id === card.approval.id)) return;
-    if (answered.current.has(card.approval.id)) return;
-    if (Date.now() / 1000 >= card.approval.expiresAt - 1) setCard({ ...card, ended: true });
-    else next(card.approval.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list]);
-
   const next = (done: number) => {
     const rest = list.filter((a) => a.id !== done && !answered.current.has(a.id));
     if (rest.length > 0) {
@@ -72,6 +62,16 @@ export function ApprovalHost() {
       hideApproval();
     }
   };
+
+  // Gone while up, not answered here: past its time, it says it was denied; answered in its
+  // notification or withdrawn by the app, it simply goes. Looked at as the list changes.
+  const gone = useEffectEvent(() => {
+    if (!card || card.ended || list.some((a) => a.id === card.approval.id)) return;
+    if (answered.current.has(card.approval.id)) return;
+    if (Date.now() / 1000 >= card.approval.expiresAt - 1) setCard({ ...card, ended: true });
+    else next(card.approval.id);
+  });
+  useEffect(() => gone(), [list]);
 
   if (!card) return null;
   return (
@@ -103,7 +103,8 @@ function ApprovalCard({
   onAnswered: () => void;
   onClose: () => void;
 }) {
-  const { t, plural, timeText } = useI18n();
+  const words = useI18n();
+  const { t, plural, timeText } = words;
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   const [forAWhile, setForAWhile] = useState(false);
@@ -111,16 +112,16 @@ function ApprovalCard({
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const since = useRef(performance.now());
+  // Set as the card is first drawn, before anything can be pressed on it.
+  const since = useRef(0);
   useLayoutEffect(() => {
     since.current = performance.now();
   }, []);
   // The broker's three minutes, kept here too, so the card says so the moment they are up.
-  const end = useRef(onEnded);
-  end.current = onEnded;
+  const end = useEffectEvent(onEnded);
   useEffect(() => {
     if (ended) return undefined;
-    const id = window.setTimeout(() => end.current(), Math.max(0, a.expiresAt * 1000 - Date.now()));
+    const id = window.setTimeout(() => end(), Math.max(0, a.expiresAt * 1000 - Date.now()));
     return () => window.clearTimeout(id);
   }, [a.expiresAt, ended]);
   // The answer that ended it goes to the button that stays: OK.
@@ -129,7 +130,7 @@ function ApprovalCard({
   }, [ended]);
 
   // Every sentence on the card said from the broker's parts, in the reader's language.
-  const w = { title: cardTitle(a), consequence: consequenceSaid(a), why: whySaid(a), shared: sharedSaid(a), forAWhile: forAWhileSaid(a) };
+  const w = { title: cardTitle(words, a), consequence: consequenceSaid(words, a), why: whySaid(words, a), shared: sharedSaid(words, a), forAWhile: forAWhileSaid(words, a) };
   const answer = (allow: boolean) => {
     if (busy || ended || performance.now() - since.current < SETTLE_MS) return;
     setBusy(true);
@@ -183,7 +184,7 @@ function ApprovalCard({
             {a.items.length > 0 && (
               <ul className={`connect-card-items${all ? " is-all" : ""}`}>
                 {items.map((item, i) => {
-                  const detail = aboutSaid(item);
+                  const detail = aboutSaid(words, item);
                   return (
                     <li key={i}>
                       <span className="connect-card-item">{item.title}</span>

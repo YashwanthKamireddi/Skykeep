@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { Face } from "./Face";
 import { api, contactPhotoSrc, type AccountInfo } from "../lib/ipc";
@@ -22,6 +22,7 @@ export function useNotKept(): boolean {
 import { freshness, useServiceState, useSync } from "../lib/sync";
 import { useI18n } from "../lib/i18n";
 import { shortFailure } from "../lib/failureWords";
+import { useTick } from "../lib/inUse";
 
 /** "Asha Rao" → "AR"; an address → its first letter. */
 function initialsOf(name: string): string {
@@ -56,25 +57,17 @@ type FooterApp = { service: string; name: string };
  * whole account.
  */
 export function AccountCard({ current, onOpen, app }: { current: boolean; onOpen: () => void; app?: FooterApp | null }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const { report, syncing, error, refreshService, refresh: refreshAll } = useSync();
   const notKept = useNotKept();
   const own = useServiceState(app?.service ?? "");
   // "Updated just now" has to become "2 min ago" without anything else happening. Only while
-  // the window can be seen: hidden, it is redrawn once, as it comes back.
-  const [, tick] = useState(0);
+  // the window can be seen: hidden, it moves on once, as it comes back.
+  const now = useTick(30_000);
   useEffect(() => {
     api.accountInfo().then(setAccount, () => {});
-    const redraw = () => {
-      if (!document.hidden) tick((n) => n + 1);
-    };
-    const t = window.setInterval(redraw, 30_000);
-    document.addEventListener("visibilitychange", redraw);
-    return () => {
-      window.clearInterval(t);
-      document.removeEventListener("visibilitychange", redraw);
-    };
   }, []);
   let failed: boolean;
   let working: boolean;
@@ -88,10 +81,10 @@ export function AccountCard({ current, onOpen, app }: { current: boolean; onOpen
     status = working
       ? t("common.updating")
       : failed
-        ? shortFailure(own.failure)
+        ? shortFailure(words, own.failure)
         : own.unavailable
           ? t("sync.notAvailable")
-          : freshness(own.lastSyncedAt);
+          : freshness(words, own.lastSyncedAt, now);
     full = working
       ? t("sync.appUpdating", { name: app.name })
       : failed
@@ -102,7 +95,7 @@ export function AccountCard({ current, onOpen, app }: { current: boolean; onOpen
   } else {
     failed = !!(error || report?.services.some((s) => s.outcome === "failed"));
     working = syncing;
-    status = syncing ? t("sync.syncing") : failed ? t("sync.someThingsFailed") : freshness(report?.asOf ?? null);
+    status = syncing ? t("sync.syncing") : failed ? t("sync.someThingsFailed") : freshness(words, report?.asOf ?? null, now);
   }
   // Nothing synced yet, or the service is not there: the dot does not say all is well.
   const idle = app ? own.unavailable || own.lastSyncedAt === null : !report?.asOf;
@@ -122,15 +115,18 @@ export function AccountCard({ current, onOpen, app }: { current: boolean; onOpen
   // would talk over whatever is being read.
   const [said, setSaid] = useState("");
   const was = useRef({ working, failed });
-  useEffect(() => {
-    const before = was.current;
-    was.current = { working, failed };
-    if (working) return;
+  // The words of the moment it ended.
+  const sayEnded = useEffectEvent((before: { working: boolean; failed: boolean }) => {
     if ((before.working && asked.current) || (failed && !before.failed)) {
       asked.current = false;
       setSaid(full ?? status);
     }
-  }, [working, failed]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    const before = was.current;
+    was.current = { working, failed };
+    if (!working) sayEnded(before);
+  }, [working, failed]);
   // One card, as a Mac draws the account at the foot of a sidebar: the picture, the name, and
   // under it how fresh this app is. The card opens Settings; the round button beside it
   // updates now. Updating, a thin ring turns around the picture (a transform only, drawn by

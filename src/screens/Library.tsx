@@ -3,7 +3,7 @@ import { ToastHost, toast } from "../components/Toast";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { EmptyState } from "../components/EmptyState";
 import { StatusLine } from "../components/StatusLine";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, DATA_ACCESS, messageOf, NEW_EVENT, SYNCED, type AccountInfo, type DataAccess } from "../lib/ipc";
@@ -69,6 +69,7 @@ const PhotosView = apps.photos.Screen;
 const SettingsView = apps.settings.Screen;
 import { ScreenBoundary } from "../components/ScreenBoundary";
 import { modalOpen } from "../lib/screen";
+import { windowLabel } from "../lib/platform";
 // Only when asked for (Ctrl-/): the window opens without its code.
 const ShortcutsSheet = lazy(() => import("../components/ShortcutsSheet").then((m) => ({ default: m.ShortcutsSheet })));
 
@@ -117,32 +118,32 @@ function UpdateKeys({ screen }: { screen: string | null }) {
  */
 function AppKeys({ screen, onSettings }: { screen: string | null; onSettings: () => void }) {
   const [sheet, setSheet] = useState(false);
-  const sheetOpen = useRef(false);
-  sheetOpen.current = sheet;
+  // Read as each key is pressed: whether the sheet is open, and what opens Settings.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+    // The key that opened the shortcuts closes them, as a toggle does.
+    if ((e.key === "/" || e.key === "?") && sheet) {
+      e.preventDefault();
+      setSheet(false);
+      return;
+    }
+    if ((e.key === "," || e.key === "/" || e.key === "?") && modalOpen()) {
+      e.preventDefault();
+      return;
+    }
+    if (e.key === ",") {
+      e.preventDefault();
+      onSettings();
+    } else if (e.key === "/" || e.key === "?") {
+      e.preventDefault();
+      setSheet(true);
+    }
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
-      // The key that opened the shortcuts closes them, as a toggle does.
-      if ((e.key === "/" || e.key === "?") && sheetOpen.current) {
-        e.preventDefault();
-        setSheet(false);
-        return;
-      }
-      if ((e.key === "," || e.key === "/" || e.key === "?") && modalOpen()) {
-        e.preventDefault();
-        return;
-      }
-      if (e.key === ",") {
-        e.preventDefault();
-        onSettings();
-      } else if (e.key === "/" || e.key === "?") {
-        e.preventDefault();
-        setSheet(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onSettings]);
+    const listener = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
   return sheet ? (
     <Suspense fallback={null}>
       <ShortcutsSheet front={screen} onClose={() => setSheet(false)} />
@@ -348,13 +349,9 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
     document.title = title;
     // Asked of the window plugin by itself: `@tauri-apps/api/window` for this one call was a
     // quarter of the code the window had to read before it could draw anything.
-    try {
-      const label = (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
-      if (label) void invoke("plugin:window|set_title", { label, value: title }).catch(() => {});
-    } catch {
-      // Not in a Tauri window.
-    }
-  }, [selected]);
+    const label = windowLabel();
+    if (label) void invoke("plugin:window|set_title", { label, value: title }).catch(() => {});
+  }, [selected, appName]);
 
   // The window is shown once there is something in it: the sidebar's apps, and the screen in
   // front drawn with its code in (`Drawn`, beside it under its Suspense) — so it maps on the
@@ -362,7 +359,9 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   // soon as that is known. (The backend shows the window anyway after three seconds.)
   const told = useRef(false);
   const onShownRef = useRef(onShown);
-  onShownRef.current = onShown;
+  useLayoutEffect(() => {
+    onShownRef.current = onShown;
+  });
   const drawn = useCallback(() => {
     if (told.current) return;
     told.current = true;
@@ -381,16 +380,16 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
    * approval screen up for the moment that answer takes would throw away the app's place and
    * selection when Apple begins waiting on an approval while it is open.
    */
-  const lastApproval = useRef<"screen" | "notice" | null>("screen");
+  const [lastApproval, setLastApproval] = useState<"screen" | "notice" | null>("screen");
   const approval: "screen" | "notice" | null = !waits
     ? null
     : lastSynced
       ? lastSynced[frontService!]
         ? "notice"
         : "screen"
-      : lastApproval.current;
+      : lastApproval;
   // Only once Apple's answer on approvals is in: before it, nothing has been decided.
-  if (access) lastApproval.current = approval;
+  if (access && approval !== lastApproval) setLastApproval(approval);
   const noScreen =
     Boolean(error) || (ready && (!selected || webAccess === false || approval === "screen" || atIcloud !== null));
   useEffect(() => {
@@ -460,11 +459,12 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
 
   // A request for an item (a link, the desktop's search, another app's Show in…): this
   // window's own is taken by its screen; another app's is handed to that app's window.
+  const chooseRevealed = useEffectEvent((screen: string) => choose(screen));
   useEffect(() => {
     const front = (e?: Event) => {
       const screen = revealedScreen ?? (e as CustomEvent<{ screen?: string }> | undefined)?.detail?.screen ?? null;
       revealedScreen = null;
-      if (screen && services.includes(screen)) choose(screen);
+      if (screen && services.includes(screen)) chooseRevealed(screen);
     };
     front();
     window.addEventListener("quince:revealed", front);
@@ -472,7 +472,6 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
     return () => {
       window.removeEventListener("quince:revealed", front);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services]);
 
   // Apple waiting on something at icloud.com (new terms, an account to finish): every service

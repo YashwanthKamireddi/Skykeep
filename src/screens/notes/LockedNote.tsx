@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { useI18n } from "../../lib/i18n";
 import { messageOf, notesLockApi, type UnlockedNote } from "../../lib/ipc";
@@ -31,14 +31,17 @@ export function LockScreen({
   const [hint, setHint] = useState<string | null | undefined>(undefined);
   const [hintBusy, setHintBusy] = useState(false);
 
-  // Another note is another lock: nothing typed or said for one carries to the next.
+  // Another note is another lock: nothing typed or said for one carries to the next. Into its
+  // field if asked as it opens; `autoFocus` changing later moves nothing.
+  const focusAsked = useEffectEvent(() => {
+    if (autoFocus) field.current?.focus();
+  });
   useEffect(() => {
     setPassword("");
     setProblem(null);
     setHint(undefined);
     setBusy(false);
-    if (autoFocus) field.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    focusAsked();
   }, [guid]);
 
   const unlock = async () => {
@@ -48,26 +51,24 @@ export function LockScreen({
     setPassword("");
     setBusy(true);
     setProblem(null);
-    try {
-      const opened = await notesLockApi.noteUnlock(guid, typed);
-      onOpen(opened);
-    } catch (e) {
-      const said = messageOf(e);
-      setProblem(/password/i.test(said) ? t("notes.wrongPassword") : said);
-      setBusy(false);
-      window.requestAnimationFrame(() => field.current?.focus());
-    }
+    await notesLockApi
+      .noteUnlock(guid, typed)
+      .then(onOpen)
+      .catch((e) => {
+        const said = messageOf(e);
+        setProblem(/password/i.test(said) ? t("notes.wrongPassword") : said);
+        setBusy(false);
+        window.requestAnimationFrame(() => field.current?.focus());
+      });
   };
 
   const showHint = async () => {
     setHintBusy(true);
-    try {
-      setHint((await notesLockApi.noteLockHint(guid)) ?? null);
-    } catch (e) {
-      setProblem(messageOf(e));
-    } finally {
-      setHintBusy(false);
-    }
+    await notesLockApi
+      .noteLockHint(guid)
+      .then((hint) => setHint(hint ?? null))
+      .catch((e) => setProblem(messageOf(e)));
+    setHintBusy(false);
   };
 
   return (

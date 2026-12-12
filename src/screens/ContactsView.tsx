@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { t, useI18n, type Key } from "../lib/i18n";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useI18n, type Key, type Words } from "../lib/i18n";
 import { familyFirst, personName as ordered } from "../lib/names";
 import { AppFoot } from "../components/AppFoot";
 import { Face } from "../components/Face";
@@ -42,7 +42,7 @@ import { keepSame } from "../lib/same";
 import { usePending } from "../lib/pending";
 import { composing } from "../lib/keys";
 import { useUndoDelete } from "../lib/undo";
-import { firstContact, letterOf, onSortByChange, search as searchBook, sortBy, sortedContacts } from "./contacts/search";
+import { firstContact, letterOf, onSortByChange, search as searchBook, sortBy, sortedContacts, type SortBy } from "./contacts/search";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
 import { useWindowed, type Part } from "../lib/windowed";
 import { useArrivals } from "../lib/arrival";
@@ -143,7 +143,7 @@ const KIND_LABEL: Record<string, Key> = {
   im: "contacts.kindLower.im",
 };
 /** A kind's word, in the reader's language. */
-const kindWord = (kind: string) => (KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : kind);
+const kindWord = ({ t }: Words, kind: string) => (KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : kind);
 
 /** What a value of each kind looks like, as a field's hint. */
 const PLACEHOLDER: Record<string, string> = {
@@ -182,9 +182,15 @@ type ContactsDeleted = {
 
 export function ContactsView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  const { plural, t } = useI18n();
+  const words = useI18n();
+  const { plural, t } = words;
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [search, setSearch] = useState("");
+  // Sort By, changed in Settings: the list is sorted again, and each name bolds the part it is
+  // sorted by.
+  const [sortOrder, setSortOrder] = useState<SortBy>(sortBy);
+  useEffect(() => onSortByChange(() => setSortOrder(sortBy())), []);
+  const byFirst = sortOrder === "first";
   /**
    * What the list is filtered by: the search as typed, once typing pauses (120 ms, as
    * Calendar's search waits), and at once when it is cleared. Each key used to filter, sort
@@ -296,9 +302,10 @@ export function ContactsView() {
   const [listsIn, setListsIn] = useState(false);
   /** Where Contacts was left (lib/place): that list, and that card open in it, once both are
    *  known to still be there. Read once; null once settled, either way. */
-  const left = useRef(keptPlace("contacts", isText));
+  const [place] = useState(() => keptPlace("contacts", isText));
+  const left = useRef(place);
   /** The list being looked at, or ALL. */
-  const [list, setList] = useState<string>(() => left.current?.container ?? ALL);
+  const [list, setList] = useState<string>(() => place?.container ?? ALL);
   // A contact found by the search across everything: shown, from All Contacts and with this
   // screen's own search cleared, so nothing here hides it.
   useReveal("contacts", (r) => {
@@ -316,7 +323,9 @@ export function ContactsView() {
   /** The card that is this person's own. */
   const [me, setMe] = useState<string | null>(null);
   const meNow = useRef(me);
-  meNow.current = me;
+  useLayoutEffect(() => {
+    meNow.current = me;
+  });
   const [moreMenu, setMoreMenu] = useState<MenuAt | null>(null);
   /** A contact being deleted while a list is open: out of the list, or gone everywhere? */
   const [deleting, setDeleting] = useState<Contact | null>(null);
@@ -328,6 +337,14 @@ export function ContactsView() {
   const [dropOn, setDropOn] = useState<string | null>(null);
   /** List writes go to Apple one after another, in the order they were made. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const rowsRef = useRef<HTMLUListElement | null>(null);
+  /** The row for a person brought into view and given focus, as the arrows and the index do. */
+  const showRow = (guid: string, focus: boolean) =>
+    requestAnimationFrame(() => {
+      const row = rowsRef.current?.querySelector<HTMLButtonElement>(`.contact-row[data-guid="${CSS.escape(guid)}"]`);
+      row?.scrollIntoView({ block: "nearest" });
+      if (focus) row?.focus({ preventScroll: true });
+    });
 
   /** Cards saved here and not yet at Apple, and any Apple turned down. */
   const outbox = useOutbox("contacts");
@@ -348,12 +365,9 @@ export function ContactsView() {
   const read = useCallback(async () => {
     const mine = ++reads.current;
     reading.current += 1;
-    let found: Contact[];
-    try {
-      found = await api.contactsList(null);
-    } finally {
+    const found = await api.contactsList(null).finally(() => {
       reading.current -= 1;
-    }
+    });
     if (mine !== reads.current) return;
     // Each card unchanged keeps its row as it was (lib/same).
     setContacts((was) => keepSame(was, over(Array.isArray(found) ? found : []), (c) => c.guid));
@@ -361,7 +375,9 @@ export function ContactsView() {
   }, [over]);
   /** The book as last drawn, for a handler that runs after awaiting something. */
   const shownBook = useRef(contacts);
-  shownBook.current = contacts;
+  useLayoutEffect(() => {
+    shownBook.current = contacts;
+  });
   /** Moves when the open card was among those a pass changed: its addresses are read again. */
   const [cardRead, setCardRead] = useState(0);
 
@@ -395,6 +411,9 @@ export function ContactsView() {
     setMe(typeof mine === "string" ? mine : null);
   }, []);
 
+  /** The open list and its order as last drawn, for Export, which hands them on to be written:
+   *  read from here, the lists drawn stay the compiler's to keep from one draw to the next. */
+  const drawnLists = useRef<{ inList: Contact[]; sorted: Contact[] }>({ inList: [], sorted: [] });
   /** People out as a vCard, named as icloud.com names the file. */
   const exportCards = async (people: Contact[], label?: string) => {
     if (people.length === 0) return;
@@ -414,10 +433,11 @@ export function ContactsView() {
    * search typed it exported only the people found, under the whole book's name.
    */
   const exportWhole = async () => {
-    await exportCards(query.trim() ? sortedContacts(inList) : sorted, openList?.name);
+    const { inList, sorted } = drawnLists.current;
+    await exportCards(query.trim() ? sortedContacts(inList, sortOrder) : sorted, openList?.name);
   };
   const importCards = async () => {
-    try {
+    await (async () => {
       // Any number of files at once, vCard or a CSV exported from Google Contacts or Outlook.
       const paths =
         (await pickOpen({
@@ -438,11 +458,9 @@ export function ContactsView() {
           .filter(Boolean)
           .join(" "),
       );
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
+    })()
+      .catch((e: unknown) => setError(messageOf(e)))
+      .finally(() => setBusy(false));
   };
   const makeMine = async (c: Contact) => {
     const was = me;
@@ -475,41 +493,43 @@ export function ContactsView() {
    * on the phone — every card, every number — and compare each row. With a read of the whole
    * book already on its way, the book is read whole instead: that read decides who shows.
    */
-  patch.current = (items: ItemChanges) => {
-    const ids = [...items.added, ...items.changed];
-    const next = () => {
-      readDupes().catch(() => {});
-      if (openGuid && (ids.includes(openGuid) || items.removed.includes(openGuid))) setCardRead((n) => n + 1);
+  useLayoutEffect(() => {
+    patch.current = (items: ItemChanges) => {
+      const ids = [...items.added, ...items.changed];
+      const next = () => {
+        readDupes().catch(() => {});
+        if (openGuid && (ids.includes(openGuid) || items.removed.includes(openGuid))) setCardRead((n) => n + 1);
+      };
+      if (reading.current > 0 || !loaded) {
+        read().then(next, () => {});
+        return;
+      }
+      const before = reads.current;
+      (ids.length ? contactsApi.get(ids) : Promise.resolve([] as Contact[]))
+        .then((found) => {
+          // A whole read started since has every card as it is now.
+          if (before !== reads.current) return;
+          const fresh = new Map((Array.isArray(found) ? found : []).map((c) => [c.guid, c]));
+          // Named but not found: gone since, as a removal is.
+          const gone = new Set([...items.removed, ...ids.filter((id) => !fresh.has(id))]);
+          setContacts((was) => {
+            const placed = new Set<string>();
+            const kept = was
+              .filter((c) => !gone.has(c.guid))
+              .map((c) => {
+                const now = fresh.get(c.guid);
+                if (!now) return c;
+                placed.add(c.guid);
+                return now;
+              });
+            const added = [...fresh.values()].filter((c) => !placed.has(c.guid));
+            return over(added.length ? [...kept, ...added] : kept);
+          });
+          next();
+        })
+        .catch(() => read().then(next, () => {}));
     };
-    if (reading.current > 0 || !loaded) {
-      read().then(next, () => {});
-      return;
-    }
-    const before = reads.current;
-    (ids.length ? contactsApi.get(ids) : Promise.resolve([] as Contact[]))
-      .then((found) => {
-        // A whole read started since has every card as it is now.
-        if (before !== reads.current) return;
-        const fresh = new Map((Array.isArray(found) ? found : []).map((c) => [c.guid, c]));
-        // Named but not found: gone since, as a removal is.
-        const gone = new Set([...items.removed, ...ids.filter((id) => !fresh.has(id))]);
-        setContacts((was) => {
-          const placed = new Set<string>();
-          const kept = was
-            .filter((c) => !gone.has(c.guid))
-            .map((c) => {
-              const now = fresh.get(c.guid);
-              if (!now) return c;
-              placed.add(c.guid);
-              return now;
-            });
-          const added = [...fresh.values()].filter((c) => !placed.has(c.guid));
-          return over(added.length ? [...kept, ...added] : kept);
-        });
-        next();
-      })
-      .catch(() => read().then(next, () => {}));
-  };
+  });
 
   /** Everyone by id, for the duplicates view to draw from. */
   const byGuid = useMemo(() => new Map(contacts.map((c) => [c.guid, c])), [contacts]);
@@ -524,7 +544,7 @@ export function ContactsView() {
     await Promise.all([read(), readLists(), readDupes()]).catch(() => {});
     if (undone.every(Boolean)) toast({ message: t("contacts.mergeUndone"), tone: "done" });
     else toast({ message: "iCloud already has this merge, so the cards stay merged.", tone: "error" });
-  }, [read, readLists, readDupes]);
+  }, [read, readLists, readDupes, t]);
   /** Merged, with Undo; answers the cards each group became. */
   const mergeGroups = async (groups: Duplicates[]): Promise<string[]> => {
     if (groups.length === 0) return [];
@@ -535,13 +555,10 @@ export function ContactsView() {
     setBusy(true);
     setError(null);
     const kept: string[] = [];
-    try {
+    await (async () => {
       for (const g of groups) kept.push(await api.contactsMerge(g.guids));
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
+    })().catch((e: unknown) => setError(messageOf(e)));
+    setBusy(false);
     await Promise.all([read(), readLists(), readDupes()]).catch(() => {});
     if (kept.length === 0) return kept;
     setLastMerge(kept);
@@ -589,28 +606,36 @@ export function ContactsView() {
    */
   const sendAddresses = useCallback(
     (guid: string, base: PostalAddress[], edits: AddressEdit[], after: PostalAddress[]) => {
-      setAddresses({ guid, list: after });
-      addressesOut.current += 1;
-      addressQueue.current = addressQueue.current.then(async () => {
-        try {
-          const written = await contactsApi.addressEdit(guid, base, edits);
-          if (Array.isArray(written)) setAddresses((cur) => (cur?.guid === guid ? { guid, list: written } : cur));
-          read().catch(() => {});
-        } catch (e) {
-          setAddresses((cur) => (cur?.guid === guid ? { guid, list: base } : cur));
-          toast({
-            message: t("contacts.addressNotSaved", { why: messageOf(e) }),
-            tone: "error",
-            action: { label: t("contacts.tryAgain"), run: () => sendAddresses(guid, base, edits, after) },
-          });
-          const held = await contactsApi.addresses(guid).catch(() => null);
-          if (Array.isArray(held)) setAddresses((cur) => (cur?.guid === guid ? { guid, list: held } : cur));
-        } finally {
-          addressesOut.current -= 1;
-        }
-      });
+      function send() {
+        setAddresses({ guid, list: after });
+        addressesOut.current += 1;
+        addressQueue.current = addressQueue.current.then(() =>
+          contactsApi
+            .addressEdit(guid, base, edits)
+            .then(
+              (written) => {
+                if (Array.isArray(written)) setAddresses((cur) => (cur?.guid === guid ? { guid, list: written } : cur));
+                read().catch(() => {});
+              },
+              async (e: unknown) => {
+                setAddresses((cur) => (cur?.guid === guid ? { guid, list: base } : cur));
+                toast({
+                  message: t("contacts.addressNotSaved", { why: messageOf(e) }),
+                  tone: "error",
+                  action: { label: t("contacts.tryAgain"), run: send },
+                });
+                const held = await contactsApi.addresses(guid).catch(() => null);
+                if (Array.isArray(held)) setAddresses((cur) => (cur?.guid === guid ? { guid, list: held } : cur));
+              },
+            )
+            .finally(() => {
+              addressesOut.current -= 1;
+            }),
+        );
+      }
+      send();
     },
-    [read],
+    [read, t],
   );
 
   /** Everyone, or the people in the open list, whatever the search. */
@@ -634,9 +659,9 @@ export function ContactsView() {
     setOpenGuid((current) =>
       current && shown.some((c) => c.guid === current)
         ? current
-        : wanted && shown.some((c) => c.guid === wanted) ? wanted : firstContact(shown)!.guid
+        : wanted && shown.some((c) => c.guid === wanted) ? wanted : firstContact(shown, sortOrder)!.guid
     );
-  }, [shown, loaded, listsIn]);
+  }, [shown, loaded, listsIn, list, lists, sortOrder]);
 
   // Where Contacts is now, kept for the next time it opens — once where it was left is settled.
   useEffect(() => {
@@ -663,19 +688,21 @@ export function ContactsView() {
         pendingLists.current = pendingLists.current.filter((p) => p !== predict);
       };
       const send = () => {
-        const sent = queue.current.then(async () => {
-          try {
-            const guid = await api.contactListWrite(change);
-            settled();
-            await readLists();
-            return guid;
-          } catch (e) {
-            settled();
-            setError(messageOf(e));
-            await readLists().catch(() => {});
-            return null;
-          }
-        });
+        const sent = queue.current.then(() =>
+          api
+            .contactListWrite(change)
+            .then(async (guid) => {
+              settled();
+              await readLists();
+              return guid;
+            })
+            .catch(async (e: unknown) => {
+              settled();
+              setError(messageOf(e));
+              await readLists().catch(() => {});
+              return null;
+            }),
+        );
         queue.current = sent;
         return sent;
       };
@@ -695,7 +722,7 @@ export function ContactsView() {
       if (guid) setList((current) => (current === standIn ? guid : current));
       else setList((current) => (current === standIn ? ALL : current));
     },
-    [changeList]
+    [changeList, t]
   );
   const renameList = (l: ContactList, name: string) => {
     setNaming(null);
@@ -765,11 +792,10 @@ export function ContactsView() {
     readDupes().catch(() => {});
   }, [read, readLists, readDupes]);
 
-  const saveDraft = useCallback(async () => {
+  const saveDraft = async () => {
     if (!draft) return;
     // A birthday added and left empty is none.
     const saving = { ...draft, birthday: draft.birthday || null };
-    let guid = saving.guid;
     // Addresses are written part by part on their own; the rest of the card only if it changed.
     // A new card's go as additions, queued behind the card itself.
     const base = addressBase.current;
@@ -798,9 +824,11 @@ export function ContactsView() {
     setOpenGuid(stand.guid);
     setError(null);
     if (edits.length && saving.guid) setAddresses({ guid: saving.guid, list: after });
-    try {
-      guid = await api.contactSave(saving, saving.guid ? was : null);
-    } catch (e) {
+    const saved = await api.contactSave(saving, saving.guid ? was : null).then(
+      (id) => ({ id }),
+      (e: unknown) => ({ failed: e }),
+    );
+    if ("failed" in saved) {
       release();
       setContacts((all) =>
         saving.guid && was ? all.map((c) => (c.guid === saving.guid ? was : c)) : all.filter((c) => c.guid !== stand.guid),
@@ -809,9 +837,10 @@ export function ContactsView() {
       draftBase.current = was;
       setDraft(saving);
       setOpenGuid((cur) => (cur === stand.guid ? saving.guid || null : cur));
-      setError(messageOf(e));
+      setError(messageOf(saved.failed));
       return;
     }
+    const guid = saved.id;
     // The stand-in takes the id the card will keep, so the row and the selection stay put.
     if (!saving.guid) {
       setContacts((all) => all.map((c) => (c.guid === stand.guid ? { ...stand, guid } : c)));
@@ -820,7 +849,7 @@ export function ContactsView() {
     release();
     settleWrite();
     if (edits.length) sendAddresses(guid, base, edits, after);
-  }, [draft, draftAddresses, sendAddresses, settleWrite, hold]);
+  };
 
   /**
    * Cards made here (put back by Undo) that Apple does not have yet, each with what waits on
@@ -874,11 +903,11 @@ export function ContactsView() {
     let why: unknown = null;
     for (const [i, x] of u.went.entries()) {
       const stand = stands[i];
-      let guid: string;
-      try {
-        guid = await api.contactSave({ ...stand, guid: "" }, null);
-      } catch (e) {
+      const guid = await api.contactSave({ ...stand, guid: "" }, null).catch((e: unknown) => {
         why = e;
+        return null;
+      });
+      if (guid === null) {
         setContacts((all) => all.filter((c) => c.guid !== stand.guid));
         continue;
       }
@@ -903,7 +932,9 @@ export function ContactsView() {
   };
   const undo = useUndoDelete(restoreContacts, { editing: () => draft !== null });
   const listsNow = useRef(lists);
-  listsNow.current = lists;
+  useLayoutEffect(() => {
+    listsNow.current = lists;
+  });
 
   /**
    * Deleting a person is not something to discover by accident. Inside a list, icloud.com
@@ -960,12 +991,10 @@ export function ContactsView() {
         if (keeping?.card.methods.some((m) => m.kind === "address")) {
           keeping.addresses = await contactsApi.addresses(guid).catch(() => null);
         }
-        try {
-          await api.contactDelete(guid);
-        } catch (e) {
+        await api.contactDelete(guid).catch((e: unknown) => {
           kept.push(guid);
           why = e;
-        }
+        });
       }
       release();
       step.went = step.went.filter((x) => !kept.includes(x.card.guid));
@@ -978,7 +1007,7 @@ export function ContactsView() {
       }
       settleWrite();
     },
-    [settleWrite, hold, undo.offer, undo.forget]
+    [settleWrite, hold, undo, plural, t]
   );
   const removeContact = useCallback((guid: string) => removeContacts([guid]), [removeContacts]);
 
@@ -1002,8 +1031,8 @@ export function ContactsView() {
   // Who is still here of those picked — a search or a list change narrows them.
   const pickedPeople = useMemo(() => {
     const chosen = new Set(picked);
-    return sortedContacts(shown.filter((c) => chosen.has(c.guid)));
-  }, [shown, picked]);
+    return sortedContacts(shown.filter((c) => chosen.has(c.guid)), sortOrder);
+  }, [shown, picked, sortOrder]);
   const multi = pickedPeople.length > 1;
   /** Who is selected — everyone picked, or the open card — told to the list's rows one by one. */
   const chosen = useChosen(multi ? picked : openGuid ? [openGuid] : []);
@@ -1029,22 +1058,15 @@ export function ContactsView() {
    * Sorted once per change to who is shown, not on every render: typing in the card's form
    * re-sorted the whole address book with each key, and redrew every row with it.
    */
-  // Sort By, changed in Settings: the list is sorted again, and each name bolds the part it is
-  // sorted by.
-  const [byFirst, setByFirst] = useState(() => sortBy() === "first");
-  useEffect(() => onSortByChange(() => setByFirst(sortBy() === "first")), []);
-  const sorted = useMemo(() => sortedContacts(shown), [shown, byFirst]);
+  const sorted = useMemo(() => sortedContacts(shown, sortOrder), [shown, sortOrder]);
   /** Each person's letter, worked out once per list rather than twice per row per render. */
   const lettered = useMemo(() => {
-    let before = "";
-    return sorted.map((c, i) => {
-      const letter = letterOf(c);
-      const starts = i === 0 || letter !== before;
-      before = letter;
-      return { contact: c, letter, starts };
-    });
-  }, [sorted]);
-  const rowsRef = useRef<HTMLUListElement | null>(null);
+    const letters = sorted.map((c) => letterOf(c, sortOrder));
+    return sorted.map((c, i) => ({ contact: c, letter: letters[i], starts: i === 0 || letters[i] !== letters[i - 1] }));
+  }, [sorted, sortOrder]);
+  useLayoutEffect(() => {
+    drawnLists.current = { inList, sorted };
+  });
   /** The row a drag began on, drawn wherever the list scrolls so its drag ends where it began. */
   const [dragFrom, setDragFrom] = useState<string | null>(null);
   // Only the rows in view are drawn (lib/windowed). A row under its letter is one line with it,
@@ -1075,21 +1097,16 @@ export function ContactsView() {
   useArrivals(rowsRef, contactIds, `${list}\u0000${query.trim()}`, outbox.waiting.size > 0);
   const [listFocused, setListFocused] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  /** The row for a person brought into view and given focus, as the arrows and the index do. */
-  const showRow = (guid: string, focus: boolean) =>
-    requestAnimationFrame(() => {
-      const row = rowsRef.current?.querySelector<HTMLButtonElement>(`.contact-row[data-guid="${CSS.escape(guid)}"]`);
-      row?.scrollIntoView({ block: "nearest" });
-      if (focus) row?.focus({ preventScroll: true });
-    });
 
   /**
    * What a row does, as one object that never changes, so a row is redrawn only when what it
    * shows changes — with a long address book, a click redrew every row in it. The handlers
    * read the selection as it is at the moment they run.
    */
-  const latest = useRef({ picked, openGuid, sorted });
-  latest.current = { picked, openGuid, sorted };
+  const latest = useRef<{ picked: string[]; openGuid: string | null; sorted: Contact[] }>({ picked: [], openGuid: null, sorted: [] });
+  useLayoutEffect(() => {
+    latest.current = { picked, openGuid, sorted };
+  });
   const rowActions = useMemo<RowActions>(
     () => ({
       click: (contact, e) => {
@@ -1137,7 +1154,9 @@ export function ContactsView() {
         setContactMenu({ x: e.clientX, y: e.clientY, alignRight: false, contact, lists: false });
       },
     }),
-    [],
+    // Setters, which never change: listed because the React Compiler checks this memo against
+    // what it reads, and cannot tell these two are setters.
+    [setPicked, setContactMenu],
   );
 
   /** The letters the shown names begin with, for the index down the list's edge. */
@@ -1163,8 +1182,7 @@ export function ContactsView() {
   // widens the selection — Return edits the card, Delete deletes it, and Escape leaves a card
   // being written unsaved.
   const listsColumn = useRef<HTMLElement | null>(null);
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  keys.current = (e: KeyboardEvent) => {
+  const keys = useEffectEvent((e: KeyboardEvent) => {
     // Keys an input method is still composing with are its own: Return confirming a candidate
     // in the search opened the first match, Escape cancelling one left the card being written.
     if (e.defaultPrevented || composing(e)) return;
@@ -1241,7 +1259,7 @@ export function ContactsView() {
       // Return in the search field goes to the first match, as Contacts does.
       // Pressed before the search caught up with the last key, it goes to the first of what
       // was typed, not of what the list still shows.
-      const first = query === search ? sorted[0] : firstContact(searchBook(inList, search));
+      const first = query === search ? sorted[0] : firstContact(searchBook(inList, search), sortOrder);
       if (e.key === "Enter" && first) {
         e.preventDefault();
         setQuery(search);
@@ -1262,9 +1280,9 @@ export function ContactsView() {
       if (multi) void removeMany(pickedPeople);
       else if (open) askDelete(open);
     }
-  };
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => keys.current(e);
+    const onKey = (e: KeyboardEvent) => keys(e);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -1581,7 +1599,7 @@ export function ContactsView() {
                 m.kind === "address" && draft.guid ? null : !EDITABLE_KINDS.has(m.kind) ? (
                   // A new card's address lines, from a vCard: kept as they came.
                   <li key={index} className="contact-method-fixed">
-                    <span>{kindWord(m.kind)}</span>
+                    <span>{kindWord(words, m.kind)}</span>
                     <span className="contact-address">{m.value}</span>
                   </li>
                 ) : (
@@ -1595,7 +1613,7 @@ export function ContactsView() {
                       options={KINDS.map((k) => ({ value: k.value, label: t(k.label as Key) }))}
                     />
                   ) : (
-                    <span className="contact-kind-fixed">{kindWord(m.kind)}</span>
+                    <span className="contact-kind-fixed">{kindWord(words, m.kind)}</span>
                   )}
                   {(() => {
                     const standard = OFFERED[m.kind] ?? [];
@@ -1622,7 +1640,7 @@ export function ContactsView() {
                           }}
                           options={[
                             ...(m.label === null && !custom ? [{ value: "", label: t("contacts.noLabel") }] : []),
-                            ...standard.map((v) => ({ value: v, label: labelText(v) })),
+                            ...standard.map((v) => ({ value: v, label: labelText(words, v) })),
                             ...(fixedList ? [] : [{ value: CUSTOM, label: t("contacts.custom") }]),
                           ]}
                         />
@@ -1898,7 +1916,7 @@ export function ContactsView() {
             <dl className="contact-methods">
               {(structured ? open.methods.filter((m) => m.kind !== "address") : open.methods).map((m, i) => {
                 const key = `${m.kind}-${i}`;
-                const label = (m.label && labelText(m.label)) || kindWord(m.kind);
+                const label = (m.label && labelText(words, m.label)) || kindWord(words, m.kind);
                 return (
                 <div key={key}>
                   {/* The label copies what is beside it, as a click on one does in Contacts. */}
@@ -1920,9 +1938,9 @@ export function ContactsView() {
                     ) : m.kind === "phone" ? (
                       <a href={`tel:${m.value.replace(/[^\d+#*,;]/g, "")}`}>{m.value}</a>
                     ) : m.kind === "url" ? (
-                      webHref(m.value) ? <a href={webHref(m.value)!}>{m.value}</a> : <span title={refusedLink()}>{m.value}</span>
+                      webHref(m.value) ? <a href={webHref(m.value)!}>{m.value}</a> : <span title={refusedLink(words)}>{m.value}</span>
                     ) : m.kind === "date" ? (
-                      dateWords(m.value)
+                      dateWords(words, m.value)
                     ) : m.kind === "profile" && profileHref(m.label, m.value) ? (
                       <a href={profileHref(m.label, m.value)!}>{m.label?.toUpperCase() === "TWITTER" ? `@${m.value.replace(/^@+/, "")}` : m.value}</a>
                     ) : m.kind === "address" ? (
@@ -1940,7 +1958,7 @@ export function ContactsView() {
               })}
               {structured?.map((a, i) => {
                 const key = `postal-${i}`;
-                const label = (a.label && labelText(a.label)) || "address";
+                const label = (a.label && labelText(words, a.label)) || "address";
                 const text = formatAddress(a);
                 return (
                   <div key={key} className="contact-postal">
@@ -1966,7 +1984,7 @@ export function ContactsView() {
               {open.birthday && (
                 <div>
                   <dt>{t("contacts.label.birthday")}</dt>
-                  <dd>{dateWords(open.birthday)}</dd>
+                  <dd>{dateWords(words, open.birthday)}</dd>
                 </div>
               )}
             </dl>
@@ -2183,9 +2201,9 @@ function ListRow({
   name,
   count,
   current,
-  everyone = false,
-  menuOpen = false,
-  dropping = false,
+  everyone,
+  menuOpen,
+  dropping,
   onOpen,
   onMenu,
   onDragOver,
@@ -2393,7 +2411,8 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
   onCustom: (custom: boolean) => void;
   onRemove: () => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const match = ADDRESS_LABELS.find((v) => v === address.label?.toUpperCase());
   const typing = custom || (address.label !== null && !match);
   const field = (part: (typeof ADDRESS_PARTS)[number], extra?: { autoFocus?: boolean }) => (
@@ -2421,7 +2440,7 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
         }}
         options={[
           ...(address.label === null && !typing ? [{ value: "", label: t("contacts.noLabel") }] : []),
-          ...ADDRESS_LABELS.map((v) => ({ value: v, label: labelText(v) })),
+          ...ADDRESS_LABELS.map((v) => ({ value: v, label: labelText(words, v) })),
           { value: CUSTOM, label: t("contacts.custom") },
         ]}
       />
