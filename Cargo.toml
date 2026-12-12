@@ -52,3 +52,13 @@ codegen-units = 1
 strip = "symbols"
 panic = "unwind"
 
+
+# The Windows tests in CI (windows.yml): the release's code (optimised, no debug assertions,
+# unwinding) without its link-time work, which each of the ~26 test binaries paid again (thin LTO
+# with one codegen unit: 13-20 minutes of compiling before any test ran). Nothing built with it
+# is shipped; the installers are built and checked with `release`.
+[profile.ci-test]
+inherits = "release"
+lto = false
+codegen-units = 16
+strip = false

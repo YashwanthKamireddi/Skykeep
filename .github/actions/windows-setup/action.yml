@@ -12,6 +12,11 @@ inputs:
   save:
     description: Keep this run's caches ("true" only for main's own commit, on main)
     default: "false"
+  # Whose compiled crates: the installers' (`windows-release`) or the tests' (`windows-test`,
+  # built with the ci-test profile, Cargo.toml).
+  cache:
+    description: The Rust cache's name
+    default: windows-release
 
 runs:
   using: composite
@@ -36,11 +41,11 @@ runs:
           console.log(`@tauri-apps/api ${npm}, tauri crate ${rust}`);
           if (mm(npm) !== mm(rust)) { console.error("Tauri npm package and crate differ: align them"); process.exit(1); }'
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-    # One cache for both jobs: the tests and the installers compile the same crates in release
-    # mode with the same flags, so whichever finishes first keeps it for the next run.
+    # The installers' crates (release) and the tests' (ci-test) are compiled differently, so
+    # each has its own cache, both kept current by windows-cache.yml.
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
-        shared-key: windows-release
+        shared-key: ${{ inputs.cache }}
         # Saved from main's own commit only: a tag's or a branch's copy is never read again, and
         # only fills the repository's 10 GB of caches until main's own are evicted.
         save-if: ${{ inputs.save == 'true' }}

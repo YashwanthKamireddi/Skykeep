@@ -54,3 +54,25 @@ jobs:
         run: |
           cargo build --release -p quince-thumbs --locked
           npx tauri build --config packaging/windows/bundle-windows.json --no-bundle
+
+  # The tests' crates, as windows.yml's `tests` compiles them (the ci-test profile, the same
+  # flags and packages), compiled and not run, so their cache is current too.
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          cache: windows-test
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+      - name: The tests, compiled
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: >-
+          cargo nextest run --no-run --cargo-profile ci-test --workspace --exclude quince-mobile
+          --exclude uniffi-bindgen --exclude quince-probe --lib --bins --tests --locked

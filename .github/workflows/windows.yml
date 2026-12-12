@@ -82,12 +82,14 @@ jobs:
       - uses: ./.github/actions/windows-setup
         with:
           save: ${{ github.ref == 'refs/heads/main' && inputs.ref == '' }}
+          cache: windows-test
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest
       - name: Tests, on Windows
-        # In release mode, with the build's flags, so both jobs share one cache; tests only (the
-        # probe examples are live tools for Linux, not tests). nextest, with the ci-windows
+        # The ci-test profile (Cargo.toml): the release's optimised code without its link-time
+        # work, with the build's flags; tests only (the probe examples are live tools for Linux,
+        # not tests). nextest, with the ci-windows
         # profile (.config/nextest.toml): every core, hung tests stopped, the slow named; the
         # scale tests run on Linux and the Explorer test in its own job below. The phone's engine
         # (quince-mobile), its Kotlin bindings writer (uniffi-bindgen) and the Linux probe never
@@ -97,7 +99,7 @@ jobs:
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
         run: >-
-          cargo nextest run --release --workspace --exclude quince-mobile --exclude uniffi-bindgen
+          cargo nextest run --cargo-profile ci-test --workspace --exclude quince-mobile --exclude uniffi-bindgen
           --exclude quince-probe --lib --bins --tests --locked --profile ci-windows
 
   # iCloud Drive in File Explorer on this Windows: a cloud folder registered, listed and read by
