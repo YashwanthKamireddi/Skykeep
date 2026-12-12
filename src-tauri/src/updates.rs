@@ -15,6 +15,9 @@
 //!
 //! A check made on its own that fails (offline, GitHub busy) is never said. One asked for in
 //! Settings is, plainly. A download that fails its signature is never installed, and says so.
+//!
+//! A version this PC went back from because it couldn't start (rollback.rs) is never offered
+//! here again.
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -110,25 +113,43 @@ pub fn this_install(app: &AppHandle) -> Install {
         false
     };
     let flatpak = std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists();
-    // Scoop records the install in the folder it unpacks an app to: scoop-install.json, or
-    // install.json beside manifest.json in older Scoop.
-    let scoop = cfg!(windows)
-        && std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(Path::to_path_buf))
-            .is_some_and(|dir| {
-                dir.join("scoop-install.json").is_file()
-                    || (dir.join("install.json").is_file() && dir.join("manifest.json").is_file())
-            });
     install_kind(
         std::env::consts::OS,
         tauri::utils::platform::bundle_type(),
         appimage,
         flatpak,
         crate::package::packaged(),
-        scoop,
+        scooped(),
         cfg!(debug_assertions),
     )
+}
+
+/// [`this_install`] on Windows before Tauri has started (rollback.rs), where it needs nothing
+/// of the app: no AppImage or Flatpak there.
+#[cfg(windows)]
+pub fn install_before_start() -> Install {
+    install_kind(
+        "windows",
+        tauri::utils::platform::bundle_type(),
+        false,
+        false,
+        crate::package::packaged(),
+        scooped(),
+        cfg!(debug_assertions),
+    )
+}
+
+/// Whether Scoop unpacked this copy: it records the install in the folder it unpacks an app to,
+/// scoop-install.json, or install.json beside manifest.json in older Scoop.
+fn scooped() -> bool {
+    cfg!(windows)
+        && std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf))
+            .is_some_and(|dir| {
+                dir.join("scoop-install.json").is_file()
+                    || (dir.join("install.json").is_file() && dir.join("manifest.json").is_file())
+            })
 }
 
 /// Whether `offered` is an update to `current`: newer, and a full release. Never a downgrade,
@@ -474,6 +495,10 @@ fn restore(app: &AppHandle) {
     let restored = (|| {
         let raw: serde_json::Value = serde_json::from_slice(&std::fs::read(&release).ok()?).ok()?;
         let update = updater(app).ok()?.restore_update(raw).ok()??;
+        // A version this PC went back from (rollback.rs) is never installed again.
+        if crate::rollback::refused_here(&update.version) {
+            return None;
+        }
         let bytes = std::fs::read(&package).ok()?;
         update.verify(&bytes).ok()?;
         Some(update)
@@ -519,6 +544,22 @@ async fn check(app: &AppHandle, asked: bool) -> bool {
         Err(e) => Err(e),
     };
     let mut i = updates.lock();
+    let found = match found {
+        // A version this PC went back from: as if there were none, and what was kept of it goes.
+        Ok(Some(update)) if crate::rollback::refused_here(&update.version) => {
+            if i.update
+                .as_ref()
+                .is_some_and(|u| u.version == update.version)
+            {
+                i.update = None;
+                if i.staged.take().is_some() {
+                    unstage(app);
+                }
+            }
+            Ok(None)
+        }
+        other => other,
+    };
     let reached = match found {
         Ok(Some(update)) => {
             i.checked_at = Some(unix_now());

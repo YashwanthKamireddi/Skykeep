@@ -146,6 +146,11 @@ glib = "0.18"
 # build wry already compiles, so nothing new is built.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 
+[features]
+# Only for windows.yml's rollback job, never a release: an update that can't start, one version
+# on, crashing natively a few seconds after its first page draws (rollback.rs, `proof`).
+crash-after-window = []
+
 [dev-dependencies]
 tempfile = "3"
 # A stand-in for Apple's contacts service, for sending a merge twice (contacts_merge.rs).

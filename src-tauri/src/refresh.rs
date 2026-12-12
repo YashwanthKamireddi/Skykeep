@@ -349,12 +349,18 @@ pub async fn as_of(data: &LibraryLock, reports: &[ServiceReport]) -> Option<i64>
 /// (275 KB), copied through the frames of the main thread that starts it. On Windows' 1 MiB
 /// main stack that ended Skykeep with a stack overflow as the first sync began (#434, #444,
 /// #512). Boxed, a caller holds a pointer (tests: `command_futures`).
+///
+/// Each pass is counted while it runs: a start signed in has come up only once one has finished
+/// with none still running (rollback.rs), as #512's overflow came in the first.
 fn run<'a>(
     client: &'a Arc<Mutex<Client>>,
     data: &'a LibraryLock,
     services: &'a [&'a str],
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Refresh> + Send + 'a>> {
-    Box::pin(pass(client, data, services))
+    Box::pin(async move {
+        let _running = crate::rollback::Pass::begin();
+        pass(client, data, services).await
+    })
 }
 
 async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]) -> Refresh {

@@ -78,6 +78,7 @@ mod recover;
 mod refresh;
 mod reminders_cmds;
 mod report;
+mod rollback;
 use quince_backup::saving;
 mod send;
 // Skykeep's results in GNOME's and KDE's own search, on the session bus.
@@ -1315,8 +1316,10 @@ fn read_session(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = SessionFacts::of(&reading);
             auth.read.store(true, Ordering::Release);
+            let signed_in = reading.has_stored_session();
             drop(reading);
             timing::mark("session read");
+            rollback::session_read(signed_in);
             work.done();
         });
     if let Err(e) = spawned {
@@ -1363,6 +1366,7 @@ fn open_library(app: tauri::AppHandle, dir: PathBuf, opening: library_lock::Open
             adopt_writer(&mut library);
             opening.open(&app.state::<Data>().0, library);
             timing::mark("library open");
+            rollback::library_open();
             work.done();
         });
     if let Err(e) = spawned {
@@ -7050,6 +7054,8 @@ pub(crate) fn tiling_compositor() -> bool {
 #[tauri::command]
 fn window_ready(app: tauri::AppHandle, window: tauri::WebviewWindow, needs_you: Option<bool>) {
     timing::mark(format_args!("window_ready {}", window.label()));
+    // A page drew: the first part of a start coming up (rollback.rs).
+    rollback::page_drew();
     // An app's own window (Notes, Reminders…): shown once it has drawn.
     // Only while its first show is still owed: a window closed since, or a page loaded again,
     // is never brought back by it (first_show).
@@ -7195,6 +7201,8 @@ fn download_record() -> Vec<quince_record::Day> {
 fn wind_down(app: &tauri::AppHandle) {
     static ENDING: AtomicBool = AtomicBool::new(false);
     if !ENDING.swap(true, Ordering::SeqCst) {
+        // Ended as Quit ends it: a start of an update on trial is not a failed one (rollback.rs).
+        rollback::ended();
         // Where each window was, kept before the quick exit below skips the usual teardown.
         save_window_places(app);
         let _ = quince_record::RECORD.save(&state_dir(app).join("download-record.json"));
@@ -8200,6 +8208,9 @@ fn main() {
         mount::forget_on_uninstall();
         return;
     }
+    // On Windows, an update that never got as far as coming up, twice in a row, is put back:
+    // this launch opens the version kept from before instead, and ends here (rollback.rs).
+    rollback::at_launch();
     // Started by an update: the version it replaced finishes exiting first, so this launch is
     // not handed to it as a second one (single instance, below).
     updates::after_update();
@@ -8622,6 +8633,8 @@ fn main() {
                 }
                 Ok(None) => {
                     eprintln!("Skykeep is already running.");
+                    // Handed over, not a start that failed (rollback.rs).
+                    rollback::ended();
                     std::process::exit(0);
                 }
                 // Neither a lock nor its stand-in: never run beside another unseen.

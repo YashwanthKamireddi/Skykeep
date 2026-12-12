@@ -855,6 +855,13 @@ fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
     }
 }
 
+/// Whether a Skykeep is running under `id`: a launch now is handed to it (`at_launch`), so it
+/// is no start of its own (rollback.rs).
+#[cfg(windows)]
+pub fn running(id: &str) -> bool {
+    instance::running(id)
+}
+
 /// Whether a Skykeep is running under an identifier, and handing a launch to it: the same
 /// channel tauri-plugin-single-instance listens on, so the running one opens what was asked
 /// for (`--app notes`, a file) exactly as it would for a launch under its own identifier.

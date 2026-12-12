@@ -67,7 +67,9 @@ Apple's password reset page, open in your browser. On Windows and Linux:
   nothing about you. You can turn this off in Settings ▸ Software Update. Copies from the
   Microsoft Store, the Snap Store, COPR, the AUR, Flatpak, a `.deb` or an `.rpm` are
   updated by those and never contact GitHub themselves. GitHub, like any website, sees the
-  request come from your network address.
+  request come from your network address. If an update to a copy from the Windows installer
+  or the `.msi` can't start, Skykeep opens the version you had before, from a copy kept on
+  your computer, and reports nothing.
 
 Settings ▸ What Skykeep Talks To lists every address your copy can reach, and
 [SECURITY.md](.github/SECURITY.md) shows the code that holds it to that.
@@ -119,4 +121,4 @@ Privacy questions: open an issue at https://github.com/YashwanthKamireddi/Skykee
 anything you would rather not post in public, use a private report:
 https://github.com/YashwanthKamireddi/Skykeep/security/advisories/new
 
-Last updated: 11 November 2026
+Last updated: 12 December 2026

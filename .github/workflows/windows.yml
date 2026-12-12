@@ -3,12 +3,17 @@
 #              own machine;
 #      explorer — at the same time, on another: iCloud Drive in File Explorer;
 #      build — at the same time, on a third: the .msi and the per-user .exe installer;
+#      broken — and on a fourth, with the tests: this commit one version on, built to crash
+#               natively a few seconds after its window is up, for `rollback`;
 #   2. smoke — the .exe installed silently, Skykeep launched, its window seen on screen, and a
 #              screenshot kept, so an installer that cannot even start is never handed over;
 #              then each app's Start-menu entry and window checked for its own app ID, the jump
 #              list's tasks found, and the uninstaller seen to take every entry away;
 #      upgrade — beside it: the latest published release installed and run, then this build
 #              installed over it and started twice, as an update meets people;
+#      rollback — beside them, with the tests: this build installed until it has come up, then
+#              `broken` installed over it as the in-app updater installs; its starts fail, and
+#              the version kept from before opens instead, by itself (src-tauri/src/rollback.rs);
 #   ui       — every interface suite in Edge, only when asked for: Edge is the Chromium engine
 #              scripts/check.sh runs every suite in, and ci.yml the key ones on each push.
 # Run by hand (Actions → Windows build → Run workflow) or by a release (release.yml); never on
@@ -346,6 +351,54 @@ jobs:
             target/release/bundle/SHA256SUMS-windows.txt
           if-no-files-found: error
 
+  # An update that can't start, for `rollback` to be proven against: this commit one version on,
+  # built with `crash-after-window` (src-tauri/Cargo.toml), which crashes natively a few seconds
+  # after its first page draws: a stack overflow, as #512's was. Its own machine, beside `build`;
+  # the .exe installer only, never signed, never published (release.yml leaves its artifact out,
+  # and its file's name matches nothing a release takes).
+  broken:
+    if: ${{ inputs.test_first }}
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # Never saves: `build` keeps the compiled crates this reuses.
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: "false"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-bundler-tools-wix314-nsis-v1
+      - name: One version on, crashing after its window is up
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: |
+          set -euo pipefail
+          # The thumbnail provider the installer carries, built while the lockfile is as committed.
+          cargo build --release -p quince-thumbs --locked
+          # One version on, in both places the program reads it from (the updater compares
+          # tauri.conf.json's; rollback.rs notes Cargo's): cargo updates the lockfile to match.
+          v=$(jq -r .version src-tauri/tauri.conf.json)
+          next=$(awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }' <<< "$v")
+          jq --arg v "$next" '.version = $v' src-tauri/tauri.conf.json > "$RUNNER_TEMP/tauri.conf.json"
+          mv "$RUNNER_TEMP/tauri.conf.json" src-tauri/tauri.conf.json
+          sed -i "0,/^version = \"$v\"/s//version = \"$next\"/" src-tauri/Cargo.toml
+          grep -qx "version = \"$next\"" src-tauri/Cargo.toml
+          npx tauri build --config packaging/windows/bundle-windows.json --bundles nsis --features crash-after-window
+          mkdir proof
+          cp target/release/bundle/nsis/*-setup.exe "proof/rollback-proof-update-$next.exe"
+          ls -l proof
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rollback-proof-update
+          path: proof/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
   # A release: the .msi and the .exe signed for the in-app updater, each .sig beside its
   # installer in the same artifact, by a job that runs nothing of the build's (sign-updater.yml).
   sign:
@@ -433,7 +486,10 @@ jobs:
           $old = Get-ChildItem old -Filter *-setup.exe | Select-Object -First 1
           $new = Get-ChildItem dist -Recurse -Filter *-setup.exe | Select-Object -First 1
           function Start-Checked([string]$label) {
-            $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter skykeep.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            # Where the installer put it, as Windows' list of programs says: a search of Local app
+            # data also finds the copy of the last good version kept there (rollback.rs).
+            $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Skykeep" -ErrorAction SilentlyContinue
+            $exe = if ($key) { Get-Item (Join-Path $key.InstallLocation.Trim('"') "skykeep.exe") -ErrorAction SilentlyContinue }
             if (-not $exe) { throw "[$label] Skykeep is not installed" }
             $err = "$env:RUNNER_TEMP\stderr-$label.txt"
             $env:SKYKEEP_TIMING = "1"
@@ -464,6 +520,174 @@ jobs:
           # Crash reports only: the folder also keeps crash.rs's count of failed starts.
           $crashes = Get-ChildItem "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep\crashes" -Filter "crash-*.txt" -ErrorAction SilentlyContinue
           if ($crashes) { $crashes | ForEach-Object { Get-Content $_.FullName }; throw "Skykeep wrote crash reports during the update" }
+
+  # An update that can't start, put back by itself (src-tauri/src/rollback.rs), proven here and
+  # never on anyone's PC. This build is installed and started until it has come up (noted as this
+  # PC's good version, its program kept); then `broken` is installed over it as the in-app updater
+  # installs (/P /UPDATE). Its first two starts show their window and crash; the third launch says
+  # so and opens the kept copy, which stays up; a launch while that runs is handed to it, and one
+  # after it is quit goes straight to it again, without a word.
+  rollback:
+    needs: [build, sign, broken]
+    if: ${{ !cancelled() && inputs.test_first && needs.build.result == 'success' && needs.broken.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: skykeep-windows
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rollback-proof-update
+          path: broken
+      - name: This build, then an update that can't start, put back
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # A crash ends the process at once, with no Windows Error Reporting dialog holding it.
+          $wer = "HKCU:\Software\Microsoft\Windows\Windows Error Reporting"
+          New-Item $wer -Force | Out-Null
+          Set-ItemProperty $wer -Name DontShowUI -Value 1 -Type DWord
+          $data = "$env:LOCALAPPDATA\io.github.yashwanthkamireddi.Skykeep"
+          $stateFile = "$data\rollback\state.json"
+          $kept = "$data\rollback\previous"
+          $keptExe = "$kept\skykeep.exe"
+          $good = Get-ChildItem dist -Recurse -Filter *-setup.exe | Select-Object -First 1
+          $bad = Get-ChildItem broken -Recurse -Filter *.exe | Select-Object -First 1
+          $n = [regex]::Match($good.Name, '^Skykeep_(.+)_x64-setup\.exe$').Groups[1].Value
+          $next = [regex]::Match($bad.Name, '^rollback-proof-update-(.+)\.exe$').Groups[1].Value
+          if (-not $n -or -not $next) { throw "no versions in '$($good.Name)' and '$($bad.Name)'" }
+          "this build: $n; the update that can't start: $next"
+          function State { if (Test-Path $stateFile) { Get-Content $stateFile -Raw | ConvertFrom-Json } }
+          function Installed {
+            $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Skykeep"
+            [pscustomobject]@{ Exe = Join-Path $key.InstallLocation.Trim('"') "skykeep.exe"; Version = $key.DisplayVersion }
+          }
+          function Kept-Process { Get-Process skykeep -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $keptExe } | Select-Object -First 1 }
+          Add-Type -Namespace Win -Name U -MemberDefinition '
+            public delegate bool EnumProc(System.IntPtr h, System.IntPtr l);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, System.IntPtr l);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool EnumChildWindows(System.IntPtr parent, EnumProc f, System.IntPtr l);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
+            [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
+            [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetClassName(System.IntPtr h, System.Text.StringBuilder s, int n);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint msg, System.IntPtr w, System.IntPtr l);
+          '
+          function Text-Of([IntPtr]$h) { $sb = New-Object System.Text.StringBuilder 1024; [void][Win.U]::GetWindowText($h, $sb, 1024); $sb.ToString() }
+          function Class-Of([IntPtr]$h) { $sb = New-Object System.Text.StringBuilder 256; [void][Win.U]::GetClassName($h, $sb, 256); $sb.ToString() }
+          # Every visible top-level window of a process: its title and class.
+          function Windows-Of([int]$procId) {
+            $found = New-Object System.Collections.Generic.List[object]
+            [Win.U]::EnumWindows({ param($h, $l)
+              $owner = 0; [void][Win.U]::GetWindowThreadProcessId($h, [ref]$owner)
+              if ($owner -eq $procId -and [Win.U]::IsWindowVisible($h)) { $found.Add([pscustomobject]@{ Handle = $h; Title = (Text-Of $h); Class = (Class-Of $h) }) }
+              $true }, [IntPtr]::Zero) | Out-Null
+            $found
+          }
+          # What a message box says: the longest text of the controls in it.
+          function Said([IntPtr]$box) {
+            $texts = New-Object System.Collections.Generic.List[string]
+            [Win.U]::EnumChildWindows($box, { param($h, $l) if ((Class-Of $h) -eq "Static") { $texts.Add((Text-Of $h)) }; $true }, [IntPtr]::Zero) | Out-Null
+            $texts | Sort-Object Length -Descending | Select-Object -First 1
+          }
+          $env:SKYKEEP_TIMING = "1"
+
+          # 1. This build installed and started until it has come up: its version noted as this
+          #    PC's good one, its program kept, with what the installer put beside it.
+          Start-Process $good.FullName -ArgumentList "/S" -Wait
+          $app = Installed
+          if ($app.Version -ne $n) { throw "installed $($app.Version), not $n" }
+          $p = Start-Process $app.Exe -PassThru -RedirectStandardError "$env:RUNNER_TEMP\good.txt"
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Seconds 1
+            if ($p.HasExited) { Get-Content "$env:RUNNER_TEMP\good.txt"; throw "$n exited on start (code $($p.ExitCode))" }
+            $s = State
+            if ($s.good -eq $n -and (Test-Path "$kept\version.txt") -and (Get-Content "$kept\version.txt") -eq $n) { break }
+          }
+          if ($i -ge 120) { Get-Content "$env:RUNNER_TEMP\good.txt"; throw "$n never came up and was kept: $(State | ConvertTo-Json -Compress)" }
+          foreach ($f in "skykeep.exe", "quince_thumbs.dll", "icons\notes.ico") { if (-not (Test-Path "$kept\$f")) { throw "the kept copy lacks $f" } }
+          if (Test-Path "$kept\uninstall.exe") { throw "the kept copy took the uninstaller" }
+          "$n came up after $i s: noted as good, its program kept ({0:N1} MB)" -f ((Get-ChildItem $kept -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          Stop-Process -Id $p.Id -Force
+          $p.WaitForExit(15000) | Out-Null
+
+          # 2. The update that can't start, installed over it as the in-app updater installs one.
+          Start-Process $bad.FullName -ArgumentList "/P", "/UPDATE" -Wait
+          $app = Installed
+          if ($app.Version -ne $next) { throw "the update left $($app.Version) installed, not $next" }
+
+          # 3. Its first two starts: each draws its window, then crashes, natively.
+          foreach ($try in 1, 2) {
+            $err = "$env:RUNNER_TEMP\update-$try.txt"
+            $p = Start-Process $app.Exe -PassThru -RedirectStandardError $err
+            # Its handle taken now: without it, PowerShell never learns the exit code.
+            $null = $p.Handle
+            if (-not $p.WaitForExit(90000)) { throw "start $try of $next is still running after 90 s" }
+            $drew = [bool](Select-String -Path $err -Pattern "window_ready" -Quiet)
+            $overflowed = [bool](Select-String -Path $err -Pattern "overflowed its stack" -Quiet)
+            "start $try of ${next}: page drawn $drew, stack overflow $overflowed, exit 0x{0:X8}" -f $p.ExitCode
+            if (-not $drew -or -not $overflowed) { Get-Content $err; throw "start $try of $next didn't fail as built to" }
+            # On trial, this start under way and each one before it counted as failed.
+            $s = State
+            if ($s.trial.version -ne $next -or -not $s.trial.running -or $s.trial.failed -ne ($try - 1)) { throw "start $try of $next is not on trial as it should be: $($s | ConvertTo-Json -Compress)" }
+          }
+
+          # 4. The third launch says so, and opens the kept copy instead.
+          $err = "$env:RUNNER_TEMP\update-3.txt"
+          $p = Start-Process $app.Exe -PassThru -RedirectStandardError $err
+          $null = $p.Handle
+          $box = $null
+          for ($i = 0; $i -lt 60 -and -not $box -and -not $p.HasExited; $i++) {
+            Start-Sleep -Seconds 1
+            $box = Windows-Of $p.Id | Where-Object { $_.Class -eq "#32770" -and $_.Title -eq "Skykeep" } | Select-Object -First 1
+          }
+          if (-not $box) { Get-Content $err -ErrorAction SilentlyContinue; throw "the third launch said nothing (ended: $($p.HasExited))" }
+          $said = Said $box.Handle
+          "it says: $said"
+          if ($said -notlike "Skykeep $next couldn't start on this PC*" -or $said -notlike "*Skykeep $n, is opening instead*") { throw "not what it should say" }
+          # OK, as a person presses it (WM_COMMAND, IDOK).
+          [void][Win.U]::PostMessage($box.Handle, 0x0111, [IntPtr]1, [IntPtr]::Zero)
+          if (-not $p.WaitForExit(30000)) { throw "the launch that goes back didn't hand over" }
+          if ($p.ExitCode -ne 0) { throw "the launch that goes back ended with $($p.ExitCode)" }
+
+          # 5. The kept copy runs: this build's version, its window up, still running well past
+          #    the point the update crashed; the update refused here, this build still the good one.
+          $k = $null
+          for ($i = 0; $i -lt 30 -and -not $k; $i++) { Start-Sleep -Seconds 1; $k = Kept-Process }
+          if (-not $k) { throw "the kept copy isn't running" }
+          $version = (Get-Item $keptExe).VersionInfo.ProductVersion
+          if ($version -notlike "$n*") { throw "the kept copy is $version, not $n" }
+          for ($i = 0; $i -lt 60 -and -not ((Windows-Of $k.Id).Title -contains "Skykeep"); $i++) { Start-Sleep -Seconds 1 }
+          if (-not ((Windows-Of $k.Id).Title -contains "Skykeep")) { Get-Content $err; throw "the kept copy shows no window" }
+          Start-Sleep -Seconds 25
+          if ($k.HasExited) { Get-Content $err; throw "the kept copy closed by itself" }
+          $s = State
+          if ($s.good -ne $n -or @($s.refused) -notcontains $next -or $s.trial) { throw "after going back: $($s | ConvertTo-Json -Compress)" }
+          "$n runs instead of ${next}: its window up, still running, $next refused here"
+
+          # 6. A launch while it runs is handed to it: still one Skykeep, and no crash.
+          $q = Start-Process $app.Exe -PassThru
+          if (-not $q.WaitForExit(30000)) { throw "a second launch wasn't handed over" }
+          Start-Sleep -Seconds 3
+          $all = @(Get-Process skykeep -ErrorAction SilentlyContinue)
+          if ($k.HasExited -or $all.Count -ne 1) { throw "after a second launch: $($all.Count) running, kept copy ended: $($k.HasExited)" }
+          "a second launch went to the kept copy"
+
+          # 7. Quit, then launched again: straight to the kept copy, without a word (a message
+          #    box would hold this launch open).
+          Stop-Process -Id $k.Id -Force
+          $k.WaitForExit(15000) | Out-Null
+          $p = Start-Process $app.Exe -PassThru
+          if (-not $p.WaitForExit(30000)) { throw "the launch after a quit didn't hand over at once" }
+          $k = $null
+          for ($i = 0; $i -lt 30 -and -not $k; $i++) { Start-Sleep -Seconds 1; $k = Kept-Process }
+          if (-not $k) { throw "launched again, the kept copy didn't open" }
+          "launched again: straight to the kept copy"
+          Stop-Process -Id $k.Id -Force
+          if (-not (Test-Path "$data\library.db")) { throw "no library" }
+          Get-ChildItem "$data\crashes" -ErrorAction SilentlyContinue | ForEach-Object { "crashes\$($_.Name)" }
 
   smoke:
     # After the signatures, when there are any: the artifact is uploaded again with them.
