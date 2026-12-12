@@ -2742,7 +2742,7 @@ fn played(name: &str, saves: usize, how: Played) -> (Saving, patterns::Session, 
     *cloud.slow.lock().unwrap() = std::time::Duration::from_millis(1500);
     let tag: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
     let mut f = Saving::start(&format!("save{tag}"), &cloud);
-    assert_eq!(dir(&f.place), sorted(&[s.doc, patterns::apple::OTHER]));
+    assert_eq!(listed(&f.place), sorted(&[s.doc, patterns::apple::OTHER]));
     copy_out(&f.place.join(s.doc), &f.out.join("read"));
     // Every mark Windows sets after the read settled.
     std::thread::sleep(std::time::Duration::from_secs(3));
@@ -2774,6 +2774,14 @@ fn sorted(names: &[&str]) -> Vec<String> {
     v
 }
 
+/// What another program lists in `place` (`dir`), sorted as `sorted` sorts: cmd lists in the
+/// file system's own order, which ignores case.
+fn listed(place: &Path) -> Vec<String> {
+    let mut here = dir(place);
+    here.sort();
+    here
+}
+
 /// The document is still one file at Apple, its own id, written over in place with the last
 /// save; nothing else went to Apple; and the file here is Apple's file again.
 fn kept_as_one_file(f: &Saving, s: &patterns::Session, said: &[String]) {
@@ -2783,7 +2791,7 @@ fn kept_as_one_file(f: &Saving, s: &patterns::Session, said: &[String]) {
         s.app,
         cloud.refused.lock().unwrap(),
         cloud.names(),
-        dir(&f.place)
+        listed(&f.place)
     );
     println!("{what}");
     assert!(!said.is_empty(), "nothing reached Apple: {what}");
@@ -2814,7 +2822,7 @@ fn kept_as_one_file(f: &Saving, s: &patterns::Session, said: &[String]) {
     let mut here = at_apple;
     here.extend(s.kept_here.iter().cloned());
     here.sort();
-    assert_eq!(dir(&f.place), here, "here as at Apple: {what}");
+    assert_eq!(listed(&f.place), here, "here as at Apple: {what}");
     assert_eq!(
         cloud::identity_of(&f.place.join(s.doc)).map(|i| i.drivewsid),
         Some(patterns::apple::DOC.to_string()),
@@ -2831,7 +2839,7 @@ fn kept_beside_as_one_copy(f: &Saving, s: &patterns::Session, said: &[String]) {
         s.app,
         cloud.refused.lock().unwrap(),
         cloud.names(),
-        dir(&f.place)
+        listed(&f.place)
     );
     println!("{what}");
     let (stem, ext) = s.doc.rsplit_once('.').unwrap();
@@ -2929,10 +2937,12 @@ fn dotnet_file_replace_saves() {
 }
 
 /// File.Replace with a backup: the document keeps its file at Apple; the backup it asks for is a
-/// file of its own beside it (the program's, as it made it), never the document renamed.
+/// file of its own beside it (the program's, as it made it), never the document renamed. One
+/// save: a second onto the same backup name replaces that backup with no notice from Windows,
+/// which these tests do not cover yet.
 #[test]
 fn dotnet_file_replace_saves_with_a_backup() {
-    let (f, s, said) = played("dotnet-replace-backup", 3, Played::default());
+    let (f, s, said) = played("dotnet-replace-backup", 1, Played::default());
     let cloud = &f.cloud;
     let what = format!("Apple heard {said:?}; Apple has {:?}", cloud.names());
     println!("{what}");
@@ -2942,10 +2952,12 @@ fn dotnet_file_replace_saves_with_a_backup() {
         "the same file at Apple: {what}"
     );
     assert_eq!(cloud.bytes_of(s.doc).as_ref(), s.saved.last(), "{what}");
-    assert!(
-        said.iter().all(|l| *l == format!("replace {}", s.doc)
-            || *l == "upload settings.json.bak"
-            || *l == "replace settings.json.bak"),
+    assert_eq!(
+        said,
+        [
+            format!("replace {}", s.doc),
+            "upload settings.json.bak".to_string()
+        ],
         "the document written over in place, the backup its own file: {what}"
     );
     assert!(
