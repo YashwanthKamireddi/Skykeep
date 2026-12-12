@@ -172,6 +172,23 @@ async fn main() -> Result<()> {
         collections.len(),
         &keys(collections.iter().copied()),
     );
+    // The calendar kinds and sharing flags as values: an enum and booleans, nothing personal.
+    let mut kinds: Vec<String> = collections
+        .iter()
+        .map(|c| {
+            let s = |k: &str| c.get(k).map_or("absent".to_string(), |v| v.to_string());
+            format!(
+                "objectType={} isPrivatelyShared={} isPublished={} isFamily={}",
+                s("objectType"),
+                s("isPrivatelyShared"),
+                s("isPublished"),
+                s("isFamily")
+            )
+        })
+        .collect();
+    kinds.sort();
+    kinds.dedup();
+    println!("    kinds: {kinds:?}");
     let participants: Vec<&Value> = body
         .get("Participant")
         .and_then(Value::as_array)

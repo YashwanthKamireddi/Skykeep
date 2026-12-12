@@ -280,6 +280,10 @@ jobs:
         run: cargo nextest run ${{ steps.scope.outputs.sel }} --locked --config profile.dev.opt-level=0 --profile ci
         env:
           TZ: America/Chicago
+          # A pull request runs the randomised outbox test and the largest folder download at a
+          # fifth of their size; main and the full gate (scripts/check.sh) run them whole.
+          OUTBOX_RUNS: ${{ github.event_name == 'pull_request' && '60' || '300' }}
+          SKYKEEP_SCALE_FOLDERS: ${{ github.event_name == 'pull_request' && '200' || '1000' }}
       # The keyring code against a real, throwaway gnome-keyring on a private bus (scripts/check.sh's
       # "real keyring"): what the keyring crate saved reads with ours, and a burst is survived.
       # The ignored tests below run through nextest with the suite's own selection, so they
@@ -418,16 +422,15 @@ jobs:
             exit 1
           fi
           echo "preview up"
-          # The key flows, one or two per app: the window's security policy, accessibility,
-          # sign-out, Skykeep's window and each app's own, and an instant write in each app.
-          # scripts/check.sh refuses a name here that is not a suite it runs.
-          # Two at a time, half the runner's cores, as scripts/check.sh pools these same suites
-          # (none of them measures time). The longest first, so the other lane fills in beside
-          # them: a11y alone is over two minutes; one by one they took 6.3 minutes (3 Dec).
-          suites="a11y photos-open-on-newest side-pane open-items photos device-approval csp
-                  updates app-window drive-nav footer-refresh calendar-edits notes-compose settings
-                  reminders-instant photos-sweep-whole contacts-select reminders-add-done
-                  photos-sort-hints boundary signout notes-instant"
+          # The key flows, one or two per app: the window's security policy, a screen failing
+          # alone, sign-out, Skykeep's window and each app's own, a note written and saved on
+          # quit, and a write in each app. scripts/check.sh refuses a name here that is not a
+          # suite it runs.
+          # Two at a time, half the runner's cores, as scripts/check.sh pools these same suites.
+          # The longest first, so the other lane fills in beside them.
+          suites="app-window settings-connections-approval photos updates csp calendar-edits
+                  notes-compose contacts-instant drive-upload device-approval notes-flush
+                  reminders-instant signout boundary"
           lanes=$(( $(nproc) / 2 )); [ "$lanes" -ge 1 ] || lanes=1
           running=()
           for t in $suites; do

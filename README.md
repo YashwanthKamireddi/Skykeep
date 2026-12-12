@@ -84,7 +84,7 @@ Each app has its own icon in your launcher and Start menu and a window of its ow
 
 ## Beyond the apps
 
-**Real folders.** iCloud Drive and Photos are real folders in File Explorer and in Linux file managers, with thumbnails before anything downloads.
+**Real folders.** iCloud Drive and Photos are real folders in File Explorer and in Linux file managers, with thumbnails before anything downloads. Saves from Word, Excel, Obsidian, KeePass and the other programs in [docs/drive-saves.md](docs/drive-saves.md) go into the same iCloud file, keeping its version history; that page says how each is tested.
 
 **Send to iPhone.** Right-click any file in your file manager and choose Send to iPhone: photos land in Photos, documents in Files, wherever the phone is. Nothing to install on the iPhone.
 

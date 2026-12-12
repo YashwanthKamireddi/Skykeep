@@ -159,7 +159,12 @@ fn collection_sharing(v: &Value, participants: &[Value]) -> Option<Sharing> {
     {
         return Some(Sharing::people(u32::try_from(others).ok()));
     }
-    let no_one = listed.is_some_and(Vec::is_empty) || (!described.is_empty() && others == 0);
+    // No one on it: an empty list, or only this account described beside it — or, as Apple sends
+    // a calendar nobody shares (seen on a live account, 12 Dec), no list and no one described at
+    // all, which counts only beside an explicit "not shared" below.
+    let no_one = listed.is_some_and(Vec::is_empty)
+        || (!described.is_empty() && others == 0)
+        || (listed.is_none() && described.is_empty() && v.get("participants").is_none());
     let alone = flag("isPrivatelyShared") == Some(false)
         && flag("isPublished") == Some(false)
         && object_type.is_some_and(|t| OWN_CALENDAR_KINDS.contains(&t))
@@ -1869,14 +1874,17 @@ mod tests {
             Some(Sharing::Private),
             "only this account on it"
         );
+        assert_eq!(
+            of("unlisted"),
+            Some(Sharing::Private),
+            "no participants at all beside an explicit not-shared: how Apple sends one nobody shares"
+        );
         assert_eq!(of("public"), Some(Sharing::Public));
         assert_eq!(of("team"), people(Some(2)), "this account left out");
         assert_eq!(of("family"), people(None));
         assert_eq!(of("theirs"), people(None));
         assert_eq!(of("boss"), people(None), "any delegator is delegated");
-        for unknown in [
-            "unlisted", "no-kind", "odd-kind", "no-flag", "renamed", "linked", "old",
-        ] {
+        for unknown in ["no-kind", "odd-kind", "no-flag", "renamed", "linked", "old"] {
             assert_eq!(of(unknown), None, "{unknown}: not said plainly, not known");
         }
         assert_eq!(snap.calendars.len(), 15);

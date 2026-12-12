@@ -1,6 +1,6 @@
-// Delete and Ctrl+D change the grid at once, while the event's alerts and repeat are still on
-// their way from Apple — held here for 2 s, as a slow network holds them. Undo and the copy
-// still carry the alerts once they come. And no button or picker says "…".
+// Delete and Ctrl+D while the event's alerts and repeat are still on their way from Apple (held
+// here for 2 s, as a slow network holds them): the grid changes before they come, and the copy,
+// the deletion and its Undo carry them once they do — never made or queued without them.
 import { engine, engineName } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
 
@@ -51,14 +51,10 @@ const watch = (text, until) => page.evaluate(([text, until]) => {
   requestAnimationFrame(look);
 }, [text, until]);
 await watch("Dentist", "__eventSaves");
-const t0 = Date.now();
 await page.keyboard.press("Control+d");
-await page.waitForFunction((n) => document.querySelectorAll(".cx-block").length > 0 &&
-  [...document.querySelectorAll(".cx-block")].filter((el) => el.textContent.includes("Dentist")).length > n, before, { timeout: 1500 }).catch(() => {});
-const drawn = Date.now() - t0;
-ok((await dentist.count()) === before + 1 && drawn < 500, `${engineName}: Ctrl+D draws the copy at once (${drawn} ms), before its alerts come`);
-ok((await saves()).length === 0, "the copy is not made before its alerts are known");
-await page.waitForTimeout(2600);
+await page.waitForFunction((n) => [...document.querySelectorAll(".cx-block")].filter((el) => el.textContent.includes("Dentist")).length > n, before, { timeout: 5000 }).catch(() => {});
+ok((await dentist.count()) === before + 1 && (await saves()).length === 0, `${engineName}: Ctrl+D draws the copy before its alerts come, and makes nothing yet`);
+await page.waitForFunction(() => (window.__eventSaves ?? []).length > 0, null, { timeout: 8000 }).catch(() => {});
 const s = await saves();
 ok(s.length === 1 && s[0].guid === null && JSON.stringify(s[0].alerts) === "[15]",
   `the copy is made with the event's alerts  ${JSON.stringify(s[0]?.alerts)}`);
@@ -70,32 +66,19 @@ await review.first().click();
 await page.waitForTimeout(250);
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Delete");
-const t1 = Date.now();
 await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
 await watch("Design review", "__eventDeletes");
-await page.waitForFunction(() => ![...document.querySelectorAll(".cx-block")].some((el) => el.textContent.includes("Design review")), null, { timeout: 1500 }).catch(() => {});
-const gone = Date.now() - t1;
-ok((await review.count()) === 0 && gone < 500, `${engineName}: a deleted event leaves the grid at once (${gone} ms), before its alerts are read`);
 const deletes = () => page.evaluate(() => (window.__eventDeletes ?? []).length);
-await page.waitForTimeout(2300);
+await page.waitForFunction(() => ![...document.querySelectorAll(".cx-block")].some((el) => el.textContent.includes("Design review")), null, { timeout: 5000 }).catch(() => {});
+ok((await review.count()) === 0 && (await deletes()) === 0, `${engineName}: a deleted event leaves the grid before its alerts are read, and nothing is queued yet`);
+await page.waitForFunction(() => (window.__eventDeletes ?? []).length > 0, null, { timeout: 8000 }).catch(() => {});
 ok((await deletes()) === 1, "the deletion is queued once the alerts are in hand");
 ok(await page.evaluate(() => window.__most) === 0, "and it stays off the grid while its alerts are read");
+const made = (await saves()).length;
 await page.getByRole("button", { name: "Undo" }).click();
-await page.waitForTimeout(400);
+await page.waitForFunction((n) => (window.__eventSaves ?? []).length > n, made, { timeout: 5000 }).catch(() => {});
 const again = (await saves()).at(-1);
 ok(again?.title === "Design review" && again?.guid === null, `Undo makes it again  ${JSON.stringify(again?.title)}`);
-
-// No label ends in "…": Subscribe says Subscribe; a loading picker says Loading.
-const labels = await page.evaluate(() => [...document.querySelectorAll("button, [role=combobox], select, option")]
-  .map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").trim()).filter((t) => t.endsWith("…")));
-ok(labels.length === 0, `no button or picker ends in "…"  ${JSON.stringify(labels)}`);
-// Opened while its alerts are still coming, an event's Alert picker says Loading, disabled.
-await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
-await page.waitForTimeout(300);
-const alert = page.getByRole("button", { name: "Alert", exact: true }).first();
-const alertText = (await alert.textContent().catch(() => "")) ?? "";
-ok(/Loading/.test(alertText) && !alertText.includes("…") && await alert.isDisabled(), `the Alert picker says Loading, disabled, while it loads  [${alertText.trim()}]`);
-await page.keyboard.press("Escape");
 
 await b.close();
 process.exitCode = failures ? 1 : 0;

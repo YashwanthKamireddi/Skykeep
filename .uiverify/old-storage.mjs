@@ -32,8 +32,9 @@ const KEYS = [
 const VALUES = ["{", "null", "-1", '"x"', "true", "[1,null]", "{}", "constructor", "__proto__",
   '{"container":5,"item":3,"timed":5,"allDay":"x","by":7,"file":"x","css":5,"attrs":"x","library":"taken","recents":{"by":5}}'];
 
+// Waited for, not timed: a busy machine draws late, never blank.
 const draws = async (page) => page.waitForFunction(() => (document.getElementById("root")?.textContent ?? "").trim().length > 0,
-  null, { timeout: 5000 }).then(() => true, () => false);
+  null, { timeout: 20000 }).then(() => true, () => false);
 
 for (const value of VALUES) {
   const ctx = await b.newContext({ viewport: { width: 1200, height: 760 } });
