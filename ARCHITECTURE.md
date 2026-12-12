@@ -202,9 +202,10 @@ window is Settings; another app asked for from either opens in its own window.
   (`search_provider.rs`), Calendar and Reminders for desktop widgets over D-Bus
   (`today_bus.rs`, docs/dbus.md), open at login (`login.rs`), Windows taskbar and jump list
   (`taskbar.rs`), Send to iPhone (`send.rs`), backup (`backup.rs`), export (`export.rs`) and
-  self-update for the AppImage, .exe and .msi (`updates.rs`). On Windows a new version is on
-  trial until it has come up: after two starts in a row that never did, the next launch opens
-  the copy of the last good version kept in Local app data instead (`rollback.rs`).
+  self-update for the AppImage, .exe and .msi (`updates.rs`), offered to a share of copies that
+  grows each day (latest.json's `rollout`). On Windows a new version is on trial until it has
+  come up: after two starts in a row that never did, the next launch opens the copy of the last
+  good version kept in Local app data instead (`rollback.rs`).
 
 ## Android shell
 

@@ -16,8 +16,11 @@
 //! A check made on its own that fails (offline, GitHub busy) is never said. One asked for in
 //! Settings is, plainly. A download that fails its signature is never installed, and says so.
 //!
-//! A version this PC went back from because it couldn't start (rollback.rs) is never offered
-//! here again.
+//! A release reaches copies as its latest.json's `rollout` says ([`Rollout`]): to a share that
+//! grows each day after it is published, or held, or pulled. Which day a copy's turn comes is
+//! worked out here, from a random number that never leaves this computer, and asking in Settings
+//! always gets it (unless pulled). A version this PC went back from because it couldn't start
+//! (rollback.rs) is never offered here again.
 
 use serde::Serialize;
 use std::collections::HashMap;
@@ -156,6 +159,98 @@ fn scooped() -> bool {
 /// never the same version again, never a prerelease (there is no prerelease channel).
 pub fn is_update(current: &semver::Version, offered: &semver::Version) -> bool {
     offered.pre.is_empty() && offered > current
+}
+
+/// Which copies the daily check offers a release to, as its latest.json's `rollout` says.
+/// release.yml writes `"phased"`; docs/store-rollout.md (local) has the steps that change it on a
+/// published release, halting one included. Older copies don't read it: moving GitHub's
+/// "Latest" back to the release before is what halts those.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rollout {
+    /// Every copy: no `rollout`, or `"everyone"`.
+    Everyone,
+    /// A share that grows each day after the release was published ([`PHASES`]).
+    Phased,
+    /// This percentage of copies, held there (a number).
+    Share(u8),
+    /// No copy, not even one that asks: the release is pulled.
+    Halted,
+}
+
+/// Apple's phased release for automatic updates, a percentage of copies on each day after
+/// publishing: everyone from the seventh day.
+const PHASES: [u8; 7] = [1, 2, 5, 10, 20, 50, 100];
+
+/// A release's [`Rollout`], read from its latest.json.
+pub fn rollout_of(release: &serde_json::Value) -> Rollout {
+    use serde_json::Value;
+    match release.get("rollout") {
+        None | Some(Value::Null) => Rollout::Everyone,
+        Some(Value::String(word)) => match word.as_str() {
+            "everyone" => Rollout::Everyone,
+            "halted" => Rollout::Halted,
+            // "phased", and any word this version doesn't know: careful, and never stuck.
+            _ => Rollout::Phased,
+        },
+        Some(Value::Number(n)) => {
+            Rollout::Share(n.as_f64().map_or(0, |p| p.clamp(0.0, 100.0).floor() as u8))
+        }
+        Some(_) => Rollout::Phased,
+    }
+}
+
+/// The percentage of copies a release reaches `now`, when it was published at `published`
+/// (seconds since 1970; none known, its first day).
+pub fn share(rollout: Rollout, published: Option<i64>, now: i64) -> u8 {
+    match rollout {
+        Rollout::Everyone => 100,
+        Rollout::Halted => 0,
+        Rollout::Share(p) => p.min(100),
+        Rollout::Phased => {
+            let day = published.map_or(0, |at| now.saturating_sub(at).max(0) / (24 * 60 * 60));
+            let day = usize::try_from(day).unwrap_or(usize::MAX);
+            PHASES[day.min(PHASES.len() - 1)]
+        }
+    }
+}
+
+/// Whether this copy is offered a release: by the automatic check when its place among copies
+/// (`bucket`, 0 to 99) is inside the share reached so far; asked for in Settings, always, as an
+/// App Store update in a phased release can be had by asking. A pulled release, never.
+pub fn offered(
+    rollout: Rollout,
+    published: Option<i64>,
+    now: i64,
+    bucket: u8,
+    asked: bool,
+) -> bool {
+    match rollout {
+        Rollout::Halted => false,
+        _ if asked => true,
+        _ => bucket < share(rollout, published, now),
+    }
+}
+
+/// This copy's place among copies for `version`, 0 to 99, from a random number made here once
+/// (`ticket`, in updates.json) and never sent anywhere. Mixed with the version, so each release
+/// reaches a different first few; fixed for a version, so a copy offered it stays offered as the
+/// share grows. With no ticket kept, last in line.
+pub fn bucket(ticket: Option<u64>, version: &str) -> u8 {
+    let Some(ticket) = ticket else {
+        return 99;
+    };
+    // FNV-1a: the same on every build and system, which the standard hasher doesn't promise.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in ticket.to_le_bytes().iter().chain(version.as_bytes()) {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    u8::try_from(hash % 100).unwrap_or(99)
+}
+
+/// A random number for [`bucket`].
+fn new_ticket() -> u64 {
+    uuid::Uuid::new_v4().as_u64_pair().0
 }
 
 /// What a downloaded update is waiting for before Skykeep restarts to install it.
@@ -315,6 +410,8 @@ struct Inner {
     typing: HashMap<String, Instant>,
     /// Which Update and Restart is current; Later moves it on, ending a wait.
     attempt: u64,
+    /// This copy's random number for a phased release ([`bucket`]), made at its first check.
+    ticket: Option<u64>,
 }
 
 impl Updates {
@@ -334,6 +431,7 @@ impl Updates {
             holder: None,
             typing: HashMap::new(),
             attempt: 0,
+            ticket: prefs.ticket,
         }))
     }
 
@@ -371,6 +469,9 @@ pub struct Prefs {
     pub auto: bool,
     #[serde(default)]
     pub checked_at: Option<i64>,
+    /// This copy's random number for a phased release ([`bucket`]): never sent anywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<u64>,
 }
 
 fn on() -> bool {
@@ -382,6 +483,7 @@ impl Default for Prefs {
         Self {
             auto: true,
             checked_at: None,
+            ticket: None,
         }
     }
 }
@@ -414,6 +516,7 @@ fn remember(app: &AppHandle, i: &Inner) {
         &Prefs {
             auto: i.auto,
             checked_at: i.checked_at,
+            ticket: i.ticket,
         },
     );
 }
@@ -545,8 +648,9 @@ async fn check(app: &AppHandle, asked: bool) -> bool {
     };
     let mut i = updates.lock();
     let found = match found {
-        // A version this PC went back from: as if there were none, and what was kept of it goes.
-        Ok(Some(update)) if crate::rollback::refused_here(&update.version) => {
+        // Not this copy's turn yet in a phased release, pulled, or a version this PC went back
+        // from: as if there were none, and what was kept of it goes.
+        Ok(Some(update)) if !offer(&mut i, &update, asked) => {
             if i.update
                 .as_ref()
                 .is_some_and(|u| u.version == update.version)
@@ -619,6 +723,23 @@ async fn check(app: &AppHandle, asked: bool) -> bool {
     drop(i);
     changed(app);
     reached
+}
+
+/// Whether this copy is offered `update` now (`asked`: from Settings): never a version this PC
+/// went back from (rollback.rs), and otherwise as the release's [`Rollout`] says. The random
+/// number it is placed by is made at the first check and kept with the other settings.
+fn offer(i: &mut Inner, update: &Update, asked: bool) -> bool {
+    if crate::rollback::refused_here(&update.version) {
+        return false;
+    }
+    let ticket = *i.ticket.get_or_insert_with(new_ticket);
+    offered(
+        rollout_of(&update.raw_json),
+        update.date.map(|d| d.unix_timestamp()),
+        unix_now(),
+        bucket(Some(ticket), &update.version),
+        asked,
+    )
 }
 
 /// What is still on its way to iCloud: the outbox's changes, photos being uploaded, and files
@@ -1265,8 +1386,12 @@ mod tests {
             "linux-x86_64-appimage": { "url": "https://github.com/YashwanthKamireddi/Skykeep/releases/download/v0.2.0/Skykeep_0.2.0_amd64.AppImage", "signature": "c2ln" },
             "windows-x86_64-nsis": { "url": "https://github.com/YashwanthKamireddi/Skykeep/releases/download/v0.2.0/Skykeep_0.2.0_x64-setup.exe", "signature": "c2ln" },
             "windows-x86_64-msi": { "url": "https://github.com/YashwanthKamireddi/Skykeep/releases/download/v0.2.0/Skykeep_0.2.0_x64_en-US.msi", "signature": "c2ln" }
-          }
+          },
+          "rollout": "phased"
         }"#;
+        // Its rollout, which the plugin leaves in the raw answer for Skykeep to read.
+        let raw: serde_json::Value = serde_json::from_str(written).unwrap();
+        assert_eq!(rollout_of(&raw), Rollout::Phased);
         let release: tauri_plugin_updater::RemoteRelease = serde_json::from_str(written).unwrap();
         assert_eq!(release.version, v("0.2.0"));
         assert!(release
@@ -1290,8 +1415,95 @@ mod tests {
     fn prefs_default_to_checking_automatically() {
         let p: Prefs = serde_json::from_str("{}").unwrap();
         assert!(p.auto);
-        let p: Prefs = serde_json::from_str(r#"{"auto":false,"checkedAt":5}"#).unwrap();
+        assert_eq!(p.ticket, None);
+        let p: Prefs = serde_json::from_str(r#"{"auto":false,"checkedAt":5,"ticket":42}"#).unwrap();
         assert!(!p.auto);
         assert_eq!(p.checked_at, Some(5));
+        assert_eq!(p.ticket, Some(42));
+    }
+
+    /// What latest.json's `rollout` may say, and what this copy makes of it: a word it doesn't
+    /// know is careful (phased), never stuck and never everyone at once.
+    #[test]
+    fn a_releases_rollout_is_read_from_its_latest_json() {
+        let of = |json: &str| rollout_of(&serde_json::from_str(json).unwrap());
+        assert_eq!(of(r#"{"version":"0.2.0"}"#), Rollout::Everyone);
+        assert_eq!(of(r#"{"rollout":null}"#), Rollout::Everyone);
+        assert_eq!(of(r#"{"rollout":"everyone"}"#), Rollout::Everyone);
+        assert_eq!(of(r#"{"rollout":"phased"}"#), Rollout::Phased);
+        assert_eq!(of(r#"{"rollout":"halted"}"#), Rollout::Halted);
+        assert_eq!(of(r#"{"rollout":25}"#), Rollout::Share(25));
+        assert_eq!(of(r#"{"rollout":12.9}"#), Rollout::Share(12));
+        assert_eq!(of(r#"{"rollout":250}"#), Rollout::Share(100));
+        assert_eq!(of(r#"{"rollout":-3}"#), Rollout::Share(0));
+        assert_eq!(of(r#"{"rollout":"paused"}"#), Rollout::Phased);
+        assert_eq!(of(r#"{"rollout":{"days":7}}"#), Rollout::Phased);
+    }
+
+    /// A phased release reaches Apple's share on each day after publishing, everyone from the
+    /// seventh; a clock set before it is its first day.
+    #[test]
+    fn a_phased_release_grows_by_the_day() {
+        const DAY: i64 = 24 * 60 * 60;
+        let at = 1_797_000_000;
+        let on = |days: i64| share(Rollout::Phased, Some(at), at + days * DAY + 60);
+        assert_eq!(
+            (0..8).map(on).collect::<Vec<_>>(),
+            [1, 2, 5, 10, 20, 50, 100, 100]
+        );
+        assert_eq!(share(Rollout::Phased, Some(at), at - 5 * DAY), 1);
+        assert_eq!(share(Rollout::Phased, None, at), 1);
+        assert_eq!(share(Rollout::Everyone, Some(at), at), 100);
+        assert_eq!(share(Rollout::Share(30), Some(at), at), 30);
+        assert_eq!(share(Rollout::Halted, Some(at), at + 30 * DAY), 0);
+    }
+
+    /// The daily check offers a release only inside its share; asked for in Settings, always,
+    /// unless it was pulled.
+    #[test]
+    fn who_is_offered_a_release() {
+        let at = 1_797_000_000;
+        assert!(offered(Rollout::Phased, Some(at), at, 0, false));
+        assert!(!offered(Rollout::Phased, Some(at), at, 1, false));
+        assert!(
+            offered(Rollout::Phased, Some(at), at, 99, true),
+            "asked for"
+        );
+        assert!(offered(Rollout::Share(50), Some(at), at, 49, false));
+        assert!(!offered(Rollout::Share(50), Some(at), at, 50, false));
+        assert!(!offered(Rollout::Share(0), Some(at), at, 0, false));
+        assert!(
+            offered(Rollout::Share(0), Some(at), at, 0, true),
+            "held, but asked"
+        );
+        assert!(offered(Rollout::Everyone, Some(at), at, 99, false));
+        assert!(!offered(Rollout::Halted, Some(at), at, 0, false));
+        assert!(
+            !offered(Rollout::Halted, Some(at), at, 0, true),
+            "pulled, even asked"
+        );
+    }
+
+    /// A copy's place is fixed for a version (offered once, offered as the share grows), differs
+    /// between versions (each release a different first few), spreads evenly, and is last in
+    /// line without a ticket.
+    #[test]
+    fn each_copy_has_a_fixed_place_for_each_release() {
+        assert_eq!(bucket(Some(7), "0.2.1"), bucket(Some(7), "0.2.1"));
+        assert_eq!(bucket(None, "0.2.1"), 99);
+        let differs = (0..64u64).any(|t| bucket(Some(t), "0.2.1") != bucket(Some(t), "0.2.2"));
+        assert!(differs, "each release reaches a different first few");
+        // Ten thousand copies: each tenth of the range holds about a tenth of them.
+        let mut tenths = [0u32; 10];
+        for t in 0..10_000u64 {
+            let b = bucket(Some(t.wrapping_mul(0x9e37_79b9_7f4a_7c15)), "0.2.1");
+            assert!(b < 100);
+            tenths[usize::from(b / 10)] += 1;
+        }
+        assert!(
+            tenths.iter().all(|&n| (800..=1200).contains(&n)),
+            "{tenths:?}"
+        );
+        assert_ne!(new_ticket(), new_ticket());
     }
 }
