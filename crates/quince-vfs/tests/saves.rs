@@ -252,6 +252,16 @@ fn keepassxc() {
 }
 
 #[test]
+fn keepassxc_with_safe_saves_off() {
+    saves_one_file("keepassxc-unsafe");
+}
+
+#[test]
+fn keepass_2() {
+    saves_one_file("keepass2");
+}
+
+#[test]
 fn vim() {
     saves_one_file("vim");
 }
@@ -274,6 +284,11 @@ fn jetbrains_ides() {
 #[test]
 fn microsoft_word() {
     saves_one_file("word");
+}
+
+#[test]
+fn microsoft_excel() {
+    saves_one_file("excel");
 }
 
 /// A change made on another device that the program read before saving (Obsidian reloads a note
