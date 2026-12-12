@@ -35,6 +35,21 @@ runs:
           const mm = (v) => v.split(".").slice(0, 2).join(".");
           console.log(`@tauri-apps/api ${npm}, tauri crate ${rust}`);
           if (mm(npm) !== mm(rust)) { console.error("Tauri npm package and crate differ: align them"); process.exit(1); }'
+    # target/ on a Dev Drive (ReFS, Defender in performance mode), mounted where cargo and the
+    # Rust cache already look for it, so no path changes; the tests' temporary folders there too.
+    - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+      with:
+        drive-size: 60GB
+        drive-format: ReFS
+        drive-type: Dynamic
+        drive-path: C:\skykeep-target.vhdx
+        mount-path: ${{ github.workspace }}\target
+        trusted-dev-drive: true
+    - shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force "${{ github.workspace }}\target\tmp" | Out-Null
+        "TMP=${{ github.workspace }}\target\tmp" >> $env:GITHUB_ENV
+        "TEMP=${{ github.workspace }}\target\tmp" >> $env:GITHUB_ENV
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
     # One cache for both jobs: the tests and the installers compile the same crates in release
     # mode with the same flags, so whichever finishes first keeps it for the next run.
