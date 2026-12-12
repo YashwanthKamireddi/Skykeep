@@ -81,6 +81,9 @@ struct Inner {
     /// The version of each Apple file whose bytes the folder last gave a program, by Apple's id:
     /// the version a program saving it next has (`served_or`).
     served: Mutex<Served>,
+    /// What this computer's own sends made, so a listing a moment behind them never undoes them
+    /// (#593).
+    written: writes::WrittenPast,
     /// Files whose save went beside another device's as a conflicted copy, by the Apple file's
     /// id: the version the program had, and the copy its saves go into from then on
     /// (`copy_for`).
@@ -228,6 +231,7 @@ impl DriveFs {
             add_only: false,
             gone: Mutex::new(std::collections::HashMap::new()),
             served: Mutex::new(Served::default()),
+            written: writes::WrittenPast::default(),
             diverged: Mutex::new(std::collections::HashMap::new()),
         }))
     }
@@ -879,7 +883,7 @@ impl Inner {
         // A folder Apple says has things in it, with nothing stored, was never listed.
         let listed = stored.filter(|s| !s.is_empty() || folder.child_count == Some(0));
         let from_store = listed.is_some();
-        let mut items = match listed {
+        let items = match listed {
             Some(items) => items,
             None => {
                 let remote = Arc::clone(&self.remote);
@@ -891,6 +895,13 @@ impl Inner {
                     .map_err(|_| Errno::ETIMEDOUT)?
                     .map_err(|_| Errno::EIO)?
             }
+        };
+        // A listing a moment behind this computer's own saves shows them as they made them: the
+        // folder never goes back to a version written past, nor loses a file just sent (#593).
+        let mut items = if self.add_only {
+            items
+        } else {
+            self.written.over(&folder.drivewsid, items)
         };
         items.retain(|i| !gone.iter().any(|(_, g)| g.drivewsid == i.drivewsid));
         let mut inodes = self
@@ -1201,11 +1212,16 @@ impl Inner {
                                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                                 .insert(key, sent.item.clone());
                         }
+                        if !me.add_only {
+                            me.written
+                                .sent(&sent.item, &[p.replaces.as_ref(), ours.as_ref()]);
+                        }
                         // Deleted while on its way: what was just sent goes too, into Recently
                         // Deleted — kept, it came back after the delete had said it was gone.
                         if me.pending(ino).is_none() {
                             if !me.taken_over(&sent.item, ino) {
                                 let _ = me.remote.delete(&sent.item).await;
+                                me.written.forget(&sent.item.drivewsid);
                             }
                             let _ = me.remote.list(&folder.drivewsid).await;
                             return;
@@ -1252,6 +1268,7 @@ impl Inner {
                         let Some(done) = done else {
                             if !me.taken_over(&sent.item, ino) {
                                 let _ = me.remote.delete(&sent.item).await;
+                                me.written.forget(&sent.item.drivewsid);
                             }
                             return;
                         };
@@ -1450,6 +1467,7 @@ impl Inner {
                 }
                 let deleted = tokio::time::timeout(CHANGE_WAIT, me.remote.delete(&item)).await;
                 if matches!(deleted, Ok(Ok(()))) {
+                    me.written.forget(&item.drivewsid);
                     break;
                 }
                 // Gone from Apple already (deleted on another device): done too.
@@ -1499,6 +1517,7 @@ impl Inner {
             .collect();
         for (key, item) in now {
             if !item.drivewsid.starts_with("LOCAL::") {
+                self.written.forget(&item.drivewsid);
                 let remote = Arc::clone(&self.remote);
                 let _ = self.rt.block_on(async move {
                     tokio::time::timeout(wait, remote.delete(&item)).await
@@ -1547,6 +1566,8 @@ impl Inner {
         name: &OsStr,
         newname: &str,
     ) -> Result<(), Errno> {
+        // Sent under its old name or folder: no longer shown there for a listing behind.
+        self.written.forget(&item.drivewsid);
         if from.drivewsid != to.drivewsid {
             self.change(self.remote.move_to(item, to), &[from, to])?;
         }
@@ -1664,6 +1685,7 @@ impl Inner {
                     .as_ref()
                     .filter(|o| replaced.as_ref().is_none_or(|r| r.drivewsid != o.drivewsid))
                 {
+                    me.written.forget(&old.drivewsid);
                     me.change(me.remote.delete(old), &[&from])?;
                 }
                 me.restage(ino, &p.name, newname)?;
@@ -1687,10 +1709,14 @@ impl Inner {
                             w.drop_staging(tino);
                         }
                         if let Some(old) = t.replaces {
+                            me.written.forget(&old.drivewsid);
                             me.change(me.remote.delete(&old), &[&to])?;
                         }
                     }
-                    None => me.change(me.remote.delete(&titem), &[&to])?,
+                    None => {
+                        me.written.forget(&titem.drivewsid);
+                        me.change(me.remote.delete(&titem), &[&to])?;
+                    }
                 }
                 if aside {
                     me.set_aside(ino, &item, newname)?;

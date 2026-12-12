@@ -443,6 +443,10 @@ async fn sync_path(
             return Err(e);
         }
     };
+    if !add_only {
+        // A refresh from a listing behind this send never takes the file back past it.
+        vacated.written.sent(&sent.item, &[base.as_ref()]);
+    }
     if let Some(c) = &claimed {
         let_go_of_moved(remote, staging, c, add_only, vacated).await;
     }

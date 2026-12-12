@@ -181,6 +181,15 @@ impl CloudFolder {
         let Some(items) = provider.store.children(folder) else {
             return;
         };
+        // A listing a moment behind this computer's own saves (#593) shows them as they made
+        // them: a file just saved here is never renewed back to the version before that save,
+        // which the next save, made over it, would find refused and send beside it as a
+        // conflicted copy.
+        let wrote = &provider.vacated.written;
+        let items: Vec<DriveItem> = items
+            .into_iter()
+            .map(|i| wrote.newer(&i).unwrap_or(i))
+            .collect();
         let print = fingerprint(&items);
         let mut shown = provider
             .shown
@@ -252,8 +261,9 @@ impl CloudFolder {
         }
         for (id, path) in &here {
             // Gone from Apple (deleted, or moved to a folder of its own here): gone from here,
-            // unless it holds a change of ours not yet sent.
-            if !at_apple.contains(id.as_str()) && in_sync(path) {
+            // unless it holds a change of ours not yet sent, or this computer sent it a moment
+            // ago and the listing is behind (#593).
+            if !at_apple.contains(id.as_str()) && in_sync(path) && !wrote.just_sent(id) {
                 let _ = if path.is_dir() {
                     std::fs::remove_dir_all(path)
                 } else {

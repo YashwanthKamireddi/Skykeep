@@ -61,6 +61,9 @@ pub const READ_MOST: usize = 4096;
 pub struct Vacated {
     entries: Mutex<HashMap<String, Entry>>,
     read: Mutex<ReadRecord>,
+    /// What this computer's own sends made, so a refresh from a listing a moment behind them
+    /// never undoes them (#593).
+    pub written: crate::writes::WrittenPast,
 }
 
 #[derive(Default)]

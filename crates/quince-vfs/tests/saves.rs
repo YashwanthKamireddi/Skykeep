@@ -398,6 +398,29 @@ fn a_change_the_program_read_first_is_no_conflict() {
     assert_eq!(cloud.names(), sorted(&[s.doc, OTHER]));
 }
 
+/// Obsidian saving a note as it is typed in, every 700 ms, while each write to Apple takes
+/// longer than that and Apple's listing lags its writes (#169, #593): still one file, written
+/// over in place, with the last save; no conflicted copy, nothing refused.
+#[test]
+fn obsidian_saving_as_it_is_typed_in() {
+    let s = patterns::session("obsidian", 20);
+    let cloud = Cloud::with(Some(s.doc));
+    *cloud.slow.lock().unwrap() = Duration::from_millis(2500);
+    *cloud.lag.lock().unwrap() = Duration::from_secs(3);
+    let Some(folder) = Folder::mount(&cloud) else {
+        return;
+    };
+    play(
+        &folder,
+        &s,
+        Play {
+            gap: Duration::from_millis(700),
+            ..Play::default()
+        },
+    );
+    one_file(&folder, &s);
+}
+
 /// A new document saved again before its first save has reached Apple, by a program writing in
 /// place (Obsidian) and by one renaming its temporary file over it (gedit): one upload, then
 /// writes into that same file; nothing deleted, nothing uploaded twice.
@@ -439,6 +462,35 @@ fn a_new_document_saved_again_while_it_uploads() {
         assert_eq!(cloud.names(), sorted(&[s.doc, OTHER]), "{what}");
         assert_eq!(cloud.bytes_of(s.doc).as_ref(), s.saved.last(), "{what}");
     }
+}
+
+/// A file read back right after its save reached Apple holds that save, while Apple's listing
+/// still shows the version before it (#593): the folder never goes back to a version this
+/// computer has written past. Before, it showed and served the old bytes until the listing
+/// caught up, and a save made from them went over that old version, refused as a conflict.
+#[test]
+fn a_save_reads_back_while_apples_listing_is_behind() {
+    let s = patterns::session("obsidian", 1);
+    let cloud = Cloud::with(Some(s.doc));
+    *cloud.lag.lock().unwrap() = Duration::from_secs(60);
+    let Some(folder) = Folder::mount(&cloud) else {
+        return;
+    };
+    folder.replay(&s.open);
+    folder.replay(&s.saves[0]);
+    folder.settle();
+    assert_eq!(cloud.log(), [format!("replace {}", s.doc)]);
+    // Listed again (the app's sync, a file manager): Apple's listing still has the old version.
+    cloud.sync();
+    *cloud.library.lock().unwrap() = cloud.listed();
+    let _ = folder.here();
+    std::thread::sleep(Duration::from_millis(1100));
+    let path = folder.path().join(s.doc);
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().len(),
+        s.saved[0].len() as u64
+    );
+    assert_eq!(&std::fs::read(&path).unwrap(), &s.saved[0]);
 }
 
 /// A program saving again after its save went beside another device's as a conflicted copy,

@@ -168,6 +168,132 @@ fn civil(z: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
+/// How long a file this computer sent is taken as there when a listing of its folder does not
+/// show it: Apple's listing can be a few seconds behind its own writes (#593).
+pub const LISTING_LAG: Duration = Duration::from_secs(60);
+
+/// How long what this computer wrote is remembered (`WrittenPast`): far longer than any listing
+/// is behind.
+const WRITTEN_KEPT: Duration = Duration::from_secs(600);
+
+/// What this computer's own saves made, so a listing a moment behind them never undoes them.
+/// Apple's listing can still show a file's version before a write it has just taken, or not
+/// show a file just added (#593). Taken as it came, it put a file just saved here back to the
+/// version before that save — the folder served the old bytes, and the next save, made over that
+/// version, was refused and went beside the file as a conflicted copy — and it left a file just
+/// added out, as if deleted at Apple. A version written past is never a file's version again
+/// (Apple gives every version its own etag), so a listing showing one is behind, and this
+/// computer's own is shown instead.
+#[derive(Default)]
+pub struct WrittenPast {
+    files: Mutex<HashMap<String, Written>>,
+}
+
+struct Written {
+    /// The version this computer's last send of the file made.
+    now: DriveItem,
+    /// Versions of it this computer knew before, written past.
+    past: Vec<String>,
+    at: std::time::Instant,
+}
+
+impl WrittenPast {
+    /// `sent` is what a send from this computer made; `before` are versions of that file this
+    /// computer knew before it (the one it wrote over among them).
+    pub fn sent(&self, sent: &DriveItem, before: &[Option<&DriveItem>]) {
+        let mut files = self
+            .files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        files.retain(|_, w| w.at.elapsed() < WRITTEN_KEPT);
+        let w = files
+            .entry(sent.drivewsid.clone())
+            .or_insert_with(|| Written {
+                now: sent.clone(),
+                past: Vec::new(),
+                at: std::time::Instant::now(),
+            });
+        let older = before
+            .iter()
+            .flatten()
+            .filter(|b| b.drivewsid == sent.drivewsid)
+            .filter_map(|b| b.etag.clone())
+            .chain(w.now.etag.clone());
+        for etag in older {
+            if Some(&etag) != sent.etag.as_ref() && !w.past.contains(&etag) {
+                w.past.push(etag);
+            }
+        }
+        // A few dozen saves back is far more than any listing is behind.
+        if w.past.len() > 64 {
+            w.past.drain(..w.past.len() - 64);
+        }
+        w.now = sent.clone();
+        w.at = std::time::Instant::now();
+    }
+
+    /// This computer's own version of `listed`'s file, when `listed` is one it has written past.
+    #[must_use]
+    pub fn newer(&self, listed: &DriveItem) -> Option<DriveItem> {
+        let files = self
+            .files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let w = files.get(&listed.drivewsid)?;
+        let etag = listed.etag.as_ref()?;
+        w.past.contains(etag).then(|| w.now.clone())
+    }
+
+    /// Whether this computer sent `id` within `LISTING_LAG`: a listing of its folder without it
+    /// is behind, never a sign it was deleted at Apple.
+    #[must_use]
+    pub fn just_sent(&self, id: &str) -> bool {
+        self.files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .is_some_and(|w| w.at.elapsed() < LISTING_LAG)
+    }
+
+    /// `id` deleted (or moved away) by this computer: a listing without it is right.
+    pub fn forget(&self, id: &str) {
+        self.files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+    }
+
+    /// `listed`, a folder's items as a listing has them, with this computer's own saves as they
+    /// made them: each file shown at a version this computer wrote past shown at its own, and
+    /// each file it sent into `folder` within `LISTING_LAG` and missing from it added.
+    #[must_use]
+    pub fn over(&self, folder: &str, listed: Vec<DriveItem>) -> Vec<DriveItem> {
+        let files = self
+            .files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if files.is_empty() {
+            return listed;
+        }
+        let mut out: Vec<DriveItem> = listed
+            .into_iter()
+            .map(|i| match files.get(&i.drivewsid) {
+                Some(w) if i.etag.as_ref().is_some_and(|e| w.past.contains(e)) => w.now.clone(),
+                _ => i,
+            })
+            .collect();
+        for w in files.values() {
+            if w.now.parent_id.as_deref() == Some(folder)
+                && w.at.elapsed() < LISTING_LAG
+                && !out.iter().any(|i| i.drivewsid == w.now.drivewsid)
+            {
+                out.push(w.now.clone());
+            }
+        }
+        out
+    }
+}
+
 /// What is waiting to go, by inode, with its bytes in a folder of its own on disk.
 pub struct Writes {
     dir: PathBuf,
@@ -1285,6 +1411,68 @@ mod tests {
         ] {
             assert!(!stays_local(n), "{n}");
         }
+    }
+
+    /// A listing a moment behind this computer's own saves (#593) never undoes them: a version
+    /// written past is shown as this computer's own, a file just sent and missing is shown, a
+    /// newer version made elsewhere is shown as it is, and a file deleted here is let go.
+    #[test]
+    fn a_listing_behind_this_computers_saves_never_undoes_them() {
+        let item = |id: &str, etag: &str| DriveItem {
+            drivewsid: format!("FILE::{id}"),
+            parent_id: Some("FOLDER::f".into()),
+            name: id.into(),
+            extension: Some("md".into()),
+            kind: "FILE".into(),
+            size: Some(1),
+            child_count: None,
+            created_at: None,
+            modified_at: None,
+            etag: Some(etag.into()),
+            share: None,
+        };
+        let w = WrittenPast::default();
+        // Saved twice here: v1 written over by v2, v2 by v3.
+        w.sent(&item("note", "v2"), &[Some(&item("note", "v1"))]);
+        w.sent(&item("note", "v3"), &[Some(&item("note", "v2"))]);
+        // And a new file added here.
+        w.sent(&item("new", "n1"), &[]);
+        for behind in ["v1", "v2"] {
+            assert_eq!(
+                w.newer(&item("note", behind))
+                    .and_then(|i| i.etag)
+                    .as_deref(),
+                Some("v3"),
+                "{behind} is behind this computer's own save"
+            );
+        }
+        assert!(w.newer(&item("note", "v3")).is_none(), "its own version");
+        assert!(
+            w.newer(&item("note", "v9")).is_none(),
+            "another device's later save is shown as it is"
+        );
+        let shown = w.over("FOLDER::f", vec![item("note", "v1"), item("other", "o1")]);
+        let shown: Vec<(String, Option<String>)> =
+            shown.into_iter().map(|i| (i.drivewsid, i.etag)).collect();
+        assert_eq!(
+            shown,
+            [
+                ("FILE::note".to_string(), Some("v3".to_string())),
+                ("FILE::other".to_string(), Some("o1".to_string())),
+                ("FILE::new".to_string(), Some("n1".to_string())),
+            ]
+        );
+        assert!(w.just_sent("FILE::new"));
+        assert!(
+            w.over("FOLDER::elsewhere", Vec::new()).is_empty(),
+            "only its own folder's"
+        );
+        w.forget("FILE::new");
+        assert!(
+            !w.just_sent("FILE::new"),
+            "deleted here: a listing without it is right"
+        );
+        assert_eq!(w.over("FOLDER::f", Vec::new()).len(), 1);
     }
 
     #[test]
