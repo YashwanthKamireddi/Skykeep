@@ -1259,6 +1259,10 @@ impl Inner {
                                     }
                                     Some(_) => {
                                         items.remove(&ino);
+                                        // Its bytes let go of in the same step: let go of after,
+                                        // a save opening the file again in between lost its own,
+                                        // made in that same folder.
+                                        w.drop_staging(ino);
                                         Some(true)
                                     }
                                     None => None,
@@ -1280,7 +1284,6 @@ impl Inner {
                         }
                         if done {
                             if let Some(w) = &me.writes {
-                                w.drop_staging(ino);
                                 w.save();
                             }
                             if !into {
