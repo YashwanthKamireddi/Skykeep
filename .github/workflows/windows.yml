@@ -574,6 +574,8 @@ jobs:
             [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
             [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetClassName(System.IntPtr h, System.Text.StringBuilder s, int n);
             [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint msg, System.IntPtr w, System.IntPtr l);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int GetDlgCtrlID(System.IntPtr h);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindow(System.IntPtr h);
           '
           function Text-Of([IntPtr]$h) { $sb = New-Object System.Text.StringBuilder 1024; [void][Win.U]::GetWindowText($h, $sb, 1024); $sb.ToString() }
           function Class-Of([IntPtr]$h) { $sb = New-Object System.Text.StringBuilder 256; [void][Win.U]::GetClassName($h, $sb, 256); $sb.ToString() }
@@ -591,6 +593,12 @@ jobs:
             $texts = New-Object System.Collections.Generic.List[string]
             [Win.U]::EnumChildWindows($box, { param($h, $l) if ((Class-Of $h) -eq "Static") { $texts.Add((Text-Of $h)) }; $true }, [IntPtr]::Zero) | Out-Null
             $texts | Sort-Object Length -Descending | Select-Object -First 1
+          }
+          # A message box's push buttons: what a person can press.
+          function Buttons-Of([IntPtr]$box) {
+            $found = New-Object System.Collections.Generic.List[IntPtr]
+            [Win.U]::EnumChildWindows($box, { param($h, $l) if ((Class-Of $h) -eq "Button") { $found.Add($h) }; $true }, [IntPtr]::Zero) | Out-Null
+            $found
           }
           $env:SKYKEEP_TIMING = "1"
 
@@ -647,9 +655,25 @@ jobs:
           $said = Said $box.Handle
           "it says: $said"
           if ($said -notlike "Skykeep $next couldn't start on this PC*" -or $said -notlike "*Skykeep $n, is opening instead*") { throw "not what it should say" }
-          # OK, as a person presses it (WM_COMMAND, IDOK).
-          [void][Win.U]::PostMessage($box.Handle, 0x0111, [IntPtr]1, [IntPtr]::Zero)
-          if (-not $p.WaitForExit(30000)) { throw "the launch that goes back didn't hand over" }
+          # OK, pressed as a person's click presses it: the button tells the box it was clicked,
+          # with its own control ID and its window (WM_COMMAND, BN_CLICKED). A bare IDOK with no
+          # control, posted here before, left this launch open for 30 s (run 48950533804).
+          $ok = @(Buttons-Of $box.Handle)
+          if ($ok.Count -ne 1) { throw "the box has $($ok.Count) buttons, not one" }
+          $okId = [Win.U]::GetDlgCtrlID($ok[0])
+          "its button: '$(Text-Of $ok[0])', control ID $okId"
+          $pressed = [Diagnostics.Stopwatch]::StartNew()
+          [void][Win.U]::PostMessage($box.Handle, 0x0111, [IntPtr]$okId, $ok[0])
+          while ([Win.U]::IsWindow($box.Handle) -and $pressed.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 100 }
+          "box closed: $(-not [Win.U]::IsWindow($box.Handle)), $([int]$pressed.Elapsed.TotalMilliseconds) ms after OK"
+          if (-not $p.WaitForExit(30000)) {
+            "the launch is still open: box there $([Win.U]::IsWindow($box.Handle)); its threads:"
+            try { (Get-Process -Id $p.Id).Threads | ForEach-Object { "  thread $($_.Id): $($_.ThreadState) $(if ($_.ThreadState -eq 'Wait') { $_.WaitReason })" } } catch { "  (threads unreadable: $_)" }
+            Get-Process skykeep -ErrorAction SilentlyContinue | ForEach-Object { "  skykeep $($_.Id): $($_.Path)" }
+            Get-Content $err -ErrorAction SilentlyContinue
+            throw "the launch that goes back didn't hand over"
+          }
+          "handed over $([int]$pressed.Elapsed.TotalMilliseconds) ms after OK"
           if ($p.ExitCode -ne 0) { throw "the launch that goes back ended with $($p.ExitCode)" }
 
           # 5. The kept copy runs: this build's version, its window up, still running well past
