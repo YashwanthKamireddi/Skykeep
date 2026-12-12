@@ -81,6 +81,18 @@ struct Inner {
     /// The version of each Apple file whose bytes the folder last gave a program, by Apple's id:
     /// the version a program saving it next has (`served_or`).
     served: Mutex<Served>,
+    /// Files whose save went beside another device's as a conflicted copy, by the Apple file's
+    /// id: the version the program had, and the copy its saves go into from then on
+    /// (`copy_for`).
+    diverged: Mutex<std::collections::HashMap<String, Diverged>>,
+}
+
+/// A file's save that went beside another device's as a conflicted copy (`Inner::diverged`).
+struct Diverged {
+    /// The version of the file the program had, which Apple refused to write over.
+    had: DriveItem,
+    /// The conflicted copy, as its last send made it.
+    copy: DriveItem,
 }
 
 /// What `Inner::served` keeps: each file's version as last given, and when, to let go of the
@@ -216,6 +228,7 @@ impl DriveFs {
             add_only: false,
             gone: Mutex::new(std::collections::HashMap::new()),
             served: Mutex::new(Served::default()),
+            diverged: Mutex::new(std::collections::HashMap::new()),
         }))
     }
 
@@ -671,6 +684,38 @@ impl Inner {
         }
     }
 
+    /// The conflicted copy a save made from `had` goes into: the program saving a file whose
+    /// save already went beside another device's, from the same version it had then, without
+    /// having read that device's since, is going on with its own line of the file. It goes into
+    /// that copy, as the Windows folder's saves do while a program holds the file (#497) — never
+    /// beside it as one more copy each time it is saved, nor over the other device's file.
+    fn copy_for(&self, had: &DriveItem) -> Option<DriveItem> {
+        self.diverged
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&had.drivewsid)
+            .filter(|d| d.had.etag == had.etag)
+            .map(|d| d.copy.clone())
+    }
+
+    /// A save from `had` went beside the other device's version as `copy` (or went on into it).
+    fn diverge(&self, had: &DriveItem, copy: &DriveItem) {
+        let mut diverged = self
+            .diverged
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if diverged.len() >= SERVED_MOST && !diverged.contains_key(&had.drivewsid) {
+            diverged.clear();
+        }
+        diverged.insert(
+            had.drivewsid.clone(),
+            Diverged {
+                had: had.clone(),
+                copy: copy.clone(),
+            },
+        );
+    }
+
     /// The bytes of `item` given to a program reading it (or written by one and sent).
     fn serve(&self, item: &DriveItem) {
         let mut served = self
@@ -1085,10 +1130,20 @@ impl Inner {
                     .replaces
                     .clone()
                     .filter(|r| !r.drivewsid.starts_with("LOCAL::"));
+                // The program's own line of a file that went beside another device's: into its
+                // conflicted copy, by the copy's name (`copy_for`).
+                let copy = base
+                    .as_ref()
+                    .filter(|_| !me.add_only)
+                    .and_then(|b| me.copy_for(b));
+                let (base, ours, name) = match &copy {
+                    Some(c) => (Some(c.clone()), None, c.display_name()),
+                    None => (base, ours, p.name.clone()),
+                };
                 // Sent from a copy of the bytes as they are now: a write during the send
                 // changes the file, never what is on its way.
                 let out_dir = writes.staging(ino, &p.name).with_file_name(".out");
-                let out = out_dir.join(&p.name);
+                let out = out_dir.join(&name);
                 let copied = std::fs::create_dir_all(&out_dir).is_ok()
                     && std::fs::copy(writes.staging(ino, &p.name), &out).is_ok();
                 me.with_pending(ino, |p| p.sending = true);
@@ -1127,7 +1182,15 @@ impl Inner {
                 });
                 match result {
                     Ok(sent) => {
-                        if !sent.conflicted {
+                        // Gone beside the other device's version, or on into the copy that did:
+                        // the file here is that copy (`became_copy`), and the program's next
+                        // saves from the version it had go into it (`copy_for`).
+                        let into = sent.conflicted || copy.is_some();
+                        if into {
+                            if let Some(had) = p.replaces.as_ref() {
+                                me.diverge(had, &sent.item);
+                            }
+                        } else {
                             // This computer's own, so its next save replaces it as such.
                             writes
                                 .sent
@@ -1166,12 +1229,12 @@ impl Inner {
                                         // renamed it to that name, which Apple refuses while
                                         // the other device's file has it; tried again, it
                                         // found the copy changed and made another (#497).
-                                        let copy = sent.item.display_name();
-                                        if sent.conflicted
+                                        let named = sent.item.display_name();
+                                        if into
                                             && now.name == p.name
-                                            && w.rename_staging(ino, &now.name, &copy).is_ok()
+                                            && w.rename_staging(ino, &now.name, &named).is_ok()
                                         {
-                                            now.name = copy;
+                                            now.name = named;
                                         }
                                         Some(false)
                                     }
@@ -1189,7 +1252,7 @@ impl Inner {
                             }
                             return;
                         };
-                        if sent.conflicted {
+                        if into {
                             me.became_copy(ino, &folder, &sent.item);
                             if let Some(w) = &me.writes {
                                 w.save();
@@ -1200,7 +1263,7 @@ impl Inner {
                                 w.drop_staging(ino);
                                 w.save();
                             }
-                            if !sent.conflicted {
+                            if !into {
                                 me.inodes
                                     .lock()
                                     .unwrap_or_else(std::sync::PoisonError::into_inner)

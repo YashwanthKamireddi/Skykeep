@@ -397,3 +397,62 @@ fn a_change_the_program_read_first_is_no_conflict() {
     assert_eq!(cloud.bytes_of(s.doc).as_ref(), s.saved.last());
     assert_eq!(cloud.names(), sorted(&[s.doc, OTHER]));
 }
+
+/// A program saving again after its save went beside another device's as a conflicted copy,
+/// without ever reading that device's version (Obsidian goes on with the note it has): every
+/// later save goes into that one copy. Never over the other device's file, which keeps the
+/// original name, and never beside it as one more copy per save.
+#[test]
+fn saving_again_after_a_conflict_goes_into_the_one_copy() {
+    let s = patterns::session("obsidian", 3);
+    let cloud = Cloud::with(Some(s.doc));
+    let Some(folder) = Folder::mount(&cloud) else {
+        return;
+    };
+    folder.replay(&s.open);
+    cloud.saved_elsewhere();
+    cloud.sync();
+    let _ = folder.here();
+    std::thread::sleep(Duration::from_millis(1100));
+    for save in &s.saves {
+        folder.replay(save);
+        folder.settle();
+    }
+    let said = cloud.log();
+    let what = format!(
+        "Apple heard {said:?}; Apple has {:?}; here {:?}",
+        cloud.names(),
+        folder.here()
+    );
+    assert_eq!(cloud.bytes_of(s.doc).as_deref(), Some(THEIRS), "{what}");
+    assert!(
+        !said.iter().any(|l| *l == format!("replace {}", s.doc)),
+        "the other device's file never written over: {what}"
+    );
+    let copies: Vec<String> = cloud
+        .names()
+        .into_iter()
+        .filter(|n| n.contains("(conflicted copy "))
+        .collect();
+    assert_eq!(copies.len(), 1, "one conflict, one copy: {what}");
+    assert_eq!(
+        said.iter().filter(|l| l.starts_with("upload ")).count(),
+        1,
+        "{what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(&copies[0]).as_ref(),
+        s.saved.last(),
+        "the last save in it: {what}"
+    );
+    assert_eq!(
+        folder.here(),
+        sorted(&[s.doc, &copies[0], OTHER]),
+        "here as at Apple: {what}"
+    );
+    assert_eq!(
+        std::fs::read(folder.path().join(s.doc)).unwrap(),
+        THEIRS,
+        "the original name has the other device's version here too: {what}"
+    );
+}
