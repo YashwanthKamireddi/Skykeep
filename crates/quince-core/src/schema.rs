@@ -1285,6 +1285,9 @@ pub const MIGRATIONS: &[&str] = &[
         sharing INTEGER NOT NULL,
         PRIMARY KEY (service, name)
     ) WITHOUT ROWID;
+    -- Whether a share is claimed by any note is asked before a note is taken as the person's
+    -- alone (sharing.rs): found by its name, not by reading every note.
+    CREATE INDEX notes_by_share ON notes (share);
     "#,
 ];
 

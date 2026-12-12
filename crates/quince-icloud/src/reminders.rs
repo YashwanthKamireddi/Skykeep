@@ -885,7 +885,9 @@ fn apply_cloudkit_whole(
     let mut gone_parts: Vec<String> = Vec::new();
     // Whom each list reaches (sharing.rs): the share each list read is the root of (`""`
     // none), whom each share read reaches, and names gone (any may have been a share).
-    let mut list_shares: Vec<(String, String)> = Vec::new();
+    let mut list_shares: Vec<(String, Option<String>)> = Vec::new();
+    // Each share's root, where the share names it: shared whatever its own record said.
+    let mut roots: Vec<(String, Option<String>)> = Vec::new();
     let mut shares: Vec<(String, quince_core::sharing::Sharing)> = Vec::new();
     let mut gone_shares: Vec<String> = Vec::new();
 
@@ -959,7 +961,7 @@ fn apply_cloudkit_whole(
                     group.sort_order = i64::try_from(lists.len() + groups.len()).unwrap_or(0);
                     groups.push(group);
                 } else if let Some(mut list) = list_from_record(record) {
-                    list_shares.push((list.guid.clone(), share::of(record)));
+                    list_shares.push((list.guid.clone(), share::kept(record)));
                     // Apple walks the zone in a stable order that is the same on every device,
                     // and a List record carries no date or rank of its own. Keeping the
                     // position it arrived in is what stops the sidebar coming out differently
@@ -1025,6 +1027,9 @@ fn apply_cloudkit_whole(
                 if removed {
                     gone_shares.push(name);
                 } else {
+                    if let Some(root) = share::root(record) {
+                        roots.push((root, Some(name.clone())));
+                    }
                     shares.push((name, share::sharing(record)));
                 }
             }
@@ -1125,6 +1130,7 @@ fn apply_cloudkit_whole(
         library.put_reminder_lists(&lists)?;
     }
     library.set_shares(Place::ReminderList, &list_shares)?;
+    library.set_shares(Place::ReminderList, &roots)?;
     library.put_shares(Place::ReminderList, &shares, &gone_shares, !incremental)?;
     // Groups: a full pass has every one; an incremental pass only the ones that changed, laid
     // over what is stored, less any that were deleted.
@@ -5790,6 +5796,41 @@ mod account_order_tests {
             true,
         );
         assert_eq!(of(&library, "List/HOME"), Some(Sharing::Private));
+    }
+
+    /// A share no list claims (a group's, or a list whose share field wasn't read) leaves
+    /// every list not known; one that names its list makes it shared.
+    #[test]
+    fn a_share_no_list_claims_leaves_lists_not_known() {
+        use quince_core::sharing::{Place, Sharing};
+        let mut library = quince_core::Library::in_memory().unwrap();
+        let share = |root: Option<&str>| {
+            let mut s = json!({ "recordName": "Share-G", "recordType": "cloudkit.share",
+                "participants": [{ "type": "OWNER" }, { "type": "USER" }] });
+            if let Some(root) = root {
+                s["rootRecord"] = json!({ "recordName": root });
+            }
+            s
+        };
+        let mut group = list("List/LIFE", "Life", None, true);
+        group["share"] = json!({ "recordName": "Share-G" });
+        pass(
+            &mut library,
+            vec![group, list("List/TODO", "To-Do", None, false), share(None)],
+            false,
+        );
+        let of = |l: &quince_core::Library, g| l.sharing(Place::ReminderList, g).unwrap();
+        assert_eq!(
+            of(&library, "List/TODO"),
+            None,
+            "a group's share: not known"
+        );
+
+        pass(&mut library, vec![share(Some("List/TODO"))], true);
+        assert_eq!(
+            of(&library, "List/TODO"),
+            Some(Sharing::People { count: Some(1) })
+        );
     }
 
     /// Renamed on the phone, a repeating reminder comes back in a pass of changes without its

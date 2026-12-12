@@ -61,8 +61,9 @@ pub struct Plan {
 
 impl Plan {
     /// Whether this plan, made again right before writing, is the same change as `allowed`,
-    /// for what the person saw: and it writes into nothing shared since that was planned as
-    /// the person's alone — a change that went ahead without asking for that reason doesn't.
+    /// for what the person saw: and where it writes reaches no wider than when it was allowed
+    /// — a change that went ahead without asking because its place was the person's alone, or
+    /// one allowed for a list shared with 2, isn't written once it reaches more.
     #[must_use]
     pub fn same_as(&self, allowed: &Plan) -> bool {
         self.service == allowed.service
@@ -70,7 +71,34 @@ impl Plan {
             && self.into == allowed.into
             && self.items == allowed.items
             && self.action == allowed.action
-            && (self.shared.is_none() || allowed.shared.is_some())
+            && self.reach_rank() <= allowed.reach_rank()
+    }
+
+    /// How widely where it writes reaches, for comparing two plans of one change: the
+    /// person's alone, then not known, then people (more is wider; uncounted widest of them),
+    /// then anyone with the link.
+    fn reach_rank(&self) -> u64 {
+        match &self.shared {
+            None => 0,
+            Some(Shared { reach: None, .. }) => 1,
+            Some(Shared {
+                reach: Some(Sharing::People { count: Some(n) }),
+                ..
+            }) => 2 + u64::from(*n),
+            Some(Shared {
+                reach: Some(Sharing::People { count: None }),
+                ..
+            }) => u64::MAX - 1,
+            Some(Shared {
+                reach: Some(Sharing::Public),
+                ..
+            }) => u64::MAX,
+            // Never planned: a place that is the person's alone is left out of `shared`.
+            Some(Shared {
+                reach: Some(Sharing::Private),
+                ..
+            }) => 1,
+        }
     }
 
     /// What the program wants, in English, after "wants to": "add 3 reminders to Groceries".

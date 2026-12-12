@@ -429,6 +429,9 @@ fn apply_cloudkit_whole(
     // them (someone invited, someone leaving), so it is kept apart.
     library.set_shares(Place::NoteFolder, &sharing.folders)?;
     library.set_shares(Place::Note, &sharing.notes)?;
+    // A share that names what it shares makes that place shared, whatever its own record said.
+    library.set_shares(Place::NoteFolder, &sharing.roots)?;
+    library.set_shares(Place::Note, &sharing.roots)?;
     library.put_shares(Place::Note, &sharing.shares, &sharing.gone, !incremental)?;
     // A full pass is the whole truth; an incremental one only carries changes, where
     // absence means unchanged rather than deleted.
@@ -472,8 +475,10 @@ struct Read {
 /// been a share: a tombstone doesn't say).
 #[derive(Default)]
 struct SharingRead {
-    notes: Vec<(String, String)>,
-    folders: Vec<(String, String)>,
+    notes: Vec<(String, Option<String>)>,
+    folders: Vec<(String, Option<String>)>,
+    /// Each share's root, where the share names it: (root, the share).
+    roots: Vec<(String, Option<String>)>,
     shares: Vec<(String, quince_core::sharing::Sharing)>,
     gone: Vec<String>,
 }
@@ -529,7 +534,7 @@ fn read_records(records: &[Value]) -> Read {
                     if let Some(note) = note_from_record(record) {
                         out.sharing
                             .notes
-                            .push((note.guid.clone(), share::of(record)));
+                            .push((note.guid.clone(), share::kept(record)));
                         out.notes.push(note);
                     }
                 }
@@ -540,7 +545,7 @@ fn read_records(records: &[Value]) -> Read {
                 } else if let Some(folder) = folder_from_record(record) {
                     out.sharing
                         .folders
-                        .push((folder.guid.clone(), share::of(record)));
+                        .push((folder.guid.clone(), share::kept(record)));
                     out.folders.push(folder);
                 }
             }
@@ -549,6 +554,9 @@ fn read_records(records: &[Value]) -> Read {
                     if removed {
                         out.sharing.gone.push(name);
                     } else {
+                        if let Some(root) = share::root(record) {
+                            out.sharing.roots.push((root, Some(name.clone())));
+                        }
                         out.sharing.shares.push((name, share::sharing(record)));
                     }
                 }
@@ -4604,6 +4612,42 @@ mod shared_tests {
         )
         .unwrap();
         assert_eq!(of(&library, Place::Note, "A"), Some(Sharing::Private));
+    }
+
+    /// A share no folder or note names — the field Apple roots it by read under another name —
+    /// leaves every note not known, never the person's alone; a share that names its root
+    /// makes that folder shared whatever the folder's own record said.
+    #[test]
+    fn a_share_nothing_names_leaves_notes_not_known() {
+        use quince_core::sharing::{Place, Sharing};
+        let mut library = Library::in_memory().unwrap();
+        let mut renamed = folder("F", "Trip plans");
+        renamed["shareReference"] = json!({ "recordName": "Share-1D3E5F70" });
+        let records = vec![
+            renamed,
+            folder("G", "Home"),
+            share(),
+            note("A", "Lisbon", "Lisbon", "F"),
+            note("B", "Milk", "Milk", "G"),
+        ];
+        apply_cloudkit(&mut library, pass(records, false, None)).unwrap();
+        for guid in ["A", "B"] {
+            assert_eq!(library.sharing(Place::Note, guid).unwrap(), None, "{guid}");
+        }
+
+        let mut rooted = share();
+        rooted["rootRecord"] = json!({ "recordName": "F" });
+        apply_cloudkit(&mut library, pass(vec![rooted], true, None)).unwrap();
+        assert_eq!(
+            library.sharing(Place::Note, "A").unwrap(),
+            Some(Sharing::People { count: Some(1) }),
+            "named by its share"
+        );
+        assert_eq!(
+            library.sharing(Place::Note, "B").unwrap(),
+            Some(Sharing::Private),
+            "every share claimed again"
+        );
     }
 
     /// Each zone prunes only itself: a whole pass of this account's own zone leaves shared

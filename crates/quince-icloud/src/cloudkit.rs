@@ -591,26 +591,50 @@ pub mod share {
     /// The record type of a share.
     pub const RECORD_TYPE: &str = "cloudkit.share";
 
-    /// The share `record` is the root of, by name, or `""` for none: CloudKit names it beside
-    /// the record's fields (`share`), as icloud.com reads a shared note, folder or list.
+    /// The share `record` is the root of, by name: CloudKit names it beside the record's
+    /// fields (`share`), as icloud.com reads a shared note, folder or list. `None` where the
+    /// record names none — which is "not shared" only while every share in the service is
+    /// claimed by a place (quince-core sharing.rs), so a field read under the wrong name can't
+    /// make a shared list look private.
     #[must_use]
-    pub fn of(record: &Value) -> String {
+    pub fn of(record: &Value) -> Option<String> {
         record
             .pointer("/share/recordName")
             .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
     }
 
-    /// Whom the share `record` opens what it shares to: anyone with the link where it is open
-    /// to the public; else everyone on it but its owner, invited or joined, as Reminders counts
-    /// "Shared with"; people, uncounted, where the record didn't carry them.
+    /// What a pass keeps of a list, folder or note `record`: the share it names, else `""`
+    /// (none named; trusted only while every share is claimed, as above).
+    #[must_use]
+    pub fn kept(record: &Value) -> Option<String> {
+        Some(of(record).unwrap_or_default())
+    }
+
+    /// The record the share `record` shares, where the share names it (`rootRecord`, or its
+    /// `parent`): that place is shared whatever its own record says.
+    #[must_use]
+    pub fn root(record: &Value) -> Option<String> {
+        ["/rootRecord/recordName", "/parent/recordName"]
+            .iter()
+            .find_map(|p| record.pointer(p).and_then(Value::as_str))
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+    }
+
+    /// Whom the share `record` opens what it shares to: anyone with the link where it says it
+    /// is open to the public (`publicPermission` READ_ONLY or READ_WRITE); else everyone on it but its
+    /// owner, invited or joined, as Reminders counts "Shared with"; people, uncounted, where the
+    /// record didn't carry them or no one was counted. Never private: it is a share.
     #[must_use]
     pub fn sharing(record: &Value) -> Sharing {
-        let public = record
-            .get("publicPermission")
-            .and_then(Value::as_str)
-            .is_some_and(|p| p != "NONE");
+        // CloudKit's own permissions for anyone with the link; NONE, absent or anything else
+        // is not taken as public (and the share still asks as shared).
+        let public = matches!(
+            record.get("publicPermission").and_then(Value::as_str),
+            Some("READ_ONLY" | "READ_WRITE")
+        );
         if public {
             return Sharing::Public;
         }
@@ -638,8 +662,16 @@ mod share_tests {
     /// and not who was removed; a share carrying no one is people, uncounted.
     #[test]
     fn what_a_share_says() {
-        assert_eq!(share::of(&json!({ "share": { "recordName": "S1" } })), "S1");
-        assert_eq!(share::of(&json!({ "fields": {} })), "");
+        assert_eq!(
+            share::of(&json!({ "share": { "recordName": "S1" } })).as_deref(),
+            Some("S1")
+        );
+        assert_eq!(share::of(&json!({ "fields": {} })), None);
+        assert_eq!(share::kept(&json!({ "fields": {} })).as_deref(), Some(""));
+        assert_eq!(
+            share::root(&json!({ "rootRecord": { "recordName": "List/A" } })).as_deref(),
+            Some("List/A")
+        );
         let p = |kind: &str, status: &str| json!({ "type": kind, "acceptanceStatus": status });
         assert_eq!(
             share::sharing(&json!({ "publicPermission": "READ_ONLY", "participants": [] })),
@@ -652,8 +684,13 @@ mod share_tests {
         );
         assert_eq!(
             share::sharing(&json!({ "participants": [p("OWNER", "ACCEPTED")] })),
-            Sharing::Private,
-            "no one but its owner"
+            Sharing::People { count: None },
+            "no one but its owner counted: still a share"
+        );
+        assert_eq!(
+            share::sharing(&json!({ "publicPermission": "", "participants": [] })),
+            Sharing::People { count: None },
+            "public only when it says so"
         );
         assert_eq!(share::sharing(&json!({})), Sharing::People { count: None });
     }

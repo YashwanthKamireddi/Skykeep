@@ -545,7 +545,7 @@ async fn sharing(
 ) {
     let mut l = broker.host().library().lock().await;
     for (place, guid, share) in places {
-        l.set_shares(*place, &[((*guid).to_string(), (*share).to_string())])
+        l.set_shares(*place, &[((*guid).to_string(), Some((*share).to_string()))])
             .unwrap();
     }
     for (place, name, reach) in shares {
@@ -702,11 +702,21 @@ async fn a_write_into_a_shared_place_says_whom_it_reaches() {
             .unwrap();
         assert_eq!(kept.unwrap().why, "shared", "{tool}");
     }
-    let l = broker.host().library().lock().await;
-    assert_eq!(
-        l.outbox_all_pending().unwrap().len(),
-        0,
-        "nothing made unasked"
+    {
+        let l = broker.host().library().lock().await;
+        assert_eq!(
+            l.outbox_all_pending().unwrap().len(),
+            0,
+            "nothing made unasked"
+        );
+    }
+    // A note of the person's own in a shared folder: never said to be "not shared".
+    let page = call(&broker, &s, "notes_get", json!({ "id": "N1" }))
+        .await
+        .unwrap();
+    assert!(
+        page["shared"].is_null() && page["fromOthers"].is_null(),
+        "{page}"
     );
 }
 
@@ -813,7 +823,7 @@ async fn reading_only_what_the_person_wrote_doesnt_make_changes_ask() {
 async fn a_place_shared_since_it_was_planned_is_not_written_unasked() {
     let mut l = library();
     for (place, guid, share) in ALONE {
-        l.set_shares(*place, &[((*guid).to_string(), (*share).to_string())])
+        l.set_shares(*place, &[((*guid).to_string(), Some((*share).to_string()))])
             .unwrap();
     }
     let args = json!({ "list": "L1", "reminders": [{ "title": "Eggs" }] });
@@ -830,14 +840,41 @@ async fn a_place_shared_since_it_was_planned_is_not_written_unasked() {
     };
     let alone = plan(&l);
     assert!(alone.shared.is_none());
-    l.set_shares(Place::ReminderList, &[("L1".into(), "S-list".into())])
+    l.set_shares(Place::ReminderList, &[("L1".into(), None)])
         .unwrap();
-    let shared = plan(&l);
-    assert!(!shared.same_as(&alone), "shared since: not what went ahead");
-    assert!(
-        alone.same_as(&shared),
-        "asked as maybe shared, the person's alone since: same"
-    );
+    let unknown = plan(&l);
+    l.set_shares(Place::ReminderList, &[("L1".into(), Some("S-list".into()))])
+        .unwrap();
+    let reach = |l: &mut Library, s: Sharing| {
+        l.put_shares(Place::ReminderList, &[("S-list".into(), s)], &[], false)
+            .unwrap();
+        plan(l)
+    };
+    let two = reach(&mut l, Sharing::people(Some(2)));
+    let three = reach(&mut l, Sharing::people(Some(3)));
+    let uncounted = reach(&mut l, Sharing::People { count: None });
+    let public = reach(&mut l, Sharing::Public);
+    // Allowed as the first, made again as the second: written only if it reaches no wider.
+    for (allowed, now, same) in [
+        (&alone, &unknown, false),
+        (&alone, &two, false),
+        (&unknown, &two, false),
+        (&two, &three, false),
+        (&three, &uncounted, false),
+        (&uncounted, &public, false),
+        (&unknown, &alone, true),
+        (&three, &two, true),
+        (&public, &two, true),
+        (&two, &two, true),
+    ] {
+        assert_eq!(
+            now.same_as(allowed),
+            same,
+            "{:?} allowed, now {:?}",
+            allowed.shared,
+            now.shared
+        );
+    }
 }
 
 /// Finding 5: "for a while" is per connection and per place, labelled for the time it lasts,

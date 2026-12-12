@@ -73,8 +73,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 /// Where a note came from: shared with this account by someone (its owner named, as Apple
 /// gave it), or this account's own — the person's alone where the library knows it is (its
-/// own `reach`), else shared out by them or not known, which is said as "can't tell" rather
-/// than as "not shared".
+/// `reach`); anything else is said as "can't tell", never as "not shared".
 fn note_provenance(shared_by: Option<&str>, reach: Option<Sharing>) -> (Value, Value, Value) {
     match (shared_by, reach) {
         (Some(owner), _) => (
@@ -85,8 +84,7 @@ fn note_provenance(shared_by: Option<&str>, reach: Option<Sharing>) -> (Value, V
             json!(true),
         ),
         (None, Some(Sharing::Private)) => (json!(false), Value::Null, json!(false)),
-        (None, Some(_)) => (json!(false), Value::Null, Value::Null),
-        (None, None) => (Value::Null, Value::Null, Value::Null),
+        (None, _) => (Value::Null, Value::Null, Value::Null),
     }
 }
 

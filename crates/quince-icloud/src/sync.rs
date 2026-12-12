@@ -391,19 +391,25 @@ pub fn apply_calendar(library: &mut Library, snapshot: Snapshot) -> Result<SyncS
         ));
     }
     library.put_calendars(&snapshot.calendars)?;
-    // Whom each calendar reaches: a calendar names its own share, kept by its id.
-    let shares: Vec<(String, String)> = snapshot
+    // Whom each calendar reaches: a calendar names its own share, kept by its id. One whose
+    // entry didn't say plainly is kept as not known, whatever was read of it before.
+    let said: std::collections::HashMap<&str, Sharing> = snapshot
         .sharing
         .iter()
-        .map(|(guid, s)| {
-            (
-                guid.clone(),
+        .map(|(guid, s)| (guid.as_str(), *s))
+        .collect();
+    let shares: Vec<(String, Option<String>)> = snapshot
+        .calendars
+        .iter()
+        .map(|c| {
+            let share = said.get(c.guid.as_str()).map(|s| {
                 if s.is_shared() {
-                    guid.clone()
+                    c.guid.clone()
                 } else {
                     String::new()
-                },
-            )
+                }
+            });
+            (c.guid.clone(), share)
         })
         .collect();
     let shared: Vec<(String, Sharing)> = snapshot
@@ -413,7 +419,10 @@ pub fn apply_calendar(library: &mut Library, snapshot: Snapshot) -> Result<SyncS
         .cloned()
         .collect();
     library.set_shares(Place::Calendar, &shares)?;
-    library.put_shares(Place::Calendar, &shared, &[], true)?;
+    // Every calendar was listed (an answer with none was refused above), so a share of one no
+    // longer shared goes.
+    let whole = !snapshot.calendars.is_empty();
+    library.put_shares(Place::Calendar, &shared, &[], whole)?;
 
     // Drop events belonging to calendars Apple did not report: storing them would fail the
     // foreign key, and they are not ours to show.
@@ -1048,6 +1057,54 @@ mod window_tests {
     #[test]
     fn an_inverted_range_is_empty() {
         assert!(chunks(d("2026-06-01"), d("2026-01-01")).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod calendar_sharing_tests {
+    use quince_core::calendar::Calendar;
+    use quince_core::sharing::{Place, Sharing};
+
+    /// A calendar Apple's answer no longer says plainly is not known, whatever an earlier pass
+    /// read of it: never left as the person's alone from before. A calendar shared no more
+    /// loses its share.
+    #[test]
+    fn a_calendar_not_said_plainly_is_not_known() {
+        let mut library = quince_core::Library::in_memory().unwrap();
+        let cal = |guid: &str| Calendar {
+            guid: guid.into(),
+            title: guid.into(),
+            enabled: true,
+            writable: true,
+            ..Default::default()
+        };
+        let snapshot = |sharing: Vec<(&str, Sharing)>| crate::calendar::Snapshot {
+            calendars: vec![cal("home"), cal("team")],
+            sharing: sharing
+                .into_iter()
+                .map(|(g, s)| (g.to_string(), s))
+                .collect(),
+            ..Default::default()
+        };
+        let both = vec![
+            ("home", Sharing::Private),
+            ("team", Sharing::People { count: Some(2) }),
+        ];
+        super::apply_calendar(&mut library, snapshot(both)).unwrap();
+        let of = |l: &quince_core::Library, g| l.sharing(Place::Calendar, g).unwrap();
+        assert_eq!(of(&library, "home"), Some(Sharing::Private));
+        assert_eq!(
+            of(&library, "team"),
+            Some(Sharing::People { count: Some(2) })
+        );
+
+        super::apply_calendar(&mut library, snapshot(vec![("team", Sharing::Private)])).unwrap();
+        assert_eq!(of(&library, "home"), None, "not said this time: not known");
+        assert_eq!(
+            of(&library, "team"),
+            Some(Sharing::Private),
+            "shared no more"
+        );
     }
 }
 

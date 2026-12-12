@@ -8,6 +8,11 @@
 //! and the calendar's own id for a calendar, whose sharing Apple keeps on the calendar itself.
 //! Whom each share reaches is in `shares`, by service and name: a share changes (someone
 //! invited, someone leaving) without the place it shares changing, so it is kept once, apart.
+//!
+//! "No share" is read from a field being absent, so it is trusted only while every share kept
+//! for the service is named by a place it holds: a share no list, folder or note claims means
+//! the field wasn't read as Apple writes it (or names a place this library doesn't keep, such
+//! as a group of lists), and then nothing in that service is taken as the person's alone.
 
 use crate::{Library, Result};
 use rusqlite::{params, OptionalExtension};
@@ -27,12 +32,12 @@ pub enum Sharing {
 }
 
 impl Sharing {
-    /// Shared with `count` people besides this account: no one is [`Sharing::Private`].
+    /// Shared with `count` people besides this account. A place that has a share is never
+    /// private: no one counted is people, how many not known.
     #[must_use]
     pub fn people(count: Option<u32>) -> Self {
-        match count {
-            Some(0) => Sharing::Private,
-            count => Sharing::People { count },
+        Sharing::People {
+            count: count.filter(|n| *n > 0),
         }
     }
 
@@ -97,9 +102,10 @@ impl Place {
 const DEEPEST: usize = 16;
 
 impl Library {
-    /// What shares each place a pass read, by id: the share's name, or `""` for none. A place
-    /// this library doesn't hold is passed over.
-    pub fn set_shares(&mut self, place: Place, shares: &[(String, String)]) -> Result<()> {
+    /// What shares each place a pass read, by id: the share's name, `""` for none, or `None`
+    /// where the pass couldn't tell (kept as not known). A place this library doesn't hold is
+    /// passed over.
+    pub fn set_shares(&mut self, place: Place, shares: &[(String, Option<String>)]) -> Result<()> {
         let tx = self.conn.savepoint()?;
         {
             // Stored as it was: nothing written, so no screen is told a list changed.
@@ -202,14 +208,37 @@ impl Library {
                 }
                 // A note filed nowhere: its folder wasn't read, so whom it reaches isn't known.
                 ("notes", None) => return Ok(None),
-                _ => return Ok(known.then_some(Sharing::Private)),
+                _ => {
+                    let trusted =
+                        known && (place == Place::Calendar || !self.unclaimed_share(service)?);
+                    return Ok(trusted.then_some(Sharing::Private));
+                }
             }
         }
         Ok(None)
     }
 
+    /// Whether a share kept for `service` is named by no place this library holds.
+    fn unclaimed_share(&self, service: &str) -> Result<bool> {
+        let places: &[&str] = match service {
+            "notes" => &["notes", "note_folders"],
+            "reminders" => &["reminder_lists"],
+            _ => &["calendars"],
+        };
+        let unclaimed = places
+            .iter()
+            .map(|t| format!("NOT EXISTS (SELECT 1 FROM {t} WHERE share = s.name)"))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+        Ok(self.conn.query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM shares s WHERE s.service = ?1 AND {unclaimed})"),
+            params![service],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Whom the share `name` reaches: as its record said, or people, how many not said, where
-    /// its record wasn't read.
+    /// its record wasn't read. Never private: a place with a share is shared.
     fn share_named(&self, service: &str, name: &str) -> Result<Sharing> {
         let code: Option<i64> = self
             .conn
@@ -219,7 +248,10 @@ impl Library {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(code.map_or(Sharing::People { count: None }, Sharing::from_code))
+        Ok(match code.map(Sharing::from_code) {
+            None | Some(Sharing::Private) => Sharing::People { count: None },
+            Some(sharing) => sharing,
+        })
     }
 }
 
@@ -257,9 +289,9 @@ mod tests {
     }
 
     fn set(lib: &mut Library, place: Place, pairs: &[(&str, &str)]) {
-        let pairs: Vec<(String, String)> = pairs
+        let pairs: Vec<(String, Option<String>)> = pairs
             .iter()
-            .map(|(g, s)| ((*g).to_string(), (*s).to_string()))
+            .map(|(g, s)| ((*g).to_string(), Some((*s).to_string())))
             .collect();
         lib.set_shares(place, &pairs).unwrap();
     }
@@ -391,7 +423,11 @@ mod tests {
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(names, ["B"]);
-        assert_eq!(Sharing::people(Some(0)), Sharing::Private);
+        assert_eq!(
+            Sharing::people(Some(0)),
+            Sharing::People { count: None },
+            "a share no one is counted on is still a share"
+        );
         for s in [
             Sharing::Private,
             Sharing::Public,
@@ -400,5 +436,61 @@ mod tests {
         ] {
             assert_eq!(Sharing::from_code(s.code()), s);
         }
+    }
+
+    /// "No share" is trusted only while every share kept is claimed by a place: a share no
+    /// list names (its field read under another name, or a group of lists shared) makes every
+    /// list not known; a share stored as reaching no one is still a share; a pass that
+    /// couldn't tell leaves a list not known.
+    #[test]
+    fn no_share_is_trusted_only_while_every_share_is_claimed() {
+        let mut lib = Library::in_memory().unwrap();
+        let list = |guid: &str| crate::reminders::ReminderList {
+            guid: guid.into(),
+            title: guid.into(),
+            enabled: true,
+            ..Default::default()
+        };
+        lib.put_reminder_lists(&[list("mine"), list("ours"), list("unread")])
+            .unwrap();
+        set(
+            &mut lib,
+            Place::ReminderList,
+            &[("mine", ""), ("ours", "S1")],
+        );
+        lib.set_shares(Place::ReminderList, &[("unread".into(), None)])
+            .unwrap();
+        lib.put_shares(
+            Place::ReminderList,
+            &[("S1".into(), Sharing::Private)],
+            &[],
+            false,
+        )
+        .unwrap();
+        let of = |l: &Library, g| l.sharing(Place::ReminderList, g).unwrap();
+        assert_eq!(of(&lib, "mine"), Some(Sharing::Private));
+        assert_eq!(
+            of(&lib, "ours"),
+            Some(Sharing::People { count: None }),
+            "a share is never private"
+        );
+        assert_eq!(of(&lib, "unread"), None);
+
+        lib.put_shares(
+            Place::ReminderList,
+            &[("S-group".into(), Sharing::Public)],
+            &[],
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            of(&lib, "mine"),
+            None,
+            "a share no list claims: nothing is known alone"
+        );
+        assert_eq!(of(&lib, "ours"), Some(Sharing::People { count: None }));
+        lib.put_shares(Place::ReminderList, &[], &["S-group".into()], false)
+            .unwrap();
+        assert_eq!(of(&lib, "mine"), Some(Sharing::Private), "claimed again");
     }
 }

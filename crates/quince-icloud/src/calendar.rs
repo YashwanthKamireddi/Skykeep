@@ -119,38 +119,73 @@ fn collection_from(v: &Value) -> Option<Calendar> {
 }
 
 /// Whom a calendar reaches besides this account, from what its `Collection` entry says (the
-/// same answer that lists it, so nothing more is asked); `None` where the entry doesn't say.
+/// same answer that lists it, so nothing more is asked); `None` where the entry doesn't say
+/// plainly.
 ///
 /// Published is open to anyone with its link. Shared privately, a family's, someone else's
 /// shared with this account (`objectType` "shared", as icloud.com tells "subscribed" from its
-/// own), another's opened by delegation, or one with people on it reaches people — counted
-/// only from those Apple described beside it (`Participant`, leaving out this account): the
-/// calendar's own list of participants names them by id alone and may hold its owner.
+/// own), another's opened by delegation (any `delegator` at all), or one with people on it
+/// reaches people — counted only from those Apple described beside it (`Participant`, leaving
+/// out this account): the calendar's own list of participants names them by id alone and may
+/// hold its owner.
+///
+/// The person's alone only when every sign says so outright — not shared, not published, its
+/// own kind of calendar, no one on it, no delegator, not a family's — and nothing else about
+/// sharing is there to misread: a key Apple added or renamed leaves it not known, never
+/// private.
 fn collection_sharing(v: &Value, participants: &[Value]) -> Option<Sharing> {
     let flag = |key: &str| v.get(key).and_then(Value::as_bool);
-    let (Some(private), Some(published)) = (flag("isPrivatelyShared"), flag("isPublished")) else {
-        return None;
-    };
-    if published {
-        return Some(Sharing::Public);
-    }
-    let theirs = v.get("objectType").and_then(Value::as_str) == Some("shared");
-    let delegated = string(v, "delegator").is_some();
-    let invited = v
-        .get("participants")
-        .and_then(Value::as_array)
-        .is_some_and(|p| !p.is_empty());
-    if !(private || theirs || delegated || invited || flag("isFamily") == Some(true)) {
-        return Some(Sharing::Private);
-    }
     let guid = v.get("guid").and_then(Value::as_str);
-    let others = participants
+    let described: Vec<&Value> = participants
         .iter()
         .filter(|p| p.get("pGuid").and_then(Value::as_str) == guid)
+        .collect();
+    let others = described
+        .iter()
         .filter(|p| p.get("isMe").and_then(Value::as_bool) != Some(true))
         .count();
-    let count = u32::try_from(others).ok().filter(|n| *n > 0);
-    Some(Sharing::People { count })
+    let listed = v.get("participants").and_then(Value::as_array);
+    let delegated = v.get("delegator").is_some_and(|d| !d.is_null());
+    let object_type = v.get("objectType").and_then(Value::as_str);
+    if flag("isPublished") == Some(true) {
+        return Some(Sharing::Public);
+    }
+    if flag("isPrivatelyShared") == Some(true)
+        || object_type == Some("shared")
+        || flag("isFamily") == Some(true)
+        || delegated
+        || listed.is_some_and(|p| !p.is_empty())
+        || others > 0
+    {
+        return Some(Sharing::people(u32::try_from(others).ok()));
+    }
+    let no_one = listed.is_some_and(Vec::is_empty) || (!described.is_empty() && others == 0);
+    let alone = flag("isPrivatelyShared") == Some(false)
+        && flag("isPublished") == Some(false)
+        && object_type.is_some_and(|t| OWN_CALENDAR_KINDS.contains(&t))
+        && no_one
+        && !v
+            .as_object()
+            .is_some_and(|o| o.iter().any(unread_sharing_key));
+    alone.then_some(Sharing::Private)
+}
+
+/// The kinds of calendar this account keeps itself (`objectType`), as icloud.com makes one.
+const OWN_CALENDAR_KINDS: &[&str] = &["personal"];
+
+/// A key about sharing that [`collection_sharing`] doesn't read: one Apple added or renamed.
+fn unread_sharing_key((key, value): (&String, &Value)) -> bool {
+    let k = key.to_ascii_lowercase();
+    let about = ["shar", "deleg", "particip", "invit"]
+        .iter()
+        .any(|w| k.contains(w));
+    let read = match key.as_str() {
+        "isPrivatelyShared" | "participants" | "delegator" | "shareTitle" => true,
+        // A link others open by: none is nothing to read.
+        "sharedUrl" => value.is_null() || value.as_str() == Some(""),
+        _ => false,
+    };
+    about && !read
 }
 
 /// The zone an event's dates are read and written in.
@@ -1771,16 +1806,22 @@ mod tests {
     use serde_json::json;
 
     /// Whom each calendar reaches, from what its entry says: published is anyone with the
-    /// link; shared privately, a family's, or someone else's reaches people, counted from
-    /// the people Apple described beside it, leaving out this account; one with no sharing
-    /// is the person's alone; an entry that doesn't say is not known.
+    /// link; shared privately, a family's, someone else's or a delegator's reaches people,
+    /// counted from the people Apple described beside it, leaving out this account. The
+    /// person's alone only when every sign says so outright; a sign missing, an unknown kind,
+    /// or a sharing key it doesn't read leaves it not known.
     #[test]
     fn whom_a_calendar_reaches() {
         let cal = |guid: &str, extra: Value| {
             let mut c = json!({ "guid": guid, "title": guid, "isPrivatelyShared": false,
-                                "isPublished": false, "isFamily": false, "objectType": "personal" });
+                                "isPublished": false, "isFamily": false, "objectType": "personal",
+                                "participants": [], "shareTitle": "" });
             for (k, v) in extra.as_object().unwrap() {
-                c[k] = v.clone();
+                if v.is_null() && k.starts_with('-') {
+                    c.as_object_mut().unwrap().remove(&k[1..]);
+                } else {
+                    c[k] = v.clone();
+                }
             }
             c
         };
@@ -1791,12 +1832,22 @@ mod tests {
                 cal("team", json!({ "isPrivatelyShared": true, "participants": ["p1", "p2", "p3"] })),
                 cal("family", json!({ "isFamily": true })),
                 cal("theirs", json!({ "objectType": "shared" })),
+                cal("boss", json!({ "delegator": 42 })),
+                cal("nulled", json!({ "delegator": null })),
+                cal("described", json!({ "-participants": null })),
+                cal("unlisted", json!({ "-participants": null })),
+                cal("no-kind", json!({ "-objectType": null })),
+                cal("odd-kind", json!({ "objectType": "subscription" })),
+                cal("no-flag", json!({ "-isPrivatelyShared": null })),
+                cal("renamed", json!({ "sharingStatus": "shared" })),
+                cal("linked", json!({ "sharedUrl": "webcal://example" })),
                 json!({ "guid": "old", "title": "Old" }),
             ],
             "Participant": [
                 { "guid": "p1", "pGuid": "team", "isMe": true, "isOwner": true },
                 { "guid": "p2", "pGuid": "team", "isMe": false, "isOwner": false },
                 { "guid": "p3", "pGuid": "team", "isMe": false, "isOwner": false },
+                { "guid": "p4", "pGuid": "described", "isMe": true, "isOwner": true },
             ],
         });
         let snap = parse_snapshot(&body);
@@ -1808,12 +1859,27 @@ mod tests {
         };
         let people = |count| Some(Sharing::People { count });
         assert_eq!(of("home"), Some(Sharing::Private));
+        assert_eq!(
+            of("nulled"),
+            Some(Sharing::Private),
+            "a null delegator is none"
+        );
+        assert_eq!(
+            of("described"),
+            Some(Sharing::Private),
+            "only this account on it"
+        );
         assert_eq!(of("public"), Some(Sharing::Public));
         assert_eq!(of("team"), people(Some(2)), "this account left out");
         assert_eq!(of("family"), people(None));
         assert_eq!(of("theirs"), people(None));
-        assert_eq!(of("old"), None, "not said: not known");
-        assert_eq!(snap.calendars.len(), 6);
+        assert_eq!(of("boss"), people(None), "any delegator is delegated");
+        for unknown in [
+            "unlisted", "no-kind", "odd-kind", "no-flag", "renamed", "linked", "old",
+        ] {
+            assert_eq!(of(unknown), None, "{unknown}: not said plainly, not known");
+        }
+        assert_eq!(snap.calendars.len(), 15);
     }
 
     /// Guests as an eventdetail answer holds them: named by the event, or naming it; the
