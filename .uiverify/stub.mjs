@@ -352,6 +352,16 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "event_free": return args.guid === "e2";
         // A test sets __guests[guid] to give an event its guests.
         case "event_guests": return (window.__guests ?? {})[args.guid] ?? [];
+        // A test sets __inbox to give Calendar's inbox its notifications.
+        case "calendar_inbox": return window.__inbox ?? [];
+        case "event_reply": {
+          (window.__replies ??= []).push(args);
+          window.__inbox = (window.__inbox ?? []).filter((i) => i.eventGuid !== args.guid);
+          return null;
+        }
+        case "inbox_dismiss": {
+          (window.__dismissed ??= []).push(args.guid);
+          window.__inbox = (window.__inbox ?? []).filter((i) => i.guid !== args.guid);
         // A test sets __attachments[guid] to give an event its files.
         case "event_attachments": return (window.__attachments ?? {})[args.guid] ?? [];
         case "event_attachment_open": (window.__opened ??= []).push(args); return null;
@@ -566,6 +576,23 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           { guid: "SL-today", kind: "today", title: null, colour: null, emblem: null, pinned: true, sorting: null, filter: null },
           { guid: "SL-1", kind: "custom", title: "Important", colour: "#FF9500", emblem: null, pinned: false, sorting: null, filter: '{"priorities":["medium"]}' },
         ]);
+        // A smart list's rules for its editor, and the editor's saves and deletes, kept here.
+        case "reminder_smart_rules":
+          return window.__smartRules?.[args.guid] ?? { matchAll: true, tags: null, date: null, time: null, flagged: false, priorities: ["medium"], lists: null, kept: [] };
+        case "reminder_smart_list_save": case "reminder_smart_list_delete": {
+          (window.__smartWrites ??= []).push({ cmd, ...args });
+          const all = (window.__smartLists ??= [
+            { guid: "SL-today", kind: "today", title: null, colour: null, emblem: null, pinned: true, sorting: null, filter: null },
+            { guid: "SL-1", kind: "custom", title: "Important", colour: "#FF9500", emblem: null, pinned: false, sorting: null, filter: '{"priorities":["medium"]}' },
+          ]);
+          if (cmd === "reminder_smart_list_delete") { window.__smartLists = all.filter((x) => x.guid !== args.guid); return null; }
+          const guid = args.guid ?? `SmartList/NEW-${all.length}`;
+          const was = all.find((x) => x.guid === guid);
+          const next = { guid, kind: "custom", title: args.title, colour: was?.colour ?? "#007AFF", emblem: null, pinned: false, sorting: null, filter: "{}" };
+          window.__smartLists = was ? all.map((x) => (x.guid === guid ? next : x)) : [...all, next];
+          (window.__smartRules ??= {})[guid] = args.rules;
+          return guid;
+        }
         case "reminders_in_smart_list":
           return { reminders: [...reminderItems, ...(window.__extraReminders ?? [])].filter((r) => !r.completedAt && r.flagged), unknown: window.__smartUnknown ?? [] };
         case "reminder_tag_add": case "reminder_tag_remove": case "reminder_url_set": case "reminder_early_alert_set":
@@ -741,6 +768,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "note_delete":
           (window.__noteDeletes ??= []).push(args.guid);
           if (window.__slowDelete) await new Promise((r) => setTimeout(r, window.__slowDelete));
+          // Opt-in (`__trashOnDelete`), as the library keeps it (sync/notes.rs): into Recently
+          // Deleted, or from there gone; All iCloud no longer lists it.
+          if (window.__trashOnDelete) {
+            const at = noteList.findIndex((x) => x.guid === args.guid);
+            if (at >= 0 && noteList[at].folderGuid === "TrashFolder-CloudKit") noteList.splice(at, 1);
+            else if (at >= 0) noteList[at].folderGuid = "TrashFolder-CloudKit";
+          }
           return null;
         // A move, kept as the library keeps it: in its new folder once it has gone through
         // (after `__slowMove` ms, Apple slow to answer). Left where it was, every read after a
@@ -749,6 +783,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__slowMove) await new Promise((r) => setTimeout(r, window.__slowMove));
           const n = noteList.find((x) => x.guid === args?.guid);
           if (n) n.folderGuid = args.folderGuid ?? null;
+          (window.__noteMoves ??= []).push({ guid: args?.guid, folderGuid: args?.folderGuid ?? null });
           return null;
         }
         case "note_pin": {
@@ -823,7 +858,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             noteList.unshift({ guid: "nK", folderGuid: "f1", title: "Bank", snippet: null, body: null,
               locked: true, editable: false, pinned: false, createdAt: null, modifiedAt: 1789400000, etag: null });
           // A folder's own notes, as the library answers (Library::notes_in); every note for none.
-          return !notesFixture ? [] : noteList.filter((n) => args?.folderGuid == null || n.folderGuid === args.folderGuid).map((n) => ({ ...n }));
+          return !notesFixture ? [] : noteList.filter((n) => args?.folderGuid == null ? !(window.__trashOnDelete && n.folderGuid === "TrashFolder-CloudKit") : n.folderGuid === args.folderGuid).map((n) => ({ ...n }));
         case "note_attachment_info":
           if (/^A\d$/.test(String(args.id))) {
             (window.__infoAsks ??= []).push(args.id);
@@ -997,7 +1032,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           return a ? a.items.map((id) => all.find((p) => p.id === id)).filter(Boolean) : [];
         }
         case "photos_album_create": case "photos_album_rename": case "photos_album_delete":
-        case "photos_album_add": case "photos_album_remove": {
+        case "photos_album_add": case "photos_album_remove": case "photos_album_put_back": case "photos_album_restore": {
           (window.__albumCalls ??= []).push({ cmd, args });
           if (window.__albumFail) throw "iCloud didn’t accept that change.";
           const albums = (window.__albums ??= [{ id: "AL1", name: "Trips", position: 0, changeTag: null, items: ["p4", "p2"] }]);
@@ -1015,10 +1050,34 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
               grew = false;
               for (const x of albums) if (x.parent && gone.has(x.parent) && !gone.has(x.id)) { gone.add(x.id); grew = true; }
             }
-            for (let i = albums.length - 1; i >= 0; i--) if (gone.has(albums[i].id)) albums.splice(i, 1);
+            // What went, each with its photos and where they were: what Undo brings back.
+            const went = [];
+            for (let i = albums.length - 1; i >= 0; i--) if (gone.has(albums[i].id)) {
+              const [{ items, ...album }] = albums.splice(i, 1);
+              went.push({ album, items: items.map((id, n) => [id, (n + 1) * 1024]), at: i });
+            }
+            window.__deletedAlbums = went;
+            return went.map(({ album, items }) => ({ album, items }));
+          }
+          if (cmd === "photos_album_restore") {
+            for (const { album, items } of [...args.deleted].reverse()) {
+              const at = window.__deletedAlbums?.find((d) => d.album.id === album.id)?.at ?? 0;
+              albums.splice(at, 0, { ...album, items: items.map(([id]) => id) });
+            }
+            return null;
+          }
+          if (cmd === "photos_album_put_back") {
+            const a = find(args.album);
+            for (const [id, at] of args.items) if (!a.items.includes(id)) a.items.splice(Math.max(0, at / 1024 - 1), 0, id);
+            return null;
           }
           if (cmd === "photos_album_add") find(args.album).items.push(...args.ids.filter((i) => !find(args.album).items.includes(i)));
-          if (cmd === "photos_album_remove") find(args.album).items = find(args.album).items.filter((i) => !args.ids.includes(i));
+          if (cmd === "photos_album_remove") {
+            const a = find(args.album);
+            const were = a.items.map((id, n) => [id, (n + 1) * 1024]).filter(([id]) => args.ids.includes(id));
+            a.items = a.items.filter((i) => !args.ids.includes(i));
+            return were;
+          }
           return null;
         }
         case "photos_set_flag": {

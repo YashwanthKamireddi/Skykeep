@@ -435,3 +435,104 @@ async fn undo_after_the_delete_is_sent_brings_it_back_at_apple() {
         .iter()
         .all(|b| b["operations"][0]["record"]["fields"]["Deleted"]["value"] == 0));
 }
+
+/// A smart list made here shows at once, holds over a whole pass from Apple that hasn't had it
+/// yet, and reaches Apple as the record a phone makes: `SmartList`, custom, its filter as base64
+/// JSON, and tokens for exactly the fields a phone stamps. Deleted, it goes at once too.
+#[tokio::test]
+async fn a_smart_list_made_here_shows_at_once_and_reaches_apple_as_a_phone_makes_it() {
+    let mut l = library_with_list();
+    let save = SmartListSave {
+        title: "Skykeep test urgent".into(),
+        filter: r#"{"operation":"and","flagged":true}"#.into(),
+        colour: Some("red".into()),
+        emblem: None,
+    };
+    let guid = record_smart_list_save(&mut l, None, &save).unwrap();
+    assert!(guid.starts_with("SmartList/"));
+    let shown = |l: &Library| -> Vec<(String, Option<String>, Option<String>)> {
+        l.reminder_smart_lists()
+            .unwrap()
+            .into_iter()
+            .map(|s| (s.kind, s.title, s.colour))
+            .collect()
+    };
+    let made = vec![(
+        "custom".to_string(),
+        Some("Skykeep test urgent".to_string()),
+        Some("#FF3B30".to_string()),
+    )];
+    assert_eq!(shown(&l), made, "shown at once");
+
+    // A whole pass from Apple without it: laid back over the pass.
+    l.put_reminder_details(&quince_core::reminders::ReminderDetailsPass {
+        whole: true,
+        ..Default::default()
+    })
+    .unwrap();
+    replay(&mut l).unwrap();
+    assert_eq!(shown(&l), made, "kept over a pass");
+
+    let lib = LibraryLock::new(l, None);
+    let server = apple(200, false).await;
+    assert!(send_all(&lib, &server).await.is_clear());
+    let sent: Vec<Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().ends_with("/records/modify"))
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .collect();
+    assert_eq!(sent.len(), 1);
+    let op = &sent[0]["operations"][0];
+    assert_eq!(op["operationType"], "create");
+    let record = &op["record"];
+    assert_eq!(record["recordName"], guid.as_str());
+    assert_eq!(record["recordType"], "SmartList");
+    let f = &record["fields"];
+    assert_eq!(
+        f["SmartListType"]["value"],
+        "com.apple.reminders.smartlist.custom"
+    );
+    assert_eq!(f["Name"]["isEncrypted"], true);
+    assert_eq!(f["FilterData"]["type"], "ENCRYPTED_BYTES");
+    use base64::Engine;
+    let filter = base64::engine::general_purpose::STANDARD
+        .decode(f["FilterData"]["value"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&filter).unwrap(),
+        json!({"operation":"and","flagged":true})
+    );
+    assert_eq!(f["IsLinkedToAccount"]["value"], 1);
+    assert_eq!(f["Deleted"]["value"], 0);
+    assert_eq!(f["MinimumSupportedAppVersion"]["value"], 20_220_430);
+    let tokens: Value =
+        serde_json::from_str(f["ResolutionTokenMap"]["value"].as_str().unwrap()).unwrap();
+    let mut keys: Vec<&str> = tokens["map"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "color",
+            "filterData",
+            "minimumSupportedVersion",
+            "name",
+            "parentAccount",
+            "showingLargeAttachments",
+            "smartListType"
+        ]
+    );
+
+    let mut l = lib.lock().await;
+    record_smart_list_delete(&mut l, &guid).unwrap();
+    assert!(shown(&l).is_empty(), "gone at once");
+    replay(&mut l).unwrap();
+    assert!(shown(&l).is_empty(), "and stays gone over a pass");
+}

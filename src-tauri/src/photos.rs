@@ -2035,7 +2035,7 @@ pub async fn photos_album_delete(
     id: String,
     auth: State<'_, Auth>,
     data: State<'_, Data>,
-) -> UiResult<()> {
+) -> UiResult<Vec<DeletedAlbum>> {
     let _one = crate::PHOTOS_PASS.lock().await;
     album_of(&data, &id).await?;
     // A folder goes with everything in it, as icloud.com says it will ("…will also delete all
@@ -2063,7 +2063,13 @@ pub async fn photos_album_delete(
         order.push(me.clone());
     }
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let mut gone = Vec::with_capacity(order.len());
     for a in order {
+        let items = data
+            .0
+            .read(|l| l.album_items(&a.id))
+            .await
+            .map_err(|e| e.to_string())?;
         quince_icloud::photos::delete_album(
             &http,
             &root,
@@ -2077,6 +2083,46 @@ pub async fn photos_album_delete(
             .lock()
             .await
             .forget_album(&a.id)
+            .map_err(|e| e.to_string())?;
+        gone.push(DeletedAlbum { album: a, items });
+    }
+    Ok(gone)
+}
+
+/// An album or folder deleted, as Undo needs it back: the album as it was, and its photos at
+/// their positions.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct DeletedAlbum {
+    album: quince_core::photos::Album,
+    items: Vec<(String, i64)>,
+}
+
+/// Undo of Delete Album, as Edit ▸ Undo Delete Album in Photos: the same albums back — a
+/// folder before what was in it — with their photos where they were. Apple keeps a deleted
+/// album as deleted, not gone, so nothing is made anew.
+#[tauri::command]
+pub async fn photos_album_restore(
+    deleted: Vec<DeletedAlbum>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let _one = crate::PHOTOS_PASS.lock().await;
+    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    // Deleted deepest first, the folder last: brought back the other way round.
+    for DeletedAlbum { mut album, items } in deleted.into_iter().rev() {
+        let tag = quince_icloud::photos::restore_album(&http, &root, params.clone(), &album.id)
+            .await
+            .map_err(|e| e.to_string())?;
+        album.change_tag = tag.or(album.change_tag);
+        let mut library = data.0.lock().await;
+        library.put_album(&album).map_err(|e| e.to_string())?;
+        library
+            .put_album_items(
+                &items
+                    .into_iter()
+                    .map(|(asset, at)| (album.id.clone(), asset, at))
+                    .collect::<Vec<_>>(),
+            )
             .map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -2133,8 +2179,17 @@ pub async fn photos_album_remove(
     ids: Vec<String>,
     auth: State<'_, Auth>,
     data: State<'_, Data>,
-) -> UiResult<()> {
+) -> UiResult<Vec<(String, i64)>> {
     let _one = crate::PHOTOS_PASS.lock().await;
+    // Where each was, for Undo to put it back there.
+    let were: Vec<(String, i64)> = data
+        .0
+        .read(|l| l.album_items(&album))
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|(asset, _)| ids.contains(asset))
+        .collect();
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     quince_icloud::photos::remove_from_album(&http, &root, params, &album, &ids)
         .await
@@ -2147,7 +2202,35 @@ pub async fn photos_album_remove(
                 .map(|i| (album.clone(), i))
                 .collect::<Vec<_>>(),
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok(were)
+}
+
+/// Undo of Remove from Album, as Photos': the photos back in the album, each where it was.
+#[tauri::command]
+pub async fn photos_album_put_back(
+    album: String,
+    items: Vec<(String, i64)>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let _one = crate::PHOTOS_PASS.lock().await;
+    album_of(&data, &album).await?;
+    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (placed, done) =
+        quince_icloud::photos::put_back_in_album(&http, &root, params, &album, &items).await;
+    // What went back before a failure is in the album on Apple; the library says so too.
+    data.0
+        .lock()
+        .await
+        .put_album_items(
+            &placed
+                .into_iter()
+                .map(|(asset, at)| (album.clone(), asset, at))
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|e| e.to_string())?;
+    done.map_err(|e| e.to_string())
 }
 
 async fn album_of(data: &State<'_, Data>, id: &str) -> UiResult<quince_core::photos::Album> {

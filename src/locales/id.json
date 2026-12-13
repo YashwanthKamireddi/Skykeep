@@ -465,6 +465,8 @@
     "calendar": {
       "save": "perubahan pada acara",
       "delete": "penghapusan acara",
+      "reply": "jawaban atas undangan",
+      "dismiss": "pemberitahuan yang dihapus",
       "detach": "file yang dihapus dari acara"
     },
     "photos": {
@@ -627,7 +629,8 @@
     "unfoldSection": "Luaskan Judul",
     "openInWindow": "Buka Catatan di Jendela Baru",
     "showFoldersIn": "Tampilkan folder di {name}",
-    "hideFoldersIn": "Sembunyikan folder di {name}"
+    "hideFoldersIn": "Sembunyikan folder di {name}",
+    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus"
   },
   "photos": {
     "title": "Judul",
@@ -858,6 +861,9 @@
     "timeLeft": "{time} lagi",
     "deletedOne": "{count} item dihapus",
     "deletedMany": "{count} item dihapus",
+    "removedOne": "{count} item dikeluarkan dari “{album}”",
+    "removedMany": "{count} item dikeluarkan dari “{album}”",
+    "deletedNamed": "“{name}” dihapus",
     "downloadAlbum": "Unduh Album…",
     "downloadLibrary": "Unduh Pustaka…",
     "chooseDownloadFolder": "Pilih lokasi untuk menyimpan foto",
@@ -1134,6 +1140,47 @@
       "work": "Kerja",
       "concept": "Konsep",
       "symbol": "Simbol"
+    },
+    "smartRules": {
+      "newSmartList": "Daftar Pintar Baru",
+      "matching": "Sertakan pengingat yang cocok dengan",
+      "allFilters": "Semua Filter",
+      "anyFilter": "Filter Mana Pun",
+      "anySelectedTag": "Tag Terpilih Mana Pun",
+      "allSelectedTags": "Semua Tag Terpilih",
+      "anyTag": "Tag Apa Pun",
+      "untagged": "Tanpa Tag",
+      "noTags": "Belum ada tag. Tambahkan dulu ke pengingat.",
+      "chipHint": "Klik sekali untuk menyertakan, sekali lagi untuk mengecualikan.",
+      "included": "{name}, disertakan",
+      "leftOut": "{name}, dikecualikan",
+      "day": "Tanggal",
+      "from": "Tanggal mulai",
+      "to": "Tanggal akhir",
+      "count": "Jumlah",
+      "unit": "Satuan",
+      "includePastDue": "Sertakan yang Lewat Tenggat",
+      "kept": "Filter yang diatur di perangkat lain, seperti lokasi, tetap seperti adanya.",
+      "deleteBody": "Pengingat yang ditampilkannya tetap berada di daftarnya.",
+      "date": {
+        "any": "Tanggal Apa Pun",
+        "noDate": "Tanpa Tanggal",
+        "today": "Hari Ini",
+        "on": "Pada",
+        "before": "Sebelum",
+        "after": "Setelah",
+        "between": "Antara",
+        "next": "Dalam waktu",
+        "past": "Selama terakhir"
+      },
+      "time": {
+        "any": "Waktu Apa Pun",
+        "morning": "Pagi",
+        "afternoon": "Siang",
+        "evening": "Sore",
+        "night": "Malam",
+        "noTime": "Tanpa Waktu"
+      }
     }
   },
   "calendar": {
@@ -1388,6 +1435,32 @@
     "thirdAlert": "Peringatan ketiga",
     "fourthAlert": "Peringatan keempat",
     "fifthAlert": "Peringatan kelima",
+    "invite": {
+      "accept": "Terima",
+      "maybe": "Mungkin",
+      "decline": "Tolak",
+      "yourAnswer": "Jawaban Anda",
+      "seriesTitle": "Balas acara ini atau semua acara?",
+      "seriesBody": "Anda membalas acara berulang. Balas hanya acara ini, atau semua kemunculan acara ini?"
+    },
+    "inbox": {
+      "title": "Kotak Masuk",
+      "show": "Tampilkan kotak masuk",
+      "showCountOne": "Tampilkan kotak masuk, {count} undangan",
+      "showCountMany": "Tampilkan kotak masuk, {count} undangan",
+      "empty": "Tidak Ada Pemberitahuan",
+      "unknown": "Seseorang",
+      "ok": "OK",
+      "from": "Dari {name}",
+      "updatedBy": "Diperbarui oleh {name}",
+      "cancelled": "Dibatalkan oleh {name}",
+      "repliedAccepted": "{name} menerima undangan Anda",
+      "repliedDeclined": "{name} menolak undangan Anda",
+      "repliedMaybe": "{name} menjawab “Mungkin” untuk undangan Anda",
+      "added": "Ditambahkan ke {calendar} oleh {name}",
+      "changed": "Diubah di {calendar} oleh {name}",
+      "deleted": "Dihapus dari {calendar} oleh {name}"
+    },
     "attachments": {
       "title": "Lampiran",
       "countOne": "{count} Lampiran",

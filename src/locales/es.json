@@ -465,6 +465,8 @@
     "calendar": {
       "save": "un cambio en un evento",
       "delete": "la eliminación de un evento",
+      "reply": "una respuesta a una invitación",
+      "dismiss": "una notificación descartada",
       "detach": "un archivo quitado de un evento"
     },
     "photos": {
@@ -627,7 +629,8 @@
     "resizeList": "Cambiar el ancho de la lista de notas",
     "openInWindow": "Abrir nota en una ventana nueva",
     "showFoldersIn": "Mostrar las carpetas de {name}",
-    "hideFoldersIn": "Ocultar las carpetas de {name}"
+    "hideFoldersIn": "Ocultar las carpetas de {name}",
+    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”"
   },
   "photos": {
     "title": "Título",
@@ -858,6 +861,9 @@
     "timeLeft": "Quedan {time}",
     "deletedOne": "{count} elemento eliminado",
     "deletedMany": "{count} elementos eliminados",
+    "removedOne": "{count} elemento quitado de “{album}”",
+    "removedMany": "{count} elementos quitados de “{album}”",
+    "deletedNamed": "“{name}” eliminado",
     "downloadAlbum": "Descargar álbum…",
     "downloadLibrary": "Descargar fototeca…",
     "chooseDownloadFolder": "Elige dónde guardar las fotos",
@@ -1134,6 +1140,47 @@
       "weather": "Tiempo",
       "wine": "Vino",
       "work": "Trabajo"
+    },
+    "smartRules": {
+      "newSmartList": "Nueva lista inteligente",
+      "matching": "Incluir recordatorios que coincidan con",
+      "allFilters": "Todos los filtros",
+      "anyFilter": "Cualquier filtro",
+      "anySelectedTag": "Cualquier etiqueta seleccionada",
+      "allSelectedTags": "Todas las etiquetas seleccionadas",
+      "anyTag": "Cualquier etiqueta",
+      "untagged": "Sin etiqueta",
+      "noTags": "Aún no hay etiquetas. Añade una a un recordatorio primero.",
+      "chipHint": "Haz clic una vez para incluir y otra para excluir.",
+      "included": "{name}, incluida",
+      "leftOut": "{name}, excluida",
+      "day": "Fecha",
+      "from": "Fecha de inicio",
+      "to": "Fecha de fin",
+      "count": "Número",
+      "unit": "Unidad",
+      "includePastDue": "Incluir vencidos",
+      "kept": "Los filtros definidos en otro dispositivo, como una ubicación, se mantienen tal cual.",
+      "deleteBody": "Los recordatorios que muestra se quedan en sus listas.",
+      "date": {
+        "any": "Cualquier fecha",
+        "noDate": "Sin fecha",
+        "today": "Hoy",
+        "on": "El",
+        "before": "Antes del",
+        "after": "Después del",
+        "between": "Entre",
+        "next": "En los próximos",
+        "past": "En los últimos"
+      },
+      "time": {
+        "any": "Cualquier hora",
+        "morning": "Por la mañana",
+        "afternoon": "Por la tarde",
+        "evening": "Al anochecer",
+        "night": "Por la noche",
+        "noTime": "Sin hora"
+      }
     }
   },
   "calendar": {
@@ -1388,6 +1435,32 @@
     "thirdAlert": "Tercera alerta",
     "fourthAlert": "Cuarta alerta",
     "fifthAlert": "Quinta alerta",
+    "invite": {
+      "accept": "Aceptar",
+      "maybe": "Quizá",
+      "decline": "Rechazar",
+      "yourAnswer": "Tu respuesta",
+      "seriesTitle": "¿Responder a este evento o a todos los eventos?",
+      "seriesBody": "Estás respondiendo a un evento que se repite. ¿Quieres responder solo a este evento o a todas sus repeticiones?"
+    },
+    "inbox": {
+      "title": "Buzón",
+      "show": "Mostrar el buzón",
+      "showCountOne": "Mostrar el buzón, {count} invitación",
+      "showCountMany": "Mostrar el buzón, {count} invitaciones",
+      "empty": "No hay notificaciones",
+      "unknown": "Alguien",
+      "ok": "OK",
+      "from": "De {name}",
+      "updatedBy": "Actualizado por {name}",
+      "cancelled": "Cancelado por {name}",
+      "repliedAccepted": "{name} ha aceptado tu invitación",
+      "repliedDeclined": "{name} ha rechazado tu invitación",
+      "repliedMaybe": "{name} ha respondido «Quizá» a tu invitación",
+      "added": "{name} lo ha añadido a {calendar}",
+      "changed": "{name} lo ha cambiado en {calendar}",
+      "deleted": "{name} lo ha eliminado de {calendar}"
+    },
     "attachments": {
       "title": "Archivos adjuntos",
       "countOne": "{count} archivo adjunto",

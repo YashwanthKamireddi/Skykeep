@@ -3,7 +3,8 @@
 // in keeps the key for its own undo.
 //   Drive: put back from Recently Deleted, with the etag Recently Deleted holds; a refusal
 //          says so and points there.
-//   Photos: the delete flag taken off at once, the photo back in its place in the grid.
+//   Photos: the delete flag taken off at once, the photo back in its place in the grid; a photo
+//          removed from an album put back where it was; a deleted album restored, the same one.
 //   Contacts: the card made again (a new id, selected), back in its list once Apple has the
 //          card, its addresses with it.
 import { engine } from "./engine.mjs";
@@ -119,6 +120,62 @@ for (const how of ["toast", "key"]) {
   const shown = await page.locator(".px-viewer").getAttribute("aria-label").catch(() => null);
   const name = await page.evaluate((id) => window.__photos.find((p) => p.id === id).filename, victim);
   ok(shown === name, `photos: Ctrl+Z in the viewer brings the photo back and shows it  ${shown}`);
+  await ctx.close();
+}
+
+{
+  // Remove from Album and Delete Album, as Edit ▸ Undo in Photos: back in the album where each
+  // was, and the same album back (not a new one) with its photos.
+  const { ctx, page } = await fresh({});
+  await openScreen(page, "Photos");
+  const albumRow = (name) => page.locator(".px-albums .px-source", { hasText: name });
+  await albumRow("Trips").click();
+  await page.locator(".px-tile").first().waitFor();
+  const order = () => page.locator(".px-tile[data-id]").evaluateAll((ts) => ts.map((t) => t.dataset.id));
+  const before = await order();
+  await page.locator(`.px-tile[data-id="${before[0]}"]`).click({ button: "right" });
+  await page.locator(".row-menu").getByText("Remove from Album").click();
+  await page.waitForTimeout(300);
+  ok((await order()).length === before.length - 1 && (await toastWith(page, "Removed 1 item from “Trips”").count()) === 1, "photos album: Remove leaves a toast with Undo");
+  await undoBy(page, "key", "Removed");
+  await page.waitForTimeout(400);
+  const back = await page.evaluate(() => window.__albumCalls.filter((c) => c.cmd === "photos_album_put_back").at(-1)?.args);
+  ok(back?.album === "AL1" && back.items.length === 1 && back.items[0][0] === before[0] && back.items[0][1] === 1024, `photos album: put back where it was  ${JSON.stringify(back)}`);
+  ok(JSON.stringify(await order()) === JSON.stringify(before), "photos album: back in its place in the album");
+
+  await albumRow("Trips").click({ button: "right" });
+  await page.locator(".row-menu").getByText("Delete Album").click();
+  await page.waitForTimeout(300);
+  ok((await albumRow("Trips").count()) === 0 && (await toastWith(page, "Deleted “Trips”").count()) === 1, "photos album: Delete Album leaves a toast with Undo");
+  await undoBy(page, "toast", "Deleted “Trips”");
+  await page.waitForTimeout(400);
+  const restored = await page.evaluate(() => window.__albumCalls.filter((c) => c.cmd === "photos_album_restore").at(-1)?.args);
+  ok(restored?.deleted?.[0]?.album?.id === "AL1" && restored.deleted[0].items.length === 2, `photos album: the same album restored, with its photos  ${JSON.stringify(restored)}`);
+  ok((await albumRow("Trips").count()) === 1, "photos album: back in the sidebar");
+  await ctx.close();
+}
+
+// ---- Notes ----
+// To Recently Deleted, as Delete does; Undo moves it back to its folder and opens it again.
+for (const how of ["toast", "key"]) {
+  const { ctx, page } = await fresh({ notesFixture: true }, () => { window.__trashOnDelete = true; });
+  await openScreen(page, "Notes");
+  const row = page.locator('.note-row[data-guid="n1"]');
+  await row.click();
+  await page.locator('.note-bar-actions button[aria-label="Delete"]').click();
+  await page.waitForTimeout(300);
+  ok((await row.count()) === 0 && (await toastWith(page, "Moved “Curtains” to Recently Deleted").count()) === 1,
+    `notes (${how}): the note leaves, and a toast says where it went, with Undo`);
+  if (how === "key") await page.locator(".note-row").first().focus();
+  await undoBy(page, how, "Recently Deleted");
+  await row.waitFor({ timeout: 3000 }).catch(() => {});
+  const move = await page.evaluate(() => window.__noteMoves?.at(-1));
+  ok(move?.guid === "n1" && move.folderGuid === "f1", `notes (${how}): moved back to the folder it was deleted from  ${JSON.stringify(move)}`);
+  ok((await row.count()) === 1 && (await row.getAttribute("aria-selected")) === "true", `notes (${how}): back in the list, and open again`);
+  await page.locator(".note-row").first().focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(300);
+  ok((await page.evaluate(() => window.__noteMoves.length)) === 1, `notes (${how}): undone once, Ctrl+Z again does nothing more`);
   await ctx.close();
 }
 

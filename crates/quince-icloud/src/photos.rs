@@ -1370,46 +1370,113 @@ pub async fn add_to_album(
     let mut added = Vec::new();
     for asset in assets {
         at = (at + ITEM_SPACING).min(MAX_POSITION);
-        let name = format!("{asset}-IN-{album}");
-        let made = client
-            .create_record(
-                &zone,
-                &name,
-                "CPLContainerRelation",
-                serde_json::json!({
-                    "itemId": { "value": asset },
-                    "position": { "value": at },
-                    "containerId": { "value": album },
-                }),
-            )
-            .await;
-        if let Err(e) = made {
-            // Already there — added before a failure, or taken out on another device (marked,
-            // not removed): in the album now, revived if it was taken out.
-            match client.lookup_record(&zone, &name).await {
-                Ok(Some(existing)) => {
-                    if field::int(&existing, "isDeleted") == Some(1) {
-                        let revived = client
-                            .edit_record(&zone, &name, "CPLContainerRelation", |_| {
-                                Some(serde_json::json!({
-                                    "isDeleted": { "value": 0 },
-                                    "position": { "value": at },
-                                }))
-                            })
-                            .await;
-                        if let Err(e) = revived {
-                            return (added, Err(e));
-                        }
-                    } else if let Some(p) = field::int(&existing, "position") {
-                        at = p;
-                    }
-                }
-                _ => return (added, Err(e)),
+        match relate(&client, &zone, album, asset, at).await {
+            Ok(took) => {
+                at = took;
+                added.push((asset.clone(), took));
             }
+            Err(e) => return (added, Err(e)),
         }
-        added.push((asset.clone(), at));
     }
     (added, Ok(()))
+}
+
+/// Photos put back in an album where each was (Undo of Remove from Album): a
+/// `CPLContainerRelation` each at the position it had. Answers each with the position it took.
+pub async fn put_back_in_album(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    album: &str,
+    items: &[(String, i64)],
+) -> (Vec<(String, i64)>, Result<()>) {
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let zone = library_zone(&client).await;
+    let mut placed = Vec::new();
+    for (asset, at) in items {
+        match relate(&client, &zone, album, asset, (*at).clamp(0, MAX_POSITION)).await {
+            Ok(took) => placed.push((asset.clone(), took)),
+            Err(e) => return (placed, Err(e)),
+        }
+    }
+    (placed, Ok(()))
+}
+
+/// One photo in an album at `at`: its relation made, or — there already, added before a
+/// failure or taken out on another device (marked, not removed) — revived at `at`, or left
+/// where it is. Answers the position it has.
+async fn relate(
+    client: &ZoneClient<'_>,
+    zone: &str,
+    album: &str,
+    asset: &str,
+    at: i64,
+) -> Result<i64> {
+    let name = format!("{asset}-IN-{album}");
+    let made = client
+        .create_record(
+            zone,
+            &name,
+            "CPLContainerRelation",
+            serde_json::json!({
+                "itemId": { "value": asset },
+                "position": { "value": at },
+                "containerId": { "value": album },
+            }),
+        )
+        .await;
+    let Err(e) = made else {
+        return Ok(at);
+    };
+    match client.lookup_record(zone, &name).await {
+        Ok(Some(existing)) => {
+            if field::int(&existing, "isDeleted") == Some(1) {
+                client
+                    .edit_record(zone, &name, "CPLContainerRelation", |_| {
+                        Some(serde_json::json!({
+                            "isDeleted": { "value": 0 },
+                            "position": { "value": at },
+                        }))
+                    })
+                    .await?;
+                Ok(at)
+            } else {
+                Ok(field::int(&existing, "position").unwrap_or(at))
+            }
+        }
+        _ => Err(e),
+    }
+}
+
+/// An album or folder deleted a moment ago brought back (Undo of Delete Album): Apple keeps a
+/// deleted one as `isDeleted: 1` (see [`delete_album`]), so it is the same album again, its
+/// photos, order and place as they were. Answers its new change tag.
+pub async fn restore_album(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    album: &str,
+) -> Result<Option<String>> {
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let zone = library_zone(&client).await;
+    let now = jiff::Timestamp::now().as_millisecond();
+    let answer = client
+        .edit_record(&zone, album, "CPLAlbum", |_| {
+            Some(serde_json::json!({
+                "isDeleted": { "value": 0 },
+                "userModificationDate": { "value": now },
+            }))
+        })
+        .await?;
+    // Apple's answer to the change: the record as it now is, its new change tag with it.
+    Ok(answer
+        .as_ref()
+        .and_then(|a| {
+            a.pointer("/records/0/recordChangeTag")
+                .or_else(|| a.get("recordChangeTag"))
+        })
+        .and_then(Value::as_str)
+        .map(str::to_string))
 }
 
 /// Photos taken out of an album, as icloud.com takes them: their relation records removed
@@ -2343,6 +2410,60 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(modifies.len(), 1);
         assert!(!String::from_utf8_lossy(&modifies[0].body).contains("KEPT"));
+    }
+
+    /// Undo of Remove from Album puts each photo back at the position it had (not after the
+    /// rest), and Undo of Delete Album brings back the same album record, never a new one —
+    /// the shapes proven live on test data (13 Dec 2026).
+    #[tokio::test]
+    async fn undo_puts_back_where_it_was_and_restores_the_same_album() {
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/lookup$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "records": [{
+                "recordName": "AL", "recordType": "CPLAlbum", "recordChangeTag": "a1",
+                "fields": { "isDeleted": { "value": 1 } } }] })),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "records": [{
+                "recordName": "AL", "recordType": "CPLAlbum", "recordChangeTag": "a2" }] })),
+            )
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let (placed, done) =
+            put_back_in_album(&http, &server.uri(), vec![], "AL", &[("P".into(), 3072)]).await;
+        done.unwrap();
+        assert_eq!(placed, [("P".to_string(), 3072)]);
+        let tag = restore_album(&http, &server.uri(), vec![], "AL")
+            .await
+            .unwrap();
+        assert_eq!(tag.as_deref(), Some("a2"));
+        let modifies: Vec<Value> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|r| r.url.path().ends_with("/records/modify"))
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect();
+        let op = |m: &Value| m.pointer("/operations/0").cloned().unwrap_or_default();
+        let relation = op(&modifies[0]);
+        assert_eq!(relation["operationType"], "create");
+        assert_eq!(relation["record"]["recordName"], "P-IN-AL");
+        assert_eq!(relation["record"]["fields"]["position"]["value"], 3072);
+        let album = op(&modifies[1]);
+        assert_eq!(album["operationType"], "update");
+        assert_eq!(album["record"]["recordName"], "AL");
+        assert_eq!(album["record"]["recordChangeTag"], "a1");
+        assert_eq!(album["record"]["fields"]["isDeleted"]["value"], 0);
     }
 
     fn master_named(name: &str) -> Value {
