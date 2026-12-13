@@ -4347,3 +4347,136 @@ mod tests {
         assert_eq!(video_type(b""), "video/mp4");
     }
 }
+
+/// Where unfinished downloads of albums and the library are remembered, so Resume goes on in
+/// the same folder.
+fn photo_download_journal(app: &AppHandle) -> quince_backup::photo_download::Journal {
+    quince_backup::photo_download::Journal::new(crate::state_dir(app).join("photo-downloads"))
+}
+
+/// Save an album, or the whole library (`album` `None`), into a folder: the one just chosen
+/// (`folder`), or — `None`, to Resume — the one it went into before. Progress arrives as
+/// `quince://download` events, as a Drive folder's does; the answer is what was saved, what
+/// was not, and whether it can be gone on with (see `quince_backup::photo_download`).
+///
+/// The album's name, and so its folder's, is the library's, never the window's.
+#[tauri::command]
+pub async fn photos_download(
+    app: AppHandle,
+    batch: String,
+    album: Option<String>,
+    folder: Option<String>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<quince_backup::folder_download::DownloadReport> {
+    use quince_backup::{folder_download, photo_download};
+    use tauri::Emitter;
+    let journal = photo_download_journal(&app);
+    let key = photo_download::Journal::key(album.as_deref());
+    let (into, title) = match folder {
+        Some(folder) => {
+            crate::grants::take_write(&folder)?;
+            let title = match &album {
+                Some(id) => data
+                    .0
+                    .read(quince_core::Library::albums)
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .find(|a| &a.id == id && !a.folder)
+                    .map(|a| a.name)
+                    .ok_or("That album is no longer in iCloud Photos.")?,
+                None => photo_download::LIBRARY_FOLDER.to_string(),
+            };
+            (PathBuf::from(folder), title)
+        }
+        None => {
+            let record = journal.load(&key).ok_or("Choose where to save it again.")?;
+            (record.into, record.title)
+        }
+    };
+    let fresh = crate::downloads_by_key()
+        .lock()
+        .is_ok_and(|mut k| k.insert(key.clone()));
+    if !fresh {
+        return Err("That is downloading already.".into());
+    }
+    let stop = folder_download::Stop::default();
+    crate::downloads_running()
+        .lock()
+        .map(|mut m| m.insert(batch.clone(), stop.clone()))
+        .ok();
+    let emit: folder_download::Emit = {
+        let app = app.clone();
+        std::sync::Arc::new(move |event| {
+            app.emit(folder_download::DOWNLOAD, &event).ok();
+        })
+    };
+    let report = async {
+        let service = crate::cloudkit_context(&auth).await?;
+        let request = photo_download::Request {
+            batch: &batch,
+            title: &title,
+            album: album.as_deref(),
+            into: &into,
+            journal: Some(&journal),
+        };
+        quince_record::because(
+            quince_record::Why::Saved,
+            photo_download::run(&data.0, &service, request, emit, &stop),
+        )
+        .await
+    }
+    .await;
+    crate::downloads_running()
+        .lock()
+        .map(|mut m| m.remove(&batch))
+        .ok();
+    crate::downloads_by_key()
+        .lock()
+        .map(|mut k| k.remove(&key))
+        .ok();
+    report
+}
+
+/// A download of an album or the library left unfinished, for the window to offer to go on
+/// with.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnfinishedPhotosDownload {
+    key: String,
+    title: String,
+    album: Option<String>,
+    /// Its folder, while it is there.
+    saved: Vec<String>,
+}
+
+/// Downloads of albums and the library that did not finish, oldest first.
+#[tauri::command]
+pub async fn photos_downloads_unfinished(app: AppHandle) -> Vec<UnfinishedPhotosDownload> {
+    let running = crate::downloads_by_key()
+        .lock()
+        .map(|k| k.clone())
+        .unwrap_or_default();
+    photo_download_journal(&app)
+        .unfinished()
+        .into_iter()
+        .filter(|r| !running.contains(&r.key))
+        .map(|r| UnfinishedPhotosDownload {
+            saved: std::fs::symlink_metadata(&r.folder)
+                .is_ok()
+                .then(|| r.folder.to_string_lossy().into_owned())
+                .into_iter()
+                .collect(),
+            key: r.key,
+            title: r.title,
+            album: r.album,
+        })
+        .collect()
+}
+
+/// No longer offer to go on with a download of an album or the library; what it saved stays.
+#[tauri::command]
+pub async fn photos_download_forget(app: AppHandle, key: String) {
+    photo_download_journal(&app).forget(&key);
+}

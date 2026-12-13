@@ -268,6 +268,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
     convertFileSrc: (path, protocol = "asset") =>
       window.__picBase ? `${window.__picBase}/${encodeURIComponent(path)}` : `${protocol}://localhost/${encodeURIComponent(path)}`,
     invoke: async (cmd, args) => {
+      // Tauri's answer arrives in a task of its own (a fetch from the ipc:// protocol), never in
+      // the task that asked. A suite that times the page (long-lists.mjs) waits for it the same
+      // way: answered at once, the reply and everything React drew from it ran in the asking
+      // task, a long frame the app never has.
+      if (window.__ipcTask) await new Promise((r) => setTimeout(r, 0));
       if (demo) { const answer = demo.answer(cmd, args); if (answer !== undefined) return answer; }
       switch (cmd) {
         case "auth_status":
@@ -1439,6 +1444,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // Downloads left unfinished last time (`window.__unfinished`), and those let go of.
         case "drive_downloads_unfinished": return window.__unfinished ?? [];
         case "drive_download_forget": (window.__forgotten ??= []).push(args.key); return null;
+        // An album or the library saved into a folder, as a Drive download is (one tray).
+        case "photos_download": {
+          (window.__photosDownloads ??= []).push(args);
+          return await new Promise((resolve) => { (window.__downloadEnd ??= {})[args.batch] = resolve; });
+        }
+        case "photos_downloads_unfinished": return window.__photosUnfinished ?? [];
+        case "photos_download_forget": (window.__forgotten ??= []).push(args.key); return null;
         case "download_reveal": (window.__revealed ??= []).push(args.path); return null;
         case "drive_move": (window.__moves ??= []).push(args); await new Promise((r) => setTimeout(r, 600)); return null;
         case "drive_create_folder": case "drive_rename": {

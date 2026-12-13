@@ -164,6 +164,16 @@
     <item quantity="other">Etwa %1$d Fotos und Videos müssen noch gesichert werden.</item>
     </plurals>
     <string name="main_back_up_existing">Fotos sichern, die schon auf diesem Telefon sind</string>
+    <string name="keep_section">Kopien auf diesem Telefon</string>
+    <string name="keep_photos">Fotos und Videos</string>
+    <string name="keep_photos_detail">Jedes Original in Pictures/Skykeep, wo deine Galerie und andere Apps es finden.</string>
+    <string name="keep_drive_detail">Jede Datei in Download/Skykeep, in ihren Ordnern, aktualisiert, wenn sie sich in iCloud ändert.</string>
+    <string name="keep_footer">Kopien werden über WLAN erstellt und belegen Speicher auf diesem Telefon. Wird etwas in iCloud gelöscht, bleibt seine Kopie hier; eine Kopie, die du löschst, kommt erst wieder, wenn du dies aus- und wieder einschaltest.</string>
+    <string name="keep_full">Pausiert: Dieses Telefon ist fast voll.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d von %2$d Foto kopiert</item>
+        <item quantity="other">%1$d von %2$d Fotos kopiert</item>
+    </plurals>
     <string name="main_mobile_data">Mobile Daten verwenden</string>
     <string name="main_mobile_data_detail">Aus: Fotos warten auf WLAN.</string>
     <string name="main_while_charging">Nur beim Laden</string>

@@ -859,7 +859,11 @@
     "deletedMany": "{count} elementos eliminados",
     "removedOne": "{count} elemento quitado de “{album}”",
     "removedMany": "{count} elementos quitados de “{album}”",
-    "deletedNamed": "“{name}” eliminado"
+    "deletedNamed": "“{name}” eliminado",
+    "downloadAlbum": "Descargar álbum…",
+    "downloadLibrary": "Descargar fototeca…",
+    "chooseDownloadFolder": "Elige dónde guardar las fotos",
+    "iCloudPhotos": "Fotos de iCloud"
   },
   "reminders": {
     "others": "Otros",

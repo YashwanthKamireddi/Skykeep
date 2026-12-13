@@ -859,7 +859,11 @@
     "deletedMany": "{count} Objekte gelöscht",
     "removedOne": "{count} Objekt aus „{album}“ entfernt",
     "removedMany": "{count} Objekte aus „{album}“ entfernt",
-    "deletedNamed": "„{name}“ gelöscht"
+    "deletedNamed": "„{name}“ gelöscht",
+    "downloadAlbum": "Album laden …",
+    "downloadLibrary": "Mediathek laden …",
+    "chooseDownloadFolder": "Wähle, wo die Fotos gesichert werden",
+    "iCloudPhotos": "iCloud-Fotos"
   },
   "reminders": {
     "suggestDone": "In dieser Liste erledigt",

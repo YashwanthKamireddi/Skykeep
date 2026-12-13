@@ -170,6 +170,17 @@
     <item quantity="other">Unas %1$d fotos y vídeos pendientes de copia de seguridad.</item>
     </plurals>
     <string name="main_back_up_existing">Copiar las fotos que ya hay en este teléfono</string>
+    <string name="keep_section">Copias en este teléfono</string>
+    <string name="keep_photos">Fotos y vídeos</string>
+    <string name="keep_photos_detail">Cada original en Pictures/Skykeep, donde la galería y otras apps lo encuentran.</string>
+    <string name="keep_drive_detail">Cada archivo en Download/Skykeep, en sus carpetas, actualizado cuando cambia en iCloud.</string>
+    <string name="keep_footer">Las copias se hacen con Wi‑Fi y ocupan espacio en este teléfono. Si eliminas algo en iCloud, su copia se queda aquí; una copia que elimines solo vuelve si desactivas y vuelves a activar esta opción.</string>
+    <string name="keep_full">En pausa: este teléfono está casi lleno.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d de %2$d foto copiada</item>
+        <item quantity="many">%1$d de %2$d fotos copiadas</item>
+        <item quantity="other">%1$d de %2$d fotos copiadas</item>
+    </plurals>
     <string name="main_mobile_data">Usar datos móviles</string>
     <string name="main_mobile_data_detail">Desactivado: las fotos esperan a tener Wi-Fi.</string>
     <string name="main_while_charging">Solo mientras se carga</string>

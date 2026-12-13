@@ -2,6 +2,7 @@
 #   linux           — ci.yml's rust job and the full gate's Rust lane (gate.yml, shard 0): one
 #                     cache, as both build the same way (our crates unoptimised, no debug info);
 #   windows-release — windows.yml's `build`: the installers' program, in release mode;
+#   windows-arm64-release — windows.yml's `build-arm64`: the same, on Windows on Arm;
 #   windows-test    — windows.yml's `tests` and `explorer`: the test suite, unoptimised.
 # Only a run on main can save a cache every branch, pull request and tag reads, and none of those
 # jobs runs on main by itself (pull requests, by hand, or a tag), so after a dependency or version
@@ -107,6 +108,26 @@ jobs:
           save: ${{ github.ref == 'refs/heads/main' }}
           frontend: "false"
       - name: The program, as the installers build it
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: |
+          cargo build --release -p quince-thumbs --locked
+          npx tauri build --config packaging/windows/bundle-windows.json --no-bundle
+
+  # What windows.yml's `build-arm64` compiles, on its Windows on Arm runner.
+  windows-arm64-release:
+    runs-on: windows-11-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          cache: windows-arm64-release
+          frontend: "false"
+          arch: arm64
+      - name: The program, as the installer builds it
         shell: bash
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static

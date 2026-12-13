@@ -189,6 +189,16 @@
     <item quantity="other">About %1$d photos and videos left to back up.</item>
     </plurals>
     <string name="main_back_up_existing">Back Up Photos Already on This Phone</string>
+    <string name="keep_section">Copies on This Phone</string>
+    <string name="keep_photos">Photos and Videos</string>
+    <string name="keep_photos_detail">Each original in Pictures/Skykeep, where your gallery and other apps find it.</string>
+    <string name="keep_drive_detail">Every file in Download/Skykeep, in its folders, updated when it changes in iCloud.</string>
+    <string name="keep_footer">Copies are made on Wi‑Fi and use this phone’s storage. Deleting something in iCloud leaves its copy here; a copy you delete comes back only when you turn this off and on again.</string>
+    <string name="keep_full">Paused: this phone is almost full.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d of %2$d photo copied</item>
+        <item quantity="other">%1$d of %2$d photos copied</item>
+    </plurals>
     <string name="main_mobile_data">Use mobile data</string>
     <string name="main_mobile_data_detail">Off: photos wait for Wi-Fi.</string>
     <string name="main_while_charging">Only while charging</string>

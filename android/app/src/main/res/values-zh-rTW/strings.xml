@@ -158,6 +158,15 @@
     <item quantity="other">還有約 %1$d 張照片和影片尚未備份。</item>
     </plurals>
     <string name="main_back_up_existing">備份這支手機上已有的照片</string>
+    <string name="keep_section">此手機上的副本</string>
+    <string name="keep_photos">照片和影片</string>
+    <string name="keep_photos_detail">每個原始檔案都保存在 Pictures/Skykeep 中，圖庫和其他 App 都能找到。</string>
+    <string name="keep_drive_detail">每個檔案都依其資料夾保存在 Download/Skykeep 中，並在 iCloud 中變更時更新。</string>
+    <string name="keep_footer">副本會透過 Wi‑Fi 建立，並佔用此手機的儲存空間。在 iCloud 中刪除的項目會在此保留副本；你刪除的副本只有在關閉後重新開啟此選項時才會恢復。</string>
+    <string name="keep_full">已暫停：此手機儲存空間快滿了。</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="other">已複製 %1$d/%2$d 張照片</item>
+    </plurals>
     <string name="main_mobile_data">使用行動數據</string>
     <string name="main_mobile_data_detail">關閉時：照片會等待 Wi-Fi。</string>
     <string name="main_while_charging">僅在充電時</string>

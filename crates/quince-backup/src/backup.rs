@@ -920,7 +920,7 @@ async fn check<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
 }
 
 /// What came of one photo in a round.
-enum Outcome {
+pub(crate) enum Outcome {
     /// Its files, in the folder and whole.
     Copied(Vec<Copied>),
     /// Apple refused its download link (it expires): tried again with a fresh one.
@@ -931,15 +931,15 @@ enum Outcome {
 
 /// Where a group of photos lives in Apple's databases: the personal library, or the Shared
 /// Library's zone. One lookup per group.
-type PlaceKey = Option<(String, String, Option<String>)>;
+pub(crate) type PlaceKey = Option<(String, String, Option<String>)>;
 
 /// Where a photo goes in the backup: the zone it is asked of, the folder it lands in, and
 /// how it is recorded (`source`, `item`).
-struct Dest {
-    place: PlaceKey,
-    dir: String,
-    source: &'static str,
-    item: String,
+pub(crate) struct Dest {
+    pub(crate) place: PlaceKey,
+    pub(crate) dir: String,
+    pub(crate) source: &'static str,
+    pub(crate) item: String,
 }
 
 /// The library's own photos, each to its month's folder, asked of its Shared Library's zone
@@ -972,6 +972,18 @@ async fn copy_round<H: Host>(
     round: Vec<(Photo, Dest)>,
     taken: &Arc<Mutex<Names>>,
 ) -> Result<Vec<(String, Outcome)>, String> {
+    copy_photos(&host.cloudkit().await?, folder, round, taken, &|_, _| {}).await
+}
+
+/// [`copy_round`] with the service already in hand: a download of an album or the library
+/// (`photo_download`) copies its photos the same way, and hears of each as it lands (`each`).
+pub(crate) async fn copy_photos(
+    service: &Service,
+    folder: &Path,
+    round: Vec<(Photo, Dest)>,
+    taken: &Arc<Mutex<Names>>,
+    each: &(dyn Fn(&str, &Outcome) + Sync),
+) -> Result<Vec<(String, Outcome)>, String> {
     use futures_util::StreamExt;
     let mut groups: HashMap<PlaceKey, Vec<(Photo, Dest)>> = HashMap::new();
     for (photo, dest) in round {
@@ -980,12 +992,12 @@ async fn copy_round<H: Host>(
             .or_default()
             .push((photo, dest));
     }
-    let (http, root, params) = host.cloudkit().await?;
+    let (http, root, params) = service;
     let mut outcomes = Vec::new();
     for (key, photos) in groups {
         let zc = quince_icloud::cloudkit::ZoneClient::new(
-            &http,
-            &root,
+            http,
+            root,
             quince_icloud::photos::CONTAINER,
             params.clone(),
         );
@@ -1025,7 +1037,9 @@ async fn copy_round<H: Host>(
         });
         let mut done = futures_util::stream::iter(jobs).buffer_unordered(AT_ONCE);
         while let Some(result) = done.next().await {
-            outcomes.push(result?);
+            let (id, outcome) = result?;
+            each(&id, &outcome);
+            outcomes.push((id, outcome));
         }
     }
     Ok(outcomes)
@@ -1214,24 +1228,29 @@ fn disk_trouble(kind: std::io::ErrorKind, message: &str, folder: &Path) -> Strin
 
 /// `Photos/<year>/<month>`, by the day it was taken on this computer's clock.
 fn month_folder(taken_at: i64) -> String {
+    format!("Photos/{}", month_of(taken_at))
+}
+
+/// `<year>/<month>`, by the day it was taken on this computer's clock.
+pub(crate) fn month_of(taken_at: i64) -> String {
     let zone = jiff::tz::TimeZone::system();
     let (y, m) = jiff::Timestamp::from_second(taken_at)
         .map(|t| t.to_zoned(zone).date())
         .map_or((1970, 1), |d| (d.year(), d.month()));
-    format!("Photos/{y:04}/{m:02}")
+    format!("{y:04}/{m:02}")
 }
 
 /// The names in the backup folder: those a photo has (recorded, found or being copied), and
 /// those on disk, compared ignoring case (a backup drive is often exFAT or NTFS, where
 /// `IMG_1.HEIC` and `img_1.heic` are one file). Kept apart: a file on disk is not yet any
 /// photo's, so a photo can find its own among them.
-struct Names {
+pub(crate) struct Names {
     claimed: HashSet<String>,
     on_disk: HashMap<String, HashSet<String>>,
 }
 
 impl Names {
-    fn new(claimed: HashSet<String>) -> Self {
+    pub(crate) fn new(claimed: HashSet<String>) -> Self {
         Names {
             claimed,
             on_disk: HashMap::new(),

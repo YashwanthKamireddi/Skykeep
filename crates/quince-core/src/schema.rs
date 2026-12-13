@@ -1296,6 +1296,26 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE outbox ADD COLUMN faults INTEGER NOT NULL DEFAULT 0;
     "#,
+    // 69 — the task lists of a calendar account other than iCloud (dav.rs), shown in Reminders
+    // as Apple's Reminders shows another account's: ordinary `reminder_lists` and `reminders`
+    // rows, laid out from each task's iCalendar text as the server holds it (`dav_tasks`), so a
+    // change is made to that text and nothing the server knows and Skykeep doesn't is lost.
+    r#"
+    CREATE TABLE dav_lists (
+        guid    TEXT PRIMARY KEY REFERENCES reminder_lists(guid) ON DELETE CASCADE,
+        account TEXT NOT NULL REFERENCES dav_accounts(id) ON DELETE CASCADE,
+        url     TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX dav_lists_by_account ON dav_lists (account);
+    CREATE TABLE dav_tasks (
+        guid TEXT PRIMARY KEY,
+        list TEXT NOT NULL REFERENCES dav_lists(guid) ON DELETE CASCADE,
+        href TEXT NOT NULL,
+        etag TEXT,
+        ics  TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX dav_tasks_by_list ON dav_tasks (list);
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

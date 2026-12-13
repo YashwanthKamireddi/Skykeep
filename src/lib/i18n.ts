@@ -1,5 +1,6 @@
 import { Fragment, createElement, useSyncExternalStore, type ReactNode } from "react";
-import en from "../locales/en.json" with { type: "json" };
+// Its shape only, for `Key`: the strings themselves are read as every other language is.
+import type en from "../locales/en.json";
 import { onHourCycle, said as clockSaid, twelveHour, withHourCycle } from "./hourCycle.ts";
 import { dateLocale, dateText, rangeText, timeText, twelveHourClock } from "./when.ts";
 
@@ -9,12 +10,15 @@ import { dateLocale, dateText, rangeText, timeText, twelveHourClock } from "./wh
  * (.uiverify/i18n.test.mjs) follow from this list. English is the source every other file is
  * checked against, and the fallback for any string a translation doesn't have yet.
  *
- * English is part of the page; every other language is a file of its own, read by a window
- * only when it is the one chosen (`loadLanguage`). All six in the page were 0.4 MB of the
- * 0.6 MB of script every window parsed and kept before its first paint, to read one of them.
+ * Each language is a file of its own, read by a window only when it is the one chosen
+ * (`loadLanguage`), English too. All six in the page were 0.4 MB of the 0.6 MB of script every
+ * window parsed and kept before its first paint, to read one of them; English stayed in the
+ * page as the fallback, 83 kB that a window in any other language parsed and held for nothing,
+ * since every translation has every string (.uiverify/i18n.test.mjs). It is read only when a
+ * string is missing from the language shown, or that language's file can't be read.
  */
 const LOCALES = {
-  en: { name: "English", load: () => Promise.resolve(en) },
+  en: { name: "English", load: () => import("../locales/en.json", { with: { type: "json" } }).then((m) => m.default) },
   de: { name: "Deutsch", load: () => import("../locales/de.json", { with: { type: "json" } }).then((m) => m.default) },
   "zh-CN": { name: "简体中文", load: () => import("../locales/zh-CN.json", { with: { type: "json" } }).then((m) => m.default) },
   id: { name: "Bahasa Indonesia", load: () => import("../locales/id.json", { with: { type: "json" } }).then((m) => m.default) },
@@ -43,14 +47,14 @@ export const LANGUAGES = Object.keys(LOCALES) as ResolvedLanguage[];
 // "__proto__" passed as a language and Calendar failed to draw on "Invalid language tag".
 const isLanguage = (s: string | null): s is ResolvedLanguage => s !== null && Object.prototype.hasOwnProperty.call(LOCALES, s);
 
-/** The languages read so far: English always, another once this window has asked for it. */
-const loaded: Partial<Record<ResolvedLanguage, object>> = { en };
+/** The languages this window has read so far. */
+const loaded: Partial<Record<ResolvedLanguage, object>> = {};
 const reading: Partial<Record<ResolvedLanguage, Promise<void>>> = {};
 
 /**
  * Read a language's strings, once. A window draws after its language is in (main.tsx), and a
  * language chosen later is in before any window redraws in it. A file that cannot be read
- * leaves English showing, as a string missing from a translation does.
+ * leaves English showing, read in its place, as a string missing from a translation does.
  */
 export function loadLanguage(lang: ResolvedLanguage): Promise<void> {
   if (loaded[lang]) return Promise.resolve();
@@ -59,7 +63,7 @@ export function loadLanguage(lang: ResolvedLanguage): Promise<void> {
     (strings) => {
       loaded[lang] = strings;
     },
-    () => {},
+    () => (lang === "en" ? undefined : loadLanguage("en")),
   ));
 }
 
@@ -169,16 +173,23 @@ function lookup(strings: object, key: string): string | undefined {
   return typeof at === "string" ? at : undefined;
 }
 
+/** A string in English, read first if it hasn't been: the window is redrawn once it is in. */
+function english(key: string): string | undefined {
+  if (!loaded.en && !reading.en) void loadLanguage("en").then(notify);
+  return loaded.en && lookup(loaded.en, key);
+}
+
 /**
  * A string in the active language, else English, with `{name}` filled from `params`. `lang`
  * asks for one language whatever is active.
  */
 export function t(key: Key, params?: Params, lang: ResolvedLanguage = activeLanguage()): string {
   const strings = loaded[lang];
-  // Not read yet (the system's language changed under "auto"): English this once, and the
-  // window redrawn in it as soon as it is in.
+  // Not read yet (the system's language changed under "auto"): what is read this once, and
+  // the window redrawn in it as soon as it is in.
   if (!strings && !reading[lang]) void loadLanguage(lang).then(notify);
-  const text = lookup(strings ?? en, key) ?? lookup(en, key) ?? key;
+  const shown = strings ? undefined : (loaded[activeLanguage()] ?? loaded.en);
+  const text = (strings ? (lookup(strings, key) ?? english(key)) : shown && lookup(shown, key)) ?? key;
   return params ? text.replace(/\{(\w+)\}/g, (all, k: string) => (k in params ? String(params[k]) : all)) : text;
 }
 
@@ -202,7 +213,9 @@ export function plural(n: number, lang: ResolvedLanguage = activeLanguage()): "O
  */
 export function appName(key: string): string | null {
   const k = `sidebar.${key === "drivews" ? "drive" : key}`;
-  return lookup(en, k) === undefined ? null : t(k as Key);
+  // Every language has the same keys: whichever is read says what is an app.
+  const strings = loaded[activeLanguage()] ?? loaded.en;
+  return strings && lookup(strings, k) !== undefined ? t(k as Key) : null;
 }
 
 /**

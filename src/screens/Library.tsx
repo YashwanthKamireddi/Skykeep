@@ -3,6 +3,7 @@ import { ToastHost, toast } from "../components/Toast";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { EmptyState } from "../components/EmptyState";
 import { StatusLine } from "../components/StatusLine";
+import { later } from "../lib/later";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -71,7 +72,7 @@ import { ScreenBoundary } from "../components/ScreenBoundary";
 import { modalOpen } from "../lib/screen";
 import { windowLabel } from "../lib/platform";
 // Only when asked for (Ctrl-/): the window opens without its code.
-const ShortcutsSheet = lazy(() => import("../components/ShortcutsSheet").then((m) => ({ default: m.ShortcutsSheet })));
+const ShortcutsSheet = later(() => import("../components/ShortcutsSheet").then((m) => m.ShortcutsSheet));
 
 /**
  * What the sidebar holds: the services with a real screen behind them, most used first.
@@ -144,11 +145,7 @@ function AppKeys({ screen, onSettings }: { screen: string | null; onSettings: ()
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
-  return sheet ? (
-    <Suspense fallback={null}>
-      <ShortcutsSheet front={screen} onClose={() => setSheet(false)} />
-    </Suspense>
-  ) : null;
+  return sheet ? <ShortcutsSheet front={screen} onClose={() => setSheet(false)} /> : null;
 }
 
 /**
@@ -318,9 +315,11 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   }, [access]);
 
   useEffect(() => {
-    api
-      .services()
-      .then((list) => {
+    // The screen's code (asked for as this file loaded, LIKELY) is in before it is chosen, so it
+    // draws in the same commit and never puts up a Suspense fallback: React 19 holds the content
+    // of every boundary back for 300 ms after a fallback (lib/later.tsx).
+    Promise.all([api.services(), apps[SOLO as keyof typeof apps]?.fetch().catch(() => {})])
+      .then(([list]) => {
         const offered = SCREENS.map((s) => s.key).filter((k) => list.includes(k));
         setServices(offered);
         setSelected(SOLO);

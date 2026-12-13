@@ -20,6 +20,8 @@ export type DownloadLine = {
   title: string;
   /** What was chosen, to download again: that resumes it. */
   items: DriveItem[];
+  /** A download of Photos instead: the album, or null for the whole library. */
+  photos: { album: string | null } | null;
   /** Counted while the tree is read: files and their bytes. */
   found: number;
   done: number;
@@ -43,11 +45,12 @@ export type DownloadLine = {
   peak: number;
 };
 
-export function newLine(batch: string, title: string, items: DriveItem[]): DownloadLine {
+export function newLine(batch: string, title: string, items: DriveItem[], photos: DownloadLine["photos"] = null): DownloadLine {
   return {
     batch,
     title,
     items,
+    photos,
     found: 0,
     done: 0,
     failedCount: 0,
@@ -65,8 +68,8 @@ export function newLine(batch: string, title: string, items: DriveItem[]): Downl
 }
 
 /** An unfinished download from before, shown so it can be gone on with. */
-export function pausedLine(key: string, title: string, items: DriveItem[], saved: string[]): DownloadLine {
-  return { ...newLine(`unfinished:${key}`, title, items), finished: true, paused: { key, saved } };
+export function pausedLine(key: string, title: string, items: DriveItem[], saved: string[], photos: DownloadLine["photos"] = null): DownloadLine {
+  return { ...newLine(`unfinished:${key}`, title, items, photos), finished: true, paused: { key, saved } };
 }
 
 function fail(line: DownloadLine, e: DownloadEvent) {

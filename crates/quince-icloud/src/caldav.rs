@@ -228,6 +228,10 @@ pub struct RemoteCalendar {
     pub ctag: Option<String>,
     pub writable: bool,
     pub order: i64,
+    /// It holds events (`VEVENT`).
+    pub events: bool,
+    /// It holds tasks (`VTODO`): a list in Reminders.
+    pub tasks: bool,
 }
 
 /// One event's file on the server.
@@ -387,6 +391,14 @@ impl Remote {
     /// The account's calendars of events, from where they are listed. A list of tasks alone,
     /// and the server's own inbox, outbox and bin, are no calendars here.
     pub async fn calendars(&self, home: &str) -> Result<Vec<RemoteCalendar>> {
+        let mut all = self.collections(home).await?;
+        all.retain(|c| c.events);
+        Ok(all)
+    }
+
+    /// Every calendar collection of the account, whether it holds events, tasks or both. The
+    /// server's own inbox, outbox and bin are none.
+    pub async fn collections(&self, home: &str) -> Result<Vec<RemoteCalendar>> {
         let body = propfind_of(
             "<d:resourcetype/><d:displayname/><cs:getctag/><i:calendar-color/><i:calendar-order/>\
              <c:supported-calendar-component-set/><d:current-user-privilege-set/>",
@@ -401,13 +413,16 @@ impl Remote {
             if !is_calendar {
                 continue;
             }
-            let holds_events = a
-                .props
-                .get("supported-calendar-component-set")
-                .is_none_or(|p| {
-                    p.comps.is_empty() || p.comps.iter().any(|c| c.eq_ignore_ascii_case("VEVENT"))
-                });
-            if !holds_events {
+            // A server that names no set holds every kind (RFC 4791 §5.2.3).
+            let holds = |kind: &str| {
+                a.props
+                    .get("supported-calendar-component-set")
+                    .is_none_or(|p| {
+                        p.comps.is_empty() || p.comps.iter().any(|c| c.eq_ignore_ascii_case(kind))
+                    })
+            };
+            let (events, tasks) = (holds("VEVENT"), holds("VTODO"));
+            if !events && !tasks {
                 continue;
             }
             let writable = a.props.get("current-user-privilege-set").is_none_or(|p| {
@@ -438,6 +453,8 @@ impl Remote {
                     .unwrap_or(0),
                 writable,
                 url,
+                events,
+                tasks,
             });
         }
         Ok(out)
@@ -445,8 +462,21 @@ impl Remote {
 
     /// Every event's address in a calendar, and its tag.
     pub async fn etags(&self, calendar: &str) -> Result<HashMap<String, Option<String>>> {
+        self.etags_of(calendar, "VEVENT").await
+    }
+
+    /// Every task's address in a list, and its tag.
+    pub async fn task_etags(&self, list: &str) -> Result<HashMap<String, Option<String>>> {
+        self.etags_of(list, "VTODO").await
+    }
+
+    async fn etags_of(
+        &self,
+        calendar: &str,
+        component: &str,
+    ) -> Result<HashMap<String, Option<String>>> {
         let body = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?><c:calendar-query {NS}><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter></c:calendar-query>"#
+            r#"<?xml version="1.0" encoding="UTF-8"?><c:calendar-query {NS}><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="{component}"/></c:comp-filter></c:filter></c:calendar-query>"#
         );
         let answers = self.ask(method("REPORT"), calendar, "1", body).await?;
         Ok(answers
@@ -881,6 +911,20 @@ mod tests {
         );
         assert_eq!(found[1].title, "Team");
         assert!(!found[1].writable, "shared for reading only");
+        // Every collection, for Reminders too: the task list, and Personal, which holds both.
+        let all = remote().collections(&home).await.unwrap();
+        let kinds: Vec<(&str, bool, bool)> = all
+            .iter()
+            .map(|c| (c.title.as_str(), c.events, c.tasks))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("Persönlich & Co", true, true),
+                ("Tasks", false, true),
+                ("Team", true, false)
+            ]
+        );
     }
 
     #[tokio::test]

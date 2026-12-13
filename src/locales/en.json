@@ -859,7 +859,11 @@
     "deletedMany": "Deleted {count} items",
     "removedOne": "Removed {count} item from “{album}”",
     "removedMany": "Removed {count} items from “{album}”",
-    "deletedNamed": "Deleted “{name}”"
+    "deletedNamed": "Deleted “{name}”",
+    "downloadAlbum": "Download Album…",
+    "downloadLibrary": "Download Library…",
+    "chooseDownloadFolder": "Choose where to save the photos",
+    "iCloudPhotos": "iCloud Photos"
   },
   "reminders": {
     "suggestDone": "Completed in this list",
