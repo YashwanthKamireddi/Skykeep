@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, MockServer, Request as Asked, Respond, ResponseTemplate};
 
@@ -150,7 +150,7 @@ fn a_link_in_the_way_is_never_followed() {
     std::os::unix::fs::symlink(elsewhere.path(), top.join("Trip")).unwrap();
     assert!(!real_folders(&top, &top.join("Trip")));
     assert!(!real_folders(&top, Path::new("/etc")));
-    assert!(ensure_folder(&mut Taken::default(), &top, "Trip").is_err());
+    assert!(make_folder_at(top.join("Trip")).is_err());
 }
 
 #[test]
@@ -329,6 +329,7 @@ struct Listings {
     folders: HashMap<String, Vec<Value>>,
     broken: HashSet<String>,
     signed_out: bool,
+    listed: Option<Hits>,
 }
 
 impl Respond for Listings {
@@ -338,6 +339,9 @@ impl Respond for Listings {
         }
         let asked: Value = serde_json::from_slice(&request.body).unwrap();
         let id = asked[0]["drivewsid"].as_str().unwrap().to_string();
+        if let Some(listed) = &self.listed {
+            *listed.lock().unwrap().entry(id.clone()).or_default() += 1;
+        }
         if self.broken.contains(&id) {
             return ResponseTemplate::new(500);
         }
@@ -410,6 +414,8 @@ struct Setup {
     busy_after: Option<u32>,
     signed_out: bool,
     free_space: Option<fn(&Path) -> Option<u64>>,
+    /// Every folder listed, counted.
+    listed: Option<Hits>,
 }
 
 fn index(
@@ -449,6 +455,7 @@ async fn drive_of(roots: &[Node], setup: Setup) -> (MockServer, Drive, Hits) {
                 .map(|id| format!("FOLDER::{ZONE}::{id}"))
                 .collect(),
             signed_out: setup.signed_out,
+            listed: setup.listed.clone(),
         })
         .mount(&server)
         .await;
@@ -1693,6 +1700,8 @@ async fn a_backup_keeps_the_version_it_had_and_its_own_folder() {
                 earlier: &earlier,
                 known: &HashMap::new(),
                 copied: &Mutex::new(Vec::new()),
+                scope: None,
+                walked: &Mutex::new(Walked::default()),
             }),
         };
         let report = run(&drive, request, emit.clone(), &Stop::default())
@@ -1850,6 +1859,8 @@ async fn a_backup_on_a_disk_that_drops_dates_copies_each_file_once() {
                 earlier: &earlier,
                 known,
                 copied: &copied,
+                scope: None,
+                walked: &Mutex::new(Walked::default()),
             }),
         };
         let (_heard, emit) = hearing();
@@ -1909,4 +1920,125 @@ async fn a_backup_on_a_disk_that_drops_dates_copies_each_file_once() {
         .flatten()
         .collect();
     assert_eq!(kept, vec![b"report".to_vec()], "the version it had, once");
+}
+
+/// A pass of only the folders Drive's change feed named copies everything that changed and
+/// lists nothing else: a file edited deep in one folder, and a folder (with what is in it)
+/// moved into another, arrive; the folders above them are listed for their names, and the
+/// rest of the tree is not touched.
+#[tokio::test]
+async fn a_backup_of_what_changed_copies_every_changed_file_and_lists_only_its_way_there() {
+    let deep = |bytes: &[u8], etag: &str| {
+        let mut f = file("deep", "deep", Some("txt"), bytes);
+        f.etag = etag.into();
+        f
+    };
+    let moved = folder("n", "Moved", vec![file("n1", "inside", Some("txt"), b"n1")]);
+    let tree = |deep: Node, moved: Option<Node>| {
+        let mut b = vec![file("b1", "b1", Some("txt"), b"b1")];
+        b.extend(moved);
+        folder(
+            "r",
+            "R",
+            vec![
+                folder(
+                    "a",
+                    "A",
+                    vec![
+                        file("a1", "a1", Some("txt"), b"a1"),
+                        folder("a2", "A2", vec![deep]),
+                    ],
+                ),
+                folder("b", "B", b),
+                folder("c", "C", vec![file("c1", "c1", Some("txt"), b"c1")]),
+                file("top", "top", Some("txt"), b"top"),
+            ],
+        )
+    };
+    let backup = tempfile::tempdir().unwrap();
+    let (top, earlier) = (
+        backup.path().join("iCloud Drive"),
+        backup.path().join("Earlier versions"),
+    );
+    async fn pass(
+        root: &Node,
+        into: &Path,
+        known: &HashMap<String, Copied>,
+        scope: Option<&Scope>,
+        listed: &Hits,
+    ) -> (Vec<Copied>, Walked) {
+        let setup = Setup {
+            listed: Some(listed.clone()),
+            ..Setup::default()
+        };
+        let (_server, drive, _hits) = drive_of(std::slice::from_ref(root), setup).await;
+        let (top, earlier) = (into.join("iCloud Drive"), into.join("Earlier versions"));
+        let (copied, walked) = (Mutex::new(Vec::new()), Mutex::new(Walked::default()));
+        let request = Request {
+            batch: "b",
+            title: "iCloud Drive",
+            items: vec![item(root)],
+            into,
+            journal: None,
+            backup: Some(Backup {
+                top: &top,
+                earlier: &earlier,
+                known,
+                copied: &copied,
+                scope,
+                walked: &walked,
+            }),
+        };
+        let (_heard, emit) = hearing();
+        let report = run(&drive, request, emit, &Stop::default()).await.unwrap();
+        assert!(report.failed.is_empty(), "{report:?}");
+        (copied.into_inner().unwrap(), walked.into_inner().unwrap())
+    }
+    let id = |n: &str| format!("FOLDER::{ZONE}::{n}");
+
+    let listed: Hits = Arc::default();
+    let (copied, walked) = pass(
+        &tree(deep(b"v1", "1"), None),
+        backup.path(),
+        &HashMap::new(),
+        None,
+        &listed,
+    )
+    .await;
+    assert_eq!(walked.missed, 0);
+    let known: HashMap<String, Copied> = copied.into_iter().map(|c| (c.item.clone(), c)).collect();
+    let placed: HashMap<String, Spot> = walked.folders.into_iter().collect();
+    assert_eq!(placed[&id("a2")].path, "iCloud Drive/A/A2");
+
+    // Edited deep in A2, and Moved (made elsewhere) moved into B: the feed names A2 and B.
+    let listed: Hits = Arc::default();
+    let changed = HashSet::from([id("a2"), id("b")]);
+    let scope = Scope::plan(changed, placed).unwrap();
+    pass(
+        &tree(deep(b"v2, edited", "2"), Some(moved)),
+        backup.path(),
+        &known,
+        Some(&scope),
+        &listed,
+    )
+    .await;
+    assert_eq!(
+        std::fs::read(top.join("A/A2/deep.txt")).unwrap(),
+        b"v2, edited"
+    );
+    assert_eq!(
+        std::fs::read(top.join("B/Moved/inside.txt")).unwrap(),
+        b"n1"
+    );
+    assert!(
+        earlier.join("iCloud Drive/A/A2").is_dir(),
+        "the version it had kept"
+    );
+    let listed = listed.lock().unwrap().clone();
+    let mut asked: Vec<&str> = listed
+        .keys()
+        .map(|k| k.rsplit("::").next().unwrap())
+        .collect();
+    asked.sort_unstable();
+    assert_eq!(asked, ["a", "a2", "b", "n", "r"], "{listed:?}");
 }

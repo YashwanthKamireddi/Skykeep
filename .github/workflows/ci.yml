@@ -5,7 +5,7 @@
 #          and test files; the probe examples are live tools, not tests), on every pull request
 #          that changes Rust;
 #   android — the engine for the phone, the app built and its unit tests run (job below);
-#   web  — npm ci, the type check, the production build, the model tests, and a smoke run of
+#   web  — npm ci, the lint, the type check, the production build, the model tests, and a smoke run of
 #          the key interface suites in Chromium against `vite preview`.
 # The jobs run side by side. A pull request's newer push cancels its older run. Windows is
 # built and tested by every release (windows.yml), or by hand. A branch can be run by hand
@@ -135,7 +135,7 @@ jobs:
             # everything, and this file changing runs both, to prove them.
             always='^\.github/workflows/ci\.yml$'
             grep -qE "$always|^android/|^crates/(quince-(auth|icloud|core|media|sync|vfs|thumbs|mobile)|uniffi-bindgen)/|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$" <<< "$files" || android=false
-            grep -qE "$always|^src/|^\.uiverify/|^package(-lock)?\.json$|^index\.html$|^vite\.config|^tsconfig" <<< "$files" || web=false
+            grep -qE "$always|^src/|^\.uiverify/|^package(-lock)?\.json$|^index\.html$|^vite\.config|^tsconfig|^\.oxlintrc" <<< "$files" || web=false
             # Rust only for Rust: a pull request that changes no crate, the app's Rust or its
             # toolchain can't break fmt, clippy or the tests. One that does is checked here, not
             # first at the release (#447 reached main unformatted when no pull request ran it).
@@ -383,6 +383,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npm run lint
       - run: npx tsc --noEmit
       - run: npx vite build
       - name: Model tests

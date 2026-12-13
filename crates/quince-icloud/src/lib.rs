@@ -3,15 +3,36 @@
 //! These are reverse-engineered endpoints, not a published API. Every response is treated as
 //! untrusted: a missing field or a malformed date returns an error, never a panic.
 
-/// What went wrong, said on the terminal in a development build only, and never with anything
-/// of the person's in it — no names, record ids, addresses or Apple's answers. A release build
-/// says nothing at all: Quince keeps no diagnostics and sends none anywhere.
+/// What went wrong in the background, never with anything of the person's in it — no names,
+/// record ids, addresses or Apple's answers: on the terminal in a development build, and in the
+/// diagnostics log while the person has it on (see [`quiet`]).
 macro_rules! quiet {
     ($($t:tt)*) => {
-        if cfg!(debug_assertions) {
-            eprintln!($($t)*);
-        }
+        $crate::quiet(concat!(file!(), ":", line!()), format_args!($($t)*))
     };
+}
+
+/// Where `quiet!` lines go besides the terminal: the app's diagnostics log, which keeps them
+/// only while it is on (src-tauri's diagnostics.rs sets it). Set once, at start.
+static QUIET: std::sync::OnceLock<fn(&'static str, std::fmt::Arguments<'_>)> =
+    std::sync::OnceLock::new();
+
+/// Sends `quiet!` lines, this crate's and quince-sync's, to `sink`. Set once, at start.
+pub fn set_quiet(sink: fn(&'static str, std::fmt::Arguments<'_>)) {
+    let _ = QUIET.set(sink);
+}
+
+/// A `quiet!` line, said where in the code (`at`): on the terminal in a development build, and
+/// to the app's diagnostics log. A release build said nothing, so a background loop failing
+/// for days left nothing for a report (health audit #13).
+#[doc(hidden)]
+pub fn quiet(at: &'static str, line: std::fmt::Arguments<'_>) {
+    if cfg!(debug_assertions) {
+        eprintln!("{line}");
+    }
+    if let Some(sink) = QUIET.get() {
+        sink(at, line);
+    }
 }
 
 /// Where a note for the diagnostics log goes, when the person turned the log on (src-tauri's

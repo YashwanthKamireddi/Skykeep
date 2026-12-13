@@ -1,14 +1,12 @@
 //! Skykeep on the desktop: every command, the windows, the tray and the start. The program
 //! itself (main.rs) only makes Tauri's context and calls [`run`].
 
-/// What went wrong, said on the terminal in a development build only, and never with anything
-/// of the person's in it — no names, record ids, addresses or Apple's answers. A release build
-/// says nothing at all: Quince keeps no diagnostics and sends none anywhere.
+/// What went wrong in the background, never with anything of the person's in it — no names,
+/// record ids, addresses or Apple's answers: on the terminal in a development build, and in the
+/// diagnostics log while the person has it on (`diagnostics::quiet`), so a report shows it.
 macro_rules! quiet {
     ($($t:tt)*) => {
-        if cfg!(debug_assertions) {
-            eprintln!($($t)*);
-        }
+        $crate::diagnostics::quiet(concat!(file!(), ":", line!()), format_args!($($t)*))
     };
 }
 

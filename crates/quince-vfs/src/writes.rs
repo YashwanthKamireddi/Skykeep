@@ -12,9 +12,9 @@
 
 use crate::Remote;
 use quince_core::drive::DriveItem;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 /// How long a file must be left alone after its last writer closes before it is sent: one
@@ -168,6 +168,97 @@ fn civil(z: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
+/// What waits to go, by key, and which keys changed since the journal last had them: every
+/// change goes through here, so a save writes down exactly those, never the whole list.
+#[derive(Default)]
+pub(crate) struct Items {
+    map: HashMap<u64, Pending>,
+    touched: HashSet<u64>,
+}
+
+impl Items {
+    pub(crate) fn get(&self, key: &u64) -> Option<&Pending> {
+        self.map.get(key)
+    }
+
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn get_mut(&mut self, key: &u64) -> Option<&mut Pending> {
+        if self.map.contains_key(key) {
+            self.touched.insert(*key);
+        }
+        self.map.get_mut(key)
+    }
+
+    pub(crate) fn insert(&mut self, key: u64, pending: Pending) -> Option<Pending> {
+        self.touched.insert(key);
+        self.map.insert(key, pending)
+    }
+
+    pub(crate) fn remove(&mut self, key: &u64) -> Option<Pending> {
+        let was = self.map.remove(key);
+        if was.is_some() {
+            self.touched.insert(*key);
+        }
+        was
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&u64, &Pending)> {
+        self.map.iter()
+    }
+
+    pub(crate) fn values(&self) -> impl Iterator<Item = &Pending> {
+        self.map.values()
+    }
+
+    /// The first that `pick` chooses, to change.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn find_mut(
+        &mut self,
+        mut pick: impl FnMut(&Pending) -> bool,
+    ) -> Option<(u64, &mut Pending)> {
+        let key = *self.map.iter().find(|(_, p)| pick(p))?.0;
+        self.touched.insert(key);
+        self.map.get_mut(&key).map(|p| (key, p))
+    }
+
+    /// `change` given each in turn; those it says it changed are written down next save.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(crate) fn change_each(&mut self, mut change: impl FnMut(&mut Pending) -> bool) -> bool {
+        let mut any = false;
+        for (key, p) in &mut self.map {
+            if change(p) {
+                self.touched.insert(*key);
+                any = true;
+            }
+        }
+        any
+    }
+}
+
+/// Whether a waiting file is written down: what never leaves this computer is not.
+fn kept(p: &Pending) -> bool {
+    p.dirty && !stays_local(&p.name)
+}
+
+/// The journal: `pending.json`, everything waiting as it last stood whole, and `pending.log`,
+/// each change since, one line per file — its state, or `null` once it no longer waits. A save
+/// appends the files it changed and nothing else; the two are folded together only once the
+/// log outgrows the list, so a copy of thousands of files into the folder costs a line and a
+/// flush per file. Rewritten whole on every save, the list cost N²/2 flushes and gigabytes
+/// written for ten thousand files, on the folder's own request threads (health audit, 25 Nov).
+struct Journal {
+    /// `pending.log`, open to append, once the first save comes.
+    log: Option<Arc<std::fs::File>>,
+    /// Lines written to the log since this run began: a save waits until its own are on disk.
+    written: u64,
+    /// The log's size, and the list's when it was last written whole.
+    log_bytes: u64,
+    list_bytes: u64,
+}
+
+/// The log is folded into the list once it is past this and twice the list's size.
+const FOLD_PAST: u64 = 256 * 1024;
+
 /// How long a file this computer sent is taken as there when a listing of its folder does not
 /// show it: Apple's listing can be a few seconds behind its own writes (#593).
 pub const LISTING_LAG: Duration = Duration::from_secs(60);
@@ -297,7 +388,11 @@ impl WrittenPast {
 /// What is waiting to go, by inode, with its bytes in a folder of its own on disk.
 pub struct Writes {
     dir: PathBuf,
-    pub(crate) items: Mutex<HashMap<u64, Pending>>,
+    pub(crate) items: Mutex<Items>,
+    journal: Mutex<Journal>,
+    /// How many of the journal's lines are surely on the disk: one flush covers every line
+    /// written before it, so saves arriving together share it.
+    flushed: Mutex<u64>,
     /// What this computer last sent under each name ("folder/name"): the next save of that
     /// name replaces it as its own, never mistaking it for a change made elsewhere.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -315,7 +410,14 @@ impl Writes {
         std::fs::create_dir_all(dir)?;
         Ok(Self {
             dir: dir.to_path_buf(),
-            items: Mutex::new(HashMap::new()),
+            items: Mutex::new(Items::default()),
+            journal: Mutex::new(Journal {
+                log: None,
+                written: 0,
+                log_bytes: 0,
+                list_bytes: 0,
+            }),
+            flushed: Mutex::new(0),
             sent: Mutex::new(HashMap::new()),
             lanes: Mutex::new(HashMap::new()),
         })
@@ -336,7 +438,11 @@ impl Writes {
         if from == to {
             return Ok(());
         }
-        std::fs::rename(self.staging(ino, from), self.staging(ino, to))
+        std::fs::rename(self.staging(ino, from), self.staging(ino, to))?;
+        // On the disk before the journal names the new name: after a crash between the journal's
+        // line and the rename reaching the disk, the bytes would be under neither name it knows,
+        // and the file's save would be dropped.
+        sync_dir(&self.dir.join(ino.to_string()))
     }
 
     /// The bytes let go of, once sent or given up.
@@ -352,7 +458,7 @@ impl Writes {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut w = Waiting::default();
-        for p in items.values().filter(|p| p.dirty && !stays_local(&p.name)) {
+        for p in items.values().filter(|p| kept(p)) {
             w.files += 1;
             w.sending += u32::from(p.sending);
             w.settled += u32::from(p.settled);
@@ -376,38 +482,184 @@ impl Writes {
         self.dir.join("pending.json")
     }
 
-    /// What is waiting written down, whole or not at all, so a restart finds it.
-    pub fn save(&self) {
-        let items = self
-            .items
+    fn log(&self) -> PathBuf {
+        self.dir.join("pending.log")
+    }
+
+    fn lock_journal(&self) -> MutexGuard<'_, Journal> {
+        self.journal
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let keep: Vec<(u64, &Pending)> = items
-            .iter()
-            .filter(|(_, p)| p.dirty && !stays_local(&p.name))
-            .map(|(i, p)| (*i, p))
-            .collect();
-        if let Ok(json) = serde_json::to_vec(&keep) {
-            // Each waiting file's bytes on the disk before the journal names them, and the
-            // journal on the disk before it replaces the last: after a power cut, a journal
-            // naming bytes the disk never kept would send an empty file over the real one.
-            for (ino, p) in &keep {
-                if let Ok(f) = std::fs::File::open(self.staging(*ino, &p.name)) {
-                    let _ = f.sync_all();
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// What changed since the last save written down, and on the disk before this returns, so a
+    /// crash or a power cut after it still sends every file waiting. Only the files that
+    /// changed are written; their bytes were flushed when their last writer closed them
+    /// ([`Writes::flush_bytes`]), so the journal never names bytes the disk never kept.
+    pub fn save(&self) {
+        let upto = {
+            let mut journal = self.lock_journal();
+            // Taken and written under the journal's lock: lines land in the order their states
+            // were taken, so the last line for a file is always its newest state.
+            let lines = {
+                let mut items = self
+                    .items
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let touched = std::mem::take(&mut items.touched);
+                let mut lines = Vec::new();
+                for key in touched {
+                    let now = items.map.get(&key).filter(|p| kept(p));
+                    if let Ok(line) = serde_json::to_vec(&(key, now)) {
+                        lines.extend_from_slice(&line);
+                        lines.push(b'\n');
+                    }
+                }
+                lines
+            };
+            if !lines.is_empty() {
+                if let Err(e) = self.append(&mut journal, &lines) {
+                    crate::note(&format!(
+                        "the list of changes still to send could not be saved: {e}"
+                    ));
                 }
             }
-            let part = self.journal().with_extension("json.part");
-            let written = std::fs::File::create(&part).and_then(|mut f| {
-                std::io::Write::write_all(&mut f, &json)?;
-                f.sync_all()
-            });
-            // Put in place durably: a journal that a power cut rolled back to the one before
-            // would forget the newest changes not yet sent.
-            if let Err(e) = written.and_then(|()| crate::replace_durably(&part, &self.journal())) {
+            journal.written
+        };
+        self.flush_to(upto);
+    }
+
+    /// `lines` at the end of the log, and the log folded into the list once it has grown.
+    fn append(&self, journal: &mut Journal, lines: &[u8]) -> std::io::Result<()> {
+        let log = match &journal.log {
+            Some(log) => Arc::clone(log),
+            None => {
+                let log = Arc::new(
+                    std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(self.log())?,
+                );
+                journal.log_bytes = log.metadata()?.len();
+                journal.list_bytes = std::fs::metadata(self.journal()).map_or(0, |m| m.len());
+                journal.log = Some(Arc::clone(&log));
+                log
+            }
+        };
+        std::io::Write::write_all(&mut &*log, lines)?;
+        journal.written += 1;
+        journal.log_bytes += lines.len() as u64;
+        if journal.log_bytes > FOLD_PAST && journal.log_bytes > journal.list_bytes * 2 {
+            self.fold(journal)?;
+        }
+        Ok(())
+    }
+
+    /// Every file waiting written whole into the list, put in place durably, and the log
+    /// emptied. A power cut before the log is emptied replays it over the new list, which
+    /// already holds where every line of it ends: nothing is lost either way.
+    fn fold(&self, journal: &mut Journal) -> std::io::Result<()> {
+        let json = {
+            let items = self
+                .items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut keep: Vec<(u64, &Pending)> = items
+                .map
+                .iter()
+                .filter(|(_, p)| kept(p))
+                .map(|(k, p)| (*k, p))
+                .collect();
+            keep.sort_unstable_by_key(|(k, _)| *k);
+            serde_json::to_vec(&keep).map_err(std::io::Error::other)?
+        };
+        let part = self.journal().with_extension("json.part");
+        let mut f = std::fs::File::create(&part)?;
+        std::io::Write::write_all(&mut f, &json)?;
+        f.sync_all()?;
+        crate::replace_durably(&part, &self.journal())?;
+        journal.list_bytes = json.len() as u64;
+        if let Some(log) = &journal.log {
+            log.set_len(0)?;
+            log.sync_all()?;
+        }
+        journal.log_bytes = 0;
+        journal.written += 1;
+        *self
+            .flushed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = journal.written;
+        Ok(())
+    }
+
+    /// The journal on the disk at least up to line `upto`: one flush for every save that waits
+    /// on it, never one each.
+    fn flush_to(&self, upto: u64) {
+        let mut flushed = self
+            .flushed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *flushed >= upto {
+            return;
+        }
+        let (now, log) = {
+            let journal = self.lock_journal();
+            (journal.written, journal.log.clone())
+        };
+        if let Some(log) = log {
+            if let Err(e) = log.sync_data() {
+                crate::note(&format!(
+                    "the list of changes still to send could not be saved: {e}"
+                ));
+                return;
+            }
+        }
+        *flushed = now;
+    }
+
+    /// Everything waiting written whole as the list, the log emptied: once at start, after
+    /// what waited has moved to the inodes it has now.
+    pub fn save_all(&self) {
+        let upto = {
+            let mut journal = self.lock_journal();
+            self.items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .touched
+                .clear();
+            if journal.log.is_none() {
+                match std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(self.log())
+                {
+                    Ok(log) => journal.log = Some(Arc::new(log)),
+                    Err(e) => crate::note(&format!(
+                        "the list of changes still to send could not be saved: {e}"
+                    )),
+                }
+            }
+            if let Err(e) = self.fold(&mut journal) {
                 crate::note(&format!(
                     "the list of changes still to send could not be saved: {e}"
                 ));
             }
+            journal.written
+        };
+        self.flush_to(upto);
+    }
+
+    /// A waiting file's bytes on the disk: once its last writer closes it, before the journal
+    /// names it as ready to go.
+    pub fn flush_bytes(&self, key: u64) {
+        let name = self
+            .items
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&key)
+            .map(|p| p.name.clone());
+        if let Some(f) = name.and_then(|n| std::fs::File::open(self.staging(key, &n)).ok()) {
+            let _ = f.sync_all();
         }
     }
 
@@ -481,10 +733,7 @@ impl Writes {
     /// Both go, as they are, into `unreadable-<seconds>` beside them, and the diagnostics log
     /// says where: kept for the person, never sent blind.
     fn set_aside_if_unreadable(&self) -> std::io::Result<()> {
-        let Ok(bytes) = std::fs::read(self.journal()) else {
-            return Ok(());
-        };
-        if serde_json::from_slice::<Vec<(u64, Pending)>>(&bytes).is_ok() {
+        if self.read_journal().is_ok() {
             return Ok(());
         }
         let secs = std::time::SystemTime::now()
@@ -492,7 +741,11 @@ impl Writes {
             .map_or(0, |d| d.as_secs());
         let aside = self.dir.join(format!("unreadable-{secs}"));
         std::fs::create_dir_all(&aside)?;
-        std::fs::rename(self.journal(), aside.join("pending.json"))?;
+        for journal in [self.journal(), self.log()] {
+            if let Some(name) = journal.file_name().filter(|_| journal.exists()) {
+                std::fs::rename(&journal, aside.join(name))?;
+            }
+        }
         for entry in std::fs::read_dir(&self.dir)?.flatten() {
             let numbered = entry
                 .file_name()
@@ -509,16 +762,50 @@ impl Writes {
         Ok(())
     }
 
+    /// The list, with every line of the log after it laid over: what was waiting when the
+    /// folder last went away. A last line cut short by a crash part way through writing it was
+    /// never a save that returned, and is passed over; anything else that cannot be read is.
+    fn read_journal(&self) -> Result<HashMap<u64, Pending>, ()> {
+        let mut waiting: HashMap<u64, Pending> = match std::fs::read(self.journal()) {
+            Ok(bytes) => serde_json::from_slice::<Vec<(u64, Pending)>>(&bytes)
+                .map_err(|_| ())?
+                .into_iter()
+                .collect(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
+            Err(_) => return Err(()),
+        };
+        let log = match std::fs::read(self.log()) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(_) => return Err(()),
+        };
+        let mut lines = log.split_inclusive(|b| *b == b'\n').peekable();
+        while let Some(line) = lines.next() {
+            match serde_json::from_slice::<(u64, Option<Pending>)>(line) {
+                Ok((key, Some(p))) => {
+                    waiting.insert(key, p);
+                }
+                Ok((key, None)) => {
+                    waiting.remove(&key);
+                }
+                Err(_) if lines.peek().is_none() && !line.ends_with(b"\n") => {}
+                Err(_) => return Err(()),
+            }
+        }
+        Ok(waiting)
+    }
+
     /// What was waiting when the folder last went away, with where its bytes are.
     #[must_use]
     pub fn load(&self) -> Vec<(u64, Pending)> {
-        std::fs::read(self.journal())
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Vec<(u64, Pending)>>(&b).ok())
+        let mut waiting: Vec<(u64, Pending)> = self
+            .read_journal()
             .unwrap_or_default()
             .into_iter()
             .filter(|(ino, p)| self.staging(*ino, &p.name).exists())
-            .collect()
+            .collect();
+        waiting.sort_unstable_by_key(|(ino, _)| *ino);
+        waiting
     }
 
     /// What waits under `key`, as it stands. For a front end whose keys stay the same from one
@@ -561,6 +848,7 @@ impl Writes {
             items.insert(key, now.clone());
             now
         };
+        self.flush_bytes(key);
         self.save();
         now
     }
@@ -585,7 +873,7 @@ impl Writes {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (key, pending) in kept {
-            items.entry(key).or_insert(pending);
+            items.map.entry(key).or_insert(pending);
         }
         items.values().filter(|p| p.dirty).count()
     }
@@ -1547,6 +1835,43 @@ mod tests {
         w.items.lock().unwrap().insert(ino, waiting(name));
     }
 
+    /// Every save that returned is there after a crash, in its file's newest state: a file
+    /// sent since is gone, one renamed has its new name, across the log folded into the list
+    /// on the way, and past a last line a crash cut short. Only what changed is written at each
+    /// save (the whole list each time cost N² for a copy of N files), so this is what keeps a
+    /// queued save from being lost.
+    #[test]
+    fn every_save_survives_a_crash() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Writes::new(dir.path()).unwrap();
+        for ino in 0..3000u64 {
+            stage(&w, ino, &format!("f{ino}.txt"), b"x");
+            w.save();
+        }
+        for ino in (0..3000).step_by(3) {
+            w.release(ino);
+        }
+        w.items.lock().unwrap().get_mut(&1).unwrap().folder = "G".into();
+        w.save();
+        assert!(
+            std::fs::metadata(dir.path().join("pending.json")).is_ok_and(|m| m.len() > 0),
+            "the log was folded into the list on the way"
+        );
+        let mut log = std::fs::OpenOptions::new()
+            .append(true)
+            .open(dir.path().join("pending.log"))
+            .unwrap();
+        std::io::Write::write_all(&mut log, b"[2,{\"folder\":\"F\",\"na").unwrap();
+        drop(w);
+        let again = Writes::new(dir.path()).unwrap().load();
+        assert_eq!(again.len(), 2000);
+        assert!(again
+            .iter()
+            .all(|(ino, p)| ino % 3 != 0 && p.name == format!("f{ino}.txt")));
+        let one = again.iter().find(|(ino, _)| *ino == 1).unwrap();
+        assert_eq!(one.1.folder, "G", "its newest state");
+    }
+
     /// Inode numbers start from the same place every mount. A file given back its own number
     /// had its bytes deleted by the clean-up after the move; two trading numbers lost one.
     #[test]
@@ -1592,4 +1917,14 @@ mod tests {
         assert_eq!(placed.len(), 1);
         assert_eq!(std::fs::read(w.staging(2, "a.txt")).unwrap(), b"kept");
     }
+}
+
+/// A folder's entries (a rename in it) made durable, as `fsync` on the folder does on Unix.
+/// NTFS journals its own metadata, so on Windows there is nothing more to do.
+fn sync_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }

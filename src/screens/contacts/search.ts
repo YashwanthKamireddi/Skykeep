@@ -15,7 +15,9 @@ import type { Contact } from "../../lib/ipc";
 function fold(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯]/g, "")
+    // The class is the combining marks on purpose: they're what folding takes away.
+    // oxlint-disable-next-line no-misleading-character-class
+    .replace(/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g, "")
     .toLowerCase();
 }
 
@@ -26,7 +28,7 @@ function words(query: string): string[] {
 
 const digits = (text: string) => text.replace(/[^0-9]/g, "");
 /** A query word that reads as (part of) a phone number rather than a name. */
-const looksLikeNumber = (w: string) => /[0-9]/.test(w) && /^[0-9+\-().\/]+$/.test(w);
+const looksLikeNumber = (w: string) => /[0-9]/.test(w) && /^[0-9+\-()./]+$/.test(w);
 
 type Haystack = { text: string; numbers: string[] };
 const haystacks = new WeakMap<Contact, Haystack>();

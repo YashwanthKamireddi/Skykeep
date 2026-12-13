@@ -1289,6 +1289,13 @@ pub const MIGRATIONS: &[&str] = &[
     -- alone (sharing.rs): found by its name, not by reading every note.
     CREATE INDEX notes_by_share ON notes (share);
     "#,
+    // 68 — How many times a queued change met a fault (an answer not understood, a conflict
+    // not settled, this computer failing to read or save what it needs), apart from its tries:
+    // a change that waited offline for hours had dozens of tries, and its first fault after
+    // that refused it at once, while one failing on this computer was retried for ever.
+    r#"
+    ALTER TABLE outbox ADD COLUMN faults INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

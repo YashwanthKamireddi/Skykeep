@@ -634,16 +634,18 @@ async fn from_apple(
     if tokio::fs::metadata(&path).await.is_ok() {
         return Ok(path);
     }
-    // A few downloads at once, each file once (crate::fetching): a first look at a large
-    // library asked for hundreds together and ran the process out of file descriptors.
-    let Some(turn) = DOWNLOADS.turn(&path).await else {
-        return Ok(path);
-    };
     // Beside a sync pass on a reader: a picture asked for never waits behind a pass's store,
     // which holds the writer for seconds on a large library.
     let (photo, shared) = any_photo(app, id)
         .await?
         .ok_or("That photo is no longer in the library.")?;
+    // In line from here: a lookup of links made for another photo takes this one's too.
+    let _in_line = wants(&photo, &shared);
+    // A few downloads at once, each file once (crate::fetching): a first look at a large
+    // library asked for hundreds together and ran the process out of file descriptors.
+    let Some(turn) = DOWNLOADS.turn(&path).await else {
+        return Ok(path);
+    };
     let auth = app.state::<Auth>();
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     // A cached link first; a fresh one from Apple when it has none or Apple refuses the old.
@@ -1308,37 +1310,207 @@ async fn new_link(
     shared: Option<&quince_core::shared::SharedPlace>,
     size: Size,
 ) -> Result<String, String> {
-    let links = match shared {
-        // A shared album's photo is asked of its album, where Apple keeps it.
-        Some(place) => {
-            let place = quince_icloud::shared_collections::Place {
-                database: if place.database == "shared" {
-                    quince_icloud::cloudkit::Database::Shared
-                } else {
-                    quince_icloud::cloudkit::Database::Private
-                },
-                zone: place.zone.clone(),
-                owner: place.owner.clone(),
-            };
-            quince_icloud::shared_collections::links(
-                http,
-                root,
-                params,
-                &place,
-                &photo.master,
-                &photo.id,
-            )
-            .await
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let place: Place = shared.cloned();
+    let first = {
+        let mut all = LOOKUPS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let all = all.get_or_insert_with(HashMap::new);
+        let first = !all.contains_key(&place);
+        let lookup = all.entry(place.clone()).or_default();
+        let waiting = lookup.waiting.entry(photo.id.clone()).or_default();
+        if waiting.is_empty() {
+            lookup.queue.push((photo.id.clone(), photo.master.clone()));
         }
-        None => {
-            quince_icloud::photos::links(http, root, params, None, &photo.master, &photo.id).await
-        }
+        waiting.push(tx);
+        first
+    };
+    if first {
+        tauri::async_runtime::spawn(look_up(place, http.clone(), root.to_string(), params));
     }
-    .map_err(|e| e.to_string())?
-    .ok_or("Apple no longer has that photo.")?;
-    remember(HashMap::from([(photo.id.clone(), links.clone())]));
+    let links = rx
+        .await
+        .map_err(|_| "Skykeep stopped asking Apple for that photo.".to_string())??
+        .ok_or("Apple no longer has that photo.")?;
     size.pick(&links)
         .ok_or_else(|| "That photo has no picture of that size.".into())
+}
+
+/// Where a photo is kept: the personal library, or a shared album.
+type Place = Option<quince_core::shared::SharedPlace>;
+
+/// Photos at most in one lookup of their links: a master and an asset each, the 200 records
+/// CloudKit takes in one `records/lookup`.
+const PHOTOS_PER_LOOKUP: usize = 100;
+
+/// How long the first photo needing links waits for the others asked for at the same moment.
+const GATHER: Duration = Duration::from_millis(20);
+
+/// Who waits for a photo's links.
+type Waiter = tokio::sync::oneshot::Sender<Result<Option<Links>, String>>;
+
+/// Photos whose links are being asked of Apple, by where they are kept.
+#[derive(Default)]
+struct Lookup {
+    /// Not asked yet, oldest first: (asset, master).
+    queue: Vec<(String, String)>,
+    /// Whoever waits for each, asked yet or not.
+    waiting: HashMap<String, Vec<Waiter>>,
+}
+
+static LOOKUPS: Mutex<Option<HashMap<Place, Lookup>>> = Mutex::new(None);
+
+/// One place's lookups, one after another for as long as photos wait: each takes up to a
+/// hundred of them, and fills the room left with the photos next in line for a download
+/// (`Wants`) whose links are not fresh, so a whole grid is asked a hundred at a time.
+async fn look_up(place: Place, http: reqwest::Client, root: String, params: Vec<(String, String)>) {
+    tokio::time::sleep(GATHER).await;
+    let album = place
+        .as_ref()
+        .map(|p| quince_icloud::shared_collections::Place {
+            database: if p.database == "shared" {
+                quince_icloud::cloudkit::Database::Shared
+            } else {
+                quince_icloud::cloudkit::Database::Private
+            },
+            zone: p.zone.clone(),
+            owner: p.owner.clone(),
+        });
+    loop {
+        let batch: Vec<(String, String)> = {
+            let mut all = LOOKUPS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(all) = all.as_mut() else {
+                return;
+            };
+            let Some(lookup) = all.get_mut(&place) else {
+                return;
+            };
+            if lookup.queue.is_empty() {
+                // Nothing left: the next photo to need links starts the next round.
+                all.remove(&place);
+                return;
+            }
+            let n = lookup.queue.len().min(PHOTOS_PER_LOOKUP);
+            let mut batch: Vec<(String, String)> = lookup.queue.drain(..n).collect();
+            next_in_line(&mut batch, &place, &lookup.waiting);
+            batch
+        };
+        let asked: Vec<(String, String)> = batch
+            .iter()
+            .map(|(asset, master)| (master.clone(), asset.clone()))
+            .collect();
+        let found =
+            quince_icloud::photos::links_many(&http, &root, params.clone(), album.as_ref(), &asked)
+                .await
+                .map_err(|e| e.to_string());
+        if let Ok(found) = &found {
+            remember(found.clone());
+        }
+        let mut all = LOOKUPS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(lookup) = all.as_mut().and_then(|all| all.get_mut(&place)) else {
+            return;
+        };
+        for (asset, _) in &batch {
+            for waiter in lookup.waiting.remove(asset).unwrap_or_default() {
+                let _ = waiter.send(match &found {
+                    Ok(found) => Ok(found.get(asset).cloned()),
+                    Err(e) => Err(e.clone()),
+                });
+            }
+        }
+    }
+}
+
+/// `batch` filled up to a lookup's worth with the photos of `place` next in line for a
+/// download whose links are missing or half way through their life (they would expire while
+/// they wait), and that no one is asking for already.
+fn next_in_line(
+    batch: &mut Vec<(String, String)>,
+    place: &Place,
+    asking: &HashMap<String, Vec<Waiter>>,
+) {
+    let wanted = WANTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let links = LINKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (asset, master, at) in wanted.in_line.values() {
+        if batch.len() >= PHOTOS_PER_LOOKUP {
+            return;
+        }
+        let fresh = links
+            .as_ref()
+            .and_then(|l| l.get(asset))
+            .is_some_and(|(_, got)| got.elapsed() < LINK_LIFE / 2);
+        if at != place
+            || fresh
+            || asking.contains_key(asset)
+            || batch.iter().any(|(a, _)| a == asset)
+        {
+            continue;
+        }
+        batch.push((asset.clone(), master.clone()));
+    }
+}
+
+/// Photos waiting for a download's turn, in the order they came.
+struct Wanted {
+    next: u64,
+    in_line: std::collections::BTreeMap<u64, (String, String, Place)>,
+    /// Each photo's place in line, and how many downloads of it wait.
+    by_id: Option<HashMap<String, (u64, usize)>>,
+}
+
+static WANTED: Mutex<Wanted> = Mutex::new(Wanted {
+    next: 0,
+    in_line: std::collections::BTreeMap::new(),
+    by_id: None,
+});
+
+/// A photo in line for a download: out of line when dropped.
+struct Wants(String);
+
+fn wants(photo: &Photo, place: &Place) -> Wants {
+    let mut wanted = WANTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = wanted.next;
+    let by_id = wanted.by_id.get_or_insert_with(HashMap::new);
+    let entry = by_id.entry(photo.id.clone()).or_insert((at, 0));
+    entry.1 += 1;
+    if entry.0 == at {
+        wanted.next += 1;
+        wanted
+            .in_line
+            .insert(at, (photo.id.clone(), photo.master.clone(), place.clone()));
+    }
+    Wants(photo.id.clone())
+}
+
+impl Drop for Wants {
+    fn drop(&mut self) {
+        let mut wanted = WANTED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(by_id) = wanted.by_id.as_mut() else {
+            return;
+        };
+        let Some((at, n)) = by_id.get_mut(&self.0) else {
+            return;
+        };
+        *n -= 1;
+        if *n == 0 {
+            let at = *at;
+            by_id.remove(&self.0);
+            wanted.in_line.remove(&at);
+        }
+    }
 }
 
 /// A film's bytes on their way to the cache: where they are landing, how many there will be,
