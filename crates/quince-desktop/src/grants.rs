@@ -166,8 +166,23 @@ pub async fn pick_open(
     title: Option<String>,
 ) -> Result<Option<Vec<String>>, String> {
     let (multiple, directory) = (multiple.unwrap_or(false), directory.unwrap_or(false));
+    let filters = filters.unwrap_or_default();
+    // The desktop's own chooser where it has one (file_portal.rs), GTK's where it has none.
+    #[cfg(target_os = "linux")]
+    if let Ok(chosen) = crate::file_portal::choose(
+        title.as_deref().unwrap_or_default(),
+        &filters,
+        crate::file_portal::Ask::Open {
+            multiple,
+            directory,
+        },
+    )
+    .await
+    {
+        return Ok(granted_open(chosen, directory));
+    }
     #[allow(unused_mut)]
-    let mut d = dialog(&window, title, &filters.unwrap_or_default());
+    let mut d = dialog(&window, title, &filters);
     #[cfg(any(windows, target_os = "macos"))]
     {
         d = d.set_parent(&window);
@@ -180,7 +195,12 @@ pub async fn pick_open(
     })
     .await
     .map_err(|e| e.to_string())?;
-    Ok(chosen.map(|chosen| {
+    Ok(granted_open(chosen, directory))
+}
+
+/// What was chosen in an open dialog, granted for reading (a folder for writing into too).
+fn granted_open(chosen: Option<Vec<PathBuf>>, directory: bool) -> Option<Vec<String>> {
+    chosen.map(|chosen| {
         chosen
             .into_iter()
             .map(|p| {
@@ -191,7 +211,7 @@ pub async fn pick_open(
                 p.to_string_lossy().into_owned()
             })
             .collect()
-    }))
+    })
 }
 
 /// The save dialog, shown from here, offering `default_name`: where the person chose,
@@ -203,13 +223,30 @@ pub async fn pick_save(
     filters: Option<Vec<Filter>>,
     title: Option<String>,
 ) -> Result<Option<String>, String> {
-    let mut d = dialog(&window, title, &filters.unwrap_or_default()).set_parent(&window);
+    let filters = filters.unwrap_or_default();
     // A name, never a place: the page does not get to pick the folder the dialog opens in.
-    if let Some(name) = default_name
+    let name = default_name
         .as_deref()
         .and_then(|n| Path::new(n).file_name())
+        .map(|n| n.to_string_lossy().into_owned());
+    #[cfg(target_os = "linux")]
+    if let Ok(chosen) = crate::file_portal::choose(
+        title.as_deref().unwrap_or_default(),
+        &filters,
+        crate::file_portal::Ask::Save {
+            name: name.as_deref(),
+        },
+    )
+    .await
     {
-        d = d.set_file_name(name.to_string_lossy());
+        return Ok(chosen.and_then(|c| c.into_iter().next()).map(|p| {
+            grant_write(&p);
+            p.to_string_lossy().into_owned()
+        }));
+    }
+    let mut d = dialog(&window, title, &filters).set_parent(&window);
+    if let Some(name) = name {
+        d = d.set_file_name(name);
     }
     let chosen = tauri::async_runtime::spawn_blocking(move || d.blocking_save_file())
         .await

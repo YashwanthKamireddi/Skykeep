@@ -2,8 +2,9 @@
  * Shared Albums, as icloud.com's Sharing section lists them: a card each, with its newest photo,
  * its name, who made it ("Created by You", or one it was invited to) and when Apple ends it.
  * Read from the library, which each sync keeps as Apple has them (iOS 27's shared collections);
- * a card opens the album in the grid, to look through, copy and save. Making albums, adding to
- * them and comments come once Apple's ways of writing them are mapped.
+ * a card opens the album in the grid, to look through, copy and save — and, in one this account
+ * made, to add to (PhotosView's Add Photos, and Add to Shared Album from the library). Making
+ * albums and comments come once Apple's ways of writing them are mapped.
  */
 import { useI18n, type Words } from "../../lib/i18n";
 import { EmptyState } from "../../components/EmptyState";

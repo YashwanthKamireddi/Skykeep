@@ -55,6 +55,7 @@ pub use quince_sync::calendar::{
     record_inbox_dismiss, save_base, store_inbox, waiting_answer, waiting_free, EventDelete,
     EventReply, EventSave, CALENDAR,
 };
+pub use quince_sync::calendar::{record_event_detach, waiting_detached, EventDetach};
 use quince_sync::calendar::{service_shown, ACCOUNT_QUEUE};
 /// Contacts' changes: recorded, laid and sent by the code the phone's engine runs too
 /// (crates/quince-sync). A merge of duplicates is the desktop's own (contacts_merge.rs).
@@ -83,7 +84,8 @@ use quince_sync::queue::{drain_as, Outcome, Report};
 /// too (crates/quince-sync).
 pub use quince_sync::reminders::{
     record_clear_completed, record_list_sort, record_reminder_create, record_reminder_delete_kept,
-    record_reminder_edit, record_reminder_restore, record_reminder_tick, Create, REMINDERS,
+    record_reminder_edit, record_reminder_restore, record_reminder_tick, record_smart_list_delete,
+    record_smart_list_save, Create, SmartListSave, REMINDERS,
 };
 #[cfg(test)]
 use quince_sync::reminders::{
@@ -538,8 +540,9 @@ async fn send_event(
     p: Pending,
 ) -> Result<(), Error> {
     let kept = quince_sync::calendar::send(library, http, root, params, &p).await?;
-    // A save, and an answer — the event as Apple holds it after, its tag the next write's.
-    if p.kind != "save" && p.kind != "reply" {
+    // A save, an answer, and a file taken off — the event as Apple holds it after, its tag the
+    // next write's.
+    if !matches!(p.kind.as_str(), "save" | "reply" | "detach") {
         return Ok(());
     }
     let mut l = library.lock().await;

@@ -466,7 +466,8 @@
       "save": "對行程的變更",
       "delete": "行程的刪除",
       "reply": "對邀請的回覆",
-      "dismiss": "已清除的通知"
+      "dismiss": "已清除的通知",
+      "detach": "從行程移除的檔案"
     },
     "photos": {
       "favorite": "對「喜好項目」的變更",
@@ -628,7 +629,8 @@
     "unfoldSection": "展開標題",
     "openInWindow": "在新視窗中打開備忘錄",
     "showFoldersIn": "顯示「{name}」中的檔案夾",
-    "hideFoldersIn": "隱藏「{name}」中的檔案夾"
+    "hideFoldersIn": "隱藏「{name}」中的檔案夾",
+    "movedNamed": "已將「{name}」移到「最近刪除」"
   },
   "photos": {
     "title": "標題",
@@ -722,6 +724,7 @@
     "favorite": "加入喜好項目",
     "unfavorite": "從喜好項目中移除",
     "addToAlbum": "加入相簿",
+    "addToSharedAlbum": "加入共享相簿",
     "unhidePhotos": "取消隱藏 {count} 張照片",
     "hidePhotos": "隱藏 {count} 張照片",
     "removePhotosFromAlbum": "從相簿中移除 {count} 張照片",
@@ -1138,6 +1141,47 @@
       "work": "工作",
       "concept": "概念",
       "symbol": "符號"
+    },
+    "smartRules": {
+      "newSmartList": "新增智慧型列表",
+      "matching": "包含符合以下條件的提醒事項",
+      "allFilters": "所有過濾條件",
+      "anyFilter": "任一過濾條件",
+      "anySelectedTag": "任一所選標籤",
+      "allSelectedTags": "所有所選標籤",
+      "anyTag": "任何標籤",
+      "untagged": "無標籤",
+      "noTags": "尚無標籤。請先為提醒事項加入標籤。",
+      "chipHint": "按一下以包含，再按一下以排除。",
+      "included": "{name}，已包含",
+      "leftOut": "{name}，已排除",
+      "day": "日期",
+      "from": "開始日期",
+      "to": "結束日期",
+      "count": "數量",
+      "unit": "單位",
+      "includePastDue": "包含已過期",
+      "kept": "在其他裝置上設定的過濾條件（例如位置）會維持不變。",
+      "deleteBody": "它顯示的提醒事項仍會保留在各自的列表中。",
+      "date": {
+        "any": "任何日期",
+        "noDate": "無日期",
+        "today": "今天",
+        "on": "當天",
+        "before": "早於",
+        "after": "晚於",
+        "between": "介於",
+        "next": "未來",
+        "past": "過去"
+      },
+      "time": {
+        "any": "任何時間",
+        "morning": "上午",
+        "afternoon": "下午",
+        "evening": "傍晚",
+        "night": "夜間",
+        "noTime": "無時間"
+      }
     }
   },
   "calendar": {
@@ -1417,6 +1461,16 @@
       "added": "{name} 已加入「{calendar}」",
       "changed": "{name} 已在「{calendar}」中更改",
       "deleted": "{name} 已從「{calendar}」中刪除"
+    },
+    "attachments": {
+      "title": "附件",
+      "countOne": "{count} 個附件",
+      "countMany": "{count} 個附件",
+      "add": "加入附件⋯",
+      "choose": "附加檔案",
+      "open": "打開「{name}」",
+      "remove": "移除「{name}」",
+      "adding": "正在附加「{name}」"
     }
   },
   "contacts": {

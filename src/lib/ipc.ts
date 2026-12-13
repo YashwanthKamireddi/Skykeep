@@ -247,6 +247,14 @@ export const api = {
   /** A notification taken out of the inbox (its OK). */
   inboxDismiss: (guid: string) => invoke<void>("inbox_dismiss", { guid }),
   eventRepeat: (guid: string) => invoke<EventRepeat | null>("event_repeat", { guid }),
+  /** The files attached to an event, as Apple holds them. */
+  eventAttachments: (guid: string) => invoke<EventAttachment[]>("event_attachments", { guid }),
+  /** An attachment fetched and opened in the app this computer uses for it. */
+  eventAttachmentOpen: (guid: string, id: string) => invoke<void>("event_attachment_open", { guid, id }),
+  /** A file chosen in the system's dialog attached; answers the event's attachments after. */
+  eventAttachFile: (guid: string, path: string) => invoke<EventAttachment[]>("event_attach_file", { guid, path }),
+  /** A file taken off an event: at once here, at Apple behind. */
+  eventDetach: (guid: string, id: string, name: string) => invoke<void>("event_detach", { guid, id, name }),
   /** Whether an event shows as free rather than busy (Calendar's Show As), as Apple holds it. */
   eventFree: (guid: string) => invoke<boolean>("event_free", { guid }),
   eventDelete: (guid: string, scope?: EventScope) => invoke<void>("event_delete", { guid, scope: scope ?? null }),
@@ -321,6 +329,9 @@ export const api = {
   photosSetLibrary: (which: PhotoLibrary) => invoke<void>("photos_set_library", { which }),
   /** Shared albums, made or joined, newest first — from Apple each time. */
   photosSharedAlbums: () => invoke<SharedAlbum[]>("photos_shared_albums"),
+  /** Library photos added to a shared album this account made: shown there at once, copied by
+   * Apple behind. Answers the photos added (any the album had already are left out). */
+  photosSharedAlbumAdd: (zone: string, ids: string[]) => invoke<Photo[]>("photos_shared_album_add", { zone, ids }),
   /** The Hidden album unlocked with the Apple ID password; refused with why (wrong, or a wait). */
   photosUnlockHidden: (password: string) => invoke<void>("photos_unlock_hidden", { password }),
   photosLockHidden: () => invoke<void>("photos_lock_hidden"),
@@ -658,6 +669,9 @@ type EventWrite = {
   /** The event as the form opened it, its etag with it: what this save was made from. */
   base?: CalendarEvent;
 };
+
+/** A file attached to an event (the engine's `Attachment`). */
+export type EventAttachment = { id: string; name: string; size: number | null; mime: string | null };
 
 /** Someone invited to an event. `status` is "pending" until they answer. */
 export type Guest = {
@@ -1512,6 +1526,29 @@ export type ReminderSmartList = {
   filter: string | null;
 };
 
+/** A custom smart list's rules as its editor sets them (quince-core `smart_rules`): Apple's
+ *  filter read into the rules Reminders offers; `kept` names rules set elsewhere (a place)
+ *  that stay exactly as they are. Days are `YYYY-MM-DD`; lists are record names. */
+export type SmartRules = {
+  matchAll: boolean;
+  tags: { any: boolean; untagged: boolean; include: string[]; exclude: string[]; matchAll: boolean } | null;
+  date: SmartDate | null;
+  time: "any" | "morning" | "afternoon" | "evening" | "night" | "noTime" | null;
+  flagged: boolean;
+  priorities: ("high" | "medium" | "low" | "none")[];
+  lists: { include: string[]; exclude: string[] } | null;
+  kept: string[];
+};
+export type SmartUnit = "hour" | "day" | "week" | "month" | "year";
+export type SmartDate =
+  | { kind: "any" }
+  | { kind: "noDate" }
+  | { kind: "today"; pastDue: boolean }
+  | { kind: "on" | "before" | "after"; day: string }
+  | { kind: "between"; from: string; to: string }
+  | { kind: "next"; count: number; unit: SmartUnit; pastDue: boolean }
+  | { kind: "past"; count: number; unit: SmartUnit };
+
 /** What a custom smart list holds now, and any part of its rules not read here. */
 type SmartListContents = { reminders: Reminder[]; unknown: string[] };
 
@@ -1535,6 +1572,11 @@ export const remindersApi = {
   /** Tags by reminder and smart-list counts, in one read. */
   extras: () => invoke<ReminderExtras>("reminder_extras"),
   inSmartList: (guid: string) => invoke<SmartListContents>("reminders_in_smart_list", { guid }),
+  smartRules: (guid: string) => invoke<SmartRules>("reminder_smart_rules", { guid }),
+  /** Make a custom smart list (no guid) or change one; answers its name. Shown at once, sent behind. */
+  smartListSave: (guid: string | null, title: string, rules: SmartRules, colour: string | null, emblem: string | null) =>
+    invoke<string>("reminder_smart_list_save", { guid, title, rules, colour, emblem }),
+  smartListDelete: (guid: string) => invoke<void>("reminder_smart_list_delete", { guid }),
   tagAdd: (guid: string, name: string) => invoke<void>("reminder_tag_add", { guid, name }),
   tagRemove: (guid: string, name: string) => invoke<void>("reminder_tag_remove", { guid, name }),
   /** A link, or null to clear it. */

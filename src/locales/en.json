@@ -466,7 +466,8 @@
       "save": "a change to an event",
       "delete": "an event's deletion",
       "reply": "an answer to an invitation",
-      "dismiss": "a notification cleared"
+      "dismiss": "a notification cleared",
+      "detach": "a file taken off an event"
     },
     "photos": {
       "favorite": "a change to Favorites",
@@ -628,7 +629,8 @@
     "unfoldSection": "Expand Heading",
     "openInWindow": "Open Note in New Window",
     "showFoldersIn": "Show folders in {name}",
-    "hideFoldersIn": "Hide folders in {name}"
+    "hideFoldersIn": "Hide folders in {name}",
+    "movedNamed": "Moved “{name}” to Recently Deleted"
   },
   "photos": {
     "title": "Title",
@@ -722,6 +724,7 @@
     "favorite": "Favorite",
     "unfavorite": "Unfavorite",
     "addToAlbum": "Add to Album",
+    "addToSharedAlbum": "Add to Shared Album",
     "unhidePhotos": "Unhide {count} Photos",
     "hidePhotos": "Hide {count} Photos",
     "removePhotosFromAlbum": "Remove {count} Photos from Album",
@@ -1138,6 +1141,47 @@
       "work": "Work",
       "concept": "Concept",
       "symbol": "Symbol"
+    },
+    "smartRules": {
+      "newSmartList": "New Smart List",
+      "matching": "Include reminders matching",
+      "allFilters": "All Filters",
+      "anyFilter": "Any Filter",
+      "anySelectedTag": "Any Selected Tags",
+      "allSelectedTags": "All Selected Tags",
+      "anyTag": "Any Tag",
+      "untagged": "Untagged",
+      "noTags": "No tags yet. Add one to a reminder first.",
+      "chipHint": "Click once to include, again to leave out.",
+      "included": "{name}, included",
+      "leftOut": "{name}, left out",
+      "day": "Date",
+      "from": "Start date",
+      "to": "End date",
+      "count": "Number",
+      "unit": "Unit",
+      "includePastDue": "Include Past Due",
+      "kept": "Filters set on another device, such as a location, stay as they are.",
+      "deleteBody": "The reminders it shows stay in their lists.",
+      "date": {
+        "any": "Any Date",
+        "noDate": "No Date",
+        "today": "Today",
+        "on": "On",
+        "before": "Before",
+        "after": "After",
+        "between": "Between",
+        "next": "In the Next",
+        "past": "In the Past"
+      },
+      "time": {
+        "any": "Any Time",
+        "morning": "Morning",
+        "afternoon": "Afternoon",
+        "evening": "Evening",
+        "night": "Night",
+        "noTime": "No Time"
+      }
     }
   },
   "calendar": {
@@ -1417,6 +1461,16 @@
       "added": "Added to {calendar} by {name}",
       "changed": "Changed in {calendar} by {name}",
       "deleted": "Deleted from {calendar} by {name}"
+    },
+    "attachments": {
+      "title": "Attachments",
+      "countOne": "{count} Attachment",
+      "countMany": "{count} Attachments",
+      "add": "Add Attachment…",
+      "choose": "Attach Files",
+      "open": "Open {name}",
+      "remove": "Remove {name}",
+      "adding": "Attaching {name}"
     }
   },
   "contacts": {

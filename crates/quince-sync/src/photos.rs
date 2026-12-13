@@ -385,6 +385,10 @@ pub async fn send(
     params: Vec<(String, String)>,
     pending: Pending,
 ) -> Result<(), Error> {
+    if pending.kind == crate::shared_albums::SHARED_ADD {
+        let live = crate::shared_albums::Live { http, root, params };
+        return crate::shared_albums::send(library, pending, &live).await;
+    }
     send_with(library, pending, |place, assets, flag, on| {
         let params = params.clone();
         async move { p::set_flags(http, root, params, place.as_ref(), &assets, flag, on).await }

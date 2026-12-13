@@ -1900,6 +1900,38 @@ pub async fn photos_shared_albums(
         .map_err(|e| e.to_string())
 }
 
+/// Photos of the library added to a shared album this account made, as Add to Shared Album
+/// adds them: shown in the album at once, and copied there by Apple behind, through the queue
+/// (quince_sync::shared_albums). Photos the album has already are not added twice. Answers the
+/// photos added.
+#[tauri::command]
+pub async fn photos_shared_album_add(
+    zone: String,
+    ids: Vec<String>,
+    data: State<'_, Data>,
+) -> UiResult<Vec<Photo>> {
+    let added = {
+        let mut library = data.0.lock().await;
+        if !library
+            .shared_albums()
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|a| a.zone == zone && a.owned())
+        {
+            return Err("That shared album is no longer there.".into());
+        }
+        quince_sync::shared_albums::record_add(
+            &mut library,
+            &zone,
+            &ids,
+            jiff::Timestamp::now().as_millisecond(),
+        )
+        .map_err(|e| e.to_string())?
+    };
+    crate::outbox::kick();
+    Ok(added)
+}
+
 /// Which library the views show (Both, Personal or Shared), and whether there is a Shared
 /// Library to choose: the switcher shows only when there is.
 #[derive(serde::Serialize)]
@@ -2965,6 +2997,20 @@ pub async fn photos_upload(
     for p in &paths {
         crate::grants::take_read(p)?;
     }
+    // Into a shared album only one this account made: Apple's way into one it joined is not
+    // proven.
+    if let Some(zone) = shared_zone(album.as_deref()) {
+        let owned = data
+            .0
+            .read(quince_core::Library::shared_albums)
+            .await
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|a| a.zone == zone && a.owned());
+        if !owned {
+            return Err("That shared album is no longer there.".into());
+        }
+    }
     let batch = uuid::Uuid::new_v4().to_string();
     let mut files = Vec::new();
     for p in paths {
@@ -3442,14 +3488,19 @@ async fn one(app: &AppHandle, u: quince_core::photos::Upload) -> bool {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push((u.id.clone(), u.batch.clone(), handle));
-        let library =
-            quince_icloud::photos::library_zone(&quince_icloud::cloudkit::ZoneClient::new(
-                &http,
-                &ck,
-                quince_icloud::photos::CONTAINER,
-                params.clone(),
-            ))
-            .await;
+        // Into a shared album, straight into its zone, as icloud.com uploads into one.
+        let library = match shared_zone(u.album.as_deref()) {
+            Some(zone) => zone.to_string(),
+            None => {
+                quince_icloud::photos::library_zone(&quince_icloud::cloudkit::ZoneClient::new(
+                    &http,
+                    &ck,
+                    quince_icloud::photos::CONTAINER,
+                    params.clone(),
+                ))
+                .await
+            }
+        };
         let result = futures_util::future::Abortable::new(
             quince_icloud::photos_upload::send(
                 &http,
@@ -3704,10 +3755,14 @@ async fn already_made(
     params: &[(String, String)],
     id: &str,
 ) -> Made {
-    let asset = {
+    let (asset, album) = {
         let data = app.state::<Data>();
         let library = data.0.lock().await;
-        library.upload(id).ok().flatten().and_then(|u| u.asset)
+        library
+            .upload(id)
+            .ok()
+            .flatten()
+            .map_or((None, None), |u| (u.asset, u.album))
     };
     let Some(asset) = asset else {
         return Made::No;
@@ -3718,11 +3773,68 @@ async fn already_made(
         quince_icloud::photos::CONTAINER,
         params.to_vec(),
     );
-    let zone = quince_icloud::photos::library_zone(&zc).await;
+    let zone = match shared_zone(album.as_deref()) {
+        Some(zone) => zone.to_string(),
+        None => quince_icloud::photos::library_zone(&zc).await,
+    };
     match zc.lookup_record(&zone, &asset).await {
         Ok(Some(_)) => Made::Yes(asset),
         Ok(None) => Made::No,
         Err(_) => Made::Unknown,
+    }
+}
+
+/// The shared album an upload goes straight into: its zone, when the upload's album names one
+/// (`SharedCollection-…`) rather than one of the library's own albums.
+fn shared_zone(album: Option<&str>) -> Option<&str> {
+    album.filter(|a| a.starts_with(quince_icloud::shared_collections::ZONE_PREFIX))
+}
+
+/// A photo uploaded into a shared album shown under its post there, as icloud.com files an
+/// upload into one: the batch's post made (once; made already is as good), then the album read
+/// again so the photo shows. The photo itself is in the album already; a post Apple refuses
+/// leaves it there without one.
+async fn into_shared_album(
+    app: &AppHandle,
+    http: &reqwest::Client,
+    ck: &str,
+    params: &[(String, String)],
+    u: &quince_core::photos::Upload,
+) {
+    let Some(zone) = shared_zone(u.album.as_deref()) else {
+        return;
+    };
+    let album = {
+        let data = app.state::<Data>();
+        let library = data.0.lock().await;
+        library
+            .shared_albums()
+            .ok()
+            .and_then(|all| all.into_iter().find(|a| a.zone == zone))
+    };
+    let Some(album) = album else {
+        return;
+    };
+    let place = quince_icloud::shared_collections::Place {
+        database: if album.owned() {
+            quince_icloud::cloudkit::Database::Private
+        } else {
+            quince_icloud::cloudkit::Database::Shared
+        },
+        zone: album.zone.clone(),
+        owner: album.owner.clone(),
+    };
+    if let Err(e) = quince_icloud::shared_collections::post(
+        http,
+        ck,
+        params.to_vec(),
+        &place,
+        &u.batch,
+        u.added_at * 1000,
+    )
+    .await
+    {
+        quiet!("photos upload: the shared album's post wasn't made: {e}");
     }
 }
 
@@ -3740,6 +3852,9 @@ async fn into_album(
     let Some(album) = u.album.as_deref() else {
         return;
     };
+    if shared_zone(Some(album)).is_some() {
+        return into_shared_album(app, http, ck, params, u).await;
+    }
     let _one = crate::PHOTOS_PASS.lock().await;
     let data = app.state::<Data>();
     let last = {

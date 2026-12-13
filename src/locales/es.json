@@ -466,7 +466,8 @@
       "save": "un cambio en un evento",
       "delete": "la eliminación de un evento",
       "reply": "una respuesta a una invitación",
-      "dismiss": "una notificación descartada"
+      "dismiss": "una notificación descartada",
+      "detach": "un archivo quitado de un evento"
     },
     "photos": {
       "favorite": "un cambio en Favoritas",
@@ -628,7 +629,8 @@
     "resizeList": "Cambiar el ancho de la lista de notas",
     "openInWindow": "Abrir nota en una ventana nueva",
     "showFoldersIn": "Mostrar las carpetas de {name}",
-    "hideFoldersIn": "Ocultar las carpetas de {name}"
+    "hideFoldersIn": "Ocultar las carpetas de {name}",
+    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”"
   },
   "photos": {
     "title": "Título",
@@ -722,6 +724,7 @@
     "favorite": "Marcar como favorita",
     "unfavorite": "Quitar de favoritas",
     "addToAlbum": "Añadir al álbum",
+    "addToSharedAlbum": "Añadir a álbum compartido",
     "unhidePhotos": "Mostrar {count} fotos",
     "hidePhotos": "Ocultar {count} fotos",
     "removePhotosFromAlbum": "Quitar {count} fotos del álbum",
@@ -1138,6 +1141,47 @@
       "weather": "Tiempo",
       "wine": "Vino",
       "work": "Trabajo"
+    },
+    "smartRules": {
+      "newSmartList": "Nueva lista inteligente",
+      "matching": "Incluir recordatorios que coincidan con",
+      "allFilters": "Todos los filtros",
+      "anyFilter": "Cualquier filtro",
+      "anySelectedTag": "Cualquier etiqueta seleccionada",
+      "allSelectedTags": "Todas las etiquetas seleccionadas",
+      "anyTag": "Cualquier etiqueta",
+      "untagged": "Sin etiqueta",
+      "noTags": "Aún no hay etiquetas. Añade una a un recordatorio primero.",
+      "chipHint": "Haz clic una vez para incluir y otra para excluir.",
+      "included": "{name}, incluida",
+      "leftOut": "{name}, excluida",
+      "day": "Fecha",
+      "from": "Fecha de inicio",
+      "to": "Fecha de fin",
+      "count": "Número",
+      "unit": "Unidad",
+      "includePastDue": "Incluir vencidos",
+      "kept": "Los filtros definidos en otro dispositivo, como una ubicación, se mantienen tal cual.",
+      "deleteBody": "Los recordatorios que muestra se quedan en sus listas.",
+      "date": {
+        "any": "Cualquier fecha",
+        "noDate": "Sin fecha",
+        "today": "Hoy",
+        "on": "El",
+        "before": "Antes del",
+        "after": "Después del",
+        "between": "Entre",
+        "next": "En los próximos",
+        "past": "En los últimos"
+      },
+      "time": {
+        "any": "Cualquier hora",
+        "morning": "Por la mañana",
+        "afternoon": "Por la tarde",
+        "evening": "Al anochecer",
+        "night": "Por la noche",
+        "noTime": "Sin hora"
+      }
     }
   },
   "calendar": {
@@ -1417,6 +1461,16 @@
       "added": "{name} lo ha añadido a {calendar}",
       "changed": "{name} lo ha cambiado en {calendar}",
       "deleted": "{name} lo ha eliminado de {calendar}"
+    },
+    "attachments": {
+      "title": "Archivos adjuntos",
+      "countOne": "{count} archivo adjunto",
+      "countMany": "{count} archivos adjuntos",
+      "add": "Añadir archivo adjunto…",
+      "choose": "Adjuntar archivos",
+      "open": "Abrir {name}",
+      "remove": "Eliminar {name}",
+      "adding": "Adjuntando {name}"
     }
   },
   "contacts": {

@@ -2829,6 +2829,235 @@ async fn event_free(guid: String, auth: State<'_, Auth>, data: State<'_, Data>) 
         .map_err(|e| e.to_string())
 }
 
+/// The iCloud event `guid` as the library holds it, for a change to its attachments: not one of
+/// another account's calendars, and not one day of a repeating event (its files are the
+/// series').
+async fn attachable_event(data: &Data, guid: &str) -> UiResult<Event> {
+    let event = data
+        .0
+        .read(|library| library.event(guid))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("That event is no longer in your calendar.")?;
+    if dav::is_account_event(&event) {
+        return Err("Files are attached to events in iCloud calendars.".into());
+    }
+    Ok(event)
+}
+
+/// The files attached to an event, as Apple holds them, less those taken off here and not yet
+/// at Apple. Read only. Another account's event has none here.
+#[tauri::command]
+async fn event_attachments(
+    guid: String,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<Vec<quince_icloud::calendar::Attachment>> {
+    let Ok(event) = attachable_event(&data, &guid).await else {
+        return Ok(Vec::new());
+    };
+    let (http, root, params) = calendar_context(&auth).await?;
+    let mut found = quince_icloud::calendar::CalendarClient::new(&http, &root, params)
+        .attachments(&event)
+        .await
+        .map_err(|e| e.to_string())?;
+    let gone = data
+        .0
+        .read(|library| outbox::waiting_detached(library, &guid))
+        .await
+        .map_err(|e| e.to_string())?;
+    found.retain(|a| !gone.contains(&a.id));
+    Ok(found)
+}
+
+/// Open an event's attachment in the app this computer uses for it, as a note's opens: fetched
+/// signed in — Apple's link answers only with the account's id beside it (`?dsid=`, as
+/// icloud.com opens it; without, 421) — saved under its own name, and handed over. Opened
+/// before, it is handed over from where it was saved: an attachment never changes under its id.
+#[tauri::command]
+async fn event_attachment_open(
+    guid: String,
+    id: String,
+    app: tauri::AppHandle,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let folder: String = id.chars().filter(char::is_ascii_alphanumeric).collect();
+    if folder.is_empty() {
+        return Err("That attachment is not one Skykeep knows.".into());
+    }
+    let dir = state_dir(&app).join("event-files").join(&folder);
+    if let Some(path) = saved_attachment(&dir).await {
+        return hand_over_attachment(&app, &path).await;
+    }
+    let event = attachable_event(&data, &guid).await?;
+    let (http, root, params) = calendar_context(&auth).await?;
+    let dsid = params
+        .iter()
+        .find(|(k, _)| k == "dsid")
+        .map(|(_, v)| v.clone())
+        .ok_or("Sign in again to open this file.")?;
+    let found = quince_icloud::calendar::CalendarClient::new(&http, &root, params)
+        .attachments(&event)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|a| a.id == id)
+        .ok_or("This file is no longer attached to the event.")?;
+    let url = found
+        .url
+        .clone()
+        .ok_or("iCloud hasn't finished saving this file yet.")?;
+    let url = format!(
+        "{url}{}dsid={dsid}",
+        if url.contains('?') { '&' } else { '?' }
+    );
+    let download = match quince_icloud::download::open(&http, &url)
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        quince_icloud::download::Opened::Sending(d) => d,
+        quince_icloud::download::Opened::Refused(code) => {
+            return Err(format!(
+                "iCloud didn\u{2019}t send this file (status {code}). Try again in a moment."
+            ));
+        }
+    };
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| e.to_string())?;
+    // Written beside it and renamed into place, as a note's: a file cut short is never the one
+    // a later open finds.
+    let partial = dir.join(".partial");
+    let _ = tokio::fs::remove_file(&partial).await;
+    download
+        .save(&partial, |_| {})
+        .await
+        .map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o600))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    let path = dir.join(attachment_name(Some(&found.name), &folder));
+    move_into_place(&partial, &path)
+        .await
+        .map_err(|e| e.to_string())?;
+    saving::mark_from_internet(&path);
+    hand_over_attachment(&app, &path).await
+}
+
+/// Attach a file chosen in the system's dialog (or dropped) to an event, as icloud.com attaches
+/// one: up to 20 MB, up to 20 an event. Sent at once, as a note's file is: it is the file's
+/// bytes, read now. Answers the event's attachments as Apple then holds them.
+#[tauri::command]
+async fn event_attach_file(
+    guid: String,
+    path: String,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<Vec<quince_icloud::calendar::Attachment>> {
+    use quince_icloud::calendar::{is_occurrence, ATTACHMENTS_MOST, ATTACHMENT_MOST_BYTES};
+    grants::take_read(&path)?;
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if crate::send::not_sent(&name) {
+        return Err(format!(
+            "{name} is a system file, so it wasn\u{2019}t attached."
+        ));
+    }
+    let meta = tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err(format!("{name} is a folder. Attach the files in it."));
+    }
+    if meta.len() > ATTACHMENT_MOST_BYTES {
+        return Err(format!(
+            "{name} is larger than 20 MB, the most iCloud attaches to an event."
+        ));
+    }
+    let event = attachable_event(&data, &guid).await?;
+    if is_occurrence(&guid) {
+        return Err("Files can\u{2019}t be attached to one day of a repeating event here.".into());
+    }
+    // A change to it still on its way needs nothing of this: the file goes against the event
+    // as Apple holds it now, and the change, sent after, is merged with it.
+    let ctag = data
+        .0
+        .read(|library| {
+            Ok(quince_icloud::sync::calendar_ctag(
+                library,
+                &event.calendar_guid,
+            ))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    let (http, root, params) = calendar_context(&auth).await?;
+    let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
+    if client
+        .attachments(&event)
+        .await
+        .map_err(|e| e.to_string())?
+        .len()
+        >= ATTACHMENTS_MOST
+    {
+        return Err("An event can have at most 20 attachments.".into());
+    }
+    let bytes = tokio::fs::read(&path).await.map_err(|e| e.to_string())?;
+    let kept = client
+        .attach(&event, ctag.as_deref(), &name, bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    {
+        let mut library = data.0.lock().await;
+        library
+            .atomically(|l| {
+                quince_icloud::sync::store_events(l, kept.events)?;
+                outbox::replay(l, outbox::CALENDAR)?;
+                Ok::<_, quince_icloud::Error>(())
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    let mut found = client
+        .attachments(&event)
+        .await
+        .map_err(|e| e.to_string())?;
+    // One taken off here and not yet at Apple stays off.
+    let gone = data
+        .0
+        .read(|library| outbox::waiting_detached(library, &guid))
+        .await
+        .map_err(|e| e.to_string())?;
+    found.retain(|a| !gone.contains(&a.id));
+    Ok(found)
+}
+
+/// Take a file off an event: gone here at once, at Apple behind (the outbox).
+#[tauri::command]
+async fn event_detach(
+    guid: String,
+    id: String,
+    name: String,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    let event = attachable_event(&data, &guid).await?;
+    if quince_icloud::calendar::is_occurrence(&guid) {
+        return Err("Files can\u{2019}t be taken off one day of a repeating event here.".into());
+    }
+    {
+        let mut library = data.0.lock().await;
+        outbox::record_event_detach(&mut library, &outbox::EventDetach { event, id, name })
+            .map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    Ok(())
+}
+
 /// How an event repeats, as Apple holds it.
 #[tauri::command]
 async fn event_repeat(
@@ -8208,6 +8437,10 @@ macro_rules! with_commands {
                 event_repeat,
                 calendar_set_default,
                 event_free,
+                event_attachments,
+                event_attachment_open,
+                event_attach_file,
+                event_detach,
                 event_delete,
                 calendar_create,
                 calendar_update,
@@ -8276,6 +8509,7 @@ macro_rules! with_commands {
                 photos::photo_video_zoom,
                 photos::photos_set_flag,
                 photos::photos_shared_albums,
+                photos::photos_shared_album_add,
                 photos::photos_album_restore,
                 photos::photos_album_put_back,
                 photos::photos_download,
@@ -8365,6 +8599,9 @@ macro_rules! with_commands {
                 reminders_cmds::reminders_tagged,
                 reminders_cmds::reminder_smart_lists,
                 reminders_cmds::reminders_in_smart_list,
+                reminders_cmds::reminder_smart_rules,
+                reminders_cmds::reminder_smart_list_save,
+                reminders_cmds::reminder_smart_list_delete,
                 reminders_cmds::reminder_tag_add,
                 reminders_cmds::reminder_tag_remove,
                 reminders_cmds::reminder_url_set,

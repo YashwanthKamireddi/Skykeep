@@ -506,6 +506,122 @@ fn minutes_of(m: &Value) -> Option<i64> {
     Some(if before { total } else { -total })
 }
 
+/// A file attached to an event, as Apple lists it on the event (`attachments`, calendar main.js
+/// schema `{id, name, pGuid, size, type, url}`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    /// Bytes, where Apple said.
+    pub size: Option<u64>,
+    /// Its MIME type, where Apple said.
+    pub mime: Option<String>,
+    /// Where Apple serves it. Not for the window: the file is fetched here, signed in.
+    #[serde(skip_serializing, default)]
+    pub url: Option<String>,
+}
+
+/// The files attached to event `event_guid` (or its series) in an `eventdetail` body. One
+/// without an id or a link — still uploading on another device — is not listed.
+#[must_use]
+pub fn attachments_from(body: &Value, event_guid: &str) -> Vec<Attachment> {
+    body.get("Event")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|e| {
+            e.get("guid")
+                .and_then(Value::as_str)
+                .is_some_and(|g| g == event_guid || g == series_of(event_guid))
+        })
+        .take(1)
+        .flat_map(|e| {
+            e.get("attachments")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|a| {
+            let text = |k: &str| {
+                a.get(k)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            };
+            let id = text("id")?;
+            let url = text("url")?;
+            Some(Attachment {
+                name: text("name").unwrap_or_else(|| id.clone()),
+                id,
+                size: a.get("size").and_then(|s| match s {
+                    Value::String(s) => s.trim().parse().ok(),
+                    Value::Number(n) => n.as_u64(),
+                    _ => None,
+                }),
+                mime: text("type"),
+                url: Some(url),
+            })
+        })
+        .collect()
+}
+
+/// The save that takes attachment `id` off an event, as icloud.com takes one off: no delete
+/// endpoint, but the ordinary event save (`ca/events/<calendar>/<event>`) with the event as
+/// Apple holds it, less that file, and its alerts and repeat as Apple holds them (proven live
+/// 13 Dec 2026: answered 200, the event read back without it). Answers the path and the body.
+pub fn detach_body(
+    detail: &Value,
+    event: &Event,
+    id: &str,
+    ctag: Option<&str>,
+) -> Result<(String, Value)> {
+    if is_occurrence(&event.guid) {
+        return Err(Error::Refused(
+            "Attachments of a repeating event are changed on the event as a whole.".into(),
+        ));
+    }
+    let mut ev = event_of(detail)
+        .ok_or_else(|| Error::Refused("This event is no longer in your calendar.".into()))?;
+    let kept: Vec<Value> = ev
+        .get("attachments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|a| a.get("id").and_then(Value::as_str) != Some(id))
+        .cloned()
+        .collect();
+    ev["hasAttachments"] = Value::Bool(!kept.is_empty());
+    ev["attachments"] = Value::Array(kept);
+    let mut body = serde_json::json!({
+        "Event": ev,
+        "ClientState": client_state(&event.calendar_guid, ctag),
+    });
+    for key in ["Alarm", "Recurrence"] {
+        let held: Vec<Value> = detail
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|o| belongs_to(o, &event.guid))
+            .cloned()
+            .collect();
+        if !held.is_empty() {
+            body[key] = Value::Array(held);
+        }
+    }
+    Ok((
+        format!("/ca/events/{}/{}", event.calendar_guid, event.guid),
+        body,
+    ))
+}
+
+/// Most bytes one attachment may have, and most attachments one event: icloud.com's own limits
+/// (calendar main.js: 20 MB, 20 per event).
+pub const ATTACHMENT_MOST_BYTES: u64 = 20 * 1024 * 1024;
+pub const ATTACHMENTS_MOST: usize = 20;
+
 /// Which events a change to one occurrence of a repeating event is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1551,6 +1667,122 @@ impl<'a> CalendarClient<'a> {
             .collect())
     }
 
+    /// The files attached to an event, as Apple holds them now. Read only.
+    pub async fn attachments(&self, event: &Event) -> Result<Vec<Attachment>> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let Some(body) = self.event_detail_body(event, &day).await? else {
+            return Ok(Vec::new());
+        };
+        Ok(attachments_from(&body, &event.guid))
+    }
+
+    /// Attach a file to an event, as icloud.com does: the file's bytes posted whole to
+    /// `ca/attachment/<calendar>/<event>`, named by `X-name` and typed by `X-type` in the query,
+    /// against the event's tag (`ifMatch`) read just before (proven live 13 Dec 2026). Apple
+    /// answers with the event as it now is, the file among its attachments.
+    pub async fn attach(
+        &self,
+        event: &Event,
+        ctag: Option<&str>,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Snapshot> {
+        if is_occurrence(&event.guid) {
+            return Err(Error::Refused(
+                "Attachments of a repeating event are changed on the event as a whole.".into(),
+            ));
+        }
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let zone = event_zone(event);
+        let mut tries = 0;
+        loop {
+            let etag = self
+                .event_detail_body(event, &day)
+                .await?
+                .as_ref()
+                .and_then(event_of)
+                .and_then(|e| e.get("etag").and_then(Value::as_str).map(str::to_string))
+                .ok_or_else(|| {
+                    Error::Refused(
+                        "iCloud doesn\u{2019}t have this event yet, or no longer has it, so the file wasn\u{2019}t attached."
+                            .into(),
+                    )
+                })?;
+            let ctag = if tries == 0 {
+                ctag.map(str::to_string)
+            } else {
+                self.current_ctag(&event.calendar_guid).await.ok().flatten()
+            };
+            let mut query = self.params.clone();
+            query.push(("X-name".into(), name.into()));
+            query.push(("X-type".into(), crate::drive::content_type(name).into()));
+            if let Some(ctag) = &ctag {
+                query.push(("ctag".into(), ctag.clone()));
+            }
+            query.push(("ifMatch".into(), etag));
+            query.push(("clientVersion".into(), "5.1".into()));
+            query.push(("requestID".into(), "4".into()));
+            query.push(("startDate".into(), day.clone()));
+            query.push(("endDate".into(), day.clone()));
+            query.push(("lang".into(), "en-us".into()));
+            query.push(("usertz".into(), apple_tz(zone.as_deref()).into()));
+            let path = format!("/ca/attachment/{}/{}", event.calendar_guid, event.guid);
+            let response = self
+                .http
+                .post(format!("{}{path}", self.root))
+                .query(&query)
+                // icloud.com's own header for the raw file.
+                .header(reqwest::header::CONTENT_TYPE, "text/plain")
+                .body(bytes.clone())
+                .send()
+                .await?;
+            let status = response.status();
+            let text = crate::bounded::reply(response).await?;
+            if crate::session_lapsed(status) {
+                return Err(Error::ReauthRequired);
+            }
+            if !status.is_success() {
+                match refusal(&path, status, &text) {
+                    Error::Conflict if tries == 0 => {
+                        tries += 1;
+                        continue;
+                    }
+                    e => return Err(e),
+                }
+            }
+            let answer: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            return Ok(parse_snapshot(
+                answer.pointer("/ChangeSet/updates").unwrap_or(&answer),
+            ));
+        }
+    }
+
+    /// Take attachment `id` off an event ([`detach_body`]), against Apple's record read just
+    /// before, and once more if Apple says it changed in between. Gone already is done.
+    pub async fn detach(&self, event: &Event, ctag: Option<&str>, id: &str) -> Result<Snapshot> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let zone = event_zone(event);
+        let mut tries = 0;
+        loop {
+            let Some(detail) = self.event_detail_body(event, &day).await? else {
+                return Ok(Snapshot::default());
+            };
+            let ctag = if tries == 0 {
+                ctag.map(str::to_string)
+            } else {
+                self.current_ctag(&event.calendar_guid).await.ok().flatten()
+            };
+            let (path, body) = detach_body(&detail, event, id, ctag.as_deref())?;
+            match self
+                .post(&path, &body, &day, &day, zone.as_deref(), None)
+                .await
+            {
+                Err(Error::Conflict) if tries == 0 => tries += 1,
+                other => return other.map(|answer| parse_snapshot(&answer)),
+            }
+        }
+    }
+
     /// Whether an event shows as free (Apple's `transparent`) rather than busy. Apple leaves the
     /// field off an event that is busy, which is every event's default.
     pub async fn free_of(&self, event: &Event) -> Result<bool> {
@@ -2350,6 +2582,74 @@ mod tests {
         assert!(guests_from(&json!({ "Invitee": "nope", "Event": 3 }), "E1").is_empty());
     }
 
+    /// An event's attachments as Apple lists them on it: name, size (a string of bytes) and
+    /// type; one with no id or link yet — still uploading elsewhere — left out; another event's
+    /// not read.
+    #[test]
+    fn attachments_are_read_from_the_event() {
+        let body = json!({ "Event": [
+            { "guid": "OTHER", "attachments": [{ "id": "X", "url": "https://gateway.icloud.com/x" }] },
+            { "guid": "E1", "hasAttachments": true, "attachments": [
+                { "id": "A1", "name": "Agenda.pdf", "pGuid": "E1", "size": "2048", "type": "application/pdf", "url": "https://gateway.icloud.com/a" },
+                { "id": "A2", "pGuid": "E1", "url": "https://gateway.icloud.com/b" },
+                { "name": "uploading.mov", "pGuid": "E1" },
+            ] },
+        ] });
+        let found = attachments_from(&body, "E1");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].name, "Agenda.pdf");
+        assert_eq!(found[0].size, Some(2048));
+        assert_eq!(found[0].mime.as_deref(), Some("application/pdf"));
+        assert_eq!(
+            found[1].name, "A2",
+            "named by its id where Apple gives no name"
+        );
+        assert_eq!(
+            attachments_from(&body, "E1__20261215T040000Z").len(),
+            2,
+            "an occurrence shows its series'"
+        );
+        assert!(
+            serde_json::to_value(&found[0])
+                .unwrap()
+                .get("url")
+                .is_none(),
+            "the link stays here"
+        );
+        assert!(attachments_from(&json!({}), "E1").is_empty());
+    }
+
+    /// Taking one file off is the event saved as Apple holds it less that file: the others, its
+    /// alerts and its tag go back; with the last one gone it says it has none.
+    #[test]
+    fn a_file_is_taken_off_by_saving_the_event_without_it() {
+        let mut ev = meeting();
+        ev.guid = "E1".into();
+        let detail = json!({
+            "Event": [{ "guid": "E1", "pGuid": "work", "etag": "e4", "hasAttachments": true, "attachments": [
+                { "id": "A1", "name": "a.pdf", "pGuid": "E1", "url": "u1" },
+                { "id": "A2", "name": "b.pdf", "pGuid": "E1", "url": "u2" },
+            ] }],
+            "Alarm": [{ "guid": "E1:AL", "pGuid": "E1" }],
+        });
+        let (path, body) = detach_body(&detail, &ev, "A1", Some("c1")).unwrap();
+        assert_eq!(path, "/ca/events/work/E1");
+        assert_eq!(
+            body["Event"]["attachments"],
+            json!([{ "id": "A2", "name": "b.pdf", "pGuid": "E1", "url": "u2" }])
+        );
+        assert_eq!(body["Event"]["hasAttachments"], true);
+        assert_eq!(body["Event"]["etag"], "e4");
+        assert_eq!(body["Alarm"][0]["guid"], "E1:AL");
+        let mut one = detail.clone();
+        one["Event"][0]["attachments"] = json!([{ "id": "A1" }]);
+        let (_, body) = detach_body(&one, &ev, "A1", None).unwrap();
+        assert_eq!(body["Event"]["attachments"], json!([]));
+        assert_eq!(body["Event"]["hasAttachments"], false);
+        ev.guid = "E1__20261215T040000Z".into();
+        assert!(detach_body(&detail, &ev, "A1", None).is_err());
+    }
+
     /// The inbox as icloud.com reads it: a request this account has still to answer is an
     /// invitation, one it has answered an update; a guest's answer says what they answered; a
     /// shared calendar's change names the event; an invitation to a calendar, or a reply with no
@@ -2956,6 +3256,57 @@ mod write_tests {
             .into_iter()
             .find(|r| r.method == reqwest::Method::POST)
             .expect("a write was sent")
+    }
+
+    /// A file is attached as icloud.com attaches one (proven live 13 Dec 2026): its bytes
+    /// posted whole to `ca/attachment/<calendar>/<event>`, named and typed in the query,
+    /// against the tag Apple holds for the event now and the calendar's tag; what Apple
+    /// answers is read as the event it now is.
+    #[tokio::test]
+    async fn a_file_is_attached_as_icloud_attaches_one() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/work/E-1$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "Event": [{ "guid": "E-1", "pGuid": "work", "etag": "held-7",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570], "endDate": [20260914, 2026, 9, 14, 10, 30, 630] }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/attachment/work/E-1$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "ChangeSet": { "updates": { "Event": [{
+                    "guid": "E-1", "pGuid": "work", "title": "Dentist", "tz": "Asia/Kolkata", "etag": "held-8",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570], "endDate": [20260914, 2026, 9, 14, 10, 30, 630],
+                    "hasAttachments": true, "attachments": [{ "id": "A1", "name": "form.pdf", "pGuid": "E-1", "size": "5", "type": "application/pdf", "url": "https://gateway.icloud.com/a/b/c/d/e/f" }]
+                }] } }
+            })))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let client = CalendarClient::new(&http, &server.uri(), vec![("dsid".into(), "1".into())]);
+        let kept = client
+            .attach(&event(), Some("c-3"), "form.pdf", b"%PDF-".to_vec())
+            .await
+            .unwrap();
+        assert_eq!(kept.events.len(), 1);
+        assert_eq!(kept.events[0].etag.as_deref(), Some("held-8"));
+        let sent = request(&server).await;
+        let query: std::collections::HashMap<_, _> = sent.url.query_pairs().collect();
+        assert_eq!(query["X-name"], "form.pdf");
+        assert_eq!(query["X-type"], "application/pdf");
+        assert_eq!(query["ifMatch"], "held-7");
+        assert_eq!(query["ctag"], "c-3");
+        assert_eq!(query["startDate"], "2026-09-14");
+        assert_eq!(sent.headers.get("content-type").unwrap(), "text/plain");
+        assert_eq!(sent.body, b"%PDF-");
+        let mut series = event();
+        series.guid = "S__20260914T040000Z".into();
+        assert!(client
+            .attach(&series, None, "a.txt", vec![1])
+            .await
+            .is_err());
     }
 
     #[tokio::test]

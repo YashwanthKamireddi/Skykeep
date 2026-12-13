@@ -466,7 +466,8 @@
       "save": "une modification d’événement",
       "delete": "la suppression d’un événement",
       "reply": "une réponse à une invitation",
-      "dismiss": "une notification effacée"
+      "dismiss": "une notification effacée",
+      "detach": "un fichier retiré d’un événement"
     },
     "photos": {
       "favorite": "une modification des favoris",
@@ -628,7 +629,8 @@
     "unfoldSection": "Développer le titre",
     "openInWindow": "Ouvrir la note dans une nouvelle fenêtre",
     "showFoldersIn": "Afficher les dossiers de {name}",
-    "hideFoldersIn": "Masquer les dossiers de {name}"
+    "hideFoldersIn": "Masquer les dossiers de {name}",
+    "movedNamed": "« {name} » placée dans Suppressions récentes"
   },
   "photos": {
     "title": "Titre",
@@ -722,6 +724,7 @@
     "favorite": "Ajouter aux favoris",
     "unfavorite": "Retirer des favoris",
     "addToAlbum": "Ajouter à un album",
+    "addToSharedAlbum": "Ajouter à un album partagé",
     "unhidePhotos": "Afficher {count} photos masquées",
     "hidePhotos": "Masquer {count} photos",
     "removePhotosFromAlbum": "Retirer {count} photos de l’album",
@@ -1138,6 +1141,47 @@
       "work": "Travail",
       "concept": "Concept",
       "symbol": "Symbole"
+    },
+    "smartRules": {
+      "newSmartList": "Nouvelle liste intelligente",
+      "matching": "Inclure les rappels correspondant à",
+      "allFilters": "Tous les filtres",
+      "anyFilter": "N’importe quel filtre",
+      "anySelectedTag": "N’importe quel tag sélectionné",
+      "allSelectedTags": "Tous les tags sélectionnés",
+      "anyTag": "N’importe quel tag",
+      "untagged": "Sans tag",
+      "noTags": "Aucun tag pour l’instant. Ajoutez-en d’abord un à un rappel.",
+      "chipHint": "Cliquez une fois pour inclure, une deuxième fois pour exclure.",
+      "included": "{name}, inclus",
+      "leftOut": "{name}, exclu",
+      "day": "Date",
+      "from": "Date de début",
+      "to": "Date de fin",
+      "count": "Nombre",
+      "unit": "Unité",
+      "includePastDue": "Inclure les rappels en retard",
+      "kept": "Les filtres définis sur un autre appareil, comme un lieu, restent tels quels.",
+      "deleteBody": "Les rappels qu’elle affiche restent dans leurs listes.",
+      "date": {
+        "any": "N’importe quelle date",
+        "noDate": "Sans date",
+        "today": "Aujourd’hui",
+        "on": "Le",
+        "before": "Avant le",
+        "after": "Après le",
+        "between": "Entre",
+        "next": "Dans les prochains",
+        "past": "Dans les derniers"
+      },
+      "time": {
+        "any": "N’importe quelle heure",
+        "morning": "Matin",
+        "afternoon": "Après-midi",
+        "evening": "Soir",
+        "night": "Nuit",
+        "noTime": "Sans heure"
+      }
     }
   },
   "calendar": {
@@ -1417,6 +1461,16 @@
       "added": "Ajouté à {calendar} par {name}",
       "changed": "Modifié dans {calendar} par {name}",
       "deleted": "Supprimé de {calendar} par {name}"
+    },
+    "attachments": {
+      "title": "Pièces jointes",
+      "countOne": "{count} pièce jointe",
+      "countMany": "{count} pièces jointes",
+      "add": "Ajouter une pièce jointe…",
+      "choose": "Joindre des fichiers",
+      "open": "Ouvrir {name}",
+      "remove": "Supprimer {name}",
+      "adding": "Ajout de {name}"
     }
   },
   "contacts": {

@@ -176,6 +176,160 @@ pub fn parse(records: &[Value]) -> (About, Vec<Photo>, HashMap<String, Links>) {
     (about, photos, links)
 }
 
+/// The share every album's zone carries (`cloudkit.zoneshare`): what a copy into an album is
+/// shared under.
+pub const SHARE_NAME: &str = "cloudkit.zoneshare";
+
+/// Where a copy of photos into an album stands, as `records/copy/status` says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copying {
+    /// Apple still copying: how many records it has done.
+    Working(i64),
+    Done,
+    /// It couldn't: Apple's reason (`QUOTA_EXCEEDED` when out of iCloud storage).
+    Failed(String),
+}
+
+/// Photos of the library copied into an album, as icloud.com's Add to Shared Album does it: one
+/// `records/copy/start` on the album's database naming the photos' assets in their own zone
+/// (`source_zone`, the library's), the album's zone, its share, and the batch — the album's
+/// post the photos arrive in, named the same ([`post`]). Apple copies them behind; answers the
+/// job to ask about ([`copy_status`]). Each copy keeps its asset's and master's names.
+///
+/// Both zones are named with their owner, as icloud.com names every zone it knows: measured
+/// live 13 Dec 2026, without `ownerRecordName` Apple answers 500 INTERNAL_ERROR.
+pub async fn copy_into(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    place: &Place,
+    source_zone: &str,
+    assets: &[String],
+    batch: &str,
+) -> Result<String> {
+    let album = client(http, ckdatabasews_root, params.clone(), place);
+    let source = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let me = own_record_name(&source, source_zone).await?;
+    let named = |zone: &str, owner: &str| serde_json::json!({ "zoneName": zone, "ownerRecordName": owner, "zoneType": "REGULAR_CUSTOM_ZONE" });
+    let body = serde_json::json!({
+        "sourceZoneID": named(source_zone, &me),
+        "targetZoneID": named(&place.zone, place.owner.as_deref().unwrap_or(&me)),
+        "targetShareName": SHARE_NAME,
+        "batchId": batch,
+        "includeRecords": assets,
+    });
+    let answer = album.call("records/copy/start", &body).await?;
+    copy_job(&answer)
+}
+
+/// This account's own name in CloudKit (`ownerRecordName`), as `zones/list` names the owner
+/// of `zone`, one of its own.
+async fn own_record_name(client: &ZoneClient<'_>, zone: &str) -> Result<String> {
+    let listed = client.call("zones/list", &serde_json::json!({})).await?;
+    owner_in(&listed, zone).ok_or_else(|| {
+        crate::Error::Protocol("CloudKit didn\u{2019}t say whose library this is".into())
+    })
+}
+
+/// The owner `zones/list` gives `zone`.
+fn owner_in(listed: &Value, zone: &str) -> Option<String> {
+    listed
+        .get("zones")?
+        .as_array()?
+        .iter()
+        .find(|z| z.pointer("/zoneID/zoneName").and_then(Value::as_str) == Some(zone))?
+        .pointer("/zoneID/ownerRecordName")?
+        .as_str()
+        .filter(|o| !o.is_empty())
+        .map(str::to_string)
+}
+
+/// The job a `records/copy/start` answer names (`{jobID}`).
+pub fn copy_job(answer: &Value) -> Result<String> {
+    answer
+        .get("jobID")
+        .and_then(Value::as_str)
+        .filter(|j| !j.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| crate::Error::Protocol("Apple started no copy into the album".into()))
+}
+
+/// Where a copy into an album stands.
+pub async fn copy_status(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    place: &Place,
+    job: &str,
+) -> Result<Copying> {
+    let answer = client(http, ckdatabasews_root, params, place)
+        .call("records/copy/status", &serde_json::json!({ "jobID": job }))
+        .await?;
+    Ok(copying(&answer))
+}
+
+/// A `records/copy/status` answer: `{status, itemsProcessed, reason, serverErrorCode?,
+/// estimatedTotalItems?, jobID}`, status one of NOT_STARTED, PREPARING, SUBMITTED,
+/// IN_PROGRESS, COMPLETED, FAILED (or UNKNOWN). Anything but the last two is still working.
+#[must_use]
+pub fn copying(answer: &Value) -> Copying {
+    let done = answer
+        .get("itemsProcessed")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    match answer.get("status").and_then(Value::as_str) {
+        Some("COMPLETED") => Copying::Done,
+        Some("FAILED") => Copying::Failed(
+            ["serverErrorCode", "reason"]
+                .iter()
+                .find_map(|k| {
+                    answer
+                        .get(*k)
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                })
+                .unwrap_or("FAILED")
+                .to_string(),
+        ),
+        _ => Copying::Working(done),
+    }
+}
+
+/// The album's post for a batch of photos added to it (`CPLPost`, named as the batch, its
+/// `postTimestamp` the moment, in milliseconds): what the album shows them under, as
+/// icloud.com makes one once the first photo of the batch is in. Made already (sent again
+/// after a quit) is as good as made.
+pub async fn post(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    place: &Place,
+    batch: &str,
+    at_ms: i64,
+) -> Result<()> {
+    let album = client(http, ckdatabasews_root, params, place);
+    let made = album
+        .create_record(
+            &place.zone,
+            batch,
+            "CPLPost",
+            serde_json::json!({ "postTimestamp": { "value": at_ms } }),
+        )
+        .await;
+    match made {
+        Ok(_) => Ok(()),
+        Err(crate::Error::Protocol(why)) if already_there(&why) => Ok(()),
+        Err(crate::Error::Conflict) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// CloudKit's words for a record made already under that name.
+fn already_there(why: &str) -> bool {
+    let why = why.to_ascii_lowercase();
+    why.contains("already exists") || why.contains("record to insert already exists")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,6 +374,103 @@ mod tests {
         let ids: Vec<&str> = photos.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["A2", "A1"], "newest first");
         assert!(links["M1"].thumb.is_some() && links["M1"].original.is_some());
+    }
+
+    /// `records/copy/start` and `records/copy/status` as Apple answered them live (13 Dec
+    /// 2026, a test photo copied into a throwaway album): the job, then COMPLETED; anything
+    /// short of COMPLETED or FAILED is still working; a failure says Apple's code.
+    #[test]
+    fn a_copy_is_read_as_apple_answers_it() {
+        let started = json!({"jobID": "70e5058e-7e71-4c45-aa19-8d38b5232262"});
+        assert_eq!(
+            copy_job(&started).unwrap(),
+            "70e5058e-7e71-4c45-aa19-8d38b5232262"
+        );
+        assert!(copy_job(&json!({})).is_err());
+        let done = json!({"estimatedTotalItems": 2, "itemsProcessed": 3,
+            "jobID": "70e5058e-7e71-4c45-aa19-8d38b5232262", "reason": "", "status": "COMPLETED"});
+        assert_eq!(copying(&done), Copying::Done);
+        for still in [
+            "NOT_STARTED",
+            "PREPARING",
+            "SUBMITTED",
+            "IN_PROGRESS",
+            "UNKNOWN",
+        ] {
+            let working = json!({"itemsProcessed": 1, "jobID": "j", "reason": "", "status": still});
+            assert_eq!(copying(&working), Copying::Working(1), "{still}");
+        }
+        let full = json!({"itemsProcessed": 0, "jobID": "j", "reason": "over", "status": "FAILED",
+            "serverErrorCode": "QUOTA_EXCEEDED"});
+        assert_eq!(copying(&full), Copying::Failed("QUOTA_EXCEEDED".into()));
+        let failed = json!({"itemsProcessed": 0, "jobID": "j", "reason": "", "status": "FAILED"});
+        assert_eq!(copying(&failed), Copying::Failed("FAILED".into()));
+    }
+
+    /// The account's own name is the owner `zones/list` gives its library's zone: what a copy
+    /// must name both zones with (without it Apple answered 500).
+    #[test]
+    fn the_owner_is_read_from_the_zone_list() {
+        let listed = json!({"zones": [
+            {"zoneID": {"zoneName": "SharedSync-1", "ownerRecordName": "_other", "zoneType": "REGULAR_CUSTOM_ZONE"}},
+            {"zoneID": {"zoneName": "PrimarySync", "ownerRecordName": "_1b1e", "zoneType": "REGULAR_CUSTOM_ZONE"}}
+        ]});
+        assert_eq!(owner_in(&listed, "PrimarySync").as_deref(), Some("_1b1e"));
+        assert_eq!(owner_in(&listed, "Elsewhere"), None);
+    }
+
+    /// The copy names both zones with their owner, the album's share and the batch, and the
+    /// post is the batch's CPLPost; the copy's job is what is asked about.
+    #[tokio::test]
+    async fn a_copy_and_its_post_are_sent_as_icloud_com_sends_them() {
+        use wiremock::matchers::{body_partial_json, method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/private/zones/list$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"zones": [
+                {"zoneID": {"zoneName": "PrimarySync", "ownerRecordName": "_me", "zoneType": "REGULAR_CUSTOM_ZONE"}}]})))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/private/records/copy/start$"))
+            .and(body_partial_json(json!({
+                "sourceZoneID": {"zoneName": "PrimarySync", "ownerRecordName": "_me"},
+                "targetZoneID": {"zoneName": "SharedCollection-A", "ownerRecordName": "_me"},
+                "targetShareName": "cloudkit.zoneshare", "batchId": "B", "includeRecords": ["a1"]})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"jobID": "J"})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"/private/records/modify$"))
+            .and(body_partial_json(json!({"operations": [{"operationType": "create",
+                "record": {"recordName": "B", "recordType": "CPLPost", "fields": {"postTimestamp": {"value": 5}}}}]})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"records": [{"recordName": "B"}]})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let place = Place {
+            database: Database::Private,
+            zone: "SharedCollection-A".into(),
+            owner: None,
+        };
+        let job = copy_into(
+            &http,
+            &server.uri(),
+            vec![],
+            &place,
+            "PrimarySync",
+            &["a1".into()],
+            "B",
+        )
+        .await
+        .unwrap();
+        assert_eq!(job, "J");
+        post(&http, &server.uri(), vec![], &place, "B", 5)
+            .await
+            .unwrap();
     }
 
     /// An asset whose master hasn't come (or was deleted), a deleted asset, and a master with

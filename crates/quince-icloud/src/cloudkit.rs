@@ -1304,7 +1304,30 @@ impl ZoneClient<'_> {
         }
     }
 
-    /// Send one operation to `records/modify` and surface what came back.
+    /// A zone as CloudKit names it in a request body (`zoneID`): its name, and its owner where
+    /// it is someone else's. For operations that name more than one zone (`records/copy`).
+    #[must_use]
+    pub fn zone_ref(&self, zone: &str) -> Value {
+        self.zone_id(zone)
+    }
+
+    /// Any other operation on the database (`records/copy/start`, `zones/modify` …): `body`
+    /// sent as it is, the answer read as JSON. A refusal is an error carrying Apple's words.
+    pub async fn call(&self, operation: &str, body: &Value) -> Result<Value> {
+        let (status, text) = self.post_json(&self.url(operation), body).await?;
+        if crate::session_lapsed(status) || status.as_u16() == 401 {
+            return Err(Error::ReauthRequired);
+        }
+        if !status.is_success() {
+            return Err(Error::Protocol(format!(
+                "CloudKit refused {operation} ({status}): {}",
+                text.chars().take(200).collect::<String>()
+            )));
+        }
+        serde_json::from_str(&text)
+            .map_err(|e| Error::Protocol(format!("CloudKit returned invalid JSON: {e}")))
+    }
+
     /// A `records/query` in the zone: `query` is CloudKit's `{recordType, filterBy}`. For the
     /// server-side operations Apple runs as queries — completing a repeating reminder is one —
     /// as much as for reading. Answers with the records it returns.

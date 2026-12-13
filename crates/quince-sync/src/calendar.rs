@@ -385,6 +385,33 @@ fn lay_event_delete(l: &mut Library, d: &EventDelete) -> quince_core::Result<()>
     l.forget_events(&gone)
 }
 
+/// A file taken off an event here: gone from its attachments at once, from Apple's behind.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EventDetach {
+    pub event: Event,
+    /// The attachment's id, as Apple lists it on the event.
+    pub id: String,
+    /// Its name, for a refusal to say which file it was.
+    pub name: String,
+}
+
+/// A file taken off an iCloud event here: recorded, sent behind.
+pub fn record_event_detach(library: &mut Library, detach: &EventDetach) -> quince_core::Result<()> {
+    library.outbox_append(CALENDAR, &detach.event.guid, "detach", &json(detach)?)?;
+    Ok(())
+}
+
+/// The attachments of event `guid` taken off here and not yet at Apple: not shown meanwhile.
+pub fn waiting_detached(library: &Library, guid: &str) -> quince_core::Result<Vec<String>> {
+    Ok(library
+        .outbox_pending(CALENDAR)?
+        .into_iter()
+        .filter(|p| p.kind == "detach" && p.record == guid)
+        .filter_map(|p| serde_json::from_str::<EventDetach>(&p.payload).ok())
+        .map(|d| d.id)
+        .collect())
+}
+
 /// Lay one waiting change to an event over the library, whichever account's queue it is in.
 pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
     match p.kind.as_str() {
@@ -535,6 +562,18 @@ pub async fn send(
                 s.free,
             )
             .await
+        }
+        "detach" => {
+            let d: EventDetach = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            let ctag = calendar_ctag(&*library.lock().await, &d.event.calendar_guid);
+            let answer = CalendarClient::new(http, root, params)
+                .detach(&d.event, ctag.as_deref(), &d.id)
+                .await?;
+            Ok(answer
+                .events
+                .into_iter()
+                .filter(|e| e.guid == d.event.guid)
+                .collect())
         }
         "delete" => {
             let d: EventDelete = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;

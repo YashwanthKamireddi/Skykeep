@@ -466,7 +466,8 @@
       "save": "perubahan pada acara",
       "delete": "penghapusan acara",
       "reply": "jawaban atas undangan",
-      "dismiss": "pemberitahuan yang dihapus"
+      "dismiss": "pemberitahuan yang dihapus",
+      "detach": "file yang dihapus dari acara"
     },
     "photos": {
       "favorite": "perubahan pada Favorit",
@@ -628,7 +629,8 @@
     "unfoldSection": "Luaskan Judul",
     "openInWindow": "Buka Catatan di Jendela Baru",
     "showFoldersIn": "Tampilkan folder di {name}",
-    "hideFoldersIn": "Sembunyikan folder di {name}"
+    "hideFoldersIn": "Sembunyikan folder di {name}",
+    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus"
   },
   "photos": {
     "title": "Judul",
@@ -722,6 +724,7 @@
     "favorite": "Favoritkan",
     "unfavorite": "Hapus dari Favorit",
     "addToAlbum": "Tambahkan ke Album",
+    "addToSharedAlbum": "Tambahkan ke Album Bersama",
     "unhidePhotos": "Tampilkan {count} Foto",
     "hidePhotos": "Sembunyikan {count} Foto",
     "removePhotosFromAlbum": "Keluarkan {count} Foto dari Album",
@@ -1138,6 +1141,47 @@
       "work": "Kerja",
       "concept": "Konsep",
       "symbol": "Simbol"
+    },
+    "smartRules": {
+      "newSmartList": "Daftar Pintar Baru",
+      "matching": "Sertakan pengingat yang cocok dengan",
+      "allFilters": "Semua Filter",
+      "anyFilter": "Filter Mana Pun",
+      "anySelectedTag": "Tag Terpilih Mana Pun",
+      "allSelectedTags": "Semua Tag Terpilih",
+      "anyTag": "Tag Apa Pun",
+      "untagged": "Tanpa Tag",
+      "noTags": "Belum ada tag. Tambahkan dulu ke pengingat.",
+      "chipHint": "Klik sekali untuk menyertakan, sekali lagi untuk mengecualikan.",
+      "included": "{name}, disertakan",
+      "leftOut": "{name}, dikecualikan",
+      "day": "Tanggal",
+      "from": "Tanggal mulai",
+      "to": "Tanggal akhir",
+      "count": "Jumlah",
+      "unit": "Satuan",
+      "includePastDue": "Sertakan yang Lewat Tenggat",
+      "kept": "Filter yang diatur di perangkat lain, seperti lokasi, tetap seperti adanya.",
+      "deleteBody": "Pengingat yang ditampilkannya tetap berada di daftarnya.",
+      "date": {
+        "any": "Tanggal Apa Pun",
+        "noDate": "Tanpa Tanggal",
+        "today": "Hari Ini",
+        "on": "Pada",
+        "before": "Sebelum",
+        "after": "Setelah",
+        "between": "Antara",
+        "next": "Dalam waktu",
+        "past": "Selama terakhir"
+      },
+      "time": {
+        "any": "Waktu Apa Pun",
+        "morning": "Pagi",
+        "afternoon": "Siang",
+        "evening": "Sore",
+        "night": "Malam",
+        "noTime": "Tanpa Waktu"
+      }
     }
   },
   "calendar": {
@@ -1417,6 +1461,16 @@
       "added": "Ditambahkan ke {calendar} oleh {name}",
       "changed": "Diubah di {calendar} oleh {name}",
       "deleted": "Dihapus dari {calendar} oleh {name}"
+    },
+    "attachments": {
+      "title": "Lampiran",
+      "countOne": "{count} Lampiran",
+      "countMany": "{count} Lampiran",
+      "add": "Tambah Lampiran…",
+      "choose": "Lampirkan File",
+      "open": "Buka {name}",
+      "remove": "Hapus {name}",
+      "adding": "Melampirkan {name}"
     }
   },
   "contacts": {

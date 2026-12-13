@@ -364,6 +364,20 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           window.__inbox = (window.__inbox ?? []).filter((i) => i.guid !== args.guid);
           return null;
         }
+        // A test sets __attachments[guid] to give an event its files.
+        case "event_attachments": return (window.__attachments ?? {})[args.guid] ?? [];
+        case "event_attachment_open": (window.__opened ??= []).push(args); return null;
+        case "event_attach_file": {
+          const list = ((window.__attachments ??= {})[args.guid] ??= []);
+          list.push({ id: `A${list.length + 1}`, name: String(args.path).split("/").pop(), size: 1200, mime: null });
+          return list;
+        }
+        case "event_detach": {
+          (window.__detached ??= []).push(args);
+          const list = (window.__attachments ?? {})[args.guid];
+          if (list) window.__attachments[args.guid] = list.filter((a) => a.id !== args.id);
+          return null;
+        }
         case "event_save": (window.__eventSaves ??= []).push(args.draft); return "E-new";
         case "event_delete": (window.__eventDeletes ??= []).push(args); return null;
         case "calendar_sync": return { calendars: calendars.length, events: events.length };
@@ -566,6 +580,23 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           { guid: "SL-today", kind: "today", title: null, colour: null, emblem: null, pinned: true, sorting: null, filter: null },
           { guid: "SL-1", kind: "custom", title: "Important", colour: "#FF9500", emblem: null, pinned: false, sorting: null, filter: '{"priorities":["medium"]}' },
         ]);
+        // A smart list's rules for its editor, and the editor's saves and deletes, kept here.
+        case "reminder_smart_rules":
+          return window.__smartRules?.[args.guid] ?? { matchAll: true, tags: null, date: null, time: null, flagged: false, priorities: ["medium"], lists: null, kept: [] };
+        case "reminder_smart_list_save": case "reminder_smart_list_delete": {
+          (window.__smartWrites ??= []).push({ cmd, ...args });
+          const all = (window.__smartLists ??= [
+            { guid: "SL-today", kind: "today", title: null, colour: null, emblem: null, pinned: true, sorting: null, filter: null },
+            { guid: "SL-1", kind: "custom", title: "Important", colour: "#FF9500", emblem: null, pinned: false, sorting: null, filter: '{"priorities":["medium"]}' },
+          ]);
+          if (cmd === "reminder_smart_list_delete") { window.__smartLists = all.filter((x) => x.guid !== args.guid); return null; }
+          const guid = args.guid ?? `SmartList/NEW-${all.length}`;
+          const was = all.find((x) => x.guid === guid);
+          const next = { guid, kind: "custom", title: args.title, colour: was?.colour ?? "#007AFF", emblem: null, pinned: false, sorting: null, filter: "{}" };
+          window.__smartLists = was ? all.map((x) => (x.guid === guid ? next : x)) : [...all, next];
+          (window.__smartRules ??= {})[guid] = args.rules;
+          return guid;
+        }
         case "reminders_in_smart_list":
           return { reminders: [...reminderItems, ...(window.__extraReminders ?? [])].filter((r) => !r.completedAt && r.flagged), unknown: window.__smartUnknown ?? [] };
         case "reminder_tag_add": case "reminder_tag_remove": case "reminder_url_set": case "reminder_early_alert_set":
@@ -741,6 +772,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "note_delete":
           (window.__noteDeletes ??= []).push(args.guid);
           if (window.__slowDelete) await new Promise((r) => setTimeout(r, window.__slowDelete));
+          // Opt-in (`__trashOnDelete`), as the library keeps it (sync/notes.rs): into Recently
+          // Deleted, or from there gone; All iCloud no longer lists it.
+          if (window.__trashOnDelete) {
+            const at = noteList.findIndex((x) => x.guid === args.guid);
+            if (at >= 0 && noteList[at].folderGuid === "TrashFolder-CloudKit") noteList.splice(at, 1);
+            else if (at >= 0) noteList[at].folderGuid = "TrashFolder-CloudKit";
+          }
           return null;
         // A move, kept as the library keeps it: in its new folder once it has gone through
         // (after `__slowMove` ms, Apple slow to answer). Left where it was, every read after a
@@ -749,6 +787,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__slowMove) await new Promise((r) => setTimeout(r, window.__slowMove));
           const n = noteList.find((x) => x.guid === args?.guid);
           if (n) n.folderGuid = args.folderGuid ?? null;
+          (window.__noteMoves ??= []).push({ guid: args?.guid, folderGuid: args?.folderGuid ?? null });
           return null;
         }
         case "note_pin": {
@@ -823,7 +862,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             noteList.unshift({ guid: "nK", folderGuid: "f1", title: "Bank", snippet: null, body: null,
               locked: true, editable: false, pinned: false, createdAt: null, modifiedAt: 1789400000, etag: null });
           // A folder's own notes, as the library answers (Library::notes_in); every note for none.
-          return !notesFixture ? [] : noteList.filter((n) => args?.folderGuid == null || n.folderGuid === args.folderGuid).map((n) => ({ ...n }));
+          return !notesFixture ? [] : noteList.filter((n) => args?.folderGuid == null ? !(window.__trashOnDelete && n.folderGuid === "TrashFolder-CloudKit") : n.folderGuid === args.folderGuid).map((n) => ({ ...n }));
         case "note_attachment_info":
           if (/^A\d$/.test(String(args.id))) {
             (window.__infoAsks ??= []).push(args.id);
@@ -977,6 +1016,18 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // Shared albums as the library keeps them (`__shared`), and each one's photos by zone
         // (`__sharedPhotos`), made like the library's.
         case "photos_shared_albums": return [...(window.__shared ??= [])];
+        // Library photos into a shared album this account made, shown there at once; what the
+        // album has already is left out. Every add is noted.
+        case "photos_shared_album_add": {
+          (window.__sharedAdds ??= []).push({ zone: args.zone, ids: [...args.ids] });
+          const into = ((window.__sharedPhotos ??= {})[args.zone] ??= []);
+          const lib = await window.__TAURI_INTERNALS__.invoke("photos_list", { view: "library" });
+          const added = lib.filter((p) => args.ids.includes(p.id) && !into.some((x) => x.id === p.id));
+          into.push(...added.map((p) => ({ ...p })));
+          const album = (window.__shared ??= []).find((a) => a.zone === args.zone);
+          if (album) album.count = into.length;
+          return added;
+        }
         // The library switcher: a Shared Library when `__hasShared`; the choice kept in `__library`.
         case "photos_library": return { showing: window.__library ?? "both", hasShared: !!window.__hasShared };
         case "photos_set_library": window.__library = args.which; return null;
