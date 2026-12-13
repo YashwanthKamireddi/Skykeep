@@ -579,7 +579,11 @@ impl Writes {
         f.sync_all()?;
         crate::replace_durably(&part, &self.journal())?;
         journal.list_bytes = json.len() as u64;
-        if let Some(log) = &journal.log {
+        if journal.log.is_some() {
+            // Emptied through a handle of its own: the log is held open to append, and on
+            // Windows a handle opened to append may not cut a file short ("Access is
+            // denied"). The appending handle goes on writing at the new end.
+            let log = std::fs::OpenOptions::new().write(true).open(self.log())?;
             log.set_len(0)?;
             log.sync_all()?;
         }
