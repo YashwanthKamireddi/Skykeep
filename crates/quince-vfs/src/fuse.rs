@@ -306,7 +306,7 @@ impl DriveFs {
                     },
                 );
         }
-        writes.save();
+        writes.save_all();
         Ok(self)
     }
 }
@@ -639,18 +639,17 @@ impl Inner {
         };
         let landing = landing(from);
         let ours = |r: &DriveItem| r.drivewsid == sent.drivewsid || r.drivewsid == landing;
-        let mut taken = false;
-        for p in writes
+        let mut taken = writes
             .items
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .values_mut()
-        {
-            if p.replaces.as_ref().is_some_and(ours) {
-                p.replaces = Some(sent.clone());
-                taken = true;
-            }
-        }
+            .change_each(|p| {
+                let mine = p.replaces.as_ref().is_some_and(ours);
+                if mine {
+                    p.replaces = Some(sent.clone());
+                }
+                mine
+            });
         for g in self
             .gone
             .lock()
@@ -1844,7 +1843,7 @@ impl Inner {
                 .items
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let (ino, p) = items.iter_mut().find(|(_, p)| {
+            let (ino, p) = items.find_mut(|p| {
                 p.folder == folder
                     && !p.sending
                     && writes::stays_local(&p.name)
@@ -1852,7 +1851,7 @@ impl Inner {
                         crate::shown_name(&r.display_name(), crate::Names::HERE) == name
                     })
             })?;
-            (*ino, p.name.clone(), p.replaces.take()?)
+            (ino, p.name.clone(), p.replaces.take()?)
         };
         self.inodes
             .lock()
@@ -2015,6 +2014,11 @@ impl Filesystem for DriveFs {
                     p.modified = SystemTime::now();
                 });
                 if inner.pending(ino.0).is_some_and(|p| p.open == 0) {
+                    // Cut by path with no program holding it (truncate(2)): no close will come
+                    // to flush the bytes and write the change down, so it is done here, as a
+                    // close does, before the reply.
+                    w.flush_bytes(ino.0);
+                    w.save();
                     Inner::schedule(inner, ino.0, writes::SETTLE);
                 }
             }
@@ -2427,6 +2431,8 @@ impl Filesystem for DriveFs {
             match last {
                 Some(Some(true)) => {
                     if let Some(w) = &inner.writes {
+                        // Its bytes on the disk before the journal names them as ready to go.
+                        w.flush_bytes(ino.0);
                         w.save();
                     }
                     Inner::schedule(inner, ino.0, writes::SETTLE);

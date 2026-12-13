@@ -8,7 +8,7 @@ import { wordsNow } from "./i18n";
  * always checked before it goes anywhere:
  *   - a link to another note opens that note, as it does in Notes;
  *   - a web page, an email, a call or a place goes to the app this computer uses for it (as a
- *     navigation, which the window refuses and hands on; main.rs, `links`);
+ *     navigation, which the window refuses and hands on; lib.rs, `links`);
  *   - anything else is not opened, and says so.
  */
 export function follow(href: string): boolean {

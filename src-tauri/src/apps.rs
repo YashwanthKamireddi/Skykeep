@@ -582,7 +582,7 @@ static PUT_AWAY: std::sync::Mutex<Vec<(String, std::time::Instant)>> =
 
 /// A closed window, kept hidden for a while and then closed for good if it was not opened again
 /// meanwhile. The whole-library window too: `show_window` makes it again when it is next asked
-/// for, and the app goes on behind the tray with no window at all (main.rs, `ExitRequested`).
+/// for, and the app goes on behind the tray with no window at all (lib.rs, `ExitRequested`).
 pub fn put_away(window: &tauri::Window) {
     let label = window.label().to_string();
     // Closed: nothing that comes later (its page drawing, a fallback) shows it again.
@@ -887,9 +887,9 @@ fn note_window_label(guid: &str) -> Option<String> {
 /// Window > Open Note in New Window does it for the selected one. The note alone, with its
 /// bar; kept in front only when the person asks (the page's Keep on Top). One per note: asked
 /// again, the one there comes forward. Made as an app's window is (`make`): hidden until drawn,
-/// then put back at the size and place the last note window was left (main.rs: the window-state
+/// then put back at the size and place the last note window was left (lib.rs: the window-state
 /// plugin knows them all as one, outside its window-ready hook, #62). Closed, it is closed for
-/// good once the page has written down what was typed (main.rs, `CloseRequested`).
+/// good once the page has written down what was typed (lib.rs, `CloseRequested`).
 #[tauri::command]
 pub async fn note_window_open(app: AppHandle, guid: String) -> Result<(), String> {
     let label = note_window_label(&guid).ok_or("That note can’t be opened in a window.")?;
@@ -952,7 +952,7 @@ mod tests {
         let sources = [
             ("apps.rs", include_str!("apps.rs")),
             ("intake.rs", include_str!("intake.rs")),
-            ("main.rs", include_str!("main.rs")),
+            ("lib.rs", include_str!("lib.rs")),
         ];
         // Called only by the main window, about itself: it exists, so show_window shows it.
         let exempt = ["window_ready"];

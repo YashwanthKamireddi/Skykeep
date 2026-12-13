@@ -56,7 +56,7 @@ const thisWindow = () =>
   (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
 
 /** This window closed, as its close button closes it: the page is asked to write down what is
- *  typed first (main.rs, `CloseRequested`). Only a note's own window may ask (note-window.json). */
+ *  typed first (lib.rs, `CloseRequested`). Only a note's own window may ask (note-window.json). */
 function closeThisWindow() {
   const label = thisWindow();
   if (label) void invoke("plugin:window|close", { label }).catch(() => {});

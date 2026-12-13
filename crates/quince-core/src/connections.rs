@@ -959,7 +959,7 @@ impl Library {
         record: &str,
     ) -> Result<Vec<crate::outbox::Pending>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, service, record, kind, payload, tries FROM outbox
+            "SELECT id, service, record, kind, payload, tries, faults FROM outbox
              WHERE id > ?1 AND record = ?2 ORDER BY id",
         )?;
         let rows = stmt.query_map(params![after, record], |r| {
@@ -970,6 +970,7 @@ impl Library {
                 kind: r.get(3)?,
                 payload: r.get(4)?,
                 tries: r.get(5)?,
+                faults: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

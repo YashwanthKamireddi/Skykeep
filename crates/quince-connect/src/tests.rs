@@ -25,6 +25,8 @@ struct Told {
 struct TestHost {
     library: LibraryLock,
     told: Mutex<Told>,
+    /// Woken at each approval asked for, so [`allow_everything`] answers without polling.
+    asking: tokio::sync::Notify,
 }
 
 impl Host for TestHost {
@@ -38,6 +40,7 @@ impl Host for TestHost {
     }
     fn asked(&self, approval: &ApprovalView) {
         self.told.lock().unwrap().asked.push(approval.clone());
+        self.asking.notify_one();
     }
     fn settled(&self, approval: i64) {
         self.told.lock().unwrap().settled.push(approval);
@@ -130,6 +133,7 @@ fn host(library: Library) -> TestHost {
     TestHost {
         library: LibraryLock::new(library, None),
         told: Mutex::new(Told::default()),
+        asking: tokio::sync::Notify::new(),
     }
 }
 
@@ -241,15 +245,20 @@ fn allow_everything(broker: &Arc<Broker<TestHost>>) -> tokio::task::JoinHandle<(
     tokio::spawn(async move {
         let mut seen = asked(&broker).len();
         loop {
-            let next = asked(&broker).get(seen).cloned();
-            if let Some(a) = next {
+            let waiting = broker.host().asking.notified();
+            let new: Vec<_> = asked(&broker).into_iter().skip(seen).collect();
+            seen += new.len();
+            for a in new {
                 let _ = broker.decide(a.id, true, false).await;
-                seen += 1;
             }
-            tokio::time::sleep(Duration::from_millis(2)).await;
+            waiting.await;
         }
     })
 }
+
+/// The wait for a test whose approvals [`allow_everything`] answers: long enough that a busy
+/// machine never runs out of it, since running out is not what those tests are about.
+const ANSWERED: Duration = Duration::from_secs(60);
 
 fn pending(l: &Library, service: &str) -> usize {
     l.outbox_pending(service).unwrap().len()
@@ -1117,7 +1126,7 @@ async fn reading_what_others_wrote_makes_changes_ask() {
 /// first answer.
 #[tokio::test]
 async fn a_retried_request_is_made_once() {
-    let (broker, key) = broker_with(&[("reminders", Level::Full)], Duration::from_secs(2)).await;
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
     let _yes = allow_everything(&broker);
     let s = session(&broker, &key).await;
     let ask = json!({ "reminders": [{ "title": "Once" }], "requestId": "abc" });
@@ -1136,7 +1145,7 @@ async fn a_retried_request_is_made_once() {
 /// one's answer.
 #[tokio::test]
 async fn a_reused_request_id_with_new_arguments_is_a_new_request() {
-    let (broker, key) = broker_with(&[("reminders", Level::Full)], Duration::from_secs(2)).await;
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
     let _yes = allow_everything(&broker);
     let s = session(&broker, &key).await;
     let first = call(
@@ -1192,7 +1201,7 @@ async fn the_same_request_asked_twice_at_once_is_made_once() {
 /// told it failed — never a change made with no record of it to undo.
 #[tokio::test]
 async fn a_change_that_cannot_be_recorded_is_not_made() {
-    let (broker, key) = broker_with(&[("reminders", Level::Full)], Duration::from_secs(2)).await;
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
     let _yes = allow_everything(&broker);
     broker
         .host()
@@ -1325,7 +1334,7 @@ async fn what_is_never_written() {
             ("reminders", Level::Full),
             ("calendar", Level::Full),
         ],
-        Duration::from_secs(2),
+        ANSWERED,
     )
     .await;
     let _yes = allow_everything(&broker);
@@ -1474,7 +1483,7 @@ async fn removed_and_paused_connections_say_how_to_fix_it() {
 /// More changes in ten minutes than the limit: the connection pauses itself, once, and says so.
 #[tokio::test]
 async fn too_many_changes_pause_the_connection() {
-    let (broker, key) = broker_with(&[("reminders", Level::Full)], Duration::from_secs(2)).await;
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
     let _yes = allow_everything(&broker);
     set_options(
         &broker,
@@ -1558,7 +1567,7 @@ async fn too_many_changes_waiting_at_once_are_refused() {
 async fn undo_is_honest_about_what_it_does() {
     let (broker, key) = broker_with(
         &[("reminders", Level::Full), ("notes", Level::Full)],
-        Duration::from_secs(2),
+        ANSWERED,
     )
     .await;
     let _yes = allow_everything(&broker);
@@ -1657,8 +1666,7 @@ async fn undo_is_honest_about_what_it_does() {
 #[tokio::test]
 async fn undo_never_deletes_what_was_changed_since() {
     for synced in [false, true] {
-        let (broker, key) =
-            broker_with(&[("reminders", Level::Full)], Duration::from_secs(2)).await;
+        let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
         let _yes = allow_everything(&broker);
         let s = session(&broker, &key).await;
         let made = call(
@@ -2095,6 +2103,7 @@ async fn a_read_never_waits_behind_a_sync_pass() {
     let host = TestHost {
         library: LibraryLock::new(Library::open(dir.path()).unwrap(), Some(dir.path().into())),
         told: Mutex::new(Told::default()),
+        asking: tokio::sync::Notify::new(),
     };
     let broker = Broker::with_wait(host, Duration::from_secs(1));
     let (id, key) = new_key();

@@ -5,7 +5,7 @@
  *
  * Offered only where the desktop lets an app ask for it (Windows, X11). On Wayland there is no
  * protocol for it and GTK's request is ignored, so the pin and the shortcut aren't there at all
- * rather than there and doing nothing (main.rs, window_float_possible).
+ * rather than there and doing nothing (lib.rs, window_float_possible).
  */
 import { useCallback, useEffect, useState } from "react";
 import { Pin } from "lucide-react";

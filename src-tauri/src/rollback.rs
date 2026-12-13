@@ -386,7 +386,7 @@ static WATCHING: AtomicBool = AtomicBool::new(false);
 /// Each change to the state, read and written in turn within this run.
 static STATE: Mutex<()> = Mutex::new(());
 
-/// Before anything else starts (main.rs, after the command-line reads): this launch decided —
+/// Before anything else starts (lib.rs, after the command-line reads): this launch decided —
 /// it may open the kept copy instead and end here. Windows, a copy that updates itself; a no-op
 /// anywhere else.
 pub fn at_launch() {
@@ -519,7 +519,7 @@ fn start_instead(program: &Path, instead: bool) {
     quiet!("rollback: {} could not be started", program.display());
 }
 
-/// A window's page has drawn (main.rs `window_ready`): the first part of coming up.
+/// A window's page has drawn (lib.rs `window_ready`): the first part of coming up.
 pub fn page_drew() {
     PAGE.store(true, Ordering::SeqCst);
     #[cfg(feature = "crash-after-window")]
@@ -527,13 +527,13 @@ pub fn page_drew() {
     watch();
 }
 
-/// The library is open (main.rs `open_library`).
+/// The library is open (lib.rs `open_library`).
 pub fn library_open() {
     LIBRARY.store(true, Ordering::SeqCst);
     watch();
 }
 
-/// The session is read (main.rs `read_session`): `signed_in`, a sync will follow at once.
+/// The session is read (lib.rs `read_session`): `signed_in`, a sync will follow at once.
 pub fn session_read(signed_in: bool) {
     SESSION.store(if signed_in { 2 } else { 1 }, Ordering::SeqCst);
     watch();
@@ -557,7 +557,7 @@ impl Drop for Pass {
     }
 }
 
-/// Ending as Quit ends it (main.rs `wind_down`): a start on trial is not counted as failed.
+/// Ending as Quit ends it (lib.rs `wind_down`): a start on trial is not counted as failed.
 pub fn ended() {
     if !ARMED.load(Ordering::SeqCst) {
         return;

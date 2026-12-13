@@ -341,7 +341,7 @@ fn end_of_day(now: i64) -> Option<i64> {
     )
 }
 
-/// The folder Skykeep keeps its library in, found as the app finds it (`state_dir` in main.rs,
+/// The folder Skykeep keeps its library in, found as the app finds it (`state_dir` in lib.rs,
 /// `migrate.rs`), before any app exists to ask: the current identifier's, then an earlier
 /// identifier's still in use; on Windows the local folder before the roaming one.
 pub(crate) fn library_dir() -> Option<PathBuf> {

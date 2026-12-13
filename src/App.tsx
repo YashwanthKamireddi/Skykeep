@@ -27,7 +27,7 @@ export default function App() {
   /** Apple signed the session out while the library was open (see NEEDS_SIGNIN below). */
   const [lapsed, setLapsed] = useState(false);
   // The window is shown once the first real screen (the library, or sign-in) is in the page:
-  // never the session check before it (see window_ready, main.rs). Said as soon as React has
+  // never the session check before it (see window_ready, lib.rs). Said as soon as React has
   // put it there, not after an animation frame: the window is hidden until then, and a hidden
   // WebKitGTK window draws no frames, so waiting on one left every launch to the three-second
   // fallback. The page is laid out by now and the window paints it as it maps.

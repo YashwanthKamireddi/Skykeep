@@ -669,6 +669,7 @@ mod tests {
             kind: "save".into(),
             payload: String::new(),
             tries: 1,
+            faults: 0,
         }];
         let report = Report {
             outcome: quince_sync::queue::Outcome::Later,

@@ -59,7 +59,7 @@ export function refreshTables() {
 }
 
 /** Whether tables can be edited here. Mirrors `TABLE_CELL_WRITES` / `TABLE_LINE_WRITES` in
- * src-tauri/src/main.rs. Cells are on: a cell written here showed once on his iPhone with no
+ * src-tauri/src/lib.rs. Cells are on: a cell written here showed once on his iPhone with no
  * conflict copy (2026-10-22). Rows and columns stay off until one is watched on a phone. */
 const TABLE_CELL_WRITES = true;
 const TABLE_LINE_WRITES = false;

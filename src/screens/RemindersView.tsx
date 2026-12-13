@@ -300,7 +300,7 @@ const dayToUtc = (value: string) => {
 };
 /**
  * The backend's answer when a reminder acted on is not in the library at all (REMINDER_GONE in
- * main.rs) — gone from iCloud and synced away. Answered with a quiet re-read, never a notice.
+ * lib.rs) — gone from iCloud and synced away. Answered with a quiet re-read, never a notice.
  */
 const REMINDER_GONE = "reminder-gone";
 /** A row shown for a reminder still being added, before Apple has given it an id. */

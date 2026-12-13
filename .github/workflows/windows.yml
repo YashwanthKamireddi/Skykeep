@@ -948,7 +948,7 @@ jobs:
           "toast address: registered as $want, handed to the running Skykeep"
           # #62: an app's window made again after it was let go of drew nothing (all white) or
           # did not come back: the window-state plugin restored its size inside Tauri's window-ready
-          # hook and froze the app (main.rs, restore_window_state). As a person does it: the app
+          # hook and froze the app (lib.rs, restore_window_state). As a person does it: the app
           # opened, made as small as it goes, closed; once Skykeep let go of the closed window (a
           # minute, apps.rs KEPT) it is opened again and has to be on screen, drawn.
           Add-Type -TypeDefinition '

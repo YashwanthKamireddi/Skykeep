@@ -4616,7 +4616,7 @@ mod tombstone_tests {
         );
     }
 
-    /// The re-read after a section write is a delta (main.rs `resync_reminders`), so the delta
+    /// The re-read after a section write is a delta (lib.rs `resync_reminders`), so the delta
     /// must carry what a list change moves: the new section and the list's placements from its
     /// membership file land, and nothing the walk left out is touched.
     #[test]

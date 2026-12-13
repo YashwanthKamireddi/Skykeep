@@ -1600,24 +1600,33 @@ pub enum Flag {
     Expunged,
 }
 
-/// One master's links, read from Apple now: for a picture whose cached link expired, or one
-/// never seen in this run.
-pub async fn links(
+/// Many photos' links in one lookup, as icloud.com asks for a screenful: each photo's master
+/// and asset (`(master, asset)`) asked together, up to CloudKit's 200 records — a hundred
+/// photos — a request. A link that expired cost two lookups per photo, so a grid filled over
+/// more than 45 minutes asked Apple twice for every photo in it (health audit #8). By the
+/// asset's id; a photo whose master Apple no longer has is left out.
+pub async fn links_many(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
     params: Vec<(String, String)>,
     place: Option<&crate::shared_collections::Place>,
-    master: &str,
-    asset: &str,
-) -> Result<Option<Links>> {
+    photos: &[(String, String)],
+) -> Result<HashMap<String, Links>> {
     let client = client_in(http, ckdatabasews_root, params, place);
     let zone = zone_in(&client, place).await;
-    let Some(m) = client.lookup_record(&zone, master).await? else {
-        return Ok(None);
-    };
-    // The asset too, for an edit's pictures; without it, the master's alone.
-    let a = client.lookup_record(&zone, asset).await.ok().flatten();
-    Ok(Some(links_with_edit(a.as_ref(), &m)))
+    let names: Vec<String> = photos
+        .iter()
+        .flat_map(|(master, asset)| [master.clone(), asset.clone()])
+        .collect();
+    let records = client.lookup_records(&zone, &names).await?;
+    Ok(photos
+        .iter()
+        .filter_map(|(master, asset)| {
+            let m = records.get(master)?;
+            // The asset too, for an edit's pictures; without it, the master's alone.
+            Some((asset.clone(), links_with_edit(records.get(asset), m)))
+        })
+        .collect())
 }
 
 #[cfg(test)]

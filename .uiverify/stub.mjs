@@ -1072,7 +1072,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "photo_play": (window.__plays ??= []).push(args); return null;
         case "video_base": return window.__videoBase ?? null;
         case "video_support": return window.__videoSupport ?? { h264: true, hevc: true, missing: [] };
-        // `__carriesTint`: answered as the app answers for a see-through window (main.rs
+        // `__carriesTint`: answered as the app answers for a see-through window (lib.rs
         // window_tint), the window carrying a frosted page's tint; otherwise as outside the app.
         case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return window.__carriesTint ? args.alpha !== undefined && args.alpha < 255 : null;
         case "window_fullscreen": (window.__fullscreen ??= []).push(args.on); return args.on;

@@ -70,7 +70,7 @@ export function weekStartChoice(): WeekStartChoice {
 
 /**
  * The locale dates are written in: the system's (LC_TIME before LANG, src-tauri/src/appearance.rs),
- * which the backend puts in every window before its first line runs (main.rs, "time-locale"),
+ * which the backend puts in every window before its first line runs (lib.rs, "time-locale"),
  * so the first frame already has the right week; else the engine's language.
  */
 function systemTimeLocale(): string | null {

@@ -40,7 +40,7 @@ followThemeFiles();
 followFrost();
 applyLanguage(activeLanguage());
 followLanguage();
-// The alerts and the tray menu are the backend's to show (src-tauri/src/words.rs): it is told
+// The alerts and the tray menu are the backend's to show (crates/quince-desktop/src/words.rs): it is told
 // this window's language now and whenever it changes, so they speak it too.
 const tellLanguage = () => void api.languageSet(activeLanguage()).catch(() => {});
 tellLanguage();
@@ -61,7 +61,7 @@ answerFlushes();
  * Every link goes the one way out: through `followClick` (lib/follow.ts), which checks what
  * kind of address it is before anything happens — the engine never follows a link by itself.
  * A permitted one leaves as a navigation, which the window refuses and hands to the app this
- * computer uses for it (see the "links" plugin in main.rs). Capturing, so a link whose own
+ * computer uses for it (see the "links" plugin in lib.rs). Capturing, so a link whose own
  * handler stops the click from spreading is covered too; a middle click, which would ask for
  * a new window, is refused the same way.
  */

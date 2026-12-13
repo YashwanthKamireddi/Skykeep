@@ -49,7 +49,7 @@ finish-args:
   # The tray icon (a StatusNotifierItem, spoken by the app over D-Bus).
   - --talk-name=org.kde.StatusNotifierWatcher
   # Files saved from Drive and Photos land in ~/Downloads: the app writes there directly
-  # (main.rs, photos.rs: download_dir()), not through the file-chooser portal, so without this
+  # (lib.rs, photos.rs: download_dir()), not through the file-chooser portal, so without this
   # every "save" fails inside the sandbox. Narrow and routinely accepted on Flathub; remove it
   # once saving goes through the portal.
   - --filesystem=xdg-download
