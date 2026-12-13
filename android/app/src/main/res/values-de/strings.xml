@@ -30,6 +30,7 @@
     <string name="action_undo">Widerrufen</string>
     <string name="action_edit">Bearbeiten</string>
     <string name="action_search">Suchen</string>
+    <string name="shortcut_search_notes">Notizen durchsuchen</string>
     <string name="action_back">Zurück</string>
     <string name="action_close">Schließen</string>
     <string name="action_continue">Weiter</string>

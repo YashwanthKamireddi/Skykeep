@@ -30,6 +30,7 @@
     <string name="action_undo">Deshacer</string>
     <string name="action_edit">Editar</string>
     <string name="action_search">Buscar</string>
+    <string name="shortcut_search_notes">Buscar en Notas</string>
     <string name="action_back">Atrás</string>
     <string name="action_close">Cerrar</string>
     <string name="action_continue">Continuar</string>

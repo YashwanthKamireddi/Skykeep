@@ -141,7 +141,7 @@ private sealed interface NPlace {
  * and is sent behind; a note's formatting is kept by the engine whatever is typed.
  */
 @Composable
-fun NotesPage(engine: AccountInterface) {
+fun NotesPage(engine: AccountInterface, ask: AppLaunch? = null, onAsked: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var place by rememberSaveable(stateSaver = NPlaceSaver) { mutableStateOf<NPlace>(NPlace.Folders) }
@@ -194,6 +194,17 @@ fun NotesPage(engine: AccountInterface) {
     onDispose { stop() }
   }
   LaunchedEffect(place, query, generation) { reload() }
+  // A launcher shortcut: a new note open and typing (in Notes' own folder, as on iPhone), or the
+  // search field ready with the keyboard up. A note being typed saves itself as it goes.
+  val searchFocus = remember { FocusRequester() }
+  var searching by remember { mutableStateOf(false) }
+  LaunchedEffect(ask?.id) {
+    when (ask?.ask ?: return@LaunchedEffect) {
+      NotesAsk.NewNote -> place = NPlace.Open(null, NPlace.Folder(null, ""))
+      NotesAsk.Search -> { query = ""; place = NPlace.Folders; searching = true }
+    }
+    onAsked()
+  }
   // Back from a folder returns to the folders (the open note handles its own back: it saves).
   BackHandler(enabled = place is NPlace.Folder) { place = NPlace.Folders; query = "" }
 
@@ -238,7 +249,10 @@ fun NotesPage(engine: AccountInterface) {
             }
           },
         ) {
-          item(key = "search") { SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary) }
+          item(key = "search") {
+            SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
+            if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
+          }
           problem?.let { item(key = "problem") { ProblemLine(it) } }
           if (folder == null && query.isBlank()) {
             folderRows(folders) { place = it }

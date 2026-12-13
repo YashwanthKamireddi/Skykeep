@@ -191,6 +191,8 @@ class MainActivity : ComponentActivity() {
     if (asked.signIn) signInAsk = System.nanoTime()
     // Skykeep's own entry, or nothing asked: the person stays where they were.
     asked.app?.let { appLaunch = AppLaunch(it) }
+    // A launcher shortcut (long-press the icon), read once as an app's entry is.
+    if (!rebuilt) io.github.yashwanthkamireddi.skykeep.ui.shortcutLaunch(intent?.action)?.let { appLaunch = it }
     asked.widget?.let { widgetLaunch = it }
   }
 

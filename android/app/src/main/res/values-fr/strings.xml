@@ -30,6 +30,7 @@
     <string name="action_undo">Annuler</string>
     <string name="action_edit">Modifier</string>
     <string name="action_search">Rechercher</string>
+    <string name="shortcut_search_notes">Rechercher dans Notes</string>
     <string name="action_back">Retour</string>
     <string name="action_close">Fermer</string>
     <string name="action_continue">Continuer</string>

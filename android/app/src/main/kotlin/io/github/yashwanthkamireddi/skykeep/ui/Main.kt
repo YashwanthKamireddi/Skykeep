@@ -141,10 +141,13 @@ fun MainScreens(
     pendingReminderTarget = target
     onWidgetLaunchConsumed()
   }
+  // What a launcher shortcut asked of Notes, until Notes has done it.
+  var notesAsk by remember { mutableStateOf<AppLaunch?>(null) }
   // Opened from an app's own launcher entry: that app, whatever was open before.
   LaunchedEffect(appLaunch?.id) {
     val launch = appLaunch ?: return@LaunchedEffect
     tabFor(launch.app)?.let { tab = it; page = null }
+    if (launch.ask != null) notesAsk = launch
     onAppLaunchConsumed()
   }
   // Back goes up one level: a page to Home, another tab to Home, then out of the app.
@@ -165,7 +168,7 @@ fun MainScreens(
         // a page from Home slides over it and back.
         androidx.compose.animation.Crossfade(tab, animationSpec = io.github.yashwanthkamireddi.skykeep.ui.theme.finite(io.github.yashwanthkamireddi.skykeep.ui.theme.Motion.fade()), label = "tab") { shown ->
           when (shown) {
-            Tab.Notes -> AppTheme(Palette.App.Notes) { NotesPage(engine) }
+            Tab.Notes -> AppTheme(Palette.App.Notes) { NotesPage(engine, notesAsk) { notesAsk = null } }
             Tab.Photos -> PhotosPage(engine)
             Tab.Drive -> DrivePage(engine)
             Tab.Reminders -> RemindersPage(

@@ -30,6 +30,7 @@
     <string name="action_undo">撤销</string>
     <string name="action_edit">编辑</string>
     <string name="action_search">搜索</string>
+    <string name="shortcut_search_notes">搜索备忘录</string>
     <string name="action_back">返回</string>
     <string name="action_close">关闭</string>
     <string name="action_continue">继续</string>
