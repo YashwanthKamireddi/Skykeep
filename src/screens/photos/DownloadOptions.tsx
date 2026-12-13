@@ -3,7 +3,7 @@
  * as captured or imported — and, including edits, Highest Resolution or Most Compatible. Each
  * row downloads at once; Escape or × closes.
  */
-import { t, plural } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { useEffect, useRef } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { Download, X } from "lucide-react";
@@ -12,6 +12,7 @@ import { pictureSrc, type Photo } from "../../lib/ipc";
 export type Want = "originals" | "highestQuality" | "mostCompatible";
 
 export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; onPick: (want: Want) => void; onClose: () => void }) {
+  const { plural, t } = useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   useEffect(() => {

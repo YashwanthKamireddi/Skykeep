@@ -16,6 +16,14 @@
 # writes latest.json from those signatures. The .deb and .rpm are updated by package managers,
 # so they are not in it. A draft is invisible to the updater until it is published.
 #
+# latest.json also says which copies the daily check offers it to (`rollout`, updates.rs):
+# "phased" here, a share that grows each day after publishing (Apple's 1, 2, 5, 10, 20, 50, then
+# 100 percent); asking in Settings gets it at once. To halt a release for every copy at once,
+# those too old to read `rollout` included, make the release before it the latest again:
+# `gh release edit v<previous> --latest` (and never re-run this workflow for the halted one: its
+# verify makes it the latest again). docs/store-rollout.md (local) has every step, the
+# Microsoft Store's too.
+#
 #   verify  — the draft read back from GitHub as a person would check it: every file there,
 #             every checksum list true, latest.json naming this version and three signed
 #             installers that are in the release, the APK signed with Skykeep's own key, and
@@ -86,6 +94,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
+      # windows.yml's rollback proof builds an update made to crash (`rollback-proof-update`):
+      # it is never published, whatever any pattern below would match.
+      - name: Nothing built only to prove the rollback goes out
+        run: rm -rf dist/rollback-proof-update
       # What the in-app updater reads: the version, the tag's message as its notes, and for each
       # kind of install that updates itself, where its file will be and its signature. The
       # updater looks for `<os>-<arch>-<installer>`; with no plain `linux-x86_64`, a .deb or .rpm
@@ -94,6 +106,7 @@ jobs:
         env:
           NOTES_COMMIT: ${{ inputs.notes_commit }}
           REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # The notes: the release commit's message ("Skykeep x.y.z", then its paragraph). tag.yml
           # names it when the commit tagged is a later one (a fix after the release commit); a
@@ -130,12 +143,26 @@ jobs:
           add linux-x86_64-appimage '*.AppImage'
           add windows-x86_64-nsis '*-setup.exe'
           add windows-x86_64-msi '*.msi'
+          # Offered to a share of copies that grows each day after publishing (updates.rs,
+          # Rollout). A re-run on a release already published (a platform added) keeps the
+          # rollout and date it has: one halted, held or opened to everyone stays so, and a phased
+          # one goes on from its own day rather than starting again.
+          rollout='"phased"'
+          date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          published="$RUNNER_TEMP/published"
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null)" = false ] \
+            && gh release download "$GITHUB_REF_NAME" --repo "$REPO" -p latest.json -D "$published" --clobber; then
+            rollout=$(jq -c '.rollout // "phased"' "$published/latest.json")
+            date=$(jq -r --arg now "$date" '.pub_date // $now' "$published/latest.json")
+            echo "published already: keeping its rollout ($rollout) and date ($date)"
+          fi
           jq -n \
             --arg version "${GITHUB_REF_NAME#v}" \
             --arg notes "$notes" \
-            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg date "$date" \
             --argjson platforms "$platforms" \
-            '{version: $version, notes: ($notes | gsub("^\\s+|\\s+$"; "")), pub_date: $date, platforms: $platforms}' \
+            --argjson rollout "$rollout" \
+            '{version: $version, notes: ($notes | gsub("^\\s+|\\s+$"; "")), pub_date: $date, platforms: $platforms, rollout: $rollout}' \
             > dist/latest.json
           cat dist/latest.json
       # One-click downloads: a copy of each installer under a name without the version, so the
@@ -296,6 +323,11 @@ jobs:
             [ "$sig" = "$(tr -d '\n' < "$name.sig")" ] || fail "latest.json's $k signature is not $name.sig"
           done
           [ -n "$(jq -r .notes latest.json)" ] || fail "latest.json has no notes"
+          # Who it is offered to, in a form the updater reads (updates.rs, rollout_of).
+          jq -e '(.rollout == null)
+            or (.rollout | type == "string" and IN("phased", "everyone", "halted"))
+            or (.rollout | type == "number" and . >= 0 and . <= 100)' latest.json >/dev/null \
+            || fail "latest.json's rollout ($(jq -c .rollout latest.json)) is not one the updater reads"
           # The APK, signed with Skykeep's own key (both names, byte for byte the same file).
           cmp -s "Skykeep-$v-android.apk" Skykeep-android.apk || fail "the two APKs differ"
           got=$(keytool -printcert -jarfile Skykeep-android.apk | awk '/SHA256:/ {print $2; exit}')

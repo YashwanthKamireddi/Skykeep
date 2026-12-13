@@ -655,31 +655,20 @@ impl Account {
             }
             // Asked of the place Apple keeps it: the library, its Shared Library's zone, or
             // the shared album it is in.
-            let links = match &place {
-                Place::Library(zone) => {
-                    quince_icloud::photos::links(
-                        &http,
-                        &root,
-                        params,
-                        zone.as_ref(),
-                        &photo.master,
-                        &photo.id,
-                    )
-                    .await
-                }
-                Place::Album(album) => {
-                    quince_icloud::shared_collections::links(
-                        &http,
-                        &root,
-                        params,
-                        album,
-                        &photo.master,
-                        &photo.id,
-                    )
-                    .await
-                }
-            }
+            let at = match &place {
+                Place::Library(zone) => zone.as_ref(),
+                Place::Album(album) => Some(album),
+            };
+            let links = quince_icloud::photos::links_many(
+                &http,
+                &root,
+                params,
+                at,
+                &[(photo.master.clone(), photo.id.clone())],
+            )
+            .await
             .map_err(failed)?
+            .remove(&photo.id)
             .ok_or_else(|| failed("Apple no longer has that photo."))?;
             remember(HashMap::from([(photo.id.clone(), links.clone())]));
             let Some(url) = pick(&links) else {

@@ -1,6 +1,6 @@
-import { t } from "../lib/i18n";
+import { useI18n, type Words } from "../lib/i18n";
 import { Progress } from "./Spinner";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type UploadEvent } from "../lib/ipc";
 import { FileGlyph } from "./FileGlyph";
 
@@ -22,6 +22,7 @@ const ended = (u: UploadEvent) => u.state === "done" || u.state === "failed" || 
 export class Uploads {
   private byId = new Map<string, UploadEvent>();
   private shown: UploadEvent[] = [];
+  private furthest: ReadonlyMap<string, number> = new Map();
   private listeners = new Set<() => void>();
   private flushing: number | null = null;
 
@@ -60,6 +61,13 @@ export class Uploads {
   /** The uploads as last told, the same array until the next change is told. */
   get = (): UploadEvent[] => this.shown;
 
+  /**
+   * How far each line (by its key) and the whole ("all") have been shown to get, 0–100, as of
+   * the same telling. Progress only ever moves forward: three files go up at once and report
+   * out of step, and a bar that slid back on every report read as broken.
+   */
+  peaks = (): ReadonlyMap<string, number> => this.furthest;
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -76,6 +84,7 @@ export class Uploads {
     if (this.flushing !== null) window.clearTimeout(this.flushing);
     this.flushing = null;
     this.shown = [...this.byId.values()];
+    this.furthest = peaksOf(this.shown, this.furthest);
     this.listeners.forEach((l) => l());
   }
 }
@@ -120,15 +129,44 @@ function group(uploads: UploadEvent[]): Item[] {
   return items;
 }
 
-/** How far a line has got, and what it is doing, in the fewest words that are true. */
-function measure(item: Item, planned: boolean) {
+/** The batches whose every file is known. */
+const plannedOf = (uploads: UploadEvent[]) => new Set(uploads.filter((u) => u.state === "planned").map((u) => u.batch));
+const isPlanned = (item: Item, planned: Set<string>) => planned.has(item.files[0]?.batch ?? item.self?.batch ?? "");
+
+/** How far a line has got in bytes, and whether it is still going. */
+function amounts(item: Item, planned: boolean) {
   const total = item.files.reduce((n, u) => n + u.total, 0);
   const sent = item.files.reduce((n, u) => n + (u.state === "done" ? u.total : u.sent), 0);
+  const running = item.files.some((u) => !ended(u)) || item.self?.state === "preparing" || (item.folder && !planned);
+  const percent = total > 0 ? Math.floor((sent / total) * 100) : running ? 0 : 100;
+  return { total, sent, running, percent };
+}
+
+/** `was` moved on to how far each line and the whole have got now; nothing kept once the
+ *  tray is empty. */
+function peaksOf(uploads: UploadEvent[], was: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+  if (uploads.length === 0) return new Map();
+  const planned = plannedOf(uploads);
+  const next = new Map(was);
+  let total = 0;
+  let sent = 0;
+  for (const item of group(uploads)) {
+    const a = amounts(item, isPlanned(item, planned));
+    next.set(item.key, Math.max(next.get(item.key) ?? 0, a.percent));
+    total += a.total;
+    sent += a.sent;
+  }
+  const allPlanned = [...new Set(uploads.map((u) => u.batch))].every((b) => planned.has(b));
+  if (allPlanned && total > 0) next.set("all", Math.max(next.get("all") ?? 0, Math.floor((sent / total) * 100)));
+  return next;
+}
+
+/** How far a line has got, and what it is doing, in the fewest words that are true. */
+function measure({ t }: Words, item: Item, planned: boolean) {
+  const { total, sent, running, percent } = amounts(item, planned);
   const done = item.files.filter((u) => u.state === "done").length;
   const failed = item.files.filter((u) => u.state === "failed");
   const cancelled = item.files.filter((u) => u.state === "cancelled").length;
-  const running = item.files.some((u) => !ended(u)) || item.self?.state === "preparing" || (item.folder && !planned);
-  const percent = total > 0 ? Math.floor((sent / total) * 100) : running ? 0 : 100;
   let status: string;
   // Cancelled and plain Uploaded are told apart by this, never by the words shown.
   let outcome: "cancelled" | "uploaded" | null = null;
@@ -168,26 +206,21 @@ export function UploadTray({
   /** Stops uploads by id, or a whole batch; Drive's unless the screen says otherwise. */
   cancel?: (ids: string[], batch?: string) => Promise<void>;
 }) {
+  const words = useI18n();
+  const { t } = words;
   const uploads = useSyncExternalStore(store.subscribe, store.get);
+  const peaks = useSyncExternalStore(store.subscribe, store.peaks);
   const [open, setOpen] = useState<string | null>(null);
   const items = group(uploads);
-  const planned = new Set(uploads.filter((u) => u.state === "planned").map((u) => u.batch));
-  const measured = items.map((item) => ({ item, ...measure(item, planned.has(item.files[0]?.batch ?? item.self?.batch ?? "")) }));
+  const planned = plannedOf(uploads);
+  const measured = items.map((item) => ({ item, ...measure(words, item, isPlanned(item, planned)) }));
   const active = measured.some((m) => m.running);
   const anyFailed = measured.some((m) => m.failed.length > 0 || m.item.self?.state === "failed");
   const allPlanned = [...new Set(uploads.map((u) => u.batch))].every((b) => planned.has(b));
   const total = measured.reduce((n, m) => n + m.total, 0);
   const sent = measured.reduce((n, m) => n + m.sent, 0);
-  // Progress only ever moves forward: three files go up at once and report out of step, and
-  // a bar that slid back on every report read as broken.
-  const highest = useRef<Map<string, number>>(new Map());
-  if (uploads.length === 0) highest.current.clear();
-  const forward = (key: string, value: number) => {
-    const was = highest.current.get(key) ?? 0;
-    const now = Math.max(was, value);
-    highest.current.set(key, now);
-    return now;
-  };
+  // Progress only ever moves forward (`Uploads.peaks`).
+  const forward = (key: string, value: number) => Math.max(peaks.get(key) ?? 0, value);
   const percent = allPlanned && total > 0 ? forward("all", Math.floor((sent / total) * 100)) : 0;
   const files = uploads.filter((u) => !u.folder);
   const finishedFiles = files.filter(ended).length;

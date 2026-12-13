@@ -199,9 +199,14 @@ pub fn photos_changed() {
     }
 }
 
-/// iCloud Drive changed at Apple (its change feed, drive_watch.rs): gone through again.
-pub fn drive_changed() {
-    quince_backup::backup::drive_due();
+/// iCloud Drive changed at Apple (its change feed, drive_watch.rs): each changed item by the
+/// folder it is in now, those folders gone through on the next pass; all of it after a `gap`
+/// in the feed.
+pub fn drive_changed(folders: &[Option<String>], gap: bool) {
+    if gap {
+        quince_backup::backup::drive_due();
+    }
+    quince_backup::backup::drive_changed(folders);
     if let Some(app) = APP.get() {
         kick(app);
     }

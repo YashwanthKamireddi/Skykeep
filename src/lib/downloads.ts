@@ -11,7 +11,9 @@ import { apply, finish, newLine, pausedLine, type DownloadLine } from "./downloa
 
 const lines = new Map<string, DownloadLine>();
 const listeners = new Set<() => void>();
-let version = 0;
+/** The lines as last told, a new array each time: what a component draws from. The lines in
+ *  it are counted into in place, so it is made anew whenever they are told of. */
+let shown: DownloadLine[] = [];
 let flushing: number | null = null;
 
 /**
@@ -22,7 +24,7 @@ function changed() {
   if (flushing !== null) return;
   flushing = window.setTimeout(() => {
     flushing = null;
-    version += 1;
+    shown = [...lines.values()];
     listeners.forEach((l) => l());
   }, 80);
 }
@@ -113,10 +115,9 @@ const subscribe = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-const current = () => version;
+const current = () => shown;
 
 /** Every download in the tray, oldest first; drawn again as they move. */
 export function useDownloads(): DownloadLine[] {
-  useSyncExternalStore(subscribe, current, current);
-  return [...lines.values()];
+  return useSyncExternalStore(subscribe, current, current);
 }

@@ -337,8 +337,13 @@
 /* ---- week and day ------------------------------------------------------------------ */
 
 .cal-hours { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-/* Wide enough for "10:18 PM" in the red of now, which was cut to "0:18 PM" at 56px. */
-.cx-gutter { width: 66px; flex: none; }
+/* As wide as its unseen times of now (CalendarView), and never under 66px. */
+.cx-gutter { min-width: 66px; flex: none; }
+.cx-gutter-size { display: block; height: 0; overflow: hidden; visibility: hidden; }
+.cx-gutter-size > div { padding: 0 10px 0 2px; font-size: var(--t-11); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The now label's own room: 2px either side and 8px from the grid, less the padding of a gutter
+   that already keeps that 8px. */
+.cx-head-week > .cx-gutter-size, .cx-allday-label > .cx-gutter-size { margin-right: -8px; }
 .cx-grid-head,
 .cx-allday { display: flex; border-bottom: var(--hairline) solid var(--separator); }
 .cx-grid-head > .cal-col-head { flex: 1; }
@@ -369,6 +374,9 @@
 .cal-col-head:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
 .cx-allday { position: relative; min-height: 28px; }
+/* Its name wraps within the gutter rather than widening it, which would part it from the
+   gutters above and below. */
+.cx-allday-label > span:last-child { display: block; width: 0; min-width: 100%; }
 .cx-allday-label {
   padding: 5px 8px 0 0;
   color: var(--text-3);
@@ -663,17 +671,21 @@
 .cx-popover .cx-pop-title { padding: 0; font-size: var(--t-17); font-weight: 700; }
 .cx-pop-title::placeholder, .cx-pop-line::placeholder, .cx-pop-notes::placeholder { color: var(--text-3); }
 .cx-popover .cx-pop-line { padding: 0; font-size: var(--t-13); }
-.cx-pop-rows { --cx-label: 64px; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: var(--hairline) solid var(--separator); border-bottom: var(--hairline) solid var(--separator); }
-.cx-pop-row { display: grid; grid-template-columns: var(--cx-label) minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--t-13); }
-.cx-pop-row > span:first-child { color: var(--text-2); text-align: right; }
-/* German names its rows in single long words that cannot wrap ("Wiederholen", "Häufigkeit"):
-   in 64 px they ran into the value beside them. */
-.cx-pop-rows:lang(de) { --cx-label: 84px; }
+/* The rows' names share one column, as wide as the longest single word among them in the
+   language and font shown, and never under 64 px: names of several words wrap ("toute la
+   journée"), as Calendar's inspector sets them, and a long word ("calendrier", "Wiederholen")
+   is never cut or run into its value. A fixed 64 px was, in French on Ubuntu's fonts, and needed
+   a guess per language; sized to whole names it left the dates no room. Each row, and the custom
+   repeat's rows under it, is a subgrid of that column. */
+.cx-pop-rows { display: grid; grid-template-columns: minmax(64px, min-content) minmax(0, 1fr); column-gap: 8px; row-gap: 6px; padding: 8px 0; border-top: var(--hairline) solid var(--separator); border-bottom: var(--hairline) solid var(--separator); }
+.cx-pop-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--t-13); }
+.cx-pop-row > span:first-child { color: var(--text-2); text-align: right; min-width: 64px; line-height: 1.25; }
+.cx-pop-rows .cx-pop-row, .cx-pop-rows .cx-repeat-custom { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
 /* A row's value said in full under it, aligned with the values (the label column and its gap). */
-.cx-pop-row-note { margin: -2px 0 0 calc(var(--cx-label) + 8px); font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+.cx-pop-row-note { grid-column: 2; margin: -2px 0 0; font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
 /* Custom repeat, set under the Repeat row as Calendar's editor opens it: its rows share the
    popover's label column, and its day toggles are Reminders' own (reminders.css .rx-day). */
-.cx-repeat-custom { display: flex; flex-direction: column; gap: 6px; }
+.cx-repeat-custom { row-gap: 6px; }
 .cx-repeat-custom .rx-days { margin-left: 0; grid-template-columns: repeat(7, 28px); }
 .cx-repeat-custom .rx-days.is-year { grid-template-columns: repeat(4, 52px); }
 .cx-repeat-pair, .cx-repeat-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -915,7 +927,7 @@
 }
 .cx-minimonth-grid.has-weeks { grid-template-columns: 16px repeat(7, 1fr); }
 .cx-minimonth-wk { align-self: center; color: var(--text-3); font-size: 0.5625rem; font-variant-numeric: tabular-nums; text-align: left; }
-.cx-head-week { display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 8px 6px 0; color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
+.cx-head-week { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; padding: 0 8px 6px 0; color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 .cx-pane-week { margin-left: 8px; color: var(--text-3); }
 
 /* ---- the picked event, and one being carried to another day ---------------------------- */

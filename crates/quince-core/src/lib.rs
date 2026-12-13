@@ -8,6 +8,7 @@ pub mod alarms;
 pub mod backup;
 pub mod calendar;
 pub mod changes;
+pub mod connections;
 pub mod contacts;
 pub mod dav;
 pub mod drive;
@@ -23,6 +24,7 @@ pub mod reminders;
 pub mod schema;
 pub mod search;
 pub mod shared;
+pub mod sharing;
 
 use rusqlite::Connection;
 use std::path::Path;

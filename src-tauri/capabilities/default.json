@@ -5,7 +5,8 @@
   "windows": [
     "main",
     "app-*",
-    "capture"
+    "capture",
+    "note-*"
   ],
   "permissions": [
     "core:event:allow-listen",

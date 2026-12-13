@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { placeDay, placeDayWith, weekSpans, monthDays, daysOf, snap, clock, startOfWeek, weekInfoOf, hourLabel, endAfter } from "../src/screens/calendar/model.ts";
+import { wordsNow } from "../src/lib/i18n.ts";
 
 const at = (y, m, d, h = 0, min = 0) => Math.floor(new Date(y, m, d, h, min).getTime() / 1000);
 const ev = (guid, startsAt, endsAt, allDay = false) =>
@@ -109,8 +110,8 @@ test("dragging snaps to the quarter hour", () => {
 });
 
 test("a time on the hour leaves off the minutes", () => {
-  assert.doesNotMatch(clock(at(2026, 8, 29, 15), true), /:00/);
-  assert.match(clock(at(2026, 8, 29, 15, 30), true), /30/);
+  assert.doesNotMatch(clock(wordsNow(), at(2026, 8, 29, 15), true), /:00/);
+  assert.match(clock(wordsNow(), at(2026, 8, 29, 15, 30), true), /30/);
 });
 
 import { wallIn, instantIn, sameClockIn, zoneName } from "../src/screens/calendar/model.ts";
@@ -154,9 +155,9 @@ test("a week starts where the region starts it, and a 24-hour clock keeps its :0
   assert.equal(weekInfoOf("en-GB").firstDay, 1);
   assert.equal(weekInfoOf("en-US").firstDay, 0);
   assert.deepEqual(weekInfoOf("de-DE").weekend.sort(), [0, 6]);
-  assert.match(clock(at(2026, 8, 29, 15), false), /:00/);
-  assert.notEqual(hourLabel(12, false), "Noon");
-  assert.equal(hourLabel(12, true), "Noon");
+  assert.match(clock(wordsNow(), at(2026, 8, 29, 15), false), /:00/);
+  assert.notEqual(hourLabel(wordsNow(), 12, false), "Noon");
+  assert.equal(hourLabel(wordsNow(), 12, true), "Noon");
 });
 
 test("week numbers: ISO where weeks start on Monday, the week of 1 January elsewhere", async () => {

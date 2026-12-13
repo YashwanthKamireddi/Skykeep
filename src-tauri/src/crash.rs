@@ -93,7 +93,7 @@ pub fn install() {
     }));
 }
 
-/// The data folder this run uses, known once the start has found it (main.rs `state_dir`).
+/// The data folder this run uses, known once the start has found it (lib.rs `state_dir`).
 pub fn settle(dir: &Path) {
     let _ = DIR.set(dir.to_path_buf());
 }
@@ -357,7 +357,7 @@ fn reports(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// `crashes` in the data folder: the settled one, or before then the one Tauri will choose
-/// (Local app data on Windows, as main.rs `state_dir` prefers it; the XDG data folder on Linux,
+/// (Local app data on Windows, as lib.rs `state_dir` prefers it; the XDG data folder on Linux,
 /// Flatpak's included; Application Support on macOS).
 fn folder() -> Option<PathBuf> {
     if let Some(dir) = DIR.get() {

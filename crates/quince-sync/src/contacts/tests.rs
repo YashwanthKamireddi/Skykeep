@@ -604,7 +604,7 @@ async fn an_edit_to_a_card_deleted_elsewhere_is_refused_not_made_again() {
     assert_eq!(content_of(&refused[0].change), "Asha R");
 }
 
-/// M6: a change Apple keeps answering as a conflict is held as refused after PROTOCOL_TRIES
+/// M6: a change Apple keeps answering as a conflict is held as refused after FAULT_TRIES
 /// sends, never retried for ever with everything queued behind it waiting.
 #[tokio::test]
 async fn a_conflict_that_never_settles_is_refused_after_its_tries() {
@@ -634,12 +634,9 @@ async fn a_conflict_that_never_settles_is_refused_after_its_tries() {
             assert_eq!(report.refused.len(), 1);
             break;
         }
-        assert!(
-            runs < crate::queue::PROTOCOL_TRIES,
-            "retried past its tries"
-        );
+        assert!(runs < crate::queue::FAULT_TRIES, "retried past its tries");
     }
-    assert_eq!(runs, crate::queue::PROTOCOL_TRIES);
+    assert_eq!(runs, crate::queue::FAULT_TRIES);
     let l = lib.lock().await;
     assert!(
         l.outbox_pending(CONTACTS).unwrap().is_empty(),

@@ -1114,6 +1114,188 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE notes ADD COLUMN shared_by TEXT;
     ALTER TABLE note_folders ADD COLUMN shared_by TEXT;
     "#,
+    // 64 — Photos' Live Photos, Bursts, RAW and Animated, counted as the other views are: kept
+    // as the rows change (50), by triggers of their own beside 50's, so the sidebar can offer
+    // each only when the library holds one, as Photos does, without counting the library.
+    // Bursts holds every burst photo; the count shown takes off each burst's others, as for
+    // every view (`photo_count_shown`).
+    r#"
+    INSERT INTO photo_view_counts (view, n) SELECT 'livePhotos', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND kind = 'live');
+    INSERT INTO photo_view_counts (view, n) SELECT 'bursts', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND burst IS NOT NULL);
+    INSERT INTO photo_view_counts (view, n) SELECT 'raw', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND COALESCE(lower(uti), '') LIKE '%raw-image');
+    INSERT INTO photo_view_counts (view, n) SELECT 'animated', COUNT(*) FROM photos WHERE (deleted = 0 AND hidden = 0 AND COALESCE(lower(uti), '') = 'com.compuserve.gif');
+    CREATE TRIGGER photo_media_counts_insert AFTER INSERT ON photos BEGIN
+        UPDATE photo_view_counts SET n = n + (CASE view WHEN 'livePhotos' THEN (new.deleted = 0 AND new.hidden = 0 AND new.kind = 'live') WHEN 'bursts' THEN (new.deleted = 0 AND new.hidden = 0 AND new.burst IS NOT NULL) WHEN 'raw' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') = 'com.compuserve.gif') ELSE 0 END) WHERE view IN ('livePhotos', 'bursts', 'raw', 'animated');
+    END;
+    CREATE TRIGGER photo_media_counts_delete AFTER DELETE ON photos BEGIN
+        UPDATE photo_view_counts SET n = n - (CASE view WHEN 'livePhotos' THEN (old.deleted = 0 AND old.hidden = 0 AND old.kind = 'live') WHEN 'bursts' THEN (old.deleted = 0 AND old.hidden = 0 AND old.burst IS NOT NULL) WHEN 'raw' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') = 'com.compuserve.gif') ELSE 0 END) WHERE view IN ('livePhotos', 'bursts', 'raw', 'animated');
+    END;
+    CREATE TRIGGER photo_media_counts_update AFTER UPDATE OF deleted, hidden, kind, burst, uti ON photos
+    WHEN (old.deleted, old.hidden, old.kind, old.burst, old.uti) IS NOT (new.deleted, new.hidden, new.kind, new.burst, new.uti)
+    BEGIN
+        UPDATE photo_view_counts SET n = n - (CASE view WHEN 'livePhotos' THEN (old.deleted = 0 AND old.hidden = 0 AND old.kind = 'live') WHEN 'bursts' THEN (old.deleted = 0 AND old.hidden = 0 AND old.burst IS NOT NULL) WHEN 'raw' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (old.deleted = 0 AND old.hidden = 0 AND COALESCE(lower(old.uti), '') = 'com.compuserve.gif') ELSE 0 END) + (CASE view WHEN 'livePhotos' THEN (new.deleted = 0 AND new.hidden = 0 AND new.kind = 'live') WHEN 'bursts' THEN (new.deleted = 0 AND new.hidden = 0 AND new.burst IS NOT NULL) WHEN 'raw' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') LIKE '%raw-image') WHEN 'animated' THEN (new.deleted = 0 AND new.hidden = 0 AND COALESCE(lower(new.uti), '') = 'com.compuserve.gif') ELSE 0 END) WHERE view IN ('livePhotos', 'bursts', 'raw', 'animated');
+    END;
+    "#,
+    // 65 — Connections (connections.rs): the other programs on this computer that use the
+    // library through Skykeep (an AI app over MCP first), what each may do, the changes
+    // waiting for the person to allow, and what each read and wrote. Kept in the library, not
+    // a file beside it, so no program that can write files can grant itself more; and with
+    // the account, like everything else here: signed out, every connection goes with it.
+    //
+    // A write's state follows its outbox entry by triggers, so "waiting to sync", "synced" and
+    // "refused" are what the outbox did, never a guess made when the change was queued.
+    r#"
+    CREATE TABLE connection_clients (
+        id               TEXT PRIMARY KEY,
+        name             TEXT NOT NULL,
+        kind             TEXT NOT NULL CHECK (kind IN ('mcp', 'dav', 'cli')),
+        -- SHA-256 of the key the program holds, never the key itself.
+        key_hash         TEXT NOT NULL,
+        created_at       INTEGER NOT NULL,
+        last_used_at     INTEGER,
+        removed_at       INTEGER,
+        paused_at        INTEGER,
+        paused_why       TEXT CHECK (paused_why IN ('you', 'limit', 'unused')),
+        -- Asks before adding or changing anything; asks after reading what others can edit.
+        ask_changes      INTEGER NOT NULL DEFAULT 1,
+        ask_after_others INTEGER NOT NULL DEFAULT 1,
+        -- Changes allowed in ten minutes before the connection pauses itself.
+        change_limit     INTEGER NOT NULL DEFAULT 20,
+        pause_unused     INTEGER NOT NULL DEFAULT 1,
+        -- The last time a removed connection's key was tried, for "tried with an old setup".
+        old_key_at       INTEGER
+    ) STRICT;
+
+    -- One row a service the program may use; no row is Off.
+    CREATE TABLE connection_access (
+        client_id TEXT NOT NULL REFERENCES connection_clients (id) ON DELETE CASCADE,
+        service   TEXT NOT NULL CHECK (service IN ('notes', 'reminders', 'calendar', 'contacts')),
+        level     TEXT NOT NULL CHECK (level IN ('read', 'add', 'full')),
+        PRIMARY KEY (client_id, service)
+    ) STRICT;
+
+    CREATE TABLE connection_approvals (
+        id          INTEGER PRIMARY KEY,
+        client_id   TEXT NOT NULL REFERENCES connection_clients (id) ON DELETE CASCADE,
+        -- The one run of the program (an AI app's chat) that asked.
+        session     TEXT NOT NULL,
+        service     TEXT NOT NULL,
+        verb        TEXT NOT NULL,
+        tool        TEXT NOT NULL,
+        summary     TEXT NOT NULL,
+        -- Every item the change touches, as JSON, as the card lists them.
+        items       TEXT NOT NULL,
+        why         TEXT NOT NULL CHECK (why IN ('asks', 'shared', 'others')),
+        why_detail  TEXT,
+        created_at  INTEGER NOT NULL,
+        expires_at  INTEGER NOT NULL,
+        decided_at  INTEGER,
+        decision    TEXT CHECK (decision IN ('allow', 'deny', 'expired'))
+    ) STRICT;
+    CREATE INDEX connection_approvals_open ON connection_approvals (decided_at, expires_at);
+
+    -- What each program did: a read (as a count), a write, or a request turned down. Kept 30
+    -- days. The program is named by id only: removed, it is still named here.
+    CREATE TABLE connection_activity (
+        id          INTEGER PRIMARY KEY,
+        client_id   TEXT NOT NULL,
+        at          INTEGER NOT NULL,
+        service     TEXT NOT NULL,
+        tool        TEXT NOT NULL,
+        what        TEXT NOT NULL CHECK (what IN ('read', 'write', 'denied', 'failed')),
+        -- One plain sentence, without the program's name ("added “Milk” to Groceries").
+        sentence    TEXT NOT NULL,
+        items       TEXT NOT NULL DEFAULT '[]',
+        count       INTEGER NOT NULL DEFAULT 0,
+        reason      TEXT,
+        -- The program's own id for the request, and what it was answered: asked again with
+        -- the same id (a retry after a timeout), it gets the same answer and nothing twice.
+        request_id  TEXT,
+        answer      TEXT
+    ) STRICT;
+    CREATE INDEX connection_activity_by_time ON connection_activity (at);
+    CREATE UNIQUE INDEX connection_activity_request
+        ON connection_activity (client_id, request_id) WHERE request_id IS NOT NULL;
+
+    -- Each outbox entry a write made (a bulk write makes several), with what undoes it.
+    CREATE TABLE connection_changes (
+        id          INTEGER PRIMARY KEY,
+        activity_id INTEGER NOT NULL REFERENCES connection_activity (id) ON DELETE CASCADE,
+        -- Cleared once the entry has left the outbox.
+        outbox_id   INTEGER,
+        service     TEXT NOT NULL,
+        record      TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        -- The entry as this write queued it: taken back before sending only if it is still
+        -- exactly this, so nothing the person typed into the same record goes with it.
+        payload     TEXT NOT NULL,
+        -- Whether the write made the entry (rather than joining one already waiting).
+        own_entry   INTEGER NOT NULL,
+        undo        TEXT NOT NULL,
+        state       TEXT NOT NULL
+                    CHECK (state IN ('waiting', 'synced', 'refused', 'replaced', 'undone'))
+    ) STRICT;
+    CREATE INDEX connection_changes_by_outbox ON connection_changes (outbox_id)
+        WHERE outbox_id IS NOT NULL;
+    CREATE INDEX connection_changes_by_activity ON connection_changes (activity_id);
+
+    -- Taken by Apple (sent, then off the queue), refused, or gone before it was ever sent
+    -- (replaced by a later change to the same record, or taken back).
+    CREATE TRIGGER connection_changes_refused AFTER UPDATE OF refused_at ON outbox
+    WHEN new.refused_at IS NOT NULL AND old.refused_at IS NULL
+    BEGIN
+        UPDATE connection_changes SET state = 'refused'
+         WHERE outbox_id = new.id AND state = 'waiting';
+    END;
+    CREATE TRIGGER connection_changes_left AFTER DELETE ON outbox
+    BEGIN
+        UPDATE connection_changes
+           SET state = CASE
+                   WHEN state != 'waiting' THEN state
+                   WHEN old.refused_at IS NOT NULL THEN 'refused'
+                   WHEN old.tries = 0 THEN 'replaced'
+                   ELSE 'synced'
+               END,
+               outbox_id = NULL
+         WHERE outbox_id = old.id;
+    END;
+    "#,
+    // 66 — Connections' Activity in parts (quince-connect words.rs): beside each line's English
+    // sentence, what it says as a key and typed facts (the app's change, its count, the item's
+    // title, the list), so the window says it in its reader's language. A line kept before has
+    // none and is shown as it was said.
+    r#"
+    ALTER TABLE connection_activity ADD COLUMN words TEXT;
+    "#,
+    // 67 — Whom each reminder list, calendar, note and Notes folder reaches besides this
+    // account (sharing.rs), so a connection's change into the person's own unshared list goes
+    // ahead at the level they chose and one into a shared list says whom it reaches. `share`
+    // is NULL until a pass reads the place (not known), empty for none, else the share's name;
+    // `shares` holds whom each share reaches. Nothing is read again for it: every pass of
+    // Calendar reads every calendar, and the daily whole pass of Notes and Reminders every
+    // note, folder and list.
+    r#"
+    ALTER TABLE reminder_lists ADD COLUMN share TEXT;
+    ALTER TABLE calendars ADD COLUMN share TEXT;
+    ALTER TABLE note_folders ADD COLUMN share TEXT;
+    ALTER TABLE notes ADD COLUMN share TEXT;
+    CREATE TABLE shares (
+        service TEXT NOT NULL,
+        name    TEXT NOT NULL,
+        sharing INTEGER NOT NULL,
+        PRIMARY KEY (service, name)
+    ) WITHOUT ROWID;
+    -- Whether a share is claimed by any note is asked before a note is taken as the person's
+    -- alone (sharing.rs): found by its name, not by reading every note.
+    CREATE INDEX notes_by_share ON notes (share);
+    "#,
+    // 68 — How many times a queued change met a fault (an answer not understood, a conflict
+    // not settled, this computer failing to read or save what it needs), apart from its tries:
+    // a change that waited offline for hours had dozens of tries, and its first fault after
+    // that refused it at once, while one failing on this computer was retried for ever.
+    r#"
+    ALTER TABLE outbox ADD COLUMN faults INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

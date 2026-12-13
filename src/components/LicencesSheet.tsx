@@ -4,7 +4,7 @@
  * one `npm run licences` wrote from Cargo.lock and package-lock.json (scripts/licences.mjs), never
  * typed here, and loaded only with this sheet: its texts are some 400 kB.
  */
-import { t } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { useMemo, useRef, useState } from "react";
 import list from "../licences.json";
 import { Portal } from "./Portal";
@@ -23,6 +23,7 @@ function byName(all: Licence[]): { name: string; texts: Licence[] }[] {
 }
 
 export function LicencesSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   const groups = useMemo(() => byName(licences), []);

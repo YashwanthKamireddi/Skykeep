@@ -15,6 +15,10 @@ use serde::{Deserialize, Serialize};
 /// The queue Reminders' changes wait in.
 pub const REMINDERS: &str = "reminders";
 
+/// The `app_state` key holding the list a reminder was last added to: where one asked for with
+/// no list goes (the quick capture, the command line, a connected AI app).
+pub const LAST_LIST: &str = "reminders_last_list";
+
 /// What a waiting change does to a reminder: ticked (`at` the moment) or not, over the copy of
 /// Apple's record it was made from (`base`: what tells a change made elsewhere since from one
 /// sent from here). A tick queued before there was a base has none, and is sent unless Apple

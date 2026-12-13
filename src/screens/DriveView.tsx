@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, activeLanguage, useI18n, type Key, plural } from "../lib/i18n";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { t, activeLanguage, useI18n, type Key, type Words, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { overlayOpen } from "../lib/screen";
 import { useModalFocus } from "../lib/focus";
@@ -37,8 +37,6 @@ import { startDownload } from "../lib/downloads";
 import { listen } from "@tauri-apps/api/event";
 import { Picker } from "../components/Picker";
 import { RowMenu } from "../components/RowMenu";
-import { dateLocale, dateText, timeText } from "../lib/when";
-import { useHourCycle, withHourCycle } from "../lib/hourCycle";
 import { Clock, Cloud, Trash2 } from "lucide-react";
 import { reveal, useReveal } from "../lib/reveal";
 import { SearchField } from "../components/SearchField";
@@ -104,7 +102,7 @@ function fileSize(bytes: number | null): string {
 }
 
 /** As Finder writes Date Modified: "Today, 10:12", "Yesterday, 18:40", then the date. */
-const modified = (seconds: number | null, now = new Date()) => {
+const modified = ({ t, timeText, dateText }: Words, seconds: number | null, now = new Date()) => {
   if (seconds === null) return "";
   const d = new Date(seconds * 1000);
   const days = Math.round(
@@ -116,6 +114,45 @@ const modified = (seconds: number | null, now = new Date()) => {
   }
   return dateText(d, { day: "numeric", month: "short", year: "numeric" });
 };
+
+/** The view, order and direction remembered from last time (each saved as it is chosen). */
+function storedGrid(): boolean {
+  try {
+    return window.localStorage.getItem("quince.drive.view") === "grid";
+  } catch {
+    return false;
+  }
+}
+function storedSort(): SortKey {
+  try {
+    const saved = window.localStorage.getItem(SORT_KEY);
+    return SORTS.some((o) => o.key === saved) ? (saved as SortKey) : "name";
+  } catch {
+    return "name";
+  }
+}
+function storedReversed(): boolean {
+  try {
+    return window.localStorage.getItem(SORT_REVERSED) === "1";
+  } catch {
+    return false;
+  }
+}
+function saveGrid(asGrid: boolean) {
+  try {
+    window.localStorage.setItem("quince.drive.view", asGrid ? "grid" : "list");
+  } catch {
+    // Shown so for now; forgotten on restart.
+  }
+}
+function saveSort(key: SortKey, reversed: boolean) {
+  try {
+    window.localStorage.setItem(SORT_KEY, key);
+    window.localStorage.setItem(SORT_REVERSED, reversed ? "1" : "0");
+  } catch {
+    // Sorted for now; forgotten on restart.
+  }
+}
 
 /** Apple busy, or the network away for a moment: a failure that passes on its own. */
 /** A delete Undo can take back: the folder it was made in, what went (once Apple has said),
@@ -133,6 +170,8 @@ function passing(message: string): boolean {
  * does, because nothing brings it back.
  */
 function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered: (ids: string[]) => void }) {
+  const words = useI18n();
+  const { t } = words;
   const [rows, setRows] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
@@ -155,22 +194,24 @@ function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered
     const ids = new Set(gone.map((i) => i.drivewsid));
     setRows((r) => (r ?? []).filter((i) => !ids.has(i.drivewsid)));
     setError(null);
-    try {
-      const refused = await api.driveTrashOut(gone, recover);
-      if (recover) {
-        const back = new Set(refused.map((r) => r.drivewsid));
-        onRecovered(gone.map((i) => i.drivewsid).filter((id) => !back.has(id)));
-      }
-      if (refused.length > 0) {
-        setError(
-          refused.length === 1
-            ? refused[0].reason
-            : t(recover ? "drive.someNotRecovered" : "drive.someNotDeleted", { count: refused.length, total: gone.length, reason: refused[0].reason }),
-        );
-        await read();
-      }
-    } catch (e) {
+    const refused = await api.driveTrashOut(gone, recover).catch((e: unknown) => {
       setError(messageOf(e));
+      return null;
+    });
+    if (refused === null) {
+      await read();
+      return;
+    }
+    if (recover) {
+      const back = new Set(refused.map((r) => r.drivewsid));
+      onRecovered(gone.map((i) => i.drivewsid).filter((id) => !back.has(id)));
+    }
+    if (refused.length > 0) {
+      setError(
+        refused.length === 1
+          ? refused[0].reason
+          : t(recover ? "drive.someNotRecovered" : "drive.someNotDeleted", { count: refused.length, total: gone.length, reason: refused[0].reason }),
+      );
       await read();
     }
   };
@@ -212,11 +253,11 @@ function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered
                     {driveName(item)}
                   </span>
                   <span className="drive-meta drive-kind">
-                    {item.restorePath ? t("drive.fromFolder", { folder: item.restorePath.split("/").slice(0, -1).join("/") || t("drive.title") }) : kindName(item)}
+                    {item.restorePath ? t("drive.fromFolder", { folder: item.restorePath.split("/").slice(0, -1).join("/") || t("drive.title") }) : kindName(words, item)}
                   </span>
                   <span className="drive-meta">{isContainer(item) ? "" : fileSize(item.size)}</span>
                   <span className={`drive-meta${daysLeft(item.expiresAt) !== null && (daysLeft(item.expiresAt) ?? 99) <= 3 ? " is-soon" : ""}`}>
-                    {timeLeft(item.expiresAt)}
+                    {timeLeft(words, item.expiresAt)}
                   </span>
                 </span>
                 <span className="drive-row-actions is-shown">
@@ -261,6 +302,8 @@ function DriveSearch({ query, onShow, onCount }: {
   /** How many were found, for the bar's count; null while it looks. */
   onCount: (count: number | null) => void;
 }) {
+  const words = useI18n();
+  const { t } = words;
   const [found, setFound] = useState<Found[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -268,6 +311,8 @@ function DriveSearch({ query, onShow, onCount }: {
   useErrorToast(error, () => setError(null));
   const [menu, setMenu] = useState<{ found: Found; x: number; y: number; alignRight: boolean } | null>(null);
   const asked = useRef(0);
+  // The count goes to whatever the bar passes now; a new callback alone asks nothing again.
+  const counted = useEffectEvent((count: number) => onCount(count));
   useEffect(() => {
     const ask = ++asked.current;
     // A moment after the last key, so a word typed fast asks once.
@@ -298,31 +343,26 @@ function DriveSearch({ query, onShow, onCount }: {
           );
           if (ask === asked.current) {
             setFound(rows);
-            onCount(group?.count ?? 0);
+            counted(group?.count ?? 0);
           }
         },
         (e) => {
           if (ask !== asked.current) return;
           setError(messageOf(e));
           setFound([]);
-          onCount(0);
+          counted(0);
         },
       );
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, t]);
   const folder = (f: Found) => (f.item ? isContainer(f.item) : false);
   const open = async (f: Found) => {
     if (folder(f)) return onShow(f.hit.id, f.hit.id);
     if (!f.item) return onShow(f.hit.id, f.hit.within);
     setBusy(f.hit.id);
-    try {
-      toastSaved(await api.driveDownload(f.hit.id));
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(null);
-    }
+    await api.driveDownload(f.hit.id).then(toastSaved).catch((e: unknown) => setError(messageOf(e)));
+    setBusy(null);
   };
   return (
     <div className="drive-results">
@@ -363,7 +403,7 @@ function DriveSearch({ query, onShow, onCount }: {
                   <span className="drive-name"><Marked text={f.hit.title} marks={f.hit.titleMarks} /></span>
                   <span className="drive-meta drive-kind">{f.where}</span>
                   <span className="drive-meta">{f.item && !isContainer(f.item) ? fileSize(f.item.size) : ""}</span>
-                  <span className="drive-meta">{openedText(f.hit.when)}</span>
+                  <span className="drive-meta">{openedText(words, f.hit.when)}</span>
                 </button>
               </div>
             </li>
@@ -390,6 +430,8 @@ function DriveSearch({ query, onShow, onCount }: {
  * time it is opened, since what was opened on the phone a minute ago belongs here too.
  */
 function DriveRecents({ onClose }: { onClose: () => void }) {
+  const words = useI18n();
+  const { t } = words;
   const [rows, setRows] = useState<RecentItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
@@ -408,15 +450,10 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
   const download = async (item: RecentItem) => {
     setBusy(item.drivewsid);
     setError(null);
-    try {
-      toastSaved(await api.driveDownload(item.drivewsid, item));
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setBusy(null);
-    }
+    await api.driveDownload(item.drivewsid, item).then(toastSaved).catch((e: unknown) => setError(messageOf(e)));
+    setBusy(null);
   };
-  const groups = groupRecents(rows ?? []);
+  const groups = groupRecents(words, rows ?? []);
   return (
     <div className="drive drive-recents">
       <header className="pane-head drive-bar">
@@ -461,9 +498,9 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
                       {busy === item.drivewsid ? <Spinner small /> : <FileGlyph kind={item.kind} extension={item.extension} />}
                     </span>
                     <span className="drive-name">{driveName(item)}</span>
-                    <span className="drive-meta drive-kind">{kindName(item)}</span>
+                    <span className="drive-meta drive-kind">{kindName(words, item)}</span>
                     <span className="drive-meta">{fileSize(item.size)}</span>
-                    <span className="drive-meta">{openedText(item.openedAt)}</span>
+                    <span className="drive-meta">{openedText(words, item.openedAt)}</span>
                   </button>
                 </div>
               </li>
@@ -483,7 +520,7 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
 }
 
 /** Recents' headings, newest first: Today, Yesterday, Previous 7 and 30 Days, then months. */
-function groupRecents(rows: RecentItem[], now = new Date()): { heading: string; items: RecentItem[] }[] {
+function groupRecents({ t, dateText }: Words, rows: RecentItem[], now = new Date()): { heading: string; items: RecentItem[] }[] {
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const today = midnight(now);
   const out: { heading: string; items: RecentItem[] }[] = [];
@@ -503,7 +540,7 @@ function groupRecents(rows: RecentItem[], now = new Date()): { heading: string; 
   return out;
 }
 
-const openedText = (s: number | null) => {
+const openedText = ({ timeText, dateText }: Words, s: number | null) => {
   if (s === null) return "";
   const d = new Date(s * 1000);
   const today = new Date();
@@ -515,7 +552,7 @@ const openedText = (s: number | null) => {
 /** What a file's kind is called, as icloud.com's File Info names it. */
 const KIND_EXTS = new Set(["pdf", "png", "jpg", "jpeg", "heic", "gif", "webp", "mp4", "mov", "mp3", "m4a", "wav", "txt", "md",
   "csv", "json", "zip", "html", "docx", "doc", "xlsx", "pptx", "pages", "numbers", "key"]);
-function kindName(item: DriveItem) {
+function kindName({ t }: Words, item: DriveItem) {
   if (item.kind === "FOLDER") return t("drive.folder");
   if (item.kind === "APP_LIBRARY") return t("drive.appLibrary");
   const ext = (item.extension ?? "").toLowerCase();
@@ -525,6 +562,8 @@ function kindName(item: DriveItem) {
 
 /** File Info, as icloud.com shows it: the mark, the name, then what it is and where. */
 function InfoSheet({ item, where, thumb, onClose }: { item: DriveItem; where: string; thumb?: string; onClose: () => void }) {
+  const words = useI18n();
+  const { dateLocale, plural, t, withHourCycle } = words;
   const done = useRef<HTMLButtonElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
@@ -536,7 +575,7 @@ function InfoSheet({ item, where, thumb, onClose }: { item: DriveItem; where: st
   }, [onClose]);
   const when = (s: number | null) => (s === null ? "—" : new Date(s * 1000).toLocaleString(dateLocale(), withHourCycle({ dateStyle: "medium", timeStyle: "short" })));
   const rows: [string, string][] = [
-    [t("drive.info.kind"), kindName(item)],
+    [t("drive.info.kind"), kindName(words, item)],
     ...(isContainer(item)
       ? item.childCount === null ? [] : [[t("drive.info.contents"), t(`drive.item${plural(item.childCount)}`, { count: item.childCount })] as [string, string]]
       : [[t("drive.info.size"), fileSize(item.size)] as [string, string]]),
@@ -587,7 +626,7 @@ function nameProblem(full: string, isFile: boolean, siblings: DriveItem[], self?
 }
 
 /** "21 days", "1 day", "Today" — icloud.com's Time Left. */
-function timeLeft(expiresAt: number | null): string {
+function timeLeft({ t, plural }: Words, expiresAt: number | null): string {
   const d = daysLeft(expiresAt);
   if (d === null) return "";
   return d === 0 ? t("drive.today") : t(`drive.daysLeft${plural(d)}`, { count: d });
@@ -631,7 +670,7 @@ function folderNowWords(now: FolderNow): string {
 
 export function DriveView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  useI18n();
+  const { plural, t } = useI18n();
   const [trail, setTrail] = useState<Crumb[]>([{ id: DRIVE_ROOT, name: t("drive.title") }]);
   // Asked before a folder that changed since it was shown is deleted.
   const [confirm, confirmSheet] = useConfirm();
@@ -685,47 +724,19 @@ export function DriveView() {
     );
   }, []);
   /** icloud.com's "View as": Grid or List, remembered. */
-  const [grid, setGrid] = useState(() => {
-    try {
-      return window.localStorage.getItem("quince.drive.view") === "grid";
-    } catch {
-      return false;
-    }
-  });
+  const [grid, setGrid] = useState(storedGrid);
   const chooseView = (asGrid: boolean) => {
     setGrid(asGrid);
-    try {
-      window.localStorage.setItem("quince.drive.view", asGrid ? "grid" : "list");
-    } catch {
-      // Shown so for now; forgotten on restart.
-    }
+    saveGrid(asGrid);
   };
-  const [sortBy, setSortBy] = useState<SortKey>(() => {
-    try {
-      const saved = window.localStorage.getItem(SORT_KEY);
-      return SORTS.some((o) => o.key === saved) ? (saved as SortKey) : "name";
-    } catch {
-      return "name";
-    }
-  });
-  const [reversed, setReversed] = useState(() => {
-    try {
-      return window.localStorage.getItem(SORT_REVERSED) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [sortBy, setSortBy] = useState<SortKey>(storedSort);
+  const [reversed, setReversed] = useState(storedReversed);
   /** An order, and which way round: a heading clicked again turns it, as in Finder. */
   const chooseSort = (key: SortKey, turn = false) => {
     const nextReversed = turn && key === sortBy ? !reversed : false;
     setSortBy(key);
     setReversed(nextReversed);
-    try {
-      window.localStorage.setItem(SORT_KEY, key);
-      window.localStorage.setItem(SORT_REVERSED, nextReversed ? "1" : "0");
-    } catch {
-      // Sorted for now; forgotten on restart.
-    }
+    saveSort(key, nextReversed);
   };
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -808,9 +819,31 @@ export function DriveView() {
   // person had gone elsewhere — and its rows replaced the folder they were in: Drive "went
   // back to the previous location".
   const hereRef = useRef(here.id);
-  hereRef.current = here.id;
   const trailRef = useRef(trail);
-  trailRef.current = trail;
+  /** Every file sent from this window, until the tray is closed; only the tray draws it. */
+  const [uploads] = useState(() => new Uploads());
+  /** The folder each upload batch was sent into, so deleting a folder stops only its own. */
+  const batchInto = useRef(new Map<string, string>());
+  /**
+   * What has been asked for here and is not back from Apple yet, drawn at once as rows of
+   * its own: a folder being created, files going up. Nothing showed until Apple answered —
+   * seconds later — so a press seemed to do nothing, and then a folder appeared from nowhere.
+   */
+  const [pending, setPending] = useState<{ key: string; folder: string; name: string; doing: string }[]>([]);
+  const settle = (key: string) => setPending((p) => p.filter((x) => !x.key.startsWith(key)));
+  const pendingRef = useRef(pending);
+  const itemsRef = useRef(items);
+  /** Something of this screen's own still on its way: a quiet re-read waits for it. */
+  const writingRef = useRef(false);
+  // Each as last drawn, for the handlers and listeners that read them after an await. Set
+  // after the commit, before any event can reach them.
+  useLayoutEffect(() => {
+    hereRef.current = here.id;
+    trailRef.current = trail;
+    pendingRef.current = pending;
+    itemsRef.current = items;
+    writingRef.current = busyIds.size > 0 || renaming !== null || pending.length > 0;
+  });
   /** Items deleted or moved out of a folder that Apple's listing of it may still carry for a
    *  moment after — each kept as "folder:item", so it is hidden only in the folder it left.
    *  By item alone, an item moved into another folder, or recovered from Recently Deleted,
@@ -833,7 +866,8 @@ export function DriveView() {
     setLoading(true);
     setError(leftBecause.current);
     leftBecause.current = null;
-    try {
+    // Promise steps, not try/catch/finally: the React Compiler can't lower those in a component.
+    await (async () => {
       // Show what is stored first, then fetch — a folder visited before opens instantly.
       const cached = await api.driveChildren(folderId);
       if (token !== openToken.current) return;
@@ -847,26 +881,28 @@ export function DriveView() {
         setThumbs({});
         thumbsOf.current = null;
       }
-      try {
-        await api.driveSyncFolder(folderId);
-      } catch (e) {
+      await api.driveSyncFolder(folderId).catch((e: unknown) => {
         // Apple busy or out of reach while the folder kept here is already on screen: nothing
         // the person asked for failed, so nothing is said. Asked again a little later, quietly;
         // the next sync brings it anyway. Anything else (the folder gone) is said as before.
         if (!(Array.isArray(cached) && cached.length > 0 && passing(messageOf(e)))) throw e;
         const again = (wait: number, left: number) =>
-          window.setTimeout(async () => {
+          window.setTimeout(() => {
             if (token !== openToken.current) return;
-            try {
-              await api.driveSyncFolder(folderId);
-              const fresh = await api.driveChildren(folderId);
-              if (token === openToken.current) setItems(Array.isArray(fresh) ? fresh : []);
-            } catch (e2) {
-              if (left > 0 && passing(messageOf(e2))) again(wait * 3, left - 1);
-            }
+            void api
+              .driveSyncFolder(folderId)
+              .then(() => api.driveChildren(folderId))
+              .then(
+                (fresh) => {
+                  if (token === openToken.current) setItems(Array.isArray(fresh) ? fresh : []);
+                },
+                (e2: unknown) => {
+                  if (left > 0 && passing(messageOf(e2))) again(wait * 3, left - 1);
+                },
+              );
           }, wait);
         again(5_000, 2);
-      }
+      });
       if (token !== openToken.current) return;
       const fresh = await api.driveChildren(folderId);
       if (token !== openToken.current) return;
@@ -897,29 +933,31 @@ export function DriveView() {
         },
         () => {},
       );
-    } catch (e) {
-      if (token !== openToken.current) return;
-      setError(messageOf(e));
-      // Deleted or moved on another device: the backend has forgotten it, so step back out
-      // to the nearest folder still here rather than sit in one that is not. A folder shared
-      // with this account that can't be opened yet is kept, and stepped back out of the same.
-      if (
-        folderId !== DRIVE_ROOT &&
-        (e === SHARED_CANT_OPEN || (await api.driveItem(folderId).catch(() => undefined)) === null)
-      ) {
+    })()
+      .catch(async (e: unknown) => {
         if (token !== openToken.current) return;
-        leftBecause.current = messageOf(e);
-        setTrail((t) => {
-          const at = t.findIndex((c) => c.id === folderId);
-          return at > 0 ? t.slice(0, at) : t;
-        });
-      }
-    } finally {
-      if (token === openToken.current) {
-        setLoading(false);
-        setLoaded(true);
-      }
-    }
+        setError(messageOf(e));
+        // Deleted or moved on another device: the backend has forgotten it, so step back out
+        // to the nearest folder still here rather than sit in one that is not. A folder shared
+        // with this account that can't be opened yet is kept, and stepped back out of the same.
+        if (
+          folderId !== DRIVE_ROOT &&
+          (e === SHARED_CANT_OPEN || (await api.driveItem(folderId).catch(() => undefined)) === null)
+        ) {
+          if (token !== openToken.current) return;
+          leftBecause.current = messageOf(e);
+          setTrail((t) => {
+            const at = t.findIndex((c) => c.id === folderId);
+            return at > 0 ? t.slice(0, at) : t;
+          });
+        }
+      })
+      .finally(() => {
+        if (token === openToken.current) {
+          setLoading(false);
+          setLoaded(true);
+        }
+      });
   }, []);
 
   useEffect(() => {
@@ -944,7 +982,7 @@ export function DriveView() {
   const refresh = useCallback(async (ask = true) => {
     const folderId = hereRef.current;
     const token = openToken.current;
-    try {
+    await (async () => {
       // Not asked again when the backend has just listed it (`quince://drive-changed`).
       if (ask) await api.driveSyncFolder(folderId);
       if (token !== openToken.current) return;
@@ -968,9 +1006,9 @@ export function DriveView() {
         },
         () => {},
       );
-    } catch {
+    })().catch(() => {
       // A quiet refresh that fails changes nothing; opening the folder says what is wrong.
-    }
+    });
   }, []);
   // Apple sends no push for iCloud Drive, but Drive's change feed names each item changed
   // anywhere in it within a second (src-tauri drive_watch.rs). The backend lists again the
@@ -1025,13 +1063,8 @@ export function DriveView() {
   const download = useCallback(async (item: DriveItem) => {
     markBusy(item.drivewsid, true);
     setError(null);
-    try {
-      toastSaved(await api.driveDownload(item.drivewsid));
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      markBusy(item.drivewsid, false);
-    }
+    await api.driveDownload(item.drivewsid).then(toastSaved).catch((e: unknown) => setError(messageOf(e)));
+    markBusy(item.drivewsid, false);
   }, [markBusy]);
 
   /**
@@ -1047,7 +1080,7 @@ export function DriveView() {
     }
     setError(null);
     void startDownload(chosen, chosen.length === 1 ? driveName(chosen[0]) : t("drive.itemMany", { count: chosen.length }));
-  }, [download]);
+  }, [download, t]);
 
 
   const rename = useCallback(
@@ -1068,15 +1101,14 @@ export function DriveView() {
         ? { name: trimmed.slice(0, -ext.length), extension: item.extension }
         : { name: trimmed, extension: null };
       setItems((rows) => rows.map((r) => (r.drivewsid === item.drivewsid ? { ...r, ...shown } : r)));
-      try {
-        await api.driveRename(item.drivewsid, trimmed);
-        await refresh();
-      } catch (e) {
-        setItems((rows) => rows.map((r) => (r.drivewsid === item.drivewsid ? item : r)));
-        setError(messageOf(e));
-      } finally {
-        markBusy(item.drivewsid, false);
-      }
+      await api
+        .driveRename(item.drivewsid, trimmed)
+        .then(() => refresh())
+        .catch((e: unknown) => {
+          setItems((rows) => rows.map((r) => (r.drivewsid === item.drivewsid ? item : r)));
+          setError(messageOf(e));
+        });
+      markBusy(item.drivewsid, false);
     },
     [refresh, items, markBusy]
   );
@@ -1102,14 +1134,11 @@ export function DriveView() {
     if (hereRef.current === step.from) {
       setItems((rows) => [...rows, ...back.filter((i) => !rows.some((r) => r.drivewsid === i.drivewsid))]);
     }
-    let refused: { drivewsid: string; reason: string }[];
-    try {
-      const trash = await api.driveTrash();
+    const refused = await api
+      .driveTrash()
       // An item no longer there is sent as it was, and Apple's own refusal says why.
-      refused = await api.driveTrashOut(back.map((i) => trash.find((x) => x.drivewsid === i.drivewsid) ?? i), true);
-    } catch (e) {
-      refused = back.map((i) => ({ drivewsid: i.drivewsid, reason: messageOf(e) }));
-    }
+      .then((trash) => api.driveTrashOut(back.map((i) => trash.find((x) => x.drivewsid === i.drivewsid) ?? i), true))
+      .catch((e: unknown) => back.map((i) => ({ drivewsid: i.drivewsid, reason: messageOf(e) })));
     const kept = back.filter((i) => refused.some((r) => r.drivewsid === i.drivewsid));
     if (kept.length) {
       setGone((g) => new Set([...g, ...kept.map((i) => goneKey(step.from, i.drivewsid))]));
@@ -1162,7 +1191,7 @@ export function DriveView() {
           });
           for (const batch of new Set(into.map((u) => u.batch))) await api.driveUploadCancel([], batch).catch(() => {});
         }
-        try {
+        await (async () => {
           // Only as shown: a folder changed since (a file added on another device) is asked
           // about with what it holds now, and goes only as that.
           let removed = await api.driveDelete(item.drivewsid);
@@ -1177,10 +1206,10 @@ export function DriveView() {
             if (!sure) throw new Error(KEPT);
             removed = await api.driveDelete(item.drivewsid, removed.etag);
           }
-        } catch (e) {
+        })().catch((e: unknown) => {
           refused.push(item.drivewsid);
           if (messageOf(e) !== KEPT) reason = messageOf(e);
-        }
+        });
       }
       // Undo puts back only what went; with nothing gone, there is nothing to offer.
       step.went = list.filter((i) => !refused.includes(i.drivewsid));
@@ -1196,7 +1225,7 @@ export function DriveView() {
       }
       if (refused.length < list.length) await refresh();
     },
-    [refresh, confirm, undo.offer, undo.forget]
+    [refresh, confirm, uploads, undo, plural, t]
   );
   const remove = useCallback((item: DriveItem) => removeAll([item]), [removeAll]);
 
@@ -1214,14 +1243,11 @@ export function DriveView() {
         ...pendingRef.current.filter((p) => p.folder === here.id).map((p) => p.name),
       ];
       setPending((p) => [...p, { key, folder: here.id, name: copyName(item.name, item.extension, taken), doing: "Duplicating…" }]);
-      try {
-        await api.driveCopy(item.drivewsid, here.id);
-        await refresh();
-      } catch (e) {
-        setError(messageOf(e));
-      } finally {
-        setPending((p) => p.filter((x) => x.key !== key));
-      }
+      await api
+        .driveCopy(item.drivewsid, here.id)
+        .then(() => refresh())
+        .catch((e: unknown) => setError(messageOf(e)));
+      setPending((p) => p.filter((x) => x.key !== key));
     },
     [refresh, here.id]
   );
@@ -1232,7 +1258,8 @@ export function DriveView() {
    * where they go when that is the folder open; back, with the reason, if Apple refuses.
    */
   const moveAll = useCallback(
-    async (list: DriveItem[], destinationId: string, from: string = hereRef.current) => {
+    async (list: DriveItem[], destinationId: string, given?: string) => {
+      const from = given ?? hereRef.current;
       setMoving(null);
       setError(null);
       const going = list.filter((i) => i.drivewsid !== destinationId);
@@ -1258,13 +1285,11 @@ export function DriveView() {
       const refused: string[] = [];
       let reason = "";
       for (const item of going) {
-        try {
-          await api.driveMove(item.drivewsid, destinationId);
-        } catch (e) {
+        await api.driveMove(item.drivewsid, destinationId).catch((e: unknown) => {
           refused.push(item.drivewsid);
           reason = messageOf(e);
           settle(`${batch}:${item.drivewsid}`);
-        }
+        });
       }
       if (refused.length) {
         setGone((g) => {
@@ -1277,7 +1302,7 @@ export function DriveView() {
       if (refused.length < going.length) await refresh();
       settle(batch);
     },
-    [refresh]
+    [refresh, t]
   );
 
   /**
@@ -1301,7 +1326,9 @@ export function DriveView() {
   const askClash = (items: DriveItem[]) =>
     new Promise<Clash>((answer) => setAsking({ items, answer: (how) => { setAsking(null); answer(how); } }));
   const clipRef = useRef(clip);
-  clipRef.current = clip;
+  useLayoutEffect(() => {
+    clipRef.current = clip;
+  });
   const copyItems = useCallback(async (list: DriveItem[]) => {
     const copying = list.filter(copyable);
     if (copying.length === 0) return;
@@ -1345,7 +1372,7 @@ export function DriveView() {
       const refused: string[] = [];
       let reason = "";
       for (const [i, item] of copying.entries()) {
-        try {
+        await (async () => {
           const old = replacing.get(item.drivewsid);
           if (old) {
             await api.driveDelete(old.drivewsid).then((removed) => {
@@ -1368,18 +1395,17 @@ export function DriveView() {
           }
           // The backend has read the folder again: the library has the copy, so no new look.
           if (into === hereRef.current) await refresh(false);
-        } catch (e) {
+        })().catch((e: unknown) => {
           refused.push(item.drivewsid);
           reason = messageOf(e);
-        } finally {
-          settle(shown[i].key);
-        }
+        });
+        settle(shown[i].key);
       }
       if (refused.length) {
         setError(copying.length === 1 ? reason : t("drive.someNotCopied", { count: refused.length, total: copying.length, reason }));
       }
     },
-    [refresh]
+    [refresh, t]
   );
 
 
@@ -1392,17 +1418,7 @@ export function DriveView() {
    * One file Apple refuses must not look like all of them failing, so each is reported by
    * name and the rest still land.
    */
-  /** Every file sent from this window, until the tray is closed; only the tray draws it. */
-  const [uploads] = useState(() => new Uploads());
   const [uploadMenu, setUploadMenu] = useState(false);
-  /**
-   * What has been asked for here and is not back from Apple yet, drawn at once as rows of
-   * its own: a folder being created, files going up. Nothing showed until Apple answered —
-   * seconds later — so a press seemed to do nothing, and then a folder appeared from nowhere.
-   */
-  const [pending, setPending] = useState<{ key: string; folder: string; name: string; doing: string }[]>([]);
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
   // What is kept on this computer — null while the iCloud Drive folder is off.
   const [kept, setKept] = useState<Set<string> | null>(null);
   useEffect(() => {
@@ -1435,16 +1451,13 @@ export function DriveView() {
     const item = id ? itemsRef.current.find((i) => i.drivewsid === id) : undefined;
     return item && item.kind === "FOLDER" ? item.drivewsid : null;
   };
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const settle = (key: string) => setPending((p) => p.filter((x) => !x.key.startsWith(key)));
-  const writingRef = useRef(false);
-  writingRef.current = busyIds.size > 0 || renaming !== null || pending.length > 0;
 
   // At most one re-read of the open folder every couple of seconds while files land.
   const landedTimer = useRef<number | null>(null);
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  useLayoutEffect(() => {
+    refreshRef.current = refresh;
+  });
   const landed = () => {
     if (landedTimer.current !== null) return;
     landedTimer.current = window.setTimeout(() => {
@@ -1484,10 +1497,8 @@ export function DriveView() {
       cancelled = true;
       stop?.();
     };
-  }, []);
+  }, [uploads]);
 
-  /** The folder each upload batch was sent into, so deleting a folder stops only its own. */
-  const batchInto = useRef(new Map<string, string>());
   const dismissUploads = useCallback(() => uploads.clear(), [uploads]);
 
   const upload = useCallback(
@@ -1508,26 +1519,23 @@ export function DriveView() {
           doing: "Uploading…",
         })),
       ]);
-      try {
-        await api.driveUpload(batch, into, paths);
+      await api
+        .driveUpload(batch, into, paths)
         // What failed is named in the tray, file by file; the folder is re-read either way —
         // a folder in it that took the files shows its new count.
-        if (into === hereRef.current || target) await refresh();
-      } catch (e) {
-        setError(messageOf(e));
-      } finally {
-        settle(batch);
-        // The batch is over: the backend has said all it will. A row of it still open — a
-        // report that never came, an upload stopped part-way — is closed now, so nothing can
-        // sit at "0 of 80" for ever.
-        uploads.edit((u) =>
-          u.batch !== batch || ["done", "failed", "cancelled", "planned"].includes(u.state)
-            ? null
-            : { ...u, state: u.folder ? "failed" : "cancelled", error: t("drive.stopped") },
-        );
-      }
+        .then(() => (into === hereRef.current || target ? refresh() : undefined))
+        .catch((e: unknown) => setError(messageOf(e)));
+      settle(batch);
+      // The batch is over: the backend has said all it will. A row of it still open — a
+      // report that never came, an upload stopped part-way — is closed now, so nothing can
+      // sit at "0 of 80" for ever.
+      uploads.edit((u) =>
+        u.batch !== batch || ["done", "failed", "cancelled", "planned"].includes(u.state)
+          ? null
+          : { ...u, state: u.folder ? "failed" : "cancelled", error: t("drive.stopped") },
+      );
     },
-    [here.id, refresh]
+    [here.id, refresh, t, uploads]
   );
 
   /**
@@ -1577,13 +1585,14 @@ export function DriveView() {
       const old = [...clashes.values()];
       setGone((g) => new Set([...g, ...old.map((o) => goneKey(into, o.drivewsid))]));
       for (const o of old) {
-        try {
-          const removed = await api.driveDelete(o.drivewsid);
-          if (removed.kind === "changed") throw new Error(`${t("drive.changedElsewhere", { name: driveName(o) })} ${folderNowWords(removed)}`);
-        } catch (e) {
+        const kept = await api.driveDelete(o.drivewsid).then(
+          (removed) => (removed.kind === "changed" ? `${t("drive.changedElsewhere", { name: driveName(o) })} ${folderNowWords(removed)}` : null),
+          (e: unknown) => messageOf(e),
+        );
+        if (kept !== null) {
           // Still there: shown again, and nothing moved over it.
           setGone((g) => { const next = new Set(g); for (const x of old) next.delete(goneKey(into, x.drivewsid)); return next; });
-          setError(messageOf(e));
+          setError(kept);
           return;
         }
       }
@@ -1597,12 +1606,14 @@ export function DriveView() {
         const ext = isContainer(item) ? null : item.extension;
         const name = keepBothName(item.name, ext, taken);
         taken.add(name);
-        try {
-          await api.driveRename(item.drivewsid, name);
-        } catch (e) {
-          setError(messageOf(e));
-          return;
-        }
+        const refused = await api.driveRename(item.drivewsid, name).then(
+          () => false,
+          (e: unknown) => {
+            setError(messageOf(e));
+            return true;
+          },
+        );
+        if (refused) return;
         renamed.set(item.drivewsid, { ...item, name: ext ? name.slice(0, -(ext.length + 1)) : name });
       }
       going = c.items.map((i) => renamed.get(i.drivewsid) ?? i);
@@ -1615,19 +1626,15 @@ export function DriveView() {
   const chooseAndUpload = useCallback(
     async (folders: boolean) => {
       setUploadMenu(false);
-      try {
-        const chosen = await pickOpen({
-          multiple: true,
-          directory: folders,
-          title: folders ? t("drive.uploadFolders") : t("drive.uploadFiles"),
-        });
-        if (!chosen) return;
-        await upload(chosen);
-      } catch (e) {
-        setError(messageOf(e));
-      }
+      await pickOpen({
+        multiple: true,
+        directory: folders,
+        title: folders ? t("drive.uploadFolders") : t("drive.uploadFiles"),
+      })
+        .then((chosen) => (chosen ? upload(chosen) : undefined))
+        .catch((e: unknown) => setError(messageOf(e)));
     },
-    [upload]
+    [upload, t]
   );
 
   // Dropping files on the window uploads them to the folder that is open. Tauri hands over
@@ -1695,15 +1702,12 @@ export function DriveView() {
     setError(null);
     const key = `folder-${Date.now()}`;
     setPending((p) => [...p, { key, folder: here.id, name, doing: "Creating…" }]);
-    try {
-      await api.driveCreateFolder(here.id, name);
-      await refresh();
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      folderPending.current = false;
-      settle(key);
-    }
+    await api
+      .driveCreateFolder(here.id, name)
+      .then(() => refresh())
+      .catch((e: unknown) => setError(messageOf(e)));
+    folderPending.current = false;
+    settle(key);
   }, [newFolderName, here.id, refresh, items]);
 
   /** The rows as shown, sorted once per change to what is here or to the order. */
@@ -1773,7 +1777,9 @@ export function DriveView() {
    * read the folder's state as it is when they run.
    */
   const latest = useRef({ rows, picked, pickedSet, run, openItem, rename, moveAll });
-  latest.current = { rows, picked, pickedSet, run, openItem, rename, moveAll };
+  useLayoutEffect(() => {
+    latest.current = { rows, picked, pickedSet, run, openItem, rename, moveAll };
+  });
   const rowActions = useMemo<DriveRowActions>(
     () => ({
       click: (item, e) => {
@@ -1850,8 +1856,7 @@ export function DriveView() {
   // folder, Ctrl-[ and Ctrl-] go back and forward, F2 renames, Ctrl-D duplicates, Ctrl-C and
   // Ctrl-V copy and paste (Ctrl-Alt-V moves), Delete moves to Recently Deleted, Ctrl-A selects
   // all, and Space shows the selected file large, as Quick Look does.
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  keys.current = (e: KeyboardEvent) => {
+  const keys = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented || inTrash || inRecents) return;
     if (renaming || creatingFolder || moving || info) return;
     // Ctrl-F, as Finder's Command-F: to the search field, from anywhere in the folder.
@@ -1955,17 +1960,16 @@ export function DriveView() {
       e.preventDefault();
       setPeeking(true);
     }
-  };
+  });
   // The mouse's own Back and Forward buttons, as every file manager takes them.
-  const sideButton = useRef<(e: MouseEvent) => void>(() => {});
-  sideButton.current = (e: MouseEvent) => {
+  const sideButton = useEffectEvent((e: MouseEvent) => {
     if (inTrash || inRecents || (e.button !== 3 && e.button !== 4)) return;
     e.preventDefault();
     travel(e.button === 3 ? -1 : 1);
-  };
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => keys.current(e);
-    const onMouse = (e: MouseEvent) => sideButton.current(e);
+    const onKey = (e: KeyboardEvent) => keys(e);
+    const onMouse = (e: MouseEvent) => sideButton(e);
     window.addEventListener("keydown", onKey);
     window.addEventListener("mouseup", onMouse);
     return () => {
@@ -2439,7 +2443,7 @@ type DriveRowActions = {
 };
 
 /** What a folder holds, or a file weighs, in the Size column. */
-const sizeText = (item: DriveItem) =>
+const sizeText = ({ t, plural }: Words, item: DriveItem) =>
   isContainer(item)
     ? item.childCount === null ? "" : t(`drive.item${plural(item.childCount)}`, { count: item.childCount })
     : fileSize(item.size);
@@ -2517,7 +2521,8 @@ const DriveRow = memo(function DriveRow({
   actions: DriveRowActions;
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const words = useI18n();
+  const { t } = words;
   const selected = useIsChosen(chosen, item.drivewsid);
   const container = isContainer(item);
   if (renaming) {
@@ -2595,9 +2600,9 @@ const DriveRow = memo(function DriveRow({
             )}
           </span>
           <span className="drive-name">{driveName(item)}</span>
-          <span className="drive-meta drive-kind">{kindName(item)}</span>
-          <span className="drive-meta">{sizeText(item)}</span>
-          <span className="drive-meta">{modified(item.modifiedAt ?? item.createdAt)}</span>
+          <span className="drive-meta drive-kind">{kindName(words, item)}</span>
+          <span className="drive-meta">{sizeText(words, item)}</span>
+          <span className="drive-meta">{modified(words, item.modifiedAt ?? item.createdAt)}</span>
         </button>
         <span className="drive-row-actions">
           <button
@@ -2631,11 +2636,13 @@ function QuickLook({ item, thumb, busy, onOpen, onClose }: {
   onOpen: () => void;
   onClose: () => void;
 }) {
+  const words = useI18n();
+  const { t } = words;
   const container = isContainer(item);
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
-  const facts = [kindName(item), sizeText(item)].filter(Boolean).join(", ");
-  const when = modified(item.modifiedAt ?? item.createdAt);
+  const facts = [kindName(words, item), sizeText(words, item)].filter(Boolean).join(", ");
+  const when = modified(words, item.modifiedAt ?? item.createdAt);
   return (
     <Portal>
       <div className="modal-veil drive-peek-veil" onClick={onClose}>
@@ -2675,6 +2682,7 @@ function MoveDialog({
   onCancel: () => void;
   onMove: (destinationId: string) => void;
 }) {
+  const { t } = useI18n();
   const [trail, setTrail] = useState<Crumb[]>([{ id: DRIVE_ROOT, name: t("drive.title") }]);
   const [folders, setFolders] = useState<DriveItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -2686,23 +2694,26 @@ function MoveDialog({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    (async () => {
-      try {
-        await api.driveSyncFolder(here.id);
-        const fresh = await api.driveChildren(here.id);
-        if (!cancelled) {
-          setFolders(
-            (Array.isArray(fresh) ? fresh : []).filter(
-              (i) => isContainer(i) && !moving.has(i.drivewsid)
-            )
-          );
-        }
-      } catch {
-        if (!cancelled) setFolders([]);
-      } finally {
+    api
+      .driveSyncFolder(here.id)
+      .then(() => api.driveChildren(here.id))
+      .then(
+        (fresh) => {
+          if (!cancelled) {
+            setFolders(
+              (Array.isArray(fresh) ? fresh : []).filter(
+                (i) => isContainer(i) && !moving.has(i.drivewsid)
+              )
+            );
+          }
+        },
+        () => {
+          if (!cancelled) setFolders([]);
+        },
+      )
+      .finally(() => {
         if (!cancelled) setLoading(false);
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };

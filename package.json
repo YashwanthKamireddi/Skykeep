@@ -1,13 +1,14 @@
 {
   "name": "quince",
   "private": true,
-  "version": "0.1.60",
+  "version": "0.1.61",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "live": "tauri dev --no-watch --config '{\"build\":{\"devUrl\":\"http://localhost:5273\",\"beforeDevCommand\":\"npm run dev\"}}'",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "lint": "oxlint",
     "licences": "node scripts/licences.mjs",
     "tauri": "tauri"
   },
@@ -20,21 +21,22 @@
     "prosemirror-model": "1.25.12",
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.42.6",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@babel/core": "^7.29.19",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@tauri-apps/cli": "~2.12.6",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "axe-core": "^4.13.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "oxlint": "^1.97.0",
     "playwright": "^1.63.0",
-    "typescript": "^5.7.2",
-    "vite": "^6.4.5"
-  },
-  "allowScripts": {
-    "esbuild@0.25.12": true
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
   }
 }

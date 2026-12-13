@@ -29,6 +29,9 @@ pub fn ensure_webview() {
     if tauri::webview_version().is_ok() {
         return;
     }
+    // Whatever comes of it, this launch ending here is WebView2's doing, never an update's: not
+    // counted against one on trial (rollback.rs).
+    crate::rollback::ended();
     let asked = ask(
         "Skykeep needs Microsoft Edge WebView2 to show its windows, and it isn't working on \
          this PC. It may be missing or damaged, even if Windows lists it as installed.\n\n\
@@ -178,9 +181,10 @@ fn restart() -> ! {
     std::process::exit(0);
 }
 
-/// A message in Windows' own message box, with OK, as news rather than an error.
+/// A message in Windows' own message box, with OK, as news rather than an error: also what a
+/// launch that goes back to the version kept from before says (rollback.rs).
 #[cfg(windows)]
-fn tell_info(text: &str) {
+pub(crate) fn tell_info(text: &str) {
     use windows::core::PCWSTR;
     use windows::Win32::UI::WindowsAndMessaging::{
         MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND,

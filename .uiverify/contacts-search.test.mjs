@@ -65,9 +65,9 @@ test("the list's order: last name, a company by its name, no name last", () => {
     { ...card("3", null, null), company: "Acme", isCompany: true },
     card("5", "Ann", "Bose"),
   ];
-  assert.deepEqual(sortedContacts(book).map((c) => c.guid), ["3", "5", "2", "1", "4"]);
-  assert.equal(letterOf(book[2]), "E");
-  assert.equal(letterOf(book[1]), "#");
-  assert.equal(firstContact(book)?.guid, "3");
-  assert.equal(firstContact([]), undefined);
+  assert.deepEqual(sortedContacts(book, "last").map((c) => c.guid), ["3", "5", "2", "1", "4"]);
+  assert.equal(letterOf(book[2], "last"), "E");
+  assert.equal(letterOf(book[1], "last"), "#");
+  assert.equal(firstContact(book, "last")?.guid, "3");
+  assert.equal(firstContact([], "last"), undefined);
 });

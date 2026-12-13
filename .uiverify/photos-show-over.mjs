@@ -11,7 +11,7 @@ const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
 const b = await engine.launch();
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${engineName} ${m}`); if (!p) failures++; };
-// The app's loopback video server, as photos-video.mjs plays it.
+// The app's loopback video server, as the viewer plays from it.
 const clip = new URL("./clip.webm", import.meta.url);
 const len = fs.statSync(clip).size;
 const server = http.createServer((req, res) => {

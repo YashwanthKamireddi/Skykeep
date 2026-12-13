@@ -31,7 +31,8 @@ export function Unsent({
   onResend: (r: RefusedChange) => void;
   onDiscard: (r: RefusedChange) => void;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const r = refused[0];
   if (!r) return null;
   const more = refused.length - 1;
@@ -44,7 +45,7 @@ export function Unsent({
       <TriangleAlert className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />
       <div className="unsent-body">
         {/* Apple's reason already says what was not saved; `what` names it for a reader. */}
-        <p aria-label={t("unsent.didntTake", { what: changeWords(r) ?? what, reason: r.reason })}>
+        <p aria-label={t("unsent.didntTake", { what: changeWords(words, r) ?? what, reason: r.reason })}>
           {r.reason}
           {more > 0 ? t("unsent.andMore", { count: more }) : ""}
         </p>

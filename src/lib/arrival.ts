@@ -37,11 +37,15 @@ function watchInput() {
  * person's own changes are on their way (the outbox), and for a moment after.
  */
 export function useArrivals(box: RefObject<HTMLElement | null>, ids: readonly string[], scope: string, busy = false, attr = "data-guid") {
-  watchInput();
   const last = useRef<{ scope: string; ids: Set<string> } | null>(null);
   const busyUntil = useRef(-Infinity);
-  if (busy) busyUntil.current = Infinity;
-  else if (busyUntil.current === Infinity) busyUntil.current = performance.now() + OWN_MS;
+  // Before the arrivals below, in the same commit: busy holds off fading for as long as it
+  // lasts, and for a moment once it ends.
+  useLayoutEffect(() => {
+    watchInput();
+    if (busy) busyUntil.current = Infinity;
+    else if (busyUntil.current === Infinity) busyUntil.current = performance.now() + OWN_MS;
+  }, [busy]);
   useLayoutEffect(() => {
     const was = last.current;
     last.current = { scope, ids: new Set(ids) };
@@ -56,5 +60,5 @@ export function useArrivals(box: RefObject<HTMLElement | null>, ids: readonly st
       const esc = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id;
       fadeIn(el.querySelector<HTMLElement>(`[${attr}="${esc}"]`), { duration: FADE_MS });
     }
-  }, [ids, scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [box, ids, scope, attr]);
 }

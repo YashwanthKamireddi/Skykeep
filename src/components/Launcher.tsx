@@ -12,9 +12,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { SYNCED, type ServiceReport } from "../lib/ipc";
 import { freshness } from "../lib/sync";
-import { appName, useI18n, t } from "../lib/i18n";
-import { withHourCycle } from "../lib/hourCycle";
+import { useI18n, type Words } from "../lib/i18n";
 import { shortFailure } from "../lib/failureWords";
+import { useTick } from "../lib/inUse";
 import notesIcon from "../assets/apps/notes.png";
 import remindersIcon from "../assets/apps/reminders.png";
 import calendarIcon from "../assets/apps/calendar.png";
@@ -42,11 +42,12 @@ export const APPS = [
   { service: "photos", key: "photos", name: "Photos", icon: photosIcon },
 ] as const;
 
-const time = (seconds: number) =>
+const time = ({ withHourCycle }: Words, seconds: number) =>
   new Date(seconds * 1000).toLocaleTimeString(undefined, withHourCycle({ hour: "numeric", minute: "2-digit" }));
 
 /** What a tile says it holds. */
-function holds(key: string, s: Summary | null, driveFree: string | null): string {
+function holds(words: Words, key: string, s: Summary | null, driveFree: string | null): string {
+  const { t } = words;
   if (!s) return " ";
   switch (key) {
     case "notes":
@@ -59,7 +60,7 @@ function holds(key: string, s: Summary | null, driveFree: string | null): string
         : t("launcher.nothingDueToday");
     case "calendar":
       return s.nextEvent
-        ? `${time(s.nextEvent.startsAt)} · ${s.nextEvent.title}`
+        ? `${time(words, s.nextEvent.startsAt)} · ${s.nextEvent.title}`
         : s.eventsToday
           ? s.eventsToday === 1
             ? t("launcher.eventsTodayOne")
@@ -79,17 +80,20 @@ function holds(key: string, s: Summary | null, driveFree: string | null): string
 /** How fresh a tile's app is — the states the Sync list said, word for word. */
 
 function fresh(
+  words: Words,
   r: ServiceReport | undefined,
   syncing: boolean,
+  now: number,
 ): { text: string; full: string; state: "clean" | "working" | "trouble" | "idle" } {
+  const { t } = words;
   const said = (text: string, state: "clean" | "working" | "trouble" | "idle") => ({ text, full: text, state });
   if (!r) return said(syncing ? t("common.updating") : t("sync.notSyncedYet"), syncing ? "working" : "idle");
-  if (r.outcome === "failed") return { text: shortFailure(r.detail), full: r.detail ?? t("launcher.didntUpdate"), state: "trouble" };
-  if (r.outcome === "paused") return said(t("launcher.syncsWhenApproved", { when: freshness(r.lastSyncedAt ?? null) }), "idle");
+  if (r.outcome === "failed") return { text: shortFailure(words, r.detail), full: r.detail ?? t("launcher.didntUpdate"), state: "trouble" };
+  if (r.outcome === "paused") return said(t("launcher.syncsWhenApproved", { when: freshness(words, r.lastSyncedAt ?? null, now) }), "idle");
   if (r.outcome === "preparing") return said(t("launcher.preparing"), "idle");
   if (syncing && !r.lastSyncedAt) return said(t("common.loading"), "working");
   if (!r.lastSyncedAt) return said(t("sync.notSyncedYet"), "idle");
-  return said(freshness(r.lastSyncedAt), syncing ? "working" : "clean");
+  return said(freshness(words, r.lastSyncedAt, now), syncing ? "working" : "clean");
 }
 
 export function Launcher({
@@ -101,7 +105,10 @@ export function Launcher({
   syncing: boolean;
   driveFree: string | null;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t, appName } = words;
+  // The tiles' "Updated 4 min ago" moves on by itself.
+  const now = useTick(30_000);
   const [summary, setSummary] = useState<Summary | null>(null);
   const read = useCallback(() => {
     void invoke<Summary>("launcher_summary").then(setSummary, () => {});
@@ -141,8 +148,10 @@ export function Launcher({
       <div className="launcher-grid" role="group" aria-label={t("launcher.appsGridAria")}>
         {offered.map((a, i) => {
           const f = fresh(
+            words,
             services.find((s) => s.service === a.service),
             syncing,
+            now,
           );
           const name = appName(a.service) ?? a.name;
           return (
@@ -168,12 +177,12 @@ export function Launcher({
                   move(offered.length - 1);
                 }
               }}
-              aria-label={`${name}. ${holds(a.key, summary, driveFree)}. ${f.full}`}
+              aria-label={`${name}. ${holds(words, a.key, summary, driveFree)}. ${f.full}`}
               title={f.full !== f.text ? f.full : undefined}
             >
               <img className="launch-icon" src={a.icon} alt="" draggable={false} />
               <span className="launch-name">{name}</span>
-              <span className="launch-holds">{holds(a.key, summary, driveFree)}</span>
+              <span className="launch-holds">{holds(words, a.key, summary, driveFree)}</span>
               <span className="launch-fresh">
                 <span className="launch-dot" aria-hidden="true" />
                 <span className="launch-fresh-text">{f.text}</span>

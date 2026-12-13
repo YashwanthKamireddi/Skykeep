@@ -5,9 +5,9 @@
  * one local midnight to the next — twenty-three or twenty-five hours on the two days a clock
  * moves, which is why nothing here adds a fixed 86,400 seconds.
  */
-import { t } from "../../lib/i18n.ts";
+import type { Words } from "../../lib/i18n.ts";
 import type { CalendarEvent } from "../../lib/ipc";
-import { midnight, timeText, twelveHourClock } from "../../lib/when.ts";
+import { midnight } from "../../lib/when.ts";
 
 export const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -70,7 +70,7 @@ export function weekStartChoice(): WeekStartChoice {
 
 /**
  * The locale dates are written in: the system's (LC_TIME before LANG, src-tauri/src/appearance.rs),
- * which the backend puts in every window before its first line runs (main.rs, "time-locale"),
+ * which the backend puts in every window before its first line runs (lib.rs, "time-locale"),
  * so the first frame already has the right week; else the engine's language.
  */
 function systemTimeLocale(): string | null {
@@ -179,21 +179,36 @@ export function setWorkingDay(starts: number, ends: number) {
   }
   store(DAY_ENDS_KEY, String(ends));
 }
-/** The days a week shows: all seven, or Monday to Friday. */
-export const weekShown = (week: Date[]) =>
-  daysPerWeek() === 5 ? week.filter((d) => d.getDay() !== 0 && d.getDay() !== 6) : week;
 export function onWeekChange(run: () => void): () => void {
   window.addEventListener(WEEK_CHANGED, run);
   return () => window.removeEventListener(WEEK_CHANGED, run);
 }
-export const isWeekend = (d: Date) => WEEK.weekend.includes(d.getDay());
+
+/**
+ * The week as Calendar draws it — its first day and weekend, the days shown and the working
+ * day — as one value, a new one only when one of them changes. Read with `useSyncExternalStore`
+ * and `onWeekChange` while drawing and handed to what lays the views out, so a view drawn
+ * with it is drawn again when Settings changes it.
+ */
+export type WeekSettings = WeekInfo & { days: DaysPerWeek; workday: { starts: number; ends: number } };
+let settings: WeekSettings | null = null;
+// Read again after a change, before the views hear of it: this listener is the first added.
+if (typeof window !== "undefined") window.addEventListener(WEEK_CHANGED, () => (settings = null));
+export function weekSettings(): WeekSettings {
+  settings ??= { firstDay: WEEK.firstDay, weekend: WEEK.weekend, days: daysPerWeek(), workday: workingDay() };
+  return settings;
+}
+export const isWeekend = (d: Date, weekend: number[]) => weekend.includes(d.getDay());
+/** The days a week shows: all seven, or Monday to Friday. */
+export const weekShown = (week: Date[], days: DaysPerWeek) =>
+  days === 5 ? week.filter((d) => d.getDay() !== 0 && d.getDay() !== 6) : week;
 
 /** The day on or before `d` that a week starts on here — Sunday in the US, Monday in Europe. */
-export const startOfWeek = (d: Date, firstDay = WEEK.firstDay) =>
+export const startOfWeek = (d: Date, firstDay: number) =>
   addDays(midnight(d), -((d.getDay() - firstDay + 7) % 7));
 
 /** The six weeks a month shows: from the week holding the 1st, forty-two days. */
-export function monthDays(anchor: Date, firstDay = WEEK.firstDay): Date[] {
+export function monthDays(anchor: Date, firstDay: number): Date[] {
   const start = startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1), firstDay);
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
@@ -366,7 +381,7 @@ export function placeDayWith(
 export const snap = (minutes: number, step = 15) => Math.round(minutes / step) * step;
 
 /** "9 AM", "Noon", "3 PM" — the hour labels in the viewer's own clock. */
-export function hourLabel(hour: number, twelve = twelveHourClock()): string {
+export function hourLabel({ t, timeText, twelveHourClock }: Words, hour: number, twelve = twelveHourClock()): string {
   // "Noon" is a twelve-hour clock's word; a 24-hour one writes 12:00 like every other hour.
   if (twelve && hour === 12) return t("calendar.noon");
   const d = new Date(2024, 0, 1, hour);
@@ -375,7 +390,7 @@ export function hourLabel(hour: number, twelve = twelveHourClock()): string {
 
 /** "9:30 AM", with ":00" left off, as Calendar writes a time — on a twelve-hour clock. A
  *  24-hour one keeps it: "14:00", never a bare "14". */
-export const clock = (s: number, twelve = twelveHourClock()) => {
+export const clock = ({ timeText, twelveHourClock }: Words, s: number, twelve = twelveHourClock()) => {
   const text = timeText(dateOf(s), { hour: "numeric", minute: "2-digit", hourCycle: twelve ? "h12" : "h23" });
   return twelve ? text.replace(/:00(?=\D|$)/, "") : text;
 };
@@ -474,7 +489,7 @@ export function endAfter(zone: string, startsAt: number, end: number): number {
  * start on Monday (the week holding the year's first Thursday is 1), and elsewhere the week
  * holding 1 January is 1 — the US way, and the way a Sunday- or Saturday-first calendar counts.
  */
-export function weekNumber(weekStart: Date, firstDay = WEEK.firstDay): number {
+export function weekNumber(weekStart: Date, firstDay: number): number {
   const start = midnight(weekStart);
   if (firstDay === 1) {
     const thursday = addDays(start, (4 - start.getDay() + 7) % 7);

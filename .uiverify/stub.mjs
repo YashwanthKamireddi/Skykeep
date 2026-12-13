@@ -161,6 +161,96 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
     // One store, so a write to either is seen by both.
     demo.noteList = noteList; demo.reminderItems = reminderItems;
   }
+  // Connections (src-tauri/src/connections.rs): other programs using the library through
+  // Skykeep. A suite gives its own before this reads them: `__connections` (rows, an id and a
+  // name being enough), `__approvals` (changes waiting, as the card's ApprovalView) and
+  // `__activity` (Activity's lines). Every command is kept in `__connCalls`, and what the broker
+  // would do on its own is played in with `__connAsk(view)` (a change asks), `__connUse(id,
+  // service)` (a request arrives) and `__connExpire(id)` (a wait runs out). Answers and
+  // refusals are the backend's own words, so the screen is tested against what it will be told.
+  const now = () => Math.floor(Date.now() / 1000);
+  const SERVICES_SHOWN = ["notes", "reminders", "calendar", "contacts"];
+  const RANK = { off: 0, read: 1, add: 2, full: 3 };
+  // quince-connect policy.rs `decide`, for the `can` each connection is shown with.
+  const decideVerb = (level, verb, ask) => {
+    const r = RANK[level] ?? 0;
+    const askOr = ask ? "ask" : "allow";
+    if (verb === "read") return r >= 1 ? "allow" : "deny";
+    if (verb === "create") return r >= 2 ? askOr : "deny";
+    if (verb === "edit" || verb === "complete") return r >= 3 ? askOr : "deny";
+    if (verb === "delete") return r >= 3 ? "ask" : "deny";
+    return "deny";
+  };
+  const connRows = () => (window.__connRows ??= (window.__connections ?? []).map((c, i) => ({
+    id: `c${i + 1}`, name: "Claude", kind: "mcp", createdAt: now() - 3 * 86400, lastUsedAt: null, removedAt: null,
+    pausedAt: null, pausedWhy: null, askChanges: true, askAfterOthers: true, changeLimit: 20, pauseUnused: true,
+    oldKeyAt: null, access: [], ...c })));
+  const connView = (c) => ({ ...c, access: c.access.map(([s, l]) => [s, l]),
+    can: Object.fromEntries(SERVICES_SHOWN.map((s) => {
+      const level = c.access.find(([x]) => x === s)?.[1] ?? "off";
+      return [s, Object.fromEntries(["read", "create", "edit", "complete", "delete", "share"].map((v) => [v, decideVerb(level, v, c.askChanges)]))];
+    })) });
+  // A card's sentences come in English and in parts (quince-connect words.rs), as the broker
+  // sends them; the screen says the parts.
+  const approvalOf = (a) => {
+    const destructive = a.verb === "delete";
+    return { clientId: "c1", clientName: "Claude", service: "reminders", verb: "create", title: "Claude wants to add a reminder to Groceries",
+      action: { act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" },
+      items: [{ title: "Buy milk", detail: null, about: null, full: null }], why: null, others: null, shared: null, sharedIn: null,
+      consequence: null, consequenceKey: null, destructive, defaultButton: destructive ? "deny" : "allow", allowForAWhile: null, allowFor: null,
+      notificationActions: destructive || (a.items?.length ?? 1) > 1 ? ["review"] : ["allow", "deny"],
+      createdAt: now(), expiresAt: now() + 180, ...a };
+  };
+  const approvalRows = () => (window.__approvalRows ??= (window.__approvals ?? []).map(approvalOf));
+  const activityRows = () => (window.__activityRows ??= (window.__activity ?? []).map((l, i) => ({
+    id: i + 1, clientId: "c1", at: now() - 60, service: "reminders", tool: "reminders_create", what: "write",
+    sentence: "added “Buy milk” to Groceries", items: "[]", count: 1, reason: null, requestId: null, changes: [],
+    // In parts beside its English, as the broker keeps it; a line given a sentence and no parts
+    // is one kept before lines had them, and shows its sentence.
+    words: l.sentence === undefined ? { key: "did", act: "reminderAdd", service: "reminders", verb: "create", count: 1, title: "Buy milk", place: "Groceries" } : null,
+    ...l })));
+  // connections.rs `ActivityView`: who it was, as they are named now, and where the write stands.
+  const lineView = (l) => {
+    const who = connRows().find((c) => c.id === l.clientId);
+    const any = (s) => l.changes.some((c) => c.state === s);
+    const state = l.what !== "write" || l.changes.length === 0 ? null
+      : any("refused") ? "refused" : any("waiting") ? "waiting" : l.changes.every((c) => c.state === "undone") ? "undone" : "synced";
+    return { ...l, changes: l.changes.map((c) => ({ ...c })), clientName: who?.name ?? "", clientRemoved: !who || who.removedAt !== null,
+      state, canUndo: state === "waiting" || state === "synced" };
+  };
+  const connTell = (event, payload = null) => setTimeout(() => window.__emit?.(event, payload), 0);
+  // What the broker does to whatever a connection waited on once its access changes: denied.
+  const denyWaitingFor = (client) => {
+    const rows = approvalRows();
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i].clientId !== client) continue;
+      const [gone] = rows.splice(i, 1);
+      connTell("quince://connections-settled", { id: gone.id });
+    }
+  };
+  const liveConnection = (id) => {
+    const c = connRows().find((x) => x.id === id && x.removedAt === null);
+    if (!c) throw "That connection was removed.";
+    return c;
+  };
+  window.__connAsk = (view) => {
+    const a = approvalOf(view);
+    approvalRows().push(a);
+    window.__emit?.("quince://connections-approval", a);
+    window.__emit?.("quince://connections-changed", null);
+  };
+  window.__connUse = (id, service) => {
+    const c = connRows().find((x) => x.id === id);
+    if (c) c.lastUsedAt = now();
+    window.__emit?.("quince://connections-using", { clientId: id, name: c?.name ?? "", service, at: now() });
+  };
+  window.__connExpire = (id) => {
+    const rows = approvalRows();
+    const at = rows.findIndex((a) => a.id === id);
+    if (at >= 0) rows.splice(at, 1);
+    window.__emit?.("quince://connections-settled", { id });
+    window.__emit?.("quince://connections-changed", null);
+  };
   // Tauri's event plugin keeps this beside the internals: an unlisten (React's development
   // mode unmounts every effect once) calls it.
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
@@ -197,20 +287,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           // A heavy account, for measuring: `window.__manyEvents = n` adds n events spread over
           // the year around today, several a day.
           const n = window.__manyEvents ?? 0;
-          // A subscription's fixtures: two matches this week, read-only.
-          const subbed = (window.__subs ?? []).flatMap((x) => [
-            { guid: `quince:sub:${x.id}:m1:1`, calendarGuid: `quince:sub:${x.id}`, title: "Arsenal v Chelsea", location: "Emirates Stadium",
-              startsAt: base + DAY + 8 * HOUR, endsAt: base + DAY + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
-            { guid: `quince:sub:${x.id}:m2:1`, calendarGuid: `quince:sub:${x.id}`, title: "Liverpool v Spurs", location: null,
-              startsAt: base + 2 * DAY + 8 * HOUR, endsAt: base + 2 * DAY + 10 * HOUR, allDay: false, timezone: "Europe/London", url: null, notes: null, etag: null },
-          ]);
           // A suite's own events at fixed moments (`window.__fixedEvents`), for a given day —
           // and, with `__eventsSlow` set, only those inside the range asked for, answered that
           // many milliseconds late, as a library read over a range is.
           const slow = window.__eventsSlow ?? 0;
           if (slow) await new Promise((r) => setTimeout(r, slow));
           const fixed = (window.__fixedEvents ?? []).filter((e) => !slow || (e.endsAt > args.from && e.startsAt < args.to));
-          if (!n) return [...events, ...subbed, ...fixed];
+          if (!n) return [...events, ...fixed];
           const extra = (window.__extra ??= Array.from({ length: n }, (_, i) => ({
             guid: `many${i}`, calendarGuid: i % 2 ? "work" : "home", title: `Event ${i}`, location: null,
             startsAt: base + Math.floor((i - n / 2) / 8) * DAY + (8 + (i % 8)) * HOUR, endsAt: base + Math.floor((i - n / 2) / 8) * DAY + (9 + (i % 8)) * HOUR,
@@ -233,76 +316,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           return null;
         }
         case "calendar_list": {
-          const subCals = (window.__subs ?? []).map((x, i) => ({ guid: `quince:sub:${x.id}`, title: x.title, colour: x.colour, ctag: null, sortOrder: 800 + i, enabled: true, writable: false, isDefault: false }));
-          return [...(window.__cals ??= calendars.map((c) => ({ ...c }))).map((c) => ({ ...c })), ...subCals];
+          return (window.__cals ??= calendars.map((c) => ({ ...c }))).map((c) => ({ ...c }));
         }
-        // Calendars subscribed to by address (calendar tests). `window.__feedFails` makes the
-        // next subscribe refuse, as a wrong address is refused.
-        // Calendar accounts other than iCloud (calendar-accounts). `window.__davFails` makes the
-        // next add refuse; `window.__davApproved` is the person approving in their browser.
-        case "dav_accounts": return (window.__davAccounts ?? []).map((x) => ({ ...x }));
-        case "nextcloud_begin": {
-          (window.__davWrites ??= []).push({ begin: args.server });
-          if (window.__davFails) throw window.__davFails;
-          window.__davApproved = false;
-          return `https://${args.server}/index.php/login/v2/flow/abc`;
-        }
-        case "nextcloud_finish": {
-          window.__davCancelled = false;
-          while (!window.__davApproved && !window.__davCancelled) await new Promise((r) => setTimeout(r, 20));
-          if (window.__davCancelled) throw "cancelled";
-          const account = { id: "n1", kind: "nextcloud", title: "Nextcloud", server: "https://cloud.example.org", username: "felix",
-            home: "https://cloud.example.org/remote.php/dav/calendars/felix/", hosts: ["cloud.example.org"], syncedAt: 1, problem: null, needsSignIn: false };
-          (window.__davAccounts ??= []).push(account);
-          (window.__cals ??= calendars.map((c) => ({ ...c }))).push(
-            { guid: "quince:dav:n1:aaa", title: "Familie", colour: "#0082c9", ctag: "1", sortOrder: 500, enabled: true, writable: true, isDefault: false },
-            { guid: "quince:dav:n1:bbb", title: "Team (shared)", colour: "#65db39", ctag: "1", sortOrder: 501, enabled: true, writable: false, isDefault: false },
-          );
-          return { ...account };
-        }
-        case "nextcloud_reopen": { (window.__davWrites ??= []).push({ reopen: true }); return null; }
-        case "nextcloud_cancel": { (window.__davWrites ??= []).push({ cancel: true }); window.__davCancelled = true; return null; }
-        case "caldav_add": {
-          (window.__davWrites ??= []).push({ caldav: { server: args.server, username: args.username } });
-          if (window.__davFails) throw window.__davFails;
-          const account = { id: "c1", kind: "caldav", title: args.server, server: `https://${args.server}`, username: args.username,
-            home: `https://${args.server}/dav/`, hosts: [args.server], syncedAt: 1, problem: null, needsSignIn: false };
-          (window.__davAccounts ??= []).push(account);
-          return { ...account };
-        }
-        case "dav_refresh": { (window.__davWrites ??= []).push({ refresh: args.id }); return null; }
-        case "dav_remove": {
-          (window.__davWrites ??= []).push({ remove: args.id });
-          window.__davAccounts = (window.__davAccounts ?? []).filter((a) => a.id !== args.id);
-          window.__cals = (window.__cals ?? []).filter((c) => !c.guid.startsWith(`quince:dav:${args.id}:`));
-          return null;
-        }
-        case "calendar_subscriptions": return (window.__subs ?? []).map((x) => ({ ...x }));
-        case "calendar_subscribe": {
-          (window.__subWrites ??= []).push({ subscribe: args.url });
-          if (window.__feedFails) throw window.__feedFails;
-          const sub = { id: `s${(window.__subs ?? []).length + 1}`, url: String(args.url).replace(/^webcal:/i, "https:"),
-            title: "Premier League", colour: "#ff9500", refreshMinutes: 1440, fetchedAt: Math.floor(Date.now() / 1000), problem: null };
-          (window.__subs ??= []).push(sub);
-          return { ...sub };
-        }
-        case "calendar_subscription_update": {
-          (window.__subWrites ??= []).push({ update: args });
-          const x = (window.__subs ?? []).find((y) => y.id === args.id);
-          if (x && args.title) x.title = args.title;
-          if (x && args.colour) x.colour = args.colour;
-          if (x && args.refreshMinutes !== null && args.refreshMinutes !== undefined) x.refreshMinutes = args.refreshMinutes;
-          return null;
-        }
-        case "calendar_unsubscribe": {
-          (window.__subWrites ??= []).push({ unsubscribe: args.id });
-          window.__subs = (window.__subs ?? []).filter((y) => y.id !== args.id);
-          return null;
-        }
-        case "calendar_subscription_refresh": {
-          const x = (window.__subs ?? []).find((y) => y.id === args.id);
-          return { ...x, fetchedAt: Math.floor(Date.now() / 1000) };
-        }
+        // Calendars subscribed to by address, and accounts other than iCloud: none here.
+        case "dav_accounts": return [];
+        case "calendar_subscriptions": return [];
         case "calendar_create": {
           const cals = (window.__cals ??= calendars.map((c) => ({ ...c })));
           if (cals.some((c) => c.title === args.title)) throw `A calendar with the name \u201c${args.title}\u201d already exists.`;
@@ -357,8 +375,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (!calendarFixture) return [];
           return [...dueReminders, ...(window.__dueExtra ?? []).filter((r) => r.dueAt >= args.from && r.dueAt < args.to)];
         case "reminder_create":
-          // Kept, as Apple keeps it, with what the view implied.
+          // Kept, as Apple keeps it, with what the view implied; after a slow network's wait
+          // when a test asks for one (`__createDelay`), to see what shows before Apple answers.
           {
+            if (window.__createDelay) await new Promise((r) => setTimeout(r, window.__createDelay));
             // Numbered on from the fixture, never twice: one moved away by a reorder does not
             // free its number for the next.
             window.__madeSeq = (window.__madeSeq ?? reminderItems.length - 1) + 1;
@@ -474,6 +494,16 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (list && hex) list.colour = hex;
           return null;
         }
+        // A list's icon: kept on the list, as Apple keeps it; `__emblemRefused` turns it down.
+        case "reminder_list_emblem": {
+          (window.__listEmblemWrites ??= []).push([args.listGuid, args.emblem]);
+          // `__emblemHold`: Apple's answer waits until the suite calls `__emblemRelease()`.
+          if (window.__emblemHold) await new Promise((r) => { window.__emblemRelease = r; });
+          if (window.__emblemRefused) throw "Apple didn’t take the change. Try again in a moment.";
+          const list = reminderLists.find((l) => l.guid === args.listGuid);
+          if (list) list.emblem = args.emblem;
+          return null;
+        }
         // Sort By: kept on the list, as the library keeps it; `__sortRefused` turns it down.
         case "reminder_list_sort": {
           (window.__listSorts ??= []).push([args.listGuid, args.sorting]);
@@ -554,6 +584,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             // "Pasta\n", "Dinner for ", a #tag, " tonight": the tag one inline attachment in its line.
             const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
             return [{ ...plain(6), style: 0 }, plain(11), { ...plain(1), attachment: "H1" }, plain(8)];
+          }
+          if (args.guid === "nV" || args.guid === "nV2") {
+            // "Plan\n", "Above\n", a divider line, "\n", "Below\n", then "---" typed as words.
+            const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
+            return [{ ...plain(5), style: 0 }, plain(6), { ...plain(1), attachment: "V1" }, plain(1), plain(6), plain(3)];
           }
           if (args.guid === "nD") {
             const plain = (length) => ({ length, style: null, indent: 0, checked: null, bold: false, italic: false, underline: false, strike: false, link: null });
@@ -752,6 +787,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__tagNote && !noteList.some((n) => n.guid === "nG"))
             noteList.unshift({ guid: "nG", folderGuid: "f1", title: "Pasta", snippet: "", body: "Pasta\nDinner for \uFFFC tonight",
               locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789600000, etag: null });
+          // Opt-in: a note with a divider line in it (Edit › Insert Divider Line), and a line of
+          // dashes typed as words; and the same note shared read-only, drawn by FormattedBody.
+          if (window.__dividerNote && !noteList.some((n) => n.guid === "nV"))
+            noteList.unshift({ guid: "nV", folderGuid: "f1", title: "Plan", snippet: "", body: "Plan\nAbove\n\uFFFC\nBelow\n---",
+              locked: false, editable: true, pinned: false, createdAt: null, modifiedAt: 1789800000, etag: null },
+              { guid: "nV2", folderGuid: "f1", title: "Plan (shared)", snippet: "", body: "Plan\nAbove\n\uFFFC\nBelow\n---",
+              locked: false, editable: false, pinned: false, createdAt: null, modifiedAt: 1789790000, etag: null });
           // Opt-in: a note with a web page saved into it (Share › Notes), as a phone saves one.
           if (window.__savedLinkNote && !noteList.some((n) => n.guid === "nW"))
             noteList.unshift({ guid: "nW", folderGuid: "f1", title: "Reading", snippet: "", body: "Reading\n\uFFFC\uFFFC\nend",
@@ -788,6 +830,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (args.id === "L1") return { id: "L1", uti: "public.url", kind: "link", filename: null, title: "Rust 2024 edition guide", width: null, height: null, size: null, hasPreview: false, url: "https://www.example.org/guide" };
           if (args.id === "L2") return { id: "L2", uti: "public.url", kind: "link", filename: null, title: "A local file", width: null, height: null, size: null, hasPreview: false, url: null };
           if (args.id === "H1") return { id: "H1", uti: "com.apple.notes.inlinetextattachment.hashtag", kind: "inline", filename: null, title: "#Recipes", width: null, height: null, size: null, hasPreview: false };
+          // A divider line: an inline attachment, as note_media.rs kind_of reads its type.
+          if (args.id === "V1") return { id: "V1", uti: "com.apple.notes.inlinetextattachment.dividerline", kind: "inline", filename: null, title: "---", width: null, height: null, size: null, hasPreview: false };
           if (args.id === "D1") return { id: "D1", uti: "com.apple.paper", kind: "drawing", filename: null, title: null, width: 768, height: 621, size: null, hasPreview: true };
           if (args.id === "U1") return { id: "U1", uti: "com.apple.notes.table", kind: "table", filename: null, title: null, width: null, height: null, size: 1116, hasPreview: false };
           // Any other id a table is drawn for (note_table answers it): a table, as the backend
@@ -819,6 +863,12 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             screenshots: live.filter((p) => p.subtype === 3), panoramas: live.filter((p) => p.subtype === 1), portrait: live.filter((p) => p.rendered === 8), recentlyDeleted: all.filter((p) => p.deleted),
             hidden: all.filter((p) => !p.deleted && p.hidden),
             rated: live.filter((p) => (p.rating ?? 0) > 0).sort((a, b) => b.rating - a.rating || b.takenAt - a.takenAt),
+            // Media Types by the library's own rules (photos.rs view_query): a burst once, as
+            // its chosen photo (or whole, its choice gone), as ONE_PER_BURST shows it.
+            livePhotos: live.filter((p) => p.kind === "live"),
+            bursts: live.filter((p) => p.burst && (p.burstPick || !live.some((q) => q.burst === p.burst && q.burstPick))),
+            raw: live.filter((p) => /raw-image$/i.test(p.uti ?? "")),
+            animated: live.filter((p) => (p.uti ?? "").toLowerCase() === "com.compuserve.gif"),
           };
           if (cmd === "photos_counts") return Object.entries(views).map(([k, v]) => [k, v.length]);
           // A read that takes its time, so a test can have it land after another view is chosen.
@@ -1022,7 +1072,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "photo_play": (window.__plays ??= []).push(args); return null;
         case "video_base": return window.__videoBase ?? null;
         case "video_support": return window.__videoSupport ?? { h264: true, hevc: true, missing: [] };
-        // `__carriesTint`: answered as the app answers for a see-through window (main.rs
+        // `__carriesTint`: answered as the app answers for a see-through window (lib.rs
         // window_tint), the window carrying a frosted page's tint; otherwise as outside the app.
         case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return window.__carriesTint ? args.alpha !== undefined && args.alpha < 255 : null;
         case "window_fullscreen": (window.__fullscreen ??= []).push(args.on); return args.on;
@@ -1636,6 +1686,147 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "app_open": case "app_reveal": case "settings_open":
           (window.__windows ??= []).push({ cmd, ...(args ?? {}) });
           return null;
+        // A note's own window asked for (apps.rs note_window_open), recorded the same way.
+        case "note_window_open":
+          (window.__windows ??= []).push({ cmd, ...(args ?? {}), savesBefore: (window.__noteSaves ?? []).length });
+          return null;
+        // The window plugin, as a page asks it: each title set and each close, recorded.
+        case "plugin:window|set_title": (window.__titles ??= []).push(args.value); return null;
+        case "plugin:window|close": (window.__closed ??= []).push(args.label); return null;
+        // Connections, as connections.rs answers (see `connRows` above).
+        case "connections_list":
+          (window.__connCalls ??= []).push([cmd, args]);
+          if (window.__connListFails) throw window.__connListFails;
+          return connRows().map(connView);
+        case "connections_add": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const name = String(args.name ?? "").trim();
+          if (!name || [...name].length > 60) throw "A connection needs a name of 1 to 60 characters.";
+          if (args.kind !== "mcp") throw "Only AI apps can be connected so far.";
+          if (window.__connAddFails) throw window.__connAddFails;
+          const rows = connRows();
+          let n = rows.length + 1;
+          while (rows.some((c) => c.id === `c${n}`)) n++;
+          const row = { id: `c${n}`, name, kind: "mcp", createdAt: now(), lastUsedAt: null, removedAt: null, pausedAt: null, pausedWhy: null,
+            askChanges: true, askAfterOthers: true, changeLimit: 20, pauseUnused: true, oldKeyAt: null, access: [] };
+          rows.push(row);
+          const key = `skc1_c${n}_0123456789abcdef0123456789abcdef`;
+          const command = "/usr/bin/skykeep";
+          const env = { SKYKEEP_CONNECTION: key };
+          connTell("quince://connections-changed");
+          return { connection: connView(row), setup: { command, args: ["mcp"], env,
+            json: JSON.stringify({ mcpServers: { skykeep: { command, args: ["mcp"], env } } }, null, 2),
+            claudeCode: `claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=${key} -- ${command} mcp` } };
+        }
+        case "connections_rename": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const name = String(args.name ?? "").trim();
+          if (!name || [...name].length > 60) throw "A connection needs a name of 1 to 60 characters.";
+          const c = liveConnection(args.id);
+          c.name = name;
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_set_level": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          if (!(args.level in RANK)) throw "A level is off, read, add or full.";
+          if (window.__levelFails) throw window.__levelFails;
+          const c = liveConnection(args.id);
+          c.access = c.access.filter(([s]) => s !== args.service);
+          if (args.level !== "off") c.access.push([args.service, args.level]);
+          c.access.sort(([a], [b]) => SERVICES_SHOWN.indexOf(a) - SERVICES_SHOWN.indexOf(b));
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_set_options": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const c = liveConnection(args.id);
+          const o = args.options ?? {};
+          for (const k of ["askChanges", "askAfterOthers", "pauseUnused"]) if (typeof o[k] === "boolean") c[k] = o[k];
+          if (typeof o.changeLimit === "number") c.changeLimit = Math.max(0, o.changeLimit);
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_pause": case "connections_resume": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const c = liveConnection(args.id);
+          if (cmd === "connections_pause" && c.pausedAt === null) Object.assign(c, { pausedAt: now(), pausedWhy: "you" });
+          if (cmd === "connections_resume") Object.assign(c, { pausedAt: null, pausedWhy: null, lastUsedAt: Math.max(c.lastUsedAt ?? 0, now()) });
+          denyWaitingFor(c.id);
+          connTell("quince://connections-changed");
+          return connView(c);
+        }
+        case "connections_remove": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          denyWaitingFor(args.id);
+          const c = connRows().find((x) => x.id === args.id && x.removedAt === null);
+          if (c) Object.assign(c, { removedAt: now(), access: [] });
+          connTell("quince://connections-changed");
+          return null;
+        }
+        case "connections_approvals":
+          (window.__connCalls ??= []).push([cmd, args]);
+          return approvalRows().filter((a) => a.expiresAt > now()).map((a) => ({ ...a, items: a.items.map((i) => ({ ...i })) }));
+        case "connections_decide": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const rows = approvalRows();
+          const at = rows.findIndex((a) => a.id === args.id && a.expiresAt > now());
+          // `__decideFails`: the answer reaches the broker a moment after the change stopped
+          // waiting (its time ran out, or the app stopped it), as a race can have it.
+          if (at < 0 || window.__decideFails) throw window.__decideFails ?? "This request is no longer waiting: it was answered, it timed out, or the AI app stopped it.";
+          const [a] = rows.splice(at, 1);
+          (window.__decisions ??= []).push({ id: a.id, allow: args.allow, forAWhile: args.forAWhile ?? null });
+          // What the broker records once the request hears the answer: the change, or a no.
+          const lines = activityRows();
+          const id = Math.max(0, ...lines.map((l) => l.id)) + 1;
+          const wants = a.title.replace(`${a.clientName} wants to `, "");
+          // In parts, as the broker keeps the line beside its English (words.rs `Line`).
+          const words = (key) => (a.action ? { key, ...a.action } : null);
+          lines.push(args.allow
+            ? { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "write", words: words("did"),
+                sentence: a.did ?? `did what it asked: ${wants}`, items: JSON.stringify(a.items.map((i, n) => ({ id: `made-${n}`, title: i.title }))),
+                count: a.items.length, reason: null, requestId: null,
+                changes: a.items.map((_, n) => ({ id: id * 100 + n, activityId: id, outboxId: id * 100 + n, service: a.service, record: `made-${n}`, kind: "create", ownEntry: true, state: "waiting" })) }
+            : { id, clientId: a.clientId, at: now(), service: a.service, tool: a.tool ?? "reminders_create", what: "denied", words: words("wanted"),
+                sentence: `wanted to ${wants}`, items: "[]", count: 0, requestId: null, changes: [],
+                reason: "The person didn't allow this change in Skykeep (or didn't answer within 3 minutes). Nothing was changed." });
+          connTell("quince://connections-settled", { id: a.id });
+          connTell("quince://connections-changed");
+          return null;
+        }
+        case "connections_activity": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          if (window.__activityFails) throw window.__activityFails;
+          let lines = activityRows().slice().sort((a, b) => b.id - a.id);
+          if (args.client) lines = lines.filter((l) => l.clientId === args.client);
+          if (args.before !== null && args.before !== undefined) lines = lines.filter((l) => l.id < args.before);
+          return lines.slice(0, Math.min(500, Math.max(1, args.limit ?? 50))).map(lineView);
+        }
+        case "connections_undo": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const refusal = window.__undoRefusals?.[args.activity];
+          if (refusal) throw refusal;
+          const line = activityRows().find((l) => l.id === args.activity && l.what === "write");
+          if (!line) throw "There is no change to undo there.";
+          const open = line.changes.filter((c) => c.state !== "undone");
+          if (open.length === 0) throw "This change is already undone.";
+          if (open.every((c) => c.state === "refused")) throw "Apple refused this change, so nothing changed in iCloud.";
+          const dropped = open.every((c) => c.state === "waiting");
+          for (const c of open) if (c.state !== "refused") { c.state = "undone"; c.outboxId = null; }
+          connTell("quince://connections-changed");
+          return dropped ? "Undone before it was sent: iCloud never had it." : "Undone: the opposite change is on its way to iCloud.";
+        }
+        case "connections_clear_activity": {
+          (window.__connCalls ??= []).push([cmd, args]);
+          const lines = activityRows();
+          const kept = lines.filter((l) => l.changes.some((c) => c.state === "waiting"));
+          lines.splice(0, lines.length, ...kept);
+          connTell("quince://connections-changed");
+          return null;
+        }
         default: throw new Error(`unstubbed command: ${cmd}`);
       }
     },

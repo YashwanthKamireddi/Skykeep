@@ -13,7 +13,7 @@
  * The scrubber follows the film every frame (the engine's own timeupdate comes four times a
  * second, and a progress bar that jumps reads as a stutter), and dragging it seeks as it goes.
  */
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { turnStyle, type Turn } from "../../lib/ipc";
@@ -41,6 +41,7 @@ export function VideoPlayer({
   shape: { w: number; h: number };
   onError: () => void;
 }) {
+  const { t } = useI18n();
   const film = useRef<HTMLVideoElement | null>(null);
   const fill = useRef<HTMLDivElement | null>(null);
   const knob = useRef<HTMLDivElement | null>(null);

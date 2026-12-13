@@ -2,9 +2,8 @@
  * Adjust Date and Time, as icloud.com's: the photo, the timezone the times are in, the original
  * date, and the one to give it — to the second. Save only once it is a different, real date.
  */
-import { dateLocale, pad2 } from "../../lib/when";
-import { withHourCycle } from "../../lib/hourCycle";
-import { t } from "../../lib/i18n";
+import { pad2 } from "../../lib/when";
+import { useI18n } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { X } from "lucide-react";
@@ -22,6 +21,7 @@ const zone = () => {
 };
 
 export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (takenAt: number) => void; onClose: () => void }) {
+  const { dateLocale, t, withHourCycle } = useI18n();
   const sheetRef = useRef<HTMLFormElement | null>(null);
   useModalFocus(sheetRef);
   const [value, setValue] = useState(() => local(photo.takenAt));

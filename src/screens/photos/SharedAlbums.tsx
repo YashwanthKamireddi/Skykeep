@@ -5,8 +5,7 @@
  * a card opens the album in the grid, to look through, copy and save. Making albums, adding to
  * them and comments come once Apple's ways of writing them are mapped.
  */
-import { t } from "../../lib/i18n";
-import { dateLocale } from "../../lib/when";
+import { useI18n, type Words } from "../../lib/i18n";
 import { EmptyState } from "../../components/EmptyState";
 import { PaneTitle } from "../../components/PaneTitle";
 import { useEffect, useState } from "react";
@@ -15,7 +14,7 @@ import { api, pictureSrc, type SharedAlbum } from "../../lib/ipc";
 import { useRevision } from "../../lib/sync";
 
 /** When an album ends, as icloud.com says it: "Expires November 19". */
-function expiry(at: number | null): string | null {
+function expiry({ t, dateLocale }: Words, at: number | null): string | null {
   if (!at) return null;
   return t("photos.expires", { date: new Date(at * 1000).toLocaleDateString(dateLocale(), { month: "long", day: "numeric" }) });
 }
@@ -30,6 +29,8 @@ function Cover({ id }: { id: string | null }) {
 }
 
 export function SharedAlbums({ onError, onOpen }: { onError: (message: string) => void; onOpen: (album: SharedAlbum) => void }) {
+  const words = useI18n();
+  const { t } = words;
   const [albums, setAlbums] = useState<SharedAlbum[] | null>(null);
   // Read again whenever a sync changed Photos: an album new, changed or gone redraws the page.
   const revision = useRevision("photos");
@@ -59,7 +60,7 @@ export function SharedAlbums({ onError, onOpen }: { onError: (message: string) =
               as text, never as something to press. */}
           {(albums ?? []).map((a) => {
             const name = a.title ?? t("photos.sharedAlbum");
-            const ends = expiry(a.expiresAt);
+            const ends = expiry(words, a.expiresAt);
             return (
               <button key={a.zone} type="button" className="px-card" aria-label={name} onClick={() => onOpen(a)}>
                 <span className="px-card-pic">

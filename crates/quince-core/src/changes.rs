@@ -68,6 +68,8 @@ const PLACES: &[(&str, &str, Option<&str>, bool)] = &[
 /// kept from the rows themselves, and the queues that say their own changes.
 const UNSEEN: &[&str] = &[
     "sync_state",
+    // Whom a share reaches: read by Connections when it asks, never by a screen.
+    "shares",
     "search_docs",
     "outbox",
     "photo_uploads",

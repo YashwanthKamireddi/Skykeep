@@ -56,6 +56,51 @@ pub fn note(line: &str) {
     }
 }
 
+/// Where the engine's `quiet!` lines go while diagnostics are on: the app's log, a few a minute
+/// from each place at most. Given where in the code the line is said, and the line.
+pub type Quiet = fn(&'static str, std::fmt::Arguments<'_>);
+static QUIET: OnceLock<Quiet> = OnceLock::new();
+
+/// Sends `quiet!` lines to `sink` while diagnostics are on. Set once per run.
+pub fn set_quiet(sink: Quiet) {
+    let _ = QUIET.set(sink);
+}
+
+/// A `quiet!` line: on the terminal in a development build, and to the log while diagnostics
+/// are on. A release build said nothing, so a background loop failing for days (the drive
+/// watch, the outbox, uploads) left nothing for a report (health audit #13).
+pub fn quiet(at: &'static str, line: std::fmt::Arguments<'_>) {
+    if cfg!(debug_assertions) {
+        eprintln!("{line}");
+    }
+    if on() {
+        if let Some(sink) = QUIET.get() {
+            sink(at, line);
+        }
+    }
+}
+
+/// A line of the engine's own words made safe for the log, word by word: an address as its
+/// host and path with ids put as `…` and never its query, and any other word that could be an
+/// address or an id as `…`.
+#[must_use]
+pub fn public(text: &str) -> String {
+    text.split(' ')
+        .map(|word| {
+            let core = word.trim_matches(|c: char| "()[]{}<>,;:'\"".contains(c));
+            if core.is_empty() {
+                return word.to_string();
+            }
+            match reqwest::Url::parse(core) {
+                Ok(url) if url.has_host() => word.replace(core, &place(&url)),
+                _ if id_like(core) => word.replace(core, "…"),
+                _ => word.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A part of a path that names something of the person's rather than an endpoint: long, or
 /// mostly digits, or shaped like an id.
 fn id_like(part: &str) -> bool {

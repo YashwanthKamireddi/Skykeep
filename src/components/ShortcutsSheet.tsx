@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/ipc";
-import { t, useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key } from "../lib/i18n";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
 
@@ -130,7 +130,7 @@ const SHORTCUTS: { app: Key; key: string; rows: Row[] }[] = [
 ];
 
 export function ShortcutsSheet({ front, onClose }: { front: string | null; onClose: () => void }) {
-  useI18n();
+  const { t } = useI18n();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheetRef);
   // An app's own window shows its own keys and those that work everywhere, nothing of the

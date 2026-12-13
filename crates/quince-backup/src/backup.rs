@@ -25,8 +25,10 @@ use quince_sync::library_lock::LibraryLock;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+use crate::folder_download as fd;
 
 const FOLDER_KEY: &str = "backup.folder";
 const HIDDEN_KEY: &str = "backup.hidden";
@@ -60,10 +62,19 @@ static SKIPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Why album folders were left out or unfinished on the last pass (a drive with no hard links).
 static ALBUMS_NOTE: Mutex<Option<String>> = Mutex::new(None);
 
-/// iCloud Drive's tree is walked folder by folder, so it is gone through only when due: once at
-/// launch, when Drive's change feed says something changed, and when backup is turned on or set
-/// again. Photos' own pass, one query when nothing is new, runs after every Photos sync.
-static DRIVE_DUE: AtomicBool = AtomicBool::new(true);
+/// iCloud Drive's tree is walked folder by folder, so it is gone through only when due: whole
+/// once at launch, when backup is turned on or set again, when Drive's change feed has a gap,
+/// and once a day; otherwise only the folders the feed says changed (`Scope`). Photos' own
+/// pass, one query when nothing is new, runs after every Photos sync.
+static DRIVE_DUE: Mutex<Due> = Mutex::new(Due::Whole);
+/// Where every folder of iCloud Drive went in the backup, kept from this run's last whole pass
+/// on: what a pass of only the folders that changed goes by. `None` until a whole pass placed
+/// every folder, and after a pass that could not read one.
+static DRIVE_TREE: Mutex<Option<HashMap<String, fd::Spot>>> = Mutex::new(None);
+/// When the last whole pass of iCloud Drive began: a whole one is due again a day on, a safety
+/// net under the change feed.
+static DRIVE_WHOLE_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+const WHOLE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 static DRIVE_RUNNING: AtomicBool = AtomicBool::new(false);
 /// How iCloud Drive's last pass ended: the files it couldn't copy, if any.
 static DRIVE_NOTE: Mutex<Option<String>> = Mutex::new(None);
@@ -294,7 +305,7 @@ pub async fn set<H: Host>(
             stop.stop();
         }
     } else {
-        DRIVE_DUE.store(true, Ordering::SeqCst);
+        drive_due();
     }
     kick(host);
     Ok(status(host).await)
@@ -312,10 +323,45 @@ pub async fn set_shared<H: Host>(host: &H, on: bool) -> Result<Status, String> {
     Ok(status(host).await)
 }
 
-/// iCloud Drive changed at Apple (its change feed): gone through again on the next pass. The
-/// caller kicks a pass after.
+/// What of iCloud Drive the next pass goes through.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Due {
+    Nothing,
+    /// The folders Drive's change feed named.
+    Folders(HashSet<String>),
+    Whole,
+}
+
+impl Due {
+    fn and(self, other: Due) -> Due {
+        match (self, other) {
+            (Due::Whole, _) | (_, Due::Whole) => Due::Whole,
+            (Due::Nothing, d) | (d, Due::Nothing) => d,
+            (Due::Folders(mut a), Due::Folders(b)) => {
+                a.extend(b);
+                Due::Folders(a)
+            }
+        }
+    }
+}
+
+fn add_due(due: Due) {
+    let mut now = DRIVE_DUE.lock().unwrap_or_else(PoisonError::into_inner);
+    *now = std::mem::replace(&mut *now, Due::Nothing).and(due);
+}
+
+/// iCloud Drive gone through whole on the next pass: what changed is not known (the change
+/// feed lost its place, or a zone was read for the first time). The caller kicks a pass after.
 pub fn drive_due() {
-    DRIVE_DUE.store(true, Ordering::SeqCst);
+    add_due(Due::Whole);
+}
+
+/// Items of iCloud Drive changed at Apple (its change feed), each by the folder it is in now:
+/// those folders gone through on the next pass. An item whose folder is not known (`None`)
+/// makes it a whole pass. The caller kicks a pass after.
+pub fn drive_changed(folders: &[Option<String>]) {
+    let named: Option<HashSet<String>> = folders.iter().cloned().collect();
+    add_due(named.map_or(Due::Whole, Due::Folders));
 }
 
 /// Copy what isn't copied yet, if backup is on: at launch, when Photos changed, when turned on.
@@ -373,22 +419,55 @@ async fn pass<H: Host>(host: &H) -> Result<(), String> {
     if shared {
         shared_pass(host, &folder).await?;
     }
-    if drive && DRIVE_DUE.swap(false, Ordering::SeqCst) {
-        if let Err(e) = drive_pass(host, &folder).await {
-            // Due again: the next pass (two minutes on) carries on where this one stopped.
-            DRIVE_DUE.store(true, Ordering::SeqCst);
-            return Err(e);
+    if drive {
+        let due = std::mem::replace(
+            &mut *DRIVE_DUE.lock().unwrap_or_else(PoisonError::into_inner),
+            Due::Nothing,
+        );
+        if due != Due::Nothing {
+            if let Err(e) = drive_pass(host, &folder, due.clone()).await {
+                // Due again: the next pass (two minutes on) carries on where this one stopped.
+                add_due(due);
+                return Err(e);
+            }
         }
     }
     Ok(())
 }
 
-/// iCloud Drive's whole tree into `folder/iCloud Drive`, carried on in place every time by the
-/// same engine as a Drive folder's download (folder_download.rs): any size, safe names, whole
-/// files only, unchanged files left alone. A file changed in iCloud since keeps the version it
-/// had, in `folder/Earlier versions`. Nothing is ever deleted.
-async fn drive_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
-    use crate::folder_download as fd;
+/// The walk a pass makes for what is `due`: only the folders that changed, when this run has
+/// placed every folder and the day's whole pass is not due; `None` for a whole walk.
+fn scope_for(due: Due) -> Option<fd::Scope> {
+    let Due::Folders(changed) = due else {
+        return None;
+    };
+    let fresh = DRIVE_WHOLE_AT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some_and(|at| at.elapsed() < WHOLE_EVERY);
+    let placed = DRIVE_TREE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .filter(|_| fresh)?;
+    fd::Scope::plan(changed, placed)
+}
+
+/// iCloud Drive's tree into `folder/iCloud Drive` — whole, or only what changed (`due`) —
+/// carried on in place every time by the same engine as a Drive folder's download
+/// (folder_download.rs): any size, safe names, whole files only, unchanged files left alone. A
+/// file changed in iCloud since keeps the version it had, in `folder/Earlier versions`.
+/// Nothing is ever deleted.
+async fn drive_pass<H: Host>(host: &H, folder: &Path, due: Due) -> Result<(), String> {
+    let scope = scope_for(due);
+    if scope.as_ref().is_some_and(|s| !s.reaches_anything()) {
+        return Ok(());
+    }
+    if scope.is_none() {
+        *DRIVE_WHOLE_AT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(std::time::Instant::now());
+    }
     let ((http, drivews, params), docws) = host.drive().await?;
     let drive = fd::Drive {
         http,
@@ -427,6 +506,7 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
             .collect()
     };
     let copied = Mutex::new(Vec::new());
+    let walked = Mutex::new(fd::Walked::default());
     let stop = fd::Stop::default();
     if let Ok(mut s) = DRIVE_STOP.lock() {
         *s = Some(stop.clone());
@@ -478,6 +558,8 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
             earlier: &earlier,
             known: &known,
             copied: &copied,
+            scope: scope.as_ref(),
+            walked: &walked,
         }),
     };
     let report = fd::run(&drive, request, counting, &stop).await;
@@ -492,15 +574,59 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
         let mut library = host.library().lock().await;
         library.backup_copied(&copied).map_err(|e| e.to_string())?;
     }
+    let walked = walked.into_inner().unwrap_or_else(|e| e.into_inner());
+    let whole_tree = report
+        .as_ref()
+        .is_ok_and(|r| r.problem.is_none() && !r.cancelled)
+        && walked.missed == 0;
+    {
+        // What the next pass of only what changed goes by: every folder's place, kept only
+        // while it is known for every folder.
+        let mut tree = DRIVE_TREE.lock().unwrap_or_else(PoisonError::into_inner);
+        let placed = walked.folders.into_iter();
+        *tree = match (&scope, tree.take()) {
+            (None, _) if whole_tree => Some(placed.collect()),
+            (Some(_), Some(mut tree)) if whole_tree => {
+                tree.extend(placed);
+                Some(tree)
+            }
+            _ => None,
+        };
+    }
     let report = report?;
     if let Some(problem) = report.problem {
         return Err(problem);
     }
-    // Kept for the next launch: what the backup holds of iCloud Drive.
+    // Kept for the next launch: what the backup holds of iCloud Drive. A pass of what changed
+    // adds what it copied anew to what the last pass counted.
     let done = DRIVE_NOW.lock().map(|c| *c).unwrap_or_default();
     {
         let mut library = host.library().lock().await;
-        let _ = library.set_state(DRIVE_LAST_KEY, &format!("{},{}", done.files, done.bytes));
+        let (files, bytes) = if scope.is_none() {
+            (done.files, done.bytes)
+        } else {
+            let last = library
+                .state(DRIVE_LAST_KEY)
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            let mut parts = last.split(',').map(|p| p.parse::<u64>().unwrap_or(0));
+            let (mut files, mut bytes) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+            for c in &copied {
+                let size = u64::try_from(c.size).unwrap_or(0);
+                match known.get(&c.item) {
+                    Some(was) => {
+                        bytes = (bytes + size).saturating_sub(u64::try_from(was.size).unwrap_or(0));
+                    }
+                    None => {
+                        files += 1;
+                        bytes += size;
+                    }
+                }
+            }
+            (files, bytes)
+        };
+        let _ = library.set_state(DRIVE_LAST_KEY, &format!("{files},{bytes}"));
     }
     let missed = report.failed.len() + report.more_failed;
     if let Ok(mut n) = DRIVE_NOTE.lock() {

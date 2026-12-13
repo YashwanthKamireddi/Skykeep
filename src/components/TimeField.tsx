@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { timeText, twelveHourClock } from "../lib/when";
-import { useHourCycle } from "../lib/hourCycle";
+import { twelveHourClock } from "../lib/when";
+import { useI18n, type Words } from "../lib/i18n";
 import { composing } from "../lib/keys";
 
 /**
@@ -28,8 +28,8 @@ export function TimeField({
   className?: string;
 }) {
   // Drawn again when the clock changes (Settings › Time Format, or the desktop's).
-  useHourCycle();
-  const shown = formatTime(hours, minutes);
+  const words = useI18n();
+  const shown = formatTime(words, hours, minutes);
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
 
@@ -73,7 +73,7 @@ export function TimeField({
   );
 }
 
-function formatTime(hours: number, minutes: number): string {
+function formatTime({ timeText }: Words, hours: number, minutes: number): string {
   const d = new Date(2000, 0, 1, hours, minutes);
   return timeText(d, { hour: "numeric", minute: "2-digit" });
 }

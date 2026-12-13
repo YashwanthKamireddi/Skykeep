@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { dismissToast, toast } from "../components/Toast";
-import { t } from "./i18n";
+import { useI18n } from "./i18n";
 import { overlayOpen } from "./screen";
 
 /** One delete that can still be taken back, and what the toast said about it. */
@@ -22,13 +22,16 @@ export function useUndoDelete<T>(
   undo: (step: T) => unknown,
   { inside, editing }: { inside?: string; editing?: () => boolean } = {},
 ) {
+  const { t } = useI18n();
   const [last, setLast] = useState<Undoable<T> | null>(null);
+  // Set with `last`, at each place it changes, so a key pressed before the redraw sees it.
   const lastRef = useRef(last);
-  lastRef.current = last;
   const undoRef = useRef(undo);
-  undoRef.current = undo;
   const editingRef = useRef(editing);
-  editingRef.current = editing;
+  useLayoutEffect(() => {
+    undoRef.current = undo;
+    editingRef.current = editing;
+  });
   const counter = useRef(0);
 
   // Taken back once: the toast's button and the key both end here, and the toast goes with it.
@@ -39,12 +42,13 @@ export function useUndoDelete<T>(
     void undoRef.current(u.step);
   }, []);
 
+  // The toast says Undo in the language of the moment it is shown.
+  const show = useEffectEvent((u: Undoable<T>) => toast({ message: u.message, action: { label: t("common.undo"), run: () => take(u) } }));
   useEffect(() => {
     if (!last) return undefined;
-    const u = last;
-    const id = toast({ message: u.message, action: { label: t("common.undo"), run: () => take(u) } });
+    const id = show(last);
     return () => dismissToast(id);
-  }, [last, take]);
+  }, [last]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -2,8 +2,8 @@
  * The rules Notes' list and editor follow, kept apart from drawing them so they can be tested.
  */
 import type { Note } from "../../lib/ipc";
-import { dateText, midnight, timeText } from "../../lib/when.ts";
-import { t } from "../../lib/i18n.ts";
+import { midnight } from "../../lib/when.ts";
+import type { Words } from "../../lib/i18n.ts";
 
 const daysBetween = (from: Date, to: Date) =>
   Math.round((midnight(to).getTime() - midnight(from).getTime()) / 864e5);
@@ -30,7 +30,7 @@ const byTitle = new Intl.Collator(undefined, { sensitivity: "base", numeric: tru
  * groups (as Notes does). A group with nothing in it is not shown. Notes with no date at all
  * come last, under Earlier, whatever the order.
  */
-export function groupNotes(notes: Note[], now = new Date(), order: NoteOrder = DEFAULT_ORDER): Section[] {
+export function groupNotes({ t, dateText }: Words, notes: Note[], now = new Date(), order: NoteOrder = DEFAULT_ORDER): Section[] {
   const dateOf = (n: Note) => (order.by === "created" ? n.createdAt : n.modifiedAt) ?? null;
   const sorted = [...notes].sort((a, b) =>
     order.by === "title"
@@ -80,7 +80,7 @@ export function groupNotes(notes: Note[], now = new Date(), order: NoteOrder = D
 }
 
 /** The date a row shows: the time today, "Yesterday", the weekday this week, else the date. */
-export function listDate(seconds: number | null, now = new Date()): string {
+export function listDate({ t, dateText, timeText }: Words, seconds: number | null, now = new Date()): string {
   if (seconds === null) return "";
   const when = new Date(seconds * 1000);
   const ago = daysBetween(when, now);
@@ -91,7 +91,7 @@ export function listDate(seconds: number | null, now = new Date()): string {
 }
 
 /** The date at the top of the editor: "30 September 2026 at 10:02 PM". */
-export function editorDate(seconds: number | null): string {
+export function editorDate({ t, dateText, timeText }: Words, seconds: number | null): string {
   if (seconds === null) return "";
   const when = new Date(seconds * 1000);
   const day = dateText(when, { day: "numeric", month: "long", year: "numeric" });

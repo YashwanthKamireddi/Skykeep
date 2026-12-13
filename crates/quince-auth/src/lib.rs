@@ -10,14 +10,12 @@
 //!    A webview never asks for one, so it has nothing to persist and signs you out. We store
 //!    it in the OS keyring.
 
-/// What went wrong, said on the terminal in a development build only, and never with anything
-/// of the person's in it — no names, record ids, addresses or Apple's answers. A release build
-/// says nothing at all: Quince keeps no diagnostics and sends none anywhere.
+/// What went wrong in the background, never with anything of the person's in it — no names,
+/// record ids, addresses or Apple's answers: on the terminal in a development build, and in the
+/// diagnostics log while the person has it on (`diag::quiet`), so a report shows it.
 macro_rules! quiet {
     ($($t:tt)*) => {
-        if cfg!(debug_assertions) {
-            eprintln!($($t)*);
-        }
+        $crate::diag::quiet(concat!(file!(), ":", line!()), format_args!($($t)*))
     };
 }
 
@@ -595,6 +593,10 @@ fn base_oauth_headers(
     put("x-apple-oauth-response-mode", "web_message");
     put("x-apple-oauth-response-type", "code");
     put("x-apple-oauth-state", client_id);
+    // Since 11 Dec 2026 idmsa answers /signin/init with a bare 503 unless the frame id is
+    // sent, and names the same value as the state, as icloud.com's sign-in frame does
+    // (icloud-photos-downloader#1557, Skykeep #627 #628 #630).
+    put("x-apple-frame-id", client_id);
     put("x-apple-widget-key", WIDGET_KEY);
     if let Some(v) = scnt {
         put("scnt", v);
@@ -2882,6 +2884,11 @@ mod tests {
             "/signin/init must not send a session id"
         );
         assert_eq!(init.get("origin").unwrap(), ROOT_T);
+        // Without it Apple refuses every sign-in with 503 (11 Dec 2026, #630).
+        assert_eq!(
+            init.get("x-apple-frame-id").unwrap(),
+            init.get("x-apple-oauth-state").unwrap()
+        );
     }
 
     /// The first retry should be nearly free; repeated failures must back off hard, because

@@ -1,6 +1,6 @@
-# What both Windows jobs (windows.yml: tests, build) need before they compile, in one place:
-# Node and the window's files, the Tauri versions checked, Rust with its cache, and the HEIC
-# decoder. The checkout stays in each job, before this.
+# What every Windows job that compiles (windows.yml: tests, explorer, build; rust-caches.yml)
+# needs first, in one place: Node and the window's files, the Tauri versions checked, Rust with
+# its cache, and the HEIC decoder. The checkout stays in each job, before this.
 name: Windows setup
 description: Node, the interface build, Rust and libheif for a Windows build of Skykeep
 
@@ -12,6 +12,16 @@ inputs:
   save:
     description: Keep this run's caches ("true" only for main's own commit, on main)
     default: "false"
+  # Which compiled crates: the installers' (release mode, "windows-release") or the tests'
+  # (unoptimised, "windows-test"). Two builds of the same crates, so two caches.
+  cache:
+    description: The Rust cache to use, windows-release or windows-test
+    default: windows-release
+  # The window's files built here, for a job that compiles the app crate itself (it embeds them).
+  # Not for `tauri build`, which builds them again first (tauri.conf.json beforeBuildCommand).
+  frontend:
+    description: Build the window's files ("false" when `tauri build` builds them)
+    default: "true"
 
 runs:
   using: composite
@@ -36,11 +46,10 @@ runs:
           console.log(`@tauri-apps/api ${npm}, tauri crate ${rust}`);
           if (mm(npm) !== mm(rust)) { console.error("Tauri npm package and crate differ: align them"); process.exit(1); }'
     - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-    # One cache for both jobs: the tests and the installers compile the same crates in release
-    # mode with the same flags, so whichever finishes first keeps it for the next run.
+    # Keyed by the lockfile; rust-caches.yml keeps both caches current on main.
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
-        shared-key: windows-release
+        shared-key: ${{ inputs.cache }}
         # Saved from main's own commit only: a tag's or a branch's copy is never read again, and
         # only fills the repository's 10 GB of caches until main's own are evicted.
         save-if: ${{ inputs.save == 'true' }}
@@ -67,5 +76,6 @@ runs:
         path: C:\vcpkg\installed
         key: vcpkg-libheif-default-x64-windows-static-v1
     # The window's files must exist for the app crate to compile.
-    - shell: bash
+    - if: inputs.frontend == 'true'
+      shell: bash
       run: npm run build

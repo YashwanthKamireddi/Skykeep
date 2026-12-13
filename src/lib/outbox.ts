@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, type OutboxStatus, type RefusedChange } from "./ipc";
-import { t, type Key } from "./i18n";
+import type { Key, Words } from "./i18n";
 
 const CHANGED = "quince://outbox-changed";
 const REFUSED = "quince://outbox-refused";
@@ -24,7 +24,7 @@ function wakeWhenOnline() {
 }
 
 /** What a refused change was, in this app's words — for a reader of the notice. */
-export function changeWords(r: Pick<RefusedChange, "service" | "kind">): string | null {
+export function changeWords({ t }: Words, r: Pick<RefusedChange, "service" | "kind">): string | null {
   const words: Record<string, Record<string, Key>> = {
     notes: { save: "outbox.notes.save", create: "outbox.notes.create", move: "outbox.notes.move", delete: "outbox.notes.delete", pin: "outbox.notes.pin" },
     reminders: { create: "outbox.reminders.create", edit: "outbox.reminders.edit", delete: "outbox.reminders.delete", done: "outbox.reminders.done", advance: "outbox.reminders.advance" },

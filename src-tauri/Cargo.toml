@@ -1,9 +1,21 @@
 [package]
 name = "quince-app"
-version = "0.1.60"
+version = "0.1.61"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+# The app is a library (src/lib.rs) and a program that only starts it (src/main.rs), as Tauri's
+# own template lays it out. "_lib": on Windows a library and a program of the same name would
+# write the same .pdb (cargo#8519). Its tests are the library's; doc comments are not examples.
+[lib]
+name = "quince_app_lib"
+doctest = false
+
+[[bin]]
+name = "quince-app"
+path = "src/main.rs"
+test = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -11,6 +23,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 quince-vfs = { path = "../crates/quince-vfs" }
+# The parts that need nothing of the app's state (system facts, the buses, crash records, file
+# grants), a crate of their own so this one compiles in less time.
+quince-desktop = { path = "../crates/quince-desktop" }
 quince-record = { path = "../crates/quince-record" }
 sha2 = "0.10"
 # Report a Problem's zip (report.rs), written by hand rather than with the zip crate: the same
@@ -20,7 +35,7 @@ crc32fast = "1.5"
 # Downloads, found before Tauri is up (crash.rs: a start that fails leaves its report there):
 # the same build Tauri resolves its own paths with.
 dirs = "7"
-# The tray is Tauri's on Windows and macOS. On Linux it is ksni's (main.rs, linux_tray): Tauri's
+# The tray is Tauri's on Windows and macOS. On Linux it is ksni's (lib.rs, linux_tray): Tauri's
 # goes through libayatana-appindicator, which never passes a click on, so a left click could
 # only ever open the menu.
 tauri = { version = "2", features = ["image-png"] }
@@ -28,6 +43,8 @@ quince-auth = { path = "../crates/quince-auth" }
 quince-core = { path = "../crates/quince-core" }
 quince-media = { workspace = true }
 quince-sync = { path = "../crates/quince-sync" }
+# Connections (connections.rs): the broker, its private channel, and `skykeep mcp`.
+quince-connect = { path = "../crates/quince-connect" }
 quince-backup = { path = "../crates/quince-backup" }
 quince-icloud = { path = "../crates/quince-icloud" }
 reqwest.workspace = true
@@ -71,9 +88,6 @@ quince-thumbs = { path = "../crates/quince-thumbs" }
 # A window's page process that crashed heard of, to load the page again (recover.rs): the same
 # build of WebView2's bindings wry already compiles.
 webview2-com = "0.39"
-# The asynchronous operations the windows crate's WinRT calls answer with (hello.rs waits on
-# Windows Hello's): the same 0.3 the windows crate itself is built on.
-windows-future = "0.3"
 # Each app its own taskbar button and the jump list's tasks (taskbar.rs), and whether this copy
 # is an MSIX package's (package.rs) and its startup task (login.rs): the shell's own calls,
 # from the same build of the crate Tauri and the toasts already compile.
@@ -82,7 +96,6 @@ windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Storage_EnhancedStorage",
     "Win32_Storage_FileSystem",
-    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
@@ -105,19 +118,12 @@ windows = { version = "0.62", features = [
     # The network back, told by Windows (outbox.rs, watch_network): an address gained or lost.
     "Win32_NetworkManagement_IpHelper",
     "Win32_System_IO",
-    # Windows Hello for the Hidden album (hello.rs): the consent verifier, owned by our window.
-    "Foundation",
-    "Security_Credentials_UI",
-    "Win32_System_WinRT",
     # Reminders' toasts with buttons (alerts.rs, notify-rust sends none on Windows), tagged so
     # one is taken back once its reminder is done elsewhere.
     "Data_Xml_Dom",
     "UI_Notifications",
-    # What Windows recorded of a run that ended without quitting (win_events.rs): the Event Log
-    # API, Event Viewer's own reader.
-    "Win32_System_EventLog",
-    # Windows' build, edition and version for the diagnostic report (system.rs).
-    "Win32_System_Registry",
+    # WinRT's own base types, which those calls are made with.
+    "Foundation",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -142,9 +148,14 @@ ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
 gtk = "0.18"
 gdk = "0.18"
 glib = "0.18"
-# The web views' memory cache sized for an app, not a browser (main.rs, app_cache): the same
+# The web views' memory cache sized for an app, not a browser (lib.rs, app_cache): the same
 # build wry already compiles, so nothing new is built.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+
+[features]
+# Only for windows.yml's rollback job, never a release: an update that can't start, one version
+# on, crashing natively a few seconds after its first page draws (rollback.rs, `proof`).
+crash-after-window = []
 
 [dev-dependencies]
 tempfile = "3"
