@@ -306,7 +306,7 @@ mod tests {
             .collect();
         assert_eq!(
             left,
-            [in_b.clone()],
+            std::slice::from_ref(&in_b),
             "a book whose guid only begins the same stays"
         );
         lib.put_dav_books("a1", &[a]).unwrap();
