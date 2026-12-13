@@ -2,7 +2,8 @@
 #   linux   — the AppImage, the .deb and .rpm (x86_64 and 64-bit ARM), the Flatpak and the
 #             signed APK (linux.yml: each installed and started, the AppImage also offline on
 #             Ubuntu 22.04 and Fedora 41);
-#   windows — the Windows pipeline (windows.yml): its tests, the .msi and .exe, the smoke test;
+#   windows — the Windows pipeline (windows.yml): its tests, the .msi and .exe, the smoke test,
+#             and the .exe for Windows on Arm (started once on an Arm machine);
 #   publish — every file that passed in one draft release with its checksums and its notes
 #             (the tag's message, then the APK's signing fingerprint); a platform whose build
 #             failed is added when re-run. Each installer is also attached
@@ -10,9 +11,9 @@
 #             what the README's releases/latest/download/ links point at.
 #
 # The in-app updater (src-tauri/src/updates.rs) reads `latest.json` from the latest published
-# release. What it can update — the AppImage, the .exe and the .msi — is signed with the
-# TAURI_SIGNING_PRIVATE_KEY secret by sign-updater.yml, a job apart from the build that runs
-# none of the build's code (a .sig beside each, with the version signed into it); publish
+# release. What it can update — the AppImage, the .exe (x64 and Arm) and the .msi — is signed
+# with the TAURI_SIGNING_PRIVATE_KEY secret by sign-updater.yml, a job apart from the build that
+# runs none of the build's code (a .sig beside each, with the version signed into it); publish
 # writes latest.json from those signatures. The .deb and .rpm are updated by package managers,
 # so they are not in it. A draft is invisible to the updater until it is published.
 #
@@ -25,7 +26,7 @@
 # Microsoft Store's too.
 #
 #   verify  — the draft read back from GitHub as a person would check it: every file there,
-#             every checksum list true, latest.json naming this version and three signed
+#             every checksum list true, latest.json naming this version and four signed
 #             installers that are in the release, the APK signed with Skykeep's own key, and
 #             notes that are the tag's. All true, it is published as the latest release; any
 #             one false, it stays a draft and the run fails, saying which.
@@ -141,7 +142,10 @@ jobs:
               '. + {($k): {url: $url, signature: ($sig | rtrimstr("\n"))}}' <<< "$platforms")
           }
           add linux-x86_64-appimage '*.AppImage'
-          add windows-x86_64-nsis '*-setup.exe'
+          # By architecture: windows.yml builds an .exe for x64 and one for Windows on Arm. An x64
+          # copy running emulated on an Arm PC asks for x86_64, and stays on the x64 one.
+          add windows-x86_64-nsis '*_x64-setup.exe'
+          add windows-aarch64-nsis '*_arm64-setup.exe'
           add windows-x86_64-msi '*.msi'
           # Offered to a share of copies that grows each day after publishing (updates.rs,
           # Rollout). A re-run on a release already published (a platform added) keeps the
@@ -179,7 +183,8 @@ jobs:
             if [ "$n" -ne 1 ]; then echo "::error::expected one '$1' for $2, found: $found"; exit 1; fi
             cp "$found" "$out/$2"
           }
-          copy '*-setup.exe' Skykeep-windows-x64-setup.exe
+          copy '*_x64-setup.exe' Skykeep-windows-x64-setup.exe
+          copy '*_arm64-setup.exe' Skykeep-windows-arm64-setup.exe
           copy '*.msi' Skykeep-windows-x64.msi
           copy '*_amd64.deb' Skykeep-linux-amd64.deb
           copy '*.x86_64.rpm' Skykeep-linux-x86_64.rpm
@@ -302,21 +307,22 @@ jobs:
           # Every file a release carries, under its versioned and its one-click name.
           for f in latest.json SHA256SUMS-android.txt SHA256SUMS-appimage.txt SHA256SUMS-flatpak.txt \
             SHA256SUMS-linux-arm64.txt SHA256SUMS-linux.txt SHA256SUMS-unversioned.txt SHA256SUMS-windows.txt \
+            SHA256SUMS-windows-arm64.txt "Skykeep_${v}_arm64-setup.exe" "Skykeep_${v}_arm64-setup.exe.sig" \
             "Skykeep-$v-1.aarch64.rpm" "Skykeep-$v-1.x86_64.rpm" "Skykeep-$v-android.apk" "Skykeep-$v-x86_64.flatpak" \
             "Skykeep_${v}_amd64.AppImage" "Skykeep_${v}_amd64.AppImage.sig" "Skykeep_${v}_amd64.deb" "Skykeep_${v}_arm64.deb" \
             "Skykeep_${v}_x64-setup.exe" "Skykeep_${v}_x64-setup.exe.sig" "Skykeep_${v}_x64_en-US.msi" "Skykeep_${v}_x64_en-US.msi.sig" \
             Skykeep-android.apk Skykeep-linux-aarch64.rpm Skykeep-linux-amd64.deb Skykeep-linux-arm64.deb \
             Skykeep-linux-x86_64.AppImage Skykeep-linux-x86_64.flatpak Skykeep-linux-x86_64.rpm \
-            Skykeep-windows-x64-setup.exe Skykeep-windows-x64.msi; do
+            Skykeep-windows-x64-setup.exe Skykeep-windows-x64.msi Skykeep-windows-arm64-setup.exe; do
             [ -s "$f" ] || fail "the draft lacks $f"
           done
           # Every checksum list true, and each one checked something.
           for f in SHA256SUMS-*.txt; do
             sha256sum --strict -c "$f" || fail "$f does not match the files"
           done
-          # The updater's file: this version, three signed installers, each one in this release.
+          # The updater's file: this version, four signed installers, each one in this release.
           jq -e --arg v "$v" '.version == $v' latest.json >/dev/null || fail "latest.json is not $v"
-          for k in linux-x86_64-appimage windows-x86_64-nsis windows-x86_64-msi; do
+          for k in linux-x86_64-appimage windows-x86_64-nsis windows-aarch64-nsis windows-x86_64-msi; do
             name=$(jq -r --arg k "$k" '.platforms[$k].url // "" | split("/") | last' latest.json)
             sig=$(jq -r --arg k "$k" '.platforms[$k].signature // ""' latest.json)
             [ -n "$name" ] && [ -s "$name" ] || fail "latest.json's $k is not a file of this release"
