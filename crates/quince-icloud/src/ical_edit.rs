@@ -17,16 +17,16 @@ use jiff::{Timestamp, ToSpan};
 use quince_core::calendar::{instant_of, wall_clock, Event};
 
 #[derive(Debug, Clone, PartialEq)]
-enum Node {
+pub(crate) enum Node {
     Line(String),
     Part(Part),
 }
 
 /// A `BEGIN:` … `END:` block, its lines as they were written.
 #[derive(Debug, Clone, PartialEq, Default)]
-struct Part {
-    name: String,
-    nodes: Vec<Node>,
+pub(crate) struct Part {
+    pub(crate) name: String,
+    pub(crate) nodes: Vec<Node>,
 }
 
 /// A line written out at no more than 75 octets, a character never cut in two.
@@ -48,14 +48,14 @@ fn name_of(line: &str) -> String {
 }
 
 impl Part {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         Self {
             name: name.into(),
             nodes: Vec::new(),
         }
     }
 
-    fn write(&self, out: &mut String) {
+    pub(crate) fn write(&self, out: &mut String) {
         fold(&format!("BEGIN:{}", self.name), out);
         for node in &self.nodes {
             match node {
@@ -66,14 +66,14 @@ impl Part {
         fold(&format!("END:{}", self.name), out);
     }
 
-    fn prop(&self, name: &str) -> Option<Property> {
+    pub(crate) fn prop(&self, name: &str) -> Option<Property> {
         self.nodes.iter().find_map(|n| match n {
             Node::Line(l) => property(l).filter(|p| p.name == name),
             Node::Part(_) => None,
         })
     }
 
-    fn props(&self, name: &str) -> Vec<Property> {
+    pub(crate) fn props(&self, name: &str) -> Vec<Property> {
         self.nodes
             .iter()
             .filter_map(|n| match n {
@@ -83,13 +83,13 @@ impl Part {
             .collect()
     }
 
-    fn remove(&mut self, name: &str) {
+    pub(crate) fn remove(&mut self, name: &str) {
         self.nodes
             .retain(|n| !matches!(n, Node::Line(l) if name_of(l) == name));
     }
 
     /// A line added after the block's own lines, before the blocks inside it.
-    fn add(&mut self, line: String) {
+    pub(crate) fn add(&mut self, line: String) {
         let at = self
             .nodes
             .iter()
@@ -99,7 +99,7 @@ impl Part {
     }
 
     /// `name` is exactly this one line, where the first of it was.
-    fn set(&mut self, name: &str, line: String) {
+    pub(crate) fn set(&mut self, name: &str, line: String) {
         let at = self
             .nodes
             .iter()
@@ -127,7 +127,7 @@ impl Part {
     }
 }
 
-fn read(text: &str) -> Option<Part> {
+pub(crate) fn read(text: &str) -> Option<Part> {
     let mut stack: Vec<Part> = Vec::new();
     for line in unfold(text) {
         let Some(p) = property(&line) else { continue };
@@ -146,7 +146,7 @@ fn read(text: &str) -> Option<Part> {
     None
 }
 
-fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     value
         .replace('\\', "\\\\")
         .replace(';', "\\;")
@@ -155,18 +155,18 @@ fn escape(value: &str) -> String {
         .replace('\n', "\\n")
 }
 
-fn utc_text(t: Timestamp) -> String {
+pub(crate) fn utc_text(t: Timestamp) -> String {
     t.to_zoned(TimeZone::UTC)
         .strftime("%Y%m%dT%H%M%SZ")
         .to_string()
 }
 
-fn at_second(seconds: i64) -> Result<Timestamp> {
+pub(crate) fn at_second(seconds: i64) -> Result<Timestamp> {
     Timestamp::from_second(seconds)
         .map_err(|_| Error::Refused("That date is out of the calendar's range.".into()))
 }
 
-fn date_text(d: Date) -> String {
+pub(crate) fn date_text(d: Date) -> String {
     d.strftime("%Y%m%d").to_string()
 }
 
@@ -318,7 +318,7 @@ fn set_details(v: &mut Part, c: &Change<'_>) {
     }
 }
 
-fn bump(v: &mut Part, now: i64) -> Result<()> {
+pub(crate) fn bump(v: &mut Part, now: i64) -> Result<()> {
     let stamp = utc_text(at_second(now)?);
     let sequence = v
         .prop("SEQUENCE")

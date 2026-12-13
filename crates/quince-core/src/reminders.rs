@@ -901,15 +901,14 @@ impl Library {
                     stamp
                 ])?;
             }
+            // A list of another account (dav.rs) was never Apple's to report: Apple's list is
+            // the whole truth about Apple's lists only.
             let keep: Vec<&str> = lists.iter().map(|l| l.guid.as_str()).collect();
-            if keep.is_empty() {
-                tx.execute("DELETE FROM reminder_lists", [])?;
-            } else {
-                tx.execute(
-                    "DELETE FROM reminder_lists WHERE guid NOT IN (SELECT value FROM json_each(?1))",
-                    params![crate::id_list(&keep)],
-                )?;
-            }
+            tx.execute(
+                "DELETE FROM reminder_lists WHERE guid NOT IN (SELECT value FROM json_each(?1))
+                   AND substr(guid, 1, length(?2)) != ?2",
+                params![crate::id_list(&keep), crate::dav::PREFIX],
+            )?;
         }
         tx.commit()?;
         Ok(())
@@ -928,9 +927,11 @@ impl Library {
             let mut known: std::collections::HashSet<&str> =
                 keep.iter().map(String::as_str).collect();
             // A reminder with no list would fail its foreign key anyway; leave those alone.
-            let mut stmt = tx.prepare("SELECT guid FROM reminders")?;
+            // Another account's (dav.rs) were never Apple's to report.
+            let mut stmt =
+                tx.prepare("SELECT guid FROM reminders WHERE substr(guid, 1, length(?1)) != ?1")?;
             let all: Vec<String> = stmt
-                .query_map([], |row| row.get::<_, String>(0))?
+                .query_map(params![crate::dav::PREFIX], |row| row.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(stmt);
 

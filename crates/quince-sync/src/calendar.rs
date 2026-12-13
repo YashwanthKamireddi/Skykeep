@@ -43,6 +43,8 @@ pub fn queue_of(calendar_guid: &str) -> String {
 pub fn service_shown(service: &str) -> &str {
     if service.starts_with(ACCOUNT_QUEUE) {
         CALENDAR
+    } else if service.starts_with(crate::reminders::TASK_QUEUE) {
+        crate::reminders::REMINDERS
     } else {
         service
     }

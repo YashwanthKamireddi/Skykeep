@@ -35,6 +35,7 @@ mod cpu;
 mod crash;
 mod data_access;
 mod dav;
+mod dav_tasks;
 mod drive_watch;
 mod export;
 mod first_show;
@@ -3620,6 +3621,17 @@ async fn reminder_set_done(
     set_done(&auth, &data, &guid, &list_guid, done).await
 }
 
+/// What only iCloud's lists keep: tags, links, early alerts, sections, a hand order, a repeat
+/// set by rule, a list's icon. A list of another account (dav_tasks.rs) holds tasks, and its
+/// server keeps none of these; the window offers none of them there.
+pub(crate) fn icloud_only(guid: &str) -> UiResult<()> {
+    if quince_core::dav::is_dav(guid) {
+        Err("This list’s server doesn’t keep that.".into())
+    } else {
+        Ok(())
+    }
+}
+
 /// What the window is told when a reminder it acted on is not in the library at all: deleted
 /// on another device and synced away, or still a stand-in for one being added. Not a sentence
 /// for a person — the window answers it by quietly reading the list again (RemindersView).
@@ -3747,6 +3759,7 @@ async fn reminder_set_repeat(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
 
     let reminder = {
@@ -4082,6 +4095,13 @@ async fn reminder_edit(
     {
         let mut library = data.0.lock().await;
         let reminder = reminder_to_write(&library, &guid)?;
+        // A list of another account is another server: a reminder moves only within its own.
+        let account = |list: &str| quince_core::dav::account_of(list).map(str::to_string);
+        if let Some(to) = edit.list_guid.as_deref() {
+            if account(to) != account(&reminder.list_guid) {
+                return Err("A reminder can only move to another list of the same account.".into());
+            }
+        }
         outbox::record_reminder_edit(&mut library, &reminder, &edit).map_err(|e| e.to_string())?;
     }
     outbox::kick();
@@ -4121,9 +4141,14 @@ async fn reminder_list_create(
 async fn reminder_list_rename(
     list_guid: String,
     title: String,
+    app: tauri::AppHandle,
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    // Another account's list is renamed on its own server.
+    if quince_core::dav::is_dav(&list_guid) {
+        return dav::update_list(&app, &data, &list_guid, Some(title.trim()), None).await;
+    }
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::rename_list_cloudkit(
         &http,
@@ -4146,6 +4171,7 @@ async fn reminder_reorder(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::reorder_cloudkit(
         &http,
@@ -4165,9 +4191,14 @@ async fn reminder_reorder(
 async fn reminder_list_colour(
     list_guid: String,
     colour: String,
+    app: tauri::AppHandle,
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    // Another account's list is recoloured on its own server.
+    if quince_core::dav::is_dav(&list_guid) {
+        return dav::update_list(&app, &data, &list_guid, None, Some(&colour)).await;
+    }
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::set_list_colour_cloudkit(
         &http,
@@ -4218,6 +4249,7 @@ async fn reminder_list_emblem(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::set_list_emblem_cloudkit(
         &http,
@@ -4237,6 +4269,7 @@ async fn reminder_list_delete(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::delete_list_cloudkit(&http, &root, params.clone(), &list_guid)
         .await
