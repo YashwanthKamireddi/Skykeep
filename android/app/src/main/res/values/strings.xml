@@ -2,8 +2,8 @@
 <!-- Every word Skykeep shows on Android. The same text on the desktop (src/locales/*.json) uses
      the desktop's wording in each language, so a person sees one app on both. Apple's own names
      (Notes, Reminders, iCloud Drive, Recently Deleted …) are Apple's in each language.
-     A key added here needs the same key, with the same placeholders, in values-de, values-fr,
-     values-in, values-zh-rCN and values-zh-rTW: StringsParityTest fails otherwise. -->
+     A key added here needs the same key, with the same placeholders, in values-de, values-es,
+     values-fr, values-in, values-zh-rCN and values-zh-rTW: StringsParityTest fails otherwise. -->
 <resources>
     <string name="app_name" translatable="false">Skykeep</string>
     <!-- The Share sheet entry: what it does, as the desktop's right-click menu says it. -->
