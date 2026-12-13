@@ -228,6 +228,23 @@
   pointer-events: none;
 }
 .cx-day.is-out .cx-daynum { color: var(--text-3); }
+/* The alternate calendar's date (Settings › Alternate Calendar), at the corner the date is not
+   in, quieter than it; a lunar month's first day in red, as Calendar marks it. */
+.cx-altday {
+  position: absolute;
+  top: 4px;
+  inset-inline-start: 7px;
+  z-index: 1;
+  max-width: calc(100% - 46px);
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--t-11);
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.cx-altday.is-month, .cx-col-alt.is-month { color: var(--danger); }
 .cx-daynum.is-today { background: var(--accent-deep); color: var(--on-accent-fill); font-weight: 700; }
 
 .cx-items { position: relative; z-index: 1; margin: 0; padding: 0; list-style: none; pointer-events: none; }
@@ -371,6 +388,15 @@
   font-weight: 600;
 }
 .cal-col-head.is-today .cx-col-weekday { color: var(--danger); font-weight: 600; }
+.cx-col-alt {
+  min-width: 0;
+  padding-inline-start: 6px;
+  border-inline-start: var(--hairline) solid var(--separator);
+  overflow: hidden;
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .cal-col-head:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
 .cx-allday { position: relative; min-height: 28px; }

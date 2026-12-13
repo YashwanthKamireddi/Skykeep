@@ -53,7 +53,8 @@ import { Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
-import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
+import { alternateCalendar, daysPerWeek, hourLabel, localeFirstDay, setAlternateCalendar, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
+import { ALTERNATE_CALENDARS, type AlternateCalendar } from "./calendar/alternate";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
 import { useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, type Words, systemLanguage, languageName } from "../lib/i18n";
@@ -1171,6 +1172,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             <div className="settings-group">
               <WeekStartRow />
               <WorkWeekRows />
+              <AlternateCalendarRow />
               <DefaultCalendarRow />
             </div>
           {/* Notes' own setting, as Apple keeps it in Notes' settings on the iPhone and the Mac. */}
@@ -1634,6 +1636,34 @@ function WorkWeekRows() {
         />
       </div>
     </>
+  );
+}
+
+/** Calendar's alternate calendar, as the Mac has it in Settings › General ("Show alternate
+ *  calendar") and the iPhone in Settings › Calendar: the Chinese, Hebrew or Islamic date beside
+ *  each day in Month and over each day in Week and Day. Kept on this computer, as the Mac keeps it. */
+function AlternateCalendarRow() {
+  const { t } = useI18n();
+  const [kind, setKind] = useState<AlternateCalendar | null>(alternateCalendar);
+  return (
+    <div className="settings-row">
+      <span className="settings-label">{t("settings.alternateCalendar")}</span>
+      <Picker
+        label={t("settings.alternateCalendar")}
+        value={kind ?? "off"}
+        onChange={(v) => {
+          const next = ALTERNATE_CALENDARS.find((c) => c === v) ?? null;
+          setKind(next);
+          setAlternateCalendar(next);
+        }}
+        options={[
+          { value: "off", label: t("settings.alternateOff") },
+          { value: "chinese", label: t("settings.alternateChinese") },
+          { value: "hebrew", label: t("settings.alternateHebrew") },
+          { value: "islamic", label: t("settings.alternateIslamic") },
+        ]}
+      />
+    </div>
   );
 }
 
