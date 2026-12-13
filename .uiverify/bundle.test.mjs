@@ -41,7 +41,9 @@ const SCREENS = ["NotesView", "RemindersView", "CalendarView", "ContactsView", "
 // and each screen larger by the compiler's memo caches, which are what let a screen redraw only
 // what changed: Notes 439, Photos 288, Reminders 266, Calendar 257, Settings 220, Drive 205,
 // Contacts 199 (each with the 73 kB they all share outside the entry).
-const ENTRY_CEILING = 420;
+// 13 Dec 2026, English read as every other language is (a file of its own, not in the page): the
+// entry 307, React 19 included.
+const ENTRY_CEILING = 330;
 const SCREEN_CEILING = { NotesView: 480, PhotosView: 320, RemindersView: 295, CalendarView: 285, DriveView: 230, SettingsView: 245, ContactsView: 220 };
 
 test("the bundle is built", { skip: !built && "no dist/: run npm run build first" }, () => {
