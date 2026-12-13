@@ -1515,6 +1515,82 @@ async fn too_many_changes_pause_the_connection() {
     assert_eq!(c.paused_why, Some(Paused::Limit));
 }
 
+/// Requests sent at once can't each find room under the limit: counted when checked, not once
+/// made, only as many changes as the limit allows go through.
+#[tokio::test]
+async fn changes_sent_at_once_stay_under_the_limit() {
+    let (broker, key) = broker_with(&[("reminders", Level::Full)], ANSWERED).await;
+    let _yes = allow_everything(&broker);
+    set_options(
+        &broker,
+        Options {
+            change_limit: Some(3),
+            ..Options::default()
+        },
+    )
+    .await;
+    let s = session(&broker, &key).await;
+    let two = || json!({ "reminders": [{ "title": "a" }, { "title": "b" }] });
+    let (a, b, c, d) = tokio::join!(
+        call(&broker, &s, "reminders_create", two()),
+        call(&broker, &s, "reminders_create", two()),
+        call(&broker, &s, "reminders_create", two()),
+        call(&broker, &s, "reminders_create", two()),
+    );
+    // The pair that went over paused the connection, which turns down what still waited.
+    let made = [a, b, c, d].iter().filter(|r| r.is_ok()).count();
+    assert!(
+        made <= 1,
+        "two changes fit under three; a second pair never does"
+    );
+    assert_eq!(broker.host().told.lock().unwrap().paused.len(), 1);
+    let l = broker.host().library().lock().await;
+    assert!(pending(&l, "reminders") <= 2, "no more made than the limit");
+}
+
+/// Allowed to add to a list for a while when it was shared with two: published since, the next
+/// add asks again rather than going where more people read it.
+#[tokio::test]
+async fn an_allowance_ends_when_the_place_reaches_wider() {
+    let (broker, key) = broker_with(&[("reminders", Level::Add)], ANSWERED).await;
+    sharing(
+        &broker,
+        &[(Place::ReminderList, "L1", "s1")],
+        &[(
+            Place::ReminderList,
+            "s1",
+            Sharing::People { count: Some(2) },
+        )],
+    )
+    .await;
+    let s = session(&broker, &key).await;
+    let one = |t: &str| json!({ "list": "L1", "reminders": [{ "title": t }] });
+    answer_next(&broker, true, true);
+    call(&broker, &s, "reminders_create", one("Eggs"))
+        .await
+        .unwrap();
+    call(&broker, &s, "reminders_create", one("Jam"))
+        .await
+        .unwrap();
+    assert_eq!(
+        asked(&broker).len(),
+        1,
+        "allowed for a while: not asked again"
+    );
+    sharing(
+        &broker,
+        &[],
+        &[(Place::ReminderList, "s1", Sharing::Public)],
+    )
+    .await;
+    answer_next(&broker, false, false);
+    let err = call(&broker, &s, "reminders_create", one("Tea"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "denied");
+    assert_eq!(asked(&broker).len(), 2, "asked again once it reaches wider");
+}
+
 /// Finding 6: a program asking again and again for what it isn't allowed is paused, once.
 #[tokio::test]
 async fn too_many_requests_turned_down_pause_the_connection() {

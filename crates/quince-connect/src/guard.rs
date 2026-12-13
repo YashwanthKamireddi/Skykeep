@@ -60,6 +60,19 @@ impl Window {
     pub fn add(&mut self, now: i64, n: usize) {
         self.at.extend(std::iter::repeat_n(now, n));
     }
+
+    /// `n` counted at `now` that did not happen after all.
+    pub fn take(&mut self, now: i64, n: usize) {
+        let mut left = n;
+        self.at.retain(|t| {
+            if left > 0 && *t == now {
+                left -= 1;
+                false
+            } else {
+                true
+            }
+        });
+    }
 }
 
 #[cfg(test)]

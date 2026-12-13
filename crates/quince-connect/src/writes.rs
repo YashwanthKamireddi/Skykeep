@@ -77,7 +77,8 @@ impl Plan {
     /// How widely where it writes reaches, for comparing two plans of one change: the
     /// person's alone, then not known, then people (more is wider; uncounted widest of them),
     /// then anyone with the link.
-    fn reach_rank(&self) -> u64 {
+    #[must_use]
+    pub fn reach_rank(&self) -> u64 {
         match &self.shared {
             None => 0,
             Some(Shared { reach: None, .. }) => 1,
@@ -398,16 +399,20 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
     let mut items = Vec::new();
     // Each list a reminder is in, once, by id and name.
     let mut lists: Vec<(String, String)> = Vec::new();
+    // Lists in use only: a reminder in a list turned off is not there for a connection, as
+    // for reading it or adding to its list.
     let titles: Vec<(String, String)> = library
         .reminder_lists()
         .map_err(|e| library_error(&e))?
         .into_iter()
+        .filter(|l| l.enabled)
         .map(|l| (l.guid, visible(&l.title)))
         .collect();
     for id in ids {
         let r = library
             .reminder(&id)
             .map_err(|e| library_error(&e))?
+            .filter(|r| titles.iter().any(|(g, _)| *g == r.list_guid))
             .ok_or_else(|| {
                 bad(
                     "not_found",
@@ -799,7 +804,11 @@ fn check_step(l: &Library, step: &Step) -> Result<(), Failure> {
             }
         }
         Step::Tick { guid, .. } => {
-            if l.reminder(guid)?.is_none() {
+            let lists = l.reminder_lists()?;
+            let in_use = l
+                .reminder(guid)?
+                .is_some_and(|r| lists.iter().any(|x| x.enabled && x.guid == r.list_guid));
+            if !in_use {
                 return refused("not_found", "The reminder is no longer there.");
             }
         }

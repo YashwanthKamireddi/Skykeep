@@ -557,7 +557,11 @@ pub async fn connections_pause(app: AppHandle, id: String) -> UiResult<Connectio
 
 #[tauri::command]
 pub async fn connections_resume(app: AppHandle, id: String) -> UiResult<ConnectionView> {
-    change(&app, &id, |l| l.connection_resume(&id, now()).map(|_| ())).await
+    let resumed = change(&app, &id, |l| l.connection_resume(&id, now()).map(|_| ())).await?;
+    if let Some(b) = BROKER.get() {
+        b.resumed(&id);
+    }
+    Ok(resumed)
 }
 
 /// Removed: its key stops working at once; what it already did stays, and can still be undone

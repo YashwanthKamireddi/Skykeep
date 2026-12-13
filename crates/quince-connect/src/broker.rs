@@ -129,8 +129,9 @@ pub struct ApprovalView {
     /// The same offer in parts: the place, and for how many minutes.
     pub allow_for: Option<AllowFor>,
     /// The notification's buttons: Allow and Deny for one add or change; only Review (open
-    /// Skykeep) for a delete or a bulk change, so nothing irreversible is one click from a
-    /// notification.
+    /// Skykeep) for a delete, a bulk change, or one whose card says more than a notification
+    /// can (a shared place, why it asks, the whole text), so nothing irreversible or unseen is
+    /// one click from a notification.
     pub notification_actions: Vec<&'static str>,
     pub created_at: i64,
     pub expires_at: i64,
@@ -159,8 +160,9 @@ struct ClientState {
     turned_down: guard::Window,
     /// What it read lately that others may have written (in parts), and when.
     others: Option<(Others, i64)>,
-    /// Places it may add to without asking, until when: (service, place) → until.
-    allowed: HashMap<(String, String), i64>,
+    /// Places it may add to without asking, until when, and how widely each was shared when
+    /// the person allowed it: (service, place) → (until, reach). Wider since, it asks again.
+    allowed: HashMap<(String, String), (i64, u64)>,
     sockets: usize,
     used_written: i64,
 }
@@ -294,6 +296,26 @@ struct Reserved<'a, H: Host> {
 impl<H: Host> Drop for Reserved<'_, H> {
     fn drop(&mut self) {
         lock(&self.broker.in_flight).remove(&self.key);
+    }
+}
+
+/// Changes counted toward a connection's limit before they are made, so requests made at once
+/// can't each find room under it: given back unless the change was made.
+struct Counted<'a, H: Host> {
+    broker: &'a Broker<H>,
+    client: String,
+    at: i64,
+    n: usize,
+    made: bool,
+}
+
+impl<H: Host> Drop for Counted<'_, H> {
+    fn drop(&mut self) {
+        if !self.made {
+            if let Some(s) = lock(&self.broker.state).get_mut(&self.client) {
+                s.changes.take(self.at, self.n);
+            }
+        }
     }
 }
 
@@ -941,19 +963,37 @@ impl<H: Host> Broker<H> {
                 return Err(error);
             }
         };
-        // Faster than a person would: the connection pauses itself, and says so once.
+        // Faster than a person would: the connection pauses itself, and says so once. Counted
+        // as it is checked, under one lock: checked now and counted once made, requests sent
+        // together each found the window empty and all went through.
         let changes = plan.items.len();
         let over = {
             let mut state = lock(&self.state);
             let window = &mut state.entry(client.id.clone()).or_default().changes;
             let limit = usize::try_from(client.change_limit).unwrap_or(0);
-            limit > 0 && window.count(at, 600) + changes > limit
+            let over = limit > 0 && window.count(at, 600) + changes > limit;
+            if !over {
+                window.add(at, changes);
+            }
+            over
         };
         if over {
             if let Some(paused) = self.pause_for_limit(&client.id, at).await {
                 return Err(paused_error(&paused));
             }
+            lock(&self.state)
+                .entry(client.id.clone())
+                .or_default()
+                .changes
+                .add(at, changes);
         }
+        let mut counted = Counted {
+            broker: self,
+            client: client.id.clone(),
+            at,
+            n: changes,
+            made: false,
+        };
         // Whether to ask the person: the connection asks before changes; the place is shared
         // with others, or not known to be the person's alone; or it read lately what others may
         // have written. Only an add into a place
@@ -967,7 +1007,7 @@ impl<H: Host> Broker<H> {
             {
                 s.others = None;
             }
-            s.allowed.retain(|_, until| *until > at);
+            s.allowed.retain(|_, (until, _)| *until > at);
             let place = plan
                 .into
                 .as_ref()
@@ -980,8 +1020,11 @@ impl<H: Host> Broker<H> {
         let tainted = client.ask_after_others && others.is_some();
         // Why it asks, in parts: what it read that others may have written.
         let why = others.filter(|_| tainted);
-        let allowed_for_a_while =
-            spec.verb == Verb::Create && !tainted && allowed_until.is_some_and(|u| u > at);
+        // Allowed for a while only as widely as the place was shared then: published, or shared
+        // with more people since, it asks again.
+        let allowed_for_a_while = spec.verb == Verb::Create
+            && !tainted
+            && allowed_until.is_some_and(|(u, reach)| u > at && plan.reach_rank() <= reach);
         let must_ask = decision == Decision::Ask || plan.shared.is_some() || tainted;
         if must_ask && !allowed_for_a_while {
             let decided = self
@@ -1010,18 +1053,17 @@ impl<H: Host> Broker<H> {
                         .entry(client.id.clone())
                         .or_default()
                         .allowed
-                        .insert((spec.service.to_string(), into.clone()), now() + ALLOW_FOR);
+                        .insert(
+                            (spec.service.to_string(), into.clone()),
+                            (now() + ALLOW_FOR, plan.reach_rank()),
+                        );
                 }
             }
         }
         let value = self
             .make(client.id.clone(), spec, arguments.clone(), plan, key, at)
             .await?;
-        lock(&self.state)
-            .entry(client.id.clone())
-            .or_default()
-            .changes
-            .add(at, changes);
+        counted.made = true;
         self.host.changed(&[spec.service]);
         self.host.activity();
         Ok(value)
@@ -1326,6 +1368,15 @@ impl<H: Host> Broker<H> {
 
     /// What a connection's in-memory state forgets when its access changes: adds allowed for
     /// a while are taken back.
+    /// Resumed by the person: what it did before counts toward no limit now. Kept, the change
+    /// that paused it was still in the window, and the next one paused it again at once.
+    pub fn resumed(&self, client: &str) {
+        if let Some(s) = lock(&self.state).get_mut(client) {
+            s.changes = guard::Window::default();
+            s.turned_down = guard::Window::default();
+        }
+    }
+
     pub fn forget_allowed(&self, client: &str) {
         if let Some(s) = lock(&self.state).get_mut(client) {
             s.allowed.clear();
@@ -1581,6 +1632,12 @@ fn view_of(
 ) -> ApprovalView {
     let destructive = verb == Verb::Delete;
     let bulk = said.items.len() > 1;
+    // What only the card can say: that the place is shared, why it asks, or the whole text past
+    // the title a notification shows. Allowed from the notification, it went ahead unseen.
+    let card_only = said.shared.is_some()
+        || said.shared_in.is_some()
+        || said.why.is_some()
+        || said.items.iter().any(|i| i.full.is_some());
     let allow_for = (verb == Verb::Create && said.why.is_none())
         .then(|| {
             said.into.map(|name| AllowFor {
@@ -1612,7 +1669,7 @@ fn view_of(
         consequence_key: no_bin.then_some("noRecentlyDeleted"),
         destructive,
         default_button: if destructive { "deny" } else { "allow" },
-        notification_actions: if destructive || bulk {
+        notification_actions: if destructive || bulk || card_only {
             vec!["review"]
         } else {
             vec!["allow", "deny"]
