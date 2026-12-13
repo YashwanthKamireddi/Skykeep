@@ -464,7 +464,8 @@
     },
     "calendar": {
       "save": "a change to an event",
-      "delete": "an event's deletion"
+      "delete": "an event's deletion",
+      "detach": "a file taken off an event"
     },
     "photos": {
       "favorite": "a change to Favorites",
@@ -1386,7 +1387,17 @@
     "rowFifthAlert": "5th alert",
     "thirdAlert": "Third alert",
     "fourthAlert": "Fourth alert",
-    "fifthAlert": "Fifth alert"
+    "fifthAlert": "Fifth alert",
+    "attachments": {
+      "title": "Attachments",
+      "countOne": "{count} Attachment",
+      "countMany": "{count} Attachments",
+      "add": "Add Attachment…",
+      "choose": "Attach Files",
+      "open": "Open {name}",
+      "remove": "Remove {name}",
+      "adding": "Attaching {name}"
+    }
   },
   "contacts": {
     "mergeSelected": "Merge Selected Cards",

@@ -29,6 +29,7 @@ import {
   DAV_PREFIX,
   SUBSCRIPTION_PREFIX } from "../../lib/ipc";
 import { parseQuick } from "./quick";
+import { Attachments } from "./Attachments";
 import { alternateDay } from "./alternate";
 import { useRevision } from "../../lib/sync";
 import { useOutbox } from "../../lib/outbox";
@@ -4218,6 +4219,7 @@ function EventPopover({
         ))}
         <Guests guid={draft.guid} />
         {draft.notes && <p className="cx-info-notes">{draft.notes}</p>}
+        <Attachments guid={draft.guid} editable={false} />
       </form>
       </Portal>
     );
@@ -4411,6 +4413,11 @@ function EventPopover({
         rows={2}
         readOnly={!editable}
         onChange={(e) => set({ notes: e.target.value })}
+      />
+      {/* An iCloud event's files; one day of a repeating event shows its series' but changes none. */}
+      <Attachments
+        guid={draft.guid}
+        editable={editable && !draft.calendarGuid.startsWith(DAV_PREFIX) && !(draft.guid ?? "").includes("__")}
       />
       <div className="cx-pop-actions">
         <span>

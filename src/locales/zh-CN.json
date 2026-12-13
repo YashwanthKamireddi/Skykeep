@@ -464,7 +464,8 @@
     },
     "calendar": {
       "save": "对日程的更改",
-      "delete": "日程的删除"
+      "delete": "日程的删除",
+      "detach": "从日程移除的文件"
     },
     "photos": {
       "favorite": "对“个人收藏”的更改",
@@ -1386,7 +1387,17 @@
     "rowFifthAlert": "第五个提醒",
     "thirdAlert": "第三个提醒",
     "fourthAlert": "第四个提醒",
-    "fifthAlert": "第五个提醒"
+    "fifthAlert": "第五个提醒",
+    "attachments": {
+      "title": "附件",
+      "countOne": "{count} 个附件",
+      "countMany": "{count} 个附件",
+      "add": "添加附件…",
+      "choose": "附加文件",
+      "open": "打开“{name}”",
+      "remove": "移除“{name}”",
+      "adding": "正在附加“{name}”"
+    }
   },
   "contacts": {
     "title": "通讯录",

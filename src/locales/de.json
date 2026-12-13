@@ -464,7 +464,8 @@
     },
     "calendar": {
       "save": "eine Änderung an einem Ereignis",
-      "delete": "das Löschen eines Ereignisses"
+      "delete": "das Löschen eines Ereignisses",
+      "detach": "ein von einem Ereignis entfernter Anhang"
     },
     "photos": {
       "favorite": "eine Änderung an den Favoriten",
@@ -1386,7 +1387,17 @@
     "rowFifthAlert": "5. Hinweis",
     "thirdAlert": "Dritter Hinweis",
     "fourthAlert": "Vierter Hinweis",
-    "fifthAlert": "Fünfter Hinweis"
+    "fifthAlert": "Fünfter Hinweis",
+    "attachments": {
+      "title": "Anhänge",
+      "countOne": "{count} Anhang",
+      "countMany": "{count} Anhänge",
+      "add": "Anhang hinzufügen …",
+      "choose": "Dateien anhängen",
+      "open": "{name} öffnen",
+      "remove": "{name} entfernen",
+      "adding": "{name} wird angehängt"
+    }
   },
   "contacts": {
     "title": "Kontakte",

@@ -1018,3 +1018,32 @@
 .cx-guest-mark.is-tentative { background: #a35b00; box-shadow: none; }
 @media (forced-colors: active) { .cx-guest-mark { border: 1px solid CanvasText; } }
 .cx-maps:hover { text-decoration: underline; }
+
+/* ---- an event's attachments (Attachments.tsx) ------------------------------------------ */
+
+.cx-attachments { margin: 6px 0 4px; }
+.cx-attachment-list { display: grid; gap: 2px; margin: 0 0 2px; padding: 0; list-style: none; max-height: 168px; overflow-y: auto; }
+.cx-attachment { display: flex; align-items: center; gap: 2px; }
+/* A row is the file: pressed, it opens. */
+.cx-attachment-open {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  flex: 1; min-width: 0; min-height: 24px; padding: 2px 6px 2px 2px;
+  border: 0; border-radius: 6px; background: none; color: var(--text);
+  font: inherit; font-size: var(--t-12); text-align: start; cursor: default;
+}
+button.cx-attachment-open:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.cx-attachment-open:focus-visible, .cx-attachment-remove:focus-visible, .cx-attachment-add:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.cx-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-attachment-size { color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cx-attachment.is-adding .cx-attachment-name { color: var(--text-2); }
+.cx-attachment-remove {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: default;
+}
+.cx-attachment-remove:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+/* As the popover's other empty lines read ("Add URL", "Add Notes"): quiet until pressed. */
+.cx-attachment-add {
+  padding: 3px 0; border: 0; background: none; color: var(--text-3);
+  font: inherit; font-size: var(--t-13); text-align: start; cursor: default;
+}
+.cx-attachment-add:hover { color: var(--text-2); }

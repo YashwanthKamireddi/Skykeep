@@ -464,7 +464,8 @@
     },
     "calendar": {
       "save": "un cambio en un evento",
-      "delete": "la eliminación de un evento"
+      "delete": "la eliminación de un evento",
+      "detach": "un archivo quitado de un evento"
     },
     "photos": {
       "favorite": "un cambio en Favoritas",
@@ -1386,7 +1387,17 @@
     "rowFifthAlert": "5.ª alerta",
     "thirdAlert": "Tercera alerta",
     "fourthAlert": "Cuarta alerta",
-    "fifthAlert": "Quinta alerta"
+    "fifthAlert": "Quinta alerta",
+    "attachments": {
+      "title": "Archivos adjuntos",
+      "countOne": "{count} archivo adjunto",
+      "countMany": "{count} archivos adjuntos",
+      "add": "Añadir archivo adjunto…",
+      "choose": "Adjuntar archivos",
+      "open": "Abrir {name}",
+      "remove": "Eliminar {name}",
+      "adding": "Adjuntando {name}"
+    }
   },
   "contacts": {
     "mergeSelected": "Fusionar tarjetas seleccionadas",

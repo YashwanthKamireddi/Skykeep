@@ -240,6 +240,14 @@ export const api = {
   /** An event's guests and their answers, the organizer first. Read only. */
   eventGuests: (guid: string) => invoke<Guest[]>("event_guests", { guid }),
   eventRepeat: (guid: string) => invoke<EventRepeat | null>("event_repeat", { guid }),
+  /** The files attached to an event, as Apple holds them. */
+  eventAttachments: (guid: string) => invoke<EventAttachment[]>("event_attachments", { guid }),
+  /** An attachment fetched and opened in the app this computer uses for it. */
+  eventAttachmentOpen: (guid: string, id: string) => invoke<void>("event_attachment_open", { guid, id }),
+  /** A file chosen in the system's dialog attached; answers the event's attachments after. */
+  eventAttachFile: (guid: string, path: string) => invoke<EventAttachment[]>("event_attach_file", { guid, path }),
+  /** A file taken off an event: at once here, at Apple behind. */
+  eventDetach: (guid: string, id: string, name: string) => invoke<void>("event_detach", { guid, id, name }),
   /** Whether an event shows as free rather than busy (Calendar's Show As), as Apple holds it. */
   eventFree: (guid: string) => invoke<boolean>("event_free", { guid }),
   eventDelete: (guid: string, scope?: EventScope) => invoke<void>("event_delete", { guid, scope: scope ?? null }),
@@ -643,6 +651,9 @@ type EventWrite = {
   /** The event as the form opened it, its etag with it: what this save was made from. */
   base?: CalendarEvent;
 };
+
+/** A file attached to an event (the engine's `Attachment`). */
+export type EventAttachment = { id: string; name: string; size: number | null; mime: string | null };
 
 /** Someone invited to an event. `status` is "pending" until they answer. */
 export type Guest = {

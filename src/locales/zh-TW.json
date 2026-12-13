@@ -464,7 +464,8 @@
     },
     "calendar": {
       "save": "對行程的變更",
-      "delete": "行程的刪除"
+      "delete": "行程的刪除",
+      "detach": "從行程移除的檔案"
     },
     "photos": {
       "favorite": "對「喜好項目」的變更",
@@ -1386,7 +1387,17 @@
     "rowFifthAlert": "第五個提醒",
     "thirdAlert": "第三個提示",
     "fourthAlert": "第四個提示",
-    "fifthAlert": "第五個提示"
+    "fifthAlert": "第五個提示",
+    "attachments": {
+      "title": "附件",
+      "countOne": "{count} 個附件",
+      "countMany": "{count} 個附件",
+      "add": "加入附件⋯",
+      "choose": "附加檔案",
+      "open": "打開「{name}」",
+      "remove": "移除「{name}」",
+      "adding": "正在附加「{name}」"
+    }
   },
   "contacts": {
     "title": "聯絡人",

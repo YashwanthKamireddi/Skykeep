@@ -464,7 +464,8 @@
     },
     "calendar": {
       "save": "une modification d’événement",
-      "delete": "la suppression d’un événement"
+      "delete": "la suppression d’un événement",
+      "detach": "un fichier retiré d’un événement"
     },
     "photos": {
       "favorite": "une modification des favoris",
@@ -1386,7 +1387,17 @@
     "rowFifthAlert": "5e alerte",
     "thirdAlert": "Troisième alerte",
     "fourthAlert": "Quatrième alerte",
-    "fifthAlert": "Cinquième alerte"
+    "fifthAlert": "Cinquième alerte",
+    "attachments": {
+      "title": "Pièces jointes",
+      "countOne": "{count} pièce jointe",
+      "countMany": "{count} pièces jointes",
+      "add": "Ajouter une pièce jointe…",
+      "choose": "Joindre des fichiers",
+      "open": "Ouvrir {name}",
+      "remove": "Supprimer {name}",
+      "adding": "Ajout de {name}"
+    }
   },
   "contacts": {
     "title": "Contacts",
