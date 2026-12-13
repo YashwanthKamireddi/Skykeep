@@ -239,7 +239,14 @@
     <string name="notes_unpin">Fixierung aufheben</string>
     <string name="notes_move_to_folder">In Ordner bewegen</string>
     <string name="notes_delete_now">Jetzt löschen</string>
-    <string name="notes_locked_body">Diese Notiz ist gesperrt. Öffne sie auf einem Apple-Gerät mit ihrem Passwort.</string>
+    <string name="notes_locked_title">Diese Notiz ist gesperrt</string>
+    <string name="notes_locked_lede">Gib das Passwort der Notiz ein, um sie zu lesen.</string>
+    <string name="notes_password">Passwort</string>
+    <string name="notes_unlock">Entsperren</string>
+    <string name="notes_unlocking">Wird entsperrt …</string>
+    <string name="notes_wrong_password">Das Passwort stimmt nicht. Versuch es noch einmal.</string>
+    <string name="notes_hint">Merkhilfe: %1$s</string>
+    <string name="notes_lock_now">Jetzt sperren</string>
     <string name="notes_here_now">Aktueller Ordner</string>
     <string name="notes_attachment_unreadable">Dieser Anhang konnte nicht aus iCloud gelesen werden.</string>
     <string name="notes_attachment_not_downloaded">Dieser Anhang konnte nicht aus iCloud geladen werden.</string>

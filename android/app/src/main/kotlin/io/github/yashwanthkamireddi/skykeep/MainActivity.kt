@@ -170,6 +170,12 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /** Leaving the screen locks every locked note opened, as Notes does when it closes. */
+  override fun onStop() {
+    super.onStop()
+    if (!isChangingConfigurations) Engine.lockNotes()
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)

@@ -274,7 +274,14 @@
     <string name="notes_unpin">Unpin</string>
     <string name="notes_move_to_folder">Move to Folder</string>
     <string name="notes_delete_now">Delete Now</string>
-    <string name="notes_locked_body">This note is locked. Open it on an Apple device with its password.</string>
+    <string name="notes_locked_title">This note is locked</string>
+    <string name="notes_locked_lede">Enter the note’s password to read it.</string>
+    <string name="notes_password">Password</string>
+    <string name="notes_unlock">Unlock</string>
+    <string name="notes_unlocking">Unlocking…</string>
+    <string name="notes_wrong_password">That password didn’t match. Try again.</string>
+    <string name="notes_hint">Hint: %1$s</string>
+    <string name="notes_lock_now">Lock Now</string>
     <!-- Read by TalkBack beside the folder a note is in now. -->
     <string name="notes_here_now">Here now</string>
     <string name="notes_attachment_unreadable">This attachment couldn\'t be read from iCloud.</string>

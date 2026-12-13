@@ -231,7 +231,14 @@
     <string name="notes_unpin">取消釘選</string>
     <string name="notes_move_to_folder">搬移到檔案夾</string>
     <string name="notes_delete_now">立即刪除</string>
-    <string name="notes_locked_body">這則備忘錄已鎖定。請在 Apple 裝置上以其密碼打開。</string>
+    <string name="notes_locked_title">這則備忘錄已鎖定</string>
+    <string name="notes_locked_lede">輸入備忘錄的密碼即可閱讀。</string>
+    <string name="notes_password">密碼</string>
+    <string name="notes_unlock">解鎖</string>
+    <string name="notes_unlocking">正在解鎖…</string>
+    <string name="notes_wrong_password">密碼不符。請再試一次。</string>
+    <string name="notes_hint">提示：%1$s</string>
+    <string name="notes_lock_now">立即鎖定</string>
     <string name="notes_here_now">目前所在的檔案夾</string>
     <string name="notes_attachment_unreadable">無法從 iCloud 讀取此附件。</string>
     <string name="notes_attachment_not_downloaded">無法從 iCloud 下載此附件。</string>

@@ -231,7 +231,14 @@
     <string name="notes_unpin">Lepas Sematan</string>
     <string name="notes_move_to_folder">Pindahkan ke Folder</string>
     <string name="notes_delete_now">Hapus Sekarang</string>
-    <string name="notes_locked_body">Catatan ini terkunci. Buka di perangkat Apple dengan kata sandinya.</string>
+    <string name="notes_locked_title">Catatan ini terkunci</string>
+    <string name="notes_locked_lede">Masukkan kata sandi catatan untuk membacanya.</string>
+    <string name="notes_password">Kata Sandi</string>
+    <string name="notes_unlock">Buka Kunci</string>
+    <string name="notes_unlocking">Membuka kunci…</string>
+    <string name="notes_wrong_password">Kata sandi tersebut tidak cocok. Coba lagi.</string>
+    <string name="notes_hint">Petunjuk: %1$s</string>
+    <string name="notes_lock_now">Kunci Sekarang</string>
     <string name="notes_here_now">Folder saat ini</string>
     <string name="notes_attachment_unreadable">Lampiran ini tidak dapat dibaca dari iCloud.</string>
     <string name="notes_attachment_not_downloaded">Lampiran ini tidak dapat diunduh dari iCloud.</string>

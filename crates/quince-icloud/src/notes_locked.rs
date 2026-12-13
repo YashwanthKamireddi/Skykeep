@@ -152,6 +152,8 @@ fn note_key(sealed: &Sealed, password: &str) -> Result<Vec<u8>> {
 }
 
 /// Open the body: the plaintext document (as `TextDataEncrypted` carries an unlocked one).
+/// [`Error::Refused`] here means the password is wrong and nothing else; a record in a shape
+/// this can't read is [`Error::Protocol`].
 pub fn decrypt(sealed: &Sealed, password: &str) -> Result<Vec<u8>> {
     use aes_gcm::aead::consts::U16;
     use aes_gcm::aead::{generic_array::GenericArray, AeadInPlace, KeyInit};
@@ -181,12 +183,16 @@ pub fn decrypt(sealed: &Sealed, password: &str) -> Result<Vec<u8>> {
 
 /// A locked note's record opened with `password`: its text and formatting.
 pub fn unlock(record: &Value, password: &str) -> Result<Unlocked> {
-    let plain = decrypt(&sealed(record)?, password)?;
-    let encoded = B64.encode(&plain);
+    read(&decrypt(&sealed(record)?, password)?)
+}
+
+/// An opened note's document (what [`decrypt`] gives) read as its text and formatting.
+pub fn read(plain: &[u8]) -> Result<Unlocked> {
+    let encoded = B64.encode(plain);
     // Its lines as the phone draws them, the runs moved with them.
     let body = crate::ckdocument::shown_text_from_base64(&encoded)
         .or_else(|| {
-            crate::ckdocument::text_from_bytes(&plain)
+            crate::ckdocument::text_from_bytes(plain)
                 .map(|t| crate::ckdocument::apple_line_breaks(&t).into_owned())
         })
         .ok_or_else(|| {
@@ -198,7 +204,9 @@ pub fn unlock(record: &Value, password: &str) -> Result<Unlocked> {
     })
 }
 
-async fn record_of(
+/// A locked note's record as Apple holds it now, to open (or read the hint of) with no second
+/// lookup.
+pub async fn record_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
     params: Vec<(String, String)>,
@@ -218,7 +226,7 @@ pub async fn unlock_cloudkit(
     guid: &str,
     password: &str,
 ) -> Result<Unlocked> {
-    let record = record_of(http, ckdatabasews_root, params, guid).await?;
+    let record = record_cloudkit(http, ckdatabasews_root, params, guid).await?;
     unlock(&record, password)
 }
 
@@ -229,7 +237,7 @@ pub async fn hint_cloudkit(
     params: Vec<(String, String)>,
     guid: &str,
 ) -> Result<Option<String>> {
-    let record = record_of(http, ckdatabasews_root, params, guid).await?;
+    let record = record_cloudkit(http, ckdatabasews_root, params, guid).await?;
     Ok(hint(&record))
 }
 

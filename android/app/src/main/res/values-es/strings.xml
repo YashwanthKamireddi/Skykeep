@@ -247,7 +247,14 @@
     <string name="notes_unpin">Dejar de fijar</string>
     <string name="notes_move_to_folder">Mover a carpeta</string>
     <string name="notes_delete_now">Eliminar ahora</string>
-    <string name="notes_locked_body">Esta nota está bloqueada. Ábrela en un dispositivo Apple con su contraseña.</string>
+    <string name="notes_locked_title">Esta nota está bloqueada</string>
+    <string name="notes_locked_lede">Introduce la contraseña de la nota para leerla.</string>
+    <string name="notes_password">Contraseña</string>
+    <string name="notes_unlock">Desbloquear</string>
+    <string name="notes_unlocking">Desbloqueando…</string>
+    <string name="notes_wrong_password">Esa contraseña no coincide. Vuelve a intentarlo.</string>
+    <string name="notes_hint">Pista: %1$s</string>
+    <string name="notes_lock_now">Bloquear ahora</string>
     <string name="notes_here_now">Carpeta actual</string>
     <string name="notes_attachment_unreadable">No se ha podido leer este archivo adjunto de iCloud.</string>
     <string name="notes_attachment_not_downloaded">No se ha podido descargar este archivo adjunto de iCloud.</string>

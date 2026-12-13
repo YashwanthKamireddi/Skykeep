@@ -231,7 +231,14 @@
     <string name="notes_unpin">取消置顶</string>
     <string name="notes_move_to_folder">移到文件夹</string>
     <string name="notes_delete_now">立即删除</string>
-    <string name="notes_locked_body">这条备忘录已锁定。请在 Apple 设备上用其密码打开。</string>
+    <string name="notes_locked_title">这条备忘录已锁定</string>
+    <string name="notes_locked_lede">输入备忘录的密码以阅读它。</string>
+    <string name="notes_password">密码</string>
+    <string name="notes_unlock">解锁</string>
+    <string name="notes_unlocking">正在解锁…</string>
+    <string name="notes_wrong_password">密码不匹配，请重试。</string>
+    <string name="notes_hint">提示：%1$s</string>
+    <string name="notes_lock_now">立即锁定</string>
     <string name="notes_here_now">当前所在文件夹</string>
     <string name="notes_attachment_unreadable">无法从 iCloud 读取此附件。</string>
     <string name="notes_attachment_not_downloaded">无法从 iCloud 下载此附件。</string>

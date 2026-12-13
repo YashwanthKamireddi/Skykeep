@@ -22,6 +22,7 @@ import uniffi.quince_mobile.NFolder
 import uniffi.quince_mobile.NItem
 import uniffi.quince_mobile.NPart
 import uniffi.quince_mobile.NSpan
+import uniffi.quince_mobile.NUnlock
 import uniffi.quince_mobile.NotSent
 import uniffi.quince_mobile.PAlbum
 import uniffi.quince_mobile.PIndex
@@ -78,6 +79,8 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
   override fun notes(folderGuid: String?) = if (empty) emptyList() else noteItems.filter { folderGuid == null || it.folderGuid == folderGuid }
   override fun searchNotes(query: String) = noteItems.filter { it.title.contains(query, true) }
   override fun note(guid: String): NDoc {
+    // Gift ideas is locked: its words come only from noteUnlock, with the password "demo".
+    if (guid == "n7") return NDoc(guid, null, "Gift ideas", "", emptyList(), pinned = false, locked = true, editable = false, modifiedAt = epoch(20))
     // Each line with its paragraph style: 0 title, 2 heading, 103 checklist (ticked or not), 100 bullet.
     val lines = listOf(
       "Lisbon in spring" to (0u to null), "Things to do" to (2u to null),
@@ -96,6 +99,14 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
     return NDoc(guid, "f-travel", "Lisbon in spring", lines.joinToString("\n") { it.first }, spans, pinned = true, locked = false, editable = true, modifiedAt = epoch(0, 8, 12))
   }
   override fun noteAttachment(id: String): NAttachment = throw UnsupportedOperationException()
+  override fun noteUnlock(guid: String, password: String?): NUnlock = when (password) {
+    "demo" -> NUnlock.Opened(
+      NDoc(guid, null, "Gift ideas", "Gift ideas\nRita: the azulejo tile book\nDad: a good bread knife", listOf(NSpan(0u, 11u, 0u, 0u, null, false, false, false, false, null, null, false, null)), pinned = false, locked = true, editable = false, modifiedAt = epoch(20)),
+    )
+    null -> NUnlock.Password(null)
+    else -> NUnlock.Password("the dog's name")
+  }
+  override fun notesLockNow() {}
 
   // Reminders
   private val lists = listOf(

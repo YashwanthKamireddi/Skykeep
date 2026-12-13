@@ -93,6 +93,7 @@ import uniffi.quince_mobile.NFolder
 import uniffi.quince_mobile.NItem
 import uniffi.quince_mobile.NPart
 import uniffi.quince_mobile.NSpan
+import uniffi.quince_mobile.NUnlock
 
 /** Apple's id for Recently Deleted (quince-core's TRASH_FOLDER). */
 private const val TRASH = "TrashFolder-CloudKit"
@@ -398,7 +399,8 @@ private fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
 /**
  * A note open. Read: drawn with its formatting, checklist items tickable. Edit (tap the text):
  * plain text, saved as typed; the engine carries every heading, list, link and attachment over
- * to the new text, so nothing the phone doesn't draw is lost. Locked notes are not opened.
+ * to the new text, so nothing the phone doesn't draw is lost. A locked note asks for the Notes
+ * password and opens read only (see [LockedNote]).
  */
 @Composable
 private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String) -> Unit) {
@@ -413,6 +415,9 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   var editing by rememberSaveable { mutableStateOf(opened == null) }
   var text by rememberSaveable { mutableStateOf("") }
   var saved by rememberSaveable { mutableStateOf("") }
+  // A locked note opened: in this screen's memory only, never saved state (which Android may
+  // write to disk), and let go of when the app leaves the screen or Lock Now is tapped.
+  var unlocked by remember(guid) { mutableStateOf<NDoc?>(null) }
 
   fun reason(t: Throwable) = (t as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: context.getString(R.string.notes_not_saved)
   fun load() = scope.launch {
@@ -453,11 +458,21 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   // be let go before the moment passes.
   val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
   DisposableEffect(lifecycle) {
-    val stop = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) save() }
+    val stop = androidx.lifecycle.LifecycleEventObserver { _, e ->
+      if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { save(); unlocked = null }
+    }
     lifecycle.addObserver(stop)
     onDispose { lifecycle.removeObserver(stop); save() }
   }
   BackHandler { save { onBack() } }
+  // An opened locked note is kept out of the Recents picture, as its words are out of storage.
+  if (unlocked != null && android.os.Build.VERSION.SDK_INT >= 33) {
+    val activity = context as? android.app.Activity
+    DisposableEffect(activity) {
+      activity?.setRecentsScreenshotEnabled(false)
+      onDispose { activity?.setRecentsScreenshotEnabled(true) }
+    }
+  }
 
   // A new note has no document yet: it is an empty one being typed.
   val d = doc ?: NDoc(guid ?: "", folderGuid, "", text, emptyList(), pinned = false, locked = false, editable = true, modifiedAt = null).takeIf { guid == null } ?: return
@@ -487,6 +502,8 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
         }
       }
       if (!d.locked && editing) BarText(stringResource(R.string.action_done), { save { editing = false; load() } })
+      // Lock Now, as Notes has it on an open locked note: every note this session opened is locked again.
+      if (d.locked && unlocked != null) BarButton(R.drawable.ic_lock, stringResource(R.string.notes_lock_now), { engine.notesLockNow(); unlocked = null }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     problem?.let { ProblemLine(it) }
     // When it last changed, small and centred above the note, as the desktop shows it.
@@ -498,10 +515,11 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
       )
     }
     when {
-      d.locked -> Text(
-        stringResource(R.string.notes_locked_body),
-        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp),
-      )
+      d.locked -> {
+        val u = unlocked
+        if (u != null) RichNote(u, engine, Modifier.fillMaxSize(), sealed = true) { _, _ -> }
+        else LockedNote(engine, d.guid) { unlocked = it }
+      }
       editing -> {
         // The keyboard comes up with the editor, as Notes opens a new or tapped note ready to type.
         val focus = remember { FocusRequester() }
@@ -593,15 +611,15 @@ private fun lay(d: NDoc): List<NoteLine> {
  * lines composed only as they scroll into view.
  */
 @Composable
-private fun RichNote(d: NDoc, engine: AccountInterface, modifier: Modifier, onCheck: (UInt, Boolean) -> Unit) {
+private fun RichNote(d: NDoc, engine: AccountInterface, modifier: Modifier, sealed: Boolean = false, onCheck: (UInt, Boolean) -> Unit) {
   val lines = remember(d) { lay(d) }
   LazyColumn(modifier, contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = LocalBottomBar.current + 24.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-    items(lines.size) { i -> NoteLineView(lines[i], engine, onCheck) }
+    items(lines.size) { i -> NoteLineView(lines[i], engine, sealed, onCheck) }
   }
 }
 
 @Composable
-private fun NoteLineView(l: NoteLine, engine: AccountInterface, onCheck: (UInt, Boolean) -> Unit) {
+private fun NoteLineView(l: NoteLine, engine: AccountInterface, sealed: Boolean, onCheck: (UInt, Boolean) -> Unit) {
   val para = l.para
   // The attachments on this line, in order: each U+FFFC is one, named by the span over it.
   val attachments = remember(l) {
@@ -621,7 +639,8 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, onCheck: (UInt, 
   val styled = buildAnnotatedString {
     // Each attachment's character kept as one that draws nothing, so every style after it stays
     // on its own words; the attachment itself is drawn below the line's words.
-    append(l.text.replace('\uFFFC', '\u200B'))
+    // A locked note's attachments are sealed with it: never fetched or cached here, each shown as 📎.
+    append(if (sealed) l.text.replace("\uFFFC", "📎") else l.text.replace('\uFFFC', '\u200B'))
     // Character formatting, stretch by stretch, clipped to this line.
     for (s in l.spans) {
       val from = maxOf(s.start.toInt(), l.start) - l.start
@@ -654,7 +673,7 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, onCheck: (UInt, 
           Modifier.padding(top = 3.dp, end = 10.dp).size(20.dp)
             .border(1.75.dp, if (ticked) accent else MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.CircleShape)
             .background(if (ticked) accent else Color.Transparent, androidx.compose.foundation.shape.CircleShape)
-            .toggleable(ticked, role = Role.Checkbox) { onCheck(l.start.toUInt(), it) },
+            .toggleable(ticked, enabled = !sealed, role = Role.Checkbox) { onCheck(l.start.toUInt(), it) },
           contentAlignment = Alignment.Center,
         ) { if (ticked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(13.dp)) }
       }
@@ -664,11 +683,86 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, onCheck: (UInt, 
     }
     if (para?.quote == true) Box(Modifier.padding(end = 10.dp).size(3.dp, 22.dp).background(MaterialTheme.colorScheme.outline))
     // A line that is only its attachments shows them alone, without an empty line of text.
-    if (attachments.isEmpty() || l.text.any { it != '\uFFFC' && !it.isWhitespace() }) {
+    if (sealed || attachments.isEmpty() || l.text.any { it != '\uFFFC' && !it.isWhitespace() }) {
       Text(styled, style = style.copy(lineHeight = (style.fontSize.value * 1.35f).sp))
     }
   }
-  for (id in attachments) NoteAttachmentView(id, engine)
+  if (!sealed) for (id in attachments) NoteAttachmentView(id, engine)
+}
+
+/**
+ * A locked note, as Notes shows one: a lock, "This note is locked", the password field and
+ * Unlock. A password that opened a note earlier this session opens it at once, unasked. After a
+ * wrong password, the hint left with it, as Notes shows it. What is typed lives in this field
+ * only until it is sent; the engine keeps the password in memory for the session only.
+ */
+@Composable
+private fun LockedNote(engine: AccountInterface, guid: String, onOpen: (NDoc) -> Unit) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var password by remember(guid) { mutableStateOf("") }
+  var shown by remember(guid) { mutableStateOf(false) }
+  // Trying the session's password first: the field shows only once that has answered.
+  var busy by remember(guid) { mutableStateOf(true) }
+  var problem by remember(guid) { mutableStateOf<String?>(null) }
+  var hint by remember(guid) { mutableStateOf<String?>(null) }
+  val focus = remember { FocusRequester() }
+
+  fun open(typed: String?) = scope.launch {
+    busy = true
+    problem = null
+    runCatching { withContext(Dispatchers.IO) { engine.noteUnlock(guid, typed) } }
+      .onSuccess { r ->
+        when (r) {
+          is NUnlock.Opened -> onOpen(r.doc)
+          is NUnlock.Password -> {
+            if (typed != null) { problem = context.getString(R.string.notes_wrong_password); hint = r.hint }
+            busy = false
+          }
+        }
+      }
+      .onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it.message; busy = false }
+  }
+  LaunchedEffect(guid) { open(null) }
+  LaunchedEffect(busy) { if (!busy) runCatching { focus.requestFocus() } }
+  fun submit() {
+    if (password.isEmpty() || busy) return
+    val typed = password
+    // Out of the field the moment it is sent.
+    password = ""
+    open(typed)
+  }
+
+  Column(
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 32.dp).padding(top = 48.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = NotesYellow, modifier = Modifier.size(40.dp))
+    Text(stringResource(R.string.notes_locked_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    Text(stringResource(R.string.notes_locked_lede), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    OutlinedTextField(
+      value = password,
+      onValueChange = { password = it; problem = null },
+      label = { Text(stringResource(R.string.notes_password)) },
+      singleLine = true,
+      enabled = !busy,
+      isError = problem != null,
+      visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+      trailingIcon = {
+        TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.signin_hide else R.string.signin_show)) }
+      },
+      keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+        imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+        autoCorrectEnabled = false,
+      ),
+      keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { submit() }),
+      modifier = Modifier.fillMaxWidth().focusRequester(focus),
+    )
+    problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+    hint?.let { Text(stringResource(R.string.notes_hint, it), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+    PrimaryButton(stringResource(if (busy) R.string.notes_unlocking else R.string.notes_unlock), { submit() }, enabled = password.isNotEmpty(), busy = busy)
+  }
 }
 
 /**
