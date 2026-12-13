@@ -22,6 +22,8 @@ pub mod clipboard;
 pub mod coredumps;
 pub mod diagnostics;
 pub mod fetching;
+#[cfg(target_os = "linux")]
+pub mod file_portal;
 pub mod grants;
 pub mod guard;
 pub mod hello;

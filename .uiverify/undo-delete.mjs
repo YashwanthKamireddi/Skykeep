@@ -155,6 +155,30 @@ for (const how of ["toast", "key"]) {
   await ctx.close();
 }
 
+// ---- Notes ----
+// To Recently Deleted, as Delete does; Undo moves it back to its folder and opens it again.
+for (const how of ["toast", "key"]) {
+  const { ctx, page } = await fresh({ notesFixture: true }, () => { window.__trashOnDelete = true; });
+  await openScreen(page, "Notes");
+  const row = page.locator('.note-row[data-guid="n1"]');
+  await row.click();
+  await page.locator('.note-bar-actions button[aria-label="Delete"]').click();
+  await page.waitForTimeout(300);
+  ok((await row.count()) === 0 && (await toastWith(page, "Moved “Curtains” to Recently Deleted").count()) === 1,
+    `notes (${how}): the note leaves, and a toast says where it went, with Undo`);
+  if (how === "key") await page.locator(".note-row").first().focus();
+  await undoBy(page, how, "Recently Deleted");
+  await row.waitFor({ timeout: 3000 }).catch(() => {});
+  const move = await page.evaluate(() => window.__noteMoves?.at(-1));
+  ok(move?.guid === "n1" && move.folderGuid === "f1", `notes (${how}): moved back to the folder it was deleted from  ${JSON.stringify(move)}`);
+  ok((await row.count()) === 1 && (await row.getAttribute("aria-selected")) === "true", `notes (${how}): back in the list, and open again`);
+  await page.locator(".note-row").first().focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(300);
+  ok((await page.evaluate(() => window.__noteMoves.length)) === 1, `notes (${how}): undone once, Ctrl+Z again does nothing more`);
+  await ctx.close();
+}
+
 // ---- Contacts ----
 const contactsSetup = () => {
   window.__contactsLive = true;

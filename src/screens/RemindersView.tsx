@@ -36,6 +36,7 @@ import {
   type ReminderMarks,
   type RepeatRule,
   type ReminderSmartList,
+  type SmartRules,
   type TagCount,
   REMINDER_URGENT,
   type UrgentRead,
@@ -56,6 +57,7 @@ import { useArrivals } from "../lib/arrival";
 import { carryLabel } from "../lib/dragPicture";
 import { keepPlace, keptPlace } from "../lib/place";
 import { useWindowed } from "../lib/windowed";
+import { LIST_COLOURS, SmartListSheet } from "./reminders/SmartListSheet";
 
 /** The built-in views, in iCloud's order, each with its glyph and Skykeep's colour for it (the
  *  same as the Android app's). Each carries white glyphs at 3.5:1 or better. */
@@ -418,6 +420,10 @@ export function RemindersView() {
   const [rowMenu, setRowMenu] = useState<{ reminder: Reminder; at: { x: number; y: number; alignRight: boolean } } | null>(null);
   /** A list's menu, from its ⋯ or a right-click. */
   const [listMenu, setListMenu] = useState<{ list: ReminderList; at: { x: number; y: number; alignRight: boolean } } | null>(null);
+  /** A custom smart list's menu, from its row's ⋯ or a right-click. */
+  const [smartMenu, setSmartMenu] = useState<{ list: ReminderSmartList; at: { x: number; y: number; alignRight: boolean } } | null>(null);
+  /** The smart list editor: a new one (`list` null), or the list being changed. */
+  const [smartEdit, setSmartEdit] = useState<{ list: ReminderSmartList | null } | null>(null);
   /** The list whose List Details sheet is open. */
   const [infoFor, setInfoFor] = useState<ReminderList | null>(null);
   const [groups, setGroups] = useState<ReminderGroup[]>([]);
@@ -1433,6 +1439,34 @@ export function RemindersView() {
     },
     [readLists],
   );
+
+  /**
+   * A custom smart list made or changed in its editor: kept in the library at once and sent
+   * behind (the outbox), the sidebar and the list on screen read again. A new one opens.
+   */
+  const saveSmartList = async (list: ReminderSmartList | null, title: string, rules: SmartRules, colour: string | null) => {
+    const guid = await remindersApi.smartListSave(list ? list.guid : null, title, rules, colour, null).catch((e: unknown) => {
+      setError(messageOf(e));
+      return null;
+    });
+    if (guid === null) return false;
+    await readExtras().catch(() => {});
+    if (!list) {
+      setQuery("");
+      setSelection({ type: "custom", guid });
+      setDetail(true);
+    } else if (picked.type === "custom" && picked.guid === guid) {
+      await readItemsRef.current().catch(() => {});
+    }
+    return true;
+  };
+  /** A custom smart list deleted: gone at once, its reminders left where they are. */
+  const deleteSmartList = async (smart: ReminderSmartList) => {
+    setCustomLists((all) => all.filter((x) => x.guid !== smart.guid));
+    if (picked.type === "custom" && picked.guid === smart.guid) setSelection(TODAY);
+    await remindersApi.smartListDelete(smart.guid).catch((e: unknown) => setError(messageOf(e)));
+    await readExtras().catch(() => {});
+  };
 
   /**
    * Sort By, as on the Mac and the iPhone: kept on the list in iCloud, so the phone sorts it
@@ -2483,7 +2517,7 @@ export function RemindersView() {
           {customLists.map((smart) => {
             const title = smart.title ?? t("reminders.smartList");
             return (
-              <div className="rx-list-row" key={smart.guid}>
+              <div className={`rx-list-row${smartMenu?.list.guid === smart.guid ? " is-menu" : ""}`} key={smart.guid}>
                 <button
                   className="source-row rx-list rx-smart-row"
                   aria-current={picked.type === "custom" && picked.guid === smart.guid}
@@ -2492,12 +2526,28 @@ export function RemindersView() {
                     setSelection({ type: "custom", guid: smart.guid });
                     setDetail(true);
                   }}
+                  onDoubleClick={() => setSmartEdit({ list: smart })}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSmartMenu({ list: smart, at: { x: e.clientX, y: e.clientY, alignRight: false } });
+                  }}
                 >
                   <span className="rx-badge" style={{ background: smartColour(smart) }}>
                     {smart.emblem ? <ListEmblem emblem={smart.emblem} /> : <ListFilter aria-hidden="true" strokeWidth={2.25} />}
                   </span>
                   <span className="source-name rx-list-name">{title}</span>
                   <span className="count">{customCounts.get(smart.guid) ?? 0}</span>
+                </button>
+                <button
+                  className="icon-button small round row-more rx-list-more"
+                  aria-label={t("ui.actionsFor", { name: title })}
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setSmartMenu({ list: smart, at: { x: r.right, y: r.bottom + 4, alignRight: true } });
+                  }}
+                >
+                  <span aria-hidden="true">•••</span>
                 </button>
               </div>
             );
@@ -2556,10 +2606,21 @@ export function RemindersView() {
             />
           </form>
         ) : (
-          <button className="side-add" onClick={() => setAddingList(true)}>
-            <Glyph name="plus" />
-            {t("reminders.addList")}
-          </button>
+          <div className="rx-side-adds">
+            <button className="side-add" onClick={() => setAddingList(true)}>
+              <Glyph name="plus" />
+              {t("reminders.addList")}
+            </button>
+            {/* A smart list, as File ▸ New Smart List makes one on a Mac. */}
+            <button
+              className="icon-button small rx-side-smart"
+              aria-label={t("reminders.smartRules.newSmartList")}
+              title={t("reminders.smartRules.newSmartList")}
+              onClick={() => setSmartEdit({ list: null })}
+            >
+              <ListFilter size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
         )}
         <AppFoot />
       </aside>
@@ -2910,6 +2971,41 @@ export function RemindersView() {
               { label: t("reminders.delete"), danger: true, run: () => void askRemove(r) },
             ];
           })()}
+        />
+      )}
+      {smartMenu && (
+        <RowMenu
+          at={smartMenu.at}
+          onClose={() => setSmartMenu(null)}
+          entries={[
+            { label: t("reminders.listDetails"), run: () => setSmartEdit({ list: smartMenu.list }) },
+            null,
+            {
+              label: t("reminders.deleteList"),
+              danger: true,
+              run: () => {
+                const smart = smartMenu.list;
+                void confirm({
+                  title: t("reminders.deleteTitle", { title: smart.title ?? t("reminders.smartList") }),
+                  body: t("reminders.smartRules.deleteBody"),
+                  action: t("reminders.delete"),
+                  danger: true,
+                  symbol: "trash",
+                }).then((sure) => {
+                  if (sure) void deleteSmartList(smart);
+                });
+              },
+            },
+          ]}
+        />
+      )}
+      {smartEdit && (
+        <SmartListSheet
+          list={smartEdit.list}
+          lists={lists}
+          tags={tags}
+          onClose={() => setSmartEdit(null)}
+          onSave={(title, rules, colour) => saveSmartList(smartEdit.list, title, rules, colour)}
         />
       )}
       {listMenu && (
@@ -3872,12 +3968,6 @@ const CLEAR_CHOICES = [
   { label: "reminders.clear.allCompleted", months: null },
 ] as const;
 
-const LIST_COLOURS = [
-  { key: "red", hex: "#FF3B30" }, { key: "orange", hex: "#FF9500" }, { key: "yellow", hex: "#FFCC00" },
-  { key: "green", hex: "#34C759" }, { key: "lightBlue", hex: "#51AAF2" }, { key: "blue", hex: "#007AFF" },
-  { key: "indigo", hex: "#5856D6" }, { key: "pink", hex: "#EA426A" }, { key: "purple", hex: "#C077DB" },
-  { key: "brown", hex: "#A2845E" }, { key: "gray", hex: "#5B6770" }, { key: "rose", hex: "#D9A69F" },
-] as const;
 
 /**
  * Sort By's choices, as the Mac and the iPhone offer them, keyed as Apple keeps them on the
