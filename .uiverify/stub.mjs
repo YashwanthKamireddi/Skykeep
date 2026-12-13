@@ -347,6 +347,18 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "event_free": return args.guid === "e2";
         // A test sets __guests[guid] to give an event its guests.
         case "event_guests": return (window.__guests ?? {})[args.guid] ?? [];
+        // A test sets __inbox to give Calendar's inbox its notifications.
+        case "calendar_inbox": return window.__inbox ?? [];
+        case "event_reply": {
+          (window.__replies ??= []).push(args);
+          window.__inbox = (window.__inbox ?? []).filter((i) => i.eventGuid !== args.guid);
+          return null;
+        }
+        case "inbox_dismiss": {
+          (window.__dismissed ??= []).push(args.guid);
+          window.__inbox = (window.__inbox ?? []).filter((i) => i.guid !== args.guid);
+          return null;
+        }
         case "event_save": (window.__eventSaves ??= []).push(args.draft); return "E-new";
         case "event_delete": (window.__eventDeletes ??= []).push(args); return null;
         case "calendar_sync": return { calendars: calendars.length, events: events.length };

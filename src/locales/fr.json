@@ -464,7 +464,9 @@
     },
     "calendar": {
       "save": "une modification d’événement",
-      "delete": "la suppression d’un événement"
+      "delete": "la suppression d’un événement",
+      "reply": "une réponse à une invitation",
+      "dismiss": "une notification effacée"
     },
     "photos": {
       "favorite": "une modification des favoris",
@@ -1382,7 +1384,33 @@
     "rowFifthAlert": "5e alerte",
     "thirdAlert": "Troisième alerte",
     "fourthAlert": "Quatrième alerte",
-    "fifthAlert": "Cinquième alerte"
+    "fifthAlert": "Cinquième alerte",
+    "invite": {
+      "accept": "Accepter",
+      "maybe": "Peut-être",
+      "decline": "Refuser",
+      "yourAnswer": "Votre réponse",
+      "seriesTitle": "Répondre à cet événement ou à tous les événements ?",
+      "seriesBody": "Vous répondez à un événement récurrent. Voulez-vous répondre uniquement à cet événement ou à toutes ses occurrences ?"
+    },
+    "inbox": {
+      "title": "Boîte de réception",
+      "show": "Afficher la boîte de réception",
+      "showCountOne": "Afficher la boîte de réception, {count} invitation",
+      "showCountMany": "Afficher la boîte de réception, {count} invitations",
+      "empty": "Aucune notification",
+      "unknown": "Quelqu’un",
+      "ok": "OK",
+      "from": "De {name}",
+      "updatedBy": "Mis à jour par {name}",
+      "cancelled": "Annulé par {name}",
+      "repliedAccepted": "{name} a accepté votre invitation",
+      "repliedDeclined": "{name} a refusé votre invitation",
+      "repliedMaybe": "{name} a répondu « Peut-être » à votre invitation",
+      "added": "Ajouté à {calendar} par {name}",
+      "changed": "Modifié dans {calendar} par {name}",
+      "deleted": "Supprimé de {calendar} par {name}"
+    }
   },
   "contacts": {
     "title": "Contacts",

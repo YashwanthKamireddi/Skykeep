@@ -51,8 +51,9 @@ use quince_icloud::ckdocument::Run;
 /// Calendar's changes: recorded, laid and sent by the code the phone's engine runs too
 /// (crates/quince-sync). Another calendar account's (CalDAV) are sent by dav.rs.
 pub use quince_sync::calendar::{
-    account_queue, record_event_delete, record_event_save, save_base, waiting_free, EventDelete,
-    EventSave, CALENDAR,
+    account_queue, inbox, record_event_delete, record_event_reply, record_event_save,
+    record_inbox_dismiss, save_base, store_inbox, waiting_answer, waiting_free, EventDelete,
+    EventReply, EventSave, CALENDAR,
 };
 use quince_sync::calendar::{service_shown, ACCOUNT_QUEUE};
 /// Contacts' changes: recorded, laid and sent by the code the phone's engine runs too
@@ -520,7 +521,8 @@ async fn send_event(
     p: Pending,
 ) -> Result<(), Error> {
     let kept = quince_sync::calendar::send(library, http, root, params, &p).await?;
-    if p.kind != "save" {
+    // A save, and an answer — the event as Apple holds it after, its tag the next write's.
+    if p.kind != "save" && p.kind != "reply" {
         return Ok(());
     }
     let mut l = library.lock().await;

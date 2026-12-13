@@ -464,7 +464,9 @@
     },
     "calendar": {
       "save": "對行程的變更",
-      "delete": "行程的刪除"
+      "delete": "行程的刪除",
+      "reply": "對邀請的回覆",
+      "dismiss": "已清除的通知"
     },
     "photos": {
       "favorite": "對「喜好項目」的變更",
@@ -1382,7 +1384,33 @@
     "rowFifthAlert": "第五個提醒",
     "thirdAlert": "第三個提示",
     "fourthAlert": "第四個提示",
-    "fifthAlert": "第五個提示"
+    "fifthAlert": "第五個提示",
+    "invite": {
+      "accept": "接受",
+      "maybe": "可能",
+      "decline": "拒絕",
+      "yourAnswer": "你的回覆",
+      "seriesTitle": "回覆此行程還是所有行程？",
+      "seriesBody": "你正在回覆一個重複行程。要只回覆此行程，還是回覆它的所有重複？"
+    },
+    "inbox": {
+      "title": "收件匣",
+      "show": "顯示收件匣",
+      "showCountOne": "顯示收件匣，{count} 個邀請",
+      "showCountMany": "顯示收件匣，{count} 個邀請",
+      "empty": "沒有通知",
+      "unknown": "某人",
+      "ok": "好",
+      "from": "來自 {name}",
+      "updatedBy": "{name} 已更新",
+      "cancelled": "{name} 已取消",
+      "repliedAccepted": "{name} 接受了你的邀請",
+      "repliedDeclined": "{name} 拒絕了你的邀請",
+      "repliedMaybe": "{name} 對你的邀請回覆了「可能」",
+      "added": "{name} 已加入「{calendar}」",
+      "changed": "{name} 已在「{calendar}」中更改",
+      "deleted": "{name} 已從「{calendar}」中刪除"
+    }
   },
   "contacts": {
     "title": "聯絡人",

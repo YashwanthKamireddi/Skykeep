@@ -236,6 +236,13 @@ export const api = {
   eventAlerts: (guid: string) => invoke<number[]>("event_alerts", { guid }),
   /** An event's guests and their answers, the organizer first. Read only. */
   eventGuests: (guid: string) => invoke<Guest[]>("event_guests", { guid }),
+  /** Calendar's inbox: invitations, updates, cancellations, guests' answers, newest first. */
+  calendarInbox: () => invoke<InboxItem[]>("calendar_inbox"),
+  /** Answer an invitation; for one of a repeating series, for it alone or for all of them. */
+  eventReply: (guid: string, answer: Answer, scope?: "this" | "all") =>
+    invoke<void>("event_reply", { guid, answer, scope: scope ?? null }),
+  /** A notification taken out of the inbox (its OK). */
+  inboxDismiss: (guid: string) => invoke<void>("inbox_dismiss", { guid }),
   eventRepeat: (guid: string) => invoke<EventRepeat | null>("event_repeat", { guid }),
   /** Whether an event shows as free rather than busy (Calendar's Show As), as Apple holds it. */
   eventFree: (guid: string) => invoke<boolean>("event_free", { guid }),
@@ -637,6 +644,28 @@ export type Guest = {
   status: "accepted" | "declined" | "tentative" | "pending";
   isMe: boolean;
   isOrganizer: boolean;
+};
+
+/** An answer to an invitation: Accept, Maybe, Decline. */
+export type Answer = "accepted" | "tentative" | "declined";
+
+/** One notification in Calendar's inbox, about an event (the engine's `InboxItem`). */
+export type InboxItem = {
+  guid: string;
+  kind: "invitation" | "update" | "cancelled" | "reply" | "added" | "changed" | "deleted";
+  eventGuid: string;
+  calendarGuid: string | null;
+  title: string;
+  startsAt: number | null;
+  endsAt: number | null;
+  allDay: boolean;
+  timezone: string | null;
+  from: string | null;
+  fromEmail: string | null;
+  /** A guest's answer, for a reply. */
+  answer: Answer | null;
+  /** When it came, unix seconds. */
+  at: number;
 };
 
 /** How an event repeats, in icloud.com's words (the engine's `EventRepeat`). Beyond every N of

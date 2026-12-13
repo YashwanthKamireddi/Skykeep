@@ -10,11 +10,13 @@ import { usePending } from "../../lib/pending";
 import { inMenu, Portal } from "../../components/Portal";
 import { useReturnFocus } from "../../lib/focus";
 import { TimeField } from "../../components/TimeField";
-import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, MapPin, Plus, Repeat, Video } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Inbox as InboxGlyph, MapPin, Plus, Repeat, Video } from "lucide-react";
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  type Answer,
   type EventRepeat,
   type Guest,
+  type InboxItem,
   api,
   defaultCalendar,
   messageOf,
@@ -30,6 +32,7 @@ import {
   SUBSCRIPTION_PREFIX } from "../../lib/ipc";
 import { parseQuick } from "./quick";
 import { alternateDay } from "./alternate";
+import { ANSWERS, Inbox } from "./Inbox";
 import { useRevision } from "../../lib/sync";
 import { useOutbox } from "../../lib/outbox";
 import { Unsent, Waiting } from "../../components/Unsent";
@@ -309,7 +312,12 @@ const REFRESHES = [
 
 /** An event's guests and their answers, as Calendar lists them: read from Apple when the event
  *  opens; nothing shown for an event with none, or before the answer comes. */
-function Guests({ guid }: { guid: string | null | undefined }) {
+function Guests({ guid, onAnswer }: {
+  guid: string | null | undefined;
+  /** For an invitation to this account: answer it (Accept, Maybe, Decline), as Calendar's
+   *  popover does. Answers whether the answer was given; not given, the one before shows again. */
+  onAnswer?: (answer: Answer) => Promise<boolean>;
+}) {
   const { t } = useI18n();
   const [guests, setGuests] = useState<Guest[]>([]);
   useEffect(() => {
@@ -324,6 +332,15 @@ function Guests({ guid }: { guid: string | null | undefined }) {
   if (guests.length === 0) return null;
   const answer = { accepted: t("calendar.guests.accepted"), declined: t("calendar.guests.declined"), tentative: t("calendar.guests.tentative"), pending: t("calendar.guests.pending") };
   const glyph = { accepted: "✓", declined: "✕", tentative: "?", pending: "" } as const;
+  // Invited, not organizing: this account answers here. Shown answered at once; put back if the
+  // answer could not be given.
+  const me = onAnswer ? guests.find((g) => g.isMe && !g.isOrganizer) : undefined;
+  const give = async (a: Answer) => {
+    if (!me || !onAnswer || me.status === a) return;
+    const was = guests;
+    setGuests((gs) => gs.map((g) => (g === me ? { ...g, status: a } : g)));
+    if (!(await onAnswer(a))) setGuests(was);
+  };
   return (
     <section className="cx-guests" aria-label={t("calendar.guests.title")}>
       <h4 className="cx-guests-head">
@@ -345,6 +362,15 @@ function Guests({ guid }: { guid: string | null | undefined }) {
           );
         })}
       </ul>
+      {me && (
+        <div className="segmented cx-answer" role="group" aria-label={t("calendar.invite.yourAnswer")}>
+          {ANSWERS.map((a) => (
+            <button key={a.answer} type="button" className="segment" aria-pressed={me.status === a.answer} onClick={() => void give(a.answer)}>
+              {t(a.label)}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -595,6 +621,9 @@ export function CalendarView() {
     };
   }, [query]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  // Calendar's inbox (Inbox.tsx), read with the events; open beside its toolbar button.
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [inboxOpen, setInboxOpen] = useState(false);
   const [due, setDue] = useState<Reminder[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   /** Each Reminders list's colour, by list. */
@@ -789,7 +818,7 @@ export function CalendarView() {
   const shownRead = useRef(0);
   const read = useCallback(async () => {
     const turn = ++asked.current;
-    const [found, cals, reminders, lists, feeds, davAccounts] = await Promise.all([
+    const [found, cals, reminders, lists, feeds, davAccounts, notes] = await Promise.all([
       api.calendarEvents(range.from, range.to),
       api.calendarList(),
       // A day either side: an all-day reminder is kept as its day's midnight in UTC, which west
@@ -799,8 +828,10 @@ export function CalendarView() {
       api.reminderLists().catch(() => []),
       calendarFeedsApi.list().catch(() => [] as CalendarSubscription[]),
       davApi.list().catch(() => [] as DavAccount[]),
+      api.calendarInbox().catch(() => [] as InboxItem[]),
     ]);
     if (turn < shownRead.current) return;
+    setInbox((was) => same(was, Array.isArray(notes) ? notes : []));
     shownRead.current = turn;
     // What reads the same as before is kept as it was, so a read that found nothing new —
     // after every save, every sync, every month stepped into — draws nothing again.
@@ -950,7 +981,7 @@ export function CalendarView() {
    * that occurrence alone, as Calendar asks — sent as though it were an event, Apple took it
    * as the whole series.
    */
-  const [asking, setAsking] = useState<{ verb: "change" | "delete"; answer: (scope: EventScope | null) => void } | null>(null);
+  const [asking, setAsking] = useState<{ verb: "change" | "delete" | "reply"; answer: (scope: EventScope | null) => void } | null>(null);
   useEffect(() => {
     if (!asking) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -962,8 +993,38 @@ export function CalendarView() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [asking]);
-  const whichEvents = (verb: "change" | "delete") =>
+  const whichEvents = (verb: "change" | "delete" | "reply") =>
     new Promise<EventScope | null>((answer) => setAsking({ verb, answer: (scope) => { setAsking(null); answer(scope); } }));
+
+  /**
+   * An invitation answered — from its popover or the inbox — as Calendar answers one: for one
+   * occurrence of a repeating invitation, it asks "this event or all events?" first. Gone from
+   * the inbox at once; sent behind. Answers whether it was given.
+   */
+  const answerInvitation = async (guid: string, answer: Answer): Promise<boolean> => {
+    const scope = guid.includes("__") ? await whichEvents("reply") : null;
+    if (guid.includes("__") && !scope) return false;
+    const series = guid.split("__")[0];
+    setInbox((items) => items.filter((i) => i.eventGuid !== guid && !(scope === "all" && i.eventGuid.split("__")[0] === series)));
+    return write(async () => {
+      await api.eventReply(guid, answer, scope === "this" ? "this" : scope ? "all" : undefined);
+    });
+  };
+  const dismissNote = (item: InboxItem) => {
+    setInbox((items) => items.filter((i) => i.guid !== item.guid));
+    void write(async () => { await api.inboxDismiss(item.guid); });
+  };
+  /** An inbox item's event, opened where it falls, as icloud.com jumps to it. */
+  const openNote = (item: InboxItem) => {
+    setInboxOpen(false);
+    if (item.startsAt === null) return;
+    setSelected(midnight(dateOf(item.startsAt)));
+    if (view === "year" || view === "month") setView("day");
+    if (item.calendarGuid && hidden.has(item.calendarGuid)) toggleCalendar(item.calendarGuid);
+    setPicked(item.eventGuid);
+    setFinding(item.eventGuid);
+  };
+  const toAnswer = inbox.filter((i) => i.kind === "invitation").length;
 
   /**
    * What ⌘Z (Ctrl+Z here) takes back, as Edit ▸ Undo does in Calendar: the last event deleted,
@@ -1806,6 +1867,32 @@ export function CalendarView() {
                 )}
               </span>
             )}
+            <span className="toolbar-group cx-quick-anchor">
+              <button
+                className="tool cx-icon cx-inbox-button"
+                aria-label={toAnswer > 0 ? t(`calendar.inbox.showCount${words.plural(toAnswer)}`, { count: toAnswer }) : t("calendar.inbox.show")}
+                title={t("calendar.inbox.title")}
+                aria-expanded={inboxOpen}
+                aria-haspopup="dialog"
+                // Its own press closes it: not reopened by the blur that put it away.
+                onPointerDown={(e) => inboxOpen && e.preventDefault()}
+                onClick={() => setInboxOpen((o) => !o)}
+              >
+                <InboxGlyph size={17} strokeWidth={2} aria-hidden="true" />
+                {toAnswer > 0 && <span className="cx-inbox-badge" aria-hidden="true">{toAnswer}</span>}
+              </button>
+              {inboxOpen && (
+                <Inbox
+                  items={inbox}
+                  colourOf={(guid) => tint(guid ? byGuid.get(guid) : undefined)}
+                  calendarTitleOf={(guid) => (guid ? byGuid.get(guid)?.title : undefined) ?? ""}
+                  onAnswer={(item, answer) => void answerInvitation(item.eventGuid, answer)}
+                  onDismiss={dismissNote}
+                  onOpen={openNote}
+                  onClose={() => setInboxOpen(false)}
+                />
+              )}
+            </span>
             <span className="toolbar-group">
               <button
                 ref={moreButton}
@@ -2120,6 +2207,11 @@ export function CalendarView() {
           draft={draft}
           at={anchor}
           calendars={calendars}
+          // An invitation in iCloud is answered from here; one in another account's calendar
+          // is answered where it came.
+          onAnswer={draft.guid && !draft.guid.startsWith("quince:") && !draft.calendarGuid.startsWith(DAV_PREFIX)
+            ? (a) => answerInvitation(draft.guid as string, a)
+            : undefined}
           onChange={changeDraft}
           onClose={() => setDraft(null)}
           onDeleteKey={draft.guid ? () => {
@@ -2144,11 +2236,18 @@ export function CalendarView() {
 
       {asking && (
         <ConfirmSheet<EventScope>
-          title={t("calendar.repeating")}
+          title={asking.verb === "reply" ? t("calendar.invite.seriesTitle") : t("calendar.repeating")}
           body={asking.verb === "delete"
             ? t("calendar.seriesDeleteBody")
-            : t("calendar.seriesChangeBody")}
-          choices={asking.verb === "delete"
+            : asking.verb === "reply"
+              ? t("calendar.invite.seriesBody")
+              : t("calendar.seriesChangeBody")}
+          choices={asking.verb === "reply"
+            ? [
+                { label: t("calendar.onlyThis"), value: "this", primary: true, focus: true },
+                { label: t("calendar.allEvents"), value: "all" },
+              ]
+            : asking.verb === "delete"
             ? [
                 { label: t("calendar.deleteOnlyThis"), value: "this", primary: true, danger: true, focus: true },
                 { label: t("calendar.deleteFuture"), value: "future", danger: true },
@@ -4097,6 +4196,7 @@ function EventPopover({
   onNudge,
   view,
   waiting,
+  onAnswer,
 }: {
   draft: Draft;
   at: Anchor;
@@ -4113,6 +4213,8 @@ function EventPopover({
   view?: string;
   /** Saved here and not yet at Apple. */
   waiting?: boolean;
+  /** An invitation to this account answered from the popover. */
+  onAnswer?: (answer: Answer) => Promise<boolean>;
 }) {
   const words = useI18n();
   const { dateText, t, timeText } = words;
@@ -4216,7 +4318,7 @@ function EventPopover({
         ) : (
           <p className="cx-info-url" title={refusedLink(words)}>{draft.url}</p>
         ))}
-        <Guests guid={draft.guid} />
+        <Guests guid={draft.guid} onAnswer={onAnswer} />
         {draft.notes && <p className="cx-info-notes">{draft.notes}</p>}
       </form>
       </Portal>
@@ -4402,7 +4504,7 @@ function EventPopover({
           <a className="cx-pop-link is-text" href={outsideHref(draft.url)!} target="_blank" rel="noreferrer">{t("ui.open")}</a>
         )}
       </span>
-      <Guests guid={draft.guid} />
+      <Guests guid={draft.guid} onAnswer={onAnswer} />
       <textarea
         className="cx-pop-notes"
         value={draft.notes}
