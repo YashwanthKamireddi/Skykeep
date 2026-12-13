@@ -282,6 +282,7 @@ fn again_at(
         Ok(Went::Done) | Err(_) => None,
         Ok(Went::ChangedMeanwhile | Went::BecameCopy(_)) => Some(now),
         Ok(Went::Held) => Some(now + HELD),
+        Ok(Went::AwaitsSave) => Some(now + SETTLE),
     }
 }
 
@@ -298,6 +299,9 @@ enum Went {
     /// Sent as a conflicted copy, and open in a program that lets no one change the file (Word):
     /// it becomes that copy once the program lets go of it (`become_copy`).
     Held,
+    /// Renamed away by a save that is still going into its Apple file (`Vacated::awaits_save`):
+    /// looked at again once that has settled.
+    AwaitsSave,
 }
 
 /// How often a file a program holds is looked at again, to finish what it was waiting for.
@@ -411,6 +415,15 @@ async fn sync_path(
         None if !add_only => vacated.take(path, Instant::now()),
         _ => None,
     };
+    if let Some((s, _)) = &state {
+        let awaits = *s != CF_IN_SYNC_STATE_IN_SYNC
+            && identity_of(path).is_some_and(|i| {
+                vacated.awaits_save(&i.drivewsid, path, Instant::now(), Path::exists)
+            });
+        if awaits {
+            return Ok(Went::AwaitsSave);
+        }
+    }
     let base = match &state {
         Some((s, _)) if *s == CF_IN_SYNC_STATE_IN_SYNC => {
             // In sync: only "Free up space" or "Always keep on this device" can have changed.

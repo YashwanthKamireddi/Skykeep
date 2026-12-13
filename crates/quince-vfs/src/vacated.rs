@@ -205,6 +205,33 @@ impl Vacated {
         true
     }
 
+    /// Whether the placeholder at `at`, Apple's file `id`, was renamed there from a path a save
+    /// has taken (`taken`: a file is there now; or claimed by one already). Then its bytes are
+    /// the version before the save, not an edit of Apple's file: never sent into it while the
+    /// save may still go there. Once the new file has gone into it, this one is let go of and
+    /// goes to Apple as a file of its own (cloud_local); should no save take the name, it goes
+    /// as it would have once the record of the name runs out.
+    ///
+    /// .NET's File.Replace with a backup renames the document to the backup and then marks the
+    /// backup changed. Sent first, that backup's bytes went into the document's Apple file under
+    /// the backup's name, and the save that followed became a conflicted copy.
+    pub fn awaits_save(
+        &self,
+        id: &str,
+        at: &Path,
+        now: Instant,
+        taken: impl Fn(&Path) -> bool,
+    ) -> bool {
+        self.entries(now).values().any(|e| {
+            e.left.item.drivewsid == id
+                && e.left
+                    .moved_to
+                    .as_deref()
+                    .is_some_and(|m| same_place(m, at))
+                && (e.claimed || taken(&e.path))
+        })
+    }
+
     /// Whether Apple's file `id` left a path a moment ago (taken or not).
     pub fn holds(&self, id: &str, now: Instant) -> bool {
         self.entries(now)
@@ -454,5 +481,43 @@ mod tests {
         v.forget(Path::new(P), "FILE::rep", now);
         assert!(!v.holds("FILE::rep", now));
         assert!(v.take(Path::new(P), now).is_none());
+    }
+
+    /// .NET's File.Replace with a backup: the document renamed to the backup, which Windows then
+    /// marks changed, and the new file put at the document's name. The backup is never sent into
+    /// the document's Apple file while the new file may go there (seen on Windows CI: the backup
+    /// went first, renamed the Apple file, and the save became a conflicted copy).
+    #[test]
+    fn a_backup_a_save_set_aside_waits_for_the_save() {
+        let v = Vacated::default();
+        let now = Instant::now();
+        let (doc, bak) = (
+            Path::new(r"C:\D\settings.json"),
+            Path::new(r"C:\D\settings.json.bak"),
+        );
+        let left = Left {
+            item: item("doc"),
+            moved_to: Some(bak.to_path_buf()),
+        };
+        v.leave(doc, left, now);
+        assert!(
+            !v.awaits_save("FILE::doc", bak, now, |_| false),
+            "a plain rename, nothing at the old name: sent as it is"
+        );
+        assert!(v.awaits_save("FILE::doc", bak, now, |p| same_place(p, doc)));
+        assert!(!v.awaits_save("FILE::other", bak, now, |_| true));
+        assert!(
+            !v.awaits_save("FILE::doc", doc, now, |_| true),
+            "only the file renamed away"
+        );
+        v.take(doc, now).unwrap();
+        assert!(
+            v.awaits_save("FILE::doc", bak, now, |_| false),
+            "claimed: the save is going there"
+        );
+        assert!(
+            !v.awaits_save("FILE::doc", bak, now + KEPT, |_| true),
+            "and not for ever"
+        );
     }
 }
