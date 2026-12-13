@@ -268,6 +268,11 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
     convertFileSrc: (path, protocol = "asset") =>
       window.__picBase ? `${window.__picBase}/${encodeURIComponent(path)}` : `${protocol}://localhost/${encodeURIComponent(path)}`,
     invoke: async (cmd, args) => {
+      // Tauri's answer arrives in a task of its own (a fetch from the ipc:// protocol), never in
+      // the task that asked. A suite that times the page (long-lists.mjs) waits for it the same
+      // way: answered at once, the reply and everything React drew from it ran in the asking
+      // task, a long frame the app never has.
+      if (window.__ipcTask) await new Promise((r) => setTimeout(r, 0));
       if (demo) { const answer = demo.answer(cmd, args); if (answer !== undefined) return answer; }
       switch (cmd) {
         case "auth_status":

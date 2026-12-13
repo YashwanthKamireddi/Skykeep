@@ -57,6 +57,8 @@ const b = await engine.launch();
 async function open(n, fixture, extra) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(extra, n);
+  // Each reply in a task of its own, as Tauri's are (stub.mjs).
+  await ctx.addInitScript(() => { window.__ipcTask = true; });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, [fixture]: true });
   await ctx.addInitScript(watchFrames);
   const page = await ctx.newPage();
