@@ -26,8 +26,12 @@ const open = async (init) => {
   const { ctx, page, row } = await open(() => { window.__pick = "/home/test/Backups"; window.__exportStepMs = 60; });
   ok(!(await row.getByRole("switch").count()), "no photos switch: photos are Back Up Photos' own");
   await row.getByRole("button", { name: "Export" }).click();
-  // Until it is past Contacts, however busy the machine: a fixed wait read "Contacts · 0 of 10".
-  await page.waitForFunction(() => /(Notes|Reminders) · \d+ of 10/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
+  // Until the bar has moved, however busy the machine: waiting for a service's line read it at
+  // "Notes · 0 of 10", the first line now, where 0% is right.
+  await page.waitForFunction(() => {
+    const v = Number(document.querySelector('[role="progressbar"][aria-label="Export progress"]')?.getAttribute("aria-valuenow"));
+    return v > 0 && v < 100;
+  }, null, { timeout: 8000 }).catch(() => {});
   const bar = row.getByRole("progressbar", { name: "Export progress" });
   ok(await bar.isVisible(), "a bar shows while it runs");
   const mid = await row.innerText();
