@@ -464,7 +464,9 @@
     },
     "calendar": {
       "save": "a change to an event",
-      "delete": "an event's deletion"
+      "delete": "an event's deletion",
+      "reply": "an answer to an invitation",
+      "dismiss": "a notification cleared"
     },
     "photos": {
       "favorite": "a change to Favorites",
@@ -858,6 +860,9 @@
     "timeLeft": "{time} left",
     "deletedOne": "Deleted {count} item",
     "deletedMany": "Deleted {count} items",
+    "removedOne": "Removed {count} item from “{album}”",
+    "removedMany": "Removed {count} items from “{album}”",
+    "deletedNamed": "Deleted “{name}”",
     "downloadAlbum": "Download Album…",
     "downloadLibrary": "Download Library…",
     "chooseDownloadFolder": "Choose where to save the photos",
@@ -1387,7 +1392,33 @@
     "rowFifthAlert": "5th alert",
     "thirdAlert": "Third alert",
     "fourthAlert": "Fourth alert",
-    "fifthAlert": "Fifth alert"
+    "fifthAlert": "Fifth alert",
+    "invite": {
+      "accept": "Accept",
+      "maybe": "Maybe",
+      "decline": "Decline",
+      "yourAnswer": "Your Answer",
+      "seriesTitle": "Reply to this event or all events?",
+      "seriesBody": "You’re replying to a repeating event. Do you want to respond to only this event, or to all occurrences of the event?"
+    },
+    "inbox": {
+      "title": "Inbox",
+      "show": "Show inbox",
+      "showCountOne": "Show inbox, {count} invitation",
+      "showCountMany": "Show inbox, {count} invitations",
+      "empty": "No Notifications",
+      "unknown": "Someone",
+      "ok": "OK",
+      "from": "From {name}",
+      "updatedBy": "Updated by {name}",
+      "cancelled": "Canceled by {name}",
+      "repliedAccepted": "{name} accepted your invitation",
+      "repliedDeclined": "{name} declined your invitation",
+      "repliedMaybe": "{name} replied “Maybe” to your invitation",
+      "added": "Added to {calendar} by {name}",
+      "changed": "Changed in {calendar} by {name}",
+      "deleted": "Deleted from {calendar} by {name}"
+    }
   },
   "contacts": {
     "mergeSelected": "Merge Selected Cards",

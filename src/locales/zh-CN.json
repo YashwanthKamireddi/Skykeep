@@ -464,7 +464,9 @@
     },
     "calendar": {
       "save": "对日程的更改",
-      "delete": "日程的删除"
+      "delete": "日程的删除",
+      "reply": "对邀请的回复",
+      "dismiss": "已清除的通知"
     },
     "photos": {
       "favorite": "对“个人收藏”的更改",
@@ -858,6 +860,9 @@
     "timeLeft": "还剩 {time}",
     "deletedOne": "已删除 {count} 个项目",
     "deletedMany": "已删除 {count} 个项目",
+    "removedOne": "已从“{album}”中移除 {count} 个项目",
+    "removedMany": "已从“{album}”中移除 {count} 个项目",
+    "deletedNamed": "已删除“{name}”",
     "downloadAlbum": "下载相簿…",
     "downloadLibrary": "下载图库…",
     "chooseDownloadFolder": "选取存储照片的位置",
@@ -1387,7 +1392,33 @@
     "rowFifthAlert": "第五个提醒",
     "thirdAlert": "第三个提醒",
     "fourthAlert": "第四个提醒",
-    "fifthAlert": "第五个提醒"
+    "fifthAlert": "第五个提醒",
+    "invite": {
+      "accept": "接受",
+      "maybe": "可能",
+      "decline": "拒绝",
+      "yourAnswer": "你的回复",
+      "seriesTitle": "回复此日程还是所有日程？",
+      "seriesBody": "你正在回复一个重复日程。要只回复此日程，还是回复它的所有重复？"
+    },
+    "inbox": {
+      "title": "收件箱",
+      "show": "显示收件箱",
+      "showCountOne": "显示收件箱，{count} 个邀请",
+      "showCountMany": "显示收件箱，{count} 个邀请",
+      "empty": "没有通知",
+      "unknown": "某人",
+      "ok": "好",
+      "from": "来自 {name}",
+      "updatedBy": "{name} 已更新",
+      "cancelled": "{name} 已取消",
+      "repliedAccepted": "{name} 接受了你的邀请",
+      "repliedDeclined": "{name} 拒绝了你的邀请",
+      "repliedMaybe": "{name} 对你的邀请回复了“可能”",
+      "added": "{name} 已添加到“{calendar}”",
+      "changed": "{name} 已在“{calendar}”中更改",
+      "deleted": "{name} 已从“{calendar}”中删除"
+    }
   },
   "contacts": {
     "title": "通讯录",

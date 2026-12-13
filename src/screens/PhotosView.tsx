@@ -21,6 +21,7 @@ import {
   PHOTO_UPLOAD,
   type Photo,
   type PhotoAlbum,
+  type DeletedAlbum,
   type PhotoMonth,
   type PhotoOrder,
   type PhotoLibrary,
@@ -162,6 +163,13 @@ const orderOf = (view: PhotoView, album: PhotoAlbum | null, query: string, sorts
 const sameOrder = (a: Sort | null, b: Sort | null) => a?.by === b?.by && a?.oldest === b?.oldest;
 /** A delete Undo can take back: the photos, and the view they left as it was drawn then. */
 type PhotosDeleted = { ids: string[]; before: PhotoList | null; where: { view: PhotoView; album: PhotoAlbum | null; query: string; order: Sort | null } };
+type AlbumEntry = [PhotoAlbum, number, (string | null)?];
+/** What Undo takes back in Photos: photos deleted, photos removed from an album (and where
+ *  each was, once Apple has answered), or albums deleted (as Apple answered). */
+type Undoable =
+  | { photos: PhotosDeleted }
+  | { removed: { album: PhotoAlbum; ids: string[]; before: PhotoList | null; were: Promise<[string, number][]> } }
+  | { albums: { before: AlbumEntry[]; gone: Promise<DeletedAlbum[]> } };
 const sortKey = (p: Photo, by: Sort["by"]) => (by === "added" ? (p.addedAt ?? p.takenAt) : p.takenAt);
 const readSorts = (): Partial<Record<PhotoView, Sort>> => {
   try {
@@ -2181,7 +2189,7 @@ export function PhotosView() {
     if (leaves) setPhotos((all) => all?.without(ids) ?? all);
     else store.patch(ids, (x) => ({ ...x, [flag]: on }));
     // A delete can be taken back (the toast's Undo, or Ctrl+Z), as Edit ▸ Undo Delete in Photos.
-    const deleted: PhotosDeleted | null = flag === "deleted" && on ? { ids: list, before, where: drawnNow.current } : null;
+    const deleted: Undoable | null = flag === "deleted" && on ? { photos: { ids: list, before, where: drawnNow.current } } : null;
     if (deleted) undo.offer(deleted, t(`photos.deleted${plural(n)}`, { count: n.toLocaleString() }));
     if (leaves) {
       setChosen((c) => new Set([...c].filter((id) => !ids.has(id))));
@@ -2225,9 +2233,49 @@ export function PhotosView() {
     }
     return changeAll(u.ids, "deleted", false);
   };
+  /**
+   * Undo of Remove from Album, as Edit ▸ Undo in Photos: the photos back in the album at once,
+   * each where it stood if the album is the one showing, and put back where it was on iCloud.
+   */
+  const putBack = async ({ album: from, ids, before, were }: { album: PhotoAlbum; ids: string[]; before: PhotoList | null; were: Promise<[string, number][]> }) => {
+    const items = await were;
+    if (items.length === 0) return;
+    const now = photosNow.current;
+    if (now && before && drawnNow.current.album?.id === from.id) setPhotos(now.restored(before, new Set(ids)));
+    setAlbums((list) => list.map((x) => (x[0].id === from.id ? [x[0], x[1] + items.length, x[2]] : x)));
+    try {
+      ownTouch(ids);
+      await api.photosAlbumPutBack(from.id, items);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    read().catch(() => {});
+  };
+  /**
+   * Undo of Delete Album, as Edit ▸ Undo Delete Album in Photos: the same album (a folder with
+   * what was in it) back in its place in the list, its photos as they were.
+   */
+  const restoreAlbums = async ({ before, gone }: { before: AlbumEntry[]; gone: Promise<DeletedAlbum[]> }) => {
+    const deleted = await gone;
+    if (deleted.length === 0) return;
+    const ids = new Set(deleted.map((d) => d.album.id));
+    // In the order they were listed, among what is listed now.
+    setAlbums((list) => [
+      ...before.flatMap((x) => (ids.has(x[0].id) ? [x] : list.filter((c) => c[0].id === x[0].id))),
+      ...list.filter((c) => !before.some((b) => b[0].id === c[0].id)),
+    ]);
+    try {
+      await api.photosAlbumRestore(deleted);
+    } catch (e) {
+      setAlbums((list) => list.filter((x) => !ids.has(x[0].id)));
+      setError(messageOf(e));
+    }
+    read().catch(() => {});
+  };
+  const undoStep = (u: Undoable) => ("photos" in u ? undoDelete(u.photos) : "removed" in u ? putBack(u.removed) : restoreAlbums(u.albums));
   // The grid's months are list boxes and the viewer a dialog, both the screen's own: not
   // something over it that keeps the keys.
-  const undo = useUndoDelete(undoDelete, { inside: ".px-viewer, .px-grid" });
+  const undo = useUndoDelete(undoStep, { inside: ".px-viewer, .px-grid" });
 
   /*
    * Albums, as Photos keeps them: every change shows at once and goes to iCloud behind it; a
@@ -2290,9 +2338,14 @@ export function PhotosView() {
     setAlbums((list) => list.filter((x) => !gone.has(x[0].id)));
     if (folderPage && gone.has(folderPage)) setFolderPage(a.parent ?? null);
     if (album?.id === a.id) setAlbum(null);
+    // Undo (the toast's, or Ctrl+Z) offers it back from the moment it goes.
+    const call = api.photosAlbumDelete(a.id);
+    const step: Undoable = { albums: { before, gone: call.catch(() => []) } };
+    undo.offer(step, t("photos.deletedNamed", { name: a.name }));
     try {
-      await api.photosAlbumDelete(a.id);
+      await call;
     } catch (e) {
+      undo.forget(step);
       setAlbums(before);
       setError(messageOf(e));
     }
@@ -2332,10 +2385,14 @@ export function PhotosView() {
       const left = photos.length - n;
       return left <= 0 ? null : Math.min(at, left - 1);
     });
+    const call = api.photosAlbumRemove(album.id, [...ids]);
+    const step: Undoable = { removed: { album, ids: gone, before, were: call.catch(() => []) } };
+    undo.offer(step, t(`photos.removed${plural(n)}`, { count: n.toLocaleString(), album: album.name }));
     try {
-      await api.photosAlbumRemove(album.id, [...ids]);
+      await call;
       read().catch(() => {});
     } catch (e) {
+      undo.forget(step);
       setPhotos(before);
       setError(messageOf(e));
     }
