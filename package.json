@@ -26,7 +26,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
-    "@babel/core": "^8.1.7",
+    "@babel/core": "^7.29.19",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tauri-apps/cli": "~2.12.6",
     "@types/react": "^19.3.3",
