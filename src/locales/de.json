@@ -619,7 +619,8 @@
     "resizeList": "Breite der Notizliste ändern",
     "foldSection": "Überschrift einklappen",
     "unfoldSection": "Überschrift ausklappen",
-    "openInWindow": "Notiz in neuem Fenster öffnen"
+    "openInWindow": "Notiz in neuem Fenster öffnen",
+    "movedNamed": "„{name}“ in „Zuletzt gelöscht“ bewegt"
   },
   "photos": {
     "title": "Titel",

@@ -619,7 +619,8 @@
     "resizeList": "调整备忘录列表宽度",
     "foldSection": "折叠标题",
     "unfoldSection": "展开标题",
-    "openInWindow": "在新窗口中打开备忘录"
+    "openInWindow": "在新窗口中打开备忘录",
+    "movedNamed": "已将“{name}”移到“最近删除”"
   },
   "photos": {
     "title": "标题",

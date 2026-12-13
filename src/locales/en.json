@@ -619,7 +619,8 @@
     "resizeList": "Resize notes list",
     "foldSection": "Collapse Heading",
     "unfoldSection": "Expand Heading",
-    "openInWindow": "Open Note in New Window"
+    "openInWindow": "Open Note in New Window",
+    "movedNamed": "Moved “{name}” to Recently Deleted"
   },
   "photos": {
     "title": "Title",

@@ -41,6 +41,7 @@ import { useArrivals } from "../lib/arrival";
 import { foundRanges, queryWords } from "./notes/found";
 import { useI18n } from "../lib/i18n";
 import { isText, keepPlace, keptPlace } from "../lib/place";
+import { useUndoDelete } from "../lib/undo";
 
 const ALL = "__all__";
 
@@ -1274,6 +1275,31 @@ export function NotesView() {
     }
   };
 
+  /**
+   * A note deleted here can be taken back, as Edit ▸ Undo Delete takes one back in Notes on a
+   * Mac: the toast that says it went carries Undo, and Ctrl+Z does the same from the list (the
+   * editor keeps the key for its own typing). It goes back to the folder it was deleted from,
+   * through the same move Recover makes, and opens again where the list shows it.
+   */
+  const putBack = async (gone: Note) => {
+    const back = gone.folderGuid && gone.folderGuid !== TRASH_FOLDER ? gone.folderGuid : null;
+    const shows = (f: string | null) => folder === ALL || folder === (f ?? DEFAULT_FOLDER);
+    const done = await write(
+      () => api.noteMove(gone.guid, back),
+      (rows) => {
+        const others = rows.filter((n) => n.guid !== gone.guid);
+        return shows(back) ? [...others, { ...gone, folderGuid: back ?? gone.folderGuid }] : others;
+      },
+    );
+    if (done && shows(back)) {
+      setOpenGuid(gone.guid);
+      window.requestAnimationFrame(() =>
+        rowsRef.current?.querySelector<HTMLElement>(`[data-guid="${CSS.escape(gone.guid)}"]`)?.focus(),
+      );
+    }
+  };
+  const undo = useUndoDelete(putBack, { editing: () => Boolean(composingRef.current) });
+
   const remove = useCallback(async () => {
     if (!open) return;
     if (
@@ -1295,10 +1321,15 @@ export function NotesView() {
     const at = order.indexOf(gone);
     const next = order[at + 1] ?? order[at - 1] ?? null;
     if (!FLOAT) setOpenGuid(next);
+    const note = open;
+    const toTrash = note.folderGuid !== TRASH_FOLDER;
+    // Offered as it goes, as the row leaves the list; taken back if Apple refused the delete.
+    if (toTrash && !FLOAT) undo.offer(note, t("notes.movedNamed", { name: wordsOnly(note.title) || t("notes.newNote") }));
     const done = await write(() => api.noteDelete(gone), (rows) => rows.filter((n) => n.guid !== gone));
+    if (!done) undo.forget(note);
     // A note's own window goes with its note.
     if (FLOAT && done) closeThisWindow();
-  }, [open, write, shownOrder, confirm, t]);
+  }, [open, write, shownOrder, confirm, t, undo]);
 
   /** Out of Recently Deleted and back into Notes — Apple's "Notes" folder where there is one. */
   const recover = useCallback(async () => {

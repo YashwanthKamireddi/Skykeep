@@ -724,6 +724,13 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "note_delete":
           (window.__noteDeletes ??= []).push(args.guid);
           if (window.__slowDelete) await new Promise((r) => setTimeout(r, window.__slowDelete));
+          // Opt-in (`__trashOnDelete`), as the library keeps it (sync/notes.rs): into Recently
+          // Deleted, or from there gone; All iCloud no longer lists it.
+          if (window.__trashOnDelete) {
+            const at = noteList.findIndex((x) => x.guid === args.guid);
+            if (at >= 0 && noteList[at].folderGuid === "TrashFolder-CloudKit") noteList.splice(at, 1);
+            else if (at >= 0) noteList[at].folderGuid = "TrashFolder-CloudKit";
+          }
           return null;
         // A move, kept as the library keeps it: in its new folder once it has gone through
         // (after `__slowMove` ms, Apple slow to answer). Left where it was, every read after a
@@ -732,6 +739,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__slowMove) await new Promise((r) => setTimeout(r, window.__slowMove));
           const n = noteList.find((x) => x.guid === args?.guid);
           if (n) n.folderGuid = args.folderGuid ?? null;
+          (window.__noteMoves ??= []).push({ guid: args?.guid, folderGuid: args?.folderGuid ?? null });
           return null;
         }
         case "note_pin": {
@@ -806,7 +814,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             noteList.unshift({ guid: "nK", folderGuid: "f1", title: "Bank", snippet: null, body: null,
               locked: true, editable: false, pinned: false, createdAt: null, modifiedAt: 1789400000, etag: null });
           // A folder's own notes, as the library answers (Library::notes_in); every note for none.
-          return !notesFixture ? [] : noteList.filter((n) => args?.folderGuid == null || n.folderGuid === args.folderGuid).map((n) => ({ ...n }));
+          return !notesFixture ? [] : noteList.filter((n) => args?.folderGuid == null ? !(window.__trashOnDelete && n.folderGuid === "TrashFolder-CloudKit") : n.folderGuid === args.folderGuid).map((n) => ({ ...n }));
         case "note_attachment_info":
           if (/^A\d$/.test(String(args.id))) {
             (window.__infoAsks ??= []).push(args.id);

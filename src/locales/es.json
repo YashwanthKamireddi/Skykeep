@@ -619,7 +619,8 @@
     "foldSection": "Contraer encabezado",
     "unfoldSection": "Expandir encabezado",
     "resizeList": "Cambiar el ancho de la lista de notas",
-    "openInWindow": "Abrir nota en una ventana nueva"
+    "openInWindow": "Abrir nota en una ventana nueva",
+    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”"
   },
   "photos": {
     "title": "Título",

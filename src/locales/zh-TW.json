@@ -619,7 +619,8 @@
     "resizeList": "調整備忘錄列表寬度",
     "foldSection": "收合標題",
     "unfoldSection": "展開標題",
-    "openInWindow": "在新視窗中打開備忘錄"
+    "openInWindow": "在新視窗中打開備忘錄",
+    "movedNamed": "已將「{name}」移到「最近刪除」"
   },
   "photos": {
     "title": "標題",
