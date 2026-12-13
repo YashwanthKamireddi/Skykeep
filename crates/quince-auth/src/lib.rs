@@ -166,8 +166,12 @@ pub enum Error {
     /// [`Error::Moved`] met after a code: signed in again there, and Apple sent a new code.
     #[error("Apple keeps this Apple Account on your region's iCloud servers, and has sent a new code for them. Enter the new code.")]
     CodeAgain,
-    // Apple's 429 and its 503 on sign-in both mean "not now", whether from too many tries or
-    // its own load: say what to do, not which of the two it was.
+    // A bare 503 can also mean Apple changed its sign-in requirements (#631).
+    #[error(
+        "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.\n\n\
+         HTTP 503 · {stage} · Skykeep {}", env!("CARGO_PKG_VERSION")
+    )]
+    SignInUnavailable { stage: &'static str },
     #[error(
         "Apple asked to wait before signing in again. Try again in a few minutes: trying \
              again right away can make Apple lock the account for a while."
@@ -210,6 +214,7 @@ impl Error {
             // this computer failing (its keyring, its disk): tried again later.
             Error::Network(_)
             | Error::Unavailable(_)
+            | Error::SignInUnavailable { .. }
             | Error::RateLimited
             | Error::CoolingDown { .. }
             | Error::Protocol(_)
@@ -256,8 +261,11 @@ fn transient(status: reqwest::StatusCode) -> Option<Error> {
 
 /// Apple returns `{"serviceErrors":[{"code":"-21669","message":"..."}]}` on failures.
 /// Surface its own words; a bare status code explains nothing.
-fn apple_error(context: &str, status: StatusCode, body: &str) -> Error {
-    if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::SERVICE_UNAVAILABLE {
+fn apple_error(context: &'static str, status: StatusCode, body: &str) -> Error {
+    if status == StatusCode::SERVICE_UNAVAILABLE {
+        return Error::SignInUnavailable { stage: context };
+    }
+    if status == StatusCode::TOO_MANY_REQUESTS {
         return Error::RateLimited;
     }
     // 450 is Apple's "re-authenticate for this service": a resumed session is not enough.
@@ -335,7 +343,7 @@ fn answered_without_services(data: &Value) -> bool {
 /// icloud_photos_downloader#1010). Read as a wrong password, a lapsed session signing itself
 /// back in threw away the password it keeps, so the account was locked *and* signed out, and
 /// the person was told to check a password that was right.
-fn refused_password(context: &str, status: StatusCode, body: &str) -> Error {
+fn refused_password(context: &'static str, status: StatusCode, body: &str) -> Error {
     match apple_error(context, status, body) {
         e @ (Error::AccountLocked | Error::RateLimited) => e,
         _ => Error::BadCredentials,
@@ -1444,8 +1452,8 @@ impl Client {
             Err(e) => {
                 self.session.consecutive_failures =
                     self.session.consecutive_failures.saturating_add(1);
-                // Apple saying "slow down" outranks our own schedule.
-                let wait = if matches!(e, Error::RateLimited) {
+                // Keep the same protective wait for a 503, which can also reflect throttling.
+                let wait = if matches!(e, Error::RateLimited | Error::SignInUnavailable { .. }) {
                     backoff_seconds(u32::MAX)
                 } else {
                     backoff_seconds(self.session.consecutive_failures)
@@ -2184,9 +2192,12 @@ impl Client {
                 return match Box::pin(self.account_login()).await {
                     Ok(data) => Ok(data),
                     // Not there to ask: said as it is, and asked again later.
-                    Err(e @ (Error::Network(_) | Error::Unavailable(_) | Error::RateLimited)) => {
-                        Err(e)
-                    }
+                    Err(
+                        e @ (Error::Network(_)
+                        | Error::Unavailable(_)
+                        | Error::RateLimited
+                        | Error::SignInUnavailable { .. }),
+                    ) => Err(e),
                     // A sign-in made at iCloud.com that Apple won't take there: made again.
                     Err(_) => Err(Error::Moved),
                 };

@@ -397,6 +397,43 @@ async fn throttling_is_named_so_the_fix_is_to_wait() {
         matches!(err, quince_auth::Error::RateLimited),
         "throttling must be distinguishable from a real failure: {err}"
     );
+    assert_eq!(
+        err.to_string(),
+        "Apple asked to wait before signing in again. Try again in a few minutes: trying \
+         again right away can make Apple lock the account for a while."
+    );
+}
+
+#[tokio::test]
+async fn a_sign_in_503_names_the_step_and_keeps_the_protective_wait() {
+    let server = MockServer::start().await;
+    mount_init(&server, 503).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    let err = client
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap_err();
+    assert!(!err.ends_session());
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.\n\n\
+             HTTP 503 · starting sign-in · Skykeep {}",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+    let before = server.received_requests().await.unwrap().len();
+    let mut restarted = client_for(&server, dir.path());
+    let retry = restarted
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        retry,
+        quince_auth::Error::CoolingDown { seconds: 590..=600 }
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), before);
 }
 
 /// A dead stored session must not block a fresh sign-in.
@@ -895,7 +932,7 @@ async fn an_outage_while_signing_back_in_is_not_a_sign_out() {
         assert!(
             matches!(
                 err,
-                quince_auth::Error::Unavailable(_) | quince_auth::Error::RateLimited
+                quince_auth::Error::Unavailable(_) | quince_auth::Error::SignInUnavailable { .. }
             ),
             "{init}/{complete}: {err:?}"
         );
