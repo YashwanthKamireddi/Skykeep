@@ -128,6 +128,8 @@ impl Drop for CloudFolder {
             let _ = watcher.join();
         }
         if let Some(room) = self.room.take() {
+            // Woken from its wait, to see `stop`.
+            room.thread().unpark();
             let _ = room.join();
         }
         // SAFETY: the key is this folder's; once disconnected no callback holds the provider.

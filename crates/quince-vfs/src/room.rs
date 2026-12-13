@@ -134,8 +134,8 @@ pub fn make_room_sparing(folders: &[PathBuf], free: u64, want: u64, recent: Dura
     given
 }
 
-/// Watches the drive `root` is on until `stop` is set: a minute after it starts, then every
-/// five, room is made in `listed()`'s folders when the drive is low.
+/// Watches the drive `root` is on until `stop` is set and the thread unparked: a minute after
+/// it starts, then every five, room is made in `listed()`'s folders when the drive is low.
 pub fn guard(
     root: PathBuf,
     listed: impl Fn() -> Vec<PathBuf> + Send + 'static,
@@ -146,14 +146,19 @@ pub fn guard(
         .spawn(move || {
             let mut wait = Duration::from_secs(60);
             loop {
-                // In short steps, so a folder that stops is not held up.
-                let mut slept = Duration::ZERO;
-                while slept < wait {
+                // Parked until the wait is over or the folder stops (its drop sets `stop`, then
+                // unparks this thread), not woken every second to look: that was a wakeup a
+                // second for as long as the Drive folder was on.
+                let until = std::time::Instant::now() + wait;
+                loop {
                     if stop.load(std::sync::atomic::Ordering::Relaxed) {
                         return;
                     }
-                    std::thread::sleep(Duration::from_secs(1));
-                    slept += Duration::from_secs(1);
+                    let now = std::time::Instant::now();
+                    if now >= until {
+                        break;
+                    }
+                    std::thread::park_timeout(until - now);
                 }
                 wait = Duration::from_secs(5 * 60);
                 let Some((free, total)) = space(&root) else {

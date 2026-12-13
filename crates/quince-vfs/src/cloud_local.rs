@@ -215,8 +215,17 @@ async fn settle_and_send(
 ) {
     let mut touched: HashMap<PathBuf, Instant> = HashMap::new();
     let mut failing = Failing::default();
-    let mut tick = tokio::time::interval(std::time::Duration::from_millis(500));
     loop {
+        // Woken when the first path waiting is due, and not at all while none waits: a tick
+        // every half second woke Skykeep twice a second for as long as it ran, the Drive folder
+        // idle or not.
+        let due_at = touched.values().min().map(|&at| at + SETTLE);
+        let next = async {
+            match due_at {
+                Some(at) => tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             got = rx.recv() => match got {
                 Some(path) => {
@@ -227,7 +236,7 @@ async fn settle_and_send(
                 }
                 None => return,
             },
-            _ = tick.tick() => {
+            () = next => {
                 let due: Vec<PathBuf> = touched
                     .iter()
                     .filter(|(_, at)| at.elapsed() >= SETTLE)
