@@ -242,8 +242,10 @@ fn answer_next(broker: &Arc<Broker<TestHost>>, allow: bool, for_a_while: bool) {
 /// The person allows every change that asks, from now on.
 fn allow_everything(broker: &Arc<Broker<TestHost>>) -> tokio::task::JoinHandle<()> {
     let broker = Arc::clone(broker);
+    // Counted here, not when the task first runs: a change asked for before then was taken
+    // as already seen, never answered, and the test waited out the broker's wait.
+    let mut seen = asked(&broker).len();
     tokio::spawn(async move {
-        let mut seen = asked(&broker).len();
         loop {
             let waiting = broker.host().asking.notified();
             let new: Vec<_> = asked(&broker).into_iter().skip(seen).collect();
