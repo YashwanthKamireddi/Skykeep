@@ -549,7 +549,7 @@ export function CalendarView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
   const words = useI18n();
   const { dateLocale, dateText, t } = words;
-  const today = useMemo(() => new Date(), []);
+  const [today] = useState(() => new Date());
   const [now, setNow] = useState(() => new Date());
   // Today, as the views that show days (the months, the year) read it: a string, so it is
   // the same value all day and their memo holds. Handed the minute's Date instead, each of
@@ -566,6 +566,8 @@ export function CalendarView() {
   // Search, as Calendar's toolbar field: every word, any calendar, soonest first.
   const [query, setQuery] = useState("");
   const [found, setFoundRaw] = useState<CalendarEvent[]>([]);
+  /** How many of them are still to come: where "Earlier" goes, by the clock they were sorted by. */
+  const [foundAhead, setFoundAhead] = useState(0);
   /** The row lit in the results, which Return opens and the arrows move. */
   const [lit, setLit] = useState(0);
   // Coming up first, soonest first; then what has been, latest first — what is looked for is
@@ -575,6 +577,7 @@ export function CalendarView() {
     const ahead = rows.filter((e) => e.endsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
     const past = rows.filter((e) => e.endsAt < now).sort((a, b) => b.startsAt - a.startsAt);
     setFoundRaw([...ahead, ...past]);
+    setFoundAhead(ahead.length);
     setLit(0);
   };
   const searchField = useRef<HTMLInputElement | null>(null);
@@ -599,6 +602,10 @@ export function CalendarView() {
   const [listNames, setListNames] = useState<Map<string, string>>(() => new Map());
   /** The reminder whose card is open, and where it was clicked. */
   const [card, setCard] = useState<{ reminder: Reminder; at: Anchor } | null>(null);
+  // Declared before anything that sets it: a function written above the state it sets is one
+  // the React Compiler cannot keep the same from draw to draw.
+  const [error, setError] = useState<string | null>(null);
+  useErrorToast(error, () => setError(null));
   const tickValue = useMemo(() => ({
     ticked,
     colour: (r: Reminder) => listColours.get(r.listGuid) || "var(--sk-blue)",
@@ -703,8 +710,6 @@ export function CalendarView() {
     setFinding(r.id);
   });
   const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useErrorToast(error, () => setError(null));
   const [confirm, confirmSheet] = useConfirm();
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -1039,7 +1044,7 @@ export function CalendarView() {
       if (!saved && step && lastAct.current === step) lastAct.current = null;
       return saved;
     },
-    [write, events]
+    [write, events, t]
   );
 
   /**
@@ -1111,6 +1116,60 @@ export function CalendarView() {
     const zone = zoneOf(e);
     void save({ ...draftOf(e), startsAt: addDaysIn(zone, e.startsAt, days), endsAt: addDaysIn(zone, e.endsAt, days) });
   }, [save]);
+
+  // Above the functions that read them (as for `error`), so the compiler keeps those the same.
+  const targetGuid = target?.guid ?? null;
+  const [followDraft, setFollowDraft] = useState(false);
+  /** The draft as it was opened, to tell whether anything in it has been changed since. */
+  const openedAs = useRef<Draft | null>(null);
+  /** A calendar's default alert for a new event, kept on this computer (Apple's web service
+   *  has no field for one): minutes before, as the alert pickers count. */
+  const defaultsRef = useRef(defaultAlerts);
+  useLayoutEffect(() => {
+    defaultsRef.current = defaultAlerts;
+  });
+  const alertsFor = useCallback((calendarGuid: string, allDay: boolean): number[] => {
+    const m = defaultsRef.current[allDay ? "allDay" : "timed"][calendarGuid];
+    return m === undefined ? [] : [m];
+  }, []);
+  /** The popover's changes, a new event's default alerts kept in step with its calendar. */
+  const changeDraft = useCallback((next: Draft) => {
+    setDraft(next.alertsDefault && !next.guid ? { ...next, alerts: alertsFor(next.calendarGuid, next.allDay) } : next);
+  }, [alertsFor]);
+
+  const openDraft = useCallback((d: Draft, at: Anchor) => {
+    // The event already open stays as it is: a second click — a double-click — closed it and
+    // opened it again, and the popover flickered.
+    if (d.guid && draftRef.current?.guid === d.guid) return;
+    const opened = d.guid ? d : {
+      ...d,
+      alerts: d.alerts ?? alertsFor(d.calendarGuid, d.allDay),
+      alertsChanged: true,
+      alertsDefault: d.alerts === undefined,
+      repeat: d.repeat ?? null,
+      repeatChanged: Boolean(d.repeat),
+      // Busy, as Calendar makes every new event; nothing is sent unless it is changed.
+      free: d.free ?? false,
+    };
+    openedAs.current = opened;
+    setDraft(opened);
+    setAnchor(at);
+    const guid = d.guid;
+    if (guid && !guid.startsWith("quince:")) {
+      api.eventAlerts(guid).then(
+        (alerts) => setDraft((cur) => (cur && cur.guid === guid && !cur.alertsChanged ? { ...cur, alerts } : cur)),
+        () => {},
+      );
+      api.eventRepeat(guid).then(
+        (repeat) => setDraft((cur) => (cur && cur.guid === guid && !cur.repeatChanged ? { ...cur, repeat } : cur)),
+        () => {},
+      );
+      api.eventFree(guid).then(
+        (free) => setDraft((cur) => (cur && cur.guid === guid && !cur.freeChanged ? { ...cur, free } : cur)),
+        () => {},
+      );
+    }
+  }, []);
 
   /** Where a copy of `e` can go: its own calendar, or the default when that one is read-only. */
   const homeFor = (e: CalendarEvent) => (byGuid.get(e.calendarGuid)?.writable ? e.calendarGuid : targetGuid);
@@ -1251,8 +1310,6 @@ export function CalendarView() {
       void write(async () => { await calendarFeedsApi.unsubscribe(sub.id); });
     });
   };
-  /** The draft as it was opened, to tell whether anything in it has been changed since. */
-  const openedAs = useRef<Draft | null>(null);
   /**
    * The popover put away by a click elsewhere keeps what was written in it, as Calendar's
    * does — a title typed and then a click on the next day had thrown the title away. Escape
@@ -1285,54 +1342,6 @@ export function CalendarView() {
     };
   }, [undo, takeBack]);
 
-  /** A calendar's default alert for a new event, kept on this computer (Apple's web service
-   *  has no field for one): minutes before, as the alert pickers count. */
-  const defaultsRef = useRef(defaultAlerts);
-  useLayoutEffect(() => {
-    defaultsRef.current = defaultAlerts;
-  });
-  const alertsFor = useCallback((calendarGuid: string, allDay: boolean): number[] => {
-    const m = defaultsRef.current[allDay ? "allDay" : "timed"][calendarGuid];
-    return m === undefined ? [] : [m];
-  }, []);
-  /** The popover's changes, a new event's default alerts kept in step with its calendar. */
-  const changeDraft = useCallback((next: Draft) => {
-    setDraft(next.alertsDefault && !next.guid ? { ...next, alerts: alertsFor(next.calendarGuid, next.allDay) } : next);
-  }, [alertsFor]);
-
-  const openDraft = useCallback((d: Draft, at: Anchor) => {
-    // The event already open stays as it is: a second click — a double-click — closed it and
-    // opened it again, and the popover flickered.
-    if (d.guid && draftRef.current?.guid === d.guid) return;
-    const opened = d.guid ? d : {
-      ...d,
-      alerts: d.alerts ?? alertsFor(d.calendarGuid, d.allDay),
-      alertsChanged: true,
-      alertsDefault: d.alerts === undefined,
-      repeat: d.repeat ?? null,
-      repeatChanged: Boolean(d.repeat),
-      // Busy, as Calendar makes every new event; nothing is sent unless it is changed.
-      free: d.free ?? false,
-    };
-    openedAs.current = opened;
-    setDraft(opened);
-    setAnchor(at);
-    const guid = d.guid;
-    if (guid && !guid.startsWith("quince:")) {
-      api.eventAlerts(guid).then(
-        (alerts) => setDraft((cur) => (cur && cur.guid === guid && !cur.alertsChanged ? { ...cur, alerts } : cur)),
-        () => {},
-      );
-      api.eventRepeat(guid).then(
-        (repeat) => setDraft((cur) => (cur && cur.guid === guid && !cur.repeatChanged ? { ...cur, repeat } : cur)),
-        () => {},
-      );
-      api.eventFree(guid).then(
-        (free) => setDraft((cur) => (cur && cur.guid === guid && !cur.freeChanged ? { ...cur, free } : cur)),
-        () => {},
-      );
-    }
-  }, []);
   // Opened once it is drawn: its day and calendar may take a render or two to come up. One
   // that never shows (gone since it was found) is let go of rather than opened later.
   useLayoutEffect(() => {
@@ -1350,7 +1359,6 @@ export function CalendarView() {
     const t = window.setTimeout(() => setFinding(null), 3000);
     return () => window.clearTimeout(t);
   }, [finding]);
-  const targetGuid = target?.guid ?? null;
   const newAt = useCallback((startsAt: number, endsAt: number, allDay: boolean, at: Anchor) => {
     if (!targetGuid) return;
     openDraft(
@@ -1406,7 +1414,6 @@ export function CalendarView() {
     newAt(seconds(at), seconds(at) + 3600, false, { x: button.right, y: button.bottom + 32 });
     setFollowDraft(true);
   };
-  const [followDraft, setFollowDraft] = useState(false);
   // "New Event" asked from outside the window (useReveal above), held until there is a
   // calendar to put it in, so a window still loading starts it once it can.
   useEffect(() => {
@@ -1577,7 +1584,7 @@ export function CalendarView() {
       brief = dateText(base, { month: "short", year: "numeric" });
     }
     return { parts, brief, label: parts.map((p) => p.text).join("") };
-  }, [view, selected, workWeek]);
+  }, [view, selected, workWeek, dateLocale, dateText]);
 
   /**
    * Every day's items, worked out once for what is shown: a month cell's reminders and timed
@@ -1883,7 +1890,7 @@ export function CalendarView() {
               <p className="cx-found-none">{t("calendar.noEventsMatch", { query: query.trim() })}</p>
             ) : (
               found.map((e, i) => {
-                const pastStarts = i > 0 && found[i - 1].endsAt >= Date.now() / 1000 && e.endsAt < Date.now() / 1000;
+                const pastStarts = i > 0 && i === foundAhead;
                 return (
                   <Fragment key={e.guid}>
                     {pastStarts && <p className="cx-found-section">{t("ui.earlier")}</p>}
@@ -3797,7 +3804,7 @@ function RepeatRows({ draft, editable, onChange }: {
   useEffect(() => setTypedCount(String(rule?.count ?? "")), [rule?.count, draft.guid]);
 
   // The week as the calendar lays it out, from its first day.
-  const firstDay = startOfWeek(new Date(), rules.firstDay).getDay();
+  const firstDay = rules.firstDay;
   const week = Array.from({ length: 7 }, (_, i) => codeOf((firstDay + i) % 7));
   const startIso = `${start.y}-${pad2(start.m)}-${pad2(start.d)}`;
   const unit = rule ? ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[rule.freq] : "day";
