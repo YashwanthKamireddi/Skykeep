@@ -1217,6 +1217,9 @@ fn a_folder_off_a_local_ntfs_drive_is_refused_plainly() {
     );
 }
 
+/// Each folder's items, by the folder's id.
+type Folders = HashMap<String, Vec<DriveItem>>;
+
 /// Apple as it is: what was sent shows in the next listing, a replacement is a new version,
 /// and an upload takes long enough for the app to save again meanwhile.
 struct Live(
@@ -1225,7 +1228,7 @@ struct Live(
     /// How far behind its writes the listing is, as Apple's can be (#593): `None`, at once.
     Option<std::time::Duration>,
     /// Each state the folders were in, and when: what a listing behind its writes shows.
-    std::sync::Mutex<Vec<(std::time::Instant, HashMap<String, Vec<DriveItem>>)>>,
+    std::sync::Mutex<Vec<(std::time::Instant, Folders)>>,
 );
 impl Live {
     fn new(log: Arc<std::sync::Mutex<Vec<String>>>, behind: Option<std::time::Duration>) -> Self {
