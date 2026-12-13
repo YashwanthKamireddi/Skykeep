@@ -1080,6 +1080,7 @@
 .cx-inbox-said { color: var(--text-3); font-size: var(--t-12); overflow-wrap: anywhere; }
 .cx-inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
 .cx-inbox-actions > button { flex: 1; min-width: 72px; }
+
 /* ---- an event's attachments (Attachments.tsx) ------------------------------------------ */
 
 .cx-attachments { margin: 6px 0 4px; }

@@ -362,6 +362,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "inbox_dismiss": {
           (window.__dismissed ??= []).push(args.guid);
           window.__inbox = (window.__inbox ?? []).filter((i) => i.guid !== args.guid);
+          return null;
+        }
         // A test sets __attachments[guid] to give an event its files.
         case "event_attachments": return (window.__attachments ?? {})[args.guid] ?? [];
         case "event_attachment_open": (window.__opened ??= []).push(args); return null;
@@ -372,6 +374,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         }
         case "event_detach": {
           (window.__detached ??= []).push(args);
+          const list = (window.__attachments ?? {})[args.guid];
+          if (list) window.__attachments[args.guid] = list.filter((a) => a.id !== args.id);
           return null;
         }
         case "event_save": (window.__eventSaves ??= []).push(args.draft); return "E-new";

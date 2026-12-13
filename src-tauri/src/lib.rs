@@ -2984,26 +2984,18 @@ async fn event_attach_file(
     if is_occurrence(&guid) {
         return Err("Files can\u{2019}t be attached to one day of a repeating event here.".into());
     }
-    let (waiting, ctag) = data
+    // A change to it still on its way needs nothing of this: the file goes against the event
+    // as Apple holds it now, and the change, sent after, is merged with it.
+    let ctag = data
         .0
         .read(|library| {
-            Ok((
-                library
-                    .outbox_pending(outbox::CALENDAR)?
-                    .iter()
-                    .any(|p| p.record == guid),
-                quince_icloud::sync::calendar_ctag(library, &event.calendar_guid),
+            Ok(quince_icloud::sync::calendar_ctag(
+                library,
+                &event.calendar_guid,
             ))
         })
         .await
         .map_err(|e| e.to_string())?;
-    // A change to it still on its way: attached now, the file would go against the version
-    // before it.
-    if waiting {
-        return Err(
-            "This event is still being saved to iCloud. Attach the file in a moment.".into(),
-        );
-    }
     let (http, root, params) = calendar_context(&auth).await?;
     let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
     if client
@@ -3030,7 +3022,18 @@ async fn event_attach_file(
             })
             .map_err(|e| e.to_string())?;
     }
-    client.attachments(&event).await.map_err(|e| e.to_string())
+    let mut found = client
+        .attachments(&event)
+        .await
+        .map_err(|e| e.to_string())?;
+    // One taken off here and not yet at Apple stays off.
+    let gone = data
+        .0
+        .read(|library| outbox::waiting_detached(library, &guid))
+        .await
+        .map_err(|e| e.to_string())?;
+    found.retain(|a| !gone.contains(&a.id));
+    Ok(found)
 }
 
 /// Take a file off an event: gone here at once, at Apple behind (the outbox).

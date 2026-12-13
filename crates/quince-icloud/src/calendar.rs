@@ -1703,7 +1703,10 @@ impl<'a> CalendarClient<'a> {
                 .and_then(event_of)
                 .and_then(|e| e.get("etag").and_then(Value::as_str).map(str::to_string))
                 .ok_or_else(|| {
-                    Error::Refused("This event is no longer in your calendar.".into())
+                    Error::Refused(
+                        "iCloud doesn\u{2019}t have this event yet, or no longer has it, so the file wasn\u{2019}t attached."
+                            .into(),
+                    )
                 })?;
             let ctag = if tries == 0 {
                 ctag.map(str::to_string)

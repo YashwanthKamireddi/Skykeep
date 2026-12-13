@@ -636,6 +636,62 @@ mod apple_calendar {
         assert_eq!(waiting_answer(&l, "E").unwrap(), None);
     }
 
+    /// A file taken off here is hidden at once and, sent, is the event saved as Apple holds it
+    /// less that one file: the other stays attached.
+    #[tokio::test]
+    async fn a_file_taken_off_goes_alone() {
+        let server = MockServer::start().await;
+        let saved = Arc::new(StdMutex::new(Vec::<serde_json::Value>::new()));
+        let mut held = apple_json(&dentist(), "v1");
+        held["hasAttachments"] = serde_json::json!(true);
+        held["attachments"] = serde_json::json!([
+            { "id": "A1", "name": "form.pdf", "pGuid": "E", "url": "u1" },
+            { "id": "A2", "name": "map.png", "pGuid": "E", "url": "u2" },
+        ]);
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/work/E$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({ "Event": [held] })),
+            )
+            .mount(&server)
+            .await;
+        let seen = Arc::clone(&saved);
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/work/E$"))
+            .respond_with(move |r: &Request| {
+                seen.lock()
+                    .unwrap()
+                    .push(serde_json::from_slice(&r.body).unwrap());
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({}))
+            })
+            .mount(&server)
+            .await;
+        let mut l = Library::in_memory().unwrap();
+        calendars(&mut l);
+        l.put_events(&[dentist()]).unwrap();
+        record_event_detach(
+            &mut l,
+            &EventDetach {
+                event: dentist(),
+                id: "A1".into(),
+                name: "form.pdf".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(waiting_detached(&l, "E").unwrap(), ["A1"]);
+        let lib = crate::library_lock::LibraryLock::new(l, None);
+        send_waiting(&lib, &server.uri()).await;
+        let saved = saved.lock().unwrap().clone();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(
+            saved[0]["Event"]["attachments"],
+            serde_json::json!([{ "id": "A2", "name": "map.png", "pGuid": "E", "url": "u2" }])
+        );
+        assert!(waiting_detached(&*lib.lock().await, "E")
+            .unwrap()
+            .is_empty());
+    }
+
     /// H2: an event deleted on the phone however far from today is deleted at Apple — against
     /// Apple's newest version when it changed elsewhere since — never reported done unsent.
     #[tokio::test]
