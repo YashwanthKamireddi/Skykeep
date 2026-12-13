@@ -713,6 +713,7 @@
     "favorite": "加入喜好項目",
     "unfavorite": "從喜好項目中移除",
     "addToAlbum": "加入相簿",
+    "addToSharedAlbum": "加入共享相簿",
     "unhidePhotos": "取消隱藏 {count} 張照片",
     "hidePhotos": "隱藏 {count} 張照片",
     "removePhotosFromAlbum": "從相簿中移除 {count} 張照片",

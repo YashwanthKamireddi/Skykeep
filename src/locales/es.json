@@ -713,6 +713,7 @@
     "favorite": "Marcar como favorita",
     "unfavorite": "Quitar de favoritas",
     "addToAlbum": "Añadir al álbum",
+    "addToSharedAlbum": "Añadir a álbum compartido",
     "unhidePhotos": "Mostrar {count} fotos",
     "hidePhotos": "Ocultar {count} fotos",
     "removePhotosFromAlbum": "Quitar {count} fotos del álbum",

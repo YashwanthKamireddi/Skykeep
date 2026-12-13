@@ -92,6 +92,47 @@ impl Library {
         Ok(())
     }
 
+    /// Photos shown in an album before Apple has them there (added here, on their way): kept
+    /// beside what the album holds, each as it is, until the album is next read whole.
+    pub fn put_shared_album_photos(&mut self, zone: &str, photos: &[Photo]) -> Result<()> {
+        let tx = self.conn.savepoint()?;
+        {
+            let mut put = tx.prepare(
+                "INSERT INTO shared_album_photos (zone, id, taken_at, photo) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(zone, id) DO NOTHING",
+            )?;
+            for p in photos {
+                let json = serde_json::to_string(p).map_err(json_error)?;
+                put.execute(params![zone, p.id, p.taken_at, json])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Photos taken out of an album's list again: ones shown as on their way that Apple
+    /// turned down.
+    pub fn forget_shared_album_photos(&mut self, zone: &str, ids: &[String]) -> Result<()> {
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.conn.execute(
+            "DELETE FROM shared_album_photos
+              WHERE zone = ?1 AND id IN (SELECT value FROM json_each(?2))",
+            params![zone, crate::id_list(&ids)],
+        )?;
+        Ok(())
+    }
+
+    /// Which of `ids` an album holds already.
+    pub fn in_shared_album(&self, zone: &str, ids: &[String]) -> Result<Vec<String>> {
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let mut stmt = self.conn.prepare(
+            "SELECT id FROM shared_album_photos
+              WHERE zone = ?1 AND id IN (SELECT value FROM json_each(?2))",
+        )?;
+        let rows = stmt.query_map(params![zone, crate::id_list(&ids)], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// How far an album's change feed was read, when it has been.
     pub fn shared_album_token(&self, zone: &str) -> Result<Option<String>> {
         Ok(self

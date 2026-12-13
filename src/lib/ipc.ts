@@ -311,6 +311,9 @@ export const api = {
   photosSetLibrary: (which: PhotoLibrary) => invoke<void>("photos_set_library", { which }),
   /** Shared albums, made or joined, newest first — from Apple each time. */
   photosSharedAlbums: () => invoke<SharedAlbum[]>("photos_shared_albums"),
+  /** Library photos added to a shared album this account made: shown there at once, copied by
+   * Apple behind. Answers the photos added (any the album had already are left out). */
+  photosSharedAlbumAdd: (zone: string, ids: string[]) => invoke<Photo[]>("photos_shared_album_add", { zone, ids }),
   /** The Hidden album unlocked with the Apple ID password; refused with why (wrong, or a wait). */
   photosUnlockHidden: (password: string) => invoke<void>("photos_unlock_hidden", { password }),
   photosLockHidden: () => invoke<void>("photos_lock_hidden"),

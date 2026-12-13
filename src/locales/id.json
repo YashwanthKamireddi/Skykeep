@@ -713,6 +713,7 @@
     "favorite": "Favoritkan",
     "unfavorite": "Hapus dari Favorit",
     "addToAlbum": "Tambahkan ke Album",
+    "addToSharedAlbum": "Tambahkan ke Album Bersama",
     "unhidePhotos": "Tampilkan {count} Foto",
     "hidePhotos": "Sembunyikan {count} Foto",
     "removePhotosFromAlbum": "Keluarkan {count} Foto dari Album",

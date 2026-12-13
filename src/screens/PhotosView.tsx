@@ -26,6 +26,7 @@ import {
   type PhotoLibrary,
   type PhotoSource,
   type PhotoView,
+  type SharedAlbum,
   type UploadEvent,
   turnStyle,
   type Turn,
@@ -1174,6 +1175,11 @@ export function PhotosView() {
   /** An album open instead of a view. */
   const [album, setAlbum] = useState<PhotoAlbum | null>(null);
   const [albums, setAlbums] = useState<[PhotoAlbum, number, (string | null)?][]>([]);
+  // The shared albums this account made: what Add to Shared Album offers, as icloud.com's does.
+  const [ownShared, setOwnShared] = useState<SharedAlbum[]>([]);
+  useEffect(() => {
+    api.photosSharedAlbums().then((all) => setOwnShared(all.filter((a) => a.database === "private")), () => {});
+  }, [revision]);
   /** The Albums page open: every album as a card with its cover, as icloud.com's. */
   const [albumsPage, setAlbumsPage] = useState(false);
   /** The Shared Albums page open (Sharing, in the sidebar). */
@@ -2578,6 +2584,32 @@ export function PhotosView() {
     setShow({ ids, start: Math.max(0, ids.indexOf(from.id)) });
   };
 
+  /**
+   * Add to Shared Album, as icloud.com and Photos offer it: the shared albums this account made,
+   * the photos shown in the album at once and copied there by Apple behind.
+   */
+  const addToShared = (a: SharedAlbum, ids: string[]) => {
+    const name = a.title ?? t("photos.sharedAlbum");
+    const here = album?.shared === a.zone;
+    const said = (n: number) => (n === 1 ? t("photos.addedToOne", { album: name }) : t("photos.addedToMany", { count: n, album: name }));
+    return api.photosSharedAlbumAdd(a.zone, ids).then(
+      (added) => {
+        toast({ message: said(added.length || ids.length), tone: "done" });
+        if (here) read().catch(() => {});
+      },
+      (e: unknown) => setError(messageOf(e)),
+    );
+  };
+  const sharedEntry = (ids: string[]): MenuEntry[] => {
+    const into = ownShared.filter((a) => a.zone !== album?.shared);
+    return into.length
+      ? [{ label: t("photos.addToSharedAlbum"), submenu: into.map((a) => ({ label: a.title ?? t("photos.sharedAlbum"), run: () => void addToShared(a, ids) })) }]
+      : [];
+  };
+  // Inside a shared album this account made, photos and videos can be added to it straight
+  // from disk, as icloud.com's Add button does there.
+  const addsHere = !!album?.shared && ownShared.some((a) => a.zone === album.shared);
+
   const albumEntries = (ids: string[]): MenuEntry[] => [
     ...albums.filter(([a]) => !a.folder && a.id !== album?.id && !a.id.startsWith("new:")).map(([a]) => ({ label: a.name, run: () => void addTo(a, ids) })),
     ...(albums.length ? [null] : []),
@@ -2832,6 +2864,7 @@ export function PhotosView() {
                 null,
                 { label: t("photos.startSlideshow"), run: () => startShow(p) },
                 { label: t("photos.addToAlbum"), submenu: albumEntries(group) },
+                ...sharedEntry(group),
                 null,
                 place === "hidden" && !inAlbum
                   ? { label: t("photos.unhidePhotos", { count: n }), run: () => void changeAll(group, "hidden", false) }
@@ -2865,6 +2898,7 @@ export function PhotosView() {
             { label: t("photos.startSlideshow"), run: () => startShow(p) },
             null,
             { label: t("photos.addToAlbum"), submenu: albumEntries([p.id]) },
+            ...sharedEntry([p.id]),
             null,
             place === "hidden" && !inAlbum
               ? { label: t("photos.unhidePhoto"), run: () => void change(p, "hidden", false) }
@@ -2965,14 +2999,15 @@ export function PhotosView() {
 
   const add = useCallback(async (paths: string[]) => {
     if (paths.length === 0) return;
-    // With an album open, what is added goes into it too, as Photos files an import.
-    const into = album?.id;
+    // With an album open, what is added goes into it too, as Photos files an import; into a
+    // shared album this account made, straight into that album.
+    const into = addsHere ? album?.shared : album?.id;
     try {
       await api.photosUpload(paths, into);
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [album]);
+  }, [album, addsHere]);
 
   const choose = async () => {
     try {
@@ -4093,9 +4128,9 @@ export function PhotosView() {
               <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>}
-          {/* Adds to the library — so not offered in a shared album, where it would read as
-              adding to the album. */}
-          {!viewOnly && (
+          {/* Adds to the library — so not offered in a shared album someone else made, where it
+              would read as adding to the album; in one this account made, adds to that album. */}
+          {(!viewOnly || addsHere) && (
             <div className="toolbar-group">
               <button className="tool px-cap px-add" onClick={() => void choose()} title={t("ui.addPhotosAndVideos")} aria-label={t("ui.addPhotos")}>
                 <ImagePlus size={16} strokeWidth={1.9} aria-hidden="true" />

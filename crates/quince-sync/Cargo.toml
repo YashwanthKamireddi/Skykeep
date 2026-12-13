@@ -17,6 +17,7 @@ tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread"]
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 jiff = "0.2.37"
 sha2 = "0.10"
+uuid.workspace = true
 
 # The library's file lock (library_lock.rs), on Linux, macOS and Android.
 [target.'cfg(unix)'.dependencies]

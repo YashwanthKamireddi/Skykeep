@@ -8068,6 +8068,7 @@ macro_rules! with_commands {
                 photos::photo_video_zoom,
                 photos::photos_set_flag,
                 photos::photos_shared_albums,
+                photos::photos_shared_album_add,
                 photos::photos_library,
                 photos::photos_set_library,
                 photos::photos_unlock_hidden,

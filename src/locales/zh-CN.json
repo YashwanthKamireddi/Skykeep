@@ -713,6 +713,7 @@
     "favorite": "个人收藏",
     "unfavorite": "取消收藏",
     "addToAlbum": "添加到相簿",
+    "addToSharedAlbum": "添加到共享相簿",
     "unhidePhotos": "取消隐藏 {count} 张照片",
     "hidePhotos": "隐藏 {count} 张照片",
     "removePhotosFromAlbum": "从相簿中移除 {count} 张照片",

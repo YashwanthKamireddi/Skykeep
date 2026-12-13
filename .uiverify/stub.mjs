@@ -960,6 +960,18 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // Shared albums as the library keeps them (`__shared`), and each one's photos by zone
         // (`__sharedPhotos`), made like the library's.
         case "photos_shared_albums": return [...(window.__shared ??= [])];
+        // Library photos into a shared album this account made, shown there at once; what the
+        // album has already is left out. Every add is noted.
+        case "photos_shared_album_add": {
+          (window.__sharedAdds ??= []).push({ zone: args.zone, ids: [...args.ids] });
+          const into = ((window.__sharedPhotos ??= {})[args.zone] ??= []);
+          const lib = await window.__TAURI_INTERNALS__.invoke("photos_list", { view: "library" });
+          const added = lib.filter((p) => args.ids.includes(p.id) && !into.some((x) => x.id === p.id));
+          into.push(...added.map((p) => ({ ...p })));
+          const album = (window.__shared ??= []).find((a) => a.zone === args.zone);
+          if (album) album.count = into.length;
+          return added;
+        }
         // The library switcher: a Shared Library when `__hasShared`; the choice kept in `__library`.
         case "photos_library": return { showing: window.__library ?? "both", hasShared: !!window.__hasShared };
         case "photos_set_library": window.__library = args.which; return null;
