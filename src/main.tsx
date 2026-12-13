@@ -40,7 +40,7 @@ followThemeFiles();
 followFrost();
 applyLanguage(activeLanguage());
 followLanguage();
-// The alerts and the tray menu are the backend's to show (src-tauri/src/words.rs): it is told
+// The alerts and the tray menu are the backend's to show (crates/quince-desktop/src/words.rs): it is told
 // this window's language now and whenever it changes, so they speak it too.
 const tellLanguage = () => void api.languageSet(activeLanguage()).catch(() => {});
 tellLanguage();

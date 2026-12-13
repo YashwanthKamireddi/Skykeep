@@ -132,7 +132,7 @@ Useful environment variables:
 
 | Variable | Effect |
 |---|---|
-| `SKYKEEP_LOG=1` | Writes a redacted `diagnostics.log` in the data folder for the whole run (`src-tauri/src/diagnostics.rs`); Settings' recording for a report turns the same log on and off while Skykeep runs |
+| `SKYKEEP_LOG=1` | Writes a redacted `diagnostics.log` in the data folder for the whole run (`crates/quince-desktop/src/diagnostics.rs`); Settings' recording for a report turns the same log on and off while Skykeep runs |
 | `SKYKEEP_TIMING=1` | Prints the timing of each launch step to stderr (`timing.rs`) |
 
 Android:
