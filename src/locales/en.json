@@ -1129,6 +1129,47 @@
       "work": "Work",
       "concept": "Concept",
       "symbol": "Symbol"
+    },
+    "smartRules": {
+      "newSmartList": "New Smart List",
+      "matching": "Include reminders matching",
+      "allFilters": "All Filters",
+      "anyFilter": "Any Filter",
+      "anySelectedTag": "Any Selected Tags",
+      "allSelectedTags": "All Selected Tags",
+      "anyTag": "Any Tag",
+      "untagged": "Untagged",
+      "noTags": "No tags yet. Add one to a reminder first.",
+      "chipHint": "Click once to include, again to leave out.",
+      "included": "{name}, included",
+      "leftOut": "{name}, left out",
+      "day": "Date",
+      "from": "Start date",
+      "to": "End date",
+      "count": "Number",
+      "unit": "Unit",
+      "includePastDue": "Include Past Due",
+      "kept": "Filters set on another device, such as a location, stay as they are.",
+      "deleteBody": "The reminders it shows stay in their lists.",
+      "date": {
+        "any": "Any Date",
+        "noDate": "No Date",
+        "today": "Today",
+        "on": "On",
+        "before": "Before",
+        "after": "After",
+        "between": "Between",
+        "next": "In the Next",
+        "past": "In the Past"
+      },
+      "time": {
+        "any": "Any Time",
+        "morning": "Morning",
+        "afternoon": "Afternoon",
+        "evening": "Evening",
+        "night": "Night",
+        "noTime": "No Time"
+      }
     }
   },
   "calendar": {

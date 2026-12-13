@@ -3232,8 +3232,13 @@ fn apple_date(value: &serde_json::Value) -> Option<DateFilter> {
     }
     let r = o.get("relativeRange")?.as_object()?;
     let direction = r.get("direction")?.as_str()?.to_ascii_lowercase();
+    // Reminders writes the count as text ("3"); read as a number only, every relative
+    // range Apple made was not understood.
+    let magnitude = r.get("magnitude")?;
     Some(DateFilter::Relative {
-        count: r.get("magnitude")?.as_i64()?,
+        count: magnitude
+            .as_i64()
+            .or_else(|| magnitude.as_str()?.trim().parse().ok())?,
         unit: r.get("units")?.as_str()?.to_ascii_lowercase(),
         past: ["past", "previous", "last", "before"]
             .iter()
@@ -3378,6 +3383,16 @@ fn date_holds(d: &DateFilter, r: &Reminder, now: i64) -> bool {
                 return true;
             }
             let n = count.abs().clamp(0, 10_000);
+            // Hours and minutes count from now, as Reminders' "In the Next 2 Hours" does.
+            if unit.starts_with("hour") || unit.starts_with("minute") {
+                let span = n * if unit.starts_with("hour") { 3600 } else { 60 };
+                return if *past {
+                    due >= now - span && due < now
+                } else {
+                    // Past due already counted above when asked for; otherwise from now on.
+                    due >= now && due < now + span
+                };
+            }
             let span = match unit.as_str() {
                 u if u.starts_with("week") => jiff::Span::new().weeks(n),
                 u if u.starts_with("month") => jiff::Span::new().months(n),
@@ -3746,6 +3761,38 @@ impl Library {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// A smart list made or changed here, shown at once while the change is on its way.
+    pub fn put_smart_list_local(&mut self, s: &ReminderSmartList) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO reminder_smart_lists (guid, kind, title, colour, emblem, pinned,
+                                               sorting, filter, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(guid) DO UPDATE SET kind = excluded.kind, title = excluded.title,
+               colour = excluded.colour, emblem = excluded.emblem, filter = excluded.filter",
+            params![
+                s.guid,
+                s.kind,
+                s.title,
+                s.colour,
+                s.emblem,
+                i64::from(s.pinned),
+                s.sorting,
+                s.filter,
+                now()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// A smart list deleted here, gone from the sidebar at once.
+    pub fn forget_smart_list(&mut self, guid: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM reminder_smart_lists WHERE guid = ?1",
+            params![guid],
+        )?;
+        Ok(())
     }
 
     /// What a custom smart list holds at `now`, worked out here from its filter.
@@ -4311,6 +4358,27 @@ mod detail_tests {
             decode(r#"{"date":{"relativeRange":{"direction":"future","magnitude":2,"units":"week","includePastDue":true}}}"#).date,
             Some(DateFilter::Relative { count: 2, past: false, past_due: true, .. })
         ));
+        // As Reminders itself writes one: the count as text, in hours from now.
+        let next_hour = decode(r#"{"date":{"relativeRange":{"direction":"inNext","magnitude":"1","includePastDue":false,"units":"hour"}}}"#).date.unwrap();
+        assert!(matches!(
+            next_hour,
+            DateFilter::Relative {
+                count: 1,
+                past: false,
+                ..
+            }
+        ));
+        let mut soon = reminder("S", "L");
+        soon.due_at = Some(1_000_000 + 1800);
+        assert!(
+            date_holds(&next_hour, &soon, 1_000_000),
+            "due in half an hour"
+        );
+        soon.due_at = Some(1_000_000 + 5400);
+        assert!(
+            !date_holds(&next_hour, &soon, 1_000_000),
+            "due in an hour and a half"
+        );
 
         // A day's rule, on an all-day reminder: its own day, whatever this computer's zone.
         let mut day = reminder("D", "L");

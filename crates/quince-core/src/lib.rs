@@ -25,6 +25,7 @@ pub mod schema;
 pub mod search;
 pub mod shared;
 pub mod sharing;
+pub mod smart_rules;
 
 use rusqlite::Connection;
 use std::path::Path;

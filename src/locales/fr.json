@@ -1129,6 +1129,47 @@
       "work": "Travail",
       "concept": "Concept",
       "symbol": "Symbole"
+    },
+    "smartRules": {
+      "newSmartList": "Nouvelle liste intelligente",
+      "matching": "Inclure les rappels correspondant à",
+      "allFilters": "Tous les filtres",
+      "anyFilter": "N’importe quel filtre",
+      "anySelectedTag": "N’importe quel tag sélectionné",
+      "allSelectedTags": "Tous les tags sélectionnés",
+      "anyTag": "N’importe quel tag",
+      "untagged": "Sans tag",
+      "noTags": "Aucun tag pour l’instant. Ajoutez-en d’abord un à un rappel.",
+      "chipHint": "Cliquez une fois pour inclure, une deuxième fois pour exclure.",
+      "included": "{name}, inclus",
+      "leftOut": "{name}, exclu",
+      "day": "Date",
+      "from": "Date de début",
+      "to": "Date de fin",
+      "count": "Nombre",
+      "unit": "Unité",
+      "includePastDue": "Inclure les rappels en retard",
+      "kept": "Les filtres définis sur un autre appareil, comme un lieu, restent tels quels.",
+      "deleteBody": "Les rappels qu’elle affiche restent dans leurs listes.",
+      "date": {
+        "any": "N’importe quelle date",
+        "noDate": "Sans date",
+        "today": "Aujourd’hui",
+        "on": "Le",
+        "before": "Avant le",
+        "after": "Après le",
+        "between": "Entre",
+        "next": "Dans les prochains",
+        "past": "Dans les derniers"
+      },
+      "time": {
+        "any": "N’importe quelle heure",
+        "morning": "Matin",
+        "afternoon": "Après-midi",
+        "evening": "Soir",
+        "night": "Nuit",
+        "noTime": "Sans heure"
+      }
     }
   },
   "calendar": {

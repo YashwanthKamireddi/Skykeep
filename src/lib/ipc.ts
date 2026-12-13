@@ -1457,6 +1457,29 @@ export type ReminderSmartList = {
   filter: string | null;
 };
 
+/** A custom smart list's rules as its editor sets them (quince-core `smart_rules`): Apple's
+ *  filter read into the rules Reminders offers; `kept` names rules set elsewhere (a place)
+ *  that stay exactly as they are. Days are `YYYY-MM-DD`; lists are record names. */
+export type SmartRules = {
+  matchAll: boolean;
+  tags: { any: boolean; untagged: boolean; include: string[]; exclude: string[]; matchAll: boolean } | null;
+  date: SmartDate | null;
+  time: "any" | "morning" | "afternoon" | "evening" | "night" | "noTime" | null;
+  flagged: boolean;
+  priorities: ("high" | "medium" | "low" | "none")[];
+  lists: { include: string[]; exclude: string[] } | null;
+  kept: string[];
+};
+export type SmartUnit = "hour" | "day" | "week" | "month" | "year";
+export type SmartDate =
+  | { kind: "any" }
+  | { kind: "noDate" }
+  | { kind: "today"; pastDue: boolean }
+  | { kind: "on" | "before" | "after"; day: string }
+  | { kind: "between"; from: string; to: string }
+  | { kind: "next"; count: number; unit: SmartUnit; pastDue: boolean }
+  | { kind: "past"; count: number; unit: SmartUnit };
+
 /** What a custom smart list holds now, and any part of its rules not read here. */
 type SmartListContents = { reminders: Reminder[]; unknown: string[] };
 
@@ -1480,6 +1503,11 @@ export const remindersApi = {
   /** Tags by reminder and smart-list counts, in one read. */
   extras: () => invoke<ReminderExtras>("reminder_extras"),
   inSmartList: (guid: string) => invoke<SmartListContents>("reminders_in_smart_list", { guid }),
+  smartRules: (guid: string) => invoke<SmartRules>("reminder_smart_rules", { guid }),
+  /** Make a custom smart list (no guid) or change one; answers its name. Shown at once, sent behind. */
+  smartListSave: (guid: string | null, title: string, rules: SmartRules, colour: string | null, emblem: string | null) =>
+    invoke<string>("reminder_smart_list_save", { guid, title, rules, colour, emblem }),
+  smartListDelete: (guid: string) => invoke<void>("reminder_smart_list_delete", { guid }),
   tagAdd: (guid: string, name: string) => invoke<void>("reminder_tag_add", { guid, name }),
   tagRemove: (guid: string, name: string) => invoke<void>("reminder_tag_remove", { guid, name }),
   /** A link, or null to clear it. */

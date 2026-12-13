@@ -663,3 +663,39 @@ textarea.rx-detail-title {
 .rx-suggest-item.is-picked { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .rx-suggest-tick { color: var(--text-3); font-size: 12px; width: 14px; text-align: center; }
 .rx-suggest-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- a smart list's editor, as New List ▸ Make into Smart List lays it out: the list's mark,
+   name and colour, then whether all filters or any must match, and each filter on its own
+   switch, what it asks shown under it once on. Only the filters scroll. */
+.rx-smart-sheet { width: min(520px, calc(100vw - 32px)); max-height: min(720px, 88vh); gap: 14px; }
+.rx-smart-sheet > :not(.rx-rules) { flex-shrink: 0; }
+.rx-smart-sheet > .rx-rules { flex: 0 1 auto; }
+.rx-smart-sheet .rx-info-mark { width: 56px; height: 56px; }
+.rx-smart-sheet .rx-info-mark svg { width: 28px; height: 28px; }
+.rx-rules { align-self: stretch; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+  border-top: var(--hairline) solid var(--separator); padding-top: 12px; }
+.rx-rules-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px 10px; color: var(--text-2); font-size: var(--t-13); }
+.rx-rule { padding: 9px 2px; border-top: var(--hairline) solid var(--separator); }
+.rx-rule-head { width: 100%; justify-content: flex-start; color: var(--text); }
+.rx-rule-name { font-weight: 500; }
+.rx-rule-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 9px 0 2px 46px; }
+.rx-rule-body .picker { width: auto; }
+.rx-rule-day { width: auto; flex: 0 1 11em; }
+.rx-rule-count { width: 7ch; text-align: center; }
+.rx-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--t-13); }
+.rx-rule-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+/* A chip in a Tags or Lists filter: plain until chosen; included in the accent, left out
+   struck through, as the iPhone marks a tag it excludes. */
+.rx-rule-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border: 0; border-radius: 999px;
+  background: var(--fill); color: var(--text); font: inherit; font-size: var(--t-13); box-shadow: none; cursor: default; }
+.rx-rule-chip:hover { background: var(--fill-raised-hover); }
+.rx-rule-chip:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.rx-rule-chip[data-state="in"] { background: var(--selection); color: var(--on-selection); }
+.rx-rule-chip[data-state="out"] { color: var(--text-3); text-decoration: line-through; }
+.rx-rule-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.rx-rule-note { width: 100%; margin: 2px 0 0; color: var(--text-3); font-size: var(--t-12, 12px); }
+.rx-rules > .rx-rule-note { margin-top: 10px; }
+/* Add List, and beside it a smart list, at the foot of the sidebar. */
+.rx-side-adds { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }
+.rx-side-adds .side-add { margin-top: 0; }
+.rx-side-smart { color: var(--text-2); }

@@ -1129,6 +1129,47 @@
       "work": "工作",
       "concept": "概念",
       "symbol": "符号"
+    },
+    "smartRules": {
+      "newSmartList": "新建智能列表",
+      "matching": "包括符合以下条件的提醒事项",
+      "allFilters": "所有过滤条件",
+      "anyFilter": "任一过滤条件",
+      "anySelectedTag": "任一所选标签",
+      "allSelectedTags": "所有所选标签",
+      "anyTag": "任意标签",
+      "untagged": "无标签",
+      "noTags": "还没有标签。请先给提醒事项添加标签。",
+      "chipHint": "点击一次以包括，再点击一次以排除。",
+      "included": "{name}，已包括",
+      "leftOut": "{name}，已排除",
+      "day": "日期",
+      "from": "开始日期",
+      "to": "结束日期",
+      "count": "数量",
+      "unit": "单位",
+      "includePastDue": "包括已过期",
+      "kept": "在其他设备上设置的过滤条件（例如位置）会保持不变。",
+      "deleteBody": "它显示的提醒事项仍保留在各自的列表中。",
+      "date": {
+        "any": "任意日期",
+        "noDate": "无日期",
+        "today": "今天",
+        "on": "当天",
+        "before": "早于",
+        "after": "晚于",
+        "between": "介于",
+        "next": "未来",
+        "past": "过去"
+      },
+      "time": {
+        "any": "任意时间",
+        "morning": "上午",
+        "afternoon": "下午",
+        "evening": "傍晚",
+        "night": "夜间",
+        "noTime": "无时间"
+      }
     }
   },
   "calendar": {

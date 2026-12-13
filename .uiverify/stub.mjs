@@ -549,6 +549,23 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           { guid: "SL-today", kind: "today", title: null, colour: null, emblem: null, pinned: true, sorting: null, filter: null },
           { guid: "SL-1", kind: "custom", title: "Important", colour: "#FF9500", emblem: null, pinned: false, sorting: null, filter: '{"priorities":["medium"]}' },
         ]);
+        // A smart list's rules for its editor, and the editor's saves and deletes, kept here.
+        case "reminder_smart_rules":
+          return window.__smartRules?.[args.guid] ?? { matchAll: true, tags: null, date: null, time: null, flagged: false, priorities: ["medium"], lists: null, kept: [] };
+        case "reminder_smart_list_save": case "reminder_smart_list_delete": {
+          (window.__smartWrites ??= []).push({ cmd, ...args });
+          const all = (window.__smartLists ??= [
+            { guid: "SL-today", kind: "today", title: null, colour: null, emblem: null, pinned: true, sorting: null, filter: null },
+            { guid: "SL-1", kind: "custom", title: "Important", colour: "#FF9500", emblem: null, pinned: false, sorting: null, filter: '{"priorities":["medium"]}' },
+          ]);
+          if (cmd === "reminder_smart_list_delete") { window.__smartLists = all.filter((x) => x.guid !== args.guid); return null; }
+          const guid = args.guid ?? `SmartList/NEW-${all.length}`;
+          const was = all.find((x) => x.guid === guid);
+          const next = { guid, kind: "custom", title: args.title, colour: was?.colour ?? "#007AFF", emblem: null, pinned: false, sorting: null, filter: "{}" };
+          window.__smartLists = was ? all.map((x) => (x.guid === guid ? next : x)) : [...all, next];
+          (window.__smartRules ??= {})[guid] = args.rules;
+          return guid;
+        }
         case "reminders_in_smart_list":
           return { reminders: [...reminderItems, ...(window.__extraReminders ?? [])].filter((r) => !r.completedAt && r.flagged), unknown: window.__smartUnknown ?? [] };
         case "reminder_tag_add": case "reminder_tag_remove": case "reminder_url_set": case "reminder_early_alert_set":

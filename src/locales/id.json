@@ -1129,6 +1129,47 @@
       "work": "Kerja",
       "concept": "Konsep",
       "symbol": "Simbol"
+    },
+    "smartRules": {
+      "newSmartList": "Daftar Pintar Baru",
+      "matching": "Sertakan pengingat yang cocok dengan",
+      "allFilters": "Semua Filter",
+      "anyFilter": "Filter Mana Pun",
+      "anySelectedTag": "Tag Terpilih Mana Pun",
+      "allSelectedTags": "Semua Tag Terpilih",
+      "anyTag": "Tag Apa Pun",
+      "untagged": "Tanpa Tag",
+      "noTags": "Belum ada tag. Tambahkan dulu ke pengingat.",
+      "chipHint": "Klik sekali untuk menyertakan, sekali lagi untuk mengecualikan.",
+      "included": "{name}, disertakan",
+      "leftOut": "{name}, dikecualikan",
+      "day": "Tanggal",
+      "from": "Tanggal mulai",
+      "to": "Tanggal akhir",
+      "count": "Jumlah",
+      "unit": "Satuan",
+      "includePastDue": "Sertakan yang Lewat Tenggat",
+      "kept": "Filter yang diatur di perangkat lain, seperti lokasi, tetap seperti adanya.",
+      "deleteBody": "Pengingat yang ditampilkannya tetap berada di daftarnya.",
+      "date": {
+        "any": "Tanggal Apa Pun",
+        "noDate": "Tanpa Tanggal",
+        "today": "Hari Ini",
+        "on": "Pada",
+        "before": "Sebelum",
+        "after": "Setelah",
+        "between": "Antara",
+        "next": "Dalam waktu",
+        "past": "Selama terakhir"
+      },
+      "time": {
+        "any": "Waktu Apa Pun",
+        "morning": "Pagi",
+        "afternoon": "Siang",
+        "evening": "Sore",
+        "night": "Malam",
+        "noTime": "Tanpa Waktu"
+      }
     }
   },
   "calendar": {
