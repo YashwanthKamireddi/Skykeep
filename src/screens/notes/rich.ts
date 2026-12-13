@@ -14,6 +14,7 @@
 import { Schema, type DOMOutputSpec, type Node as PMNode, type Mark } from "prosemirror-model";
 import type { Run } from "./Formatted";
 import { refusedLink, linkedNote, outsideHref } from "../../lib/links.ts";
+import { wordsNow } from "../../lib/i18n.ts";
 
 /** Apple's paragraph styles. */
 export const STYLE = {
@@ -137,7 +138,7 @@ export const schema = new Schema({
       toDOM: (m) =>
         outsideHref(m.attrs.href) || linkedNote(m.attrs.href)
           ? ["a", { href: m.attrs.href, rel: "noreferrer" }, 0]
-          : ["a", { href: m.attrs.href, rel: "noreferrer", class: "nf-link-refused", title: refusedLink() }, 0],
+          : ["a", { href: m.attrs.href, rel: "noreferrer", class: "nf-link-refused", title: refusedLink(wordsNow()) }, 0],
     },
   },
 });
