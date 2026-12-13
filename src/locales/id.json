@@ -238,6 +238,11 @@
     "daysPerWeek": "Hari per Minggu",
     "dayStartsAt": "Hari Dimulai Pukul",
     "dayEndsAt": "Hari Berakhir Pukul",
+    "alternateCalendar": "Kalender Alternatif",
+    "alternateOff": "Mati",
+    "alternateChinese": "Tionghoa",
+    "alternateHebrew": "Ibrani",
+    "alternateIslamic": "Islam",
     "midnight": "Tengah Malam",
     "openAtLogin": "Jalankan saat Masuk ke Komputer",
     "openAtLoginDesc": "Berjalan di latar belakang agar peringatan berbunyi dan perubahan disinkronkan.",
@@ -619,7 +624,9 @@
     "resizeList": "Ubah lebar daftar catatan",
     "foldSection": "Ciutkan Judul",
     "unfoldSection": "Luaskan Judul",
-    "openInWindow": "Buka Catatan di Jendela Baru"
+    "openInWindow": "Buka Catatan di Jendela Baru",
+    "showFoldersIn": "Tampilkan folder di {name}",
+    "hideFoldersIn": "Sembunyikan folder di {name}"
   },
   "photos": {
     "title": "Judul",
@@ -850,7 +857,11 @@
     "burstPlace": "Beruntun · {n} dari {count}",
     "timeLeft": "{time} lagi",
     "deletedOne": "{count} item dihapus",
-    "deletedMany": "{count} item dihapus"
+    "deletedMany": "{count} item dihapus",
+    "downloadAlbum": "Unduh Album…",
+    "downloadLibrary": "Unduh Pustaka…",
+    "chooseDownloadFolder": "Pilih lokasi untuk menyimpan foto",
+    "iCloudPhotos": "Foto iCloud"
   },
   "reminders": {
     "suggestDone": "Selesai dalam daftar ini",

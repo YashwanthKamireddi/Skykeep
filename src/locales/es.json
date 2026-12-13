@@ -238,6 +238,11 @@
     "daysPerWeek": "Días por semana",
     "dayStartsAt": "El día empieza a las",
     "dayEndsAt": "El día termina a las",
+    "alternateCalendar": "Calendario alternativo",
+    "alternateOff": "No",
+    "alternateChinese": "Chino",
+    "alternateHebrew": "Hebreo",
+    "alternateIslamic": "Islámico",
     "midnight": "Medianoche",
     "openAtLogin": "Abrir al iniciar sesión",
     "openAtLoginDesc": "Se inicia en segundo plano, para que suenen los avisos y se sincronicen los cambios",
@@ -619,7 +624,9 @@
     "foldSection": "Contraer encabezado",
     "unfoldSection": "Expandir encabezado",
     "resizeList": "Cambiar el ancho de la lista de notas",
-    "openInWindow": "Abrir nota en una ventana nueva"
+    "openInWindow": "Abrir nota en una ventana nueva",
+    "showFoldersIn": "Mostrar las carpetas de {name}",
+    "hideFoldersIn": "Ocultar las carpetas de {name}"
   },
   "photos": {
     "title": "Título",
@@ -850,7 +857,11 @@
     "burstPlace": "Ráfaga · {n} de {count}",
     "timeLeft": "Quedan {time}",
     "deletedOne": "{count} elemento eliminado",
-    "deletedMany": "{count} elementos eliminados"
+    "deletedMany": "{count} elementos eliminados",
+    "downloadAlbum": "Descargar álbum…",
+    "downloadLibrary": "Descargar fototeca…",
+    "chooseDownloadFolder": "Elige dónde guardar las fotos",
+    "iCloudPhotos": "Fotos de iCloud"
   },
   "reminders": {
     "others": "Otros",

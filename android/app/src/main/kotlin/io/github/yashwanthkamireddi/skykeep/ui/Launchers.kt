@@ -6,8 +6,25 @@ package io.github.yashwanthkamireddi.skykeep.ui
  */
 const val LAUNCHER_APP = "io.github.yashwanthkamireddi.skykeep.APP"
 
-/** One opening from an app's launcher entry; [id] tells two taps on the same entry apart. */
-data class AppLaunch(val app: String, val id: Long = System.nanoTime())
+/**
+ * One opening from an app's launcher entry or a launcher shortcut; [id] tells two taps on the
+ * same one apart. [ask]: what a shortcut asks of the app once it is open.
+ */
+data class AppLaunch(val app: String, val id: Long = System.nanoTime(), val ask: NotesAsk? = null)
+
+/** What a launcher shortcut asks of Notes. */
+enum class NotesAsk { NewNote, Search }
+
+/** The actions of the launcher shortcuts that open MainActivity (res/xml/shortcuts.xml). */
+const val SHORTCUT_NEW_NOTE = "io.github.yashwanthkamireddi.skykeep.NEW_NOTE"
+const val SHORTCUT_SEARCH_NOTES = "io.github.yashwanthkamireddi.skykeep.SEARCH_NOTES"
+
+/** Long-press the icon › New Note or Search: Notes, with a new note open or its search field ready. */
+internal fun shortcutLaunch(action: String?): AppLaunch? = when (action) {
+  SHORTCUT_NEW_NOTE -> AppLaunch("notes", ask = NotesAsk.NewNote)
+  SHORTCUT_SEARCH_NOTES -> AppLaunch("notes", ask = NotesAsk.Search)
+  else -> null
+}
 
 /**
  * The tab an app's launcher entry opens: its meta-data value to the tab. Nothing (Skykeep's own

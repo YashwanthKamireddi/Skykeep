@@ -471,6 +471,7 @@ fn failed(e: impl std::fmt::Display + std::fmt::Debug) -> EngineError {
 mod calendar;
 mod contacts;
 mod drive;
+mod keep;
 mod notes;
 mod outbox;
 mod pass;
@@ -814,6 +815,8 @@ impl Account {
     pub fn sign_out(&self) -> Result<(), EngineError> {
         // Drive's parts read here are the session's: never served to whoever signs in next.
         self.forget_drive_parts();
+        // Locked notes opened this session are locked again: no password outlives the session.
+        notes::forget_passwords();
         let mut c = self.client();
         c.sign_out().map_err(failed)
     }

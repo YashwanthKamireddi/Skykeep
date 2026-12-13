@@ -238,6 +238,11 @@
     "daysPerWeek": "每週天數",
     "dayStartsAt": "一天開始於",
     "dayEndsAt": "一天結束於",
+    "alternateCalendar": "其他曆法",
+    "alternateOff": "關閉",
+    "alternateChinese": "農曆",
+    "alternateHebrew": "希伯來曆",
+    "alternateIslamic": "伊斯蘭曆",
     "midnight": "午夜",
     "openAtLogin": "登入時打開",
     "openAtLoginDesc": "在背景啟動，讓提示準時響起、變更保持同步",
@@ -619,7 +624,9 @@
     "resizeList": "調整備忘錄列表寬度",
     "foldSection": "收合標題",
     "unfoldSection": "展開標題",
-    "openInWindow": "在新視窗中打開備忘錄"
+    "openInWindow": "在新視窗中打開備忘錄",
+    "showFoldersIn": "顯示「{name}」中的檔案夾",
+    "hideFoldersIn": "隱藏「{name}」中的檔案夾"
   },
   "photos": {
     "title": "標題",
@@ -850,7 +857,11 @@
     "burstPlace": "連拍 · 第 {n} 張，共 {count} 張",
     "timeLeft": "還剩 {time}",
     "deletedOne": "已刪除 {count} 個項目",
-    "deletedMany": "已刪除 {count} 個項目"
+    "deletedMany": "已刪除 {count} 個項目",
+    "downloadAlbum": "下載相簿…",
+    "downloadLibrary": "下載圖庫…",
+    "chooseDownloadFolder": "選擇儲存照片的位置",
+    "iCloudPhotos": "iCloud 照片"
   },
   "reminders": {
     "suggestDone": "此列表中已完成的提醒事項",

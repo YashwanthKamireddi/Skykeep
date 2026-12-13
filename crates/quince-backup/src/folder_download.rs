@@ -292,7 +292,7 @@ impl Stop {
     /// `work`, unless Cancel is pressed first or while it runs (`None` then). Registered under
     /// the lock `stop` takes, after the flag is read: work that starts as Cancel is pressed is
     /// either stopped by it or never starts.
-    async fn guard<F: std::future::Future>(&self, work: F) -> Option<F::Output> {
+    pub(crate) async fn guard<F: std::future::Future>(&self, work: F) -> Option<F::Output> {
         let (handle, registration) = AbortHandle::new_pair();
         let id = self.0.next.fetch_add(1, Ordering::Relaxed);
         {

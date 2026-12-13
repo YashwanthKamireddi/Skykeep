@@ -238,6 +238,11 @@
     "daysPerWeek": "每周天数",
     "dayStartsAt": "一天开始于",
     "dayEndsAt": "一天结束于",
+    "alternateCalendar": "其他历法",
+    "alternateOff": "关闭",
+    "alternateChinese": "农历",
+    "alternateHebrew": "希伯来历",
+    "alternateIslamic": "伊斯兰历",
     "midnight": "午夜",
     "openAtLogin": "登录时打开",
     "openAtLoginDesc": "在后台启动，以便及时提醒并同步更改",
@@ -619,7 +624,9 @@
     "resizeList": "调整备忘录列表宽度",
     "foldSection": "折叠标题",
     "unfoldSection": "展开标题",
-    "openInWindow": "在新窗口中打开备忘录"
+    "openInWindow": "在新窗口中打开备忘录",
+    "showFoldersIn": "显示“{name}”中的文件夹",
+    "hideFoldersIn": "隐藏“{name}”中的文件夹"
   },
   "photos": {
     "title": "标题",
@@ -850,7 +857,11 @@
     "burstPlace": "连拍 · 第 {n} 张，共 {count} 张",
     "timeLeft": "还剩 {time}",
     "deletedOne": "已删除 {count} 个项目",
-    "deletedMany": "已删除 {count} 个项目"
+    "deletedMany": "已删除 {count} 个项目",
+    "downloadAlbum": "下载相簿…",
+    "downloadLibrary": "下载图库…",
+    "chooseDownloadFolder": "选取存储照片的位置",
+    "iCloudPhotos": "iCloud 照片"
   },
   "reminders": {
     "suggestDone": "此列表中已完成的提醒事项",

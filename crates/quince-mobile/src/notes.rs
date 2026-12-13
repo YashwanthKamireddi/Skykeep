@@ -482,6 +482,135 @@ impl Account {
     }
 }
 
+/// A Notes password held in memory, wiped when let go of.
+struct Secret(Vec<u8>);
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
+
+/// The Notes passwords that opened a locked note this session, newest first: in this process's
+/// memory only (never the library, the Keystore or disk), as the desktop holds them. Notes uses
+/// one password for every locked note (older notes may keep an older one), so one typed opens
+/// every note it locks until the app locks them again, as on iPhone.
+static PASSWORDS: std::sync::Mutex<Vec<Secret>> = std::sync::Mutex::new(Vec::new());
+
+fn passwords() -> std::sync::MutexGuard<'static, Vec<Secret>> {
+    PASSWORDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn kept_passwords() -> Vec<String> {
+    passwords()
+        .iter()
+        .filter_map(|s| String::from_utf8(s.0.clone()).ok())
+        .collect()
+}
+
+fn remember(password: &str) {
+    let mut kept = passwords();
+    kept.retain(|s| s.0 != password.as_bytes());
+    kept.insert(0, Secret(password.as_bytes().to_vec()));
+}
+
+/// Every password this session held let go of: Lock Now, the app leaving the screen, signing out.
+pub(crate) fn forget_passwords() {
+    passwords().clear();
+}
+
+/// A locked note's document opened with the password typed, or with none typed, with one that
+/// opened a note earlier this session. A password typed is the person's answer: when it is
+/// wrong they are told so, never shown the note through an older one. `None`: nothing tried
+/// opens it. `open` refuses ([`quince_icloud::Error::Refused`]) only a wrong password; any
+/// other failure (a record this can't read) is not hidden behind "wrong password".
+fn open_with(
+    typed: Option<&str>,
+    kept: &[String],
+    open: impl Fn(&str) -> quince_icloud::Result<Vec<u8>>,
+) -> quince_icloud::Result<Option<Vec<u8>>> {
+    let tries: Vec<&str> = match typed {
+        Some(p) => vec![p],
+        None => kept.iter().map(String::as_str).collect(),
+    };
+    for password in tries {
+        match open(password) {
+            Ok(plain) => return Ok(Some(plain)),
+            Err(quince_icloud::Error::Refused(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(None)
+}
+
+/// What opening a locked note came to.
+#[derive(uniffi::Enum)]
+pub enum NUnlock {
+    /// Opened, read only: its text and formatting, for the screen only (never stored).
+    Opened { doc: NDoc },
+    /// Its password is wanted: none was typed and none this session opens it, or the one typed
+    /// was wrong. After a wrong one, the hint left with the password, if any, as Notes shows it.
+    Password { hint: Option<String> },
+}
+
+#[uniffi::export]
+impl Account {
+    /// A password-locked note opened with `password`, or with none, with a password that opened
+    /// a note earlier this session (asking Apple nothing when there is none). Its text is
+    /// fetched from Apple each time and never written to the library: a locked note's words
+    /// never reach the phone's storage. The password is kept in memory until
+    /// [`Account::notes_lock_now`] or signing out.
+    pub fn note_unlock(
+        &self,
+        guid: String,
+        password: Option<String>,
+    ) -> Result<NUnlock, EngineError> {
+        use quince_icloud::notes::locked;
+        let typed = password.filter(|p| !p.is_empty());
+        let kept = kept_passwords();
+        if typed.is_none() && kept.is_empty() {
+            return Ok(NUnlock::Password { hint: None });
+        }
+        let (http, root, params) = self.notes_context()?;
+        let record = runtime()
+            .block_on(locked::record_cloudkit(&http, &root, params, &guid))
+            .map_err(failed)?;
+        let sealed = locked::sealed(&record).map_err(failed)?;
+        let Some(plain) =
+            open_with(typed.as_deref(), &kept, |p| locked::decrypt(&sealed, p)).map_err(failed)?
+        else {
+            return Ok(NUnlock::Password {
+                hint: typed.and_then(|_| locked::hint(&record)),
+            });
+        };
+        if let Some(p) = &typed {
+            remember(p);
+        }
+        let opened = locked::read(&plain).map_err(failed)?;
+        let n = self.with_notes(|l| l.note(&guid)?.ok_or_else(gone))?;
+        Ok(NUnlock::Opened {
+            doc: NDoc {
+                spans: spans(&opened.runs),
+                guid: n.guid,
+                folder_guid: n.folder_guid,
+                title: n.title,
+                text: opened.body,
+                pinned: n.pinned,
+                locked: true,
+                editable: false,
+                modified_at: n.modified_at,
+            },
+        })
+    }
+
+    /// Every locked note locked again: the passwords this session held are wiped.
+    pub fn notes_lock_now(&self) {
+        forget_passwords();
+    }
+}
+
 /// What a call to Apple's Notes needs: the client, CloudKit's address, the session's parameters.
 type Apple = (reqwest::Client, String, Vec<(String, String)>);
 
@@ -529,6 +658,72 @@ fn attachment_name(name: Option<&str>, id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn refused() -> quince_icloud::Error {
+        quince_icloud::Error::Refused("That password didn’t open this note.".into())
+    }
+
+    /// The opener a note locked with `right` would be.
+    fn lock(right: &'static str) -> impl Fn(&str) -> quince_icloud::Result<Vec<u8>> {
+        move |p| {
+            if p == right {
+                Ok(b"opened".to_vec())
+            } else {
+                Err(refused())
+            }
+        }
+    }
+
+    /// A wrong password typed is answered wrong: the note never opens through a password kept
+    /// from earlier, which would show it to whoever typed anything at all.
+    #[test]
+    fn a_wrong_password_typed_never_opens_through_a_kept_one() {
+        let kept = vec!["right".to_string()];
+        assert_eq!(
+            open_with(Some("guess"), &kept, lock("right")).unwrap(),
+            None
+        );
+        assert_eq!(
+            open_with(Some("right"), &[], lock("right")).unwrap(),
+            Some(b"opened".to_vec())
+        );
+    }
+
+    /// With nothing typed, each password kept this session is tried (older notes may keep an
+    /// older one), and a note none opens asks for its own.
+    #[test]
+    fn kept_passwords_open_every_note_they_lock() {
+        let kept = vec!["new".to_string(), "old".to_string()];
+        assert_eq!(
+            open_with(None, &kept, lock("old")).unwrap(),
+            Some(b"opened".to_vec())
+        );
+        assert_eq!(open_with(None, &kept, lock("other")).unwrap(), None);
+        assert_eq!(open_with(None, &[], lock("old")).unwrap(), None);
+    }
+
+    /// A record this can't read is said so, never turned into "wrong password".
+    #[test]
+    fn a_broken_record_is_not_a_wrong_password() {
+        let broken = |_: &str| -> quince_icloud::Result<Vec<u8>> {
+            Err(quince_icloud::Error::Protocol("IV was 12 bytes".into()))
+        };
+        assert!(matches!(
+            open_with(Some("pw"), &[], broken),
+            Err(quince_icloud::Error::Protocol(_))
+        ));
+    }
+
+    /// Lock Now leaves no password behind, and one used again moves to the front once.
+    #[test]
+    fn passwords_are_kept_once_and_wiped_on_lock() {
+        remember("a");
+        remember("b");
+        remember("a");
+        assert_eq!(kept_passwords(), vec!["a".to_string(), "b".to_string()]);
+        forget_passwords();
+        assert!(kept_passwords().is_empty());
+    }
 
     /// A checklist item made of three runs (a bold word in the middle) is ticked whole, and
     /// the item on the next line is left as it was.

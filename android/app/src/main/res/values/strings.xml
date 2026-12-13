@@ -2,8 +2,8 @@
 <!-- Every word Skykeep shows on Android. The same text on the desktop (src/locales/*.json) uses
      the desktop's wording in each language, so a person sees one app on both. Apple's own names
      (Notes, Reminders, iCloud Drive, Recently Deleted …) are Apple's in each language.
-     A key added here needs the same key, with the same placeholders, in values-de, values-fr,
-     values-in, values-zh-rCN and values-zh-rTW: StringsParityTest fails otherwise. -->
+     A key added here needs the same key, with the same placeholders, in values-de, values-es,
+     values-fr, values-in, values-zh-rCN and values-zh-rTW: StringsParityTest fails otherwise. -->
 <resources>
     <string name="app_name" translatable="false">Skykeep</string>
     <!-- The Share sheet entry: what it does, as the desktop's right-click menu says it. -->
@@ -40,6 +40,7 @@
     <string name="action_undo">Undo</string>
     <string name="action_edit">Edit</string>
     <string name="action_search">Search</string>
+    <string name="shortcut_search_notes">Search Notes</string>
     <string name="action_back">Back</string>
     <string name="action_close">Close</string>
     <string name="action_continue">Continue</string>
@@ -188,6 +189,16 @@
     <item quantity="other">About %1$d photos and videos left to back up.</item>
     </plurals>
     <string name="main_back_up_existing">Back Up Photos Already on This Phone</string>
+    <string name="keep_section">Copies on This Phone</string>
+    <string name="keep_photos">Photos and Videos</string>
+    <string name="keep_photos_detail">Each original in Pictures/Skykeep, where your gallery and other apps find it.</string>
+    <string name="keep_drive_detail">Every file in Download/Skykeep, in its folders, updated when it changes in iCloud.</string>
+    <string name="keep_footer">Copies are made on Wi‑Fi and use this phone’s storage. Deleting something in iCloud leaves its copy here; a copy you delete comes back only when you turn this off and on again.</string>
+    <string name="keep_full">Paused: this phone is almost full.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d of %2$d photo copied</item>
+        <item quantity="other">%1$d of %2$d photos copied</item>
+    </plurals>
     <string name="main_mobile_data">Use mobile data</string>
     <string name="main_mobile_data_detail">Off: photos wait for Wi-Fi.</string>
     <string name="main_while_charging">Only while charging</string>
@@ -274,7 +285,14 @@
     <string name="notes_unpin">Unpin</string>
     <string name="notes_move_to_folder">Move to Folder</string>
     <string name="notes_delete_now">Delete Now</string>
-    <string name="notes_locked_body">This note is locked. Open it on an Apple device with its password.</string>
+    <string name="notes_locked_title">This note is locked</string>
+    <string name="notes_locked_lede">Enter the note’s password to read it.</string>
+    <string name="notes_password">Password</string>
+    <string name="notes_unlock">Unlock</string>
+    <string name="notes_unlocking">Unlocking…</string>
+    <string name="notes_wrong_password">That password didn’t match. Try again.</string>
+    <string name="notes_hint">Hint: %1$s</string>
+    <string name="notes_lock_now">Lock Now</string>
     <!-- Read by TalkBack beside the folder a note is in now. -->
     <string name="notes_here_now">Here now</string>
     <string name="notes_attachment_unreadable">This attachment couldn\'t be read from iCloud.</string>

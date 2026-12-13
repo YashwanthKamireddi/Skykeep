@@ -170,6 +170,12 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /** Leaving the screen locks every locked note opened, as Notes does when it closes. */
+  override fun onStop() {
+    super.onStop()
+    if (!isChangingConfigurations) Engine.lockNotes()
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
@@ -191,6 +197,8 @@ class MainActivity : ComponentActivity() {
     if (asked.signIn) signInAsk = System.nanoTime()
     // Skykeep's own entry, or nothing asked: the person stays where they were.
     asked.app?.let { appLaunch = AppLaunch(it) }
+    // A launcher shortcut (long-press the icon), read once as an app's entry is.
+    if (!rebuilt) io.github.yashwanthkamireddi.skykeep.ui.shortcutLaunch(intent?.action)?.let { appLaunch = it }
     asked.widget?.let { widgetLaunch = it }
   }
 

@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.lazy.itemsIndexed
 
 import android.content.Context
@@ -97,7 +98,7 @@ fun rememberOnline(): Boolean {
 
 /** The desktop's search field: a quiet filled field with the search mark, no outline, 44 high. */
 @Composable
-fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, cursor: Color = MaterialTheme.colorScheme.primary) {
+fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, cursor: Color = MaterialTheme.colorScheme.primary, focus: androidx.compose.ui.focus.FocusRequester? = null) {
   val searchLabel = androidx.compose.ui.res.stringResource(io.github.yashwanthkamireddi.skykeep.R.string.action_search)
   Surface(color = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current.fill, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
     Row(Modifier.androidx_minHeight(44).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -107,7 +108,7 @@ fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = M
         value = value, onValueChange = onChange, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(cursor),
-        modifier = Modifier.weight(1f).androidx_semanticsSearch(searchLabel),
+        modifier = Modifier.weight(1f).androidx_semanticsSearch(searchLabel).then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
         decorationBox = { field ->
           if (value.isEmpty()) Text(searchLabel, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
           field()

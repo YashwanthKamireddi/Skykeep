@@ -4,6 +4,8 @@
 #      build — at the same time, on a third: the .msi and the per-user .exe installer;
 #      broken — and on a fourth, with the tests: this commit one version on, built to crash
 #               natively a few seconds after its window is up, for `rollback`;
+#      build-arm64 — and on a Windows on Arm machine: the .exe installer for 64-bit Arm PCs
+#               (Snapdragon and the like), built natively there, installed and started once;
 #   2. smoke — the .exe installed silently, Skykeep launched, its window seen on screen, and a
 #              screenshot kept, so an installer that cannot even start is never handed over;
 #              then each app's Start-menu entry and window checked for its own app ID, the jump
@@ -30,6 +32,10 @@ on:
         description: "Also run every interface suite in Edge (about 30 minutes)"
         type: boolean
         default: false
+      arm64:
+        description: "Also build the installer for Windows on Arm"
+        type: boolean
+        default: true
       authenticode:
         description: "Sign the program and installers with SignPath's test certificate (approve in SignPath)"
         type: boolean
@@ -51,6 +57,11 @@ on:
       ref:
         type: string
         default: ""
+      # The installer for Windows on Arm too (build-arm64). msix.yml leaves it out: the Store's
+      # package is made from the x64 .msi alone, and shouldn't wait on, or fail with, another build.
+      arm64:
+        type: boolean
+        default: true
       # The program and installers signed with SignPath (Authenticode), each request approved by
       # hand in SignPath: the release certificate for a release (updater), the test one otherwise.
       authenticode:
@@ -430,6 +441,123 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Windows on Arm (Snapdragon PCs and the like): the .exe installer, its program a native
+  # arm64 one, built on GitHub's Windows on Arm runner, natively rather than cross-compiled, so
+  # libheif, its codecs and every crate's C code are built and linked as on such a PC, and the
+  # result can be started here. The .exe only: tauri-bundler 2.12.6 does pass `-arch arm64` to
+  # WiX 3.14, but the .exe is what people download and what the updater installs, and an .msi
+  # would also need its own Start-menu fragment checked on Arm. The NSIS installer itself stays an
+  # x86 program, run by Windows' emulation, as Tauri ships it for every architecture.
+  # Never Authenticode-signed, even in a signed run: SignPath's artifact configurations, kept on
+  # SignPath's side, name the x64 files alone (Skykeep_*_x64-setup.exe, Skykeep_*_x64_en-US.msi),
+  # so a request with this one would fail. It is signed for the in-app updater (sign-arm64).
+  build-arm64:
+    if: ${{ inputs.arm64 }}
+    runs-on: windows-11-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # Its own Rust cache (rust-caches.yml keeps it on main) and libheif built for arm64; the
+      # window's files are built by `tauri build`, as in `build`.
+      - uses: ./.github/actions/windows-setup
+        with:
+          save: ${{ github.ref == 'refs/heads/main' && inputs.ref == '' }}
+          cache: windows-arm64-release
+          frontend: "false"
+          arch: arm64
+      # NSIS as `build` keeps it; restored only, never saved from here (`build` keeps it).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-bundler-tools-wix314-nsis-v1
+      - name: Build the installer
+        # As `build` does, the .exe alone: the program's paths kept out, the C runtime linked in.
+        shell: bash
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=skykeep -C target-feature=+crt-static
+        run: |
+          set -euo pipefail
+          rustc -vV | grep '^host: aarch64-pc-windows-msvc$'
+          cargo build --release -p quince-thumbs --locked
+          npx tauri build --config packaging/windows/bundle-windows.json --bundles nsis
+          ls target/release/quince_thumbs.dll target/release/bundle/nsis/*_arm64-setup.exe
+      # `build`'s checks of the program, the same here, and one more: both files are arm64 code,
+      # so an x64 program never ships under an Arm name (Windows would run it emulated, slowly).
+      - name: Skykeep and this version, no Visual C++ Redistributable, an 8 MiB stack, arm64 code
+        shell: pwsh
+        run: |
+          $want = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          foreach ($f in "target/release/skykeep.exe", "target/release/quince_thumbs.dll") {
+            $v = (Get-Item $f).VersionInfo
+            "$f : $($v.ProductName) $($v.ProductVersion)"
+            if ($v.ProductName -ne "Skykeep") { throw "$f names '$($v.ProductName)', not Skykeep" }
+            if (-not ($v.ProductVersion -like "$want*")) { throw "$f is version '$($v.ProductVersion)', not $want" }
+            # The COFF header's Machine, just after the "PE" signature: 0xAA64 is ARM64.
+            $bytes = [IO.File]::ReadAllBytes($f)
+            $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+            $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+            if ($machine -ne 0xAA64) { throw ("$f is machine 0x{0:X4}, not ARM64 (0xAA64)" -f $machine) }
+            "$f : ARM64"
+          }
+          $bytes = [IO.File]::ReadAllBytes("target/release/skykeep.exe")
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          $found = [regex]::Matches($text, '(?i)\b(msvcp1\d\d[_a-z0-9]*|vcruntime1\d\d[_a-z0-9]*|concrt1\d\d)\.dll') |
+            ForEach-Object Value | Sort-Object -Unique
+          if ($found) { throw "skykeep.exe imports $($found -join ', '): it would not start on a PC without the Visual C++ Redistributable" }
+          "skykeep.exe imports no Visual C++ runtime DLL"
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $reserve = [BitConverter]::ToUInt64($bytes, $pe + 24 + 72)
+          if ($reserve -lt 8MB) { throw "skykeep.exe reserves $reserve bytes of main-thread stack, not 8 MiB" }
+          "skykeep.exe reserves $($reserve / 1MB) MiB of main-thread stack"
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe |
+            ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+            Set-Content target/release/bundle/SHA256SUMS-windows-arm64.txt
+          Get-Content target/release/bundle/SHA256SUMS-windows-arm64.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skykeep-windows-arm64
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/SHA256SUMS-windows-arm64.txt
+          if-no-files-found: error
+      # Installed silently, started until its window is up and still running some seconds on,
+      # then uninstalled: an Arm installer that cannot even start is never handed over. The x64
+      # `smoke` and `upgrade` prove the rest, the same code on both.
+      - name: Install, start, see the window, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *_arm64-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $key = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Skykeep" -ErrorAction SilentlyContinue
+          $exe = if ($key) { Get-Item (Join-Path $key.InstallLocation.Trim('"') "skykeep.exe") -ErrorAction SilentlyContinue }
+          if (-not $exe) { throw "Skykeep was not installed" }
+          "installed at $($exe.FullName)"
+          $err = "$env:RUNNER_TEMP\stderr-arm64.txt"
+          $env:SKYKEEP_TIMING = "1"
+          $p = Start-Process $exe.FullName -PassThru -RedirectStandardError $err
+          $shown = $false
+          for ($i = 0; $i -lt 30 -and -not $shown; $i++) {
+            Start-Sleep -Seconds 2
+            if ($p.HasExited) { Get-Content $err -ErrorAction SilentlyContinue; throw "Skykeep exited on start (code $($p.ExitCode))" }
+            $shown = [bool](Select-String -Path $err -Pattern "main shown" -Quiet -ErrorAction SilentlyContinue)
+          }
+          if (-not $shown) { Get-Content $err -ErrorAction SilentlyContinue; throw "no window after 60 s" }
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { Get-Content $err -ErrorAction SilentlyContinue; throw "Skykeep closed by itself (code $($p.ExitCode))" }
+          "Skykeep $($exe.VersionInfo.ProductVersion) on arm64: window up, still running"
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 3
+          # The uninstaller hands itself to a copy and returns at once: its result is waited for.
+          Start-Process (Join-Path $exe.DirectoryName "uninstall.exe") -ArgumentList "/S" -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe.FullName); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $exe.FullName) { throw "uninstalled, but skykeep.exe is still there" }
+          "uninstalled"
+
   # A release: the .msi and the .exe signed for the in-app updater, each .sig beside its
   # installer in the same artifact, by a job that runs nothing of the build's (sign-updater.yml).
   sign:
@@ -439,6 +567,19 @@ jobs:
     with:
       artifact: skykeep-windows
       files: "msi/*.msi nsis/*-setup.exe"
+      ref: ${{ inputs.ref }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  # The same for the Windows on Arm installer, in its own artifact.
+  sign-arm64:
+    needs: build-arm64
+    if: ${{ inputs.updater && inputs.arm64 }}
+    uses: ./.github/workflows/sign-updater.yml
+    with:
+      artifact: skykeep-windows-arm64
+      files: "nsis/*_arm64-setup.exe"
       ref: ${{ inputs.ref }}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

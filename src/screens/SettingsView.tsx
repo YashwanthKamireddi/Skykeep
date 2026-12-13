@@ -4,7 +4,7 @@ import { onWindows } from "../lib/platform";
 import { ConfirmSheet } from "../components/Confirm";
 import { toast, toastSaved, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -53,7 +53,8 @@ import { Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
-import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
+import { alternateCalendar, daysPerWeek, hourLabel, localeFirstDay, setAlternateCalendar, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
+import { ALTERNATE_CALENDARS, type AlternateCalendar } from "./calendar/alternate";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
 import { useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, type Words, systemLanguage, languageName } from "../lib/i18n";
@@ -70,15 +71,16 @@ import {
   type ConnectionsPage,
 } from "../lib/connections";
 import { useTick } from "../lib/inUse";
+import { later } from "../lib/later";
 
 // Its licence texts are some 400 kB: loaded when the sheet is first opened, not with Settings.
 // Opened only when asked for: its code is not part of Settings' own.
-const ReportSheet = lazy(() => import("../components/ReportProblem").then((m) => ({ default: m.ReportSheet })));
-const LicencesSheet = lazy(() => import("../components/LicencesSheet").then((m) => ({ default: m.LicencesSheet })));
+const ReportSheet = later(() => import("../components/ReportProblem").then((m) => m.ReportSheet));
+const LicencesSheet = later(() => import("../components/LicencesSheet").then((m) => m.LicencesSheet));
 // Connections' pages and its card: read in as Settings opens (every section is made then), not
 // part of the code Settings needs to draw its first frame.
-const ConnectionsPane = lazy(() => import("../components/Connections").then((m) => ({ default: m.ConnectionsPane })));
-const ApprovalHost = lazy(() => import("../components/ApprovalCard").then((m) => ({ default: m.ApprovalHost })));
+const ConnectionsPane = later(() => import("../components/Connections").then((m) => m.ConnectionsPane));
+const ApprovalHost = later(() => import("../components/ApprovalCard").then((m) => m.ApprovalHost));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
 function folderState({ t, plural }: Words, f: DriveFolder): string {
@@ -1054,9 +1056,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             </div>
           </Pane>
         <Pane id="connections" shown={pane === "connections"} title={t("connections.title")} hideTitle>
-            <Suspense fallback={null}>
-              <ConnectionsPane asked={connectionsAsked} />
-            </Suspense>
+            <ConnectionsPane asked={connectionsAsked} />
           </Pane>
         <Pane id="general" shown={pane === "general"} title={t("settings.general")}>
             <div className="settings-group">
@@ -1171,6 +1171,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             <div className="settings-group">
               <WeekStartRow />
               <WorkWeekRows />
+              <AlternateCalendarRow />
               <DefaultCalendarRow />
             </div>
           {/* Notes' own setting, as Apple keeps it in Notes' settings on the iPhone and the Mac. */}
@@ -1242,27 +1243,19 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
         </div>
       </div>
       {reporting && (
-        <Suspense fallback={null}>
-          <ReportSheet
-            recording={recording}
-            onRecord={() => {
-              setReporting(false);
-              reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
-            }}
-            onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
-            onClose={() => setReporting(false)}
-          />
-        </Suspense>
+        <ReportSheet
+          recording={recording}
+          onRecord={() => {
+            setReporting(false);
+            reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
+          }}
+          onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
+          onClose={() => setReporting(false)}
+        />
       )}
-      {licences && (
-        <Suspense fallback={null}>
-          <LicencesSheet onClose={() => setLicences(false)} />
-        </Suspense>
-      )}
+      {licences && <LicencesSheet onClose={() => setLicences(false)} />}
       {/* A change an app asks to make, as Skykeep's own alert, over whatever section is open. */}
-      <Suspense fallback={null}>
-        <ApprovalHost />
-      </Suspense>
+      <ApprovalHost />
       {signingOut && (
         <SignOutSheet
           unsent={signingOut}
@@ -1634,6 +1627,34 @@ function WorkWeekRows() {
         />
       </div>
     </>
+  );
+}
+
+/** Calendar's alternate calendar, as the Mac has it in Settings › General ("Show alternate
+ *  calendar") and the iPhone in Settings › Calendar: the Chinese, Hebrew or Islamic date beside
+ *  each day in Month and over each day in Week and Day. Kept on this computer, as the Mac keeps it. */
+function AlternateCalendarRow() {
+  const { t } = useI18n();
+  const [kind, setKind] = useState<AlternateCalendar | null>(alternateCalendar);
+  return (
+    <div className="settings-row">
+      <span className="settings-label">{t("settings.alternateCalendar")}</span>
+      <Picker
+        label={t("settings.alternateCalendar")}
+        value={kind ?? "off"}
+        onChange={(v) => {
+          const next = ALTERNATE_CALENDARS.find((c) => c === v) ?? null;
+          setKind(next);
+          setAlternateCalendar(next);
+        }}
+        options={[
+          { value: "off", label: t("settings.alternateOff") },
+          { value: "chinese", label: t("settings.alternateChinese") },
+          { value: "hebrew", label: t("settings.alternateHebrew") },
+          { value: "islamic", label: t("settings.alternateIslamic") },
+        ]}
+      />
+    </div>
   );
 }
 

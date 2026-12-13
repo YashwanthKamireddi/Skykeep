@@ -8,6 +8,7 @@
 import type { Words } from "../../lib/i18n.ts";
 import type { CalendarEvent } from "../../lib/ipc";
 import { midnight } from "../../lib/when.ts";
+import type { AlternateCalendar } from "./alternate.ts";
 
 export const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -123,7 +124,7 @@ export function setWeekStart(choice: WeekStartChoice) {
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key === WEEK_KEY || e.key === null) refreshWeek();
-    if (e.key === null || e.key === DAYS_KEY || e.key === DAY_STARTS_KEY || e.key === DAY_ENDS_KEY) {
+    if (e.key === null || e.key === DAYS_KEY || e.key === DAY_STARTS_KEY || e.key === DAY_ENDS_KEY || e.key === ALTERNATE_KEY) {
       window.dispatchEvent(new Event(WEEK_CHANGED));
     }
   });
@@ -179,6 +180,21 @@ export function setWorkingDay(starts: number, ends: number) {
   }
   store(DAY_ENDS_KEY, String(ends));
 }
+/*
+ * Calendar on the Mac, Settings › General › "Show alternate calendar": the Chinese, Hebrew or
+ * Islamic date beside each day (alternate.ts). Off by default, and kept on this computer, as the
+ * Mac keeps it.
+ */
+const ALTERNATE_KEY = "quince.calendar.alternate";
+export function alternateCalendar(): AlternateCalendar | null {
+  try {
+    const v = window.localStorage.getItem(ALTERNATE_KEY);
+    return v === "chinese" || v === "hebrew" || v === "islamic" ? v : null;
+  } catch {
+    return null;
+  }
+}
+export const setAlternateCalendar = (kind: AlternateCalendar | null) => store(ALTERNATE_KEY, kind);
 export function onWeekChange(run: () => void): () => void {
   window.addEventListener(WEEK_CHANGED, run);
   return () => window.removeEventListener(WEEK_CHANGED, run);
@@ -190,12 +206,22 @@ export function onWeekChange(run: () => void): () => void {
  * and `onWeekChange` while drawing and handed to what lays the views out, so a view drawn
  * with it is drawn again when Settings changes it.
  */
-export type WeekSettings = WeekInfo & { days: DaysPerWeek; workday: { starts: number; ends: number } };
+export type WeekSettings = WeekInfo & {
+  days: DaysPerWeek;
+  workday: { starts: number; ends: number };
+  alternate: AlternateCalendar | null;
+};
 let settings: WeekSettings | null = null;
 // Read again after a change, before the views hear of it: this listener is the first added.
 if (typeof window !== "undefined") window.addEventListener(WEEK_CHANGED, () => (settings = null));
 export function weekSettings(): WeekSettings {
-  settings ??= { firstDay: WEEK.firstDay, weekend: WEEK.weekend, days: daysPerWeek(), workday: workingDay() };
+  settings ??= {
+    firstDay: WEEK.firstDay,
+    weekend: WEEK.weekend,
+    days: daysPerWeek(),
+    workday: workingDay(),
+    alternate: alternateCalendar(),
+  };
   return settings;
 }
 export const isWeekend = (d: Date, weekend: number[]) => weekend.includes(d.getDay());

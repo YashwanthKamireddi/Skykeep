@@ -29,6 +29,7 @@ import {
   DAV_PREFIX,
   SUBSCRIPTION_PREFIX } from "../../lib/ipc";
 import { parseQuick } from "./quick";
+import { alternateDay } from "./alternate";
 import { useRevision } from "../../lib/sync";
 import { useOutbox } from "../../lib/outbox";
 import { Unsent, Waiting } from "../../components/Unsent";
@@ -2496,6 +2497,7 @@ const MonthView = memo(function MonthView({
                 const more = list.length - visible.length + cut;
                 const isSelected = sameDay(day, selected);
                 const cellIndex = w * 7 + i;
+                const alt = rules.alternate ? alternateDay(day, rules.alternate) : null;
                 return (
                   <div
                     className={`cx-day${day.getMonth() !== inMonth ? " is-out" : ""}${
@@ -2514,14 +2516,20 @@ const MonthView = memo(function MonthView({
                       className="cx-day-hit"
                       tabIndex={isSelected ? 0 : -1}
                       aria-current={sameDay(day, today) ? "date" : undefined}
-                      aria-label={list.length
-                        ? t(`calendar.dayItems${plural(list.length)}`, { date: dateText(day, { dateStyle: "full" }), count: list.length })
-                        : dateText(day, { dateStyle: "full" })}
+                      aria-label={(() => {
+                        const date = dateText(day, { dateStyle: "full" }) + (alt ? `, ${alt.full}` : "");
+                        return list.length ? t(`calendar.dayItems${plural(list.length)}`, { date, count: list.length }) : date;
+                      })()}
                       onClick={() => onSelect(day)}
                       onDoubleClick={(e) => onCreate(day, { x: e.clientX, y: e.clientY })}
                       onKeyDown={(e) => onKey(e, day)}
                       onBlur={() => (focused.current = false)}
                     />
+                    {/* The alternate date at the cell's other corner, as Calendar has it; not in a
+                        cell too narrow for both. */}
+                    {alt && !dots && (
+                      <span className={`cx-altday${alt.monthStarts ? " is-month" : ""}`} aria-hidden="true">{alt.text}</span>
+                    )}
                     <span className={`cx-daynum${sameDay(day, today) ? " is-today" : ""}`}>
                       {day.getDate() === 1 && day.getMonth() !== inMonth
                         ? dateText(day, { month: "short", day: "numeric" })
@@ -3020,10 +3028,14 @@ const TimeGrid = memo(function TimeGrid({
             className={`cal-col-head${sameDay(d, today) ? " is-today" : ""}`}
             key={i}
             onClick={() => onPickDay(d)}
-            aria-label={dateText(d, { dateStyle: "full" })}
+            aria-label={dateText(d, { dateStyle: "full" }) + (rules.alternate ? `, ${alternateDay(d, rules.alternate).full}` : "")}
           >
             <span className="cx-col-weekday">{weekdayShort(words, d)}</span>
             <span className="cx-col-num">{d.getDate()}</span>
+            {rules.alternate && (() => {
+              const alt = alternateDay(d, rules.alternate);
+              return <span className={`cx-col-alt${alt.monthStarts ? " is-month" : ""}`} aria-hidden="true">{alt.text}</span>;
+            })()}
           </button>
         ))}
       </div>

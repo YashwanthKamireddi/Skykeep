@@ -238,6 +238,11 @@
     "daysPerWeek": "Days per Week",
     "dayStartsAt": "Day Starts At",
     "dayEndsAt": "Day Ends At",
+    "alternateCalendar": "Alternate Calendar",
+    "alternateOff": "Off",
+    "alternateChinese": "Chinese",
+    "alternateHebrew": "Hebrew",
+    "alternateIslamic": "Islamic",
     "midnight": "Midnight",
     "openAtLogin": "Open at Login",
     "openAtLoginDesc": "Starts in the background, so alerts ring and changes sync",
@@ -619,7 +624,9 @@
     "resizeList": "Resize notes list",
     "foldSection": "Collapse Heading",
     "unfoldSection": "Expand Heading",
-    "openInWindow": "Open Note in New Window"
+    "openInWindow": "Open Note in New Window",
+    "showFoldersIn": "Show folders in {name}",
+    "hideFoldersIn": "Hide folders in {name}"
   },
   "photos": {
     "title": "Title",
@@ -850,7 +857,11 @@
     "burstPlace": "Burst · {n} of {count}",
     "timeLeft": "{time} left",
     "deletedOne": "Deleted {count} item",
-    "deletedMany": "Deleted {count} items"
+    "deletedMany": "Deleted {count} items",
+    "downloadAlbum": "Download Album…",
+    "downloadLibrary": "Download Library…",
+    "chooseDownloadFolder": "Choose where to save the photos",
+    "iCloudPhotos": "iCloud Photos"
   },
   "reminders": {
     "suggestDone": "Completed in this list",

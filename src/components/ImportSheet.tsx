@@ -1,8 +1,9 @@
 import { listenHere } from "../lib/listenHere";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { later } from "../lib/later";
 import { intakeApi, INTAKE, type Arrival } from "../lib/ipc";
 
-const ArrivalSheet = lazy(() => import("./ArrivalSheet"));
+const ArrivalSheet = later(() => import("./ArrivalSheet").then((m) => m.default));
 
 /**
  * A calendar or contacts file opened with Skykeep (src-tauri/src/intake.rs): what it holds,
@@ -38,9 +39,5 @@ export function ImportSheet() {
   if (!head) return null;
   const current = head.arrival;
   const done = () => setQueue((q) => q.filter((x) => x.id !== head.id));
-  return (
-    <Suspense fallback={null}>
-      <ArrivalSheet key={head.id} arrival={current} onDone={done} />
-    </Suspense>
-  );
+  return <ArrivalSheet key={head.id} arrival={current} onDone={done} />;
 }

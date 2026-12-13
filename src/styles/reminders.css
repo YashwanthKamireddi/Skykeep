@@ -165,6 +165,14 @@
 .rx-tag-chip[aria-current="true"] { background: var(--selection); color: var(--on-selection); }
 .rx-side-heading { margin-top: var(--source-gap); }
 .rx-side-heading:first-of-type { margin-top: 0; }
+/* Another account's heading, and its "!" while its server can't be reached or refuses the
+   sign-in (said in full on hover), as Calendar's sidebar marks the same account. */
+.rx-account-heading { display: flex; align-items: center; gap: 6px; }
+.rx-account-problem {
+  flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  background: color-mix(in srgb, var(--sk-orange) 22%, transparent); color: var(--sk-orange-strong);
+  font-size: var(--t-10); font-weight: 700;
+}
 
 .rx-new-list { display: flex; margin-top: 4px; }
 .rx-new-list .field, .rx-list-row > .field { flex: 1; }

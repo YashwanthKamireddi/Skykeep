@@ -30,6 +30,7 @@
     <string name="action_undo">Annuler</string>
     <string name="action_edit">Modifier</string>
     <string name="action_search">Rechercher</string>
+    <string name="shortcut_search_notes">Rechercher dans Notes</string>
     <string name="action_back">Retour</string>
     <string name="action_close">Fermer</string>
     <string name="action_continue">Continuer</string>
@@ -163,6 +164,16 @@
     <item quantity="other">Environ %1$d photos et vidéos restent à sauvegarder.</item>
     </plurals>
     <string name="main_back_up_existing">Sauvegarder les photos déjà sur ce téléphone</string>
+    <string name="keep_section">Copies sur ce téléphone</string>
+    <string name="keep_photos">Photos et vidéos</string>
+    <string name="keep_photos_detail">Chaque original dans Pictures/Skykeep, où votre galerie et les autres apps le trouvent.</string>
+    <string name="keep_drive_detail">Chaque fichier dans Download/Skykeep, dans ses dossiers, mis à jour quand il change dans iCloud.</string>
+    <string name="keep_footer">Les copies sont faites en Wi‑Fi et occupent l’espace de ce téléphone. Supprimer un élément dans iCloud laisse sa copie ici ; une copie que vous supprimez ne revient que si vous désactivez puis réactivez cette option.</string>
+    <string name="keep_full">En pause : ce téléphone est presque plein.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d sur %2$d photo copiée</item>
+        <item quantity="other">%1$d sur %2$d photos copiées</item>
+    </plurals>
     <string name="main_mobile_data">Utiliser les données mobiles</string>
     <string name="main_mobile_data_detail">Désactivé : les photos attendent le Wi-Fi.</string>
     <string name="main_while_charging">Seulement pendant la charge</string>
@@ -239,7 +250,14 @@
     <string name="notes_unpin">Désépingler</string>
     <string name="notes_move_to_folder">Déplacer vers un dossier</string>
     <string name="notes_delete_now">Supprimer maintenant</string>
-    <string name="notes_locked_body">Cette note est verrouillée. Ouvrez-la sur un appareil Apple avec son mot de passe.</string>
+    <string name="notes_locked_title">Cette note est verrouillée</string>
+    <string name="notes_locked_lede">Saisissez le mot de passe de la note pour la lire.</string>
+    <string name="notes_password">Mot de passe</string>
+    <string name="notes_unlock">Déverrouiller</string>
+    <string name="notes_unlocking">Déverrouillage…</string>
+    <string name="notes_wrong_password">Le mot de passe est incorrect. Réessayez.</string>
+    <string name="notes_hint">Indice : %1$s</string>
+    <string name="notes_lock_now">Verrouiller maintenant</string>
     <string name="notes_here_now">Dossier actuel</string>
     <string name="notes_attachment_unreadable">Impossible de lire cette pièce jointe depuis iCloud.</string>
     <string name="notes_attachment_not_downloaded">Impossible de télécharger cette pièce jointe depuis iCloud.</string>

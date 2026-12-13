@@ -39,6 +39,9 @@ import {
   type TagCount,
   REMINDER_URGENT,
   type UrgentRead,
+  davAccountOf,
+  davApi,
+  type DavAccount,
 } from "../lib/ipc";
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useRevision } from "../lib/sync";
@@ -317,6 +320,16 @@ const asShown = (r: Reminder): Reminder =>
  */
 const REMINDER_DETAIL_WRITES = true;
 
+/**
+ * Whether a list or reminder is iCloud's. Another account's (a CalDAV server's) holds tasks,
+ * and its server keeps no tags, links, early alerts, sections, hand order, repeat rule or
+ * icon: those are offered on iCloud's alone.
+ */
+const isICloud = (guid: string) => davAccountOf(guid) === null;
+
+/** A reminder moves only between lists of the same account, as each is another server. */
+const sameAccount = (a: string, b: string) => davAccountOf(a) === davAccountOf(b);
+
 /** Apple's early-alert units, by its numbering. */
 const ALERT_UNITS = ["minute", "hour", "day", "week", "month"] as const;
 /** "30 minutes before", "1 day before" — the phone's Early Reminder words. */
@@ -395,6 +408,8 @@ export function RemindersView() {
   const words = useI18n();
   const { dateText, plural, t } = words;
   const [lists, setLists] = useState<ReminderList[]>([]);
+  /** Calendar accounts other than iCloud, whose lists of tasks follow iCloud's in the sidebar. */
+  const [accounts, setAccounts] = useState<DavAccount[]>([]);
   /** Each list by its id: every row looks its own up, and a search through the array per row
    *  was a thousand walks of it per draw. */
   const listById = useMemo(() => new Map(lists.map((l) => [l.guid, l])), [lists]);
@@ -563,13 +578,16 @@ export function RemindersView() {
     setExtrasIn(true);
   }, []);
   const readLists = useCallback(async () => {
-    const [found, tally, folders] = await Promise.all([
+    const [found, tally, folders, davAccounts] = await Promise.all([
       api.reminderLists(),
       api.reminderCounts(endOfToday()),
       // An older library without groups is still a working one.
       api.reminderGroups().catch(() => [] as ReminderGroup[]),
+      davApi.list().catch(() => [] as DavAccount[]),
     ]);
     setLists(Array.isArray(found) ? found : []);
+    const nowAccounts = Array.isArray(davAccounts) ? davAccounts : [];
+    setAccounts((was) => (same(was, nowAccounts) ? was : nowAccounts));
     setGroups(Array.isArray(folders) ? folders : []);
     setCounts(tally);
     setLoaded(true);
@@ -1347,7 +1365,7 @@ export function RemindersView() {
     row?.classList.add("is-drop-before");
     dropRow.current = row;
   };
-  const canReorder = inList && !searching;
+  const canReorder = inList && !searching && isICloud(selection.guid);
   /** Put a reminder before another in its list — at once, then to Apple; back if refused. */
   const reorder = (guid: string, before: string) => {
     const r = items.find((x) => x.guid === guid);
@@ -2068,9 +2086,13 @@ export function RemindersView() {
     .map((l, i) => ({ l, i }))
     .sort(pinOrder)
     .map(({ l }) => l);
+  // Another account's lists follow iCloud's under the account's name, as Reminders shows them.
+  const accountLists = accounts
+    .map((account) => ({ account, lists: lists.filter((l) => davAccountOf(l.guid) === account.id) }))
+    .filter((a) => a.lists.length > 0);
   const topLevel = [
     ...lists
-      .filter((l) => !l.pinned && !(l.groupGuid && groups.some((g) => g.guid === l.groupGuid)))
+      .filter((l) => isICloud(l.guid) && !l.pinned && !(l.groupGuid && groups.some((g) => g.guid === l.groupGuid)))
       .map((list) => ({ kind: "list" as const, order: list.sortOrder, list })),
     ...groups.map((group) => ({ kind: "group" as const, order: group.sortOrder, group })),
   ].sort((a, b) => a.order - b.order);
@@ -2119,7 +2141,7 @@ export function RemindersView() {
             // Mac. Marked on the element itself while it is over it, as the rows mark a drop.
             onDragOver={(e) => {
               const moving = draggingRef.current ? items.find((x) => x.guid === draggingRef.current) : null;
-              if (!moving || moving.listGuid === list.guid) return;
+              if (!moving || moving.listGuid === list.guid || !sameAccount(moving.listGuid, list.guid)) return;
               e.preventDefault();
               e.dataTransfer.dropEffect = "move";
               e.currentTarget.classList.add("is-drop-target");
@@ -2128,7 +2150,7 @@ export function RemindersView() {
             onDrop={(e) => {
               e.currentTarget.classList.remove("is-drop-target");
               const moving = draggingRef.current ? items.find((x) => x.guid === draggingRef.current) : null;
-              if (!moving || moving.listGuid === list.guid) return;
+              if (!moving || moving.listGuid === list.guid || !sameAccount(moving.listGuid, list.guid)) return;
               e.preventDefault();
               markDrop(null);
               draggingRef.current = null;
@@ -2430,7 +2452,8 @@ export function RemindersView() {
           )}
         </div>
 
-        <p className="side-heading rx-side-heading">{t("reminders.myLists")}</p>
+        {/* With another account's lists below, iCloud's are headed by their account too. */}
+        <p className="side-heading rx-side-heading">{accountLists.length > 0 ? "iCloud" : t("reminders.myLists")}</p>
         <div className="rx-lists">
           {topLevel.map((entry) =>
             entry.kind === "list" ? (
@@ -2480,6 +2503,17 @@ export function RemindersView() {
             );
           })}
         </div>
+        {accountLists.map(({ account, lists: own }) => (
+          <Fragment key={account.id}>
+            <p className="side-heading rx-side-heading rx-account-heading" title={account.problem ?? undefined}>
+              {account.title}
+              {account.problem && <span className="rx-account-problem" aria-label={account.problem}>!</span>}
+            </p>
+            <div className="rx-lists" role="group" aria-label={account.title}>
+              {own.map((list) => listRow(list, false))}
+            </div>
+          </Fragment>
+        ))}
         {loaded && lists.length === 0 && !arriving && <p className="side-heading">{t("ui.noListsYet")}</p>}
 
         {tags.length > 0 && (
@@ -2795,7 +2829,7 @@ export function RemindersView() {
 
         {addRow}
 
-        {inList && REMINDER_DETAIL_WRITES && !searching && (
+        {inList && REMINDER_DETAIL_WRITES && !searching && isICloud(selection.guid) && (
           namingSection === "new" ? (
             <input
               className="field rx-section-name"
@@ -2853,15 +2887,15 @@ export function RemindersView() {
                   ? []
                   : [{ label: t("reminders.indent"), run: () => void indent(r) }]),
               // Only where there is somewhere else to go: an empty submenu is a dead end.
-              ...(lists.some((l) => l.guid !== r.listGuid)
+              ...(lists.some((l) => l.guid !== r.listGuid && sameAccount(l.guid, r.listGuid))
                 ? [{
                     label: t("reminders.moveToList"),
                     submenu: lists
-                      .filter((l) => l.guid !== r.listGuid)
+                      .filter((l) => l.guid !== r.listGuid && sameAccount(l.guid, r.listGuid))
                       .map((l) => ({ label: l.title, run: () => void moveToList(r, l.guid) })),
                   }]
                 : []),
-              ...(REMINDER_DETAIL_WRITES && inList && listSections.length > 0
+              ...(REMINDER_DETAIL_WRITES && inList && listSections.length > 0 && isICloud(r.listGuid)
                 ? [{
                     label: t("reminders.moveToSection"),
                     submenu: [
@@ -2889,8 +2923,9 @@ export function RemindersView() {
               label: t("reminders.sort.sortBy"),
               submenu: sortEntries(words, listMenu.list, (sorting) => void sortList(listMenu.list, sorting)),
             },
-            null,
-            {
+            // Another account's list may be a calendar of events too: it is deleted on its own
+            // server, never from here.
+            ...(isICloud(listMenu.list.guid) ? [null, {
               label: t("reminders.deleteList"),
               danger: true,
               run: () => {
@@ -2906,7 +2941,7 @@ export function RemindersView() {
                   if (sure) void listWrite(() => api.reminderListDelete(list.guid));
                 });
               },
-            },
+            }] : []),
           ]}
         />
       )}
@@ -2929,7 +2964,8 @@ export function RemindersView() {
               : l)));
             void listWrite(async () => {
               if (title && title !== list.title) await api.reminderListRename(list.guid, title);
-              if (colour) await api.reminderListColour(list.guid, colour);
+              // iCloud keeps one of its twelve by name; another account's server, the colour.
+              if (colour) await api.reminderListColour(list.guid, isICloud(list.guid) ? colour : LIST_COLOURS.find((c) => c.key === colour)!.hex);
               if (emblem !== undefined) await api.reminderListEmblem(list.guid, emblem);
             });
           }}
@@ -3589,33 +3625,40 @@ const ReminderRow = memo(function ReminderRow({
                 onBlur={(e) => void act.current.setNotes(reminder, e.target.value)}
               />
             </label>
-            <UrlField
-              reminder={reminder}
-              url={detailOf?.guid === reminder.guid ? detailOf.url : null}
-              onSave={(url) => void act.current.setUrl(reminder, url)}
-            />
+            {isICloud(reminder.listGuid) && (
+              <UrlField
+                reminder={reminder}
+                url={detailOf?.guid === reminder.guid ? detailOf.url : null}
+                onSave={(url) => void act.current.setUrl(reminder, url)}
+              />
+            )}
             <div className="rx-detail-rule" aria-hidden="true" />
             <DueField reminder={reminder} onChange={(day, time) => void act.current.setDue(reminder, day, time)} />
             {moreOf?.guid === reminder.guid && <ZoneAndUrgent reminder={reminder} more={moreOf} />}
-            <EarlyField
-              reminder={reminder}
-              alerts={detailOf?.guid === reminder.guid ? detailOf.earlyAlerts : []}
-              onChange={(alert) => void act.current.setEarly(reminder, alert)}
-            />
-            <RepeatField
-              reminder={reminder}
-              rule={moreOf?.guid === reminder.guid ? moreOf.repeat : null}
-              onChange={(repeat, endAt, days) => void act.current.setRepeat(reminder, repeat, endAt, days)}
-            />
-            <div className="rx-detail-rule" aria-hidden="true" />
-            <TagsField
-              reminder={reminder}
-              tags={rowTags}
-              known={knownTags}
-              onOpen={(name) => act.current.openTag(name)}
-              onAdd={(name) => void act.current.tagAdd(reminder, name)}
-              onRemove={(name) => void act.current.tagRemove(reminder, name)}
-            />
+            {isICloud(reminder.listGuid) && (
+              <>
+                <EarlyField
+                  reminder={reminder}
+                  alerts={detailOf?.guid === reminder.guid ? detailOf.earlyAlerts : []}
+                  onChange={(alert) => void act.current.setEarly(reminder, alert)}
+                />
+                <RepeatField
+                  reminder={reminder}
+                  rule={moreOf?.guid === reminder.guid ? moreOf.repeat : null}
+                  onChange={(repeat, endAt, days) => void act.current.setRepeat(reminder, repeat, endAt, days)}
+                />
+                <div className="rx-detail-rule" aria-hidden="true" />
+                <TagsField
+                  reminder={reminder}
+                  tags={rowTags}
+                  known={knownTags}
+                  onOpen={(name) => act.current.openTag(name)}
+                  onAdd={(name) => void act.current.tagAdd(reminder, name)}
+                  onRemove={(name) => void act.current.tagRemove(reminder, name)}
+                />
+              </>
+            )}
+            {!isICloud(reminder.listGuid) && <div className="rx-detail-rule" aria-hidden="true" />}
             <div className="rx-field">
               <span>{t("reminders.subtasks")}</span>
               <span className="rx-value">{subtasks}</span>
@@ -3679,7 +3722,7 @@ const ReminderRow = memo(function ReminderRow({
                 label={t("reminders.listFor", { title: reminder.title })}
                 value={reminder.listGuid}
                 onChange={(guid) => void act.current.moveToList(reminder, guid)}
-                options={lists.map((l) => ({ value: l.guid, label: l.title }))}
+                options={lists.filter((l) => sameAccount(l.guid, reminder.listGuid)).map((l) => ({ value: l.guid, label: l.title }))}
               />
             </div>
             {inList && sections.length > 0 && (
@@ -3957,32 +4000,35 @@ function ListInfo({ list, onClose, onDone }: {
             />
           ))}
         </div>
-        <div className="rx-info-emblems" role="radiogroup" aria-label={t("reminders.listIcon")}>
-          {EMBLEM_PICKER.map(([name, Icon], i) => (
-            <button
-              key={name ?? "default"}
-              ref={(el) => {
-                icons.current[i] = el;
-              }}
-              role="radio"
-              aria-checked={emblem === name}
-              aria-label={emblemLabel(words, name)}
-              title={emblemLabel(words, name)}
-              tabIndex={i === chosenAt ? 0 : -1}
-              className={`rx-info-emblem${emblem === name ? " is-on" : ""}`}
-              onClick={() => setEmblem(name)}
-              onKeyDown={(e) => {
-                const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across(), ArrowUp: -across() }[e.key];
-                const to = by ? i + by : e.key === "Home" ? 0 : e.key === "End" ? EMBLEM_PICKER.length - 1 : null;
-                if (to === null) return;
-                e.preventDefault();
-                pickAt(to);
-              }}
-            >
-              <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
+        {/* Another account's server keeps no icon for a list. */}
+        {isICloud(list.guid) && (
+          <div className="rx-info-emblems" role="radiogroup" aria-label={t("reminders.listIcon")}>
+            {EMBLEM_PICKER.map(([name, Icon], i) => (
+              <button
+                key={name ?? "default"}
+                ref={(el) => {
+                  icons.current[i] = el;
+                }}
+                role="radio"
+                aria-checked={emblem === name}
+                aria-label={emblemLabel(words, name)}
+                title={emblemLabel(words, name)}
+                tabIndex={i === chosenAt ? 0 : -1}
+                className={`rx-info-emblem${emblem === name ? " is-on" : ""}`}
+                onClick={() => setEmblem(name)}
+                onKeyDown={(e) => {
+                  const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across(), ArrowUp: -across() }[e.key];
+                  const to = by ? i + by : e.key === "Home" ? 0 : e.key === "End" ? EMBLEM_PICKER.length - 1 : null;
+                  if (to === null) return;
+                  e.preventDefault();
+                  pickAt(to);
+                }}
+              >
+                <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
         <div className="sheet-actions rx-info-actions">
           <button className="quiet" onClick={onClose}>{t("ui.cancel")}</button>
           <button className="primary" onClick={done} disabled={!title.trim()}>{t("ui.done")}</button>

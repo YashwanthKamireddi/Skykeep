@@ -238,6 +238,11 @@
     "daysPerWeek": "Jours par semaine",
     "dayStartsAt": "Début de la journée",
     "dayEndsAt": "Fin de la journée",
+    "alternateCalendar": "Autre calendrier",
+    "alternateOff": "Non",
+    "alternateChinese": "Chinois",
+    "alternateHebrew": "Hébraïque",
+    "alternateIslamic": "Musulman",
     "midnight": "Minuit",
     "openAtLogin": "Ouvrir à l’ouverture de session",
     "openAtLoginDesc": "Démarre en arrière-plan pour afficher les alertes et synchroniser les modifications",
@@ -619,7 +624,9 @@
     "resizeList": "Redimensionner la liste des notes",
     "foldSection": "Réduire le titre",
     "unfoldSection": "Développer le titre",
-    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre"
+    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre",
+    "showFoldersIn": "Afficher les dossiers de {name}",
+    "hideFoldersIn": "Masquer les dossiers de {name}"
   },
   "photos": {
     "title": "Titre",
@@ -850,7 +857,11 @@
     "burstPlace": "Rafale · {n} sur {count}",
     "timeLeft": "{time} restants",
     "deletedOne": "{count} élément supprimé",
-    "deletedMany": "{count} éléments supprimés"
+    "deletedMany": "{count} éléments supprimés",
+    "downloadAlbum": "Télécharger l’album…",
+    "downloadLibrary": "Télécharger la photothèque…",
+    "chooseDownloadFolder": "Choisir où enregistrer les photos",
+    "iCloudPhotos": "Photos iCloud"
   },
   "reminders": {
     "suggestDone": "Terminés dans cette liste",

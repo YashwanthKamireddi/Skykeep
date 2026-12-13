@@ -60,6 +60,8 @@ import { carryPicture } from "../lib/dragPicture";
 import { useOutbox } from "../lib/outbox";
 import { Unsent } from "../components/Unsent";
 import { clickIntent, doubleClickOpens } from "../lib/clicks";
+import { startPhotosDownload } from "../lib/downloads";
+import { DownloadTray } from "../components/DownloadTray";
 
 /** A photo's day and time, as `toLocaleString()` writes them by default, named so the clock
  *  chosen (hourCycle.ts) can be added. */
@@ -2830,6 +2832,19 @@ export function PhotosView() {
     }
   };
 
+  /**
+   * An album, or the whole library, saved into a folder chosen here, as Export Unmodified
+   * Originals saves them: shown in the downloads tray, resumable, and what is already in that
+   * folder is not fetched again.
+   */
+  const downloadTo = (a: PhotoAlbum | null) =>
+    pickOpen({ directory: true, title: t("photos.chooseDownloadFolder") }).then(
+      (chosen) => {
+        if (chosen) void startPhotosDownload(a?.id ?? null, a?.name ?? t("photos.iCloudPhotos"), chosen[0]);
+      },
+      (e: unknown) => setError(messageOf(e)),
+    );
+
   const photoMenu = (p: Photo, at: { x: number; y: number; alignRight: boolean }) => {
     // A right-click on a selected photo acts on the whole selection; on any other, it
     // selects that one first, as Photos does.
@@ -3729,6 +3744,7 @@ export function PhotosView() {
               at: { x: e.clientX, y: e.clientY, alignRight: false },
               entries: [
                 { label: t("photos.renameAlbum"), run: () => setNaming({ id: a.id, then: [], draft: a.name }) },
+                { label: t("photos.downloadAlbum"), run: () => void downloadTo(a) },
                 null,
                 { label: t("photos.deleteAlbum"), danger: true, run: () => void deleteAlbum(a) },
               ],
@@ -3753,6 +3769,14 @@ export function PhotosView() {
       key={v.key}
       className="source-row px-source"
       aria-current={!album && !albumsPage && !sharedPage && view === v.key}
+      onContextMenu={
+        v.key === "library"
+          ? (e) => {
+              e.preventDefault();
+              setMenu({ at: { x: e.clientX, y: e.clientY, alignRight: false }, entries: [{ label: t("photos.downloadLibrary"), run: () => void downloadTo(null) }] });
+            }
+          : undefined
+      }
       onClick={() => {
         setView(v.key);
         setAlbum(null);
@@ -3984,6 +4008,7 @@ export function PhotosView() {
                                   if (a.parent) setOpenFolders((open) => new Set(open).add(a.parent!));
                                   setNaming({ id: a.id, then: [], draft: a.name });
                                 } },
+                                ...(a.folder ? [] : [{ label: t("photos.downloadAlbum"), run: () => void downloadTo(a) }]),
                                 null,
                                 { label: a.folder ? t("photos.deleteFolder") : t("photos.deleteAlbum"), danger: true, run: () => void deleteAlbum(a) },
                               ],
@@ -4848,6 +4873,9 @@ export function PhotosView() {
         </Portal>
       )}
       <UploadPanel store={uploads} onDismiss={dismissUploads} cancel={api.photosUploadCancel} />
+      <div className="trays">
+        <DownloadTray />
+      </div>
     </div>
   );
 }

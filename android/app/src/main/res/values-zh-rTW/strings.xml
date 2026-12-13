@@ -30,6 +30,7 @@
     <string name="action_undo">還原</string>
     <string name="action_edit">編輯</string>
     <string name="action_search">搜尋</string>
+    <string name="shortcut_search_notes">搜尋備忘錄</string>
     <string name="action_back">返回</string>
     <string name="action_close">關閉</string>
     <string name="action_continue">繼續</string>
@@ -157,6 +158,15 @@
     <item quantity="other">還有約 %1$d 張照片和影片尚未備份。</item>
     </plurals>
     <string name="main_back_up_existing">備份這支手機上已有的照片</string>
+    <string name="keep_section">此手機上的副本</string>
+    <string name="keep_photos">照片和影片</string>
+    <string name="keep_photos_detail">每個原始檔案都保存在 Pictures/Skykeep 中，圖庫和其他 App 都能找到。</string>
+    <string name="keep_drive_detail">每個檔案都依其資料夾保存在 Download/Skykeep 中，並在 iCloud 中變更時更新。</string>
+    <string name="keep_footer">副本會透過 Wi‑Fi 建立，並佔用此手機的儲存空間。在 iCloud 中刪除的項目會在此保留副本；你刪除的副本只有在關閉後重新開啟此選項時才會恢復。</string>
+    <string name="keep_full">已暫停：此手機儲存空間快滿了。</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="other">已複製 %1$d/%2$d 張照片</item>
+    </plurals>
     <string name="main_mobile_data">使用行動數據</string>
     <string name="main_mobile_data_detail">關閉時：照片會等待 Wi-Fi。</string>
     <string name="main_while_charging">僅在充電時</string>
@@ -231,7 +241,14 @@
     <string name="notes_unpin">取消釘選</string>
     <string name="notes_move_to_folder">搬移到檔案夾</string>
     <string name="notes_delete_now">立即刪除</string>
-    <string name="notes_locked_body">這則備忘錄已鎖定。請在 Apple 裝置上以其密碼打開。</string>
+    <string name="notes_locked_title">這則備忘錄已鎖定</string>
+    <string name="notes_locked_lede">輸入備忘錄的密碼即可閱讀。</string>
+    <string name="notes_password">密碼</string>
+    <string name="notes_unlock">解鎖</string>
+    <string name="notes_unlocking">正在解鎖…</string>
+    <string name="notes_wrong_password">密碼不符。請再試一次。</string>
+    <string name="notes_hint">提示：%1$s</string>
+    <string name="notes_lock_now">立即鎖定</string>
     <string name="notes_here_now">目前所在的檔案夾</string>
     <string name="notes_attachment_unreadable">無法從 iCloud 讀取此附件。</string>
     <string name="notes_attachment_not_downloaded">無法從 iCloud 下載此附件。</string>

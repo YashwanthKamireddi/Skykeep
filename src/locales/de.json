@@ -238,6 +238,11 @@
     "daysPerWeek": "Tage pro Woche",
     "dayStartsAt": "Tag beginnt um",
     "dayEndsAt": "Tag endet um",
+    "alternateCalendar": "Alternativer Kalender",
+    "alternateOff": "Aus",
+    "alternateChinese": "Chinesisch",
+    "alternateHebrew": "Hebräisch",
+    "alternateIslamic": "Islamisch",
     "midnight": "Mitternacht",
     "openAtLogin": "Beim Anmelden öffnen",
     "openAtLoginDesc": "Startet im Hintergrund, damit Hinweise erscheinen und Änderungen synchronisiert werden",
@@ -619,7 +624,9 @@
     "resizeList": "Breite der Notizliste ändern",
     "foldSection": "Überschrift einklappen",
     "unfoldSection": "Überschrift ausklappen",
-    "openInWindow": "Notiz in neuem Fenster öffnen"
+    "openInWindow": "Notiz in neuem Fenster öffnen",
+    "showFoldersIn": "Ordner in „{name}“ einblenden",
+    "hideFoldersIn": "Ordner in „{name}“ ausblenden"
   },
   "photos": {
     "title": "Titel",
@@ -850,7 +857,11 @@
     "burstPlace": "Serie · {n} von {count}",
     "timeLeft": "noch {time}",
     "deletedOne": "{count} Objekt gelöscht",
-    "deletedMany": "{count} Objekte gelöscht"
+    "deletedMany": "{count} Objekte gelöscht",
+    "downloadAlbum": "Album laden …",
+    "downloadLibrary": "Mediathek laden …",
+    "chooseDownloadFolder": "Wähle, wo die Fotos gesichert werden",
+    "iCloudPhotos": "iCloud-Fotos"
   },
   "reminders": {
     "suggestDone": "In dieser Liste erledigt",
