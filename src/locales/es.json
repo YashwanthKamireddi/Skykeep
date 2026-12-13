@@ -849,7 +849,11 @@
     "burstPlace": "Ráfaga · {n} de {count}",
     "timeLeft": "Quedan {time}",
     "deletedOne": "{count} elemento eliminado",
-    "deletedMany": "{count} elementos eliminados"
+    "deletedMany": "{count} elementos eliminados",
+    "downloadAlbum": "Descargar álbum…",
+    "downloadLibrary": "Descargar fototeca…",
+    "chooseDownloadFolder": "Elige dónde guardar las fotos",
+    "iCloudPhotos": "Fotos de iCloud"
   },
   "reminders": {
     "others": "Otros",

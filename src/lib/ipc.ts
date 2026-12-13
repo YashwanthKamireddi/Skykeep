@@ -116,6 +116,9 @@ export type DownloadEvent = {
 };
 
 /** What a download into Downloads came to. */
+/** A download of an album or the library left unfinished. */
+export type UnfinishedPhotosDownload = { key: string; title: string; album: string | null; saved: string[] };
+
 export type DownloadReport = {
   /** What it is known by: downloading the same again resumes it. */
   key: string;
@@ -521,6 +524,17 @@ export const api = {
   /** Stop a download — a whole batch, or the batches these files are in. What arrived stays. */
   driveDownloadCancel: (ids: string[], batch?: string) =>
     invoke<void>("drive_download_cancel", { ids, batch: batch ?? null }),
+  /**
+   * An album, or the whole library (`album` null), saved into `folder` (just chosen), or —
+   * `folder` null — Resumed in the folder it went into before. Progress arrives as DOWNLOAD
+   * events under `batch`; cancelled with driveDownloadCancel, as a Drive folder's download.
+   */
+  photosDownload: (batch: string, album: string | null, folder: string | null) =>
+    invoke<DownloadReport>("photos_download", { batch, album, folder }),
+  /** Downloads of albums and the library that did not finish, oldest first. */
+  photosDownloadsUnfinished: () => invoke<UnfinishedPhotosDownload[]>("photos_downloads_unfinished"),
+  /** No longer offer to resume this download of Photos; what it saved stays. */
+  photosDownloadForget: (key: string) => invoke<void>("photos_download_forget", { key }),
   /** The files opened most recently, newest first. */
   driveRecents: () => invoke<RecentItem[]>("drive_recents"),
   /**

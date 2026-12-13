@@ -1393,7 +1393,7 @@ fn trouble_words(t: quince_core::Trouble) -> String {
     .to_string()
 }
 
-fn state_dir(app: &tauri::AppHandle) -> PathBuf {
+pub(crate) fn state_dir(app: &tauri::AppHandle) -> PathBuf {
     let roaming = app
         .path()
         .app_data_dir()
@@ -5215,7 +5215,7 @@ async fn drive_download(
 }
 
 /// Downloads that can still be stopped, by batch.
-fn downloads_running(
+pub(crate) fn downloads_running(
 ) -> &'static std::sync::Mutex<std::collections::HashMap<String, folder_download::Stop>> {
     static RUNNING: std::sync::OnceLock<
         std::sync::Mutex<std::collections::HashMap<String, folder_download::Stop>>,
@@ -5225,7 +5225,7 @@ fn downloads_running(
 
 /// The downloads running now, by what they are known by (`Journal::key`): the same one twice
 /// at once would write into the one folder from two sides.
-fn downloads_by_key() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+pub(crate) fn downloads_by_key() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
     static RUNNING: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
         std::sync::OnceLock::new();
     RUNNING.get_or_init(Default::default)
@@ -8068,6 +8068,9 @@ macro_rules! with_commands {
                 photos::photo_video_zoom,
                 photos::photos_set_flag,
                 photos::photos_shared_albums,
+                photos::photos_download,
+                photos::photos_downloads_unfinished,
+                photos::photos_download_forget,
                 photos::photos_library,
                 photos::photos_set_library,
                 photos::photos_unlock_hidden,

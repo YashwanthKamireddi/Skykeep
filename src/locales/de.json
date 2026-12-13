@@ -849,7 +849,11 @@
     "burstPlace": "Serie · {n} von {count}",
     "timeLeft": "noch {time}",
     "deletedOne": "{count} Objekt gelöscht",
-    "deletedMany": "{count} Objekte gelöscht"
+    "deletedMany": "{count} Objekte gelöscht",
+    "downloadAlbum": "Album laden …",
+    "downloadLibrary": "Mediathek laden …",
+    "chooseDownloadFolder": "Wähle, wo die Fotos gesichert werden",
+    "iCloudPhotos": "iCloud-Fotos"
   },
   "reminders": {
     "suggestDone": "In dieser Liste erledigt",

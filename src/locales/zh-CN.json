@@ -849,7 +849,11 @@
     "burstPlace": "连拍 · 第 {n} 张，共 {count} 张",
     "timeLeft": "还剩 {time}",
     "deletedOne": "已删除 {count} 个项目",
-    "deletedMany": "已删除 {count} 个项目"
+    "deletedMany": "已删除 {count} 个项目",
+    "downloadAlbum": "下载相簿…",
+    "downloadLibrary": "下载图库…",
+    "chooseDownloadFolder": "选取存储照片的位置",
+    "iCloudPhotos": "iCloud 照片"
   },
   "reminders": {
     "suggestDone": "此列表中已完成的提醒事项",

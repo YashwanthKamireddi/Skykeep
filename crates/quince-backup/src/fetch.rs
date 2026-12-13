@@ -71,6 +71,8 @@ pub async fn stream_to_new_file(
             });
         }
     };
+    // Stopped partway (a download's Cancel drops this mid-file), the partial file goes with it.
+    let mut partial = Partial(&part, false);
     let len = match download.save(&part, |_| {}).await {
         Ok(len) => len,
         Err(e) => {
@@ -79,7 +81,19 @@ pub async fn stream_to_new_file(
         }
     };
     move_into_place(&part, path).await.map_err(|e| disk(&e))?;
+    partial.1 = true;
     Ok(len)
+}
+
+/// A `.part` file being written: removed if the download stops before it is named.
+struct Partial<'a>(&'a std::path::Path, bool);
+
+impl Drop for Partial<'_> {
+    fn drop(&mut self) {
+        if !self.1 {
+            let _ = std::fs::remove_file(self.0);
+        }
+    }
 }
 
 /// A file just written renamed to its own name, waiting while Windows holds it — the virus

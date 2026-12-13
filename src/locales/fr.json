@@ -849,7 +849,11 @@
     "burstPlace": "Rafale · {n} sur {count}",
     "timeLeft": "{time} restants",
     "deletedOne": "{count} élément supprimé",
-    "deletedMany": "{count} éléments supprimés"
+    "deletedMany": "{count} éléments supprimés",
+    "downloadAlbum": "Télécharger l’album…",
+    "downloadLibrary": "Télécharger la photothèque…",
+    "chooseDownloadFolder": "Choisir où enregistrer les photos",
+    "iCloudPhotos": "Photos iCloud"
   },
   "reminders": {
     "suggestDone": "Terminés dans cette liste",

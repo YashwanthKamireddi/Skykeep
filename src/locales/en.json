@@ -849,7 +849,11 @@
     "burstPlace": "Burst · {n} of {count}",
     "timeLeft": "{time} left",
     "deletedOne": "Deleted {count} item",
-    "deletedMany": "Deleted {count} items"
+    "deletedMany": "Deleted {count} items",
+    "downloadAlbum": "Download Album…",
+    "downloadLibrary": "Download Library…",
+    "chooseDownloadFolder": "Choose where to save the photos",
+    "iCloudPhotos": "iCloud Photos"
   },
   "reminders": {
     "suggestDone": "Completed in this list",
