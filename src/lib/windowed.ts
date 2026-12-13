@@ -25,6 +25,10 @@
  * `keep` are lines drawn wherever the list is scrolled: the selected row and the one with the
  * focus, so the arrows can always bring them into view (scrollIntoView finds them in place)
  * and the focus or a drag never loses its element to a scroll.
+ *
+ * `held` is a line kept the same way that is read when the list moves, not while it draws: the
+ * row with the focus, followed without a draw of its own (a focus moved draws nothing), and kept
+ * drawn by the next scroll's.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -37,6 +41,7 @@ import { flushSync } from "react-dom";
 export type Part = { from: number; to: number } | { skip: number; key: string };
 
 const NONE: readonly number[] = [];
+const NOTHING_HELD: RefObject<string | null> = { current: null };
 
 export interface Windowed {
   parts: Part[];
@@ -44,6 +49,8 @@ export interface Windowed {
   span(from: number, to: number): number;
   /** Scroll so line `i` is at the top (or the middle), and draw it now. */
   scrollToLine(i: number, block?: "start" | "center"): void;
+  /** Draw the `held` line now, wherever the list is scrolled. */
+  drawHeld(): void;
 }
 
 /** With `keys`: each line measured, by its key, for the scope and the width it was measured at. */
@@ -63,6 +70,8 @@ export function useWindowed(
     /** The height of a line of each kind, until one is drawn and measured. */
     estimate: readonly number[];
     keep?: readonly number[];
+    /** With `keys`: the key of a line kept drawn, read when the list moves (see above). */
+    held?: RefObject<string | null>;
     /**
      * Lines that begin a section, in order, whose heading sticks at the top (position: sticky)
      * while its section scrolls under it: the one over the first line drawn is drawn too.
@@ -71,12 +80,14 @@ export function useWindowed(
   },
 ): Windowed {
   const { count, kinds, keys, estimate } = options;
+  const heldRef = options.held ?? NOTHING_HELD;
   const scope = options.scope ?? "";
   const keep = options.keep ?? NONE;
   const heads = options.heads ?? NONE;
   const [pitch, setPitch] = useState<readonly number[]>(estimate);
-  /** Where the scroller is, as of the last time it moved far enough to matter. */
-  const [view, setView] = useState({ top: 0, height: 0, width: 0 });
+  /** Where the scroller is, as of the last time it moved far enough to matter, and the `held`
+   *  line's key as it was then. */
+  const [view, setView] = useState<{ top: number; height: number; width: number; held: string | null }>({ top: 0, height: 0, width: 0, held: null });
   /** Where line 0 begins inside the scroller, and the grid's gap between lines, as measured
    *  after a draw; changed only by more than half a pixel, so a measure never redraws for
    *  nothing. */
@@ -113,8 +124,9 @@ export function useWindowed(
   const top = view.top - geo.origin;
   const start = count ? lineAt(top - spare) : 0;
   const end = count ? lineAt(top + view.height + spare) + 1 : 0;
+  const heldLine = view.held === null || !keys ? -1 : keys.indexOf(view.held);
   // By their numbers, so a caller's new array of the same lines draws nothing new.
-  const keepKey = keep.join(",");
+  const keepKey = (heldLine >= 0 ? [...keep, heldLine] : keep).join(",");
 
   const parts = useMemo<Part[]>(() => {
     const gap = geo.gap;
@@ -154,7 +166,7 @@ export function useWindowed(
   const follow = useCallback((urgent: boolean) => {
     const el = scrollerRef.current;
     if (!el) return;
-    const next = { top: el.scrollTop, height: el.clientHeight, width: el.clientWidth };
+    const next = { top: el.scrollTop, height: el.clientHeight, width: el.clientWidth, held: heldRef.current };
     scrolled.current = next.top;
     const { view: was, start: from, end: to, lineAt: line, origin } = shown.current;
     if (next.height !== was.height || next.width !== was.width) return setView(next);
@@ -164,7 +176,7 @@ export function useWindowed(
     const outside = line(next.top - origin) < from || line(next.top - origin + next.height) >= to;
     if (outside && urgent) flushSync(() => setView(next));
     else if (outside || moved > Math.max(next.height, 400) / 2) setView(next);
-  }, [scrollerRef]);
+  }, [scrollerRef, heldRef]);
 
   // The list's element, followed when it is made anew: Drive's is gone while Recently Deleted
   // shows, and a new one comes back.
@@ -212,7 +224,7 @@ export function useWindowed(
         const tall = above + box.height + (parseFloat(style.marginBottom) || 0);
         if (first) {
           const origin = box.top - above - base - at[i];
-          setGeo((g) => (Math.abs(g.origin - origin) > 0.5 ? { ...g, origin } : g));
+          if (Math.abs(geo.origin - origin) > 0.5) setGeo((g) => ({ ...g, origin }));
         }
         first = false;
         const kind = kinds ? kinds[i] : 0;
@@ -227,15 +239,16 @@ export function useWindowed(
       if (middles.some((p, kind) => p !== pitch[kind])) setPitch(middles);
       // Kept anew only when a line's height moved: rows another width wraps differently, so
       // what was measured at the old one is let go, as is another scope's.
-      setOwn((was) => {
-        const same = was.scope === scope && was.width === width;
-        const held = same ? was.heights : NO_HEIGHTS;
-        const moved = (!same && was.heights.size > 0) || measured.some(({ key, kind, tall }) => Math.abs(tall - (held.get(key) ?? pitch[kind] ?? pitch[0])) > 0.5);
-        if (!moved && same) return was;
+      // Compared with what this draw holds, and set only when it differs: a state set after
+      // every draw, even to the same value, drew the whole screen again each time.
+      const same = own.scope === scope && own.width === width;
+      const held = same ? own.heights : NO_HEIGHTS;
+      const moved = (!same && own.heights.size > 0) || measured.some(({ key, kind, tall }) => Math.abs(tall - (held.get(key) ?? pitch[kind] ?? pitch[0])) > 0.5);
+      if (moved || !same) {
         const next = new Map(held);
         for (const { key, tall } of measured) next.set(key, tall);
-        return { heights: next, scope, width };
-      });
+        setOwn({ heights: next, scope, width });
+      }
       // Watched while drawn: a line that grows without a draw of the list (its details opening).
       const w = watched.current;
       if (typeof ResizeObserver === "undefined") return;
@@ -280,10 +293,8 @@ export function useWindowed(
       }
       prev = { i, y };
     }
-    setGeo((g) => {
-      const o = origin ?? g.origin;
-      return Math.abs(g.origin - o) > 0.5 || g.gap !== gap ? { origin: o, gap } : g;
-    });
+    const o = origin ?? geo.origin;
+    if (Math.abs(geo.origin - o) > 0.5 || geo.gap !== gap) setGeo({ origin: o, gap });
     const measured = pitch.map((was, kind) => {
       const seen = talls[kind].sort((a, b) => a - b);
       const middle = seen.length ? seen[seen.length >> 1] : was;
@@ -298,11 +309,16 @@ export function useWindowed(
     const y = geo.origin + at[i];
     el.scrollTop = block === "center" ? y - (el.clientHeight - (at[i + 1] - at[i])) / 2 : y;
     scrolled.current = el.scrollTop;
-    flushSync(() => setView({ top: el.scrollTop, height: el.clientHeight, width: el.clientWidth }));
-  }, [scrollerRef, count, at, geo.origin]);
+    flushSync(() => setView({ top: el.scrollTop, height: el.clientHeight, width: el.clientWidth, held: heldRef.current }));
+  }, [scrollerRef, count, at, geo.origin, heldRef]);
+
+  const drawHeld = useCallback(() => {
+    const key = heldRef.current;
+    flushSync(() => setView((v) => (v.held === key ? v : { ...v, held: key })));
+  }, [heldRef]);
 
   const span = useCallback((from: number, to: number) => at[Math.min(to, count)] - at[Math.max(0, from)], [at, count]);
-  return { parts, span, scrollToLine };
+  return { parts, span, scrollToLine, drawHeld };
 }
 
 /**

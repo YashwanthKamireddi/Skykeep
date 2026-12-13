@@ -53,7 +53,6 @@ import { useArrivals } from "../lib/arrival";
 import { carryLabel } from "../lib/dragPicture";
 import { keepPlace, keptPlace } from "../lib/place";
 import { useWindowed } from "../lib/windowed";
-import { flushSync } from "react-dom";
 
 /** The built-in views, in iCloud's order, each with its glyph and Skykeep's colour for it (the
  *  same as the Android app's). Each carries white glyphs at 3.5:1 or better. */
@@ -857,8 +856,11 @@ export function RemindersView() {
     setLeaving(without);
     setDeparted(without);
   };
-  /** The row the keys are on, drawn wherever the list is scrolled (see `keepLines`). */
-  const [keyRow, setKeyRow] = useState<string | null>(null);
+  /** The row the keys are on, drawn wherever the list is scrolled: read by the list when it
+   *  moves (useWindowed's `held`), so a focus moved draws nothing. */
+  const keyRow = useRef<string | null>(null);
+  /** The list's own way to draw that row now (set below, once the list is laid out). */
+  const drawKeyRow = useRef(() => {});
   /**
    * The keys to a reminder's row (or its title), drawn first if it is out of view: the arrows
    * go by the order of the reminders, not by the rows in the page.
@@ -867,7 +869,10 @@ export function RemindersView() {
     if (!guid) return;
     const find = () => document.querySelector<HTMLElement>(`.rx-row[data-guid="${CSS.escape(guid)}"]`);
     // Not drawn: it is, once it is the keys' row.
-    if (!find()) flushSync(() => setKeyRow(guid));
+    if (!find()) {
+      keyRow.current = guid;
+      drawKeyRow.current();
+    }
     const row = find();
     if (!title) return row?.focus();
     const field = row?.querySelector<HTMLInputElement>(".rx-title");
@@ -2004,28 +2009,32 @@ export function RemindersView() {
   const lineOf = (guid: string | null) => (guid ? (lines.at.get(guid) ?? -1) : -1);
   const naming = namingSection ? sections.findIndex((s) => s.key === namingSection && s.heading) : -1;
   const keepLines = [
-    lineOf(openGuid), lineOf(keyRow), lineOf(dragging), lines.next, typingIn ? (lines.adds.get(typingIn) ?? -1) : -1, naming >= 0 ? lines.starts[naming] : -1,
+    lineOf(openGuid), lineOf(dragging), lines.next, typingIn ? (lines.adds.get(typingIn) ?? -1) : -1, naming >= 0 ? lines.starts[naming] : -1,
   ];
-  const { parts, span } = useWindowed(mainRef, {
+  const { parts, span, drawHeld } = useWindowed(mainRef, {
     count: lines.keys.length,
     kinds: lines.kinds,
     keys: lines.keys,
     scope: `${JSON.stringify(selection)}\u0000${searching}`,
     estimate: LINE_HEIGHTS,
     keep: keepLines,
+    held: keyRow,
+  });
+  useLayoutEffect(() => {
+    drawKeyRow.current = drawHeld;
   });
   const drawn = useMemo(() => {
     const on = new Uint8Array(lines.keys.length);
     for (const p of parts) if (!("skip" in p)) on.fill(1, p.from, p.to);
     return on;
   }, [parts, lines]);
-  // The row with the focus, kept drawn wherever the list is scrolled, so scrolling far from it
-  // never takes the focus with it.
+  // The row with the focus, followed without a draw: kept drawn by the next one (a scroll's), so
+  // scrolling far from it never takes the focus with it.
   useEffect(() => {
     const main = mainRef.current;
     if (!main) return undefined;
     const onFocus = (e: FocusEvent) => {
-      setKeyRow((e.target as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row[data-guid]")?.dataset.guid ?? null);
+      keyRow.current = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".rx-row[data-guid]")?.dataset.guid ?? null;
     };
     main.addEventListener("focusin", onFocus);
     return () => main.removeEventListener("focusin", onFocus);
