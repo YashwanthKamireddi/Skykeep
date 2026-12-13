@@ -35,6 +35,7 @@ mod cpu;
 mod crash;
 mod data_access;
 mod dav;
+mod dav_cards;
 mod dav_tasks;
 mod drive_watch;
 mod export;
@@ -4939,7 +4940,12 @@ async fn contact_list_write(
     let _one = CONTACTS_PASS.lock().await;
     let _one = CONTACT_LISTS.lock().await;
     let (http, root, params) = contacts_context(&auth).await?;
-    let add = add.unwrap_or_default();
+    // A list is iCloud's, and holds iCloud's cards only: another account's are on its server.
+    let add: Vec<String> = add
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|g| !quince_core::dav::is_dav(g))
+        .collect();
     let remove = remove.unwrap_or_default();
     let mut attempt = 0;
     let done = loop {
@@ -5021,6 +5027,8 @@ async fn contact_save(
     contact: quince_core::contacts::Card,
     // The card as the form opened it: only what differs from it is written.
     base: Option<quince_core::contacts::Card>,
+    // Another account's address book a new card goes into, rather than iCloud.
+    book: Option<String>,
     data: State<'_, Data>,
 ) -> UiResult<String> {
     if contact.contact.guid.is_empty()
@@ -5034,7 +5042,22 @@ async fn contact_save(
     // model — a photo, related names, social profiles — is written back untouched.
     let guid = {
         let mut library = data.0.lock().await;
-        outbox::record_card_save(&mut library, &contact, base).map_err(|e| e.to_string())?
+        match book.filter(|_| contact.contact.guid.is_empty()) {
+            Some(book) => {
+                if library
+                    .dav_book(&book)
+                    .map_err(|e| e.to_string())?
+                    .is_none()
+                {
+                    return Err("That address book is no longer here.".into());
+                }
+                quince_sync::contacts::record_card_create_in(&mut library, &contact, &book)
+                    .map_err(|e| e.to_string())?
+            }
+            None => {
+                outbox::record_card_save(&mut library, &contact, base).map_err(|e| e.to_string())?
+            }
+        }
     };
     outbox::kick();
     Ok(guid)
@@ -5071,13 +5094,39 @@ async fn contacts_export(
     if guids.is_empty() {
         return Err("Choose someone to export.".into());
     }
-    let (http, root, params) = contacts_context(&auth).await?;
-    // An export changes nothing; its tokens are read with the book on the way.
-    let tokens = quince_icloud::contacts::Ledger::new();
-    let vcard =
-        quince_icloud::contacts::export_vcards(&http, &root, params, &tokens, &guids, &file_name)
+    // Another account's cards are written as their server holds them, here; iCloud's by Apple.
+    let (theirs, apple): (Vec<String>, Vec<String>) =
+        guids.into_iter().partition(|g| quince_core::dav::is_dav(g));
+    let mut vcard = String::new();
+    if !apple.is_empty() {
+        let (http, root, params) = contacts_context(&auth).await?;
+        // An export changes nothing; its tokens are read with the book on the way.
+        let tokens = quince_icloud::contacts::Ledger::new();
+        vcard = quince_icloud::contacts::export_vcards(
+            &http, &root, params, &tokens, &apple, &file_name,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    if !theirs.is_empty() {
+        let texts = app
+            .state::<Data>()
+            .0
+            .read(move |l| {
+                theirs
+                    .iter()
+                    .filter_map(|g| l.dav_card(g).transpose())
+                    .collect::<quince_core::Result<Vec<_>>>()
+            })
             .await
             .map_err(|e| e.to_string())?;
+        for t in texts {
+            if !vcard.is_empty() && !vcard.ends_with('\n') {
+                vcard.push_str("\r\n");
+            }
+            vcard.push_str(&t.ics);
+        }
+    }
     let downloads = downloads(&app)?;
     // A name fit for a file: no folders, streams or devices smuggled in, never empty.
     let clean = if file_name.trim().trim_end_matches(".vcf").is_empty() {
@@ -5174,6 +5223,9 @@ async fn contact_set_me(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    if quince_core::dav::is_dav(&guid) {
+        return Err("My Card is one of your iCloud cards.".into());
+    }
     let _one = CONTACTS_PASS.lock().await;
     let (http, root, params) = contacts_context(&auth).await?;
     let tokens = quince_icloud::contacts::Ledger::new();
@@ -8174,6 +8226,10 @@ macro_rules! with_commands {
                 dav::nextcloud_finish,
                 dav::nextcloud_cancel,
                 dav::caldav_add,
+                dav::carddav_add,
+                dav::dav_show_contacts,
+                dav::dav_hide_contacts,
+                dav::dav_books,
                 calendar_subscription_refresh,
                 reminder_lists,
                 reminder_groups,

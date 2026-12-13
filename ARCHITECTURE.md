@@ -202,7 +202,12 @@ window is Settings; another app asked for from either opens in its own window.
   pass and shown in Reminders (`dav_tasks.rs`): ordinary `reminder_lists` and `reminders` rows,
   each task's text in `dav_tasks`, changes recorded by `quince_sync::reminders` into the
   account's own queue (`davtasks:<id>`) and written to that text (`quince_icloud::vtodo`). A
-  pass over iCloud never deletes another account's calendars, lists or reminders.
+  pass over iCloud never deletes another account's calendars, lists or reminders. An account
+  can show its contacts too (CardDAV, `dav_cards.rs`), added in Contacts or switched on there
+  for one added in Calendar (`card_home`): each address book's cards are ordinary `contacts`
+  rows whose guids begin with the book's, each card's vCard text in `dav_cards`, changes queued
+  in `davcards:<id>` and written to that text (`quince_icloud::vcard`). Lists, My Card, merging
+  and pictures stay iCloud's.
 - **System integration:** reminder alerts (`alerts.rs`, `notices.rs`), GNOME and KRunner search
   (`search_provider.rs`), Calendar and Reminders for desktop widgets over D-Bus
   (`today_bus.rs`, docs/dbus.md), open at login (`login.rs`), Windows taskbar and jump list
@@ -300,7 +305,7 @@ How each service lands on the phone:
 | Notes | `notes.rs`, `topotext.rs` (CRDT), `ckdocument.rs`, `table.rs`, `notes_attach.rs`, `notes_locked.rs` | `notes.rs` | `notes.rs` | `notes_cmds.rs`, `lib.rs` | `NotesView.tsx`, `notes/` | `sync/NotesSync.kt`, `ui/Notes.kt` |
 | Reminders | `reminders.rs`, `reminders_details.rs`, `reminders_more.rs`, `vtodo.rs` | `reminders.rs`, `alarms.rs`, `dav.rs` | `reminders.rs` | `reminders_cmds.rs`, `alerts.rs`, `dav_tasks.rs` | `RemindersView.tsx` | `sync/RemindersSync.kt`, `sync/ReminderAlerts.kt`, `ui/Reminders.kt` |
 | Calendar | `calendar.rs`, `sync.rs`, `rrule.rs`, `calendar_feeds.rs`, `occasions.rs`, `caldav.rs`, `ical_edit.rs` | `calendar.rs`, `dav.rs` | `calendar.rs` | `lib.rs` (`calendar_*`), `dav.rs`, `outbox.rs` | `calendar/` | `sync/CalendarSync.kt`, `ui/NotSent.kt` |
-| Contacts | `contacts.rs`, `contacts_address.rs`, `contacts_merge.rs` | `contacts.rs`, `contacts_labels.rs`, `contacts_merge.rs` | `contacts.rs` | `contacts_cmds.rs`, `contacts_merge.rs`, `outbox.rs` | `ContactsView.tsx`, `contacts/` | `sync/ContactsSync.kt`, `sync/GroupsSync.kt`, `ui/NotSent.kt` |
+| Contacts | `contacts.rs`, `contacts_address.rs`, `contacts_merge.rs`, `vcard.rs` | `contacts.rs`, `contacts_labels.rs`, `contacts_merge.rs`, `dav_cards.rs` | `contacts.rs` | `contacts_cmds.rs`, `contacts_merge.rs`, `outbox.rs`, `dav_cards.rs` | `ContactsView.tsx`, `contacts/` | `sync/ContactsSync.kt`, `sync/GroupsSync.kt`, `ui/NotSent.kt` |
 | Drive | `drive.rs`, `drive_changes.rs` | `drive.rs` | none (`quince-vfs`) | `mount.rs`, `drive_watch.rs`, `folder_download.rs` | `DriveView.tsx` | `sync/DriveProvider.kt`, `sync/DriveFiles.kt`, `ui/Drive.kt` |
 | Photos | `photos.rs`, `photos_upload.rs`, `shared_albums.rs`, `shared_collections.rs` | `photos.rs`, `shared.rs`, `backup.rs` | `photos.rs` | `photos.rs`, `photo_cache.rs`, `mount_photos.rs`, `backup.rs`, `video.rs` | `PhotosView.tsx`, `photos/` | `sync/PhotosSync.kt`, `sync/PhotoBackup.kt`, `ui/Photos.kt` |
 

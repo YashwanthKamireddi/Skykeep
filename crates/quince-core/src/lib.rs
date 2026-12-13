@@ -11,6 +11,7 @@ pub mod changes;
 pub mod connections;
 pub mod contacts;
 pub mod dav;
+pub mod dav_cards;
 pub mod drive;
 pub mod export;
 pub mod files;

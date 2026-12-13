@@ -1316,6 +1316,31 @@ pub const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX dav_tasks_by_list ON dav_tasks (list);
     "#,
+    // 70 — the address books of an account other than iCloud (CardDAV, dav_cards.rs), shown in
+    // Contacts beside iCloud's cards. The cards are ordinary `contacts` rows, their guids
+    // beginning with their book's, laid out from each card's vCard text as the server holds it
+    // (`dav_cards`), so a change is made to that text and a photo, related names or anything
+    // else Skykeep has no field for is never lost. `card_home`: where the account's books are
+    // listed, once it shows contacts.
+    r#"
+    ALTER TABLE dav_accounts ADD COLUMN card_home TEXT;
+    CREATE TABLE dav_books (
+        guid    TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES dav_accounts(id) ON DELETE CASCADE,
+        title   TEXT NOT NULL,
+        url     TEXT NOT NULL,
+        ctag    TEXT
+    ) STRICT;
+    CREATE INDEX dav_books_by_account ON dav_books (account);
+    CREATE TABLE dav_cards (
+        guid TEXT PRIMARY KEY,
+        book TEXT NOT NULL REFERENCES dav_books(guid) ON DELETE CASCADE,
+        href TEXT NOT NULL,
+        etag TEXT,
+        vcf  TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX dav_cards_by_book ON dav_cards (book);
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

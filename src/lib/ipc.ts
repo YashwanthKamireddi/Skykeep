@@ -492,7 +492,9 @@ export const api = {
 
   /** Create when the guid is empty, otherwise save changes. Returns Apple's id for it. */
   /** `base` is the card as the form opened it: only what changed from it is written. */
-  contactSave: (contact: Contact, base: Contact | null = null) => invoke<string>("contact_save", { contact, base }),
+  /** `book`: a new card goes into another account's address book rather than iCloud. */
+  contactSave: (contact: Contact, base: Contact | null = null, book: string | null = null) =>
+    invoke<string>("contact_save", { contact, base, book }),
   contactDelete: (guid: string) => invoke<void>("contact_delete", { guid }),
   contactsList: (search: string | null) => invoke<Contact[]>("contacts_list", { search }),
   /** Cards that look like one person. */
@@ -1764,7 +1766,10 @@ export type DavAccount = {
   title: string;
   server: string;
   username: string;
+  /** Where its calendars are listed; empty for an account that shows only contacts. */
   home: string;
+  /** Where its address books are listed, once it shows contacts. */
+  cardHome: string | null;
   hosts: string[];
   syncedAt: number | null;
   /** Why the last pass did not land, when it did not. */
@@ -1787,9 +1792,20 @@ export const davApi = {
   /** Starts a sign-in: the server's own page opens in the browser. */
   nextcloudBegin: (server: string) => invoke<string>("nextcloud_begin", { server }),
   nextcloudReopen: () => invoke<void>("nextcloud_reopen"),
-  /** Answers once the person has approved Skykeep in the browser. */
-  nextcloudFinish: () => invoke<DavAccount>("nextcloud_finish"),
+  /** Answers once the person has approved Skykeep in the browser; `contacts` for Contacts' own. */
+  nextcloudFinish: (contacts = false) => invoke<DavAccount>("nextcloud_finish", { contacts }),
   nextcloudCancel: () => invoke<void>("nextcloud_cancel"),
   caldavAdd: (server: string, username: string, password: string) =>
     invoke<DavAccount>("caldav_add", { server, username, password }),
+  /** A CardDAV server by address, username and password, for Contacts. */
+  carddavAdd: (server: string, username: string, password: string) =>
+    invoke<DavAccount>("carddav_add", { server, username, password }),
+  /** An account already added (in Calendar) shows its contacts too, or stops showing them. */
+  showContacts: (id: string) => invoke<DavAccount>("dav_show_contacts", { id }),
+  hideContacts: (id: string) => invoke<void>("dav_hide_contacts", { id }),
+  /** Every address book of every account, in the order their servers list them. */
+  books: () => invoke<DavBook[]>("dav_books"),
 };
+
+/** An address book of an account other than iCloud. Its cards' guids begin with its own. */
+export type DavBook = { guid: string; account: string; title: string };

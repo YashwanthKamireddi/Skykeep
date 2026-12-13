@@ -452,8 +452,9 @@ impl Library {
             tx.execute(
                 "UPDATE contacts SET prefix = NULL, suffix = NULL, nickname = NULL,
                     phonetic_first_name = NULL, phonetic_last_name = NULL,
-                    phonetic_company = NULL, job_title = NULL, department = NULL",
-                [],
+                    phonetic_company = NULL, job_title = NULL, department = NULL
+                  WHERE substr(guid, 1, length(?1)) != ?1",
+                params![crate::dav::PREFIX],
             )?;
         }
         {
@@ -577,12 +578,13 @@ impl Library {
             let keep: Vec<&str> = contacts.iter().map(|c| c.guid.as_str()).collect();
             if !whole_book {
                 // One card: no one else is touched.
-            } else if keep.is_empty() {
-                tx.execute("DELETE FROM contacts", [])?;
             } else {
+                // Apple's book is the whole truth about Apple's cards only: another account's
+                // (dav_cards.rs) were never Apple's to report.
                 tx.execute(
-                    "DELETE FROM contacts WHERE guid NOT IN (SELECT value FROM json_each(?1))",
-                    params![crate::id_list(&keep)],
+                    "DELETE FROM contacts WHERE guid NOT IN (SELECT value FROM json_each(?1))
+                       AND substr(guid, 1, length(?2)) != ?2",
+                    params![crate::id_list(&keep), crate::dav::PREFIX],
                 )?;
             }
         }
@@ -602,7 +604,10 @@ impl Library {
     ) -> Result<()> {
         let tx = self.conn.savepoint()?;
         if whole_book {
-            tx.execute("DELETE FROM contact_addresses", [])?;
+            tx.execute(
+                "DELETE FROM contact_addresses WHERE substr(contact_guid, 1, length(?1)) != ?1",
+                params![crate::dav::PREFIX],
+            )?;
         }
         {
             let mut clear = tx.prepare("DELETE FROM contact_addresses WHERE contact_guid = ?1")?;

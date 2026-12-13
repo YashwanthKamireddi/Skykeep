@@ -189,7 +189,10 @@ pub fn start(app: AppHandle) {
                 ),
                 (
                     CONTACTS,
-                    guarded_part("contacts", drain_contacts(&app)).await,
+                    either(
+                        guarded_part("contacts", drain_contacts(&app)).await,
+                        guarded_part("contacts accounts", drain_accounts(&app, CONTACTS)).await,
+                    ),
                 ),
                 (
                     CALENDAR,
@@ -468,10 +471,10 @@ async fn drain_accounts(app: &AppHandle, shown: &'static str) -> Outcome {
     let mut outcome = Outcome::Idle;
     for account in accounts {
         // Its calendars' changes, or its lists' (dav_tasks.rs).
-        let queue = if shown == REMINDERS {
-            crate::dav_tasks::task_queue(&account.id)
-        } else {
-            account_queue(&account.id)
+        let queue = match shown {
+            REMINDERS => crate::dav_tasks::task_queue(&account.id),
+            CONTACTS => crate::dav_cards::card_queue(&account.id),
+            _ => account_queue(&account.id),
         };
         {
             if waiting(&data, &queue).await.is_clear() {
@@ -842,6 +845,12 @@ pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> R
                 .and_then(|q| q.strip_prefix(quince_sync::reminders::TASK_QUEUE))
             {
                 crate::dav_tasks::lay_account(l, account)?;
+            }
+            if let Some(account) = queue
+                .as_deref()
+                .and_then(|q| q.strip_prefix(quince_sync::contacts::CARD_QUEUE))
+            {
+                crate::dav_cards::lay_account(l, account)?;
             }
             Ok::<_, quince_core::Error>(())
         })

@@ -1631,7 +1631,16 @@
     "customLabelPlaceholder": "etiqueta",
     "deletedNamed": "Se ha eliminado a {name}",
     "deletedOne": "{count} contacto eliminado",
-    "deletedMany": "{count} contactos eliminados"
+    "deletedMany": "{count} contactos eliminados",
+    "allICloud": "Todo iCloud",
+    "addAccount": "Añadir cuenta…",
+    "addCardDav": "Añadir cuenta CardDAV",
+    "addACardDavAccount": "Añadir una cuenta CardDAV",
+    "nextcloudFindsContacts": "Iniciarás sesión en la propia página de tu Nextcloud. Skykeep encuentra tus contactos por sí solo.",
+    "addedInCalendar": "Añadidas en Calendario",
+    "stopShowing": "Dejar de mostrar contactos",
+    "stopShowingTitle": "¿Dejar de mostrar los contactos de «{title}»?",
+    "stopShowingBody": "Sus contactos se quitan de este ordenador. No se elimina nada en su servidor."
   },
   "drive": {
     "kinds": {

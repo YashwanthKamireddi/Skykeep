@@ -1631,7 +1631,16 @@
     "deletedNamed": "{name} dihapus",
     "deletedOne": "{count} kontak dihapus",
     "deletedMany": "{count} kontak dihapus",
-    "mergeSelected": "Gabungkan Kartu yang Dipilih"
+    "mergeSelected": "Gabungkan Kartu yang Dipilih",
+    "allICloud": "Semua iCloud",
+    "addAccount": "Tambah Akun…",
+    "addCardDav": "Tambah Akun CardDAV",
+    "addACardDavAccount": "Tambahkan akun CardDAV",
+    "nextcloudFindsContacts": "Anda akan masuk di halaman Nextcloud Anda sendiri. Skykeep akan menemukan kontak Anda secara otomatis.",
+    "addedInCalendar": "Ditambahkan di Kalender",
+    "stopShowing": "Berhenti Menampilkan Kontak",
+    "stopShowingTitle": "Berhenti menampilkan kontak dari “{title}”?",
+    "stopShowingBody": "Kontaknya dihapus dari komputer ini. Tidak ada yang dihapus di servernya."
   },
   "drive": {
     "kinds": {

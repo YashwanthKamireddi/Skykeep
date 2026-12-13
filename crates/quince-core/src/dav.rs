@@ -51,6 +51,10 @@ pub struct DavAccount {
     pub problem: Option<String>,
     /// The server refused the password: not asked again until the person signs in.
     pub needs_sign_in: bool,
+    /// Where its address books are listed, once it shows contacts (CardDAV). An account
+    /// added in Contacts alone has no calendars: its `home` is empty.
+    #[serde(default)]
+    pub card_home: Option<String>,
 }
 
 /// A calendar of such an account, and where it lives.
@@ -84,11 +88,12 @@ fn account_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DavAccount> {
         synced_at: row.get(7)?,
         problem: row.get(8)?,
         needs_sign_in: row.get::<_, i64>(9)? != 0,
+        card_home: row.get(10)?,
     })
 }
 
 const ACCOUNT_COLUMNS: &str =
-    "id, kind, title, server, username, home, hosts, synced_at, problem, needs_sign_in";
+    "id, kind, title, server, username, home, hosts, synced_at, problem, needs_sign_in, card_home";
 
 fn resource_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DavResource> {
     Ok(DavResource {
@@ -123,13 +128,13 @@ impl Library {
     pub fn put_dav_account(&self, a: &DavAccount) -> Result<()> {
         self.conn.execute(
             "INSERT INTO dav_accounts (id, kind, title, server, username, home, hosts, synced_at,
-                                       problem, needs_sign_in)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                       problem, needs_sign_in, card_home)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET
                kind = excluded.kind, title = excluded.title, server = excluded.server,
                username = excluded.username, home = excluded.home, hosts = excluded.hosts,
                synced_at = excluded.synced_at, problem = excluded.problem,
-               needs_sign_in = excluded.needs_sign_in",
+               needs_sign_in = excluded.needs_sign_in, card_home = excluded.card_home",
             params![
                 a.id,
                 a.kind,
@@ -141,6 +146,7 @@ impl Library {
                 a.synced_at,
                 a.problem,
                 i64::from(a.needs_sign_in),
+                a.card_home,
             ],
         )?;
         Ok(())
@@ -163,8 +169,10 @@ impl Library {
     }
 
     /// Everything of an account gone from this computer: its calendars, their events, its
-    /// lists and their reminders, what waited to be sent to it (`queues`).
+    /// lists and their reminders, its address books and their cards, what waited to be sent
+    /// to it (`queues`).
     pub fn forget_dav_account(&mut self, id: &str, queues: &[&str]) -> Result<()> {
+        self.forget_dav_books(id)?;
         let tx = self.conn.savepoint()?;
         tx.execute(
             "DELETE FROM calendars WHERE guid IN

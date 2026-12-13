@@ -1631,7 +1631,16 @@
     "deletedNamed": "Contact « {name} » supprimé",
     "deletedOne": "{count} contact supprimé",
     "deletedMany": "{count} contacts supprimés",
-    "mergeSelected": "Fusionner les fiches sélectionnées"
+    "mergeSelected": "Fusionner les fiches sélectionnées",
+    "allICloud": "Tout iCloud",
+    "addAccount": "Ajouter un compte…",
+    "addCardDav": "Ajouter un compte CardDAV",
+    "addACardDavAccount": "Ajouter un compte CardDAV",
+    "nextcloudFindsContacts": "Vous vous connecterez sur la page de votre serveur Nextcloud. Skykeep trouvera automatiquement vos contacts.",
+    "addedInCalendar": "Ajoutés dans Calendrier",
+    "stopShowing": "Ne plus afficher les contacts",
+    "stopShowingTitle": "Ne plus afficher les contacts de « {title} » ?",
+    "stopShowingBody": "Ses contacts sont retirés de cet ordinateur. Rien n’est supprimé sur son serveur."
   },
   "drive": {
     "kinds": {

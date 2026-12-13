@@ -28,6 +28,20 @@ use crate::queue::{json, last_word, unreadable};
 
 pub const CONTACTS: &str = "contacts";
 
+/// Where the queue of an account's address books (CardDAV, `quince_core::dav_cards`) is named:
+/// one each, so a server that is down holds up only its own changes.
+pub const CARD_QUEUE: &str = "davcards:";
+
+/// The queue of the address books of the account `id`.
+pub fn card_queue(id: &str) -> String {
+    format!("{CARD_QUEUE}{id}")
+}
+
+/// The queue a change to this card waits in: iCloud's, or its account's.
+pub fn queue_of(guid: &str) -> String {
+    quince_core::dav::account_of(guid).map_or_else(|| CONTACTS.to_string(), card_queue)
+}
+
 /// A card saved here: as the form left it, and as it opened (`None` for a new card).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ContactSave {
@@ -105,7 +119,7 @@ pub fn record_contact_save(
     contact: &Contact,
     base: Option<Contact>,
 ) -> quince_core::Result<String> {
-    record_save(library, contact, None, base.map(|b| (b, None)))
+    record_save(library, contact, None, base.map(|b| (b, None)), None)
 }
 
 /// [`record_contact_save`] for a whole card: the rest of its name and work go too.
@@ -119,6 +133,25 @@ pub fn record_card_save(
         &card.contact,
         Some(&card.details),
         base.map(|b| (b.contact, Some(b.details))),
+        None,
+    )
+}
+
+/// A new card made in another account's address book (`book`, `quince_core::dav_cards`):
+/// named now under the book, shown now, sent to its server behind. Answers its id.
+pub fn record_card_create_in(
+    library: &mut Library,
+    card: &Card,
+    book: &str,
+) -> quince_core::Result<String> {
+    let id = quince_icloud::contacts::new_contact_id();
+    let uuid = id.rsplit('/').next().unwrap_or(&id).to_ascii_uppercase();
+    record_save(
+        library,
+        &card.contact,
+        Some(&card.details),
+        None,
+        Some(format!("{book}:{uuid}")),
     )
 }
 
@@ -127,17 +160,19 @@ fn record_save(
     contact: &Contact,
     details: Option<&ContactDetails>,
     base: Option<(Contact, Option<ContactDetails>)>,
+    named: Option<String>,
 ) -> quince_core::Result<String> {
     let create = contact.guid.is_empty();
     let mut contact = contact.clone();
     if create {
-        contact.guid = quince_icloud::contacts::new_contact_id();
+        contact.guid = named.unwrap_or_else(quince_icloud::contacts::new_contact_id);
         contact.etag = None;
     }
     let guid = contact.guid.clone();
+    let queue = queue_of(&guid);
     let details = details.cloned();
     library.atomically(|l| {
-        let waiting = last_word(l, CONTACTS, &guid, "save")?.and_then(|p| {
+        let waiting = last_word(l, &queue, &guid, "save")?.and_then(|p| {
             serde_json::from_str::<ContactSave>(&p.payload)
                 .ok()
                 .map(|s| (p, s))
@@ -153,7 +188,7 @@ fn record_save(
                     base_details: before.base_details,
                 };
                 if !l.outbox_amend(p.id, &json(&save)?)? {
-                    l.outbox_append(CONTACTS, &guid, "save", &json(&save)?)?;
+                    l.outbox_append(&queue, &guid, "save", &json(&save)?)?;
                 }
             }
             Some((_, before)) => {
@@ -165,7 +200,7 @@ fn record_save(
                     base_details: before.details.clone(),
                     details: details.clone().or(before.details),
                 };
-                l.outbox_append(CONTACTS, &guid, "save", &json(&save)?)?;
+                l.outbox_append(&queue, &guid, "save", &json(&save)?)?;
             }
             None => {
                 let (base, base_details) = match (&base, create) {
@@ -179,7 +214,7 @@ fn record_save(
                     details: details.clone(),
                     base_details,
                 };
-                l.outbox_append(CONTACTS, &guid, "save", &json(&save)?)?;
+                l.outbox_append(&queue, &guid, "save", &json(&save)?)?;
             }
         }
         lay_contact_save(l, &contact, details.as_ref())?;
@@ -205,7 +240,12 @@ pub fn record_contact_delete(library: &mut Library, contact: &Contact) -> quince
         let d = ContactDelete {
             contact: contact.clone(),
         };
-        l.outbox_append(CONTACTS, &contact.guid, "delete", &json(&d)?)?;
+        l.outbox_append(
+            &queue_of(&contact.guid),
+            &contact.guid,
+            "delete",
+            &json(&d)?,
+        )?;
         l.forget_contact(&contact.guid)
     })
 }
@@ -229,7 +269,7 @@ pub fn record_contact_address(
             .map(|c| c.display_name())
             .unwrap_or_default();
         let change = ContactAddress { base, edits, name };
-        l.outbox_append(CONTACTS, guid, "address", &json(&change)?)?;
+        l.outbox_append(&queue_of(guid), guid, "address", &json(&change)?)?;
         l.set_contact_addresses(guid, &after)?;
         Ok(after)
     })

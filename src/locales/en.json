@@ -1631,7 +1631,16 @@
     "customLabelPlaceholder": "label",
     "deletedNamed": "Deleted {name}",
     "deletedOne": "Deleted {count} contact",
-    "deletedMany": "Deleted {count} contacts"
+    "deletedMany": "Deleted {count} contacts",
+    "allICloud": "All iCloud",
+    "addAccount": "Add Account…",
+    "addCardDav": "Add CardDAV Account",
+    "addACardDavAccount": "Add a CardDAV account",
+    "nextcloudFindsContacts": "You’ll sign in on your Nextcloud’s own page. Skykeep finds your contacts by itself.",
+    "addedInCalendar": "Added in Calendar",
+    "stopShowing": "Stop Showing Contacts",
+    "stopShowingTitle": "Stop showing contacts from “{title}”?",
+    "stopShowingBody": "Its contacts leave this computer. Nothing is deleted on its server."
   },
   "drive": {
     "kinds": {

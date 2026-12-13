@@ -1631,7 +1631,16 @@
     "deletedNamed": "已刪除「{name}」",
     "deletedOne": "已刪除 {count} 位聯絡人",
     "deletedMany": "已刪除 {count} 位聯絡人",
-    "mergeSelected": "合併所選名片"
+    "mergeSelected": "合併所選名片",
+    "allICloud": "所有 iCloud",
+    "addAccount": "加入帳號…",
+    "addCardDav": "加入 CardDAV 帳號",
+    "addACardDavAccount": "加入 CardDAV 帳號",
+    "nextcloudFindsContacts": "你會在 Nextcloud 自己的頁面上登入。Skykeep 會自動找到你的聯絡人。",
+    "addedInCalendar": "已在行事曆中加入",
+    "stopShowing": "不再顯示聯絡人",
+    "stopShowingTitle": "不再顯示「{title}」的聯絡人？",
+    "stopShowingBody": "它的聯絡人會從這台電腦上移除。伺服器上的內容不會被刪除。"
   },
   "drive": {
     "kinds": {

@@ -45,6 +45,8 @@ pub fn service_shown(service: &str) -> &str {
         CALENDAR
     } else if service.starts_with(crate::reminders::TASK_QUEUE) {
         crate::reminders::REMINDERS
+    } else if service.starts_with(crate::contacts::CARD_QUEUE) {
+        crate::contacts::CONTACTS
     } else {
         service
     }

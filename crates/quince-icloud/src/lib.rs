@@ -83,6 +83,7 @@ pub mod table;
 pub mod topotext;
 pub mod upload;
 mod upload_probe;
+pub mod vcard;
 pub mod vtodo;
 pub mod zones;
 

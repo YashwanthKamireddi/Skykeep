@@ -408,6 +408,23 @@
   border-right: var(--hairline) solid var(--separator);
 }
 .contacts-list-glyph { flex: none; color: var(--text-2); }
+/* iCloud's heading and another account's, as Contacts on the Mac heads each account's cards.
+   An account's ••• and its "!" (its server can't be reached, said in full on hover) sit on its
+   heading, as Calendar's sidebar marks the same account. */
+.contacts-side-heading { margin-top: var(--source-gap); }
+.contacts-account-heading {
+  position: relative; display: flex; align-items: center; gap: 6px; min-height: 22px;
+}
+.contacts-account-heading .side-heading { margin: 0; }
+.contacts-account-heading .row-more { margin-left: auto; opacity: 0; }
+.contacts-account-heading:is(:hover, :focus-within) .row-more { opacity: 1; }
+@media (hover: none) { .contacts-account-heading .row-more { opacity: 1; } }
+.contacts-account-problem {
+  flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  background: color-mix(in srgb, var(--sk-orange) 22%, transparent); color: var(--sk-orange-strong);
+  font-size: var(--t-10); font-weight: 700;
+}
+.contacts-lists .cx-subscribe { margin-top: 10px; }
 .contacts-head { margin-bottom: 8px; }
 .contacts-head-actions { display: flex; gap: 2px; }
 .contacts-search { margin-bottom: 8px; }

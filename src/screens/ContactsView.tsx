@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type Key, type Words } from "../lib/i18n";
 import { familyFirst, personName as ordered } from "../lib/names";
 import { AppFoot } from "../components/AppFoot";
@@ -25,6 +25,10 @@ import {
   type AddressPart,
   type PostalAddress,
   type ItemChanges,
+  davApi,
+  type DavAccount,
+  type DavBook,
+  DAV_PREFIX,
 } from "../lib/ipc";
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useItemChanges } from "../lib/sync";
@@ -38,6 +42,7 @@ import { mapsHref, refusedLink, outsideHref } from "../lib/links";
 import { DateField, dateWords } from "./contacts/DateField";
 import { PhotoSheet } from "./contacts/PhotoSheet";
 import { DuplicatesBanner, DuplicatesView } from "./contacts/Duplicates";
+import { DavServerForm, NextcloudForm } from "../components/DavForms";
 import { keepSame } from "../lib/same";
 import { usePending } from "../lib/pending";
 import { composing } from "../lib/keys";
@@ -52,6 +57,13 @@ import { isText, keepPlace, keptPlace } from "../lib/place";
 
 /** The sidebar row that is every contact rather than a list. */
 const ALL = "";
+/** All iCloud: everyone but another account's cards, as Contacts lists it with more accounts. */
+const ICLOUD = "icloud";
+/** Whether a card is iCloud's. Another account's (a CardDAV server's) has no lists, no My
+ *  Card, no picture set here and no merge: those are iCloud's alone. */
+const isICloud = (guid: string) => !guid.startsWith(DAV_PREFIX);
+/** The cards of one address book of another account, or of everything else. */
+const inBook = (guid: string, book: string) => guid.startsWith(`${book}:`);
 
 type MenuAt = { x: number; y: number; alignRight: boolean };
 
@@ -298,6 +310,13 @@ export function ContactsView() {
     return () => window.clearTimeout(timer);
   }, [copied]);
   const [lists, setLists] = useState<ContactList[]>([]);
+  /** Other accounts showing contacts, and their address books, each under its account. */
+  const [accounts, setAccounts] = useState<DavAccount[]>([]);
+  const [books, setBooks] = useState<DavBook[]>([]);
+  /** Add Account, in the sidebar where the account's books will be: its form, if open. */
+  const [addingAccount, setAddingAccount] = useState<"carddav" | "nextcloud" | null>(null);
+  /** The menu of an account's heading: Refresh Now, Stop Showing Contacts. */
+  const [accountMenu, setAccountMenu] = useState<(MenuAt & { account: DavAccount }) | null>(null);
   /** Whether the lists have been read once: until then an open list is not yet missing. */
   const [listsIn, setListsIn] = useState(false);
   /** Where Contacts was left (lib/place): that list, and that card open in it, once both are
@@ -402,7 +421,14 @@ export function ContactsView() {
   /** List changes made here that Apple has not answered yet, each laid over every read. */
   const pendingLists = useRef<((lists: ContactList[]) => ContactList[])[]>([]);
   const readLists = useCallback(async () => {
-    const [found, mine] = await Promise.all([api.contactLists(), api.contactMe()]);
+    const [found, mine, davAccounts, davBooks] = await Promise.all([
+      api.contactLists(),
+      api.contactMe(),
+      davApi.list().catch(() => [] as DavAccount[]),
+      davApi.books().catch(() => [] as DavBook[]),
+    ]);
+    setAccounts(Array.isArray(davAccounts) ? davAccounts : []);
+    setBooks(Array.isArray(davBooks) ? davBooks : []);
     // What Apple holds, with the changes still on their way laid over it: a read made when an
     // earlier change was answered dropped a later one from the column (a new list vanished
     // until its own answer came, most of a second later).
@@ -579,9 +605,12 @@ export function ContactsView() {
   };
   // A list deleted elsewhere is not left open, empty, with nothing to say why.
   // The list Contacts was left in, deleted since, is one of these: All Contacts instead.
+  // So is All iCloud with no other account, and another account's book gone.
+  const listKnown =
+    list === ALL || lists.some((l) => l.guid === list) || books.some((b) => b.guid === list) || (list === ICLOUD && books.length > 0);
   useEffect(() => {
-    if (listsIn && list !== ALL && !lists.some((l) => l.guid === list)) setList(ALL);
-  }, [listsIn, lists, list]);
+    if (listsIn && !listKnown) setList(ALL);
+  }, [listsIn, listKnown]);
 
   // The open card's addresses, part by part — read again whenever the library may have moved,
   // unless a change of this screen's own is still on its way to Apple.
@@ -641,6 +670,8 @@ export function ContactsView() {
   /** Everyone, or the people in the open list, whatever the search. */
   const inList = useMemo(() => {
     if (list === ALL) return contacts;
+    if (list === ICLOUD) return contacts.filter((c) => isICloud(c.guid));
+    if (list.startsWith(DAV_PREFIX)) return contacts.filter((c) => inBook(c.guid, list));
     const members = new Set((lists.find((l) => l.guid === list)?.members ?? []).map((m) => m.toUpperCase()));
     return contacts.filter((c) => members.has(c.guid.toUpperCase()));
   }, [contacts, lists, list]);
@@ -651,7 +682,7 @@ export function ContactsView() {
     // The card Contacts was left on, once the book and its lists are in (and a list deleted
     // since has gone back to All): until then the list shown is not yet the one to look in.
     const was = left.current;
-    if (was && !(loaded && listsIn && (list === ALL || lists.some((l) => l.guid === list)))) return;
+    if (was && !(loaded && listsIn && listKnown)) return;
     left.current = null;
     if (shown.length === 0) return setOpenGuid(null);
     const wanted = was?.item ?? null;
@@ -661,7 +692,7 @@ export function ContactsView() {
         ? current
         : wanted && shown.some((c) => c.guid === wanted) ? wanted : firstContact(shown, sortOrder)!.guid
     );
-  }, [shown, loaded, listsIn, list, lists, sortOrder]);
+  }, [shown, loaded, listsIn, listKnown, sortOrder]);
 
   // Where Contacts is now, kept for the next time it opens — once where it was left is settled.
   useEffect(() => {
@@ -760,6 +791,30 @@ export function ContactsView() {
     );
   };
   const openList = lists.find((l) => l.guid === list) ?? null;
+  /** Accounts other than iCloud whose contacts show here. */
+  const showing = accounts.filter((a) => a.cardHome && books.some((b) => b.account === a.id));
+  const accountAdded = (a: DavAccount) => {
+    setAddingAccount(null);
+    toast(t("calendar.addedCalendar", { title: a.title }));
+    Promise.all([read(), readLists()]).catch((e) => setError(messageOf(e)));
+  };
+  /** An account's cards leave this computer; nothing is deleted on its server. */
+  const stopShowing = (a: DavAccount) => {
+    void confirm({
+      title: t("contacts.stopShowingTitle", { title: a.title }),
+      body: t("contacts.stopShowingBody"),
+      action: t("contacts.stopShowing"),
+      danger: true,
+    }).then((sure) => {
+      if (!sure) return;
+      if (list.startsWith(`${DAV_PREFIX}${a.id}:`)) setList(ALL);
+      setContacts((all) => all.filter((c) => !c.guid.startsWith(`${DAV_PREFIX}${a.id}:`)));
+      setBooks((bs) => bs.filter((b) => b.account !== a.id));
+      davApi.hideContacts(a.id).then(() => Promise.all([read(), readLists()]), (e: unknown) => setError(messageOf(e)));
+    });
+  };
+  /** The address book open, where one of another account's is. */
+  const openBook = books.find((b) => b.guid === list) ?? null;
 
   /** What a contact's menu offers — the same whether opened by right-click or the card. */
   const contactEntries = (c: Contact, choosingList: boolean): MenuEntry[] => {
@@ -771,13 +826,14 @@ export function ContactsView() {
         { label: t("contacts.newList"), run: () => void createList(t("contacts.untitledList"), [c.guid]) },
       ];
     }
+    const own = isICloud(c.guid);
     return [
       // A submenu of the lists, beside the line, as Contacts on the Mac has it.
-      { label: t("contacts.addToList"), submenu: contactEntries(c, true) },
+      ...(own ? [{ label: t("contacts.addToList"), submenu: contactEntries(c, true) }] : []),
       ...(openList ? [{ label: t("contacts.removeFromNamedList", { name: openList.name }), run: () => removeFromList(openList, [c.guid]) }] : []),
-      null,
+      ...(own ? [null] : []),
       { label: t("contacts.editContact"), run: () => { setOpenGuid(c.guid); edit(c); } },
-      ...(me === c.guid ? [] : [{ label: t("contacts.makeMine"), run: () => void makeMine(c) }]),
+      ...(me === c.guid || !own ? [] : [{ label: t("contacts.makeMine"), run: () => void makeMine(c) }]),
       { label: t("contacts.exportVcard"), run: () => void exportCards([c]) },
       { label: t("contacts.deleteContact"), danger: true, run: () => {
         askDelete(c);
@@ -824,7 +880,9 @@ export function ContactsView() {
     setOpenGuid(stand.guid);
     setError(null);
     if (edits.length && saving.guid) setAddresses({ guid: saving.guid, list: after });
-    const saved = await api.contactSave(saving, saving.guid ? was : null).then(
+    // A new card made with another account's book open goes into that book.
+    const book = !saving.guid && list.startsWith(DAV_PREFIX) ? list : null;
+    const saved = await api.contactSave(saving, saving.guid ? was : null, book).then(
       (id) => ({ id }),
       (e: unknown) => ({ failed: e }),
     );
@@ -1298,6 +1356,20 @@ export function ContactsView() {
           everyone
           onOpen={() => setList(ALL)}
         />
+        {/* With another account's books below, iCloud's cards and lists are headed by their
+            account too, with All iCloud, as Contacts on the Mac lists them. */}
+        {showing.length > 0 && (
+          <>
+            <p className="side-heading contacts-side-heading">iCloud</p>
+            <ListRow
+              name={t("contacts.allICloud")}
+              count={contacts.filter((c) => isICloud(c.guid)).length}
+              current={list === ICLOUD}
+              everyone
+              onOpen={() => setList(ICLOUD)}
+            />
+          </>
+        )}
         {lists.map((l) =>
           naming === l.guid ? (
             <NameField key={l.guid} initial={l.name} label={t("contacts.renameList", { name: l.name })} onDone={(name) => renameList(l, name)} onCancel={() => setNaming(null)} />
@@ -1320,10 +1392,10 @@ export function ContactsView() {
               onDragLeave={() => setDropOn((d) => (d === l.guid ? null : d))}
               onDrop={(e) => {
                 e.preventDefault();
-                const people = dragging;
+                const people = dragging?.filter(isICloud);
                 setDragging(null);
                 setDropOn(null);
-                if (people) addToList(l, people);
+                if (people?.length) addToList(l, people);
               }}
             />
           )
@@ -1331,10 +1403,81 @@ export function ContactsView() {
         {naming === "new" && (
           <NameField initial={t("contacts.untitledList")} label={t("contacts.newListName")} onDone={(name) => { setNaming(null); void createList(name); }} onCancel={() => setNaming(null)} />
         )}
+        {showing.map((a) => (
+          <Fragment key={a.id}>
+            <div
+              className="contacts-side-heading contacts-account-heading"
+              role="group"
+              aria-label={a.title}
+              title={a.problem ?? undefined}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setAccountMenu({ x: e.clientX, y: e.clientY, alignRight: false, account: a });
+              }}
+            >
+              <span className="side-heading">{a.title}</span>
+              {a.problem && <span className="contacts-account-problem" aria-label={a.problem}>!</span>}
+              <button
+                className="icon-button small round row-more"
+                aria-label={t("ui.actionsFor", { name: a.title })}
+                aria-haspopup="menu"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setAccountMenu({ x: r.right, y: r.bottom + 4, alignRight: true, account: a });
+                }}
+              >
+                <span aria-hidden="true">•••</span>
+              </button>
+            </div>
+            {books.filter((b) => b.account === a.id).map((b) => (
+              <ListRow
+                key={b.guid}
+                name={b.title}
+                count={contacts.filter((c) => inBook(c.guid, b.guid)).length}
+                current={list === b.guid}
+                everyone
+                onOpen={() => setList(b.guid)}
+              />
+            ))}
+          </Fragment>
+        ))}
+        {addingAccount === "nextcloud" && (
+          <NextcloudForm
+            contacts
+            leaving={t("calendar.back")}
+            onDone={accountAdded}
+            onCancel={() => setAddingAccount("carddav")}
+          />
+        )}
+        {addingAccount === "carddav" && (
+          <DavServerForm
+            contacts
+            known={accounts.filter((a) => !a.cardHome && !a.needsSignIn)}
+            onNextcloud={() => setAddingAccount("nextcloud")}
+            onDone={accountAdded}
+            onCancel={() => setAddingAccount(null)}
+          />
+        )}
         <button className="side-add" onClick={() => setNaming("new")}>
           <Plus size={15} strokeWidth={2} aria-hidden="true" />
           {t("contacts.newList")}
         </button>
+        {accountMenu && (
+          <RowMenu
+            at={accountMenu}
+            onClose={() => setAccountMenu(null)}
+            entries={[
+              ...(accountMenu.account.needsSignIn ? [] : [{
+                label: t("calendar.refreshNow"),
+                run: () => {
+                  davApi.refresh(accountMenu.account.id).then(() => readLists(), (e: unknown) => setError(messageOf(e)));
+                },
+              }]),
+              null,
+              { label: t("contacts.stopShowing"), danger: true, run: () => stopShowing(accountMenu.account) },
+            ]}
+          />
+        )}
         {listMenu && (
           <RowMenu
             at={listMenu}
@@ -1351,7 +1494,7 @@ export function ContactsView() {
 
       <section className="contacts-list" aria-label={t("contacts.title")}>
         <header className="pane-head contacts-head">
-          <PaneTitle count={t(`contacts.count${plural(shown.length)}`, { count: shown.length })}>{openList?.name ?? t("contacts.title")}</PaneTitle>
+          <PaneTitle count={t(`contacts.count${plural(shown.length)}`, { count: shown.length })}>{openList?.name ?? openBook?.title ?? (list === ICLOUD ? t("contacts.allICloud") : t("contacts.title"))}</PaneTitle>
           <div className="contacts-head-actions">
             <button className="icon-button" aria-label={t("contacts.newContactAria")} title={t("contacts.newContactTitle")} disabled={busy} onClick={startNew}>
               <UserPlus size={18} strokeWidth={2} aria-hidden="true" />
@@ -1387,7 +1530,12 @@ export function ContactsView() {
             label={t("contacts.list")}
             value={list}
             onChange={setList}
-            options={[{ value: ALL, label: t("contacts.allContacts") }, ...lists.map((l) => ({ value: l.guid, label: l.name }))]}
+            options={[
+              { value: ALL, label: t("contacts.allContacts") },
+              ...(books.length ? [{ value: ICLOUD, label: t("contacts.allICloud") }] : []),
+              ...lists.map((l) => ({ value: l.guid, label: l.name })),
+              ...books.map((b) => ({ value: b.guid, label: b.title })),
+            ]}
           />
         </div>
 
@@ -1398,6 +1546,7 @@ export function ContactsView() {
             onClose={() => setMoreMenu(null)}
             entries={[
               { label: t("contacts.importMenu"), run: () => void importCards() },
+              { label: t("contacts.addAccount"), run: () => setAddingAccount("carddav") },
               { label: openList ? t("contacts.exportList", { name: openList.name }) : t("contacts.exportAll"), run: () => void exportWhole() },
             ]}
           />
@@ -1531,6 +1680,8 @@ export function ContactsView() {
                 type="button"
                 className="contact-photo-edit"
                 aria-label={draft.photoUrl ? t("contacts.editPhoto") : t("contacts.addPhoto")}
+                // Another account's card keeps its picture as its server has it.
+                disabled={draft.guid ? !isICloud(draft.guid) : list.startsWith(DAV_PREFIX)}
                 onClick={() => setPhotoSheet(true)}
               >
                 <Avatar contact={draft} large preview={draftPreview} />
@@ -1839,16 +1990,18 @@ export function ContactsView() {
             </div>
             <h2>{t(`contacts.selected${plural(pickedPeople.length)}`, { count: pickedPeople.length })}</h2>
             <div className="cal-form-actions">
-              <button
-                className="quiet"
-                aria-haspopup="menu"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setPickMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
-                }}
-              >
-                {t("contacts.addToList")}
-              </button>
+              {pickedPeople.every((c) => isICloud(c.guid)) && (
+                <button
+                  className="quiet"
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setPickMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
+                  }}
+                >
+                  {t("contacts.addToList")}
+                </button>
+              )}
               {openList && (
                 <button className="quiet" onClick={() => { removeFromList(openList, pickedPeople.map((c) => c.guid)); setPicked([]); }}>
                   {t("contacts.removeFromList")}
@@ -1860,7 +2013,7 @@ export function ContactsView() {
                   card they became is opened. */}
               <button
                 className="quiet"
-                disabled={busy || pickedPeople.some((c) => c.guid.startsWith("pending-"))}
+                disabled={busy || pickedPeople.some((c) => c.guid.startsWith("pending-") || !isICloud(c.guid))}
                 onClick={() => {
                   const guids = pickedPeople.map((c) => c.guid);
                   void mergeGroups([{ guids, reasons: [] }]).then((kept) => {
@@ -2003,16 +2156,18 @@ export function ContactsView() {
                   {t("contacts.undoMerge")}
                 </button>
               )}
-              <button
-                className="quiet"
-                aria-haspopup="menu"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setContactMenu({ x: r.left, y: r.bottom + 4, alignRight: false, contact: open, lists: true });
-                }}
-              >
-                {t("contacts.addToList")}
-              </button>
+              {isICloud(open.guid) && (
+                <button
+                  className="quiet"
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setContactMenu({ x: r.left, y: r.bottom + 4, alignRight: false, contact: open, lists: true });
+                  }}
+                >
+                  {t("contacts.addToList")}
+                </button>
+              )}
               {openList && (
                 <button className="quiet" onClick={() => removeFromList(openList, [open.guid])}>
                   {t("contacts.removeFromList")}
