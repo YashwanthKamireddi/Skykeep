@@ -585,10 +585,9 @@ impl Writes {
         }
         journal.log_bytes = 0;
         journal.written += 1;
-        *self
-            .flushed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = journal.written;
+        // `flushed` is left to the `flush_to` every caller makes once the journal is let go of:
+        // taken here, under the journal's lock, it was the opposite order to `flush_to`'s, and a
+        // save folding while another flushed waited on each other for good.
         Ok(())
     }
 
@@ -620,6 +619,15 @@ impl Writes {
     /// Everything waiting written whole as the list, the log emptied: once at start, after
     /// what waited has moved to the inodes it has now.
     pub fn save_all(&self) {
+        if let Err(e) = self.try_save_all() {
+            crate::note(&format!(
+                "the list of changes still to send could not be saved: {e}"
+            ));
+        }
+    }
+
+    /// [`Writes::save_all`], saying whether the list reached the disk.
+    fn try_save_all(&self) -> std::io::Result<()> {
         let upto = {
             let mut journal = self.lock_journal();
             self.items
@@ -639,14 +647,12 @@ impl Writes {
                     )),
                 }
             }
-            if let Err(e) = self.fold(&mut journal) {
-                crate::note(&format!(
-                    "the list of changes still to send could not be saved: {e}"
-                ));
-            }
+            // The list itself, put in place durably: the log is only emptied after.
+            self.fold(&mut journal)?;
             journal.written
         };
         self.flush_to(upto);
+        Ok(())
     }
 
     /// A waiting file's bytes on the disk: once its last writer closes it, before the journal
@@ -686,25 +692,11 @@ impl Writes {
         &self,
         mut place: impl FnMut(&Pending) -> u64,
     ) -> std::io::Result<Vec<(u64, Pending)>> {
-        // Set aside by a start that stopped half-way: back where the journal says they are.
-        if let Ok(entries) = std::fs::read_dir(self.dir.join(".restore")) {
-            for entry in entries.flatten() {
-                let Some(old) = entry
-                    .file_name()
-                    .to_str()
-                    .and_then(|n| n.parse::<u64>().ok())
-                else {
-                    continue;
-                };
-                let home = self.dir.join(old.to_string());
-                if !home.exists() {
-                    std::fs::rename(entry.path(), &home)?;
-                }
-            }
-        }
+        self.finish_restore()?;
         self.set_aside_if_unreadable()?;
         let waiting = self.load();
-        std::fs::create_dir_all(self.dir.join(".restore"))?;
+        let restore = self.dir.join(".restore");
+        std::fs::create_dir_all(&restore)?;
         for (old, _) in &waiting {
             // A copy left set aside beside the one the journal names (load() saw it at home)
             // is the older of the two.
@@ -713,6 +705,12 @@ impl Writes {
             }
             std::fs::rename(self.dir.join(old.to_string()), self.held(*old))?;
         }
+        // From here the numbers change. Each file is linked at its new number, never moved: the
+        // copy set aside stays until the journal names the new numbers, so a start that stops
+        // anywhere in between finds every file under a number the journal knows
+        // (`finish_restore`). Moved, a file placed before the stop had its bytes only under a
+        // number the journal never named, and was dropped at the next start.
+        mark(&restore, PLACING)?;
         let mut placed = Vec::with_capacity(waiting.len());
         for (old, pending) in waiting {
             let ino = place(&pending);
@@ -720,11 +718,71 @@ impl Writes {
             if let Some(dir) = to.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            std::fs::rename(self.held(old).join(&pending.name), &to)?;
-            let _ = std::fs::remove_dir_all(self.held(old));
+            match std::fs::remove_file(&to) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+            std::fs::hard_link(self.held(old).join(&pending.name), &to)?;
             placed.push((ino, pending));
         }
+        {
+            let mut items = self
+                .items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for (ino, pending) in &placed {
+                items.insert(
+                    *ino,
+                    Pending {
+                        dirty: true,
+                        ..pending.clone()
+                    },
+                );
+            }
+        }
+        self.try_save_all()?;
+        // The journal names the new numbers, on the disk: the copies set aside are let go of.
+        std::fs::rename(restore.join(PLACING), restore.join(PLACED))?;
+        sync_dir(&restore)?;
+        std::fs::remove_dir_all(&restore)?;
         Ok(placed)
+    }
+
+    /// What a start that stopped part way through [`Writes::take_back`] left, made whole again:
+    /// after the journal named the new numbers (`PLACED`), the copies set aside are let go of;
+    /// while placing (`PLACING`), the files at new numbers are only links to the copies set
+    /// aside, under numbers the journal never named, and go; and the copies set aside go back
+    /// to the numbers the journal names.
+    fn finish_restore(&self) -> std::io::Result<()> {
+        let restore = self.dir.join(".restore");
+        if !restore.exists() {
+            return Ok(());
+        }
+        if restore.join(PLACED).exists() {
+            return std::fs::remove_dir_all(&restore);
+        }
+        if restore.join(PLACING).exists() {
+            // Every file the journal names was set aside before placing began: a numbered
+            // folder here now holds only links made since.
+            for entry in std::fs::read_dir(&self.dir)?.flatten() {
+                if numbered(&entry.file_name()).is_some() {
+                    std::fs::remove_dir_all(entry.path())?;
+                }
+            }
+        }
+        for entry in std::fs::read_dir(&restore)?.flatten() {
+            let Some(old) = numbered(&entry.file_name()) else {
+                continue;
+            };
+            let home = self.dir.join(old.to_string());
+            if !home.exists() {
+                std::fs::rename(entry.path(), &home)?;
+            }
+        }
+        match std::fs::remove_file(restore.join(PLACING)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
     }
 
     /// A journal that can't be read (a disk error, a damaged file) is never written over, nor are
@@ -755,10 +813,11 @@ impl Writes {
                 std::fs::rename(entry.path(), aside.join(entry.file_name()))?;
             }
         }
-        crate::note(&format!(
-            "the list of changes still to send could not be read; it and their bytes are kept in {}",
-            aside.display()
-        ));
+        // Where, for the person's own log only: the folder names their home.
+        crate::note_about(
+            "the list of changes still to send could not be read; it and their bytes were set aside",
+            &aside.display().to_string(),
+        );
         Ok(())
     }
 
@@ -1903,6 +1962,44 @@ mod tests {
         }
     }
 
+    /// Stopped while placing, one file already at its new number (the old number of
+    /// another): every file is found again with its own bytes, and the journal names where.
+    /// Moved rather than linked, the placed one had its bytes only under a number the journal
+    /// never named, and the other could not go home: both were dropped.
+    #[test]
+    fn files_placed_when_the_app_stopped_are_found_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Writes::new(dir.path()).unwrap();
+        stage(&w, 2, "a.txt", b"first");
+        stage(&w, 3, "b.txt", b"second");
+        w.save();
+        let restore = dir.path().join(".restore");
+        std::fs::create_dir_all(&restore).unwrap();
+        for n in ["2", "3"] {
+            std::fs::rename(dir.path().join(n), restore.join(n)).unwrap();
+        }
+        mark(&restore, PLACING).unwrap();
+        std::fs::create_dir_all(dir.path().join("3")).unwrap();
+        std::fs::hard_link(restore.join("2").join("a.txt"), w.staging(3, "a.txt")).unwrap();
+
+        let again = Writes::new(dir.path()).unwrap();
+        let placed = again
+            .take_back(|p| if p.name == "a.txt" { 5 } else { 6 })
+            .unwrap();
+        assert_eq!(placed.len(), 2);
+        assert_eq!(std::fs::read(again.staging(5, "a.txt")).unwrap(), b"first");
+        assert_eq!(std::fs::read(again.staging(6, "b.txt")).unwrap(), b"second");
+        assert!(!restore.exists(), "nothing left set aside");
+        let mut named: Vec<u64> = Writes::new(dir.path())
+            .unwrap()
+            .load()
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
+        named.sort_unstable();
+        assert_eq!(named, [5, 6], "the journal names the new numbers");
+    }
+
     /// Stopped after setting the files aside and before placing them: the next start finds
     /// them where they were set aside, not missing.
     #[test]
@@ -1917,6 +2014,22 @@ mod tests {
         assert_eq!(placed.len(), 1);
         assert_eq!(std::fs::read(w.staging(2, "a.txt")).unwrap(), b"kept");
     }
+}
+
+/// In `.restore` while [`Writes::take_back`] links files at their new numbers, and renamed to
+/// [`PLACED`] once the journal names those numbers.
+const PLACING: &str = "placing";
+const PLACED: &str = "placed";
+
+/// `name` made in `dir`, on the disk before this returns.
+fn mark(dir: &std::path::Path, name: &str) -> std::io::Result<()> {
+    std::fs::File::create(dir.join(name))?.sync_all()?;
+    sync_dir(dir)
+}
+
+/// A folder named by a number: a file's bytes waiting under its inode.
+fn numbered(name: &std::ffi::OsStr) -> Option<u64> {
+    name.to_str().and_then(|n| n.parse::<u64>().ok())
 }
 
 /// A folder's entries (a rename in it) made durable, as `fsync` on the folder does on Unix.

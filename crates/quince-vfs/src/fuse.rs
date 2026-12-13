@@ -285,28 +285,15 @@ impl DriveFs {
     pub fn with_writes(mut self, dir: &Path) -> std::io::Result<Self> {
         let writes = Arc::new(Writes::new(dir)?);
         self.inner_mut().writes = Some(Arc::clone(&writes));
-        // Each to the inode it has now (see `Writes::take_back`: never moved straight across).
-        let waiting = writes.take_back(|pending| {
+        // Each to the inode it has now, waiting to go, and the journal saying so (see
+        // `Writes::take_back`: never moved straight across).
+        writes.take_back(|pending| {
             self.0
                 .inodes
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .local(&pending.folder, &pending.name)
         })?;
-        for (ino, pending) in waiting {
-            writes
-                .items
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(
-                    ino,
-                    Pending {
-                        dirty: true,
-                        ..pending
-                    },
-                );
-        }
-        writes.save_all();
         Ok(self)
     }
 }
