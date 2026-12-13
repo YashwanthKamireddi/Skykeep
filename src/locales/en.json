@@ -619,7 +619,9 @@
     "resizeList": "Resize notes list",
     "foldSection": "Collapse Heading",
     "unfoldSection": "Expand Heading",
-    "openInWindow": "Open Note in New Window"
+    "openInWindow": "Open Note in New Window",
+    "showFoldersIn": "Show folders in {name}",
+    "hideFoldersIn": "Hide folders in {name}"
   },
   "photos": {
     "title": "Title",

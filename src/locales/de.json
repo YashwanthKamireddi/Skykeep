@@ -619,7 +619,9 @@
     "resizeList": "Breite der Notizliste ändern",
     "foldSection": "Überschrift einklappen",
     "unfoldSection": "Überschrift ausklappen",
-    "openInWindow": "Notiz in neuem Fenster öffnen"
+    "openInWindow": "Notiz in neuem Fenster öffnen",
+    "showFoldersIn": "Ordner in „{name}“ einblenden",
+    "hideFoldersIn": "Ordner in „{name}“ ausblenden"
   },
   "photos": {
     "title": "Titel",

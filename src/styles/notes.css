@@ -224,6 +224,29 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 /* A folder row: the folder, and its ⋯ on hover, as Notes on icloud.com draws it. */
 .notes-folder-row { position: relative; display: flex; align-items: center; }
+/* Folders inside folders, as Notes on a Mac shows them: each level a step in, and every row
+   keeping room at its start for the disclosure triangle a folder holding folders has. */
+.notes-folders.is-tree .notes-folder,
+.notes-folders.is-tree .notes-folder-rename { padding-left: calc(24px + var(--depth, 0) * 16px); }
+.notes-folder-rename { padding-left: calc(8px + var(--depth, 0) * 16px); }
+.notes-twisty {
+  position: absolute;
+  left: calc(4px + var(--depth, 0) * 16px);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: var(--h-row);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: default;
+}
+.notes-twisty:hover { color: var(--text-2); }
+.notes-twisty svg { transition: transform var(--motion-small) var(--motion-ease-out); }
+.notes-twisty[aria-expanded="true"] svg { transform: rotate(90deg); }
+:root[data-selection="accent"] .notes-twisty:has(+ .source-row[aria-current="true"]) { color: var(--on-accent-fill); }
 /* A note as iCloud keeps it, from its own runs. Sizes: title 24,
    heading 19, subheading 16, body 15. */
 .note-read { cursor: text; outline: none; }

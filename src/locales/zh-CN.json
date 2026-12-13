@@ -619,7 +619,9 @@
     "resizeList": "调整备忘录列表宽度",
     "foldSection": "折叠标题",
     "unfoldSection": "展开标题",
-    "openInWindow": "在新窗口中打开备忘录"
+    "openInWindow": "在新窗口中打开备忘录",
+    "showFoldersIn": "显示“{name}”中的文件夹",
+    "hideFoldersIn": "隐藏“{name}”中的文件夹"
   },
   "photos": {
     "title": "标题",

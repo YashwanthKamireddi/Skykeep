@@ -619,7 +619,9 @@
     "resizeList": "Ubah lebar daftar catatan",
     "foldSection": "Ciutkan Judul",
     "unfoldSection": "Luaskan Judul",
-    "openInWindow": "Buka Catatan di Jendela Baru"
+    "openInWindow": "Buka Catatan di Jendela Baru",
+    "showFoldersIn": "Tampilkan folder di {name}",
+    "hideFoldersIn": "Sembunyikan folder di {name}"
   },
   "photos": {
     "title": "Judul",

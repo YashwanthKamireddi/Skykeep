@@ -619,7 +619,9 @@
     "resizeList": "Redimensionner la liste des notes",
     "foldSection": "Réduire le titre",
     "unfoldSection": "Développer le titre",
-    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre"
+    "openInWindow": "Ouvrir la note dans une nouvelle fenêtre",
+    "showFoldersIn": "Afficher les dossiers de {name}",
+    "hideFoldersIn": "Masquer les dossiers de {name}"
   },
   "photos": {
     "title": "Titre",

@@ -8,11 +8,11 @@ import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
-import { AppWindow, ArrowDownUp, ChevronLeft, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
+import { AppWindow, ArrowDownUp, ChevronLeft, ChevronRight, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
-import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, splitTitle, type NoteOrder, type Section } from "./notes/model";
+import { DEFAULT_ORDER, editorDate, groupNotes, listDate, mergeEdits, shownFolders, splitTitle, type NoteOrder, type Section } from "./notes/model";
 import { api, messageOf, nestFolders, noteMediaSrc, notesLockApi, type Note, type NoteFolder, type UnlockedNote } from "../lib/ipc";
 import { LockScreen } from "./notes/LockedNote";
 import { fileName, useAttachEnabled } from "./notes/attach";
@@ -97,6 +97,24 @@ function keptFoldersWidth(): number | null {
     return n > 0 ? clampFolders(n) : null;
   } catch {
     return null;
+  }
+}
+/** Folders closed at their disclosure triangle, kept on this computer as Notes keeps them: a
+ *  convenience, so storage lost only opens them again. */
+const CLOSED_FOLDERS_KEY = "skykeep.notes.closedFolders";
+function keptClosedFolders(): Set<string> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(CLOSED_FOLDERS_KEY) ?? "[]");
+    return new Set(Array.isArray(kept) ? kept.filter((g): g is string => typeof g === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+function keepClosedFolders(closed: Set<string>) {
+  try {
+    localStorage.setItem(CLOSED_FOLDERS_KEY, JSON.stringify([...closed]));
+  } catch {
+    /* kept for this session only */
   }
 }
 /** How the list is ordered (View menu), as kept on this computer, or the default. */
@@ -447,6 +465,8 @@ export function NotesView() {
     const base = aside ? parseFloat(getComputedStyle(aside).getPropertyValue("--source-w")) || 0 : 0;
     setFoldersWidth(fit && fit > base ? Math.min(fit, 320) : null);
   }, [folders]);
+  /** Folders closed at their disclosure triangle (see `shownFolders`). */
+  const [closedFolders, setClosedFolders] = useState<Set<string>>(keptClosedFolders);
   const [folderMenu, setFolderMenu] = useState<{ folder: NoteFolder; x: number; y: number; alignRight: boolean } | null>(null);
   // How the list is ordered (View menu), kept on this computer: a convenience, so a storage
   // that is missing or full only means the default order.
@@ -1228,7 +1248,38 @@ export function NotesView() {
    * Folders, as Notes manages them. Each shows its change at once — a new "New Folder" ready
    * to be named, a new name, a folder gone — and a refusal re-reads and says why.
    */
+  /**
+   * A folder opened or closed at its triangle (`close`: which way; left out, the other way),
+   * remembered on this computer. Option-click (`deep`) does every folder inside it too, as on a
+   * Mac. The folder shown, folded away inside the one closed, gives way to it, as a Mac's
+   * sidebar moves its selection up rather than leave it hidden.
+   */
+  const toggleFolder = (guid: string, close?: boolean, deep = false) => {
+    const shut = close ?? !closedFolders.has(guid);
+    const parentOf = new Map(folders.map((f) => [f.guid, f.parentGuid ?? null]));
+    // Up the folders above `g`; a bound, as a parent loop in the data must not hang the window.
+    const inside = (g: string | null) => {
+      let up = g ? parentOf.get(g) : null;
+      let steps = 0;
+      while (up && steps < 64) {
+        if (up === guid) return true;
+        up = parentOf.get(up);
+        steps += 1;
+      }
+      return false;
+    };
+    const next = new Set(closedFolders);
+    for (const g of [guid, ...(deep ? folders.filter((f) => inside(f.guid)).map((f) => f.guid) : [])]) {
+      if (shut) next.add(g);
+      else next.delete(g);
+    }
+    setClosedFolders(next);
+    keepClosedFolders(next);
+    if (shut && inside(folder)) setFolder(guid);
+  };
   const newFolder = async (parent: string | null) => {
+    // Made inside a closed folder: it opens, so the new one is there to be named.
+    if (parent && closedFolders.has(parent)) toggleFolder(parent, false);
     const standIn = `pending-folder-${Date.now()}`;
     setFolders((fs) => [...fs, { guid: standIn, title: t("notes.newFolder"), sortOrder: 0, parentGuid: parent } as NoteFolder]);
     try {
@@ -1657,6 +1708,13 @@ export function NotesView() {
   const foundWords = useMemo(() => (seeking ? queryWords(sought) : []), [seeking, sought]);
   /** The folders as nested, worked out when they change rather than on every key typed. */
   const nested = useMemo(() => nestFolders(folders), [folders]);
+  /** The rows the sidebar shows: what a closed folder holds is folded away under it. */
+  const folderRows = useMemo(
+    () => shownFolders(nested, closedFolders).filter(({ folder: f }) => f.guid !== TRASH_FOLDER),
+    [nested, closedFolders],
+  );
+  /** Some folder holds another: every row keeps the triangle's room, so names line up. */
+  const folderTree = nested.some(({ depth }) => depth > 0);
   /** The folders a note can move to, for the bar's folder menu and the row's Move to Folder. */
   const moveOptions = useMemo(
     () => [
@@ -1845,16 +1903,14 @@ export function NotesView() {
           keepListWidth(next);
         }}
       />
-      <aside className="notes-folders" aria-label={t("notes.foldersAria")} ref={foldersRef}>
+      <aside className={`notes-folders${folderTree ? " is-tree" : ""}`} aria-label={t("notes.foldersAria")} ref={foldersRef}>
         <div className="notes-folders-scroll">
         <button className="source-row notes-folder" aria-current={folder === ALL} onClick={() => setFolder(ALL)}>
           <FolderOpen className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
           <span className="source-name notes-folder-name">{t("notes.allICloud")}</span>
           <span className="count notes-folder-count">{counts.all || ""}</span>
         </button>
-        {nested
-          .filter(({ folder: f }) => f.guid !== TRASH_FOLDER)
-          .map(({ folder: f, depth }) => {
+        {folderRows.map(({ folder: f, depth, parent }) => {
             // Apple's own "Notes" folder cannot be renamed or deleted; a folder someone else
             // shares is read-only here.
             const own = f.guid !== DEFAULT_FOLDER && f.sharedBy == null;
@@ -1874,7 +1930,7 @@ export function NotesView() {
                     if (e.key === "Enter") e.currentTarget.blur();
                     if (e.key === "Escape") { e.currentTarget.value = f.title; e.currentTarget.blur(); }
                   }}
-                  style={depth > 0 ? { paddingLeft: `${8 + depth * 16}px` } : undefined}
+                  style={{ "--depth": depth } as React.CSSProperties}
                 />
               );
             }
@@ -1884,16 +1940,37 @@ export function NotesView() {
               <div
                 key={f.guid}
                 className={`notes-folder-row${folderMenu?.folder.guid === f.guid ? " is-menu" : ""}`}
+                style={{ "--depth": depth } as React.CSSProperties}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   if (own) openMenu(e.clientX, e.clientY, false);
                 }}
               >
+                {/* The disclosure triangle, its own small button beside the row, as Notes on a
+                    Mac draws one by a folder that holds folders. */}
+                {parent && (
+                  <button
+                    className="notes-twisty"
+                    tabIndex={-1}
+                    aria-label={closedFolders.has(f.guid) ? t("notes.showFoldersIn", { name: f.title }) : t("notes.hideFoldersIn", { name: f.title })}
+                    aria-expanded={!closedFolders.has(f.guid)}
+                    onClick={(e) => toggleFolder(f.guid, undefined, e.altKey)}
+                  >
+                    <ChevronRight size={12} strokeWidth={2.4} aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   className="source-row notes-folder"
                   aria-current={folder === f.guid}
+                  aria-expanded={parent ? !closedFolders.has(f.guid) : undefined}
                   onClick={() => setFolder(f.guid)}
-                  style={depth > 0 ? { paddingLeft: `${8 + depth * 16}px` } : undefined}
+                  onKeyDown={(e) => {
+                    // Right opens a folder that holds folders and Left closes it, as in a
+                    // Mac's sidebar; Option does every folder inside it too.
+                    if (!parent || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+                    e.preventDefault();
+                    toggleFolder(f.guid, e.key === "ArrowLeft", e.altKey);
+                  }}
                 >
                   {sharedAs ? (
                     <Users className="notes-folder-glyph" size={16} strokeWidth={2} aria-label={sharedAs} />
