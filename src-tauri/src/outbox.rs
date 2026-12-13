@@ -51,8 +51,9 @@ use quince_icloud::ckdocument::Run;
 /// Calendar's changes: recorded, laid and sent by the code the phone's engine runs too
 /// (crates/quince-sync). Another calendar account's (CalDAV) are sent by dav.rs.
 pub use quince_sync::calendar::{
-    account_queue, record_event_delete, record_event_save, save_base, waiting_free, EventDelete,
-    EventSave, CALENDAR,
+    account_queue, inbox, record_event_delete, record_event_reply, record_event_save,
+    record_inbox_dismiss, save_base, store_inbox, waiting_answer, waiting_free, EventDelete,
+    EventReply, EventSave, CALENDAR,
 };
 use quince_sync::calendar::{service_shown, ACCOUNT_QUEUE};
 /// Contacts' changes: recorded, laid and sent by the code the phone's engine runs too
@@ -92,7 +93,8 @@ use quince_sync::reminders::{
 
 /// Lay one waiting change over the library.
 fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
-    if p.service == REMINDERS {
+    // iCloud's, or a calendar account's list of tasks (dav_tasks.rs): laid alike.
+    if service_shown(&p.service) == REMINDERS {
         return quince_sync::reminders::lay(l, p);
     }
     if p.service == NOTES {
@@ -160,11 +162,14 @@ pub fn start(app: AppHandle) {
             let outcomes = [
                 (
                     REMINDERS,
-                    if held(REMINDERS, &waiting) {
-                        Outcome::Idle
-                    } else {
-                        guarded_part("reminders", drain_reminders(&app)).await
-                    },
+                    either(
+                        if held(REMINDERS, &waiting) {
+                            Outcome::Idle
+                        } else {
+                            guarded_part("reminders", drain_reminders(&app)).await
+                        },
+                        guarded_part("reminders accounts", drain_accounts(&app, REMINDERS)).await,
+                    ),
                 ),
                 (
                     NOTES,
@@ -190,7 +195,7 @@ pub fn start(app: AppHandle) {
                     CALENDAR,
                     either(
                         guarded_part("calendar", drain_calendar(&app)).await,
-                        guarded_part("calendar accounts", drain_accounts(&app)).await,
+                        guarded_part("calendar accounts", drain_accounts(&app, CALENDAR)).await,
                     ),
                 ),
             ];
@@ -449,8 +454,9 @@ fn either(a: Outcome, b: Outcome) -> Outcome {
     }
 }
 
-/// Each calendar account's queue, on its own server.
-async fn drain_accounts(app: &AppHandle) -> Outcome {
+/// Each calendar account's queue of `shown`'s changes (Calendar's events or Reminders' tasks),
+/// on its own server.
+async fn drain_accounts(app: &AppHandle, shown: &'static str) -> Outcome {
     let data = app.state::<Data>();
     let (accounts, owner) = {
         let l = data.0.lock().await;
@@ -461,25 +467,34 @@ async fn drain_accounts(app: &AppHandle) -> Outcome {
     };
     let mut outcome = Outcome::Idle;
     for account in accounts {
-        let queue = account_queue(&account.id);
-        if waiting(&data, &queue).await.is_clear() {
-            continue;
-        }
-        // A refused password asked again looks like someone guessing it: kept for the sign-in.
-        let ready = !crate::dav::waiting_for_sign_in(&account) && crate::same_account(app).await;
-        let remote = ready
-            .then(|| crate::dav::remote_of(app, &account).ok())
-            .flatten();
-        let (Some(remote), Some(owner)) = (remote, owner.as_deref()) else {
-            outcome = either(outcome, Outcome::Later);
-            continue;
+        // Its calendars' changes, or its lists' (dav_tasks.rs).
+        let queue = if shown == REMINDERS {
+            crate::dav_tasks::task_queue(&account.id)
+        } else {
+            account_queue(&account.id)
         };
-        let report = drain_as(&data.0, &queue, &crate::dav::PASS, owner, |p| {
-            crate::dav::send(app, &data.0, &remote, &account, p)
-        })
-        .await;
-        tell_refused(app, CALENDAR, &report);
-        outcome = either(outcome, report.outcome);
+        {
+            if waiting(&data, &queue).await.is_clear() {
+                continue;
+            }
+            // A refused password asked again looks like someone guessing it: kept for the
+            // sign-in.
+            let ready =
+                !crate::dav::waiting_for_sign_in(&account) && crate::same_account(app).await;
+            let remote = ready
+                .then(|| crate::dav::remote_of(app, &account).ok())
+                .flatten();
+            let (Some(remote), Some(owner)) = (remote, owner.as_deref()) else {
+                outcome = either(outcome, Outcome::Later);
+                continue;
+            };
+            let report = drain_as(&data.0, &queue, &crate::dav::PASS, owner, |p| {
+                crate::dav::send(app, &data.0, &remote, &account, p)
+            })
+            .await;
+            tell_refused(app, shown, &report);
+            outcome = either(outcome, report.outcome);
+        }
     }
     outcome
 }
@@ -520,7 +535,8 @@ async fn send_event(
     p: Pending,
 ) -> Result<(), Error> {
     let kept = quince_sync::calendar::send(library, http, root, params, &p).await?;
-    if p.kind != "save" {
+    // A save, and an answer — the event as Apple holds it after, its tag the next write's.
+    if p.kind != "save" && p.kind != "reply" {
         return Ok(());
     }
     let mut l = library.lock().await;
@@ -819,6 +835,13 @@ pub async fn outbox_discard(id: i64, app: AppHandle, data: State<'_, Data>) -> R
             // was given up on is taken back off it here.
             if let Some(account) = queue.as_deref().and_then(|q| q.strip_prefix(ACCOUNT_QUEUE)) {
                 crate::dav::lay_account(l, account)?;
+            }
+            // So is a list's, whose reminder made here and refused is taken back off it.
+            if let Some(account) = queue
+                .as_deref()
+                .and_then(|q| q.strip_prefix(quince_sync::reminders::TASK_QUEUE))
+            {
+                crate::dav_tasks::lay_account(l, account)?;
             }
             Ok::<_, quince_core::Error>(())
         })

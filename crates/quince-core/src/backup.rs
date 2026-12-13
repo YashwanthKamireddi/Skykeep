@@ -26,6 +26,12 @@ pub const ALBUMS: &str = "albums";
 /// `<album zone>/<photo id>` (ids are an album's own, so two albums may share one).
 pub const SHARED: &str = "shared";
 
+/// Copies the Android app keeps where other apps see them (#590): a photo's original in
+/// `Pictures/Skykeep` (item: the photo's id), an iCloud Drive file in `Download/Skykeep` (item:
+/// its drivewsid, version: its etag). `path` is the copy's MediaStore address, not a path.
+pub const PHONE_PHOTOS: &str = "phone-photos";
+pub const PHONE_DRIVE: &str = "phone-drive";
+
 /// A shared album's photo waiting to be copied: the photo, where it lives, and its album.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedPending {
@@ -72,16 +78,27 @@ impl Library {
         limit: usize,
         skip: &[String],
     ) -> Result<Vec<Photo>> {
+        self.pending_for(PHOTOS, hidden, limit, skip)
+    }
+
+    /// [`Self::backup_pending`] for the copies of `source` ([`PHOTOS`], [`PHONE_PHOTOS`]).
+    pub fn pending_for(
+        &self,
+        source: &str,
+        hidden: bool,
+        limit: usize,
+        skip: &[String],
+    ) -> Result<Vec<Photo>> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {COLUMNS} FROM photos
              WHERE {} AND NOT EXISTS (SELECT 1 FROM backup_files b
-                                      WHERE b.source = '{PHOTOS}' AND b.item = photos.id
+                                      WHERE b.source = ?2 AND b.item = photos.id
                                         AND b.part = '{ORIGINAL}')
              ORDER BY taken_at DESC, id
              LIMIT ?1",
             wanted(hidden)
         ))?;
-        let rows = stmt.query_map(params![(limit + skip.len()) as i64], row_to_photo)?;
+        let rows = stmt.query_map(params![(limit + skip.len()) as i64, source], row_to_photo)?;
         let mut out = Vec::new();
         for row in rows {
             let photo = row?;
@@ -115,10 +132,20 @@ impl Library {
 
     /// Every file recorded as copied, to be checked against the folder.
     pub fn backup_files(&self) -> Result<Vec<Copied>> {
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT source, item, part, path, size, version FROM backup_files")?;
-        let rows = stmt.query_map([], |r| {
+        self.copied(None)
+    }
+
+    /// Every copy recorded for `source` alone.
+    pub fn copied_of(&self, source: &str) -> Result<Vec<Copied>> {
+        self.copied(Some(source))
+    }
+
+    fn copied(&self, source: Option<&str>) -> Result<Vec<Copied>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT source, item, part, path, size, version FROM backup_files
+             WHERE ?1 IS NULL OR source = ?1",
+        )?;
+        let rows = stmt.query_map([source], |r| {
             Ok(Copied {
                 source: r.get(0)?,
                 item: r.get(1)?,
@@ -162,6 +189,46 @@ impl Library {
             out.insert(path?.to_lowercase());
         }
         Ok(out)
+    }
+
+    /// What a download of the library (`album` `None`) or of one album holds: its photos and
+    /// their originals' bytes. As a backup takes them: nothing in Recently Deleted, nothing
+    /// hidden (a download is a plain folder, and would step around the Hidden album's lock),
+    /// and every photo of a burst.
+    pub fn download_count(&self, album: Option<&str>) -> Result<(i64, i64)> {
+        Ok(self.conn.query_row(
+            &format!(
+                "SELECT COUNT(*), COALESCE(SUM(COALESCE(size, 0) + COALESCE(live_size, 0)), 0)
+                   FROM photos
+                  WHERE {} AND (?1 IS NULL
+                                OR id IN (SELECT asset FROM photo_album_items WHERE album = ?1))",
+                wanted(false)
+            ),
+            params![album],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
+    /// The next `limit` photos of that download after `after` (the last one's `taken_at` and
+    /// id), newest first: read a page at a time, so a library of any size is never held whole.
+    pub fn download_page(
+        &self,
+        album: Option<&str>,
+        after: Option<(i64, &str)>,
+        limit: usize,
+    ) -> Result<Vec<Photo>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM photos
+              WHERE {} AND (?1 IS NULL
+                            OR id IN (SELECT asset FROM photo_album_items WHERE album = ?1))
+                AND (?2 IS NULL OR taken_at < ?2 OR (taken_at = ?2 AND id > ?3))
+              ORDER BY taken_at DESC, id
+              LIMIT ?4",
+            wanted(false)
+        ))?;
+        let (at, id) = after.map_or((None, ""), |(at, id)| (Some(at), id));
+        let rows = stmt.query_map(params![album, at, id, limit as i64], row_to_photo)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Every album's photos, in each album's own order: none deleted, and none hidden (an
@@ -239,27 +306,32 @@ impl Library {
 
     /// Photos copied of all there are to copy.
     pub fn backup_progress(&self, hidden: bool) -> Result<Progress> {
+        self.progress_for(PHOTOS, hidden)
+    }
+
+    /// [`Self::backup_progress`] for the copies of `source` ([`PHOTOS`], [`PHONE_PHOTOS`]).
+    pub fn progress_for(&self, source: &str, hidden: bool) -> Result<Progress> {
         let (copied, total, total_bytes) = self.conn.query_row(
             &format!(
                 "SELECT COUNT(b.item), COUNT(*),
                         COALESCE(SUM(COALESCE(photos.size, 0) + COALESCE(photos.live_size, 0)), 0)
                  FROM photos
-                 LEFT JOIN backup_files b ON b.source = '{PHOTOS}' AND b.item = photos.id
+                 LEFT JOIN backup_files b ON b.source = ?1 AND b.item = photos.id
                                          AND b.part = '{ORIGINAL}'
                  WHERE {}",
                 wanted(hidden)
             ),
-            [],
+            [source],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         let copied_bytes = self.conn.query_row(
             &format!(
                 "SELECT COALESCE(SUM(b.size), 0) FROM backup_files b
                  JOIN photos ON photos.id = b.item
-                 WHERE b.source = '{PHOTOS}' AND {}",
+                 WHERE b.source = ?1 AND {}",
                 wanted(hidden)
             ),
-            [],
+            [source],
             |r| r.get(0),
         )?;
         Ok(Progress {
@@ -346,6 +418,44 @@ mod tests {
         assert!(lib.backup_files().unwrap().iter().all(|f| f.item != "new"));
         lib.backup_clear().unwrap();
         assert!(lib.backup_files().unwrap().is_empty());
+    }
+
+    /// A download of the library or an album, read a page at a time, takes every photo once
+    /// (several taken in the same second included) and nothing deleted or hidden.
+    #[test]
+    fn a_download_pages_through_every_photo_once() {
+        let mut lib = Library::in_memory().unwrap();
+        let mut hidden = photo("hidden", 50);
+        hidden.hidden = true;
+        let mut gone = photo("gone", 60);
+        gone.deleted = true;
+        let same: Vec<_> = (0..5).map(|n| photo(&format!("s{n}"), 40)).collect();
+        lib.put_photos(&[photo("old", 10), photo("new", 90), hidden, gone])
+            .unwrap();
+        lib.put_photos(&same).unwrap();
+        lib.put_album_items(&[
+            ("A".into(), "s3".into(), 1),
+            ("A".into(), "old".into(), 2),
+            ("A".into(), "hidden".into(), 3),
+        ])
+        .unwrap();
+        let all = |album: Option<&str>| {
+            let mut out = Vec::new();
+            let mut after: Option<(i64, String)> = None;
+            loop {
+                let page = lib
+                    .download_page(album, after.as_ref().map(|(t, i)| (*t, i.as_str())), 2)
+                    .unwrap();
+                let Some(last) = page.last() else { break };
+                after = Some((last.taken_at, last.id.clone()));
+                out.extend(page.into_iter().map(|p| p.id));
+            }
+            out
+        };
+        assert_eq!(all(None), ["new", "s0", "s1", "s2", "s3", "s4", "old"]);
+        assert_eq!(all(Some("A")), ["s3", "old"]);
+        assert_eq!(lib.download_count(None).unwrap().0, 7);
+        assert_eq!(lib.download_count(Some("A")).unwrap().0, 2);
     }
 
     /// Shared albums' photos waiting, newest first, until each is copied; one photo id in two

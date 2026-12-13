@@ -18,7 +18,7 @@ use crate::queue::{json, last_word, unreadable};
 use quince_core::calendar::Event;
 use quince_core::outbox::Pending;
 use quince_core::Library;
-use quince_icloud::calendar::{EventRepeat, Scope};
+use quince_icloud::calendar::{Answer, EventRepeat, InboxItem, Scope};
 use quince_icloud::Error;
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +43,8 @@ pub fn queue_of(calendar_guid: &str) -> String {
 pub fn service_shown(service: &str) -> &str {
     if service.starts_with(ACCOUNT_QUEUE) {
         CALENDAR
+    } else if service.starts_with(crate::reminders::TASK_QUEUE) {
+        crate::reminders::REMINDERS
     } else {
         service
     }
@@ -109,6 +111,141 @@ pub fn waiting_free(library: &Library, guid: &str) -> quince_core::Result<Option
 pub struct EventDelete {
     pub event: Event,
     pub scope: Option<Scope>,
+}
+
+/// An answer to an invitation given here: Accept, Maybe or Decline, for one occurrence or a
+/// whole series, and the inbox notifications about the event it takes away with it, as
+/// icloud.com takes them.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EventReply {
+    pub event: Event,
+    pub answer: Answer,
+    pub scope: Option<Scope>,
+    #[serde(default)]
+    pub inbox: Vec<String>,
+}
+
+/// A notification taken out of the inbox here (OK), with the event it was about.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InboxDismiss {
+    pub guid: String,
+    pub event: InboxEvent,
+}
+
+/// What a dismissed notification was about, kept so a refused one can say so.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InboxEvent {
+    pub guid: String,
+    pub title: String,
+}
+
+/// Where the library keeps Calendar's inbox as the last pass read it (`app_state`): Apple's
+/// whole list each time, a few dozen notifications at most.
+const INBOX_KEY: &str = "calendar.inbox";
+
+/// Calendar's inbox as Apple last answered it, kept for the window to read offline.
+pub fn store_inbox(library: &mut Library, items: &[InboxItem]) -> quince_core::Result<()> {
+    library.set_state(INBOX_KEY, &json(&items)?)
+}
+
+/// Calendar's inbox as shown: as Apple last answered it, less what was answered or dismissed
+/// here and has not reached Apple yet.
+pub fn inbox(library: &Library) -> quince_core::Result<Vec<InboxItem>> {
+    let stored: Vec<InboxItem> = library
+        .state(INBOX_KEY)?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default();
+    if stored.is_empty() {
+        return Ok(stored);
+    }
+    let mut gone = std::collections::HashSet::new();
+    let mut answered = std::collections::HashSet::new();
+    for p in library.outbox_pending(CALENDAR)? {
+        match p.kind.as_str() {
+            "dismiss" => {
+                if let Ok(d) = serde_json::from_str::<InboxDismiss>(&p.payload) {
+                    gone.insert(d.guid);
+                }
+            }
+            "reply" => {
+                if let Ok(r) = serde_json::from_str::<EventReply>(&p.payload) {
+                    gone.extend(r.inbox);
+                    answered.insert(r.event.guid);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(stored
+        .into_iter()
+        .filter(|i| !gone.contains(&i.guid) && !answered.contains(&i.event_guid))
+        .collect())
+}
+
+/// The answer to event `guid` given here and not yet at Apple, the newest: what the event shows
+/// as this account's answer until Apple has it.
+pub fn waiting_answer(library: &Library, guid: &str) -> quince_core::Result<Option<Answer>> {
+    Ok(library
+        .outbox_pending(CALENDAR)?
+        .into_iter()
+        .filter(|p| p.kind == "reply")
+        .filter_map(|p| serde_json::from_str::<EventReply>(&p.payload).ok())
+        .filter(|r| {
+            r.event.guid == guid
+                || (r.scope == Some(Scope::All)
+                    && quince_icloud::calendar::series_of(&r.event.guid)
+                        == quince_icloud::calendar::series_of(guid))
+        })
+        .map(|r| r.answer)
+        .next_back())
+}
+
+/// An answer given here: shown at once, sent behind. One not yet sent for the same event and
+/// scope is answered again in its place.
+pub fn record_event_reply(library: &mut Library, reply: EventReply) -> quince_core::Result<()> {
+    let guid = reply.event.guid.clone();
+    library.atomically(|l| {
+        let waiting = last_word(l, CALENDAR, &guid, "reply")?.and_then(|p| {
+            serde_json::from_str::<EventReply>(&p.payload)
+                .ok()
+                .map(|r| (p, r))
+        });
+        if let Some((p, before)) = waiting {
+            if p.tries == 0 && before.scope == reply.scope {
+                let mut inbox = before.inbox;
+                inbox.extend(
+                    reply
+                        .inbox
+                        .iter()
+                        .filter(|g| !inbox.contains(g))
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                );
+                let merged = EventReply {
+                    inbox,
+                    ..reply.clone()
+                };
+                if l.outbox_amend(p.id, &json(&merged)?)? {
+                    return Ok(());
+                }
+            }
+        }
+        l.outbox_append(CALENDAR, &guid, "reply", &json(&reply)?)?;
+        Ok(())
+    })
+}
+
+/// A notification dismissed here: gone from the inbox at once, from Apple's behind.
+pub fn record_inbox_dismiss(library: &mut Library, item: &InboxItem) -> quince_core::Result<()> {
+    let d = InboxDismiss {
+        guid: item.guid.clone(),
+        event: InboxEvent {
+            guid: item.event_guid.clone(),
+            title: item.title.clone(),
+        },
+    };
+    library.outbox_append(CALENDAR, &item.guid, "dismiss", &json(&d)?)?;
+    Ok(())
 }
 
 // --- Recording: the desktop's commands. Each records the change and lays it over the library
@@ -425,6 +562,36 @@ pub async fn send(
                 }
                 other => other.map(|()| Vec::new()),
             }
+        }
+        "reply" => {
+            let r: EventReply = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            let ctag = calendar_ctag(&*library.lock().await, &r.event.calendar_guid);
+            let client = CalendarClient::new(http, root, params);
+            let answer = client
+                .reply(&r.event, ctag.as_deref(), r.answer, r.scope)
+                .await?;
+            // Answered: the notifications about it go, as icloud.com takes them away. One that
+            // can't be taken now is taken by the next answer or OK, or stays to be seen.
+            let day = quince_icloud::calendar::day_of(
+                r.event.starts_at,
+                quince_icloud::calendar::event_zone(&r.event).as_deref(),
+            );
+            for guid in &r.inbox {
+                let _ = client.dismiss(guid, &day).await;
+            }
+            Ok(answer
+                .events
+                .into_iter()
+                .filter(|e| e.guid == r.event.guid)
+                .collect())
+        }
+        "dismiss" => {
+            let d: InboxDismiss = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            let today = jiff::Zoned::now().date().to_string();
+            CalendarClient::new(http, root, params)
+                .dismiss(&d.guid, &today)
+                .await
+                .map(|()| Vec::new())
         }
         other => Err(Error::Refused(format!(
             "Skykeep does not know how to send “{other}”."

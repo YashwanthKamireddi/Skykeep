@@ -70,6 +70,8 @@ jobs:
     with:
       test_first: false
       ref: ${{ inputs.tag }}
+      # The package is made from the x64 .msi alone.
+      arm64: false
 
   msix:
     needs: build

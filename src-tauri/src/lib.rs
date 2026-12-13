@@ -35,6 +35,7 @@ mod cpu;
 mod crash;
 mod data_access;
 mod dav;
+mod dav_tasks;
 mod drive_watch;
 mod export;
 mod first_show;
@@ -1393,7 +1394,7 @@ fn trouble_words(t: quince_core::Trouble) -> String {
     .to_string()
 }
 
-fn state_dir(app: &tauri::AppHandle) -> PathBuf {
+pub(crate) fn state_dir(app: &tauri::AppHandle) -> PathBuf {
     let roaming = app
         .path()
         .app_data_dir()
@@ -2560,9 +2561,16 @@ async fn calendar_sync(
 
     // Asked of Apple unlocked; the library is held only to store the answer.
     let _one = CALENDAR_PASS.lock().await;
-    let fetched = quince_icloud::sync::fetch_calendar(&http, &root, params, &from, &to, &timezone)
+    let fetched =
+        quince_icloud::sync::fetch_calendar(&http, &root, params.clone(), &from, &to, &timezone)
+            .await
+            .map_err(|e| e.to_string())?;
+    // Calendar's inbox, as icloud.com reads it beside the window: one small read a pass. Not
+    // answered, the inbox stays as last read.
+    let inbox = quince_icloud::calendar::CalendarClient::new(&http, &root, params)
+        .inbox(&from, &to, &timezone)
         .await
-        .map_err(|e| e.to_string())?;
+        .ok();
     let summary = {
         // Stored as one transaction, so the screens read beside it (`lock_for_pass`).
         let mut library = data.0.lock_for_pass().await;
@@ -2572,6 +2580,9 @@ async fn calendar_sync(
         tokio::task::block_in_place(|| {
             library.atomically(|library| {
                 let summary = quince_icloud::sync::apply_calendar(library, fetched)?;
+                if let Some(inbox) = &inbox {
+                    outbox::store_inbox(library, inbox)?;
+                }
                 outbox::replay(library, outbox::CALENDAR)?;
                 Ok::<_, quince_icloud::Error>(summary)
             })
@@ -2682,10 +2693,116 @@ async fn event_guests(
         return Ok(dav::guests_of(&data, &event).await);
     }
     let (http, root, params) = calendar_context(&auth).await?;
-    quince_icloud::calendar::CalendarClient::new(&http, &root, params)
+    let mut guests = quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .guests(&event)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Answered here and not yet sent: the answer given, not Apple's older one.
+    let waiting = data
+        .0
+        .read(|library| outbox::waiting_answer(library, &guid))
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(answer) = waiting {
+        for g in guests.iter_mut().filter(|g| g.is_me && !g.is_organizer) {
+            g.status = answer.status();
+        }
+    }
+    Ok(guests)
+}
+
+/// Calendar's inbox: invitations, updates, cancellations, guests' answers and changes to shared
+/// calendars, newest first, as the last pass read them, less what was answered or dismissed here.
+#[tauri::command]
+async fn calendar_inbox(
+    data: State<'_, Data>,
+) -> UiResult<Vec<quince_icloud::calendar::InboxItem>> {
+    data.0.read(outbox::inbox).await.map_err(|e| e.to_string())
+}
+
+/// Answer an invitation — Accept, Maybe or Decline — as Calendar does: shown at once, sent
+/// behind (the event saved with this account's answer), and its notifications gone from the
+/// inbox with it. One occurrence of a repeating invitation is answered for itself or the series.
+#[tauri::command]
+async fn event_reply(
+    guid: String,
+    answer: quince_icloud::calendar::Answer,
+    scope: Option<quince_icloud::calendar::Scope>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    use quince_icloud::calendar::{is_occurrence, series_of, Scope};
+    if is_occurrence(&guid) && scope.is_none() {
+        return Err(
+            "This is one occurrence of a repeating event. Say whether the answer is for this event alone."
+                .into(),
+        );
+    }
+    {
+        let mut library = data.0.lock().await;
+        let inbox = outbox::inbox(&library).map_err(|e| e.to_string())?;
+        // The event as the library holds it, or — beyond the days read — as its invitation
+        // describes it, which says where Apple keeps it.
+        let event = match library.event(&guid).map_err(|e| e.to_string())? {
+            Some(event) => event,
+            None => inbox
+                .iter()
+                .find(|i| i.event_guid == guid)
+                .and_then(|i| {
+                    Some(Event {
+                        guid: guid.clone(),
+                        calendar_guid: i.calendar_guid.clone()?,
+                        title: i.title.clone(),
+                        starts_at: i.starts_at?,
+                        ends_at: i.ends_at.or(i.starts_at)?,
+                        all_day: i.all_day,
+                        timezone: i.timezone.clone(),
+                        ..Default::default()
+                    })
+                })
+                .ok_or("That invitation is no longer in your calendar.")?,
+        };
+        if dav::is_account_event(&event) {
+            return Err("Answer this invitation from the calendar it came to.".into());
+        }
+        let series = series_of(&guid);
+        let notes = inbox
+            .iter()
+            .filter(|i| {
+                i.event_guid == guid
+                    || (scope == Some(Scope::All) && series_of(&i.event_guid) == series)
+            })
+            .map(|i| i.guid.clone())
+            .collect();
+        outbox::record_event_reply(
+            &mut library,
+            outbox::EventReply {
+                event,
+                answer,
+                scope,
+                inbox: notes,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    Ok(())
+}
+
+/// Take a notification out of Calendar's inbox (its OK): here at once, at Apple behind.
+#[tauri::command]
+async fn inbox_dismiss(guid: String, data: State<'_, Data>) -> UiResult<()> {
+    {
+        let mut library = data.0.lock().await;
+        let item = outbox::inbox(&library)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|i| i.guid == guid);
+        // Already gone: nothing to take away.
+        let Some(item) = item else { return Ok(()) };
+        outbox::record_inbox_dismiss(&mut library, &item).map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    Ok(())
 }
 
 /// Whether an event shows as free rather than busy, as Apple holds it (Calendar's Show As).
@@ -3620,6 +3737,17 @@ async fn reminder_set_done(
     set_done(&auth, &data, &guid, &list_guid, done).await
 }
 
+/// What only iCloud's lists keep: tags, links, early alerts, sections, a hand order, a repeat
+/// set by rule, a list's icon. A list of another account (dav_tasks.rs) holds tasks, and its
+/// server keeps none of these; the window offers none of them there.
+pub(crate) fn icloud_only(guid: &str) -> UiResult<()> {
+    if quince_core::dav::is_dav(guid) {
+        Err("This list’s server doesn’t keep that.".into())
+    } else {
+        Ok(())
+    }
+}
+
 /// What the window is told when a reminder it acted on is not in the library at all: deleted
 /// on another device and synced away, or still a stand-in for one being added. Not a sentence
 /// for a person — the window answers it by quietly reading the list again (RemindersView).
@@ -3747,6 +3875,7 @@ async fn reminder_set_repeat(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
 
     let reminder = {
@@ -4082,6 +4211,13 @@ async fn reminder_edit(
     {
         let mut library = data.0.lock().await;
         let reminder = reminder_to_write(&library, &guid)?;
+        // A list of another account is another server: a reminder moves only within its own.
+        let account = |list: &str| quince_core::dav::account_of(list).map(str::to_string);
+        if let Some(to) = edit.list_guid.as_deref() {
+            if account(to) != account(&reminder.list_guid) {
+                return Err("A reminder can only move to another list of the same account.".into());
+            }
+        }
         outbox::record_reminder_edit(&mut library, &reminder, &edit).map_err(|e| e.to_string())?;
     }
     outbox::kick();
@@ -4121,9 +4257,14 @@ async fn reminder_list_create(
 async fn reminder_list_rename(
     list_guid: String,
     title: String,
+    app: tauri::AppHandle,
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    // Another account's list is renamed on its own server.
+    if quince_core::dav::is_dav(&list_guid) {
+        return dav::update_list(&app, &data, &list_guid, Some(title.trim()), None).await;
+    }
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::rename_list_cloudkit(
         &http,
@@ -4146,6 +4287,7 @@ async fn reminder_reorder(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::reorder_cloudkit(
         &http,
@@ -4165,9 +4307,14 @@ async fn reminder_reorder(
 async fn reminder_list_colour(
     list_guid: String,
     colour: String,
+    app: tauri::AppHandle,
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    // Another account's list is recoloured on its own server.
+    if quince_core::dav::is_dav(&list_guid) {
+        return dav::update_list(&app, &data, &list_guid, None, Some(&colour)).await;
+    }
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::set_list_colour_cloudkit(
         &http,
@@ -4218,6 +4365,7 @@ async fn reminder_list_emblem(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::set_list_emblem_cloudkit(
         &http,
@@ -4237,6 +4385,7 @@ async fn reminder_list_delete(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::delete_list_cloudkit(&http, &root, params.clone(), &list_guid)
         .await
@@ -5215,7 +5364,7 @@ async fn drive_download(
 }
 
 /// Downloads that can still be stopped, by batch.
-fn downloads_running(
+pub(crate) fn downloads_running(
 ) -> &'static std::sync::Mutex<std::collections::HashMap<String, folder_download::Stop>> {
     static RUNNING: std::sync::OnceLock<
         std::sync::Mutex<std::collections::HashMap<String, folder_download::Stop>>,
@@ -5225,7 +5374,7 @@ fn downloads_running(
 
 /// The downloads running now, by what they are known by (`Journal::key`): the same one twice
 /// at once would write into the one folder from two sides.
-fn downloads_by_key() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+pub(crate) fn downloads_by_key() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
     static RUNNING: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
         std::sync::OnceLock::new();
     RUNNING.get_or_init(Default::default)
@@ -8001,6 +8150,9 @@ macro_rules! with_commands {
                 event_save,
                 event_alerts,
                 event_guests,
+                calendar_inbox,
+                event_reply,
+                inbox_dismiss,
                 event_repeat,
                 calendar_set_default,
                 event_free,
@@ -8068,6 +8220,11 @@ macro_rules! with_commands {
                 photos::photo_video_zoom,
                 photos::photos_set_flag,
                 photos::photos_shared_albums,
+                photos::photos_album_restore,
+                photos::photos_album_put_back,
+                photos::photos_download,
+                photos::photos_downloads_unfinished,
+                photos::photos_download_forget,
                 photos::photos_library,
                 photos::photos_set_library,
                 photos::photos_unlock_hidden,

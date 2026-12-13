@@ -30,6 +30,7 @@
     <string name="action_undo">Urungkan</string>
     <string name="action_edit">Edit</string>
     <string name="action_search">Cari</string>
+    <string name="shortcut_search_notes">Cari di Catatan</string>
     <string name="action_back">Kembali</string>
     <string name="action_close">Tutup</string>
     <string name="action_continue">Lanjutkan</string>
@@ -157,6 +158,15 @@
     <item quantity="other">Sekitar %1$d foto dan video lagi yang belum dicadangkan.</item>
     </plurals>
     <string name="main_back_up_existing">Cadangkan Foto yang Sudah Ada di Ponsel Ini</string>
+    <string name="keep_section">Salinan di Ponsel Ini</string>
+    <string name="keep_photos">Foto dan Video</string>
+    <string name="keep_photos_detail">Setiap file asli di Pictures/Skykeep, tempat galeri dan app lain menemukannya.</string>
+    <string name="keep_drive_detail">Setiap file di Download/Skykeep, dalam foldernya, diperbarui saat berubah di iCloud.</string>
+    <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
+    <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="other">%1$d dari %2$d foto disalin</item>
+    </plurals>
     <string name="main_mobile_data">Gunakan data seluler</string>
     <string name="main_mobile_data_detail">Nonaktif: foto menunggu Wi-Fi.</string>
     <string name="main_while_charging">Hanya saat mengisi daya</string>
@@ -231,7 +241,14 @@
     <string name="notes_unpin">Lepas Sematan</string>
     <string name="notes_move_to_folder">Pindahkan ke Folder</string>
     <string name="notes_delete_now">Hapus Sekarang</string>
-    <string name="notes_locked_body">Catatan ini terkunci. Buka di perangkat Apple dengan kata sandinya.</string>
+    <string name="notes_locked_title">Catatan ini terkunci</string>
+    <string name="notes_locked_lede">Masukkan kata sandi catatan untuk membacanya.</string>
+    <string name="notes_password">Kata Sandi</string>
+    <string name="notes_unlock">Buka Kunci</string>
+    <string name="notes_unlocking">Membuka kunci…</string>
+    <string name="notes_wrong_password">Kata sandi tersebut tidak cocok. Coba lagi.</string>
+    <string name="notes_hint">Petunjuk: %1$s</string>
+    <string name="notes_lock_now">Kunci Sekarang</string>
     <string name="notes_here_now">Folder saat ini</string>
     <string name="notes_attachment_unreadable">Lampiran ini tidak dapat dibaca dari iCloud.</string>
     <string name="notes_attachment_not_downloaded">Lampiran ini tidak dapat diunduh dari iCloud.</string>

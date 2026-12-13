@@ -15,6 +15,32 @@ use serde::{Deserialize, Serialize};
 /// The queue Reminders' changes wait in.
 pub const REMINDERS: &str = "reminders";
 
+/// Where the queue of a calendar account's lists of tasks (CalDAV, `quince_core::dav`) is
+/// named: one each, so a server that is down holds up only its own changes.
+pub const TASK_QUEUE: &str = "davtasks:";
+
+/// The queue of the lists of tasks of the calendar account `id`.
+pub fn task_queue(id: &str) -> String {
+    format!("{TASK_QUEUE}{id}")
+}
+
+/// The queue a change to a reminder in this list waits in: iCloud's, or its account's.
+pub fn queue_of(list_guid: &str) -> String {
+    quince_core::dav::account_of(list_guid).map_or_else(|| REMINDERS.to_string(), task_queue)
+}
+
+/// A new reminder's name: Apple's record name, or for another account's list the list's guid
+/// and the name its file will have, so its guid is known before the server has it.
+fn new_name(list_guid: &str) -> String {
+    let apple = quince_icloud::reminders::new_reminder_name();
+    if quince_core::dav::is_dav(list_guid) {
+        let uuid = apple.rsplit('/').next().unwrap_or(&apple);
+        format!("{list_guid}:{uuid}")
+    } else {
+        apple
+    }
+}
+
 /// The `app_state` key holding the list a reminder was last added to: where one asked for with
 /// no list goes (the quick capture, the command line, a connected AI app).
 pub const LAST_LIST: &str = "reminders_last_list";
@@ -204,9 +230,14 @@ pub fn record_reminder_create(
     library: &mut Library,
     create: &Create,
 ) -> quince_core::Result<String> {
-    let guid = quince_icloud::reminders::new_reminder_name();
+    let guid = new_name(&create.list_guid);
     library.atomically(|l| {
-        l.outbox_append(REMINDERS, &guid, "create", &json(create)?)?;
+        l.outbox_append(
+            &queue_of(&create.list_guid),
+            &guid,
+            "create",
+            &json(create)?,
+        )?;
         lay_create(l, &guid, create)?;
         Ok(guid.clone())
     })
@@ -237,9 +268,10 @@ pub fn record_reminder_edit(
     reminder: &Reminder,
     edit: &ReminderEdit,
 ) -> quince_core::Result<()> {
+    let queue = queue_of(&reminder.list_guid);
     library.atomically(|l| {
         let fresh = Edit::new(edit, &reminder.list_guid);
-        let waiting = last_word(l, REMINDERS, &reminder.guid, "edit")?
+        let waiting = last_word(l, &queue, &reminder.guid, "edit")?
             .filter(|p| p.tries == 0)
             .and_then(|p| {
                 serde_json::from_str::<Edit>(&p.payload)
@@ -251,7 +283,7 @@ pub fn record_reminder_edit(
             None => false,
         };
         if !amended {
-            l.outbox_append(REMINDERS, &reminder.guid, "edit", &json(&fresh)?)?;
+            l.outbox_append(&queue, &reminder.guid, "edit", &json(&fresh)?)?;
         }
         lay_edit(l, &reminder.guid, &fresh)
     })
@@ -293,7 +325,12 @@ pub fn record_reminder_delete_kept(
             reminder: reminder.clone(),
             children,
         };
-        l.outbox_append(REMINDERS, &reminder.guid, "delete", &json(&delete)?)?;
+        l.outbox_append(
+            &queue_of(&reminder.list_guid),
+            &reminder.guid,
+            "delete",
+            &json(&delete)?,
+        )?;
         lay_delete(l, &delete)?;
         Ok(delete)
     })
@@ -307,16 +344,14 @@ pub fn record_reminder_delete_kept(
 pub fn record_reminder_restore(library: &mut Library, deleted: &Delete) -> quince_core::Result<()> {
     library.atomically(|l| {
         let guid = &deleted.reminder.guid;
-        let waiting = l
-            .outbox_waiting(REMINDERS, guid, "delete")?
-            .into_iter()
-            .last();
+        let queue = queue_of(&deleted.reminder.list_guid);
+        let waiting = l.outbox_waiting(&queue, guid, "delete")?.into_iter().last();
         let withdrawn = match waiting {
             Some(p) => l.outbox_withdraw(p.id)?,
             None => false,
         };
         if !withdrawn {
-            l.outbox_append(REMINDERS, guid, "restore", &json(deleted)?)?;
+            l.outbox_append(&queue, guid, "restore", &json(deleted)?)?;
         }
         lay_restore(l, deleted)
     })
@@ -379,7 +414,12 @@ pub fn record_reminder_advance(
             from_due: reminder.due_at,
             at,
         };
-        l.outbox_append(REMINDERS, &reminder.guid, "advance", &json(&advance)?)?;
+        l.outbox_append(
+            &queue_of(&reminder.list_guid),
+            &reminder.guid,
+            "advance",
+            &json(&advance)?,
+        )?;
         lay_advance(l, &reminder.guid, &advance)
     })
 }
@@ -430,7 +470,12 @@ pub fn record_reminder_tick(
     // back by the next pass.
     library.atomically(|l| {
         l.set_reminder_completed(&reminder.guid, done.then_some(at))?;
-        l.outbox_push(REMINDERS, &reminder.guid, "done", &payload)?;
+        l.outbox_push(
+            &queue_of(&reminder.list_guid),
+            &reminder.guid,
+            "done",
+            &payload,
+        )?;
         Ok(())
     })
 }
@@ -446,7 +491,10 @@ pub fn record_list_sort(
         sorting: sorting.to_string(),
     })?;
     library.atomically(|l| {
-        l.outbox_push(REMINDERS, list_guid, "sort", &payload)?;
+        // Another account's server keeps no order of its own: the choice is kept here.
+        if !quince_core::dav::is_dav(list_guid) {
+            l.outbox_push(REMINDERS, list_guid, "sort", &payload)?;
+        }
         l.set_reminder_list_sorting(list_guid, sorting)
     })
 }

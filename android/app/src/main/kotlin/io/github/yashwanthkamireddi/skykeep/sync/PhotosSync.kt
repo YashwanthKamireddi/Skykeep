@@ -41,7 +41,11 @@ internal fun photosPass(context: Context, engine: uniffi.quince_mobile.AccountIn
     if (done.refused.isNotEmpty()) add(context.count(R.plurals.sync_refused, done.refused.size, done.refused.first()))
   }.joinToString(SAID_JOIN)
   Outcome.record(context, authority, true, said, paused = done.paused)
-  if (!done.paused) kotlinx.coroutines.runBlocking { PhotoBackup.now(context) }
+  if (!done.paused) kotlinx.coroutines.runBlocking {
+    PhotoBackup.now(context)
+    // The photos just read kept on the phone too, when asked for (KeepCopies).
+    KeepCopies.now(context)
+  }
   when {
     done.more -> Pass.More
     // Changes still waiting (Apple busy or unreachable): again, with the work's backoff.

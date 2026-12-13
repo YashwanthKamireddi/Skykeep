@@ -238,6 +238,11 @@
     "daysPerWeek": "每週天數",
     "dayStartsAt": "一天開始於",
     "dayEndsAt": "一天結束於",
+    "alternateCalendar": "其他曆法",
+    "alternateOff": "關閉",
+    "alternateChinese": "農曆",
+    "alternateHebrew": "希伯來曆",
+    "alternateIslamic": "伊斯蘭曆",
     "midnight": "午夜",
     "openAtLogin": "登入時打開",
     "openAtLoginDesc": "在背景啟動，讓提示準時響起、變更保持同步",
@@ -459,7 +464,9 @@
     },
     "calendar": {
       "save": "對行程的變更",
-      "delete": "行程的刪除"
+      "delete": "行程的刪除",
+      "reply": "對邀請的回覆",
+      "dismiss": "已清除的通知"
     },
     "photos": {
       "favorite": "對「喜好項目」的變更",
@@ -620,6 +627,8 @@
     "foldSection": "收合標題",
     "unfoldSection": "展開標題",
     "openInWindow": "在新視窗中打開備忘錄",
+    "showFoldersIn": "顯示「{name}」中的檔案夾",
+    "hideFoldersIn": "隱藏「{name}」中的檔案夾",
     "movedNamed": "已將「{name}」移到「最近刪除」"
   },
   "photos": {
@@ -850,7 +859,14 @@
     "burstPlace": "連拍 · 第 {n} 張，共 {count} 張",
     "timeLeft": "還剩 {time}",
     "deletedOne": "已刪除 {count} 個項目",
-    "deletedMany": "已刪除 {count} 個項目"
+    "deletedMany": "已刪除 {count} 個項目",
+    "removedOne": "已從「{album}」中移除 {count} 個項目",
+    "removedMany": "已從「{album}」中移除 {count} 個項目",
+    "deletedNamed": "已刪除「{name}」",
+    "downloadAlbum": "下載相簿…",
+    "downloadLibrary": "下載圖庫…",
+    "chooseDownloadFolder": "選擇儲存照片的位置",
+    "iCloudPhotos": "iCloud 照片"
   },
   "reminders": {
     "suggestDone": "此列表中已完成的提醒事項",
@@ -1376,7 +1392,33 @@
     "rowFifthAlert": "第五個提醒",
     "thirdAlert": "第三個提示",
     "fourthAlert": "第四個提示",
-    "fifthAlert": "第五個提示"
+    "fifthAlert": "第五個提示",
+    "invite": {
+      "accept": "接受",
+      "maybe": "可能",
+      "decline": "拒絕",
+      "yourAnswer": "你的回覆",
+      "seriesTitle": "回覆此行程還是所有行程？",
+      "seriesBody": "你正在回覆一個重複行程。要只回覆此行程，還是回覆它的所有重複？"
+    },
+    "inbox": {
+      "title": "收件匣",
+      "show": "顯示收件匣",
+      "showCountOne": "顯示收件匣，{count} 個邀請",
+      "showCountMany": "顯示收件匣，{count} 個邀請",
+      "empty": "沒有通知",
+      "unknown": "某人",
+      "ok": "好",
+      "from": "來自 {name}",
+      "updatedBy": "{name} 已更新",
+      "cancelled": "{name} 已取消",
+      "repliedAccepted": "{name} 接受了你的邀請",
+      "repliedDeclined": "{name} 拒絕了你的邀請",
+      "repliedMaybe": "{name} 對你的邀請回覆了「可能」",
+      "added": "{name} 已加入「{calendar}」",
+      "changed": "{name} 已在「{calendar}」中更改",
+      "deleted": "{name} 已從「{calendar}」中刪除"
+    }
   },
   "contacts": {
     "title": "聯絡人",

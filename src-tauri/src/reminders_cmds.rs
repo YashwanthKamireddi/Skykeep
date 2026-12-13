@@ -301,6 +301,7 @@ pub async fn reminder_tag_add(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let made = details::add_tag_cloudkit(&http, &root, params.clone(), &guid, &name).await;
     finish(made.map(|_| ()), &http, &root, params, &data).await
@@ -314,6 +315,7 @@ pub async fn reminder_tag_remove(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let done = details::remove_tag_cloudkit(&http, &root, params.clone(), &guid, &name).await;
     finish(done, &http, &root, params, &data).await
@@ -327,6 +329,7 @@ pub async fn reminder_url_set(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let url = url.filter(|u| !u.trim().is_empty());
     let done = details::set_url_cloudkit(&http, &root, params.clone(), &guid, url.as_deref()).await;
@@ -343,6 +346,7 @@ pub async fn reminder_early_alert_set(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let account = {
         let library = data.0.lock().await;
         library.early_alert_account().map_err(|e| e.to_string())?
@@ -369,6 +373,7 @@ pub async fn reminder_section_create(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<ReminderSection> {
+    crate::icloud_only(&list_guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let made =
         details::create_section_cloudkit(&http, &root, params.clone(), &list_guid, &title).await;
@@ -389,6 +394,7 @@ pub async fn reminder_section_rename(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let done = details::rename_section_cloudkit(&http, &root, params.clone(), &guid, &title).await;
     finish(done, &http, &root, params, &data).await
@@ -404,6 +410,7 @@ pub async fn reminder_section_move(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&list_guid)?;
     {
         let mut library = data.0.lock().await;
         library

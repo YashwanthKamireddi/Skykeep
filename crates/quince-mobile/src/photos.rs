@@ -139,13 +139,15 @@ pub struct PAlbum {
     pub parent: Option<String>,
 }
 
-/// Which picture of a photo: the grid's, the viewer's, the whole one for zooming, or its film.
+/// Which picture of a photo: the grid's, the viewer's, the whole one for zooming, its film, or
+/// the original file as it was taken (a copy kept where other apps see it, keep.rs).
 #[derive(uniffi::Enum)]
 pub enum PSize {
     Thumb,
     Medium,
     Full,
     Video,
+    Original,
 }
 
 /// How a photo backed up from the phone went.
@@ -635,6 +637,7 @@ impl Account {
             PSize::Medium => l.medium.clone().or_else(|| l.full.clone()),
             PSize::Full => l.full.clone().or_else(|| l.medium.clone()),
             PSize::Video => l.video.clone(),
+            PSize::Original => l.original.clone(),
         };
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(failed)?;

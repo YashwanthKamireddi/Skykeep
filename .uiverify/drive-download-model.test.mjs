@@ -4,7 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NAMED, apply, finish, heading, newLine, pausedLine, view } from "../src/lib/downloadModel.ts";
-import { wordsNow } from "../src/lib/i18n.ts";
+import { loadLanguage, wordsNow } from "../src/lib/i18n.ts";
+
+// Read first, as a window reads its language before it draws (main.tsx).
+await loadLanguage("en");
 
 const words = wordsNow();
 

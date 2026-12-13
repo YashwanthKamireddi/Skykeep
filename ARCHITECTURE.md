@@ -198,7 +198,11 @@ window is Settings; another app asked for from either opens in its own window.
   `events` tables, with guids starting `quince:dav:`. `dav_resources` keeps each event's
   iCalendar text as the server has it, and edits are applied to that text line by line
   (`quince_icloud::ical_edit`) and sent with `If-Match`, so nothing Skykeep has no field for
-  is lost.
+  is lost. The same account's lists of tasks (collections holding `VTODO`) are read in the same
+  pass and shown in Reminders (`dav_tasks.rs`): ordinary `reminder_lists` and `reminders` rows,
+  each task's text in `dav_tasks`, changes recorded by `quince_sync::reminders` into the
+  account's own queue (`davtasks:<id>`) and written to that text (`quince_icloud::vtodo`). A
+  pass over iCloud never deletes another account's calendars, lists or reminders.
 - **System integration:** reminder alerts (`alerts.rs`, `notices.rs`), GNOME and KRunner search
   (`search_provider.rs`), Calendar and Reminders for desktop widgets over D-Bus
   (`today_bus.rs`, docs/dbus.md), open at login (`login.rs`), Windows taskbar and jump list
@@ -294,7 +298,7 @@ How each service lands on the phone:
 | Service | Apple side (`quince-icloud/src/`) | Library (`quince-core/src/`) | Shared (`quince-sync`) | Desktop (`src-tauri/src/`) | Window (`src/screens/`) | Android (`.../skykeep/`) |
 |---|---|---|---|---|---|---|
 | Notes | `notes.rs`, `topotext.rs` (CRDT), `ckdocument.rs`, `table.rs`, `notes_attach.rs`, `notes_locked.rs` | `notes.rs` | `notes.rs` | `notes_cmds.rs`, `lib.rs` | `NotesView.tsx`, `notes/` | `sync/NotesSync.kt`, `ui/Notes.kt` |
-| Reminders | `reminders.rs`, `reminders_details.rs`, `reminders_more.rs` | `reminders.rs`, `alarms.rs` | `reminders.rs` | `reminders_cmds.rs`, `alerts.rs` | `RemindersView.tsx` | `sync/RemindersSync.kt`, `sync/ReminderAlerts.kt`, `ui/Reminders.kt` |
+| Reminders | `reminders.rs`, `reminders_details.rs`, `reminders_more.rs`, `vtodo.rs` | `reminders.rs`, `alarms.rs`, `dav.rs` | `reminders.rs` | `reminders_cmds.rs`, `alerts.rs`, `dav_tasks.rs` | `RemindersView.tsx` | `sync/RemindersSync.kt`, `sync/ReminderAlerts.kt`, `ui/Reminders.kt` |
 | Calendar | `calendar.rs`, `sync.rs`, `rrule.rs`, `calendar_feeds.rs`, `occasions.rs`, `caldav.rs`, `ical_edit.rs` | `calendar.rs`, `dav.rs` | `calendar.rs` | `lib.rs` (`calendar_*`), `dav.rs`, `outbox.rs` | `calendar/` | `sync/CalendarSync.kt`, `ui/NotSent.kt` |
 | Contacts | `contacts.rs`, `contacts_address.rs`, `contacts_merge.rs` | `contacts.rs`, `contacts_labels.rs`, `contacts_merge.rs` | `contacts.rs` | `contacts_cmds.rs`, `contacts_merge.rs`, `outbox.rs` | `ContactsView.tsx`, `contacts/` | `sync/ContactsSync.kt`, `sync/GroupsSync.kt`, `ui/NotSent.kt` |
 | Drive | `drive.rs`, `drive_changes.rs` | `drive.rs` | none (`quince-vfs`) | `mount.rs`, `drive_watch.rs`, `folder_download.rs` | `DriveView.tsx` | `sync/DriveProvider.kt`, `sync/DriveFiles.kt`, `ui/Drive.kt` |

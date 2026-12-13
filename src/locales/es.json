@@ -238,6 +238,11 @@
     "daysPerWeek": "Días por semana",
     "dayStartsAt": "El día empieza a las",
     "dayEndsAt": "El día termina a las",
+    "alternateCalendar": "Calendario alternativo",
+    "alternateOff": "No",
+    "alternateChinese": "Chino",
+    "alternateHebrew": "Hebreo",
+    "alternateIslamic": "Islámico",
     "midnight": "Medianoche",
     "openAtLogin": "Abrir al iniciar sesión",
     "openAtLoginDesc": "Se inicia en segundo plano, para que suenen los avisos y se sincronicen los cambios",
@@ -459,7 +464,9 @@
     },
     "calendar": {
       "save": "un cambio en un evento",
-      "delete": "la eliminación de un evento"
+      "delete": "la eliminación de un evento",
+      "reply": "una respuesta a una invitación",
+      "dismiss": "una notificación descartada"
     },
     "photos": {
       "favorite": "un cambio en Favoritas",
@@ -620,6 +627,8 @@
     "unfoldSection": "Expandir encabezado",
     "resizeList": "Cambiar el ancho de la lista de notas",
     "openInWindow": "Abrir nota en una ventana nueva",
+    "showFoldersIn": "Mostrar las carpetas de {name}",
+    "hideFoldersIn": "Ocultar las carpetas de {name}",
     "movedNamed": "Se ha movido “{name}” a “Recién eliminado”"
   },
   "photos": {
@@ -850,7 +859,14 @@
     "burstPlace": "Ráfaga · {n} de {count}",
     "timeLeft": "Quedan {time}",
     "deletedOne": "{count} elemento eliminado",
-    "deletedMany": "{count} elementos eliminados"
+    "deletedMany": "{count} elementos eliminados",
+    "removedOne": "{count} elemento quitado de “{album}”",
+    "removedMany": "{count} elementos quitados de “{album}”",
+    "deletedNamed": "“{name}” eliminado",
+    "downloadAlbum": "Descargar álbum…",
+    "downloadLibrary": "Descargar fototeca…",
+    "chooseDownloadFolder": "Elige dónde guardar las fotos",
+    "iCloudPhotos": "Fotos de iCloud"
   },
   "reminders": {
     "others": "Otros",
@@ -1376,7 +1392,33 @@
     "rowFifthAlert": "5.ª alerta",
     "thirdAlert": "Tercera alerta",
     "fourthAlert": "Cuarta alerta",
-    "fifthAlert": "Quinta alerta"
+    "fifthAlert": "Quinta alerta",
+    "invite": {
+      "accept": "Aceptar",
+      "maybe": "Quizá",
+      "decline": "Rechazar",
+      "yourAnswer": "Tu respuesta",
+      "seriesTitle": "¿Responder a este evento o a todos los eventos?",
+      "seriesBody": "Estás respondiendo a un evento que se repite. ¿Quieres responder solo a este evento o a todas sus repeticiones?"
+    },
+    "inbox": {
+      "title": "Buzón",
+      "show": "Mostrar el buzón",
+      "showCountOne": "Mostrar el buzón, {count} invitación",
+      "showCountMany": "Mostrar el buzón, {count} invitaciones",
+      "empty": "No hay notificaciones",
+      "unknown": "Alguien",
+      "ok": "OK",
+      "from": "De {name}",
+      "updatedBy": "Actualizado por {name}",
+      "cancelled": "Cancelado por {name}",
+      "repliedAccepted": "{name} ha aceptado tu invitación",
+      "repliedDeclined": "{name} ha rechazado tu invitación",
+      "repliedMaybe": "{name} ha respondido «Quizá» a tu invitación",
+      "added": "{name} lo ha añadido a {calendar}",
+      "changed": "{name} lo ha cambiado en {calendar}",
+      "deleted": "{name} lo ha eliminado de {calendar}"
+    }
   },
   "contacts": {
     "mergeSelected": "Fusionar tarjetas seleccionadas",

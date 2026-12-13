@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, DOWNLOAD, messageOf, type DownloadEvent, type DriveItem } from "./ipc";
+import { api, DOWNLOAD, messageOf, type DownloadEvent, type DownloadReport, type DriveItem } from "./ipc";
 import { apply, finish, newLine, pausedLine, type DownloadLine } from "./downloadModel";
 
 const lines = new Map<string, DownloadLine>();
@@ -51,13 +51,25 @@ function hear(): Promise<void> {
  * tray as it goes, and what it came to stays there until the tray is closed.
  */
 export async function startDownload(items: DriveItem[], title: string): Promise<void> {
-  const batch = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const line = newLine(batch, title, items);
-  lines.set(batch, line);
+  return run(newLine(newBatch(), title, items), (batch) => api.driveDownloadItems(batch, title, items));
+}
+
+/**
+ * Save an album, or the whole library (`album` null), into `folder`, just chosen — or, with
+ * `folder` null, go on with it in the folder it went into before. Shown in the same tray.
+ */
+export async function startPhotosDownload(album: string | null, title: string, folder: string | null): Promise<void> {
+  return run(newLine(newBatch(), title, [], { album }), (batch) => api.photosDownload(batch, album, folder));
+}
+
+const newBatch = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+async function run(line: DownloadLine, go: (batch: string) => Promise<DownloadReport>): Promise<void> {
+  lines.set(line.batch, line);
   changed();
   await hear();
   try {
-    finish(line, await api.driveDownloadItems(batch, title, items), null);
+    finish(line, await go(line.batch), null);
   } catch (e) {
     finish(line, null, messageOf(e));
   }
@@ -69,6 +81,7 @@ export function downloadAgain(batch: string): Promise<void> {
   const line = lines.get(batch);
   if (!line) return Promise.resolve();
   lines.delete(batch);
+  if (line.photos) return startPhotosDownload(line.photos.album, line.title, null);
   return startDownload(line.items, line.title);
 }
 
@@ -79,9 +92,10 @@ export function cancelDownload(batch: string): Promise<void> {
 
 /** No longer offer to go on with this download; what it saved stays where it is. */
 export function forgetDownload(batch: string, key: string): Promise<void> {
+  const photos = Boolean(lines.get(batch)?.photos);
   lines.delete(batch);
   changed();
-  return api.driveDownloadForget(key).catch(() => {});
+  return (photos ? api.photosDownloadForget(key) : api.driveDownloadForget(key)).catch(() => {});
 }
 
 /** Close the finished lines; any still running stay. */
@@ -102,6 +116,15 @@ export async function offerUnfinished(): Promise<void> {
     for (const u of await api.driveDownloadsUnfinished()) {
       const batch = `unfinished:${u.key}`;
       if (!lines.has(batch)) lines.set(batch, pausedLine(u.key, u.title, u.items, u.saved));
+    }
+    changed();
+  } catch {
+    // Nothing to offer.
+  }
+  try {
+    for (const u of await api.photosDownloadsUnfinished()) {
+      const batch = `unfinished:${u.key}`;
+      if (!lines.has(batch)) lines.set(batch, pausedLine(u.key, u.title, [], u.saved, { album: u.album }));
     }
     changed();
   } catch {

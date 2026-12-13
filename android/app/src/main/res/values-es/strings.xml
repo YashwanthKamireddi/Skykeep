@@ -1,0 +1,749 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="send_to_iphone">Enviar al iPhone</string>
+    <string name="widget_reminders_name">Recordatorios</string>
+    <string name="widget_reminders_description">Consulta, completa y añade recordatorios de iCloud desde la pantalla de inicio</string>
+    <string name="widget_quick_add_name">Recordatorio rápido</string>
+    <string name="widget_quick_add_description">Añade un recordatorio de iCloud con un toque y consulta cuántos quedan pendientes</string>
+    <string name="widget_agenda_name">Agenda</string>
+    <string name="widget_agenda_description">Los próximos eventos de tus calendarios de iCloud sincronizados</string>
+
+    <string name="app_notes">Notas</string>
+    <string name="app_reminders">Recordatorios</string>
+    <string name="app_photos">Fotos</string>
+    <string name="app_drive">Drive</string>
+    <string name="app_calendar">Calendario</string>
+    <string name="app_contacts">Contactos</string>
+    <string name="icloud_drive">iCloud Drive</string>
+    <string name="recently_deleted">Eliminado recientemente</string>
+    <string name="home">Inicio</string>
+
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_done">OK</string>
+    <string name="action_try_again">Reintentar</string>
+    <string name="action_discard">Descartar</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_add">Añadir</string>
+    <string name="action_remove">Quitar</string>
+    <string name="action_undo">Deshacer</string>
+    <string name="action_edit">Editar</string>
+    <string name="action_search">Buscar</string>
+    <string name="shortcut_search_notes">Buscar en Notas</string>
+    <string name="action_back">Atrás</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_continue">Continuar</string>
+    <string name="action_not_now">Ahora no</string>
+    <string name="action_ok">Aceptar</string>
+    <string name="action_allow">Permitir</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_rename">Renombrar</string>
+    <string name="action_sync_now">Sincronizar ahora</string>
+    <string name="settings">Ajustes</string>
+    <string name="new_folder">Nueva carpeta</string>
+
+    <string name="day_today">Hoy</string>
+    <string name="day_tomorrow">Mañana</string>
+    <string name="day_yesterday">Ayer</string>
+    <string name="all_day">Todo el día</string>
+
+    <!-- Home, setup, sign-in and settings -->
+    <string name="main_sentences">%1$s %2$s</string>
+
+    <string name="setup_welcome_title">Tu iCloud, en Android</string>
+    <string name="setup_welcome_lede">Recordatorios, Notas, Fotos e iCloud Drive en Skykeep; tus contactos y calendarios en las apps de este teléfono. Todo sincronizado con tu iPhone, iPad y Mac, en ambos sentidos.</string>
+    <string name="setup_fact_offline">Funciona sin conexión. Todo se abre desde este teléfono, y los cambios se envían cuando vuelves a estar en línea.</string>
+    <string name="setup_fact_private">Tus datos solo van a Apple. Sin cuenta de Skykeep, sin anuncios, sin rastreo.</string>
+    <string name="setup_fact_free">Gratuito y de código abierto, creado por un desarrollador independiente. No lo ha creado Apple ni tiene relación con Apple.</string>
+    <string name="setup_get_started">Empezar</string>
+    <string name="setup_access_title">Contactos y Calendario</string>
+    <string name="setup_access_lede">Skykeep pone tus contactos y calendarios de iCloud en las apps Contactos y Calendario de este teléfono, y envía de vuelta lo que cambies allí. Android te pide que lo permitas.</string>
+    <string name="setup_access_not_now">Ahora no: Recordatorios, Notas, Fotos y Drive siguen funcionando, y puedes permitirlo más tarde desde Inicio.</string>
+    <string name="setup_all_set">Todo listo</string>
+    <string name="setup_bringing_in">Trayendo tu iCloud</string>
+    <string name="setup_waiting">En espera</string>
+    <string name="setup_from_now_on">A partir de ahora, Skykeep se sincroniza aproximadamente cada hora, y justo después de cada cambio que hagas. Los recordatorios que venzan pronto te avisarán aquí.</string>
+    <string name="setup_use_phone">Puedes usar el teléfono mientras esto termina.</string>
+    <string name="setup_open_skykeep">Abrir Skykeep</string>
+    <string name="setup_continue_background">Continuar en segundo plano</string>
+
+    <string name="signin_title">Inicia sesión con tu cuenta de Apple</string>
+    <string name="signin_apple_id">Correo electrónico o número de teléfono</string>
+    <string name="signin_password">Contraseña</string>
+    <string name="signin_hide">Ocultar</string>
+    <string name="signin_show">Mostrar</string>
+    <string name="signin_sign_in">Iniciar sesión</string>
+    <string name="signin_forgot">¿Has olvidado la contraseña? (abre la página de Apple)</string>
+    <string name="signin_how_title">Qué se hace con tu contraseña</string>
+    <string name="signin_how_body">Skykeep inicia sesión igual que el propio inicio de sesión de Apple (SRP): demuestra tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu contraseña y tus datos solo van a Apple.</string>
+    <string name="signin_not_apple">Skykeep no lo ha creado Apple ni tiene relación con Apple.</string>
+    <string name="signin_code_title">Introduce el código</string>
+    <string name="signin_security_key">Esta cuenta de Apple inicia sesión con una llave de seguridad, que Skykeep aún no puede usar. Inicia sesión en icloud.com en un navegador con tu llave.</string>
+    <string name="signin_too_many_codes">Apple ha enviado demasiados códigos por ahora. Espera un rato y vuelve a intentarlo.</string>
+    <string name="signin_code_texted">Apple ha enviado un código de seis dígitos por SMS al %1$s. Escríbelo aquí.</string>
+    <string name="signin_code_devices">Apple ha enviado un código de seis dígitos a tu iPhone, iPad o Mac. Permite allí el inicio de sesión y escribe el código aquí.</string>
+    <string name="signin_no_devices">Apple no puede enviar un código a un dispositivo Apple para esta cuenta. Recibe uno por SMS.</string>
+    <string name="signin_code">Código</string>
+    <string name="signin_send_new_code">Enviar un código nuevo</string>
+    <string name="signin_text_code_to">Enviar un código por SMS al %1$s</string>
+    <string name="signin_different_account">Usar otra cuenta</string>
+    <string name="signin_engine_fault">Skykeep no ha podido terminar de iniciar sesión. Vuelve a intentarlo.</string>
+
+    <string name="main_offline">Sin conexión. Todo lo que hay aquí está en este teléfono, y los cambios que hagas se enviarán cuando vuelvas a estar en línea.</string>
+    <string name="main_allow_access">Permite Contactos y Calendario para que Skykeep pueda añadir tus contactos y calendarios de iCloud a este teléfono.</string>
+    <plurals name="main_held">
+    <item quantity="one">%1$d cambio te está esperando. Han cambiado más cosas de lo habitual a la vez, así que Skykeep lo ha retenido por seguridad.</item>
+    <item quantity="many">%1$d cambios te están esperando. Han cambiado más cosas de lo habitual a la vez, así que Skykeep los ha retenido por seguridad.</item>
+    <item quantity="other">%1$d cambios te están esperando. Han cambiado más cosas de lo habitual a la vez, así que Skykeep los ha retenido por seguridad.</item>
+    </plurals>
+    <string name="main_apply_them">Aplicarlos</string>
+    <plurals name="main_not_sent">
+    <item quantity="one">iCloud no ha aceptado %1$d cambio. Se conserva para ti en Ajustes.</item>
+    <item quantity="many">iCloud no ha aceptado %1$d cambios. Se conservan para ti en Ajustes.</item>
+    <item quantity="other">iCloud no ha aceptado %1$d cambios. Se conservan para ti en Ajustes.</item>
+    </plurals>
+    <string name="main_review">Revisar</string>
+    <string name="main_battery_notice">Skykeep lleva dos días sin sincronizarse. Los teléfonos %1$s pueden pausar las apps que no se abren a menudo. Permite que Skykeep funcione en segundo plano para que todo siga actualizado.</string>
+    <string name="main_battery_settings">Ajustes de batería</string>
+    <string name="main_how_on">Cómo hacerlo en %1$s</string>
+    <string name="main_drive_used">%1$s de %2$s usados</string>
+    <string name="main_drive_files_open">Los archivos se abren cuando los necesitas</string>
+    <string name="main_drive_files_app">También en la app Archivos</string>
+    <string name="main_your_data">Tus datos</string>
+    <string name="main_adp_waiting">Mira tu iPhone, iPad o Mac y aprueba Skykeep. Skykeep sincronizará %1$s en cuanto lo hagas.</string>
+    <string name="main_adp_web_off">La protección de datos avanzada está activada y “Acceder a los datos de iCloud en la web” está desactivado. Actívalo en los ajustes de iCloud de tu iPhone para sincronizar aquí.</string>
+    <string name="main_icloud_terms">Apple ha actualizado los Términos y condiciones de iCloud. Inicia sesión en icloud.com en un navegador y acéptalos: Skykeep volverá a sincronizarse por sí solo.</string>
+    <string name="main_icloud_repair">Apple necesita un paso más en tu cuenta de Apple. Inicia sesión en icloud.com en un navegador y complétalo: Skykeep volverá a sincronizarse por sí solo.</string>
+    <string name="main_adp_not_sent">Apple no ha podido mostrar la solicitud en tus dispositivos. Asegúrate de que tu iPhone tiene la sesión iniciada en iCloud y vuelve a intentarlo.</string>
+    <string name="main_adp_held">La protección de datos avanzada retiene %1$s hasta que apruebes Skykeep en uno de tus dispositivos. Todo lo que hay en este teléfono se queda.</string>
+    <string name="main_waiting_for_approval">Esperando aprobación</string>
+    <string name="main_approve_on_iphone">Aprobar en tu iPhone</string>
+    <string name="main_syncing">Sincronizando</string>
+    <string name="main_setting_up">Configurando</string>
+    <string name="main_not_synced_yet">Aún no sincronizado</string>
+    <string name="main_waiting_for_your_approval">Esperando tu aprobación</string>
+    <string name="main_up_to_date">Actualizado · %1$s</string>
+    <string name="main_sign_in_again">Volver a iniciar sesión</string>
+    <string name="main_will_try_again">Se volverá a intentar</string>
+    <string name="main_just_now">ahora mismo</string>
+    <string name="main_first_sync">La primera sincronización puede tardar un poco. Puedes seguir usando el teléfono.</string>
+    <string name="main_paused_detail">Lo que hay en este teléfono se queda, y los cambios que hagas aquí esperan a enviarse.</string>
+    <string name="main_paused_detail_last">Lo que hay en este teléfono se queda, y los cambios que hagas aquí esperan a enviarse. Última sincronización: %1$s.</string>
+    <string name="main_sign_in_expired">Tu inicio de sesión de Apple ha caducado. No se pierde nada, y los cambios pendientes de enviar se conservan.</string>
+    <string name="main_no_answer">Apple no ha respondido. Skykeep volverá a intentarlo por sí solo.</string>
+    <string name="main_no_answer_last">Apple no ha respondido. Skykeep volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
+    <string name="main_try_again_own">Skykeep volverá a intentarlo por sí solo.</string>
+    <string name="main_try_again_own_last">Skykeep volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
+    <plurals name="main_only_here_contacts">
+    <item quantity="one">%1$d contacto solo está en este teléfono.</item>
+    <item quantity="many">%1$d contactos solo están en este teléfono.</item>
+    <item quantity="other">%1$d contactos solo están en este teléfono.</item>
+    </plurals>
+    <plurals name="main_only_here_events">
+    <item quantity="one">%1$d evento solo está en este teléfono.</item>
+    <item quantity="many">%1$d eventos solo están en este teléfono.</item>
+    <item quantity="other">%1$d eventos solo están en este teléfono.</item>
+    </plurals>
+    <string name="main_contacts_lede">Tus contactos de iCloud están en la app Contactos de este teléfono, en Skykeep. Cámbialos allí y el cambio llegará a iCloud y a tus otros dispositivos.</string>
+    <string name="main_sync_contacts">Sincronizar contactos</string>
+    <plurals name="main_contacts_on_phone">
+    <item quantity="one">%1$d contacto en este teléfono</item>
+    <item quantity="many">%1$d contactos en este teléfono</item>
+    <item quantity="other">%1$d contactos en este teléfono</item>
+    </plurals>
+    <string name="main_contacts_new_account">Los contactos nuevos que crees pueden ir a otra cuenta. En tu app de contactos, elige Skykeep como la cuenta donde se guardan los contactos nuevos, para que lleguen a iCloud.</string>
+    <string name="main_open_contacts">Abrir Contactos</string>
+    <string name="main_calendar_lede">Tus calendarios de iCloud están en la app Calendario de este teléfono. Los eventos que añadas o cambies allí llegan a iCloud y a tus otros dispositivos.</string>
+    <string name="main_sync_calendars">Sincronizar calendarios</string>
+    <string name="main_calendar_range">Un mes atrás y un año adelante</string>
+    <string name="main_shown_on_phone">Mostrados en este teléfono</string>
+    <string name="main_read_only">Solo lectura</string>
+    <string name="main_calendar_footer">Los calendarios que se muestran se eligen aquí para este teléfono. Los colores vienen de iCloud.</string>
+    <string name="main_open_calendar">Abrir Calendario</string>
+    <string name="main_back_up_photos">Copia de seguridad de las fotos</string>
+    <string name="main_back_up_all_detail">Todas las fotos y vídeos de este teléfono van a Fotos en iCloud, y cada uno nuevo en cuanto lo hagas.</string>
+    <string name="main_back_up_new_detail">Las fotos y vídeos que hagas con este teléfono a partir de ahora van a Fotos en iCloud.</string>
+    <plurals name="main_left_to_back_up">
+    <item quantity="one">%1$d foto o vídeo pendiente de copia de seguridad.</item>
+    <item quantity="many">Unas %1$d fotos y vídeos pendientes de copia de seguridad.</item>
+    <item quantity="other">Unas %1$d fotos y vídeos pendientes de copia de seguridad.</item>
+    </plurals>
+    <string name="main_back_up_existing">Copiar las fotos que ya hay en este teléfono</string>
+    <string name="keep_section">Copias en este teléfono</string>
+    <string name="keep_photos">Fotos y vídeos</string>
+    <string name="keep_photos_detail">Cada original en Pictures/Skykeep, donde la galería y otras apps lo encuentran.</string>
+    <string name="keep_drive_detail">Cada archivo en Download/Skykeep, en sus carpetas, actualizado cuando cambia en iCloud.</string>
+    <string name="keep_footer">Las copias se hacen con Wi‑Fi y ocupan espacio en este teléfono. Si eliminas algo en iCloud, su copia se queda aquí; una copia que elimines solo vuelve si desactivas y vuelves a activar esta opción.</string>
+    <string name="keep_full">En pausa: este teléfono está casi lleno.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d de %2$d foto copiada</item>
+        <item quantity="many">%1$d de %2$d fotos copiadas</item>
+        <item quantity="other">%1$d de %2$d fotos copiadas</item>
+    </plurals>
+    <string name="main_mobile_data">Usar datos móviles</string>
+    <string name="main_mobile_data_detail">Desactivado: las fotos esperan a tener Wi-Fi.</string>
+    <string name="main_while_charging">Solo mientras se carga</string>
+    <string name="main_while_charging_detail">Las fotos esperan a que este teléfono se esté cargando.</string>
+    <string name="main_back_up_existing_title">¿Hacer una copia de seguridad de las fotos que ya hay en este teléfono?</string>
+    <string name="main_back_up_existing_body">Van a Fotos en iCloud unas pocas cada vez, primero las más antiguas, por Wi-Fi a menos que permitas los datos móviles. Las fotos que ya están en iCloud no se vuelven a subir.</string>
+    <string name="main_back_up_all">Copiar todas</string>
+    <string name="main_new_photos_only">Solo fotos nuevas</string>
+    <string name="main_section_sync">Sincronización</string>
+    <string name="main_every_hour">Aproximadamente cada hora</string>
+    <string name="main_every_3_hours">Aproximadamente cada 3 horas</string>
+    <string name="main_every_6_hours">Aproximadamente cada 6 horas</string>
+    <string name="main_every_12_hours">Aproximadamente cada 12 horas</string>
+    <string name="main_once_a_day">Aproximadamente una vez al día</string>
+    <string name="main_sync_footer">Android elige el momento exacto para ahorrar batería. Un cambio hecho en este teléfono se envía al instante, sea cual sea este ajuste.</string>
+    <string name="main_section_privacy">Privacidad</string>
+    <string name="main_privacy_body">Skykeep solo se comunica con Apple, y con GitHub aproximadamente una vez al día para ver si hay una versión más reciente de Skykeep (no se envía nada sobre ti). Sin cuenta de Skykeep, sin anuncios, sin estadísticas, sin informes de fallos. Inicia sesión igual que el propio inicio de sesión de Apple (SRP), demostrando tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu biblioteca se guarda en el almacenamiento propio de esta app en este teléfono.</string>
+    <string name="main_section_about">Acerca de</string>
+    <string name="main_about_body">Gratuito y de código abierto (GPL-3.0), creado por un desarrollador independiente. No lo ha creado Apple ni tiene relación con Apple. iCloud, iPhone y Apple son marcas comerciales de Apple Inc.</string>
+    <string name="main_source_code">Código fuente en GitHub</string>
+    <string name="main_sign_out">Cerrar sesión</string>
+    <string name="main_sign_out_title">¿Cerrar sesión de iCloud en este teléfono?</string>
+    <plurals name="main_unsent_changes">
+    <item quantity="one">%1$d cambio hecho en este teléfono aún no ha llegado a iCloud y no se enviará.</item>
+    <item quantity="many">%1$d cambios hechos en este teléfono aún no han llegado a iCloud y no se enviarán.</item>
+    <item quantity="other">%1$d cambios hechos en este teléfono aún no han llegado a iCloud y no se enviarán.</item>
+    </plurals>
+    <string name="main_sign_out_body">Con “Conservar una copia”, tus contactos y calendarios se quedan en este teléfono como propios, sin sincronizarse. iCloud no cambia en ningún caso.</string>
+    <string name="main_keep_copy">Conservar una copia</string>
+    <string name="main_remove_from_phone">Quitar del teléfono</string>
+    <string name="main_sign_out_failed">No se ha podido cerrar sesión: %1$s</string>
+
+    <string name="notsent_title">No enviados</string>
+    <string name="notsent_a_change_in">Un cambio en %1$s</string>
+    <string name="notsent_service_reason">%1$s · %2$s</string>
+    <string name="notsent_footer">iCloud no ha aceptado estos cambios. “Reintentar” vuelve a enviar uno tal como lo hiciste; “Descartar” conserva lo que hay en iCloud.</string>
+
+    <string name="licences_title">Licencias de código abierto</string>
+    <string name="licences_short">Licencias</string>
+    <string name="licences_lede">Skykeep es software libre con licencia GPL-3.0. Se basa en el trabajo que aparece a continuación, cada uno con su propia licencia.</string>
+    <string name="licences_engine">Motor: %1$s</string>
+    <string name="licences_android">Android: %1$s</string>
+    <string name="licences_font">Tipo de letra: %1$s</string>
+    <string name="licences_icons">Iconos: %1$s</string>
+    <string name="licences_see">Ver %1$s</string>
+
+    <!-- Notes, Reminders and Drive -->
+    <!-- Notes -->
+    <string name="notes_unreadable">No se han podido leer las notas.</string>
+    <string name="notes_not_saved">No se ha podido guardar esta nota.</string>
+    <string name="notes_folders">Carpetas</string>
+    <string name="notes_new_note">Nueva nota</string>
+    <string name="notes_folder_options">Opciones de carpeta</string>
+    <string name="notes_rename_folder">Renombrar carpeta</string>
+    <string name="notes_delete_folder">Eliminar carpeta</string>
+    <string name="notes_all_icloud">Todo iCloud</string>
+    <plurals name="notes_count">
+    <item quantity="one">%1$d nota</item>
+    <item quantity="many">%1$d notas</item>
+    <item quantity="other">%1$d notas</item>
+    </plurals>
+    <string name="notes_folder_make_failed">No se ha podido crear “%1$s” en iCloud.</string>
+    <string name="notes_folder_rename_failed">No se ha podido renombrar “%1$s” en iCloud.</string>
+    <string name="notes_folder_delete_failed">No se ha podido eliminar “%1$s” en iCloud.</string>
+    <string name="notes_delete_named">¿Eliminar “%1$s”?</string>
+    <string name="notes_delete_folder_body">Sus notas se moverán a “Eliminado recientemente” en todos tus dispositivos, donde se quedarán 30 días.</string>
+    <string name="notes_pinned">Fijadas</string>
+    <string name="notes_earlier">Anteriores</string>
+    <string name="notes_previous_7_days">Últimos 7 días</string>
+    <string name="notes_previous_30_days">Últimos 30 días</string>
+    <string name="notes_none">Sin notas</string>
+    <string name="notes_locked">Bloqueada</string>
+    <string name="notes_no_additional_text">Sin texto adicional</string>
+    <string name="notes_recover">Recuperar</string>
+    <string name="notes_pin">Fijar</string>
+    <string name="notes_unpin">Dejar de fijar</string>
+    <string name="notes_move_to_folder">Mover a carpeta</string>
+    <string name="notes_delete_now">Eliminar ahora</string>
+    <string name="notes_locked_title">Esta nota está bloqueada</string>
+    <string name="notes_locked_lede">Introduce la contraseña de la nota para leerla.</string>
+    <string name="notes_password">Contraseña</string>
+    <string name="notes_unlock">Desbloquear</string>
+    <string name="notes_unlocking">Desbloqueando…</string>
+    <string name="notes_wrong_password">Esa contraseña no coincide. Vuelve a intentarlo.</string>
+    <string name="notes_hint">Pista: %1$s</string>
+    <string name="notes_lock_now">Bloquear ahora</string>
+    <string name="notes_here_now">Carpeta actual</string>
+    <string name="notes_attachment_unreadable">No se ha podido leer este archivo adjunto de iCloud.</string>
+    <string name="notes_attachment_not_downloaded">No se ha podido descargar este archivo adjunto de iCloud.</string>
+    <string name="notes_no_app_ext">Ninguna app de este teléfono abre archivos %1$s.</string>
+    <string name="notes_no_app_kind">Ninguna app de este teléfono abre este tipo de archivo.</string>
+    <string name="notes_no_browser">Ninguna app de este teléfono abre páginas web.</string>
+    <string name="notes_table">Tabla</string>
+    <string name="notes_table_opens_elsewhere">Se abre en Notas en un iPhone, iPad o Mac</string>
+
+    <!-- Reminders -->
+    <string name="reminders_unreadable">No se han podido leer los recordatorios.</string>
+    <string name="reminders_all">Todo</string>
+    <string name="reminders_scheduled">Programado</string>
+    <string name="reminders_flagged">Con indicador</string>
+    <string name="reminders_completed">Completado</string>
+    <string name="reminders_not_completed">Sin completar</string>
+    <string name="reminders_hide_completed">Ocultar completados</string>
+    <string name="reminders_show_completed">Mostrar completados</string>
+    <string name="reminders_list_options">Opciones de lista</string>
+    <string name="reminders_show_list_info">Mostrar información de la lista</string>
+    <string name="reminders_delete_list">Eliminar lista</string>
+    <plurals name="reminders_count">
+    <item quantity="one">%1$d recordatorio</item>
+    <item quantity="many">%1$d recordatorios</item>
+    <item quantity="other">%1$d recordatorios</item>
+    </plurals>
+    <string name="reminders_none">Sin recordatorios</string>
+    <string name="reminders_nothing_here">Aquí no hay nada</string>
+    <string name="reminders_list_make_failed">No se ha podido crear “%1$s” en iCloud.</string>
+    <string name="reminders_list_change_failed">El cambio en “%1$s” no ha llegado a iCloud.</string>
+    <string name="reminders_list_delete_failed">No se ha podido eliminar “%1$s” en iCloud.</string>
+    <string name="reminders_delete_named">¿Eliminar “%1$s”?</string>
+    <string name="reminders_delete_list_body">La lista y sus recordatorios se eliminarán en todos tus dispositivos.</string>
+    <string name="reminders_my_lists">Mis listas</string>
+    <string name="reminders_add_list">Añadir lista</string>
+    <string name="reminders_new_list">Nueva lista</string>
+    <string name="reminders_list_info">Información de la lista</string>
+    <string name="reminders_name">Nombre</string>
+    <string name="reminders_colour_red">Rojo</string>
+    <string name="reminders_colour_orange">Naranja</string>
+    <string name="reminders_colour_yellow">Amarillo</string>
+    <string name="reminders_colour_green">Verde</string>
+    <string name="reminders_colour_light_blue">Azul claro</string>
+    <string name="reminders_colour_blue">Azul</string>
+    <string name="reminders_colour_indigo">Índigo</string>
+    <string name="reminders_colour_pink">Rosa</string>
+    <string name="reminders_colour_purple">Morado</string>
+    <string name="reminders_colour_brown">Marrón</string>
+    <string name="reminders_colour_gray">Gris</string>
+    <string name="reminders_colour_rose">Rosa palo</string>
+    <string name="reminders_colour_chosen">%1$s, seleccionado</string>
+    <string name="reminders_due_at">%1$s, %2$s</string>
+    <string name="reminders_due_repeats">%1$s · Se repite</string>
+    <string name="reminders_new_reminder">Nuevo recordatorio</string>
+    <string name="reminders_title">Título</string>
+    <string name="reminders_date">Fecha</string>
+    <string name="reminders_all_day">Todo el día</string>
+    <string name="reminders_flag">Indicador</string>
+    <string name="reminders_priority">Prioridad</string>
+    <string name="reminders_priority_none">Ninguna</string>
+    <string name="reminders_priority_low">Baja</string>
+    <string name="reminders_priority_medium">Media</string>
+    <string name="reminders_priority_high">Alta</string>
+    <string name="reminders_list">Lista</string>
+    <string name="reminders_delete_reminder">Eliminar recordatorio</string>
+
+    <!-- Drive -->
+    <string name="drive_unreadable">No se ha podido leer iCloud Drive.</string>
+    <string name="drive_no_app_ext">Ninguna app de este teléfono abre archivos %1$s.</string>
+    <string name="drive_no_app_kind">Ninguna app de este teléfono abre este tipo de archivo.</string>
+    <string name="drive_untitled">Sin título</string>
+    <string name="drive_upload_failed">No se ha podido subir “%1$s”.</string>
+    <string name="drive_upload">Subir</string>
+    <string name="drive_uploading">Subiendo</string>
+    <plurals name="drive_items">
+    <item quantity="one">%1$d elemento</item>
+    <item quantity="many">%1$d elementos</item>
+    <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <string name="drive_no_results">No hay resultados para “%1$s”</string>
+    <string name="drive_empty_folder">Esta carpeta está vacía</string>
+    <string name="drive_delete_failed">No se ha podido eliminar “%1$s” en iCloud.</string>
+    <string name="drive_rename_failed">No se ha podido renombrar “%1$s” en iCloud.</string>
+    <string name="drive_make_failed">No se ha podido crear “%1$s” en iCloud.</string>
+    <string name="drive_storage_used">%1$s de %2$s usados</string>
+    <string name="drive_more_for">Más opciones para “%1$s”</string>
+    <string name="drive_name">Nombre</string>
+
+    <!-- Photos, Send to iPhone and updates -->
+    <string name="photos_library">Fototeca</string>
+    <string name="photos_favorites">Favoritas</string>
+    <string name="photos_recents">Recientes</string>
+    <string name="photos_videos">Vídeos</string>
+    <string name="photos_screenshots">Capturas de pantalla</string>
+    <string name="photos_panoramas">Panorámicas</string>
+    <string name="photos_portrait">Retratos</string>
+    <string name="photos_hidden">Oculto</string>
+    <string name="photos_shared_album">Álbum compartido</string>
+    <string name="photos_album">Álbum</string>
+    <string name="photos_both_libraries">Ambas fototecas</string>
+    <string name="photos_personal_library">Fototeca personal</string>
+    <string name="photos_shared_library">Fototeca compartida</string>
+    <string name="photos_span">%1$s – %2$s</string>
+    <string name="photos_show_hidden">Mostrar fotos ocultas</string>
+    <string name="photos_show_hidden_detail">Las fotos ocultas siguen ocultas hasta que las desbloquees.</string>
+    <string name="photos_upload_unreadable">No se han podido leer estos elementos para subirlos.</string>
+    <string name="photos_upload_without_names">Subiendo sin sus nombres originales ni ubicaciones.</string>
+    <string name="photos_upload_without_places">Subiendo sin los lugares donde se hicieron.</string>
+    <string name="photos_not_changed">No se han podido cambiar las fotos.</string>
+    <string name="photos_cancel_selection">Cancelar selección</string>
+    <string name="photos_upload">Subir</string>
+    <string name="photos_collections">Colecciones</string>
+    <string name="photos_empty_deleted">No se ha eliminado nada en los últimos 30 días</string>
+    <string name="photos_empty_favorites">Aún no hay favoritas</string>
+    <string name="photos_empty">Sin fotos</string>
+    <string name="photos_shown_again">Se vuelven a mostrar</string>
+    <string name="photos_moved_to_deleted">Movido a “Eliminado recientemente”</string>
+    <string name="photos_uploading_one">Subiendo 1 elemento</string>
+    <string name="photos_uploading_progress">Subiendo %1$d de %2$d</string>
+    <string name="photos_upload_result">%1$s %2$s</string>
+    <string name="photos_scroll_by_date">Desplazarse por fecha</string>
+    <string name="photos_select">Seleccionar</string>
+    <string name="photos_video">Vídeo</string>
+    <string name="photos_photo">Foto</string>
+    <string name="photos_favorite">Marcar como favorita</string>
+    <string name="photos_unfavorite">Quitar de favoritas</string>
+    <string name="photos_selected_mark">Seleccionado</string>
+    <string name="photos_recover">Recuperar</string>
+    <string name="photos_delete_now">Eliminar ahora</string>
+    <string name="photos_show">Mostrar</string>
+    <string name="photos_hide">Ocultar</string>
+    <string name="photos_locked">Bloqueado</string>
+    <string name="photos_albums">Álbumes</string>
+    <string name="photos_shared_albums">Álbumes compartidos</string>
+    <string name="photos_play">Reproducir</string>
+    <plurals name="photos_items">
+    <item quantity="one">%1$d elemento</item>
+    <item quantity="many">%1$d elementos</item>
+    <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <plurals name="photos_items_uploaded">
+    <item quantity="one">%1$d elemento subido</item>
+    <item quantity="many">%1$d elementos subidos</item>
+    <item quantity="other">%1$d elementos subidos</item>
+    </plurals>
+    <plurals name="photos_selected">
+    <item quantity="one">%1$d seleccionado</item>
+    <item quantity="many">%1$d seleccionados</item>
+    <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="photos_uploaded">
+    <item quantity="one">%1$d subido.</item>
+    <item quantity="many">%1$d subidos.</item>
+    <item quantity="other">%1$d subidos.</item>
+    </plurals>
+    <plurals name="photos_not_uploaded">
+    <item quantity="one">No se ha podido subir %1$d.</item>
+    <item quantity="many">No se han podido subir %1$d.</item>
+    <item quantity="other">No se han podido subir %1$d.</item>
+    </plurals>
+    <plurals name="photos_and_more">
+    <item quantity="one">Y %1$d más.</item>
+    <item quantity="many">Y %1$d más.</item>
+    <item quantity="other">Y %1$d más.</item>
+    </plurals>
+    <plurals name="photos_delete_n_now">
+    <item quantity="one">Eliminar %1$d ahora</item>
+    <item quantity="many">Eliminar %1$d ahora</item>
+    <item quantity="other">Eliminar %1$d ahora</item>
+    </plurals>
+
+    <string name="share_list_separator">", "</string>
+    <string name="share_where">Las fotos y vídeos van a Fotos de tu iPhone; los demás archivos, a Archivos, en iCloud Drive › “%1$s”.</string>
+    <string name="share_send">Enviar</string>
+    <string name="share_getting_ready">Preparando</string>
+    <string name="share_signed_out">Abre Skykeep e inicia sesión primero, y luego vuelve a compartir.</string>
+    <string name="share_nothing">No se ha podido leer nada de aquí para enviarlo.</string>
+    <string name="share_reason_sign_in">Inicia sesión en Skykeep y vuelve a intentarlo.</string>
+    <string name="share_reason_not_uploaded">no se ha podido subir</string>
+    <string name="share_reason_not_sent">no se ha podido enviar</string>
+    <string name="share_nothing_uploaded">No se ha subido nada</string>
+    <string name="share_nothing_uploaded_detail">Inicia sesión en Skykeep y vuelve a intentarlo en Fotos.</string>
+    <string name="share_nothing_sent">No se ha enviado nada</string>
+    <string name="share_nothing_sent_detail">Vuelve a iniciar sesión en Skykeep y comparte de nuevo.</string>
+    <string name="share_uploaded">Subido a Fotos en iCloud</string>
+    <string name="share_some_not_uploaded_detail">Abre Fotos en Skykeep para ver el motivo o volver a intentarlo.</string>
+    <string name="share_sent">Enviado a tu iPhone</string>
+    <string name="share_nothing_could_be_sent">No se ha podido enviar nada</string>
+    <string name="share_where_then_reason">%1$s. %2$s</string>
+    <string name="share_channel">Subidas y descargas</string>
+    <string name="share_channel_description">Los archivos enviados a tu iPhone y cómo ha ido</string>
+    <string name="share_uploading_one">Subiendo a Fotos en iCloud</string>
+    <string name="share_uploading_progress">Subiendo %1$d de %2$d a Fotos en iCloud</string>
+    <string name="share_sending_one">Enviando a tu iPhone</string>
+    <string name="share_sending_progress">Enviando %1$d de %2$d a tu iPhone</string>
+    <plurals name="share_names_and_more">
+    <item quantity="one">%1$s y %2$d más</item>
+    <item quantity="many">%1$s y %2$d más</item>
+    <item quantity="other">%1$s y %2$d más</item>
+    </plurals>
+    <plurals name="share_send_items">
+    <item quantity="one">Enviar %1$d elemento</item>
+    <item quantity="many">Enviar %1$d elementos</item>
+    <item quantity="other">Enviar %1$d elementos</item>
+    </plurals>
+    <plurals name="share_sending">
+    <item quantity="one">Enviando %1$d elemento. Las fotos y vídeos aparecen en Fotos de tu iPhone; los demás archivos, en Archivos, en iCloud Drive › “%2$s”. Puedes cerrar esto: una notificación te avisará cuando termine.</item>
+    <item quantity="many">Enviando %1$d elementos. Las fotos y vídeos aparecen en Fotos de tu iPhone; los demás archivos, en Archivos, en iCloud Drive › “%2$s”. Puedes cerrar esto: una notificación te avisará cuando termine.</item>
+    <item quantity="other">Enviando %1$d elementos. Las fotos y vídeos aparecen en Fotos de tu iPhone; los demás archivos, en Archivos, en iCloud Drive › “%2$s”. Puedes cerrar esto: una notificación te avisará cuando termine.</item>
+    </plurals>
+    <plurals name="share_where_photos">
+    <item quantity="one">%1$d elemento en Fotos</item>
+    <item quantity="many">%1$d elementos en Fotos</item>
+    <item quantity="other">%1$d elementos en Fotos</item>
+    </plurals>
+    <plurals name="share_where_drive">
+    <item quantity="one">%1$d elemento en iCloud Drive, en “%2$s”</item>
+    <item quantity="many">%1$d elementos en iCloud Drive, en “%2$s”</item>
+    <item quantity="other">%1$d elementos en iCloud Drive, en “%2$s”</item>
+    </plurals>
+    <plurals name="share_some_not_uploaded">
+    <item quantity="one">No se ha podido subir %1$d de %2$d</item>
+    <item quantity="many">No se han podido subir %1$d de %2$d</item>
+    <item quantity="other">No se han podido subir %1$d de %2$d</item>
+    </plurals>
+    <plurals name="share_some_not_sent">
+    <item quantity="one">No se ha podido enviar %1$d de %2$d</item>
+    <item quantity="many">No se han podido enviar %1$d de %2$d</item>
+    <item quantity="other">No se han podido enviar %1$d de %2$d</item>
+    </plurals>
+
+    <string name="update_check">Buscar actualizaciones</string>
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_up_to_date">Skykeep está actualizado.</string>
+    <string name="update_available">Skykeep %1$s está disponible. Tienes la versión %2$s.</string>
+    <string name="update_available_older">Skykeep %1$s está disponible. Tienes una versión anterior.</string>
+    <string name="update_mobile_data_title">¿Descargar con datos móviles?</string>
+    <string name="update_mobile_data_text">Skykeep %1$s ocupa %2$s. No estás conectado a una red Wi-Fi, así que puede consumir datos de tu tarifa.</string>
+    <string name="update_download">Descargar</string>
+    <string name="update_needs_permission">Para actualizar, permite que Skykeep instale apps en los ajustes de Android. Android te seguirá preguntando antes de cada instalación.</string>
+    <string name="update_downloading">Descargando Skykeep %1$s: %2$s de %3$s.</string>
+    <string name="update_installing">Confirma en el cuadro de diálogo de Android. Después, Skykeep se abrirá en la versión %1$s, con todo como lo dejaste.</string>
+    <string name="update_confirm">Skykeep %1$s se ha descargado y comprobado, y está listo para instalarse.</string>
+    <string name="update_update">Actualizar</string>
+    <string name="update_open_settings">Abrir Ajustes</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_failed_detail">%1$s (%2$s)</string>
+    <string name="update_failed_no_apk">La última versión aún no tiene app de Android. Vuelve a intentarlo más tarde.</string>
+    <string name="update_failed_unreachable">No se ha podido conectar con GitHub para buscar actualizaciones. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="update_failed_download">La descarga no ha terminado. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="update_failed_checksums">Las sumas de comprobación de esta versión no coinciden, así que Skykeep no la instalará. Vuelve a intentarlo más tarde.</string>
+    <string name="update_failed_damaged">La descarga se ha dañado por el camino, así que no se ha instalado. Vuelve a intentarlo.</string>
+    <string name="update_failed_save">No se ha podido guardar la actualización en este teléfono. Libera espacio y vuelve a intentarlo.</string>
+    <string name="update_failed_start">Android no ha podido empezar a instalar la actualización. Vuelve a intentarlo.</string>
+    <string name="update_failed_space">No hay espacio suficiente en este teléfono para la actualización. Libera espacio y vuelve a intentarlo.</string>
+    <string name="update_failed_conflict">Android no ha podido instalar la actualización sobre esta copia de Skykeep.</string>
+    <string name="update_failed_install">Android no ha instalado la actualización.</string>
+    <string name="update_failed_unreadable">La descarga no es una app que Android pueda leer, así que no se ha instalado.</string>
+    <string name="update_failed_test_build">Esta copia de Skykeep es una versión de prueba. Instala la actualización desde GitHub.</string>
+    <string name="update_failed_version">La descarga no es la versión que indica la publicación, así que no se ha instalado.</string>
+
+    <!-- Widgets, sync, alerts and backup -->
+    <string name="widget_list_all">Todo</string>
+    <string name="widget_list_scheduled">Programado</string>
+    <string name="widget_list_flagged">Con indicador</string>
+    <string name="widget_day_and_time">%1$s, %2$s</string>
+    <string name="widget_event_no_title">(Sin título)</string>
+    <string name="widget_new_reminder">Nuevo recordatorio</string>
+    <string name="widget_untitled_reminder">Nuevo recordatorio</string>
+    <string name="widget_new_reminder_title">Nuevo recordatorio</string>
+    <string name="widget_add_reminder">Añadir recordatorio</string>
+    <string name="widget_reminders_signed_out">Inicia sesión en Skykeep para ver tus recordatorios de iCloud.</string>
+    <string name="widget_nothing_due_today">Nada para hoy</string>
+    <string name="widget_no_reminders">Sin recordatorios</string>
+    <string name="widget_tap_plus">Toca + para añadir uno.</string>
+    <plurals name="widget_more">
+    <item quantity="one">%1$d más</item>
+    <item quantity="many">%1$d más</item>
+    <item quantity="other">%1$d más</item>
+    </plurals>
+    <string name="widget_complete_reminder">Completar %1$s</string>
+    <string name="widget_due_repeats">%1$s · Se repite</string>
+    <string name="widget_open_skykeep">Abrir Skykeep</string>
+    <string name="widget_sign_in_title">Iniciar sesión en Skykeep</string>
+    <string name="widget_sign_in_for_reminders">Inicia sesión para ver tus recordatorios</string>
+    <plurals name="widget_open_count">
+    <item quantity="one">%1$d pendiente</item>
+    <item quantity="many">%1$d pendientes</item>
+    <item quantity="other">%1$d pendientes</item>
+    </plurals>
+    <plurals name="widget_today_count">
+    <item quantity="one">%1$d hoy</item>
+    <item quantity="many">%1$d hoy</item>
+    <item quantity="other">%1$d hoy</item>
+    </plurals>
+    <string name="widget_new_event">Nuevo evento</string>
+    <string name="widget_agenda_signed_out">Tus eventos de iCloud sincronizados aparecerán aquí.</string>
+    <string name="widget_calendar_access_title">Se necesita acceso al calendario</string>
+    <string name="widget_calendar_access_text">Permite Calendario en Skykeep para que tus eventos se muestren aquí.</string>
+    <string name="widget_no_upcoming">No hay próximos eventos</string>
+    <string name="widget_nothing_scheduled">Nada programado en los próximos 7 días.</string>
+    <string name="widget_choose_list">Elegir lista de recordatorios</string>
+    <string name="widget_smart_lists">Listas inteligentes</string>
+    <string name="widget_my_lists">Mis listas</string>
+    <string name="widget_save_failed">No se ha podido guardar el recordatorio.</string>
+    <string name="widget_loading_lists">Cargando listas…</string>
+    <string name="widget_quick_signed_out">Abre Skykeep e inicia sesión en tu cuenta de iCloud antes de añadir recordatorios desde un widget.</string>
+    <string name="widget_no_lists">Aún no hay listas de recordatorios</string>
+    <string name="widget_no_lists_text">Abre Skykeep una vez para terminar de sincronizar tus listas de recordatorios de iCloud.</string>
+    <string name="widget_hide_notes">Ocultar notas</string>
+    <string name="widget_add_notes">Añadir notas</string>
+    <string name="widget_title_placeholder">¿Qué quieres recordar?</string>
+    <string name="widget_reminder_notes">Notas</string>
+    <string name="widget_date_and_time">Fecha y hora</string>
+    <string name="widget_flag">Indicador</string>
+    <string name="widget_set_time">Establecer hora</string>
+    <string name="widget_clear">Borrar</string>
+    <string name="widget_all_day_button">Todo el día</string>
+    <string name="widget_no_time">Sin hora</string>
+    <string name="widget_preview_groceries">Hacer la compra</string>
+    <string name="widget_preview_project">Revisar las notas del proyecto</string>
+    <string name="widget_preview_project_note">Comprobar la carpeta compartida</string>
+    <string name="widget_preview_dentist">Llamar al dentista</string>
+    <string name="widget_preview_due">Hoy, 17:30</string>
+    <string name="widget_preview_standup">Reunión diaria</string>
+    <string name="widget_preview_room">Sala de reuniones</string>
+    <string name="widget_preview_work">Trabajo</string>
+    <string name="widget_preview_lunch">Pausa para comer</string>
+    <string name="widget_preview_personal">Personal</string>
+    <string name="widget_preview_milestone">Hito del proyecto</string>
+    <string name="widget_preview_agenda_title">Agenda de hoy</string>
+    <string name="widget_preview_standup_time">9:30 – 10:00</string>
+    <string name="widget_preview_lunch_time">13:00 – 14:00</string>
+    <string name="widget_preview_open_summary">Todo · 8 pendientes</string>
+
+    <string name="sync_channel_syncing">Sincronización</string>
+    <string name="sync_channel_syncing_description">Se muestra mientras Skykeep se sincroniza con iCloud, solo cuando Android lo pide</string>
+    <string name="sync_channel_transfers">Subidas y descargas</string>
+    <string name="sync_channel_transfers_description">Los archivos enviados a tu iPhone y cómo ha ido</string>
+    <string name="sync_channel_account">Tu cuenta</string>
+    <string name="sync_channel_account_description">Cuando Skykeep necesita que vuelvas a iniciar sesión para seguir sincronizando</string>
+    <string name="sync_signed_out_title">Vuelve a iniciar sesión en Skykeep para seguir sincronizando</string>
+    <string name="sync_signed_out_text">Todo lo que hay en este teléfono sigue aquí.</string>
+    <string name="sync_foreground">Sincronizando con iCloud</string>
+    <string name="alert_channel_description">Tus recordatorios de iCloud, en el momento en que vencen</string>
+    <string name="alert_untitled">Recordatorio</string>
+    <string name="alert_completed">Completado</string>
+
+    <string name="sync_count_in">%1$s %2$s</string>
+    <plurals name="sync_notes">
+    <item quantity="one">%1$d nota</item>
+    <item quantity="many">%1$d notas</item>
+    <item quantity="other">%1$d notas</item>
+    </plurals>
+    <plurals name="sync_in_folders">
+    <item quantity="one">en %1$d carpeta</item>
+    <item quantity="many">en %1$d carpetas</item>
+    <item quantity="other">en %1$d carpetas</item>
+    </plurals>
+    <plurals name="sync_reminders_open">
+    <item quantity="one">%1$d pendiente</item>
+    <item quantity="many">%1$d pendientes</item>
+    <item quantity="other">%1$d pendientes</item>
+    </plurals>
+    <plurals name="sync_in_lists">
+    <item quantity="one">en %1$d lista</item>
+    <item quantity="many">en %1$d listas</item>
+    <item quantity="other">en %1$d listas</item>
+    </plurals>
+    <plurals name="sync_photos">
+    <item quantity="one">%1$d foto</item>
+    <item quantity="many">%1$d fotos</item>
+    <item quantity="other">%1$d fotos</item>
+    </plurals>
+    <plurals name="sync_photos_so_far">
+    <item quantity="one">%1$d foto por ahora, más en la próxima sincronización</item>
+    <item quantity="many">%1$d fotos por ahora, más en la próxima sincronización</item>
+    <item quantity="other">%1$d fotos por ahora, más en la próxima sincronización</item>
+    </plurals>
+    <string name="sync_photos_preparing">Apple aún está preparando tu fototeca</string>
+    <string name="sync_calendars_events">%1$s, %2$s</string>
+    <plurals name="sync_calendars">
+    <item quantity="one">%1$d calendario</item>
+    <item quantity="many">%1$d calendarios</item>
+    <item quantity="other">%1$d calendarios</item>
+    </plurals>
+    <plurals name="sync_events">
+    <item quantity="one">%1$d evento</item>
+    <item quantity="many">%1$d eventos</item>
+    <item quantity="other">%1$d eventos</item>
+    </plurals>
+    <plurals name="sync_contacts">
+    <item quantity="one">%1$d contacto</item>
+    <item quantity="many">%1$d contactos</item>
+    <item quantity="other">%1$d contactos</item>
+    </plurals>
+    <string name="sync_changes">añadidos: %1$d, actualizados: %2$d, eliminados: %3$d</string>
+    <string name="sync_unchanged">sin cambios</string>
+    <plurals name="sync_sent">
+    <item quantity="one">%1$d enviado a iCloud</item>
+    <item quantity="many">%1$d enviados a iCloud</item>
+    <item quantity="other">%1$d enviados a iCloud</item>
+    </plurals>
+    <plurals name="sync_to_send_again">
+    <item quantity="one">%1$d por reenviar</item>
+    <item quantity="many">%1$d por reenviar</item>
+    <item quantity="other">%1$d por reenviar</item>
+    </plurals>
+    <plurals name="sync_changes_to_send_again">
+    <item quantity="one">%1$d cambio por reenviar</item>
+    <item quantity="many">%1$d cambios por reenviar</item>
+    <item quantity="other">%1$d cambios por reenviar</item>
+    </plurals>
+    <plurals name="sync_refused">
+    <item quantity="one">%1$d no aceptado por iCloud: %2$s</item>
+    <item quantity="many">%1$d no aceptados por iCloud: %2$s</item>
+    <item quantity="other">%1$d no aceptados por iCloud: %2$s</item>
+    </plurals>
+    <plurals name="sync_held_here">
+    <item quantity="one">%1$d cambio en este teléfono retenido hasta que lo confirmes</item>
+    <item quantity="many">%1$d cambios en este teléfono retenidos hasta que los confirmes</item>
+    <item quantity="other">%1$d cambios en este teléfono retenidos hasta que los confirmes</item>
+    </plurals>
+    <plurals name="sync_held_gone">
+    <item quantity="one">%1$d ya no está en iCloud; se conserva en este teléfono hasta que lo confirmes</item>
+    <item quantity="many">%1$d ya no están en iCloud; se conservan en este teléfono hasta que lo confirmes</item>
+    <item quantity="other">%1$d ya no están en iCloud; se conservan en este teléfono hasta que lo confirmes</item>
+    </plurals>
+    <string name="sync_notes_unreadable">No se ha podido leer Notas.</string>
+    <string name="sync_reminders_unreadable">No se ha podido leer Recordatorios.</string>
+    <string name="sync_photos_unreadable">No se ha podido leer Fotos.</string>
+    <string name="sync_calendar_unreadable">No se ha podido leer Calendario.</string>
+    <string name="sync_contacts_unreadable">No se ha podido leer Contactos.</string>
+    <string name="sync_event_repeat_refused">%1$s Cambia su repetición por una que iCloud pueda conservar y se enviará.</string>
+    <string name="sync_event_not_icloud">El calendario de este evento no es un calendario de iCloud.</string>
+    <string name="signout_calendar_copy">%1$s (copia)</string>
+    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
+         so they aren't mistaken for other apps called Photos or Drive. -->
+    <string name="launcher_notes">Skykeep Notas</string>
+    <string name="launcher_reminders">Skykeep Recordatorios</string>
+    <string name="launcher_photos">Skykeep Fotos</string>
+    <string name="launcher_drive">Skykeep Drive</string>
+
+    <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
+    <string name="report_title">Informar de un problema</string>
+    <string name="report_area">Parte de Skykeep</string>
+    <string name="report_area_notes">Notas</string>
+    <string name="report_area_reminders">Recordatorios</string>
+    <string name="report_area_calendar">Calendario</string>
+    <string name="report_area_contacts">Contactos</string>
+    <string name="report_area_drive">iCloud Drive</string>
+    <string name="report_area_photos">Fotos</string>
+    <string name="report_area_sign_in">Inicio de sesión o cuenta</string>
+    <string name="report_area_sync">Sincronización en general</string>
+    <string name="report_area_folders">Carpetas en el explorador de archivos</string>
+    <string name="report_area_install">Ajustes, instalación o actualizaciones</string>
+    <string name="report_area_other">Otro problema</string>
+    <string name="report_summary">Qué ha pasado</string>
+    <string name="report_summary_placeholder">En una frase</string>
+    <string name="report_record_title">Grabar mientras reproduces el problema</string>
+    <string name="report_record_hint">Skykeep anota lo que pregunta a iCloud y lo que recibe, nunca tus datos, durante un máximo de 30 minutos.</string>
+    <string name="report_record">Grabar</string>
+    <string name="report_recording">Grabando para el informe</string>
+    <string name="report_stop">Detener</string>
+    <string name="report_review">Revisar</string>
+    <string name="report_review_title">Contenido del informe</string>
+    <string name="report_review_hint">Exactamente lo que se guardará. Se quitan los nombres, las direcciones y los nombres de archivo.</string>
+    <string name="report_back">Atrás</string>
+    <string name="report_save">Compartir y abrir GitHub</string>
+    <string name="report_saved_android">Adjunta %1$s a la incidencia que se ha abierto.</string>
+    <string name="report_share_again">Volver a compartir el informe</string>
+    <string name="report_open_form">Abrir el formulario de errores</string>
+    <string name="report_save_failed">No se ha podido guardar el informe: %1$s</string>
+    <string name="report_no_browser">Ninguna app de este teléfono puede abrir el formulario de errores de GitHub.</string>
+    <plurals name="report_minutes_left">
+        <item quantity="one">Queda 1 minuto</item>
+        <item quantity="many">Quedan %1$d minutos</item>
+        <item quantity="other">Quedan %1$d minutos</item>
+    </plurals>
+</resources>

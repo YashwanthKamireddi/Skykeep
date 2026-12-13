@@ -59,7 +59,20 @@
   font-size: var(--t-13);
   font-weight: 700;
 }
-.notes-section:first-child { padding-top: 4px; }
+.note-rows > .notes-section:first-child,
+.note-list:first-child > .notes-section:first-child { padding-top: 4px; }
+
+/* Pinned's heading, which folds its notes away (as Notes on iPhone): drawn as the other headings
+   are, with a chevron at its end that turns down while its notes show. */
+.notes-section-fold {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; background: none; font-family: inherit; line-height: inherit; letter-spacing: inherit;
+  text-align: left; cursor: default;
+}
+.notes-section-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.notes-section-name { flex: 1; min-width: 0; }
+.notes-section-chevron { width: 12px; height: 12px; color: var(--text-3); transition: transform var(--motion-small) var(--motion-ease-out); }
+.notes-section-fold[aria-expanded="true"] .notes-section-chevron { transform: rotate(90deg); }
 
 /* Two lines — title, then date and snippet — and, for a note with a picture, that picture
    small at the end, across both (`.note-row-thumb`). A grid so the picture takes a column of
@@ -224,6 +237,29 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 /* A folder row: the folder, and its ⋯ on hover, as Notes on icloud.com draws it. */
 .notes-folder-row { position: relative; display: flex; align-items: center; }
+/* Folders inside folders, as Notes on a Mac shows them: each level a step in, and every row
+   keeping room at its start for the disclosure triangle a folder holding folders has. */
+.notes-folders.is-tree .notes-folder,
+.notes-folders.is-tree .notes-folder-rename { padding-left: calc(24px + var(--depth, 0) * 16px); }
+.notes-folder-rename { padding-left: calc(8px + var(--depth, 0) * 16px); }
+.notes-twisty {
+  position: absolute;
+  left: calc(4px + var(--depth, 0) * 16px);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: var(--h-row);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: default;
+}
+.notes-twisty:hover { color: var(--text-2); }
+.notes-twisty svg { transition: transform var(--motion-small) var(--motion-ease-out); }
+.notes-twisty[aria-expanded="true"] svg { transform: rotate(90deg); }
+:root[data-selection="accent"] .notes-twisty:has(+ .source-row[aria-current="true"]) { color: var(--on-accent-fill); }
 /* A note as iCloud keeps it, from its own runs. Sizes: title 24,
    heading 19, subheading 16, body 15. */
 .note-read { cursor: text; outline: none; }

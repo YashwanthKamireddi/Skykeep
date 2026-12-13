@@ -166,3 +166,31 @@ function script(b: string[], o: string[]): { removed: boolean[]; added: string[]
   }
   return { removed, added };
 }
+
+/** One folder row in the sidebar: how deep it sits, whether it holds folders of its own, and
+ *  the folders above it, outermost first. */
+export type FolderRow<F> = { folder: F; depth: number; parent: boolean; above: string[] };
+
+/**
+ * The folder rows the sidebar shows, from the nested order (`nestFolders`), with the folders
+ * inside a closed one left out, as Notes' disclosure triangles fold them away.
+ */
+export function shownFolders<F extends { guid: string }>(
+  nested: { folder: F; depth: number }[],
+  closed: ReadonlySet<string>,
+): FolderRow<F>[] {
+  const out: FolderRow<F>[] = [];
+  const path: string[] = [];
+  let hiddenBelow = Infinity;
+  nested.forEach(({ folder, depth }, i) => {
+    path.length = Math.min(path.length, depth);
+    const above = path.slice();
+    path[depth] = folder.guid;
+    if (depth > hiddenBelow) return;
+    hiddenBelow = Infinity;
+    const parent = (nested[i + 1]?.depth ?? -1) > depth;
+    if (parent && closed.has(folder.guid)) hiddenBelow = depth;
+    out.push({ folder, depth, parent, above });
+  });
+  return out;
+}

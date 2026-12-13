@@ -1023,6 +1023,16 @@ impl Library {
         Ok(())
     }
 
+    /// What is in an album and where, as kept: each photo and its position. What Undo of
+    /// Remove from Album and of Delete Album puts back.
+    pub fn album_items(&self, album: &str) -> Result<Vec<(String, i64)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT asset, position FROM photo_album_items WHERE album = ?1 ORDER BY position",
+        )?;
+        let rows = stmt.query_map(params![album], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// An album's photos, in the album's order; none deleted or hidden.
     pub fn album_photos(&self, album: &str) -> Result<Vec<Photo>> {
         let columns = COLUMNS

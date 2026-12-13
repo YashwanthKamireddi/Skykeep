@@ -30,6 +30,7 @@
     <string name="action_undo">Widerrufen</string>
     <string name="action_edit">Bearbeiten</string>
     <string name="action_search">Suchen</string>
+    <string name="shortcut_search_notes">Notizen durchsuchen</string>
     <string name="action_back">Zurück</string>
     <string name="action_close">Schließen</string>
     <string name="action_continue">Weiter</string>
@@ -163,6 +164,16 @@
     <item quantity="other">Etwa %1$d Fotos und Videos müssen noch gesichert werden.</item>
     </plurals>
     <string name="main_back_up_existing">Fotos sichern, die schon auf diesem Telefon sind</string>
+    <string name="keep_section">Kopien auf diesem Telefon</string>
+    <string name="keep_photos">Fotos und Videos</string>
+    <string name="keep_photos_detail">Jedes Original in Pictures/Skykeep, wo deine Galerie und andere Apps es finden.</string>
+    <string name="keep_drive_detail">Jede Datei in Download/Skykeep, in ihren Ordnern, aktualisiert, wenn sie sich in iCloud ändert.</string>
+    <string name="keep_footer">Kopien werden über WLAN erstellt und belegen Speicher auf diesem Telefon. Wird etwas in iCloud gelöscht, bleibt seine Kopie hier; eine Kopie, die du löschst, kommt erst wieder, wenn du dies aus- und wieder einschaltest.</string>
+    <string name="keep_full">Pausiert: Dieses Telefon ist fast voll.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="one">%1$d von %2$d Foto kopiert</item>
+        <item quantity="other">%1$d von %2$d Fotos kopiert</item>
+    </plurals>
     <string name="main_mobile_data">Mobile Daten verwenden</string>
     <string name="main_mobile_data_detail">Aus: Fotos warten auf WLAN.</string>
     <string name="main_while_charging">Nur beim Laden</string>
@@ -239,7 +250,14 @@
     <string name="notes_unpin">Fixierung aufheben</string>
     <string name="notes_move_to_folder">In Ordner bewegen</string>
     <string name="notes_delete_now">Jetzt löschen</string>
-    <string name="notes_locked_body">Diese Notiz ist gesperrt. Öffne sie auf einem Apple-Gerät mit ihrem Passwort.</string>
+    <string name="notes_locked_title">Diese Notiz ist gesperrt</string>
+    <string name="notes_locked_lede">Gib das Passwort der Notiz ein, um sie zu lesen.</string>
+    <string name="notes_password">Passwort</string>
+    <string name="notes_unlock">Entsperren</string>
+    <string name="notes_unlocking">Wird entsperrt …</string>
+    <string name="notes_wrong_password">Das Passwort stimmt nicht. Versuch es noch einmal.</string>
+    <string name="notes_hint">Merkhilfe: %1$s</string>
+    <string name="notes_lock_now">Jetzt sperren</string>
     <string name="notes_here_now">Aktueller Ordner</string>
     <string name="notes_attachment_unreadable">Dieser Anhang konnte nicht aus iCloud gelesen werden.</string>
     <string name="notes_attachment_not_downloaded">Dieser Anhang konnte nicht aus iCloud geladen werden.</string>

@@ -238,6 +238,11 @@
     "daysPerWeek": "Tage pro Woche",
     "dayStartsAt": "Tag beginnt um",
     "dayEndsAt": "Tag endet um",
+    "alternateCalendar": "Alternativer Kalender",
+    "alternateOff": "Aus",
+    "alternateChinese": "Chinesisch",
+    "alternateHebrew": "Hebräisch",
+    "alternateIslamic": "Islamisch",
     "midnight": "Mitternacht",
     "openAtLogin": "Beim Anmelden öffnen",
     "openAtLoginDesc": "Startet im Hintergrund, damit Hinweise erscheinen und Änderungen synchronisiert werden",
@@ -459,7 +464,9 @@
     },
     "calendar": {
       "save": "eine Änderung an einem Ereignis",
-      "delete": "das Löschen eines Ereignisses"
+      "delete": "das Löschen eines Ereignisses",
+      "reply": "eine Antwort auf eine Einladung",
+      "dismiss": "eine entfernte Mitteilung"
     },
     "photos": {
       "favorite": "eine Änderung an den Favoriten",
@@ -620,6 +627,8 @@
     "foldSection": "Überschrift einklappen",
     "unfoldSection": "Überschrift ausklappen",
     "openInWindow": "Notiz in neuem Fenster öffnen",
+    "showFoldersIn": "Ordner in „{name}“ einblenden",
+    "hideFoldersIn": "Ordner in „{name}“ ausblenden",
     "movedNamed": "„{name}“ in „Zuletzt gelöscht“ bewegt"
   },
   "photos": {
@@ -850,7 +859,14 @@
     "burstPlace": "Serie · {n} von {count}",
     "timeLeft": "noch {time}",
     "deletedOne": "{count} Objekt gelöscht",
-    "deletedMany": "{count} Objekte gelöscht"
+    "deletedMany": "{count} Objekte gelöscht",
+    "removedOne": "{count} Objekt aus „{album}“ entfernt",
+    "removedMany": "{count} Objekte aus „{album}“ entfernt",
+    "deletedNamed": "„{name}“ gelöscht",
+    "downloadAlbum": "Album laden …",
+    "downloadLibrary": "Mediathek laden …",
+    "chooseDownloadFolder": "Wähle, wo die Fotos gesichert werden",
+    "iCloudPhotos": "iCloud-Fotos"
   },
   "reminders": {
     "suggestDone": "In dieser Liste erledigt",
@@ -1376,7 +1392,33 @@
     "rowFifthAlert": "5. Hinweis",
     "thirdAlert": "Dritter Hinweis",
     "fourthAlert": "Vierter Hinweis",
-    "fifthAlert": "Fünfter Hinweis"
+    "fifthAlert": "Fünfter Hinweis",
+    "invite": {
+      "accept": "Annehmen",
+      "maybe": "Vielleicht",
+      "decline": "Ablehnen",
+      "yourAnswer": "Deine Antwort",
+      "seriesTitle": "Auf dieses Ereignis oder alle Ereignisse antworten?",
+      "seriesBody": "Du antwortest auf ein wiederholtes Ereignis. Möchtest du nur auf dieses Ereignis oder auf alle Wiederholungen antworten?"
+    },
+    "inbox": {
+      "title": "Eingang",
+      "show": "Eingang zeigen",
+      "showCountOne": "Eingang zeigen, {count} Einladung",
+      "showCountMany": "Eingang zeigen, {count} Einladungen",
+      "empty": "Keine Mitteilungen",
+      "unknown": "Jemand",
+      "ok": "OK",
+      "from": "Von {name}",
+      "updatedBy": "Geändert von {name}",
+      "cancelled": "Abgesagt von {name}",
+      "repliedAccepted": "{name} hat deine Einladung angenommen",
+      "repliedDeclined": "{name} hat deine Einladung abgelehnt",
+      "repliedMaybe": "{name} hat mit „Vielleicht“ auf deine Einladung geantwortet",
+      "added": "Von {name} zu {calendar} hinzugefügt",
+      "changed": "Von {name} in {calendar} geändert",
+      "deleted": "Von {name} aus {calendar} gelöscht"
+    }
   },
   "contacts": {
     "title": "Kontakte",

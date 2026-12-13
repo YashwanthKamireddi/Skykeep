@@ -11,4 +11,5 @@ pub mod fetch;
 pub mod folder_download;
 pub mod free_up;
 pub mod names;
+pub mod photo_download;
 pub mod saving;
