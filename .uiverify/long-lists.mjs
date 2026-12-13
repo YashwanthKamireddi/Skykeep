@@ -178,8 +178,9 @@ for (const n of SIZES) {
     // Halfway, every heading drawn there sits right over its own first note.
     await page.evaluate(() => { const l = document.querySelector(".note-rows"); l.scrollTop = l.scrollHeight / 2; });
     await page.waitForTimeout(200);
-    const tidy = await page.evaluate(() => [...document.querySelectorAll(".notes-section")].every((h) => {
-      const row = h.nextElementSibling?.querySelector(".note-row");
+    const tidy = await page.evaluate(() => [...document.querySelectorAll(".notes-section[data-line]")].every((h) => {
+      const row = h.nextElementSibling;
+      if (!row?.matches(".note-row")) return false;
       return !!row && Math.abs(row.getBoundingClientRect().top - h.getBoundingClientRect().bottom - 2) < 1.5;
     }));
     ok(tidy, "Notes: each heading drawn sits over its first note");

@@ -59,7 +59,8 @@
   font-size: var(--t-13);
   font-weight: 700;
 }
-.notes-section:first-child { padding-top: 4px; }
+.note-rows > .notes-section:first-child,
+.note-rows > :first-child > .notes-section:first-child { padding-top: 4px; }
 
 /* Two lines — title, then date and snippet — and, for a note with a picture, that picture
    small at the end, across both (`.note-row-thumb`). A grid so the picture takes a column of

@@ -244,7 +244,7 @@ export function useWindowed(
     geo.current.gap = /grid|flex/.test(style.display) ? parseFloat(style.rowGap) || 0 : 0;
     const box = el.getBoundingClientRect();
     const base = box.top + el.clientTop - el.scrollTop;
-    // Anywhere inside it: Notes' rows sit in a group for each section.
+    // Notes' listbox sits inside the scroller, alongside the Pinned disclosure.
     const lines = el.querySelectorAll<HTMLElement>("[data-line]");
     // Each kind's height is the middle of those measured: a line unlike the rest (a row being
     // renamed is a field, a little taller) neither moves the others nor makes the heights

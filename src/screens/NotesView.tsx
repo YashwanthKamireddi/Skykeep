@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppFoot } from "../components/AppFoot";
 import { usePending } from "../lib/pending";
 import { useErrorToast } from "../components/Toast";
@@ -163,73 +163,48 @@ const NoteRows = memo(function NoteRows({
   pictures: Record<string, string>;
 }) {
   const { t } = useI18n();
-  // Only the rows in view are drawn (lib/windowed): 10,000 notes were 10,000 rows in the page,
-  // made, styled and watched on every open. A line is a row, or the first row of a section with
-  // its heading above it (the first section's heading has no margin over it: a kind of its own).
-  // Pinned folded away is its heading alone, a line of its own kind, with no rows under it.
+  // Pinned's button scrolls with the notes but sits outside the listbox. The listbox
+  // owns only options and hidden layout elements, and the windowed lines are its direct children.
+  const pinnedHeading = onFoldPinned && sections[0]?.key === "pinned" ? sections[0].heading : null;
   const lines = useMemo(() => {
-    const folded = (s: Section) => pinnedFolded && s.key === "pinned";
-    const count = sections.reduce((n, s) => n + (folded(s) ? 1 : s.notes.length), 0);
-    const kinds = new Uint8Array(count);
+    const rows: { note: Note; heading?: string }[] = [];
     const at = new Map<string, number>();
-    const starts: number[] = [];
-    let line = 0;
-    let headings = 0;
-    sections.forEach((section, k) => {
-      starts.push(line);
-      if (folded(section)) {
-        kinds[line++] = 3;
-        headings++;
-        return;
-      }
-      if (section.notes.length) kinds[line] = k === 0 ? 2 : 1;
-      for (const note of section.notes) at.set(note.guid, line++);
+    const kinds: number[] = [];
+    sections.forEach((section, index) => {
+      if (section.key === "pinned" && pinnedFolded) return;
+      section.notes.forEach((note, i) => {
+        const heading = i === 0 && !(section.key === "pinned" && pinnedHeading !== null)
+          ? section.heading
+          : undefined;
+        at.set(note.guid, rows.length);
+        kinds.push(heading === undefined ? 0 : index === 0 ? 2 : 1);
+        rows.push({ note, heading });
+      });
     });
-    // A note's place among the notes shown, for a screen reader: the folded heading is not one.
-    return { kinds, at, starts, count, notes: count - headings, before: headings };
-  }, [sections, pinnedFolded]);
+    return { rows, at, kinds };
+  }, [sections, pinnedFolded, pinnedHeading]);
+  const count = lines.rows.length;
   const openLine = open ? lines.at.get(open) ?? -1 : -1;
   const keep = useMemo(() => [openLine], [openLine]);
-  const { parts, span } = useWindowed(rowsRef, { count: lines.count, kinds: lines.kinds, estimate: [52, 82, 80, 36], keep });
-  const drawn = useMemo(() => {
-    const on = new Uint8Array(lines.count);
-    for (const p of parts) if (!("skip" in p)) on.fill(1, p.from, p.to);
-    return on;
-  }, [parts, lines.count]);
+  const { parts } = useWindowed(rowsRef, { count, kinds: lines.kinds, estimate: [52, 82, 80], keep });
   const out: React.ReactNode[] = [];
-  let pending = 0;
-  const flush = (key: string) => {
-    if (pending > 0) out.push(<div key={key} className="list-skip" aria-hidden="true" style={{ height: pending }} />);
-    pending = 0;
-  };
-  sections.forEach((section, k) => {
-    const first = lines.starts[k];
-    const folded = section.key === "pinned" && pinnedFolded;
-    const count = folded ? 1 : section.notes.length;
-    let any = false;
-    for (let i = first; i < first + count; i++) if (drawn[i]) { any = true; break; }
-    if (!any) {
-      pending += span(first, first + count);
-      return;
+  for (const part of parts) {
+    if ("skip" in part) {
+      out.push(<div key={part.key} className="list-skip" aria-hidden="true" style={{ height: part.skip }} />);
+      continue;
     }
-    flush(`skip-before-${section.key}`);
-    const rows: React.ReactNode[] = [];
-    let gap = 0;
-    if (!folded) section.notes.forEach((note, i) => {
-      const n = first + i;
-      if (!drawn[n]) {
-        gap += span(n, n + 1);
-        return;
+    for (let n = part.from; n < part.to; n++) {
+      const { note, heading } = lines.rows[n];
+      if (heading !== undefined) {
+        out.push(<div key={`heading-${note.guid}`} className="notes-section" aria-hidden="true" data-line={n}>{heading}</div>);
       }
-      if (gap > 0) rows.push(<div key={`skip-${note.guid}`} className="list-skip" aria-hidden="true" style={{ height: gap }} />);
-      gap = 0;
-      rows.push(
+      out.push(
         <NoteRow
           key={note.guid}
           note={note}
-          line={i === 0 ? undefined : n}
-          place={n + 1 - lines.before}
-          of={lines.notes}
+          line={heading === undefined ? n : undefined}
+          place={n + 1}
+          of={count}
           chosen={chosen}
           picture={pictures[note.guid] ?? null}
           onPick={onPick}
@@ -237,39 +212,28 @@ const NoteRows = memo(function NoteRows({
           found={found}
         />,
       );
-    });
-    if (gap > 0) rows.push(<div key={`skip-end-${section.key}`} className="list-skip" aria-hidden="true" style={{ height: gap }} />);
-    out.push(
-      <Fragment key={section.key}>
-        {!drawn[first] ? null : section.key === "pinned" && onFoldPinned ? (
-          // Pinned folds away under its heading, which says so to a screen reader. Folded with
-          // the focus on one of its rows, the focus stays in the list, on the heading.
-          <button
-            type="button"
-            className="notes-section notes-section-fold"
-            data-line={first}
-            aria-expanded={!folded}
-            onClick={(e) => {
-              const button = e.currentTarget;
-              const had = !folded && !!document.activeElement?.closest?.(".note-row") && rowsRef.current?.contains(document.activeElement);
-              onFoldPinned();
-              if (had) button.focus();
-            }}
-          >
-            <span className="notes-section-name">{section.heading}</span>
-            <span className="notes-section-chevron" aria-hidden="true"><Glyph name="chevron" /></span>
-          </button>
-        ) : (
-          <div className="notes-section" aria-hidden="true" data-line={first}>{section.heading}</div>
-        )}
-        {!folded && <div role="group" aria-label={section.heading}>{rows}</div>}
-      </Fragment>,
-    );
-  });
-  flush("skip-foot");
+    }
+  }
   return (
-    <div className="note-rows" ref={rowsRef} role="listbox" aria-label={t("sidebar.notes")} data-rows="">
-      {out}
+    <div className="note-rows" ref={rowsRef}>
+      {pinnedHeading !== null && (
+        <button
+          type="button"
+          className="notes-section notes-section-fold"
+          aria-expanded={!pinnedFolded}
+          onClick={(e) => {
+            const focusedGuid = document.activeElement?.closest<HTMLElement>(".note-row")?.dataset.guid;
+            if (!pinnedFolded && sections[0].notes.some((note) => note.guid === focusedGuid)) {
+              e.currentTarget.focus();
+            }
+            onFoldPinned?.();
+          }}
+        >
+          <span className="notes-section-name">{pinnedHeading}</span>
+          <span className="notes-section-chevron" aria-hidden="true"><Glyph name="chevron" /></span>
+        </button>
+      )}
+      {count > 0 && <div role="listbox" aria-label={t("sidebar.notes")} data-rows="">{out}</div>}
     </div>
   );
 });

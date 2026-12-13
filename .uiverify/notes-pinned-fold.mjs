@@ -5,6 +5,7 @@
 // one of its rows moves to the heading rather than falling out of the list. A search shows the
 // pinned notes it finds whatever the fold.
 //   BASE=http://localhost:4173 ENGINE=webkit node .uiverify/notes-pinned-fold.mjs
+import AxeBuilder from "@axe-core/playwright";
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
 
@@ -37,6 +38,14 @@ await start();
 ok(await fold.count() === 1, "Pinned's heading is a button");
 ok((await fold.innerText()).trim() === "Pinned" && await expanded(), "named Pinned, and open");
 ok((await shownGuids()).includes("n2"), "its note shows under it");
+ok(await fold.evaluate((el) => !el.closest('[role="listbox"]')), "the fold button is outside the listbox");
+ok(await page.evaluate(() => [...document.querySelectorAll(".note-rows [data-line]")].every((el) =>
+  el.parentElement?.getAttribute("role") === "listbox")), "the windowed lines are direct listbox children");
+const { violations } = await new AxeBuilder({ page })
+  .include(".note-rows")
+  .withRules(["aria-required-children", "aria-required-parent"])
+  .analyze();
+ok(violations.length === 0, "the notes list passes the ARIA structure audit");
 
 // Open the pinned note, then fold Pinned with the focus on its row.
 await page.locator('.note-row[data-guid="n2"]').click();
@@ -62,7 +71,9 @@ const places = await page.evaluate(() => [...document.querySelectorAll(".note-ro
 ok(JSON.stringify(places) === JSON.stringify(["1/2", "2/2"]), `the notes shown are counted 1 and 2 of 2  ${JSON.stringify(places)}`);
 
 // The arrows walk only what is shown.
-await page.locator('.note-row[data-guid="n1"]').click();
+const firstUnpinned = page.locator('.note-row[data-guid="n1"]');
+await firstUnpinned.focus();
+await page.keyboard.press("Enter");
 await until(() => document.querySelector('.note-row[aria-selected="true"]')?.dataset.guid === "n1");
 await page.keyboard.press("ArrowDown");
 await until(() => document.querySelector('.note-row[aria-selected="true"]')?.dataset.guid === "n3");
