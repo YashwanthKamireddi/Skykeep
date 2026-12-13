@@ -103,10 +103,7 @@ async fn main() -> Result<()> {
             .unwrap_or_else(|e| e.to_string())
     );
     let names = zc.zone_names().await?;
-    println!(
-        "album zone still listed: {}",
-        names.iter().any(|n| *n == zone)
-    );
+    println!("album zone still listed: {}", names.contains(&zone));
     if let Ok(Some(asset)) = &outcome {
         for flag in [Flag::Deleted, Flag::Expunged] {
             let now = zc
