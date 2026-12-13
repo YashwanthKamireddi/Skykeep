@@ -856,7 +856,10 @@
     "burstPlace": "Rafale · {n} sur {count}",
     "timeLeft": "{time} restants",
     "deletedOne": "{count} élément supprimé",
-    "deletedMany": "{count} éléments supprimés"
+    "deletedMany": "{count} éléments supprimés",
+    "removedOne": "{count} élément retiré de « {album} »",
+    "removedMany": "{count} éléments retirés de « {album} »",
+    "deletedNamed": "« {name} » supprimé"
   },
   "reminders": {
     "suggestDone": "Terminés dans cette liste",

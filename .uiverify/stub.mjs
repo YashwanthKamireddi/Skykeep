@@ -980,7 +980,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           return a ? a.items.map((id) => all.find((p) => p.id === id)).filter(Boolean) : [];
         }
         case "photos_album_create": case "photos_album_rename": case "photos_album_delete":
-        case "photos_album_add": case "photos_album_remove": {
+        case "photos_album_add": case "photos_album_remove": case "photos_album_put_back": case "photos_album_restore": {
           (window.__albumCalls ??= []).push({ cmd, args });
           if (window.__albumFail) throw "iCloud didn’t accept that change.";
           const albums = (window.__albums ??= [{ id: "AL1", name: "Trips", position: 0, changeTag: null, items: ["p4", "p2"] }]);
@@ -998,10 +998,34 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
               grew = false;
               for (const x of albums) if (x.parent && gone.has(x.parent) && !gone.has(x.id)) { gone.add(x.id); grew = true; }
             }
-            for (let i = albums.length - 1; i >= 0; i--) if (gone.has(albums[i].id)) albums.splice(i, 1);
+            // What went, each with its photos and where they were: what Undo brings back.
+            const went = [];
+            for (let i = albums.length - 1; i >= 0; i--) if (gone.has(albums[i].id)) {
+              const [{ items, ...album }] = albums.splice(i, 1);
+              went.push({ album, items: items.map((id, n) => [id, (n + 1) * 1024]), at: i });
+            }
+            window.__deletedAlbums = went;
+            return went.map(({ album, items }) => ({ album, items }));
+          }
+          if (cmd === "photos_album_restore") {
+            for (const { album, items } of [...args.deleted].reverse()) {
+              const at = window.__deletedAlbums?.find((d) => d.album.id === album.id)?.at ?? 0;
+              albums.splice(at, 0, { ...album, items: items.map(([id]) => id) });
+            }
+            return null;
+          }
+          if (cmd === "photos_album_put_back") {
+            const a = find(args.album);
+            for (const [id, at] of args.items) if (!a.items.includes(id)) a.items.splice(Math.max(0, at / 1024 - 1), 0, id);
+            return null;
           }
           if (cmd === "photos_album_add") find(args.album).items.push(...args.ids.filter((i) => !find(args.album).items.includes(i)));
-          if (cmd === "photos_album_remove") find(args.album).items = find(args.album).items.filter((i) => !args.ids.includes(i));
+          if (cmd === "photos_album_remove") {
+            const a = find(args.album);
+            const were = a.items.map((id, n) => [id, (n + 1) * 1024]).filter(([id]) => args.ids.includes(id));
+            a.items = a.items.filter((i) => !args.ids.includes(i));
+            return were;
+          }
           return null;
         }
         case "photos_set_flag": {

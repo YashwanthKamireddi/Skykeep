@@ -856,7 +856,10 @@
     "burstPlace": "Ráfaga · {n} de {count}",
     "timeLeft": "Quedan {time}",
     "deletedOne": "{count} elemento eliminado",
-    "deletedMany": "{count} elementos eliminados"
+    "deletedMany": "{count} elementos eliminados",
+    "removedOne": "{count} elemento quitado de “{album}”",
+    "removedMany": "{count} elementos quitados de “{album}”",
+    "deletedNamed": "“{name}” eliminado"
   },
   "reminders": {
     "others": "Otros",

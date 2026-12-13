@@ -856,7 +856,10 @@
     "burstPlace": "连拍 · 第 {n} 张，共 {count} 张",
     "timeLeft": "还剩 {time}",
     "deletedOne": "已删除 {count} 个项目",
-    "deletedMany": "已删除 {count} 个项目"
+    "deletedMany": "已删除 {count} 个项目",
+    "removedOne": "已从“{album}”中移除 {count} 个项目",
+    "removedMany": "已从“{album}”中移除 {count} 个项目",
+    "deletedNamed": "已删除“{name}”"
   },
   "reminders": {
     "suggestDone": "此列表中已完成的提醒事项",

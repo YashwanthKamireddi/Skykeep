@@ -856,7 +856,10 @@
     "burstPlace": "Serie · {n} von {count}",
     "timeLeft": "noch {time}",
     "deletedOne": "{count} Objekt gelöscht",
-    "deletedMany": "{count} Objekte gelöscht"
+    "deletedMany": "{count} Objekte gelöscht",
+    "removedOne": "{count} Objekt aus „{album}“ entfernt",
+    "removedMany": "{count} Objekte aus „{album}“ entfernt",
+    "deletedNamed": "„{name}“ gelöscht"
   },
   "reminders": {
     "suggestDone": "In dieser Liste erledigt",

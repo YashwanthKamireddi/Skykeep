@@ -343,9 +343,15 @@ export const api = {
   photosAlbumCreate: (name: string, parent?: string, folder?: boolean) =>
     invoke<PhotoAlbum>("photos_album_create", { name, parent: parent ?? null, folder: folder ?? false }),
   photosAlbumRename: (id: string, name: string) => invoke<void>("photos_album_rename", { id, name }),
-  photosAlbumDelete: (id: string) => invoke<void>("photos_album_delete", { id }),
+  /** Answers what went (a folder goes with what is in it), for Undo to bring back. */
+  photosAlbumDelete: (id: string) => invoke<DeletedAlbum[]>("photos_album_delete", { id }),
+  /** Undo of Delete Album: the same albums back, with their photos where they were. */
+  photosAlbumRestore: (deleted: DeletedAlbum[]) => invoke<void>("photos_album_restore", { deleted }),
   photosAlbumAdd: (album: string, ids: string[]) => invoke<void>("photos_album_add", { album, ids }),
-  photosAlbumRemove: (album: string, ids: string[]) => invoke<void>("photos_album_remove", { album, ids }),
+  /** Answers where each photo was in the album, for Undo to put it back there. */
+  photosAlbumRemove: (album: string, ids: string[]) => invoke<[string, number][]>("photos_album_remove", { album, ids }),
+  /** Undo of Remove from Album: each photo back at the position it had. */
+  photosAlbumPutBack: (album: string, items: [string, number][]) => invoke<void>("photos_album_put_back", { album, items }),
   photosUploadCancel: (ids: string[], batch?: string) =>
     invoke<void>("photos_upload_cancel", { ids, batch: batch ?? null }),
   /** New Calendar: Apple's next unused colour; a name already in use is refused. */
@@ -972,6 +978,10 @@ export type SharedAlbum = {
   /** Its newest photo, for its picture. */
   cover: string | null;
 };
+
+/** An album or folder just deleted, as Undo brings it back: the album, and its photos where
+ *  each was. */
+export type DeletedAlbum = { album: PhotoAlbum; items: [string, number][] };
 
 export type PhotoAlbum = {
   id: string;

@@ -856,7 +856,10 @@
     "burstPlace": "Beruntun · {n} dari {count}",
     "timeLeft": "{time} lagi",
     "deletedOne": "{count} item dihapus",
-    "deletedMany": "{count} item dihapus"
+    "deletedMany": "{count} item dihapus",
+    "removedOne": "{count} item dikeluarkan dari “{album}”",
+    "removedMany": "{count} item dikeluarkan dari “{album}”",
+    "deletedNamed": "“{name}” dihapus"
   },
   "reminders": {
     "suggestDone": "Selesai dalam daftar ini",
