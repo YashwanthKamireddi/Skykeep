@@ -688,6 +688,20 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
       askAll = !all
     }
   }
+  // Copies kept where other apps see them (#590): off unless turned on.
+  val keep = io.github.yashwanthkamireddi.skykeep.sync.KeepCopies
+  var keepPhotos by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.PHOTOS)) }
+  var keepDrive by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.DRIVE)) }
+  // How many photos are kept so far, and whether the phone is too full to go on, read every few seconds while shown.
+  val kept by androidx.compose.runtime.produceState<Pair<uniffi.quince_mobile.KCount?, Boolean>>(null to false, keepPhotos, keepDrive) {
+    while (keepPhotos || keepDrive) {
+      value = withContext(Dispatchers.IO) {
+        (if (keepPhotos) runCatching { engine.keepPhotosCount() }.getOrNull() else null) to keep.full(context)
+      }
+      kotlinx.coroutines.delay(5_000)
+    }
+    value = null to false
+  }
   var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
   var charging by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.whileCharging(context)) }
   var every by remember { mutableLongStateOf(syncEvery(context)) }
@@ -752,6 +766,33 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
           SwitchRow(stringResource(R.string.main_while_charging), stringResource(R.string.main_while_charging_detail), charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
         }
       }
+    }
+    item(key = "keep") {
+      GroupLabel(stringResource(R.string.keep_section))
+      Group {
+        SwitchRow(stringResource(R.string.keep_photos), stringResource(R.string.keep_photos_detail), keepPhotos) {
+          keepPhotos = it; keep.set(context, uniffi.quince_mobile.KKind.PHOTOS, it)
+        }
+        if (keepPhotos) kept.first?.takeIf { it.total > 0u }?.let { n ->
+          Text(
+            pluralStringResource(R.plurals.keep_photos_progress, n.total.toInt(), n.kept.toInt(), n.total.toInt()),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+          )
+        }
+        RowDivider()
+        SwitchRow(stringResource(R.string.icloud_drive), stringResource(R.string.keep_drive_detail), keepDrive) {
+          keepDrive = it; keep.set(context, uniffi.quince_mobile.KKind.DRIVE, it)
+        }
+        if (kept.second) {
+          Text(
+            stringResource(R.string.keep_full),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+          )
+        }
+      }
+      GroupFooter(stringResource(R.string.keep_footer))
     }
     item(key = "sync") {
       GroupLabel(stringResource(R.string.main_section_sync))

@@ -26,6 +26,12 @@ pub const ALBUMS: &str = "albums";
 /// `<album zone>/<photo id>` (ids are an album's own, so two albums may share one).
 pub const SHARED: &str = "shared";
 
+/// Copies the Android app keeps where other apps see them (#590): a photo's original in
+/// `Pictures/Skykeep` (item: the photo's id), an iCloud Drive file in `Download/Skykeep` (item:
+/// its drivewsid, version: its etag). `path` is the copy's MediaStore address, not a path.
+pub const PHONE_PHOTOS: &str = "phone-photos";
+pub const PHONE_DRIVE: &str = "phone-drive";
+
 /// A shared album's photo waiting to be copied: the photo, where it lives, and its album.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedPending {
@@ -72,16 +78,27 @@ impl Library {
         limit: usize,
         skip: &[String],
     ) -> Result<Vec<Photo>> {
+        self.pending_for(PHOTOS, hidden, limit, skip)
+    }
+
+    /// [`Self::backup_pending`] for the copies of `source` ([`PHOTOS`], [`PHONE_PHOTOS`]).
+    pub fn pending_for(
+        &self,
+        source: &str,
+        hidden: bool,
+        limit: usize,
+        skip: &[String],
+    ) -> Result<Vec<Photo>> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {COLUMNS} FROM photos
              WHERE {} AND NOT EXISTS (SELECT 1 FROM backup_files b
-                                      WHERE b.source = '{PHOTOS}' AND b.item = photos.id
+                                      WHERE b.source = ?2 AND b.item = photos.id
                                         AND b.part = '{ORIGINAL}')
              ORDER BY taken_at DESC, id
              LIMIT ?1",
             wanted(hidden)
         ))?;
-        let rows = stmt.query_map(params![(limit + skip.len()) as i64], row_to_photo)?;
+        let rows = stmt.query_map(params![(limit + skip.len()) as i64, source], row_to_photo)?;
         let mut out = Vec::new();
         for row in rows {
             let photo = row?;
@@ -115,10 +132,20 @@ impl Library {
 
     /// Every file recorded as copied, to be checked against the folder.
     pub fn backup_files(&self) -> Result<Vec<Copied>> {
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT source, item, part, path, size, version FROM backup_files")?;
-        let rows = stmt.query_map([], |r| {
+        self.copied(None)
+    }
+
+    /// Every copy recorded for `source` alone.
+    pub fn copied_of(&self, source: &str) -> Result<Vec<Copied>> {
+        self.copied(Some(source))
+    }
+
+    fn copied(&self, source: Option<&str>) -> Result<Vec<Copied>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT source, item, part, path, size, version FROM backup_files
+             WHERE ?1 IS NULL OR source = ?1",
+        )?;
+        let rows = stmt.query_map([source], |r| {
             Ok(Copied {
                 source: r.get(0)?,
                 item: r.get(1)?,
@@ -239,27 +266,32 @@ impl Library {
 
     /// Photos copied of all there are to copy.
     pub fn backup_progress(&self, hidden: bool) -> Result<Progress> {
+        self.progress_for(PHOTOS, hidden)
+    }
+
+    /// [`Self::backup_progress`] for the copies of `source` ([`PHOTOS`], [`PHONE_PHOTOS`]).
+    pub fn progress_for(&self, source: &str, hidden: bool) -> Result<Progress> {
         let (copied, total, total_bytes) = self.conn.query_row(
             &format!(
                 "SELECT COUNT(b.item), COUNT(*),
                         COALESCE(SUM(COALESCE(photos.size, 0) + COALESCE(photos.live_size, 0)), 0)
                  FROM photos
-                 LEFT JOIN backup_files b ON b.source = '{PHOTOS}' AND b.item = photos.id
+                 LEFT JOIN backup_files b ON b.source = ?1 AND b.item = photos.id
                                          AND b.part = '{ORIGINAL}'
                  WHERE {}",
                 wanted(hidden)
             ),
-            [],
+            [source],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         let copied_bytes = self.conn.query_row(
             &format!(
                 "SELECT COALESCE(SUM(b.size), 0) FROM backup_files b
                  JOIN photos ON photos.id = b.item
-                 WHERE b.source = '{PHOTOS}' AND {}",
+                 WHERE b.source = ?1 AND {}",
                 wanted(hidden)
             ),
-            [],
+            [source],
             |r| r.get(0),
         )?;
         Ok(Progress {

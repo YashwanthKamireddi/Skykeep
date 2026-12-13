@@ -158,6 +158,15 @@
     <item quantity="other">Sekitar %1$d foto dan video lagi yang belum dicadangkan.</item>
     </plurals>
     <string name="main_back_up_existing">Cadangkan Foto yang Sudah Ada di Ponsel Ini</string>
+    <string name="keep_section">Salinan di Ponsel Ini</string>
+    <string name="keep_photos">Foto dan Video</string>
+    <string name="keep_photos_detail">Setiap file asli di Pictures/Skykeep, tempat galeri dan app lain menemukannya.</string>
+    <string name="keep_drive_detail">Setiap file di Download/Skykeep, dalam foldernya, diperbarui saat berubah di iCloud.</string>
+    <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
+    <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
+    <plurals name="keep_photos_progress">
+        <item quantity="other">%1$d dari %2$d foto disalin</item>
+    </plurals>
     <string name="main_mobile_data">Gunakan data seluler</string>
     <string name="main_mobile_data_detail">Nonaktif: foto menunggu Wi-Fi.</string>
     <string name="main_while_charging">Hanya saat mengisi daya</string>

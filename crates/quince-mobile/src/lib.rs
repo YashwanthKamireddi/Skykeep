@@ -471,6 +471,7 @@ fn failed(e: impl std::fmt::Display + std::fmt::Debug) -> EngineError {
 mod calendar;
 mod contacts;
 mod drive;
+mod keep;
 mod notes;
 mod outbox;
 mod pass;
