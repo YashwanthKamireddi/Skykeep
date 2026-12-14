@@ -78,50 +78,9 @@ npm run build
 cargo build --release --locked -p quince-app
 
 %install
-install -Dm755 target/release/quince-app %{buildroot}%{_bindir}/skykeep
-
-sed 's|<launchable type="desktop-id">Skykeep.desktop</launchable>|<launchable type="desktop-id">%{appid}.desktop</launchable>|' \
-    packaging/%{appid}.metainfo.xml > %{appid}.metainfo.xml
-install -Dm644 %{appid}.metainfo.xml %{buildroot}%{_metainfodir}/%{appid}.metainfo.xml
-
-sed -e '/^#/d' \
-    -e 's/{{name}}/Skykeep/' \
-    -e 's/{{comment}}/Your iCloud, on this computer/' \
-    -e 's/{{exec}}/skykeep/g' \
-    -e 's/{{icon}}/%{appid}/' \
-    -e 's/{{categories}}/Office;Calendar;ContactManagement;/' \
-    packaging/%{appid}.desktop.in > %{appid}.desktop
-install -Dm644 %{appid}.desktop %{buildroot}%{_datadir}/applications/%{appid}.desktop
-for entry in packaging/apps/*.desktop; do
-  install -Dm644 "$entry" %{buildroot}%{_datadir}/applications/$(basename "$entry")
-done
-# Each app's own icon (packaging/icons/apps) and Send to iPhone's, as PNG at every size,
-# named for its launcher (make.py, #18).
-install -d %{buildroot}%{_datadir}/icons/hicolor
-mkdir -p %{buildroot}%{_datadir}/icons/hicolor
-cp -r packaging/icons/apps/hicolor/. %{buildroot}%{_datadir}/icons/hicolor/
-
-for size in 16x16:16x16 24x24:24x24 32x32:32x32 48x48:48x48 64x64:64x64 128x128:128x128 \
-            256x256:128x128@2x 512x512:icon; do
-  install -Dm644 "src-tauri/icons/${size#*:}.png" \
-    %{buildroot}%{_datadir}/icons/hicolor/${size%%:*}/apps/%{appid}.png
-done
-
-sed 's|^DesktopId=Skykeep.desktop$|DesktopId=%{appid}.desktop|' \
-    packaging/%{appid}.search-provider.ini > %{appid}.search-provider.ini
-install -Dm644 %{appid}.search-provider.ini \
-  %{buildroot}%{_datadir}/gnome-shell/search-providers/%{appid}.search-provider.ini
-install -Dm644 packaging/%{appid}.SearchProvider.service \
-  %{buildroot}%{_datadir}/dbus-1/services/%{appid}.SearchProvider.service
-install -Dm644 packaging/%{appid}.krunner.desktop \
-  %{buildroot}%{_datadir}/krunner/dbusplugins/%{appid}.krunner.desktop
-# Send to iPhone at the top of the file manager's right-click menu (packaging/file-managers).
-install -Dm644 packaging/file-managers/skykeep-send-to-iphone.desktop \
-  %{buildroot}%{_datadir}/kio/servicemenus/skykeep-send-to-iphone.desktop
-install -Dm644 packaging/file-managers/skykeep-send-to-iphone.nemo_action \
-  %{buildroot}%{_datadir}/nemo/actions/skykeep-send-to-iphone.nemo_action
-install -Dm644 packaging/file-managers/skykeep_send_to_iphone.py \
-  %{buildroot}%{_datadir}/nautilus-python/extensions/skykeep_send_to_iphone.py
+# Every file Skykeep installs, from the one list each source package uses
+# (packaging/linux/Makefile): the program, launchers, icons, metainfo, search and menus.
+make -C packaging/linux install DESTDIR=%{buildroot} PREFIX=%{_prefix} BIN=target/release/quince-app
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop

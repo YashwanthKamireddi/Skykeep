@@ -49,6 +49,20 @@ makepkg -si
 This installs Skykeep like any other program: `skykeep` on the path, launcher entries for the
 main app and each of the six apps, the icon, search providers and the licence.
 
+### Installing from source: one list
+
+Every package built from source installs Skykeep's files through one target, so a launcher,
+its icon or a menu can't be left out of one package and kept in another:
+
+```sh
+make -C packaging/linux install DESTDIR="$pkgdir" PREFIX=/usr BIN=target/release/quince-app
+```
+
+It installs the program as `skykeep`, the main and per-app launchers with their icons, the
+metainfo, the desktop-search providers and the file managers' Send to iPhone menu. The Arch,
+AUR and COPR recipes call it; CI checks that every launcher it installs (and every one in the
+.deb and .rpm) finds its icon (`packaging/linux/check-icons.py`).
+
 ### The AUR
 
 `aur/skykeep` is the one to recommend: the tagged release, built with the same steps as

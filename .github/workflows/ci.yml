@@ -74,6 +74,12 @@ jobs:
       # without them regenerated failed only there, at release (v0.1.18).
       - name: The Flatpak's offline sources match the lockfiles
         run: python3 packaging/flatpak/sources-current.py
+      # The Arch, AUR and COPR packages install through packaging/linux/Makefile: every launcher
+      # it installs must find its icon there (an AUR package once showed the apps blank).
+      - name: Every launcher the source packages install finds its icon
+        run: |
+          make -s -C packaging/linux install DESTDIR="$RUNNER_TEMP/root" BIN=/bin/true
+          python3 packaging/linux/check-icons.py "$RUNNER_TEMP/root"
       - name: No secret in any commit
         env:
           GITLEAKS: "8.30.1"
