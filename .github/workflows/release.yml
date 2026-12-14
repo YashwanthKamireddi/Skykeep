@@ -384,10 +384,14 @@ jobs:
           # Skykeep updates itself, but not one the fix is for that cannot start: the release
           # page is named too.
           note="Fixed in $v. Skykeep updates itself; if it can't start, install $v from https://github.com/$REPO/releases/tag/$GITHUB_REF_NAME. Microsoft Store copies get it once the Store publishes it, usually within a few days."
-          { git log --format=%s "$prev..$GITHUB_REF_NAME" | grep -oE '\(#[0-9]+\)$' || true; } |
-            tr -dc '0-9\n' | sort -un | while read -r pr; do
+          # Each commit's own pull request, as GitHub records it: a squash's title need not end
+          # in "(#PR)" (a subject given at merge has none, or names an issue, which stopped this
+          # job at 0.2.0).
+          git log --format=%H "$prev..$GITHUB_REF_NAME" | while read -r sha; do
+              gh api "repos/$REPO/commits/$sha/pulls" -q '.[].number' || true
+            done | sort -un | while read -r pr; do
               gh pr view "$pr" --repo "$REPO" --json closingIssuesReferences \
-                -q '.closingIssuesReferences[].number'
+                -q '.closingIssuesReferences[].number' || true
             done | sort -un | while read -r issue; do
               state=$(gh issue view "$issue" --repo "$REPO" --json state,stateReason -q '.state + " " + .stateReason')
               [ "$state" = "CLOSED COMPLETED" ] || continue
