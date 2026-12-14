@@ -256,6 +256,21 @@ fn transient(status: reqwest::StatusCode) -> Option<Error> {
 
 /// Apple returns `{"serviceErrors":[{"code":"-21669","message":"..."}]}` on failures.
 /// Surface its own words; a bare status code explains nothing.
+/// Apple's refusal of a first `/signin/init` that one sent again straight after gets past:
+/// 400, with service error -900007 among its errors.
+fn init_refused_once(status: StatusCode, body: &str) -> bool {
+    status == StatusCode::BAD_REQUEST
+        && serde_json::from_str::<Value>(body).is_ok_and(|v| {
+            v.get("serviceErrors")
+                .and_then(Value::as_array)
+                .is_some_and(|errors| {
+                    errors
+                        .iter()
+                        .any(|e| e.get("code").and_then(Value::as_str) == Some("-900007"))
+                })
+        })
+}
+
 fn apple_error(context: &str, status: StatusCode, body: &str) -> Error {
     if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::SERVICE_UNAVAILABLE {
         return Error::RateLimited;
@@ -1484,27 +1499,39 @@ impl Client {
         // A new web session: its encrypted services' keys are its own to ask for.
         self.data_access_forget();
 
-        let client = srp::Client::new(apple_id);
-
         // --- /signin/init: send A, receive salt, B, protocol, iteration count ---
-        let headers = self.srp_init_headers();
-        let r = self
-            .http
-            .post(format!("{}/signin/init", self.endpoints.auth))
-            .headers(headers)
-            .body(
-                json!({
-                    "a": B64.encode(client.a_public_bytes()),
-                    "accountName": apple_id,
-                    "protocols": ["s2k", "s2k_fo"],
-                })
-                .to_string(),
-            )
-            .send()
-            .await?;
-        self.capture(&r);
-        let status = r.status();
-        let text = r.text().await.unwrap_or_default();
+        // For some accounts Apple refuses the first one with 400 and service error -900007, and
+        // takes one sent straight after with a new key and the scnt from the refusal, as
+        // icloud.com's own sign-in does (icloud-photos-downloader#1499, Skykeep #666).
+        let mut client = srp::Client::new(apple_id);
+        let mut headers = self.srp_init_headers();
+        let mut again = true;
+        let (status, text) = loop {
+            let r = self
+                .http
+                .post(format!("{}/signin/init", self.endpoints.auth))
+                .headers(headers)
+                .body(
+                    json!({
+                        "a": B64.encode(client.a_public_bytes()),
+                        "accountName": apple_id,
+                        "protocols": ["s2k", "s2k_fo"],
+                    })
+                    .to_string(),
+                )
+                .send()
+                .await?;
+            self.capture(&r);
+            let status = r.status();
+            let text = r.text().await.unwrap_or_default();
+            if again && init_refused_once(status, &text) {
+                again = false;
+                client = srp::Client::new(apple_id);
+                headers = self.srp_headers();
+                continue;
+            }
+            break (status, text);
+        };
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(refused_password("starting sign-in", status, &text));
         }
