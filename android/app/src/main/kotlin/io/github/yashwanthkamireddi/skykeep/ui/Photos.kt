@@ -270,9 +270,14 @@ private fun unlock(context: Context, onOk: () -> Unit) {
     @Suppress("DEPRECATION")
     prompt.setDeviceCredentialAllowed(true)
   }
-  prompt.build().authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onOk()
-  })
+  // authenticate() throws (SecurityException without USE_BIOMETRIC, or IllegalArgumentException
+  // when the phone has neither a strong biometric nor a device credential). Never let that
+  // take down the app: if it can't ask, Hidden simply stays locked.
+  runCatching {
+    prompt.build().authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+      override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onOk()
+    })
+  }
 }
 
 /** Photos handed to another app: each fetched at the viewer's size and shared as one copy. */

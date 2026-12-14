@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Hidden Photos unlock (Photos.kt): the platform BiometricPrompt (not androidx.biometric)
+         requires this permission to be declared, or authenticate() throws SecurityException.
+         A normal permission, granted at install. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Whether the network is metered (photo backup waits for Wi-Fi) and whether the phone is
          online (Home says so calmly). A normal permission, granted at install. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
