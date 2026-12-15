@@ -16,7 +16,7 @@
 
 <p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="48"></a>&nbsp;&nbsp;<a href="https://snapcraft.io/skykeep"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="48"></a></p>
 
-<p align="center"><a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest">Download</a> · <a href="#install">Install</a> · <a href="docs/faq.md">FAQ</a> · <a href="ARCHITECTURE.md">Architecture</a></p>
+<p align="center"><a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest">Download</a> · <a href="#install">Install</a> · <a href="docs/faq.md">FAQ</a> · <a href="#how-its-built">How it's built</a> · <a href="#build-from-source">Build from source</a></p>
 
 <p align="center">
   <picture>
@@ -50,6 +50,29 @@ Notes, Reminders, Photos and iCloud Drive as apps, with your iCloud contacts and
 ## Privacy and security
 
 Skykeep runs only on your devices and talks only to Apple, plus any calendar or contact servers you add and GitHub for its own updates. There are no Skykeep servers, accounts or analytics. You sign in exactly as on icloud.com, your session stays in your system keyring, and every release is built in the open by GitHub Actions. More in the [FAQ](docs/faq.md#is-skykeep-safe-to-use-with-my-apple-account), [PRIVACY.md](PRIVACY.md) and [SECURITY.md](.github/SECURITY.md).
+
+## How it's built
+
+A Rust engine with a light [Tauri](https://tauri.app) window on top. One codebase covers Windows and Linux on x86 and ARM, and the Android app runs the same engine through UniFFI.
+
+- Every screen reads a local SQLite library, never the network, so it opens instantly, online or not.
+- Changes from your iPhone arrive over Apple's own push channel. Nothing polls, and the engine idles under 0.1% of one CPU core.
+- Your edits show at once and go out through an outbox: in order, held while offline, safe to send twice.
+- Notes merge with Apple's own CRDT, so typing on two devices at once keeps both edits.
+- Each release runs 1,700+ Rust tests and is installed and launched on Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and Windows before it ships.
+
+| Crate | What it does |
+|---|---|
+| [`quince-core`](crates/quince-core) | The local library: SQLite, migrations and the outbox every change goes through |
+| [`quince-icloud`](crates/quince-icloud) | Apple's web services, one module per service |
+| [`quince-sync`](crates/quince-sync) | Reads iCloud into the library and sends the outbox |
+| [`quince-auth`](crates/quince-auth) | Sign-in (SRP), two-factor codes, security keys and the session |
+| [`quince-vfs`](crates/quince-vfs) | iCloud Drive and Photos as folders: FUSE on Linux, Cloud Files on Windows |
+| [`quince-connect`](crates/quince-connect) | Connections: the MCP server for AI apps, with access levels and approvals |
+| [`quince-mobile`](crates/quince-mobile) | The engine for Android, through UniFFI |
+| [`src-tauri`](src-tauri), [`src`](src) | The desktop app and its React interface |
+
+[ARCHITECTURE.md](ARCHITECTURE.md) has the full tour.
 
 ## Install
 
@@ -97,6 +120,17 @@ Android 10 or newer, 64-bit ARM. Install with [Obtainium](https://apps.obtainium
 ### Sign in
 
 Sign in with your Apple Account and approve it on your iPhone, iPad or Mac, as for icloud.com. Using Advanced Data Protection? Turn on **Access iCloud Data on the Web** first (iPhone: Settings, your name, iCloud).
+
+## Build from source
+
+```sh
+git clone https://github.com/YashwanthKamireddi/Skykeep.git && cd Skykeep
+npm ci
+scripts/run.sh     # builds the interface and the app, then opens it
+npm run live       # interface work, reloading as you save
+```
+
+The Rust toolchain is pinned in `rust-toolchain.toml`. [CONTRIBUTING.md](.github/CONTRIBUTING.md) lists what each system needs (Linux, Windows, Android) and how to run the tests.
 
 ## Contributing
 

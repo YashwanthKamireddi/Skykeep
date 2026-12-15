@@ -115,16 +115,3 @@ If Skykeep won't open at all, it leaves `Skykeep crash <date>.txt` in `Downloads
 **Back up iCloud.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current. Changed files keep their earlier version, and a backup never deletes.
 
 **Use it from other programs.** Launchers, status bars and scripts can read today's reminders, upcoming events, notes and contacts as JSON, and add reminders, events and notes, through the `skykeep` command. See [docs/cli.md](cli.md). On Linux, desktop shells and widgets can also show Calendar and Reminders over D-Bus and hear when they change, with nothing to poll: see [docs/dbus.md](dbus.md).
-
-## How it's built
-
-A Rust engine with a light Tauri window on top. One codebase covers Windows and Linux on x86 and ARM, and the Android app runs the same engine.
-
-- Every screen reads a local SQLite library, never the network, so it opens instantly, online or not.
-- Changes from your iPhone come in over Apple's own push channel. Nothing polls, and the engine idles under 0.1% of one CPU core.
-- Big lists only draw what's on screen. Tens of thousands of notes, reminders, files or contacts scroll smoothly, and Photos opens a 20,000-photo month in under a second.
-- Your edits show immediately and go out through an outbox: in order, held while offline, safe to send twice.
-- Notes merge with Apple's own CRDT, so typing on two devices at once keeps both edits.
-- Each release runs 1,700+ Rust tests and gets installed and launched on Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and Windows before it goes out.
-
-[ARCHITECTURE.md](../ARCHITECTURE.md) has the full tour.
