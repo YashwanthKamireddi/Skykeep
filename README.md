@@ -4,7 +4,7 @@
 
 <h1 align="center">Skykeep</h1>
 
-<p align="center"><strong>Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos. On Windows, Linux and Android.</strong><br>Skykeep keeps your iCloud on your computer and syncs it both ways with your iPhone, iPad and Mac. It's a native app with a Rust engine, not icloud.com in a window.</p>
+<p align="center"><strong>Your iPhone's Notes, Reminders, Calendar, Contacts, Drive and Photos. On Windows, Linux and Android.</strong><br>Skykeep is a free, open-source app that brings Apple Notes, Reminders, Calendar, Contacts, iCloud Drive and iCloud Photos to Windows, Linux and Android, kept on your device and synced both ways with your iPhone, iPad and Mac. It's a native app with a Rust engine, not icloud.com in a window.</p>
 
 <p align="center">Drive and Photos as real folders · No Skykeep servers · Free and open source</p>
 
@@ -21,7 +21,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff" alt="GPL-3.0 license"></a>
 </p>
 
-<p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="48"></a>&nbsp;&nbsp;<a href="https://snapcraft.io/skykeep"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="48"></a></p>
+<p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="48"></a>&nbsp;&nbsp;<a href="https://snapcraft.io/skykeep"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="48"></a>&nbsp;&nbsp;<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/YashwanthKamireddi/Skykeep"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium, for Android" height="48"></a></p>
+
+<p align="center"><a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk">Android APK</a> · <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe">Windows installer</a> · <a href="#install">Linux: .deb, .rpm, AppImage, Arch, Fedora</a></p>
 
 <p align="center">
   <picture>
@@ -82,6 +84,18 @@ Each app has its own icon in your launcher and Start menu and a window of its ow
   </tr>
 </table>
 
+## On Android
+
+Reminders, Notes, Photos and iCloud Drive as apps, and your iCloud contacts and calendars inside Android's own Contacts and Calendar, synced both ways. iCloud Drive also appears in the Files app. Same engine as the desktop, offline-first, connecting only to Apple (and to GitHub once a day, for its own updates).
+
+<p align="center">
+  <a href="docs/media/android/home-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/home-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/home-light.webp"><img src="docs/media/android/home-light.webp" width="260" alt="Home: the account and each service syncing"></picture></a>
+  <a href="docs/media/android/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/notes-light.webp"><img src="docs/media/android/notes-light.webp" width="260" alt="Notes, pinned first"></picture></a>
+  <a href="docs/media/android/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/photos-light.webp"><img src="docs/media/android/photos-light.webp" width="260" alt="The photo library by month"></picture></a>
+</p>
+
+[Get it on Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/YashwanthKamireddi/Skykeep) · [Download the APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) · Android 10 or newer, 64-bit ARM
+
 ## Beyond the apps
 
 **Real folders.** iCloud Drive and Photos are real folders in File Explorer and in Linux file managers, with thumbnails before anything downloads. Saves from Word, Excel, Obsidian, KeePass and the other programs in [docs/drive-saves.md](docs/drive-saves.md) go into the same iCloud file, keeping its version history; that page says how each is tested.
@@ -107,18 +121,6 @@ A Rust engine with a light Tauri window on top. One codebase covers Windows and 
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the full tour.
 
-## On Android
-
-Reminders, Notes, Photos and iCloud Drive as apps, and your iCloud contacts and calendars inside Android's own Contacts and Calendar, synced both ways. iCloud Drive also appears in the Files app. Same engine as the desktop, offline-first, connecting only to Apple (and to GitHub once a day, for its own updates).
-
-<p align="center">
-  <a href="docs/media/android/home-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/home-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/home-light.webp"><img src="docs/media/android/home-light.webp" width="260" alt="Home: the account and each service syncing"></picture></a>
-  <a href="docs/media/android/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/notes-light.webp"><img src="docs/media/android/notes-light.webp" width="260" alt="Notes, pinned first"></picture></a>
-  <a href="docs/media/android/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/photos-light.webp"><img src="docs/media/android/photos-light.webp" width="260" alt="The photo library by month"></picture></a>
-</p>
-
-[Download the APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) · Android 10 or newer, 64-bit ARM
-
 ## Install
 
 | Platform | Installation |
@@ -126,7 +128,7 @@ Reminders, Notes, Photos and iCloud Drive as apps, and your iCloud contacts and 
 | **Windows** | [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54), signed by Microsoft and kept up to date by the Store. Or the [installer](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe). |
 | **Linux stores** | [Snap Store](https://snapcraft.io/skykeep)<br>Fedora and Fedora Asahi: `sudo dnf copr enable yashonfed/skykeep && sudo dnf install skykeep`<br>Arch: `yay -S skykeep` |
 | **Linux files** | [`.deb`](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) ([ARM](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb)), [`.rpm`](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) ([ARM](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm)), or the [AppImage](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) for any other Linux |
-| **Android** | The [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) from GitHub Releases |
+| **Android** | [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/YashwanthKamireddi/Skykeep), which keeps it up to date, or the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) from GitHub Releases. Android 10 or newer |
 
 Every file and its checksum is on the [latest release](https://github.com/YashwanthKamireddi/Skykeep/releases/latest). The stores, the Windows installer and the AppImage update themselves; for a `.deb` or `.rpm`, install the new one over the old.
 
@@ -167,7 +169,7 @@ Install Skykeep (see [Install](#install)) and sign in with your Apple Account. A
 </details>
 
 <details>
-<summary>Can I use iCloud Drive on Linux?</summary>
+<summary>Can I use iCloud Drive on Linux? How do I mount iCloud Drive?</summary>
 
 Yes. Skykeep Drive browses, previews, uploads and downloads your iCloud Drive, and iCloud Drive is also a real folder in your file manager: everything shows at once, a file downloads when you open it, and what you save there goes to iCloud Drive.
 </details>
@@ -191,15 +193,15 @@ Turn on **Back up iCloud** in Skykeep and choose a folder or drive: every origin
 </details>
 
 <details>
-<summary>Can I use Apple Notes and Reminders on Windows?</summary>
+<summary>Is there an Apple Notes app for Windows 11? Can I use Apple Reminders on Windows?</summary>
 
 Yes. Apple's own iCloud for Windows has no Notes or Reminders app; Skykeep has both, with checklists, tables, smart lists and alerts, alongside Calendar, Contacts, iCloud Drive and Photos. Get it from the Microsoft Store or the installer on the [releases page](https://github.com/YashwanthKamireddi/Skykeep/releases/latest).
 </details>
 
 <details>
-<summary>How do I get Apple Notes, Reminders and iCloud on Android?</summary>
+<summary>Is there an Apple Notes or iCloud app for Android? How do I get Apple Reminders and iCloud Photos on Android?</summary>
 
-Install the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) and sign in with your Apple Account. Notes, Reminders, Photos and iCloud Drive open as apps; your iCloud contacts and calendars appear in Android's own Contacts and Calendar.
+Apple makes no iCloud app for Android; Skykeep is one. Install it with [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/YashwanthKamireddi/Skykeep) or the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) and sign in with your Apple Account. Notes (locked notes too), Reminders, Photos and iCloud Drive open as apps; your iCloud contacts and calendars appear in Android's own Contacts and Calendar, synced both ways with your iPhone.
 </details>
 
 <details>
