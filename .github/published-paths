@@ -15,6 +15,7 @@ docs/media/.*
 # How other programs use Skykeep, and what a save in the iCloud Drive folder does and how it is
 # tested, linked from the README.
 docs/cli\.md
+docs/faq\.md
 docs/dbus\.md
 docs/drive-saves\.md
 # How to make a theme, its schema, examples and templates.
