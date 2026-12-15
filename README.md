@@ -7,9 +7,10 @@
 <p align="center"><strong>Your iPhone's iCloud, on Windows, Linux and Android.</strong><br>Apple Notes, Reminders, Calendar, Contacts, iCloud Drive and iCloud Photos as native apps, kept on your device and synced both ways with your iPhone, iPad and Mac.</p>
 
 <p align="center">
-  <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Built with Rust"></a>
   <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><img src="https://img.shields.io/github/v/release/YashwanthKamireddi/Skykeep?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=release" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff" alt="GPL-3.0 license"></a>
+  <a href="https://github.com/YashwanthKamireddi/Skykeep/releases"><img src="https://img.shields.io/github/downloads/YashwanthKamireddi/Skykeep/total?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=downloads" alt="Downloads"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-2f9bff?style=flat-square&labelColor=1c1c1e" alt="Windows, Linux and Android"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2f9bff?style=flat-square&labelColor=1c1c1e" alt="GPL-3.0 license"></a>
 </p>
 
 <p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" height="48"></a>&nbsp;&nbsp;<a href="https://snapcraft.io/skykeep"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="48"></a></p>
@@ -51,38 +52,50 @@ Skykeep runs only on your devices and talks only to Apple, plus any calendar or 
 
 ## Install
 
-| Platform | Installation |
-|---|---|
-| **Windows** | [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54), signed by Microsoft and kept up to date by the Store. Or the [installer](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe). |
-| **Linux stores** | [Snap Store](https://snapcraft.io/skykeep)<br>Fedora and Fedora Asahi: `sudo dnf copr enable yashonfed/skykeep && sudo dnf install skykeep`<br>Arch: `yay -S skykeep` |
-| **Linux files** | [`.deb`](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) ([ARM](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb)), [`.rpm`](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) ([ARM](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm)), or the [AppImage](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) for any other Linux |
-| **Android** | [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/YashwanthKamireddi/Skykeep), which keeps it up to date, or the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk) from GitHub Releases. Android 10 or newer |
+### Windows
 
-Every file and its checksum is on the [latest release](https://github.com/YashwanthKamireddi/Skykeep/releases/latest). The stores, the Windows installer and the AppImage update themselves; for a `.deb` or `.rpm`, install the new one over the old.
+Windows 10 (version 2004 or later) and Windows 11, on x64 and ARM.
+
+- **[Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54)** (recommended): signed by Microsoft and updated by the Store.
+- **Installer:** [x64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64-setup.exe) · [ARM64](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-arm64-setup.exe) · [MSI](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-windows-x64.msi) for managed installs. The installer keeps Skykeep up to date.
+
+### Linux
+
+From a store, which keeps Skykeep up to date:
+
+| Store | Command |
+|---|---|
+| [Snap Store](https://snapcraft.io/skykeep) | `sudo snap install skykeep && sudo snap connect skykeep:password-manager-service` |
+| Fedora and Fedora Asahi (COPR) | `sudo dnf copr enable yashonfed/skykeep && sudo dnf install skykeep` |
+| Arch (AUR) | `yay -S skykeep` |
+
+Or a package file from the [latest release](https://github.com/YashwanthKamireddi/Skykeep/releases/latest):
+
+| Format | x86_64 | ARM64 | Install |
+|---|---|---|---|
+| `.deb` (Ubuntu, Debian, Mint) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-amd64.deb) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-arm64.deb) | `sudo apt install ./Skykeep-linux-amd64.deb` |
+| `.rpm` (Fedora, openSUSE) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm) | `sudo dnf install ./Skykeep-linux-x86_64.rpm` |
+| AppImage (any distribution) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
+
+The AppImage updates itself; for a `.deb` or `.rpm`, install the new one over the old.
 
 <details>
-<summary>Commands for each Linux file, and fixes for Fedora, openSUSE and the AppImage</summary>
+<summary>Notes for Ubuntu, Fedora, openSUSE and Arch</summary>
 
-```sh
-sudo apt install ./Skykeep-linux-amd64.deb                          # Ubuntu, Debian, Mint
-sudo dnf install ./Skykeep-linux-x86_64.rpm                         # Fedora
-sudo zypper install --allow-unsigned-rpm ./Skykeep-linux-x86_64.rpm # openSUSE Tumbleweed
-chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage
-sudo snap install skykeep && sudo snap connect skykeep:password-manager-service
-```
-
-The Snap's second command lets it keep you signed in through your keyring. On Ubuntu the AppImage needs `libfuse2t64` once (`libfuse2` on 22.04). Fedora and openSUSE leave out the decoder for iPhone photos (HEIC) for patent reasons: on Fedora, enable RPM Fusion and `sudo dnf install libheif-freeworld`; on openSUSE, add Packman and install `libheif1`. For Drive and Photos as folders on Arch, also `sudo pacman -S fuse3`.
+- **Snap:** the second command lets Skykeep keep you signed in through your keyring.
+- **AppImage on Ubuntu:** needs `libfuse2t64` once (`libfuse2` on 22.04).
+- **iPhone photos (HEIC) on Fedora and openSUSE:** these leave the decoder out for patent reasons. On Fedora, enable RPM Fusion and `sudo dnf install libheif-freeworld`; on openSUSE, add Packman and install `libheif1`.
+- **openSUSE Tumbleweed:** `sudo zypper install --allow-unsigned-rpm ./Skykeep-linux-x86_64.rpm`
+- **Arch:** for Drive and Photos as folders, also `sudo pacman -S fuse3`.
 </details>
 
-Using Advanced Data Protection? Turn on **Access iCloud Data on the Web** first (iPhone: Settings, your name, iCloud).
+### Android
 
-## Official downloads
+Android 10 or newer, 64-bit ARM. Install with [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/YashwanthKamireddi/Skykeep), which keeps it up to date, or download the [APK](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk).
 
-Skykeep comes only from the links above. The AUR packages are community-maintained builds of these releases. Windows builds: free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/), as the [Code signing policy](CODE_SIGNING_POLICY.md) describes. The Android APK is signed with this certificate (SHA-256):
+### Sign in
 
-```
-61:0A:64:50:6D:95:DA:6C:CE:75:FF:0E:40:B8:59:02:FA:41:E4:0D:00:1B:BA:87:BF:40:70:FE:CB:F2:3A:FB
-```
+Sign in with your Apple Account and approve it on your iPhone, iPad or Mac, as for icloud.com. Using Advanced Data Protection? Turn on **Access iCloud Data on the Web** first (iPhone: Settings, your name, iCloud).
 
 ## Contributing
 
@@ -90,6 +103,6 @@ Bug reports, packaging for your distro, design ideas and code are all welcome. [
 
 ## License
 
-Skykeep is free and open source under the [GPL-3.0](LICENSE).
+Skykeep is free and open source under the [GPL-3.0](LICENSE). Windows builds follow the [code signing policy](CODE_SIGNING_POLICY.md).
 
 Copyright (C) 2026 Yashwanth Kamireddi. Skykeep is an independent app, not made or endorsed by Apple Inc. Apple, iCloud, iPhone, iPad and Mac are trademarks of Apple Inc., registered in the U.S. and other countries and regions.
