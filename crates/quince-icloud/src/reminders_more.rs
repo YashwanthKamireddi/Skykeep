@@ -635,6 +635,7 @@ mod tests {
             &mut library,
             crate::reminders::RemindersFetch {
                 memberships: std::collections::HashMap::new(),
+                section_orders: std::collections::HashMap::new(),
                 records: vec![
                     list,
                     reminder,

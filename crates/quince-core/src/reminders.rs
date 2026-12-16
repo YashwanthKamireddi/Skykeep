@@ -667,11 +667,12 @@ impl Library {
         Ok(())
     }
 
-    /// A list's sections, in the order they were made.
+    /// A list's sections, in the iPhone's order ([`Self::set_section_order`]); any it doesn't
+    /// name after them, in the order they were made.
     pub fn reminder_sections(&self, list_guid: &str) -> Result<Vec<ReminderSection>> {
         let mut stmt = self.conn.prepare(
             "SELECT guid, list_guid, title, created_at FROM reminder_sections
-             WHERE list_guid = ?1 ORDER BY created_at, title",
+             WHERE list_guid = ?1 ORDER BY position IS NULL, position, created_at, title",
         )?;
         let rows = stmt.query_map(params![list_guid], |row| {
             Ok(ReminderSection {
@@ -682,6 +683,30 @@ impl Library {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// A list's sections in the order the iPhone shows them, as section record names; empty for
+    /// a list with no order of its own (its sections then show in the order they were made).
+    pub fn set_section_order(&mut self, list_guid: &str, ordered: &[String]) -> Result<()> {
+        let tx = self.conn.savepoint()?;
+        tx.execute(
+            "UPDATE reminder_sections SET position = NULL WHERE list_guid = ?1",
+            params![list_guid],
+        )?;
+        {
+            let mut place = tx.prepare(
+                "UPDATE reminder_sections SET position = ?3 WHERE guid = ?1 AND list_guid = ?2",
+            )?;
+            for (i, guid) in ordered.iter().enumerate() {
+                place.execute(params![
+                    guid,
+                    list_guid,
+                    i64::try_from(i).unwrap_or(i64::MAX)
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Apple's whole record for one reminder, for the write path that echoes it back.

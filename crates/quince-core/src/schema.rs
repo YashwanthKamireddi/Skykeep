@@ -1341,6 +1341,12 @@ pub const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX dav_cards_by_book ON dav_cards (book);
     "#,
+    // 71 — where each section sits in its list, as the iPhone orders them (the list's
+    // `SectionIDsOrderingAsData`): 0 first. None for a section the order doesn't name, which
+    // goes after the ordered ones, oldest first, as the iPhone shows one.
+    r#"
+    ALTER TABLE reminder_sections ADD COLUMN position INTEGER;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

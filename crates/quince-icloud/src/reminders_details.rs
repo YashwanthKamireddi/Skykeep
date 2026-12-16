@@ -1751,6 +1751,7 @@ mod tests {
             token: None,
             incremental,
             memberships: Default::default(),
+            section_orders: Default::default(),
         };
         apply_cloudkit(&mut lib, pass(records, false)).unwrap();
         let d = lib.reminder_detail("Reminder/R1").unwrap();

@@ -744,6 +744,9 @@ pub struct RemindersFetch {
     /// Which reminder sits in which section, per list, from each changed list's membership
     /// file. Only lists that came back in this walk are here; the rest are unchanged.
     memberships: std::collections::HashMap<String, Vec<(String, String)>>,
+    /// Each changed list's sections in the iPhone's order, as record names (empty: the list has
+    /// no order of its own). A list whose file didn't download is not here, and keeps its order.
+    section_orders: std::collections::HashMap<String, Vec<String>>,
 }
 
 /// The placements in a list's membership file, as record names.
@@ -770,6 +773,61 @@ pub fn memberships_from(bytes: &[u8]) -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The sections in a list's order file, as record names: a JSON `orderedIdentifiers` array of
+/// bare section ids, first shown first. Anything unreadable orders nothing.
+#[must_use]
+pub fn section_order_from(bytes: &[u8]) -> Vec<String> {
+    let Ok(file) = serde_json::from_slice::<Value>(bytes) else {
+        return Vec::new();
+    };
+    file.get("orderedIdentifiers")
+        .and_then(Value::as_array)
+        .map(|ids| {
+            ids.iter()
+                .filter_map(Value::as_str)
+                .map(|id| format!("ListSection/{id}"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The order of the sections of every list that came back in a walk: from its order file, or
+/// none for a list without one (its sections show in the order they were made). A file that
+/// will not download is skipped, the list keeping the order it had, as with memberships.
+async fn fetch_section_orders(
+    http: &reqwest::Client,
+    records: &[Value],
+) -> std::collections::HashMap<String, Vec<String>> {
+    use futures_util::StreamExt;
+    let lists: Vec<(String, Option<String>)> = records
+        .iter()
+        .filter(|r| field::record_type(r).as_deref() == Some("List") && !field::flag(r, "Deleted"))
+        .filter_map(|r| {
+            let url = r
+                .pointer("/fields/SectionIDsOrderingAsData/value/downloadURL")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+            Some((field::record_name(r)?, url))
+        })
+        .collect();
+    futures_util::stream::iter(lists)
+        .map(|(name, url)| async move {
+            let Some(url) = url else {
+                return Some((name, Vec::new()));
+            };
+            let response = http.get(url.replace("${f}", "order")).send().await.ok()?;
+            if !response.status().is_success() {
+                return None;
+            }
+            let bytes = response.bytes().await.ok()?;
+            Some((name, section_order_from(&bytes)))
+        })
+        .buffer_unordered(8)
+        .filter_map(|found| async move { found })
+        .collect()
+        .await
 }
 
 /// Fetch the membership file for every list that came back in a walk.
@@ -825,9 +883,13 @@ pub async fn fetch_cloudkit(
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     let walk = client.all_records(ZONE, since).await?;
     let whole = walk.whole();
-    let memberships = fetch_memberships(http, &walk.records).await;
+    let (memberships, section_orders) = futures_util::join!(
+        fetch_memberships(http, &walk.records),
+        fetch_section_orders(http, &walk.records)
+    );
     Ok(RemindersFetch {
         memberships,
+        section_orders,
         records: walk.records,
         token: walk.token,
         // A walk that stopped at its page cap saw only part of the zone, so it cannot be
@@ -856,6 +918,7 @@ fn apply_cloudkit_whole(
         token,
         incremental,
         memberships,
+        section_orders,
     } = fetched;
     let mut sections: Vec<quince_core::reminders::ReminderSection> = Vec::new();
     let mut gone_sections: Vec<String> = Vec::new();
@@ -1166,6 +1229,9 @@ fn apply_cloudkit_whole(
     library.put_reminder_sections(&sections, &gone_sections)?;
     for (list, placed) in &memberships {
         library.set_reminder_sections(list, placed)?;
+    }
+    for (list, ordered) in &section_orders {
+        library.set_section_order(list, ordered)?;
     }
     // A full pass saw everything Apple has, so anything else here is gone. An incremental
     // pass saw only changes, where absence means unchanged — pruning there would empty the
@@ -4636,6 +4702,7 @@ mod tombstone_tests {
             library,
             RemindersFetch {
                 memberships: std::collections::HashMap::new(),
+                section_orders: std::collections::HashMap::new(),
                 records,
                 token: Some("t".into()),
                 incremental: true,
@@ -4696,6 +4763,7 @@ mod tombstone_tests {
             &mut library,
             RemindersFetch {
                 memberships: std::collections::HashMap::new(),
+                section_orders: std::collections::HashMap::new(),
                 records: vec![json!({
                     "recordName": "List/a",
                     "recordType": "List",
@@ -4748,6 +4816,7 @@ mod tombstone_tests {
             &mut library,
             RemindersFetch {
                 memberships,
+                section_orders: std::collections::HashMap::new(),
                 records: vec![json!({
                     "recordName": "ListSection/s",
                     "recordType": "ListSection",
@@ -5239,6 +5308,7 @@ mod other_accounts_tests {
             &mut lib,
             RemindersFetch {
                 memberships: std::collections::HashMap::new(),
+                section_orders: std::collections::HashMap::new(),
                 records: Vec::new(),
                 token: Some("t1".into()),
                 incremental: false,
@@ -5829,6 +5899,7 @@ mod account_order_tests {
             library,
             RemindersFetch {
                 memberships: std::collections::HashMap::new(),
+                section_orders: std::collections::HashMap::new(),
                 records,
                 token: Some("t".into()),
                 incremental,
@@ -6180,6 +6251,7 @@ mod atomic_apply_tests {
             &mut library,
             RemindersFetch {
                 memberships: std::collections::HashMap::new(),
+                section_orders: std::collections::HashMap::new(),
                 records: vec![json!({ "recordName": "Reminder/1", "deleted": true })],
                 token: Some("new".into()),
                 incremental: true,
