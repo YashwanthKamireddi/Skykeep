@@ -37,7 +37,7 @@ const DRIVE: [&str; 3] = ["drive-cache", "drive-writes", "thumbnails"];
 /// is next wanted. Photos' grid thumbnails are not among them (the grid is drawn from them),
 /// nor is the Drive folder's cache (it holds what was chosen to Keep on This Computer), nor
 /// anything waiting to be sent.
-const CLEARABLE: [&str; 3] = ["photos", "note-media", "note-files"];
+const CLEARABLE: [&str; 4] = ["photos", "note-media", "note-files", "event-files"];
 /// Drive's file thumbnails: wholly a cache.
 const CLEARABLE_WHOLE: [&str; 1] = ["thumbnails"];
 

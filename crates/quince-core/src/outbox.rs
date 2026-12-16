@@ -115,6 +115,21 @@ impl Library {
         Ok(n == 1)
     }
 
+    /// A record renamed where it lives — a task moved to another list of a calendar account is
+    /// a new file there — and every change still queued for it following it: by record, and
+    /// wherever a payload names it. Left behind, a tick or a delete made just after the move
+    /// found nothing under the old name and was refused as deleted elsewhere.
+    pub fn outbox_rename(&mut self, service: &str, from: &str, to: &str) -> Result<()> {
+        let quoted = |s: &str| serde_json::to_string(s).unwrap_or_else(|_| format!("\"{s}\""));
+        self.conn.execute(
+            "UPDATE outbox SET record = CASE WHEN record = ?2 THEN ?3 ELSE record END,
+                               payload = replace(payload, ?4, ?5)
+             WHERE service = ?1 AND (record = ?2 OR instr(payload, ?4) > 0)",
+            params![service, from, to, quoted(from), quoted(to)],
+        )?;
+        Ok(())
+    }
+
     /// What is waiting (not refused) for one record of one kind, oldest first.
     pub fn outbox_waiting(&self, service: &str, record: &str, kind: &str) -> Result<Vec<Pending>> {
         let mut stmt = self.conn.prepare(&format!(

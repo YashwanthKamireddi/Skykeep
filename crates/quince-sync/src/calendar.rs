@@ -150,6 +150,22 @@ pub fn store_inbox(library: &mut Library, items: &[InboxItem]) -> quince_core::R
     library.set_state(INBOX_KEY, &json(&items)?)
 }
 
+/// Notifications taken out of the stored inbox once Apple has the answer or the OK: kept, they
+/// came back with their buttons the moment the queued change was sent, until the next pass.
+fn forget_inbox(
+    library: &mut Library,
+    gone: impl Fn(&InboxItem) -> bool,
+) -> quince_core::Result<()> {
+    let Some(stored) = library.state(INBOX_KEY)? else {
+        return Ok(());
+    };
+    let Ok(items) = serde_json::from_str::<Vec<InboxItem>>(&stored) else {
+        return Ok(());
+    };
+    let kept: Vec<InboxItem> = items.into_iter().filter(|i| !gone(i)).collect();
+    store_inbox(library, &kept)
+}
+
 /// Calendar's inbox as shown: as Apple last answered it, less what was answered or dismissed
 /// here and has not reached Apple yet.
 pub fn inbox(library: &Library) -> quince_core::Result<Vec<InboxItem>> {
@@ -620,6 +636,9 @@ pub async fn send(
             for guid in &r.inbox {
                 let _ = client.dismiss(guid, &day).await;
             }
+            forget_inbox(&mut *library.lock().await, |i| {
+                r.inbox.contains(&i.guid) || i.event_guid == r.event.guid
+            })?;
             Ok(answer
                 .events
                 .into_iter()
@@ -631,8 +650,9 @@ pub async fn send(
             let today = jiff::Zoned::now().date().to_string();
             CalendarClient::new(http, root, params)
                 .dismiss(&d.guid, &today)
-                .await
-                .map(|()| Vec::new())
+                .await?;
+            forget_inbox(&mut *library.lock().await, |i| i.guid == d.guid)?;
+            Ok(Vec::new())
         }
         other => Err(Error::Refused(format!(
             "Skykeep does not know how to send “{other}”."

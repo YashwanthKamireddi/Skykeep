@@ -1185,7 +1185,8 @@
         "evening": "Sore",
         "night": "Malam",
         "noTime": "Tanpa Waktu"
-      }
+      },
+      "unreadable": "Filter daftar pintar ini tidak dapat dibaca, jadi belum bisa diubah sekarang. Coba lagi sebentar lagi."
     }
   },
   "calendar": {

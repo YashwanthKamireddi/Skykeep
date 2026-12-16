@@ -283,11 +283,12 @@ pub fn trim_grid(root: &Path, free: u64, want: u64) -> usize {
 /// six hours and the next sync fetched them again, each from Apple's whole picture. They are
 /// kept like the grid's pictures, one small one a contact, and only a gone contact's or an old
 /// picture's is let go of ([`prune_faces`]).
-pub const SIDE: [(&str, u64); 4] = [
+pub const SIDE: [(&str, u64); 5] = [
     ("thumbnails", 256 * MB),
     ("note-media", 512 * MB),
     ("note-files", 512 * MB),
     ("reminder-media", 256 * MB),
+    ("event-files", 256 * MB),
 ];
 
 /// A grid picture of a photo the library no longer holds (deleted from iCloud), unseen this

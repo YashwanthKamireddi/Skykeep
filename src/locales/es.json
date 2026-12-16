@@ -1185,7 +1185,8 @@
         "evening": "Al anochecer",
         "night": "Por la noche",
         "noTime": "Sin hora"
-      }
+      },
+      "unreadable": "No se han podido leer los filtros de esta lista inteligente, así que ahora no se pueden cambiar. Inténtalo de nuevo en un momento."
     }
   },
   "calendar": {

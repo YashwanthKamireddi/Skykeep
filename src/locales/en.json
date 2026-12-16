@@ -1185,7 +1185,8 @@
         "evening": "Evening",
         "night": "Night",
         "noTime": "No Time"
-      }
+      },
+      "unreadable": "This smart list’s filters couldn’t be read, so they can’t be changed right now. Try again in a moment."
     }
   },
   "calendar": {

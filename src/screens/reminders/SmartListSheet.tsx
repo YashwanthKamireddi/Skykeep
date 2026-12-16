@@ -79,6 +79,9 @@ export function SmartListSheet({ list, lists, tags, onClose, onSave }: {
   const shown = LIST_COLOURS.find((c) => c.key === colour)?.hex ?? list?.colour ?? "var(--sk-gray)";
   const [rules, setRules] = useState<SmartRules | null>(list ? null : NO_RULES);
   const [saving, setSaving] = useState(false);
+  // An existing list's filters not read: nothing to edit, and Done held back, so an empty set
+  // never replaces them at Apple.
+  const [unread, setUnread] = useState(false);
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
   useEffect(() => {
@@ -86,7 +89,7 @@ export function SmartListSheet({ list, lists, tags, onClose, onSave }: {
     let live = true;
     remindersApi.smartRules(list.guid).then(
       (r) => live && setRules(r),
-      () => live && setRules(NO_RULES),
+      () => live && setUnread(true),
     );
     return () => {
       live = false;
@@ -107,7 +110,7 @@ export function SmartListSheet({ list, lists, tags, onClose, onSave }: {
   const save = async () => {
     if (!rules || !canSave) return;
     setSaving(true);
-    const done = await onSave(title.trim(), rules, colour !== current ? colour : null);
+    const done = await onSave(title.trim(), rules, colour);
     setSaving(false);
     if (done) onClose();
   };
@@ -252,6 +255,7 @@ export function SmartListSheet({ list, lists, tags, onClose, onSave }: {
                 className={`rx-info-swatch${colour === c.key ? " is-on" : ""}`} style={{ background: c.hex }} onClick={() => setColour(c.key)} />
             ))}
           </div>
+          {unread && <p className="rx-rule-note" role="alert">{t("reminders.smartRules.unreadable")}</p>}
           {rules && (
             <div className="rx-rules">
               <div className="rx-rules-match">

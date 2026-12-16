@@ -1674,7 +1674,7 @@ pub use quince_sync::queue::ACCOUNT_KEY;
 /// are public, but which ones a person follows (a team's rota, a school's term dates) says
 /// something about them, and on a shared computer it was shown to whoever signed in next.
 /// Reloaded whenever the account changes (`load_subscriptions`).
-const ACCOUNT_FILES: [&str; 18] = [
+const ACCOUNT_FILES: [&str; 19] = [
     "library.db",
     "library.db-wal",
     "subscriptions.json",
@@ -1691,6 +1691,8 @@ const ACCOUNT_FILES: [&str; 18] = [
     "faces",
     // A reminder's pictures: one account's, set aside and removed with the rest of it.
     "reminder-media",
+    // An event's attachments, as opened: one account's files (contracts, tickets).
+    "event-files",
     // The unfinished Drive downloads (`download_journal`): the account's file names and ids,
     // offered again to whoever signs in next if left here.
     "downloads",

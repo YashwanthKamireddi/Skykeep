@@ -1185,7 +1185,8 @@
         "evening": "Soir",
         "night": "Nuit",
         "noTime": "Sans heure"
-      }
+      },
+      "unreadable": "Les filtres de cette liste intelligente n’ont pas pu être lus et ne peuvent pas être modifiés pour l’instant. Réessayez dans un instant."
     }
   },
   "calendar": {

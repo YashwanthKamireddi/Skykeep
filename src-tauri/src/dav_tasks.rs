@@ -388,6 +388,19 @@ async fn settle(
     addresses: &[&str],
     p: &Pending,
 ) -> Result<(), Error> {
+    settle_renamed(library, remote, list, addresses, &[], p).await
+}
+
+/// [`settle`], for tasks that were `renamed` from these guids (one for each address, in order):
+/// what is still queued for each follows it to its new name.
+async fn settle_renamed(
+    library: &LibraryLock,
+    remote: &Remote,
+    list: &str,
+    addresses: &[&str],
+    renamed: &[String],
+    p: &Pending,
+) -> Result<(), Error> {
     let mut fresh = Vec::new();
     for address in addresses {
         let r = remote.get(address).await?;
@@ -403,6 +416,11 @@ async fn settle(
     l.atomically(|l| {
         for r in &fresh {
             l.put_dav_task(r)?;
+        }
+        for (from, r) in renamed.iter().zip(&fresh) {
+            if *from != r.guid {
+                l.outbox_rename(&p.service, from, &r.guid)?;
+            }
         }
         lay_list(l, list)?;
         outbox::replay_except(l, &p.service, p.id)?;
@@ -504,7 +522,7 @@ async fn send_edit(
     };
     let to_url =
         to_url.ok_or_else(|| Error::Refused("That list is no longer on the server.".into()))?;
-    let mut made = Vec::new();
+    let (mut made, mut renamed) = (Vec::new(), Vec::new());
     let mut from = e.from_list.clone();
     let whole = TaskChange::default();
     for (guid, change) in std::iter::once((p.record.as_str(), &change))
@@ -520,6 +538,7 @@ async fn send_edit(
         let address = format!("{to_url}{}", file_of(&r.href));
         move_one(remote, account, &r, &address, change).await?;
         made.push(address);
+        renamed.push(guid.to_string());
     }
     // The old list's copies are gone from the server: forgotten here, and both lists laid out.
     let addresses: Vec<&str> = made.iter().map(String::as_str).collect();
@@ -535,7 +554,7 @@ async fn send_edit(
             Ok::<(), Error>(())
         })?;
     }
-    settle(library, remote, to, &addresses, p).await
+    settle_renamed(library, remote, to, &addresses, &renamed, p).await
 }
 
 /// One task made at `address` as `change` leaves it, and its old file deleted. Changed on

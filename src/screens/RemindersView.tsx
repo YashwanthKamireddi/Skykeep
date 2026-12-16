@@ -3002,7 +3002,7 @@ export function RemindersView() {
       {smartEdit && (
         <SmartListSheet
           list={smartEdit.list}
-          lists={lists}
+          lists={lists.filter((l) => isICloud(l.guid))}
           tags={tags}
           onClose={() => setSmartEdit(null)}
           onSave={(title, rules, colour) => saveSmartList(smartEdit.list, title, rules, colour)}
