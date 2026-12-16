@@ -100,6 +100,11 @@ mod imp {
         let events_app = app.clone();
         tauri::async_runtime::spawn(async move {
             while let Some(e) = erx.recv().await {
+                if let Event::Update(Update::Posted(n) | Update::Changed(n)) = &e {
+                    if alerted_here(&events_app, &n.app_id).await {
+                        continue;
+                    }
+                }
                 on_event(&events_app, e);
             }
         });
@@ -263,6 +268,24 @@ mod imp {
         let _ = app.run_on_main_thread(move || {
             gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).set_text(&text);
         });
+    }
+
+    /// Skykeep rings this app's alerts itself, from iCloud: its Reminders or Calendar alerts on,
+    /// and that app synced. Its iPhone copy is then left out, as a Mac shows an app's own
+    /// notification and not the iPhone's copy of it; without this, one reminder rang twice.
+    async fn alerted_here(app: &AppHandle, app_id: &str) -> bool {
+        let (setting, service) = match app_id {
+            "com.apple.reminders" => (crate::alerts::REMINDER_ALERTS, "reminders"),
+            "com.apple.mobilecal" => (crate::alerts::EVENT_ALERTS, "calendar"),
+            _ => return false,
+        };
+        let data = app.state::<Data>();
+        let l = data.0.lock().await;
+        crate::alerts::allowed(&l, setting)
+            && l.sync_health().ok().is_some_and(|h| {
+                h.iter()
+                    .any(|s| s.service == service && s.last_synced_at.is_some())
+            })
     }
 
     /// On at start when it was on before.

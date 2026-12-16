@@ -150,6 +150,9 @@ pub struct Session {
     /// Keys of notifications shown (or found already on the phone), oldest first.
     seen: VecDeque<u64>,
     seen_set: HashSet<u64>,
+    /// Notifications waiting for their app's name, asked just before: a notification is never
+    /// shown under a bundle id ("com.apple.reminders") when its name is a moment away.
+    held: HashMap<String, Vec<Update>>,
     updates: Vec<Update>,
 }
 
@@ -173,6 +176,7 @@ impl Session {
             asked_apps: HashSet::new(),
             seen: VecDeque::new(),
             seen_set: HashSet::new(),
+            held: HashMap::new(),
             updates: Vec::new(),
         }
     }
@@ -191,6 +195,11 @@ impl Session {
 
     /// The connection is gone: what waited for it is dropped; what was shown is remembered.
     pub fn end(&mut self) {
+        // Whatever still waits for its app's name is shown as it is, never lost.
+        let waiting: Vec<String> = self.held.keys().cloned().collect();
+        for app_id in waiting {
+            self.release(&app_id, None);
+        }
         self.live = false;
         self.started = None;
         self.notes.clear();
@@ -388,8 +397,10 @@ impl Session {
             .is_some_and(|f| now - f.sent > ANSWER_WAIT);
         if late {
             let f = self.inflight.take().expect("in flight");
-            if matches!(f.job, Job::Consent) {
-                self.consent_retry = Some(now + CONSENT_RETRY_SOON);
+            match f.job {
+                Job::Consent => self.consent_retry = Some(now + CONSENT_RETRY_SOON),
+                Job::AppName { app_id } => self.release(&app_id, None),
+                _ => {}
             }
         }
     }
@@ -431,7 +442,8 @@ impl Session {
                     });
                 }
             }
-            Job::Details { .. } | Job::AppName { .. } => {}
+            Job::AppName { app_id } => self.release(&app_id, None),
+            Job::Details { .. } => {}
         }
     }
 
@@ -448,10 +460,15 @@ impl Session {
             Job::AppName { app_id } => {
                 let name = clean(&answer.text(0).unwrap_or_default());
                 if name.is_empty() {
+                    self.release(&app_id, None);
                     return;
                 }
                 self.apps.insert(app_id.clone(), name.clone());
-                self.updates.push(Update::AppNamed { app_id, name });
+                self.updates.push(Update::AppNamed {
+                    app_id: app_id.clone(),
+                    name: name.clone(),
+                });
+                self.release(&app_id, Some(name));
             }
             Job::Details { uid, full } => self.details(uid, full, answer),
             Job::Act { .. } => {}
@@ -462,11 +479,10 @@ impl Session {
         let app_id = answer.text(Attr::AppId as u8).unwrap_or_default();
         let date = answer.text(Attr::Date as u8).unwrap_or_default();
         let key = key_of(&app_id, &date);
-        if !app_id.is_empty()
-            && !self.apps.contains_key(&app_id)
-            && self.asked_apps.insert(app_id.clone())
-        {
-            self.queue.push_back(Job::AppName {
+        // An app not named yet is asked about next, ahead of the rest: what is shown waits for it.
+        let unnamed = !app_id.is_empty() && !self.apps.contains_key(&app_id);
+        if unnamed && self.asked_apps.insert(app_id.clone()) {
+            self.queue.push_front(Job::AppName {
                 app_id: app_id.clone(),
             });
         }
@@ -487,7 +503,7 @@ impl Session {
             key,
             uid,
             app_name: self.apps.get(&app_id).cloned(),
-            app_id,
+            app_id: app_id.clone(),
             category: note.category,
             title: answer.text(Attr::Title as u8).unwrap_or_default(),
             subtitle: answer.text(Attr::Subtitle as u8).unwrap_or_default(),
@@ -499,11 +515,36 @@ impl Session {
             negative: answer.text(Attr::NegativeLabel as u8),
         };
         remember(&mut self.seen, &mut self.seen_set, key);
-        self.updates.push(if changed {
+        let update = if changed {
             Update::Changed(n)
         } else {
             Update::Posted(n)
-        });
+        };
+        let waiting_for_name = unnamed
+            && (self.held.contains_key(&app_id)
+                || self
+                    .queue
+                    .iter()
+                    .any(|j| matches!(j, Job::AppName { app_id: a } if *a == app_id))
+                || self
+                    .inflight
+                    .as_ref()
+                    .is_some_and(|f| matches!(&f.job, Job::AppName { app_id: a } if *a == app_id)));
+        if waiting_for_name {
+            self.held.entry(app_id).or_default().push(update);
+        } else {
+            self.updates.push(update);
+        }
+    }
+
+    /// What waited for `app_id`'s name, shown now: under the name, or as it is when none came.
+    fn release(&mut self, app_id: &str, name: Option<String>) {
+        for mut update in self.held.remove(app_id).unwrap_or_default() {
+            if let (Update::Posted(n) | Update::Changed(n), Some(name)) = (&mut update, &name) {
+                n.app_name = Some(name.clone());
+            }
+            self.updates.push(update);
+        }
     }
 }
 
