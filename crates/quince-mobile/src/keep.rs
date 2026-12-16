@@ -97,9 +97,9 @@ impl Account {
         let (lock, _) = self.library()?;
         let photos = crate::runtime()
             .block_on(async {
-                lock.lock()
-                    .await
-                    .pending_for(PHONE_PHOTOS, false, limit as usize, &skip)
+                let mut l = lock.lock().await;
+                l.keep_phone_own()?;
+                l.pending_for(PHONE_PHOTOS, false, limit as usize, &skip)
             })
             .map_err(failed)?;
         Ok(photos

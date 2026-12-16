@@ -361,6 +361,7 @@
     <string name="photos_span">%1$s – %2$s</string>
     <string name="photos_show_hidden">Ausgeblendete anzeigen</string>
     <string name="photos_show_hidden_detail">Ausgeblendete Fotos bleiben verborgen, bis du sie entsperrst.</string>
+    <string name="photos_hidden_needs_lock">Richte auf diesem Telefon eine Displaysperre ein, um „Ausgeblendet“ zu öffnen.</string>
     <string name="photos_upload_unreadable">Diese Objekte konnten zum Hochladen nicht gelesen werden.</string>
     <string name="photos_upload_without_names">Wird ohne ursprüngliche Namen und Orte hochgeladen.</string>
     <string name="photos_upload_without_places">Wird ohne die Aufnahmeorte hochgeladen.</string>

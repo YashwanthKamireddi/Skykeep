@@ -350,6 +350,7 @@
     <string name="photos_span">%1$s – %2$s</string>
     <string name="photos_show_hidden">显示已隐藏项目</string>
     <string name="photos_show_hidden_detail">已隐藏的照片在您解锁前会保持隐藏。</string>
+    <string name="photos_hidden_needs_lock">请在此手机上设置屏幕锁定以打开“已隐藏”。</string>
     <string name="photos_upload_unreadable">无法读取这些项目以进行上传。</string>
     <string name="photos_upload_without_names">正在上传，不含原始名称和拍摄地点。</string>
     <string name="photos_upload_without_places">正在上传，不含拍摄地点。</string>

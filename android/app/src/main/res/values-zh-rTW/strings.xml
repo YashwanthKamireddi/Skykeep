@@ -350,6 +350,7 @@
     <string name="photos_span">%1$s – %2$s</string>
     <string name="photos_show_hidden">顯示已隱藏的項目</string>
     <string name="photos_show_hidden_detail">已隱藏的照片在你解鎖前會保持隱藏。</string>
+    <string name="photos_hidden_needs_lock">請在此手機上設定螢幕鎖定以打開「已隱藏」。</string>
     <string name="photos_upload_unreadable">無法讀取這些項目來上傳。</string>
     <string name="photos_upload_without_names">正在上傳，不含原始名稱和拍攝地點。</string>
     <string name="photos_upload_without_places">正在上傳，不含拍攝地點。</string>

@@ -149,7 +149,10 @@ fun NotesPage(engine: AccountInterface, ask: AppLaunch? = null, onAsked: () -> U
   var folders by remember { mutableStateOf<List<NFolder>>(emptyList()) }
   var notes by remember { mutableStateOf<List<NItem>>(emptyList()) }
   var query by remember { mutableStateOf("") }
+  // A change refused (kept until a change goes through, so the read after it can't hide it) and
+  // the library unreadable (cleared by the next read that works): shown apart, the refusal first.
   var problem by remember { mutableStateOf<String?>(null) }
+  var unreadable by remember { mutableStateOf<String?>(null) }
   var generation by remember { mutableIntStateOf(0) }
   var newFolder by remember { mutableStateOf(false) }
   var renaming by remember { mutableStateOf<NFolder?>(null) }
@@ -174,18 +177,22 @@ fun NotesPage(engine: AccountInterface, ask: AppLaunch? = null, onAsked: () -> U
           }
           f to n
         }
-        folders = f; notes = n; problem = null
+        folders = f; notes = n; unreadable = null
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
       } catch (t: Throwable) {
-        problem = reason(t)
+        unreadable = reason(t)
       }
     }.also { reading[0] = it }
   }
 
   /** A folder made, renamed or deleted at Apple, then everything read again; `failed` says which, if it didn't reach iCloud. */
   fun folderChange(failed: String, write: () -> Unit) = scope.launch {
-    runCatching { withContext(Dispatchers.IO) { write() } }.onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed }
+    problem = null
+    runCatching { withContext(Dispatchers.IO) { write() } }.onFailure {
+      if (it is kotlinx.coroutines.CancellationException) throw it
+      problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed
+    }
     generation++
   }
 
@@ -213,7 +220,7 @@ fun NotesPage(engine: AccountInterface, ask: AppLaunch? = null, onAsked: () -> U
   val timeFormat = Clock.time(context)
   Pushed(place, depth = { when (it) { NPlace.Folders -> 0; is NPlace.Folder -> 1; is NPlace.Open -> 2 } }) { p ->
     when (p) {
-      is NPlace.Open -> NoteScreen(engine, p.guid, p.from.guid, folders, problem, onBack = { place = p.from; generation++ }, onProblem = { problem = it })
+      is NPlace.Open -> NoteScreen(engine, p.guid, p.from.guid, folders, problem ?: unreadable, onBack = { place = p.from; generation++ }, onProblem = { problem = it })
       else -> {
         val folder = p as? NPlace.Folder
         val trash = folder != null && folders.firstOrNull { it.guid == folder.guid }?.trash == true
@@ -254,7 +261,7 @@ fun NotesPage(engine: AccountInterface, ask: AppLaunch? = null, onAsked: () -> U
             SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
             if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
           }
-          problem?.let { item(key = "problem") { ProblemLine(it) } }
+          (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
           if (folder == null && query.isBlank()) {
             folderRows(folders) { place = it }
           } else {
@@ -417,7 +424,7 @@ private fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
  * password and opens read only (see [LockedNote]).
  */
 @Composable
-private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String) -> Unit) {
+private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String?) -> Unit) {
   var moving by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -456,6 +463,8 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
         result.onSuccess { made ->
           if (made != null && guid == null) guid = made
           if (text == typed) saved = typed
+          // Saved: a "not saved" said about an earlier try is over.
+          onProblem(null)
           syncNotes(context)
         }.onFailure { onProblem(reason(it)) }
         then()
@@ -480,11 +489,21 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   }
   BackHandler { save { onBack() } }
   // An opened locked note is kept out of the Recents picture, as its words are out of storage.
-  if (unlocked != null && android.os.Build.VERSION.SDK_INT >= 33) {
-    val activity = context as? android.app.Activity
+  if (unlocked != null) {
+    // The activity under whatever the context wraps it in (a theme, a locale).
+    val activity = remember(context) {
+      generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+        .filterIsInstance<android.app.Activity>().firstOrNull()
+    }
     DisposableEffect(activity) {
-      activity?.setRecentsScreenshotEnabled(false)
-      onDispose { activity?.setRecentsScreenshotEnabled(true) }
+      // Android 13 keeps just Recents' picture out; before it, the window is marked secure,
+      // which keeps out screenshots too: the only way to keep the opened note off Recents there.
+      if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(false)
+      else activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+      onDispose {
+        if (android.os.Build.VERSION.SDK_INT >= 33) activity?.setRecentsScreenshotEnabled(true)
+        else activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+      }
     }
   }
 

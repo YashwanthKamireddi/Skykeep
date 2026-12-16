@@ -412,6 +412,7 @@
     <string name="photos_span">%1$s – %2$s</string>
     <string name="photos_show_hidden">Show Hidden</string>
     <string name="photos_show_hidden_detail">Hidden photos stay hidden until you unlock them.</string>
+    <string name="photos_hidden_needs_lock">Set a screen lock on this phone to open Hidden.</string>
     <string name="photos_upload_unreadable">These couldn\'t be read to upload.</string>
     <string name="photos_upload_without_names">Uploading without their original names and places.</string>
     <string name="photos_upload_without_places">Uploading without the places they were taken.</string>

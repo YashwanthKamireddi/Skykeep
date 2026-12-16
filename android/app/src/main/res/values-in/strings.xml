@@ -350,6 +350,7 @@
     <string name="photos_span">%1$s – %2$s</string>
     <string name="photos_show_hidden">Tampilkan yang Tersembunyi</string>
     <string name="photos_show_hidden_detail">Foto tersembunyi tetap tersembunyi sampai Anda membukanya.</string>
+    <string name="photos_hidden_needs_lock">Atur kunci layar di ponsel ini untuk membuka Tersembunyi.</string>
     <string name="photos_upload_unreadable">Item ini tidak dapat dibaca untuk diunggah.</string>
     <string name="photos_upload_without_names">Mengunggah tanpa nama asli dan lokasinya.</string>
     <string name="photos_upload_without_places">Mengunggah tanpa lokasi pengambilannya.</string>

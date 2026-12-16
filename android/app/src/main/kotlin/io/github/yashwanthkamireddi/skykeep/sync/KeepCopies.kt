@@ -153,11 +153,15 @@ object KeepCopies {
   private class Budget(val until: Long, val stopped: () -> Boolean, val online: () -> Boolean) {
     fun out() = SystemClock.elapsedRealtime() >= until || stopped()
 
-    /** Room for `size` more bytes (unknown: as much as a large photo) with [SPARE_BYTES] left over. */
+    /**
+     * Room for `size` more bytes (unknown: as much as a large photo) with [SPARE_BYTES] left over.
+     * Counted twice: a copy is fetched whole into the cache before it goes into shared storage, so
+     * both are on the phone at once — once only, a 4 GB film with 7 GB free ran the phone to 0.
+     */
     fun room(size: Long?): Boolean {
       @Suppress("DEPRECATION")
       val free = android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path).availableBytes
-      return free - (size ?: (64L shl 20)) > SPARE_BYTES
+      return free - 2 * (size ?: (64L shl 20)) > SPARE_BYTES
     }
 
     /** Why the loop must stop before the next copy, or null to go on. */
@@ -174,10 +178,13 @@ object KeepCopies {
    * copying may go on over the network the phone is on now.
    */
   fun run(context: Context, engine: AccountInterface, until: Long, stopped: () -> Boolean, online: () -> Boolean = { unmetered(context) }): Ended {
-    val budget = Budget(until, stopped, online)
+    // Copies a run killed part-way left in the cache: let go of before any new one is fetched.
+    File(context.cacheDir, "keep").listFiles()?.forEach { it.delete() }
+    // Each kind stops between copies once it is turned off, not at the end of a run of minutes.
+    fun budget(kind: KKind) = Budget(until, { stopped() || !on(context, kind) }, online)
     val p = prefs(context)
-    val photos = if (on(context, KKind.PHOTOS)) keepPhotos(context, engine, budget) else Ended.Done
-    val drive = if (photos == Ended.Done && on(context, KKind.DRIVE)) keepDrive(context, engine, budget) else photos
+    val photos = if (on(context, KKind.PHOTOS)) keepPhotos(context, engine, budget(KKind.PHOTOS)) else Ended.Done
+    val drive = if (photos == Ended.Done && on(context, KKind.DRIVE)) keepDrive(context, engine, budget(KKind.DRIVE)) else photos
     p.edit().putBoolean("full", drive == Ended.Full).apply()
     return drive
   }
@@ -260,11 +267,15 @@ object KeepCopies {
     val here = owned(resolver, downloads, DOWNLOADS)
     recheck(context, engine, KKind.DRIVE, here.keys)
     val records = engine.keepCopies(KKind.DRIVE).associateBy { it.item }
+    // A walk cut short (out of time) goes on from the folders the last run read from Apple, kept
+    // in the library: only those it never reached are asked for, not the whole Drive again.
+    val resumed = p.getLong("drive-walk-started", 0) > walked
+    if (!resumed) p.edit().putLong("drive-walk-started", System.currentTimeMillis()).apply()
     val folders = ArrayDeque(listOf(engine.driveRoot() to DOWNLOADS))
     while (folders.isNotEmpty()) {
       budget.stop(0)?.let { return it }
       val (folder, at) = folders.removeFirst()
-      for (item in engine.driveChildren(folder, true)) {
+      for (item in engine.driveChildren(folder, !resumed)) {
         if (item.folder) { folders += item.id to "$at${publicName(item.name)}/"; continue }
         budget.stop(item.size)?.let { return it }
         try {

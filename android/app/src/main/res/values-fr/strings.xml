@@ -361,6 +361,7 @@
     <string name="photos_span">%1$s – %2$s</string>
     <string name="photos_show_hidden">Afficher les photos masquées</string>
     <string name="photos_show_hidden_detail">Les photos masquées le restent tant que vous ne les déverrouillez pas.</string>
+    <string name="photos_hidden_needs_lock">Définissez un verrouillage de l’écran sur ce téléphone pour ouvrir Masquées.</string>
     <string name="photos_upload_unreadable">Ces éléments n’ont pas pu être lus pour l’envoi.</string>
     <string name="photos_upload_without_names">Envoi sans leurs noms d’origine ni leurs lieux.</string>
     <string name="photos_upload_without_places">Envoi sans les lieux de prise de vue.</string>

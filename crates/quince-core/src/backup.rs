@@ -112,6 +112,21 @@ impl Library {
         Ok(out)
     }
 
+    /// The photos this phone sent to iCloud Photos itself (its own backup) counted as kept on it:
+    /// they are in its gallery already, and copying them back put each one there twice. Their
+    /// place is the phone's own photo; nothing kept is ever removed by it.
+    pub fn keep_phone_own(&mut self) -> Result<()> {
+        self.conn.execute(
+            &format!(
+                "INSERT OR IGNORE INTO backup_files (source, item, part, path, size, version)
+                 SELECT '{PHONE_PHOTOS}', asset, '{ORIGINAL}', path, 0, NULL FROM photo_uploads
+                 WHERE state = 'done' AND asset IS NOT NULL"
+            ),
+            [],
+        )?;
+        Ok(())
+    }
+
     /// Files copied, recorded together: a photo's original and its Live video are one step.
     pub fn backup_copied(&mut self, files: &[Copied]) -> Result<()> {
         let tx = self.conn.transaction()?;

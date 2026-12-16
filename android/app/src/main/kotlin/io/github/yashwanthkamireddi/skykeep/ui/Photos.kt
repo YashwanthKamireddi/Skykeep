@@ -262,7 +262,7 @@ private fun span(idx: PIndex, range: String): String? {
 }
 
 /** The person proves it is them (fingerprint, face, or the phone's screen lock) before Hidden opens. */
-private fun unlock(context: Context, onOk: () -> Unit) {
+private fun unlock(context: Context, noLock: () -> Unit, onOk: () -> Unit) {
   val prompt = BiometricPrompt.Builder(context).setTitle(context.getString(R.string.photos_show_hidden)).setSubtitle(context.getString(R.string.photos_show_hidden_detail))
   if (Build.VERSION.SDK_INT >= 30) {
     prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
@@ -272,13 +272,25 @@ private fun unlock(context: Context, onOk: () -> Unit) {
   }
   // authenticate() throws (SecurityException without USE_BIOMETRIC, or IllegalArgumentException
   // when the phone has neither a strong biometric nor a device credential). Never let that
-  // take down the app: if it can't ask, Hidden simply stays locked.
+  // take down the app: Hidden stays locked, and the person is told why. A prompt dismissed says
+  // nothing: that was their choice.
   runCatching {
     prompt.build().authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
       override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onOk()
+      override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+        if (errorCode in NO_LOCK) noLock()
+      }
     })
-  }
+  }.onFailure { noLock() }
 }
+
+/** What a prompt answers on a phone with nothing to unlock with. */
+private val NO_LOCK = setOf(
+  BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
+  BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+  BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
+  BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
+)
 
 /** Photos handed to another app: each fetched at the viewer's size and shared as one copy. */
 private suspend fun share(context: Context, engine: AccountInterface, ids: List<String>) {
@@ -419,7 +431,11 @@ fun PhotosPage(engine: AccountInterface) {
 
   fun go(to: String) {
     collections = false
-    if (to == "hidden") unlock(context) { hiddenOpen = true; key = "hidden" } else key = to
+    if (to == "hidden") {
+      unlock(context, noLock = { scope.launch { snackbar.showSnackbar(context.getString(R.string.photos_hidden_needs_lock)) } }) {
+        hiddenOpen = true; key = "hidden"
+      }
+    } else key = to
   }
 
   /**

@@ -105,6 +105,7 @@ import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.ReminderAlerts
+import io.github.yashwanthkamireddi.skykeep.sync.Work
 import io.github.yashwanthkamireddi.skykeep.widgets.SmartPlace
 import io.github.yashwanthkamireddi.skykeep.widgets.WidgetLaunchTarget
 import io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates
@@ -198,8 +199,13 @@ fun RemindersPage(
   var deleting by remember { mutableStateOf<RList?>(null) }
   /** Lists being deleted: hidden at once, while Apple takes the delete (it reads every reminder first). */
   var vanishing by remember { mutableStateOf<Set<String>>(emptySet()) }
+  // A change refused (kept until the next change, so a read straight after can't hide it) and the
+  // library unreadable (cleared by the next read that works): shown apart, the refusal first.
   var problem by remember { mutableStateOf<String?>(null) }
+  var unreadable by remember { mutableStateOf<String?>(null) }
   var generation by remember { mutableIntStateOf(0) }
+  // The read in flight: a newer one cancels it, so one begun before a change never lands after it.
+  val reading = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
 
   fun reload() = scope.launch {
     val p = place
@@ -212,7 +218,7 @@ fun RemindersPage(
         )
       }
     }.onSuccess { (l, c, i) ->
-      lists = l; counts = c; items = i ?: emptyList(); problem = null
+      lists = l; counts = c; items = i ?: emptyList(); unreadable = null
       p?.listGuid?.let { guid ->
         l.firstOrNull { it.guid == guid }?.let { matched ->
           if (place?.listGuid == guid) {
@@ -226,25 +232,38 @@ fun RemindersPage(
           pendingEditGuid = null
         }
       }
-    }.onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: context.getString(R.string.reminders_unreadable) }
-  }
+    }.onFailure {
+      if (it is kotlinx.coroutines.CancellationException) throw it
+      unreadable = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: context.getString(R.string.reminders_unreadable)
+    }
+  }.also { reading[0]?.cancel(); reading[0] = it }
 
   /** A change made here: written to the library, shown, then sent and the alerts set again. */
   fun change(write: () -> Unit) = scope.launch {
+    problem = null
     val ok = runCatching { withContext(Dispatchers.IO) { write() } }
-    ok.exceptionOrNull()?.let { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it.message }
+    ok.exceptionOrNull()?.let {
+      if (it is kotlinx.coroutines.CancellationException) throw it
+      problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it.message
+    }
     reload()
-    withContext(Dispatchers.IO) {
+    // On the app's own scope: leaving the screen straight after a change still sets its alerts
+    // and sends it now, not at the next periodic sync.
+    Work.scope.launch {
       ReminderAlerts.schedule(context)
       WidgetUpdates.reminders(context)
+      syncReminders(context)
     }
-    syncReminders(context)
   }
 
   /** A list made, renamed, recoloured or deleted at Apple, then everything read again; `failed` says which, if it didn't reach iCloud. */
   fun listChange(failed: String, write: () -> Unit) = scope.launch {
+    problem = null
     runCatching { withContext(Dispatchers.IO) { write() } }
-      .onFailure { problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed }
+      .onFailure {
+        if (it is kotlinx.coroutines.CancellationException) throw it
+        problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed
+      }
     reload()
     withContext(Dispatchers.IO) { WidgetUpdates.reminders(context) }
   }
@@ -299,7 +318,7 @@ fun RemindersPage(
   Box(Modifier.fillMaxSize()) {
     Pushed(place, depth = { if (it == null) 0 else 1 }) { here ->
       if (here == null) {
-        Overview(counts, lists.filter { it.guid !in vanishing }, problem, onAddList = { newList = true }) { place = it; showDone = false }
+        Overview(counts, lists.filter { it.guid !in vanishing }, problem ?: unreadable, onAddList = { newList = true }) { place = it; showDone = false }
       } else {
         // The list's name in its colour where that reads (3:1, large text); a person's own list
         // colour that doesn't is never changed: the name goes ink, beside the list's mark.
@@ -338,7 +357,7 @@ fun RemindersPage(
             }
           },
         ) {
-          problem?.let { item { ProblemLine(it) } }
+          (problem ?: unreadable)?.let { item { ProblemLine(it) } }
           if (items.isEmpty()) {
             item {
               EmptyState(
