@@ -172,6 +172,9 @@ macro_rules! words {
 // sidebar names) and Apple's own words in each language where Apple has them.
 words! {
     OPEN = ["Open", "Öffnen", "打开", "Buka", "Ouvrir", "打開", "Abrir"];
+    // A one-time code from the iPhone, copied (and the notification cleared there): the code itself
+    // in the button, so it can be read before it is pressed.
+    COPY_CODE = ["Copy {code}", "{code} kopieren", "复制 {code}", "Salin {code}", "Copier {code}", "拷貝 {code}", "Copiar {code}"];
     MARK_COMPLETED = ["Mark as Completed", "Als erledigt markieren", "标记为已完成", "Tandai sebagai Selesai", "Marquer comme terminé", "標示為已完成", "Marcar como completado"];
     REMIND_HOUR = ["Remind Me in 1 Hour", "In 1 Stunde erinnern", "1 小时后提醒我", "Ingatkan dalam 1 Jam", "Me le rappeler dans 1 heure", "1 小時後提醒我", "Recordármelo en 1 hora"];
     REMIND_TOMORROW = ["Remind Me Tomorrow", "Morgen erinnern", "明天提醒我", "Ingatkan Besok", "Me le rappeler demain", "明天提醒我", "Recordármelo mañana"];

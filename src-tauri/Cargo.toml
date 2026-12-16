@@ -133,6 +133,8 @@ system-configuration = "0.7"
 core-foundation = "0.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The iPhone's notifications over Bluetooth LE (phone.rs): BlueZ's side of quince-phone.
+quince-phone = { path = "../crates/quince-phone" }
 fuser = { version = "0.18", default-features = false }
 # What the window's player can decode here (video.rs), asked of GStreamer, which WebKitGTK
 # plays through. The poster reader is quince-media's (poster.rs).

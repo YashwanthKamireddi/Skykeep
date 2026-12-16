@@ -4504,6 +4504,7 @@ dependencies = [
  "quince-desktop",
  "quince-icloud",
  "quince-media",
+ "quince-phone",
  "quince-record",
  "quince-sync",
  "quince-thumbs",
