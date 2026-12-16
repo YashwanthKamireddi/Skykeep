@@ -893,7 +893,9 @@ async fn a_place_shared_since_it_was_planned_is_not_written_unasked() {
 /// again however recently adds were allowed, and says why — in a new channel too.
 #[tokio::test]
 async fn adds_allowed_for_a_while_stop_after_reading_what_others_may_have_written() {
-    let (broker, key) = broker_with(&[("reminders", Level::Add)], Duration::from_millis(300)).await;
+    // Long enough that the answer always comes in time on a slow runner (300 ms didn't, in
+    // CI's unoptimised build); the last ask, unanswered, is denied when it runs out.
+    let (broker, key) = broker_with(&[("reminders", Level::Add)], Duration::from_secs(2)).await;
     let s = session(&broker, &key).await;
     answer_next(&broker, true, true);
     let one = json!({ "list": "L1", "reminders": [{ "title": "Eggs" }] });
@@ -1103,7 +1105,7 @@ async fn the_card_and_activity_come_in_parts() {
 /// Reading a note someone shares makes changes ask, and the card says which note and whose.
 #[tokio::test]
 async fn reading_what_others_wrote_makes_changes_ask() {
-    let (broker, key) = broker_with(&[("notes", Level::Full)], Duration::from_millis(300)).await;
+    let (broker, key) = broker_with(&[("notes", Level::Full)], Duration::from_secs(2)).await;
     let s = session(&broker, &key).await;
     call(&broker, &s, "notes_search", json!({ "query": "Asha" }))
         .await
