@@ -1,6 +1,6 @@
 /* ── Import sheet: a file opened with Skykeep (components/ImportSheet.tsx) ─────────────── */
 
-/* Under the menus (z-index 80), so its calendar picker opens over it. */
+/* Under the menus (z-index 120), so its calendar picker opens over it. */
 .modal-veil.ix-veil { z-index: 70; }
 .ix-sheet { width: min(480px, 92vw); gap: 10px; }
 .ix-head { display: flex; align-items: center; gap: 10px; min-width: 0; }

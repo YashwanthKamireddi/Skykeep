@@ -763,5 +763,3 @@ span.switch::after { content: ""; }
 .report-banner-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .report-banner-title { font-size: var(--t-13); font-weight: 600; }
 .report-banner-sub { font-size: var(--t-11); color: var(--text-2); }
-/* The part's menu opens over the sheet, not under its veil (menus sit at 80, sheets at 100). */
-body:has(.report-sheet) .picker-menu { z-index: 110; }

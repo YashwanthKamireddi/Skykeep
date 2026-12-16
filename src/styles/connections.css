@@ -176,8 +176,6 @@
 .connect-wait-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .connect-wait.is-done .connect-wait-text { font-weight: 600; }
 .connect-done-glyph { flex: none; margin-top: 1px; color: var(--sk-green); }
-/* A pop-up's menu opens over the sheet, not under its dim (menus sit at 80, sheets at 100). */
-body:has(.connect-add) .picker-menu { z-index: 110; }
 
 /* ---- the card a waiting change is answered on ------------------------------------------- */
 
