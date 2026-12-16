@@ -7,7 +7,7 @@ import { SERVICES, installStub, openPane, openSettings } from "./stub.mjs";
 import { seedConnections } from "./connections-fixture.mjs";
 
 // Settings › Connections (components/Connections.tsx): the apps on this computer that use iCloud
-// through Skykeep. Empty, it says in one line what it is for and offers Add Connection. Each app
+// through Skykeep. Empty, it shows the list the apps will be in and offers Add App. Each app
 // is a row saying what it may use and where it stands, in words: used when, in use now (and the
 // sidebar's foot says so too), paused and why, with Resume on the row. Its page sets each
 // service's level, Ask First and Limits, its name, pause and remove — every change read back from
@@ -52,12 +52,11 @@ const choose = async (page, label, option) => {
   const { ctx, page } = await open({ apps: "none" });
   await openSettings(page);
   await openPane(page, "Connections");
-  await pane(page).locator(".connect-empty").waitFor();
-  ok(await pane(page).getByText("Let an AI app such as Claude or Cursor use your notes, reminders, calendar and contacts, with only the access you choose.").isVisible(),
-    "empty: one line says what Connections are for");
-  ok(await pane(page).getByRole("button", { name: "Add Connection" }).isVisible(), "empty: Add Connection is the one thing to do");
+  await pane(page).locator(".connect-none").waitFor();
+  ok(await pane(page).getByText("No apps connected").isVisible(), "empty: the list the apps will be in, saying none are yet");
+  ok(await pane(page).getByRole("button", { name: "Add App…" }).isVisible(), "empty: Add App is the one thing to do");
   ok((await pane(page).getByText("Recent Activity").count()) === 0, "empty: no activity to show yet");
-  ok(await pane(page).getByText("Apps on this computer that use your iCloud through Skykeep.").isVisible(), "the pane says what it lists");
+  ok(await pane(page).getByText("AI apps that can use your notes, reminders, calendar and contacts, each with only the access you give it.").isVisible(), "the pane says what it lists, naming no maker");
   await shot(page, "empty");
   await openPane(page, "Privacy");
   ok(await page.locator("#pane-privacy").getByText("None. No app can use your iCloud through Skykeep until you add one in Connections.").isVisible(),
@@ -282,7 +281,7 @@ const choose = async (page, label, option) => {
   await stale.waitFor();
   ok((await stale.innerText()).includes("Old Claude (removed)") && (await stale.innerText()).includes("Removed, but it tried its old setup"), "a removed app still trying its old setup is said");
   await stale.getByRole("button", { name: "Add Again" }).click();
-  const sheet = page.getByRole("dialog", { name: "Which app do you want to connect?" });
+  const sheet = page.getByRole("dialog", { name: "Connect an AI App" });
   await sheet.waitFor();
   ok((await sheet.getByLabel("Name", { exact: true }).inputValue()) === "Old Claude", "Add Again starts from its name");
   await page.keyboard.press("Escape");
@@ -335,7 +334,7 @@ const choose = async (page, label, option) => {
   await page.getByRole("tab", { name: "Verbindungen", exact: true }).click();
   const p = page.locator("#pane-connections");
   await p.locator(".connect-row").first().waitFor();
-  ok(await p.getByText("Apps auf diesem Computer, die über Skykeep deine iCloud nutzen.").isVisible(), "German: the pane's line");
+  ok(await p.getByText("KI-Apps, die deine Notizen, Erinnerungen, Kalender und Kontakte nutzen können, jede nur mit dem Zugriff, den du ihr gibst.").isVisible(), "German: the pane's line");
   ok((await p.locator(".connect-row", { hasText: "Cursor" }).innerText()).includes("Pausiert nach 3 Monaten ohne Nutzung"), "German: a paused row");
   // Activity said from its parts (quince-connect words.rs): every line German, titles in German quotes.
   const recent = await p.locator(".connect-line-text").allInnerTexts();

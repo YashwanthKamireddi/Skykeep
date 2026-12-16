@@ -10,9 +10,8 @@
  * change it refuses goes back to what it was, with its reason.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Lock, Plug, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, TriangleAlert } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
-import { EmptyState } from "./EmptyState";
 import { ConfirmSheet } from "./Confirm";
 import { Picker } from "./Picker";
 import { toast, useErrorToast } from "./Toast";
@@ -151,7 +150,7 @@ export function ConnectionsPane({ asked }: { asked: { page: ConnectionsPage; at:
       page.kind === "list"
         ? (from ? find(`[data-connection="${CSS.escape(from)}"]`) : null) ??
           find("[data-connection]") ??
-          find(".connect-actions button, .connect-empty button")
+          find(".connect-actions button")
         : find("[data-page-title]");
     target?.focus({ preventScroll: true });
   }, [moved, page.kind]);
@@ -326,9 +325,23 @@ function ListPage({
         </section>
       )}
       {live.length === 0 && tried.length === 0 ? (
-        <EmptyState className="connect-empty" icon={<Plug size={30} strokeWidth={1.6} />} action={{ label: t("connections.add"), run: () => onAdd() }}>
-          {t("connections.empty")}
-        </EmptyState>
+        // Empty, the pane keeps its shape: the group the apps will be in, with one quiet line,
+        // and the way to add one under it, as System Settings shows an empty list.
+        <section className="connect-block" aria-labelledby="connect-apps">
+          <h3 className="settings-heading" id="connect-apps">
+            {t("connections.appsHeading")}
+          </h3>
+          <div className="settings-group">
+            <div className="settings-row">
+              <span className="settings-label connect-none">{t("connections.empty")}</span>
+            </div>
+          </div>
+          <div className="connect-actions">
+            <button className="quiet" onClick={() => onAdd()}>
+              {t("connections.add")}
+            </button>
+          </div>
+        </section>
       ) : (
         <section className="connect-block" aria-labelledby="connect-apps">
           <h3 className="settings-heading" id="connect-apps">

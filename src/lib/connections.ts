@@ -47,10 +47,16 @@ export type Setup = {
   command: string;
   args: string[];
   env: Record<string, string>;
-  /** Claude Desktop's, Cursor's and LM Studio's file: one shape. */
+  /** The `mcpServers` shape most apps read (Claude Desktop, Cursor, LM Studio and others). */
   json: string;
   /** Claude Code's one line. */
   claudeCode: string;
+  /** Codex's one line. */
+  codex: string;
+  /** Gemini CLI's one line. */
+  gemini: string;
+  /** VS Code's own shape (`servers`), for its profile's mcp.json. */
+  vscode: string;
 };
 
 /**

@@ -379,6 +379,15 @@ pub struct Setup {
     json: String,
     /// For Claude Code: one command line.
     claude_code: String,
+    /// For OpenAI's Codex (its CLI, and the ChatGPT desktop app that reads the same settings):
+    /// one command line (codex-rs/cli/src/mcp_cmd.rs: `--env KEY=VALUE`, the command after `--`).
+    codex: String,
+    /// For Google's Gemini CLI: one command line (`gemini mcp add -e KEY=VALUE name command args`,
+    /// its docs/tools/mcp-server.md), added to the user's settings.
+    gemini: String,
+    /// For VS Code: its own shape, `servers` rather than `mcpServers`, for the profile's
+    /// `mcp.json` that "MCP: Open User Configuration" opens.
+    vscode: String,
 }
 
 /// The command an AI app runs for `skykeep mcp`, as this copy of Skykeep was installed.
@@ -444,12 +453,37 @@ fn setup(key: &str) -> Setup {
         quote(&command),
         args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")
     );
+    let tail = || {
+        std::iter::once(quote(&command))
+            .chain(args.iter().map(|a| quote(a)))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let codex = format!(
+        "codex mcp add skykeep --env {}={} -- {}",
+        quince_connect::mcp::KEY_VARIABLE,
+        quote(key),
+        tail()
+    );
+    let gemini = format!(
+        "gemini mcp add --scope user -e {}={} skykeep {}",
+        quince_connect::mcp::KEY_VARIABLE,
+        quote(key),
+        tail()
+    );
+    let vscode = serde_json::to_string_pretty(&serde_json::json!({
+        "servers": { "skykeep": { "type": "stdio", "command": command, "args": args, "env": env } }
+    }))
+    .unwrap_or_default();
     Setup {
         command,
         args,
         env,
         json,
         claude_code,
+        codex,
+        gemini,
+        vscode,
     }
 }
 

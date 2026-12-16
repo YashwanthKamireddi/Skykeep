@@ -7,7 +7,7 @@
  * used yet".
  */
 import { useEffect, useRef, useState } from "react";
-import { Check, CircleCheck } from "lucide-react";
+import { Check, CircleCheck, Copy } from "lucide-react";
 import { Portal } from "./Portal";
 import { Picker } from "./Picker";
 import { Spinner } from "./Spinner";
@@ -20,19 +20,28 @@ import { useInUse } from "../lib/inUse";
 import { LEVELS, SERVICES, connectionsApi, type Connection, type Level, type Service, type Setup } from "../lib/connections";
 import { said } from "../lib/connectionWords";
 
-type AppId = "claudeDesktop" | "claudeCode" | "cursor" | "lmStudio" | "other";
+type AppId = "claudeCode" | "claudeDesktop" | "codex" | "cursor" | "gemini" | "lmStudio" | "vscode" | "other";
 
-/** The AI apps a setup is written out for, by their own names (never translated); "other" is
- *  any app that takes an MCP server. `short` is the name a new connection starts with, `called`
- *  what the steps call the app (Claude Desktop's window is "Claude"), and `servers` whose
- *  servers what it reads goes to — none for LM Studio, whose models run here. */
+/** The AI apps a setup is written out for, by their own names (never translated), in
+ *  alphabetical order with none chosen at first: Skykeep favours no maker. "other" is any app
+ *  that takes an MCP server. `short` is the name a connection gets, `called` what the steps call
+ *  the app (Claude Desktop's window is "Claude"), and `servers` the company whose servers what it
+ *  reads goes to — none where that depends on the model chosen (LM Studio's run here; VS Code's
+ *  are whichever the person picks). Each setup was checked against the app's own documentation
+ *  or source (16 Dec 2026). */
 const APPS: { id: AppId; name: string | null; short: string; called: string | null; servers: string | null }[] = [
-  { id: "claudeDesktop", name: "Claude Desktop", short: "Claude", called: "Claude", servers: "Claude" },
-  { id: "claudeCode", name: "Claude Code", short: "Claude Code", called: "Claude Code", servers: "Claude" },
+  { id: "claudeCode", name: "Claude Code", short: "Claude Code", called: "Claude Code", servers: "Anthropic" },
+  { id: "claudeDesktop", name: "Claude Desktop", short: "Claude", called: "Claude", servers: "Anthropic" },
+  { id: "codex", name: "Codex", short: "Codex", called: "Codex", servers: "OpenAI" },
   { id: "cursor", name: "Cursor", short: "Cursor", called: "Cursor", servers: "Cursor" },
+  { id: "gemini", name: "Gemini CLI", short: "Gemini CLI", called: "Gemini CLI", servers: "Google" },
   { id: "lmStudio", name: "LM Studio", short: "LM Studio", called: "LM Studio", servers: null },
+  { id: "vscode", name: "VS Code", short: "VS Code", called: "VS Code", servers: null },
   { id: "other", name: null, short: "", called: null, servers: null },
 ];
+
+/** The apps set up by one command in a terminal, rather than a setup pasted into a file. */
+const COMMAND_APPS: ReadonlySet<AppId> = new Set(["claudeCode", "codex", "gemini"]);
 
 /** Where each app keeps its servers, on this system (each app's own documentation). */
 const FILES: Partial<Record<AppId, string>> = onWindows
@@ -47,12 +56,76 @@ const FILES: Partial<Record<AppId, string>> = onWindows
 const STEPS: Record<AppId, [Key, Key, Key]> = {
   claudeDesktop: ["connections.addSheet.claudeDesktop1", "connections.addSheet.paste", "connections.addSheet.claudeDesktop3"],
   claudeCode: ["connections.addSheet.claudeCode1", "connections.addSheet.claudeCode2", "connections.addSheet.claudeCode3"],
+  codex: ["connections.addSheet.claudeCode1", "connections.addSheet.claudeCode2", "connections.addSheet.codex3"],
+  gemini: ["connections.addSheet.claudeCode1", "connections.addSheet.claudeCode2", "connections.addSheet.gemini3"],
+  vscode: ["connections.addSheet.vscode1", "connections.addSheet.vscodePaste", "connections.addSheet.vscode3"],
   cursor: ["connections.addSheet.cursor1", "connections.addSheet.paste", "connections.addSheet.cursor3"],
   lmStudio: ["connections.addSheet.lmStudio1", "connections.addSheet.paste", "connections.addSheet.lmStudio3"],
   other: ["connections.addSheet.other1", "connections.addSheet.other2", "connections.addSheet.other3"],
 };
 
 type Step = "app" | "access" | "setup";
+
+/** JSON as a person writes it: a list of plain values on one line (`"args": ["mcp"]`), not one
+ *  value a line, so every line fits the card. Only whitespace changes: it is the same JSON. */
+function tidy(json: string): string {
+  return json.replace(/\[\s*\n([^[\]{}]*?)\n\s*\]/g, (_, inner: string) => `[${inner.split("\n").map((l) => l.trim()).join(" ")}]`);
+}
+
+/** A key as the screen shows it: its first characters and its last four, the rest hidden. Only
+ *  the copy holds it whole: a screenshot or a screen share of the sheet gives nothing away. */
+function maskKey(key: string): string {
+  return key.length <= 14 ? "•".repeat(key.length) : `${key.slice(0, 9)}${"•".repeat(8)}${key.slice(-4)}`;
+}
+
+/** A setup to copy, as a code card: the words wrapped (never a sideways scroll), the key masked,
+ *  and Copy on the card's own top bar, ticked once it is done, so it never covers a line.
+ *  `line`: one command line. */
+function CodeBlock({
+  text,
+  shown,
+  line,
+  label,
+  copied,
+  copyLabel,
+  copiedLabel,
+  onCopied,
+}: {
+  text: string;
+  shown: string;
+  line: boolean;
+  label: string;
+  copied: boolean;
+  copyLabel: string;
+  copiedLabel: string;
+  onCopied: (done: boolean) => void;
+}) {
+  return (
+    <div className={`connect-codecard${line ? " is-line" : ""}`}>
+      <div className="connect-codebar">
+        <button
+          type="button"
+          className={`connect-copy-button${copied ? " is-done" : ""}`}
+          onClick={() => void copyText(text).then(onCopied)}
+        >
+          {copied ? <Check size={13} strokeWidth={2.4} aria-hidden="true" /> : <Copy size={13} strokeWidth={2} aria-hidden="true" />}
+          <span>{copied ? copiedLabel : copyLabel}</span>
+        </button>
+      </div>
+      <pre className="connect-code" tabIndex={0} aria-label={label}>
+        {line && (
+          <span className="connect-prompt" aria-hidden="true">
+            ${" "}
+          </span>
+        )}
+        {shown}
+      </pre>
+      <span className="visually-hidden" role="status">
+        {copied ? copiedLabel : ""}
+      </span>
+    </div>
+  );
+}
 
 export function AddSheet({
   initialName,
@@ -70,8 +143,8 @@ export function AddSheet({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   useModalFocus(sheetRef);
   const [step, setStep] = useState<Step>("app");
-  const [app, setApp] = useState<AppId>("claudeDesktop");
-  const [name, setName] = useState(initialName ?? "Claude");
+  const [app, setApp] = useState<AppId | null>(null);
+  const [name, setName] = useState(initialName ?? "");
   // A name the person typed is theirs: choosing another app no longer replaces it.
   const named = useRef(Boolean(initialName));
   const [levels, setLevels] = useState<Record<Service, Level>>({ notes: "off", reminders: "off", calendar: "off", contacts: "off" });
@@ -101,9 +174,11 @@ export function AddSheet({
     if (!named.current) setName(APPS.find((a) => a.id === id)!.short);
   };
   const trimmed = name.trim();
-  const chosen = APPS.find((a) => a.id === app)!;
+  const chosen = APPS.find((a) => a.id === app) ?? null;
   // The app's own name where the steps speak of it; another app by the name it was given.
-  const appCalled = chosen.called ?? trimmed;
+  const appCalled = chosen?.called ?? trimmed;
+  // A known app is named for itself; only another app is named by the person.
+  const ready = chosen !== null && Boolean(trimmed);
 
   const connect = async () => {
     setBusy(true);
@@ -135,8 +210,20 @@ export function AddSheet({
   const connected = Boolean(
     id && (inUse.some((a) => a.clientId === id) || connections.some((c) => c.id === id && c.lastUsedAt !== null)),
   );
-  const snippet = made ? (app === "claudeCode" ? made.setup.claudeCode : made.setup.json) : "";
+  const snippet = !made
+    ? ""
+    : app === "claudeCode"
+      ? made.setup.claudeCode
+      : app === "codex"
+        ? made.setup.codex
+        : app === "gemini"
+          ? made.setup.gemini
+          : app === "vscode"
+            ? tidy(made.setup.vscode)
+            : tidy(made.setup.json);
+  const secret = made ? (Object.values(made.setup.env)[0] ?? "") : "";
   const file = app === "claudeDesktop" || app === "lmStudio" ? FILES[app] : undefined;
+  const command = app !== null && COMMAND_APPS.has(app);
 
   // Arrows move the choice through the apps, as in any group of radio buttons.
   const onAppKey = (e: React.KeyboardEvent) => {
@@ -144,7 +231,8 @@ export function AddSheet({
     if (!by) return;
     e.preventDefault();
     const at = APPS.findIndex((a) => a.id === app);
-    const next = APPS[(at + by + APPS.length) % APPS.length];
+    // Nothing chosen yet: the first arrow chooses the first (or, going up, the last).
+    const next = at < 0 ? APPS[by > 0 ? 0 : APPS.length - 1] : APPS[(at + by + APPS.length) % APPS.length];
     choose(next.id);
     sheetRef.current?.querySelector<HTMLElement>(`[data-app="${next.id}"]`)?.focus();
   };
@@ -182,8 +270,8 @@ export function AddSheet({
                       role="radio"
                       data-app={a.id}
                       aria-checked={app === a.id}
-                      tabIndex={app === a.id ? 0 : -1}
-                      autoFocus={app === a.id}
+                      tabIndex={app === a.id || (app === null && a.id === APPS[0].id) ? 0 : -1}
+                      autoFocus={app === null ? a.id === APPS[0].id : app === a.id}
                       className="settings-row connect-app"
                       onClick={() => choose(a.id)}
                     >
@@ -195,6 +283,8 @@ export function AddSheet({
                     </button>
                   ))}
                 </div>
+                {/* Another app is named by the person; so is one added again under its old name. */}
+                {(app === "other" || initialName) && (
                 <div className="connect-field">
                   <label className="connect-field-label" htmlFor="connect-add-name">
                     {t("connections.addSheet.name")}
@@ -211,20 +301,22 @@ export function AddSheet({
                       named.current = true;
                       setName(e.target.value);
                     }}
+                    autoFocus
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && trimmed) setStep("access");
+                      if (e.key === "Enter" && ready) setStep("access");
                     }}
                   />
                   <span id="connect-add-name-hint" className="connect-field-hint">
                     {t("connections.addSheet.nameHint")}
                   </span>
                 </div>
+                )}
               </div>
               <div className="sheet-actions">
                 <button className="quiet" onClick={onClose}>
                   {t("common.cancel")}
                 </button>
-                <button className="primary" disabled={!trimmed} onClick={() => setStep("access")}>
+                <button className="primary" disabled={!ready} onClick={() => setStep("access")}>
                   {t("connections.addSheet.continue")}
                 </button>
               </div>
@@ -259,8 +351,8 @@ export function AddSheet({
                 </div>
                 <p className="connect-note">{t("connections.lockedNotes")}</p>
                 <p className="connect-note">
-                  {chosen.servers
-                    ? t("connections.addSheet.privacyCloud", { app: chosen.servers })
+                  {chosen?.servers
+                    ? t("connections.addSheet.privacyCloud", { app: appCalled, company: chosen.servers })
                     : app === "lmStudio"
                       ? t("connections.addSheet.privacyLocal")
                       : t("connections.addSheet.privacyOther")}
@@ -281,7 +373,7 @@ export function AddSheet({
               </div>
             </>
           )}
-          {step === "setup" && made && (
+          {step === "setup" && made && app && (
             <>
               <h2 id="connect-add-title" ref={titleRef} tabIndex={-1}>
                 {t("connections.addSheet.setupTitle", { name: made.connection.name })}
@@ -293,26 +385,17 @@ export function AddSheet({
                       <span>{t(key, { path: FILES[app] ?? "" })}</span>
                       {i === 1 && (
                         <div className="connect-setup">
-                          <pre className={`connect-code${app === "claudeCode" ? " is-line" : ""}`} tabIndex={0} aria-label={t("connections.addSheet.setupLabel")}>
-                            {snippet}
-                          </pre>
-                          <div className="connect-copy">
-                            <button
-                              className="quiet"
-                              onClick={() =>
-                                void copyText(snippet).then((done) => {
-                                  if (done) setCopied(true);
-                                  else setProblem(t("connections.addSheet.copyFailed"));
-                                })
-                              }
-                            >
-                              {copied ? t("connections.addSheet.copied") : t("connections.addSheet.copy")}
-                            </button>
-                            <span className="connect-field-hint">{t("connections.addSheet.oneTime")}</span>
-                            <span className="visually-hidden" role="status">
-                              {copied ? t("connections.addSheet.copied") : ""}
-                            </span>
-                          </div>
+                          <CodeBlock
+                            text={snippet}
+                            shown={secret ? snippet.split(secret).join(maskKey(secret)) : snippet}
+                            line={command}
+                            label={t("connections.addSheet.setupLabel")}
+                            onCopied={(done) => (done ? setCopied(true) : setProblem(t("connections.addSheet.copyFailed")))}
+                            copied={copied}
+                            copyLabel={t("connections.addSheet.copy")}
+                            copiedLabel={t("connections.addSheet.copied")}
+                          />
+                          <span className="connect-field-hint">{t("connections.addSheet.oneTime")}</span>
                         </div>
                       )}
                     </li>

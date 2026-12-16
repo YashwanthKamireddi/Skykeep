@@ -1817,7 +1817,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           connTell("quince://connections-changed");
           return { connection: connView(row), setup: { command, args: ["mcp"], env,
             json: JSON.stringify({ mcpServers: { skykeep: { command, args: ["mcp"], env } } }, null, 2),
-            claudeCode: `claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=${key} -- ${command} mcp` } };
+            claudeCode: `claude mcp add skykeep --transport stdio --scope user --env SKYKEEP_CONNECTION=${key} -- ${command} mcp`,
+            codex: `codex mcp add skykeep --env SKYKEEP_CONNECTION=${key} -- ${command} mcp`,
+            gemini: `gemini mcp add --scope user -e SKYKEEP_CONNECTION=${key} skykeep ${command} mcp`,
+            vscode: JSON.stringify({ servers: { skykeep: { type: "stdio", command, args: ["mcp"], env } } }, null, 2) } };
         }
         case "connections_rename": {
           (window.__connCalls ??= []).push([cmd, args]);

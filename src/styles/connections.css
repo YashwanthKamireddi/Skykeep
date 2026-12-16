@@ -34,7 +34,7 @@
 /* The pane lays its groups out in Settings' columns (app.css .prefs-pane): each block is one
    cell, its heading kept with its group; what reads across both spans them. */
 .connect { display: contents; }
-.connect-wide, .connect-foot, .connect-empty { grid-column: 1 / -1; }
+.connect-wide, .connect-foot { grid-column: 1 / -1; }
 .connect-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .connect-block > .settings-heading, .connect-day-head { margin: 0; }
 /* A line under a group, at the inset of its rows' words. */
@@ -42,7 +42,9 @@
 .connect-foot { margin: 0 14px; color: var(--text-3); font-size: var(--t-12); line-height: 1.45; }
 .connect-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .connect-actions.is-split { justify-content: space-between; }
-.connect-empty { padding-top: 40px; }
+/* No app yet: the group the apps will be in, holding one quiet line, as System Settings shows
+   an empty list. */
+.connect-none { color: var(--text-2); }
 
 /* A connection's mark: its first letter on a plain tile, an app icon's size. Skykeep shows no
    picture of another app it doesn't have. */
@@ -159,17 +161,34 @@
 .connect-steps { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px; font-size: var(--t-13); line-height: 1.45; }
 .connect-steps li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .connect-setup { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-/* The setup as it is pasted: JSON keeps its indentation (it scrolls rather than wraps); the one
-   command line wraps, so all of it can be read before it is run. */
-.connect-code {
-  margin: 0; max-height: 170px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--fill);
-  color: var(--text); font-family: var(--font-mono); font-size: var(--t-11); line-height: 1.5;
-  white-space: pre; -webkit-user-select: text; user-select: text; cursor: text;
+/* The setup as a code card: a slim bar on top with Copy, then the words at the card's full
+   width, wrapped (never a sideways scroll); long JSON scrolls down inside the card, never the
+   sheet. A command line starts with the shell's prompt, dimmed, as a terminal shows one. */
+.connect-codecard {
+  display: flex; flex-direction: column; border-radius: 10px; background: var(--fill);
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--text) 8%, transparent);
 }
-.connect-code.is-line { white-space: pre-wrap; word-break: break-all; }
-.connect-code:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.connect-copy { display: flex; align-items: center; gap: 10px; }
-.connect-copy .quiet { flex: none; min-width: 76px; }
+.connect-codebar {
+  display: flex; justify-content: flex-end; padding: 6px 6px 0;
+}
+.connect-code {
+  margin: 0; max-height: 280px; overflow: auto; padding: 2px 14px 12px;
+  color: var(--text); font-family: var(--font-mono); font-size: var(--t-12); line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+  -webkit-user-select: text; user-select: text; cursor: text; border-radius: 0 0 10px 10px;
+}
+.connect-prompt { color: var(--text-3); -webkit-user-select: none; user-select: none; }
+.connect-code:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.connect-copy-button {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
+  border: 0; border-radius: 7px; cursor: default;
+  background: var(--plate); color: var(--text); font: inherit; font-size: var(--t-12); font-weight: 550;
+  box-shadow: 0 0 0 var(--hairline) color-mix(in srgb, var(--text) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.1);
+}
+.connect-copy-button:hover { background: var(--fill-hover); }
+.connect-copy-button:active { background: var(--fill-press); }
+.connect-copy-button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.connect-copy-button.is-done { color: var(--sk-green); }
 /* Waiting for the app's first request, then connected. */
 .connect-wait { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: var(--r-field); background: var(--fill); font-size: var(--t-13); }
 .connect-wait .spinner { margin-top: 2px; color: var(--text-2); }
