@@ -446,7 +446,7 @@ impl Session {
                 self.updates.push(Update::Sharing(true));
             }
             Job::AppName { app_id } => {
-                let name = answer.text(0).unwrap_or_default();
+                let name = clean(&answer.text(0).unwrap_or_default());
                 if name.is_empty() {
                     return;
                 }
@@ -505,6 +505,16 @@ impl Session {
             Update::Posted(n)
         });
     }
+}
+
+/// A name as it is shown: the direction marks some apps put round it (WhatsApp's is sent as
+/// "\u{200e}WhatsApp") taken off, and the spaces at its ends.
+fn clean(name: &str) -> String {
+    name.chars()
+        .filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// What a notification is known by across connections: its app and the moment it was posted.
