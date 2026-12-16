@@ -140,4 +140,4 @@ Bug reports, packaging for your distro, design ideas and code are all welcome. [
 
 Skykeep is free and open source under the [GPL-3.0](LICENSE). Windows builds follow the [code signing policy](CODE_SIGNING_POLICY.md).
 
-Copyright (C) 2026 Yashwanth Kamireddi. Skykeep is an independent app, not made or endorsed by Apple Inc. Apple, iCloud, iPhone, iPad and Mac are trademarks of Apple Inc., registered in the U.S. and other countries and regions. The Android robot is reproduced from work created and shared by Google, used under the Creative Commons 3.0 Attribution License.
+Copyright (C) 2026 Yashwanth Kamireddi. Skykeep is an independent app, not made or endorsed by Apple Inc. Apple, iCloud, iPhone, iPad and Mac are trademarks of Apple Inc., registered in the U.S. and other countries and regions. The Android robot is reproduced from work created and shared by Google, used under the Creative Commons 3.0 Attribution License. Tux was drawn by Larry Ewing with The GIMP.
