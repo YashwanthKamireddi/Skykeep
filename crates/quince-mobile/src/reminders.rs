@@ -372,9 +372,18 @@ impl Account {
     /// A list deleted at Apple, with its reminders, and read back.
     pub fn reminder_list_delete(&self, guid: String) -> Result<(), EngineError> {
         let (http, root, params) = self.reminders_context()?;
+        // What the library knows is in it, and its place in Apple's change feed: only the
+        // changes since are read, not the whole zone.
+        let (known, since) =
+            self.with_library(|l| Ok((l.reminder_guids_in(&guid)?, l.sync_token("reminders")?)))?;
         runtime()
             .block_on(quince_icloud::reminders::delete_list_cloudkit(
-                &http, &root, params, &guid,
+                &http,
+                &root,
+                params,
+                &guid,
+                &known,
+                since.as_deref(),
             ))
             .map_err(failed)?;
         // Gone here at once: Apple's change feed can lag the delete it just took, and a list

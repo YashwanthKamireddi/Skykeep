@@ -2192,38 +2192,65 @@ pub async fn set_list_emblem_cloudkit(
 ///
 /// Marks it deleted rather than destroying it, matching how Apple's own clients work and
 /// leaving other devices able to reconcile. Its reminders go with it.
+///
+/// `known` is every reminder the library holds in the list, completed ones too, and `since`
+/// the library's place in Apple's change feed: the changes since then are read, so a reminder
+/// added to the list since is deleted with it, and one moved out of it (or deleted) since is
+/// left alone. Without a place, the whole zone is read, as it always was. Reading the whole
+/// zone for every list took about 100 seconds on a real account, with the window waiting.
 pub async fn delete_list_cloudkit(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
     params: Vec<(String, String)>,
     list_guid: &str,
+    known: &[String],
+    since: Option<&str>,
 ) -> Result<()> {
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     // The reminders in it go with it. Marking only the list left them alive in a list nobody
     // can see: Reminders hid them, but Calendar on the phone still showed every one with a
     // date — a "Daily test" ringing from a list deleted days before. Found from Apple's own
     // records, so the completed copies Apple's server made of a repeating one go too.
-    let walk = client.all_records(ZONE, None).await?;
-    // Every reminder has to have been seen, or some would be left alive under a deleted list.
+    let walk = client.all_records(ZONE, since).await?;
+    // Every change has to have been seen, or some would be left alive under a deleted list.
     if !walk.complete {
         return Err(Error::Refused("Apple's list of reminders didn't come back whole, so the list wasn't deleted. Try again in a moment.".into()));
     }
-    for r in walk.records.iter().filter(|r| in_list(r, list_guid)) {
+    let mut doomed: Vec<String> = if walk.from_start {
+        Vec::new()
+    } else {
+        known.to_vec()
+    };
+    for r in walk
+        .records
+        .iter()
+        .filter(|r| r.get("recordType").and_then(Value::as_str) == Some("Reminder"))
+    {
         let Some(guid) = r.get("recordName").and_then(Value::as_str) else {
             continue;
         };
-        client
-            .update_record_signed(
-                ZONE,
-                guid,
-                "Reminder",
-                None,
-                serde_json::json!({
-                    "Deleted": { "type": "NUMBER_INT64", "value": 1 },
-                    "LastModifiedDate": { "type": "TIMESTAMP", "value": now_millis() },
-                }),
-            )
-            .await?;
+        // Apple's record as it is now decides: moved to another list, or deleted, it stays.
+        doomed.retain(|g| g != guid);
+        if in_list(r, list_guid) {
+            doomed.push(guid.to_string());
+        }
+    }
+    doomed.sort();
+    doomed.dedup();
+    let deleted = serde_json::json!({
+        "Deleted": { "type": "NUMBER_INT64", "value": 1 },
+        "LastModifiedDate": { "type": "TIMESTAMP", "value": now_millis() },
+    });
+    let updates: Vec<(String, Value)> = doomed.into_iter().map(|g| (g, deleted.clone())).collect();
+    for outcome in client
+        .update_records_signed(ZONE, "Reminder", &updates)
+        .await?
+    {
+        match outcome {
+            // Gone at Apple already: nothing left to delete.
+            Ok(_) | Err(Error::NotFound) => {}
+            Err(e) => return Err(e),
+        }
     }
     client
         .update_record_signed(
@@ -3840,55 +3867,132 @@ mod list_write_tests {
         assert_eq!(last["operations"][0]["record"]["recordChangeTag"], "t2");
     }
 
-    /// Deleting marks the flag Apple's own clients use rather than destroying the record —
-    /// and the list's live reminders go with it, so none is left in a list nobody can see,
-    /// still showing in the phone's Calendar. Nothing in another list is touched.
-    #[tokio::test]
-    async fn deleting_marks_rather_than_destroys() {
-        let server = accepting().await;
-        let reminder = |name: &str, list: &str, deleted: i64| {
-            json!({
-                "recordName": name, "recordType": "Reminder", "recordChangeTag": "t",
-                "fields": { "List": { "value": { "recordName": list } }, "Deleted": { "value": deleted } },
-            })
-        };
+    /// A server for deleting a list: `changes` is what the change feed answers, and every
+    /// record named in `held` is there to be looked up and written.
+    async fn list_server(changes: Value, held: &[&str]) -> MockServer {
+        let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path_regex(r".*/changes/zone$"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "zones": [{
-                "records": [reminder("Reminder/in", "List/a", 0), reminder("Reminder/other", "List/b", 0), reminder("Reminder/gone", "List/a", 1)],
-                "syncToken": "s", "moreComing": false,
-            }] })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(changes))
             .mount(&server)
             .await;
-        delete_list_cloudkit(&reqwest::Client::new(), &server.uri(), vec![], "List/a")
-            .await
-            .unwrap();
-        let written: Vec<(String, Value)> = server
+        let records: Vec<Value> = held
+            .iter()
+            .map(|n| json!({ "recordName": n, "recordType": if n.starts_with("List/") { "List" } else { "Reminder" }, "recordChangeTag": "t", "fields": {} }))
+            .collect();
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/lookup$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "records": records.clone() })),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "records": records })))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    /// What was marked deleted, by record name, in the order written.
+    async fn marked_deleted(server: &MockServer) -> Vec<String> {
+        server
             .received_requests()
             .await
             .unwrap()
             .iter()
             .filter(|r| r.url.path().ends_with("/records/modify"))
-            .map(|r| {
-                let op = serde_json::from_slice::<Value>(&r.body).unwrap()["operations"][0].clone();
-                (
-                    op["record"]["recordName"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_string(),
-                    op["record"]["fields"]["Deleted"]["value"].clone(),
-                )
+            .flat_map(|r| {
+                let body = serde_json::from_slice::<Value>(&r.body).unwrap();
+                body["operations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|op| op["record"]["fields"]["Deleted"]["value"] == json!(1))
+                    .map(|op| op["record"]["recordName"].as_str().unwrap().to_string())
+                    .collect::<Vec<_>>()
             })
-            .collect();
+            .collect()
+    }
+
+    fn reminder_in(name: &str, list: &str, deleted: i64) -> Value {
+        json!({
+            "recordName": name, "recordType": "Reminder", "recordChangeTag": "t",
+            "fields": { "List": { "value": { "recordName": list } }, "Deleted": { "value": deleted } },
+        })
+    }
+
+    /// Deleting marks the flag Apple's own clients use rather than destroying the record —
+    /// and the list's live reminders go with it, so none is left in a list nobody can see,
+    /// still showing in the phone's Calendar. Nothing in another list is touched. With no
+    /// place in the change feed, the whole zone is read to find them.
+    #[tokio::test]
+    async fn deleting_marks_rather_than_destroys() {
+        let server = list_server(
+            json!({ "zones": [{
+                "records": [reminder_in("Reminder/in", "List/a", 0), reminder_in("Reminder/other", "List/b", 0), reminder_in("Reminder/gone", "List/a", 1)],
+                "syncToken": "s", "moreComing": false,
+            }] }),
+            &["Reminder/in", "List/a"],
+        )
+        .await;
+        delete_list_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            &[],
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(
-            written,
-            [
-                ("Reminder/in".to_string(), json!(1)),
-                ("List/a".to_string(), json!(1))
-            ],
+            marked_deleted(&server).await,
+            ["Reminder/in", "List/a"],
             "the list's live reminder, then the list"
         );
-        let _ = sent(&server).await;
+    }
+
+    /// With the library's place in the change feed, only the changes since are read: what the
+    /// library knows is in the list goes, with one added since; one moved to another list since
+    /// stays where it is now, whatever the library still thinks.
+    #[tokio::test]
+    async fn deleting_reads_only_the_changes_since_the_library_last_looked() {
+        let server = list_server(
+            json!({ "zones": [{
+                "records": [reminder_in("Reminder/moved", "List/b", 0), reminder_in("Reminder/new", "List/a", 0)],
+                "syncToken": "s2", "moreComing": false,
+            }] }),
+            &["Reminder/known", "Reminder/new", "List/a"],
+        )
+        .await;
+        let known = ["Reminder/known".to_string(), "Reminder/moved".to_string()];
+        delete_list_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            &known,
+            Some("s1"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            marked_deleted(&server).await,
+            ["Reminder/known", "Reminder/new", "List/a"],
+            "the known one and the new one, never the moved one, then the list"
+        );
+        let asked: Vec<Value> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path().ends_with("/changes/zone"))
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect();
+        assert_eq!(asked.len(), 1, "one page of changes, not the whole zone");
+        assert_eq!(asked[0]["zones"][0]["syncToken"], "s1");
     }
 
     #[tokio::test]

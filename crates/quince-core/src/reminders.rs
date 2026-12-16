@@ -1243,6 +1243,16 @@ impl Library {
             .collect())
     }
 
+    /// Every reminder the library holds in a list, done or not, subtasks too: what deleting the
+    /// list takes with it (`delete_list_cloudkit`).
+    pub fn reminder_guids_in(&self, list_guid: &str) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT guid FROM reminders WHERE list_guid = ?1")?;
+        let rows = stmt.query_map(params![list_guid], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn reminders_in(&self, list_guid: &str, include_done: bool) -> Result<Vec<Reminder>> {
         let list = self
             .reminder_lists()?

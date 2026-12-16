@@ -4649,9 +4649,25 @@ async fn reminder_list_delete(
 ) -> UiResult<()> {
     icloud_only(&list_guid)?;
     let (http, root, params) = cloudkit_context(&auth).await?;
-    quince_icloud::reminders::delete_list_cloudkit(&http, &root, params.clone(), &list_guid)
-        .await
-        .map_err(|e| e.to_string())?;
+    // What the library knows is in it, and its place in Apple's change feed: only the changes
+    // since are read, not the whole zone.
+    let (known, since) = {
+        let l = data.0.lock().await;
+        (
+            l.reminder_guids_in(&list_guid).map_err(|e| e.to_string())?,
+            l.sync_token("reminders").map_err(|e| e.to_string())?,
+        )
+    };
+    quince_icloud::reminders::delete_list_cloudkit(
+        &http,
+        &root,
+        params.clone(),
+        &list_guid,
+        &known,
+        since.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     // Gone at once: Apple's change feed can lag the delete it just took, and a re-read alone
     // left the list in the sidebar until the next pass.
     data.0

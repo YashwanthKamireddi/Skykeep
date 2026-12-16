@@ -1690,6 +1690,62 @@ impl ZoneClient<'_> {
         Ok(out)
     }
 
+    /// [`Self::update_records`] with each record's resolution tokens advanced, as
+    /// [`Self::update_record_signed`] advances one record's: every record read in one lookup,
+    /// stamped from what it holds, and written in `records/modify` batches against that read.
+    /// One that moved in between (the phone changed it) goes through
+    /// [`Self::update_record_signed`], which stamps it again from a fresh read. One Apple no
+    /// longer has is [`Error::NotFound`]. Two requests for up to 200 records, where one at a
+    /// time took two each.
+    pub async fn update_records_signed(
+        &self,
+        zone: &str,
+        record_type: &str,
+        updates: &[(String, Value)],
+    ) -> Result<Vec<Result<Value>>> {
+        let names: Vec<String> = updates.iter().map(|(name, _)| name.clone()).collect();
+        let current = self.lookup_records(zone, &names).await?;
+        let mut out: Vec<Option<Result<Value>>> = (0..updates.len()).map(|_| None).collect();
+        let mut batch: Vec<(String, Option<String>, Value)> = Vec::new();
+        let mut at: Vec<usize> = Vec::new();
+        for (i, (name, changes)) in updates.iter().enumerate() {
+            let Some(record) = current.get(name) else {
+                out[i] = Some(Err(Error::NotFound));
+                continue;
+            };
+            let mut stamped = changes.clone();
+            stamp_tokens(&mut stamped, Some(record));
+            let tag = record
+                .get("recordChangeTag")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+            batch.push((name.clone(), tag, stamped));
+            at.push(i);
+        }
+        for (chunk, places) in batch.chunks(MODIFY_AT_ONCE).zip(at.chunks(MODIFY_AT_ONCE)) {
+            let answers = self.modify_many(zone, record_type, chunk).await?;
+            for ((answer, &i), (name, _, _)) in answers.into_iter().zip(places).zip(chunk) {
+                out[i] = Some(match answer {
+                    Err(Error::Conflict) => {
+                        self.update_record_signed(
+                            zone,
+                            name,
+                            record_type,
+                            None,
+                            updates[i].1.clone(),
+                        )
+                        .await
+                    }
+                    other => other,
+                });
+            }
+        }
+        Ok(out
+            .into_iter()
+            .map(|r| r.unwrap_or_else(|| Err(Error::NotFound)))
+            .collect())
+    }
+
     /// One `records/modify` of many updates, not atomic; each record's own outcome.
     async fn modify_many(
         &self,
