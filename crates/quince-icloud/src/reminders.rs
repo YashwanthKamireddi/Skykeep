@@ -2212,9 +2212,10 @@ pub async fn delete_list_cloudkit(
     // date — a "Daily test" ringing from a list deleted days before. Found from Apple's own
     // records, so the completed copies Apple's server made of a repeating one go too.
     let walk = client.all_records(ZONE, since).await?;
-    // Every change has to have been seen, or some would be left alive under a deleted list.
+    // Every change has to have been seen, or some would be left alive under a deleted list:
+    // a read Apple cut short is tried again later.
     if !walk.complete {
-        return Err(Error::Refused("Apple's list of reminders didn't come back whole, so the list wasn't deleted. Try again in a moment.".into()));
+        return Err(Error::Busy(None));
     }
     let mut doomed: Vec<String> = if walk.from_start {
         Vec::new()
@@ -2252,7 +2253,7 @@ pub async fn delete_list_cloudkit(
             Err(e) => return Err(e),
         }
     }
-    client
+    match client
         .update_record_signed(
             ZONE,
             list_guid,
@@ -2262,8 +2263,12 @@ pub async fn delete_list_cloudkit(
                 "Deleted": { "type": "NUMBER_INT64", "value": 1 },
             }),
         )
-        .await?;
-    Ok(())
+        .await
+    {
+        // Deleted for good elsewhere already.
+        Ok(_) | Err(Error::NotFound) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Whether a record is a live reminder in this list.

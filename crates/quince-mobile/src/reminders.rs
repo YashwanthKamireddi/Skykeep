@@ -369,27 +369,10 @@ impl Account {
         self.reminders_reread()
     }
 
-    /// A list deleted at Apple, with its reminders, and read back.
+    /// A list deleted, its reminders with it: gone here at once, deleted at Apple by the next
+    /// sync, as the desktop does it.
     pub fn reminder_list_delete(&self, guid: String) -> Result<(), EngineError> {
-        let (http, root, params) = self.reminders_context()?;
-        // What the library knows is in it, and its place in Apple's change feed: only the
-        // changes since are read, not the whole zone.
-        let (known, since) =
-            self.with_library(|l| Ok((l.reminder_guids_in(&guid)?, l.sync_token("reminders")?)))?;
-        runtime()
-            .block_on(quince_icloud::reminders::delete_list_cloudkit(
-                &http,
-                &root,
-                params,
-                &guid,
-                &known,
-                since.as_deref(),
-            ))
-            .map_err(failed)?;
-        // Gone here at once: Apple's change feed can lag the delete it just took, and a list
-        // left on screen until the next sync looked like the delete hadn't worked.
-        self.with_library(|l| l.forget_reminder_list(&guid))?;
-        self.reminders_reread()
+        self.with_library(|l| shared::record_list_delete(l, &guid))
     }
 
     /// The changes made here sent to Apple, oldest first, then Apple's Reminders read and laid

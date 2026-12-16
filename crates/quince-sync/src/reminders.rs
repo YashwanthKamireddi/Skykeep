@@ -589,6 +589,33 @@ pub fn record_list_sort(
     })
 }
 
+/// A list deleted here: the reminders the library held in it, and its place in Apple's change
+/// feed then. Sent, only the changes since are read: one added to the list since goes with it,
+/// one moved out of it since stays.
+#[derive(Serialize, Deserialize)]
+pub struct ListDelete {
+    pub known: Vec<String>,
+    pub since: Option<String>,
+}
+
+/// A list deleted here, its reminders with it: gone at once, deleted at Apple behind, so the
+/// window never waits on Apple and a delete made offline or before quitting still happens.
+pub fn record_list_delete(library: &mut Library, list_guid: &str) -> quince_core::Result<()> {
+    if quince_core::dav::is_dav(list_guid) {
+        return Err(refused(
+            "A list from another account is deleted on its own server.",
+        ));
+    }
+    let payload = json(&ListDelete {
+        known: library.reminder_guids_in(list_guid)?,
+        since: library.sync_token(REMINDERS)?,
+    })?;
+    library.atomically(|l| {
+        l.outbox_append(REMINDERS, list_guid, "list-delete", &payload)?;
+        l.forget_reminder_list(list_guid)
+    })
+}
+
 /// One waiting Reminders change laid over the library.
 pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
     match p.kind.as_str() {
@@ -633,6 +660,7 @@ pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
             }
         }
         "smart-delete" => l.forget_smart_list(&p.record)?,
+        "list-delete" => l.forget_reminder_list(&p.record)?,
         _ => {}
     }
     Ok(())
@@ -820,6 +848,11 @@ pub async fn send(
                 http, root, params, &p.record, &save,
             )
             .await
+        }
+        "list-delete" => {
+            let d: ListDelete = serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            r::delete_list_cloudkit(http, root, params, &p.record, &d.known, d.since.as_deref())
+                .await
         }
         "smart-delete" => {
             quince_icloud::reminders::details::delete_smart_list_cloudkit(

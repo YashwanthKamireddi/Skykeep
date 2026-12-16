@@ -391,7 +391,7 @@ fun RemindersPage(
         TextButton(onClick = {
           deleting = null; place = null
           vanishing = vanishing + l.guid
-          listChange(context.getString(R.string.reminders_list_delete_failed, l.title)) { engine.reminderListDelete(l.guid) }.invokeOnCompletion { vanishing = vanishing - l.guid }
+          listChange(context.getString(R.string.reminders_list_delete_failed, l.title)) { engine.reminderListDelete(l.guid) }.invokeOnCompletion { vanishing = vanishing - l.guid; syncReminders(context) }
         }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
       },
       dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },

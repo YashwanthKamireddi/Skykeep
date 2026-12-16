@@ -539,11 +539,8 @@ impl Library {
     /// A list deleted (Apple has taken the delete): the list gone from the library with every
     /// reminder in it, done ones included, so no count or smart list shows them meanwhile.
     pub fn forget_reminder_list(&mut self, list_guid: &str) -> Result<()> {
-        let guids: Vec<String> = self
-            .reminders_in(list_guid, true)?
-            .into_iter()
-            .map(|r| r.guid)
-            .collect();
+        // Every one, not the first thousand a view reads.
+        let guids = self.reminder_guids_in(list_guid)?;
         self.forget_reminders(&guids, &[list_guid.to_string()])
     }
 
