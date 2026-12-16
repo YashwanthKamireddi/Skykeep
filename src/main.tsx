@@ -24,6 +24,7 @@ import { markEngine } from "./lib/engine";
 import { slideThumbs } from "./lib/thumb";
 import { carryDragsInPage } from "./lib/drag";
 import { answerFlushes } from "./lib/flush";
+import { keepSheetsOnDrag } from "./lib/veil";
 
 // Before the first paint, so the window opens in the appearance chosen.
 markEngine();
@@ -65,6 +66,7 @@ answerFlushes();
  * handler stops the click from spreading is covered too; a middle click, which would ask for
  * a new window, is refused the same way.
  */
+keepSheetsOnDrag();
 document.addEventListener("click", (e) => void followClick(e), true);
 document.addEventListener("auxclick", (e) => {
   if ((e.target as Element | null)?.closest?.("a[href]")) e.preventDefault();
