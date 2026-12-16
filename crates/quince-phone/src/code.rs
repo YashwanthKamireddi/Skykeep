@@ -124,3 +124,27 @@ fn plausible(digits: &str, before: Option<char>, after: Option<char>) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::one_time_code;
+
+    /// A wrong code copied is worse than none: real codes are found, numbers that aren't codes
+    /// (amounts, orders, times, years, phone numbers) never are.
+    #[test]
+    fn codes_are_found_and_numbers_are_not() {
+        assert_eq!(one_time_code("Your verification code is 482913").as_deref(), Some("482913"));
+        assert_eq!(one_time_code("G-482913 is your Google verification code.").as_deref(), Some("482913"));
+        assert_eq!(one_time_code("Use 4829 to sign in").as_deref(), Some("4829"));
+        assert_eq!(one_time_code("Your code: 123 456").as_deref(), Some("123456"));
+        assert_eq!(one_time_code("482913").as_deref(), Some("482913"));
+        assert_eq!(one_time_code("Dein Bestätigungscode lautet 551234").as_deref(), Some("551234"));
+        assert_eq!(one_time_code("您的验证码是 3391，5分钟内有效").as_deref(), Some("3391"));
+        assert_eq!(one_time_code("Meet at 1530 near gate 12"), None);
+        assert_eq!(one_time_code("You paid ₹1500 to Asha"), None);
+        assert_eq!(one_time_code("Order 123456 shipped, total 2499.00"), None);
+        assert_eq!(one_time_code("See you in 2026"), None);
+        assert_eq!(one_time_code("Call me on +91 98480 22338"), None);
+        assert_eq!(one_time_code("Lunch at 12:30?"), None);
+    }
+}
