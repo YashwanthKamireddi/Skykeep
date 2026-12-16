@@ -113,7 +113,7 @@ pub async fn choose(
                 f.name.clone(),
                 f.extensions
                     .iter()
-                    .map(|e| (0u32, format!("*.{e}")))
+                    .map(|e| (0u32, any_case_glob(e)))
                     .collect(),
             )
         })
@@ -197,6 +197,23 @@ fn path_of(uri: &str) -> Option<PathBuf> {
         }
     }
     Some(PathBuf::from(std::ffi::OsString::from_vec(out)))
+}
+
+/// A file filter's pattern for an extension in any case: a glob is matched as typed, so `*.jpg`
+/// left a camera's `IMG_1.JPG` greyed out. Each letter is offered both ways (`*.[jJ][pP][gG]`).
+fn any_case_glob(extension: &str) -> String {
+    let mut glob = String::from("*.");
+    for c in extension.chars() {
+        if c.is_ascii_alphabetic() {
+            glob.push('[');
+            glob.push(c.to_ascii_lowercase());
+            glob.push(c.to_ascii_uppercase());
+            glob.push(']');
+        } else {
+            glob.push(c);
+        }
+    }
+    glob
 }
 
 #[cfg(test)]

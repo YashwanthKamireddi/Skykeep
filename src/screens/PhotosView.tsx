@@ -2649,13 +2649,10 @@ export function PhotosView() {
    */
   const addToShared = (a: SharedAlbum, ids: string[]) => {
     const name = a.title ?? t("photos.sharedAlbum");
-    const here = album?.shared === a.zone;
     const said = (n: number) => (n === 1 ? t("photos.addedToOne", { album: name }) : t("photos.addedToMany", { count: n, album: name }));
+    // Said as many as went: ones already in the album, or not in the library, are left out.
     return api.photosSharedAlbumAdd(a.zone, ids).then(
-      (added) => {
-        toast({ message: said(added.length || ids.length), tone: "done" });
-        if (here) read().catch(() => {});
-      },
+      (added) => toast({ message: added.length ? said(added.length) : t("photos.alreadyInAlbum", { album: name }), tone: "done" }),
       (e: unknown) => setError(messageOf(e)),
     );
   };

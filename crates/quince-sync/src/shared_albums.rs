@@ -20,6 +20,58 @@ use std::time::Duration;
 /// The outbox's word for photos being added to a shared album.
 pub const SHARED_ADD: &str = "sharedAdd";
 
+/// The outbox's word for a shared album's post still to be made for photos uploaded into it.
+pub const SHARED_POST: &str = "sharedPost";
+
+/// A post owed to a shared album: photos uploaded straight into it (as `batch`, at `at`
+/// milliseconds) are in its zone, but show to the people it is shared with only under a post.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedPost {
+    pub zone: String,
+    pub batch: String,
+    pub at: i64,
+}
+
+/// A post that could not be made at once, queued: sent again until Apple has it.
+pub fn record_post(l: &mut Library, post: &SharedPost) -> quince_core::Result<()> {
+    l.outbox_append(crate::photos::PHOTOS, &post.zone, SHARED_POST, &json(post)?)?;
+    Ok(())
+}
+
+/// A queued post sent. A post made already is as good; an album gone since needs none.
+pub async fn send_post(
+    library: &LibraryLock,
+    pending: &quince_core::outbox::Pending,
+    apple: &impl Apple,
+) -> Result<(), Error> {
+    let post: SharedPost = serde_json::from_str(&pending.payload).map_err(|e| unreadable(&e))?;
+    let Some(album) = library
+        .lock()
+        .await
+        .shared_albums()?
+        .into_iter()
+        .find(|a| a.zone == post.zone)
+    else {
+        return Ok(());
+    };
+    apple.post(&place_of(&album), &post.batch, post.at).await
+}
+
+/// Where a shared album lives: this account's own database for one it made, the shared one
+/// for one it joined.
+#[must_use]
+pub fn place_of(album: &quince_core::shared::SharedAlbum) -> Place {
+    Place {
+        database: if album.owned() {
+            Database::Private
+        } else {
+            Database::Shared
+        },
+        zone: album.zone.clone(),
+        owner: album.owner.clone(),
+    }
+}
+
 /// The most photos one add carries, one copy job each: as many as icloud.com's selection
 /// limit lets one add hold.
 const AT_ONCE: usize = 200;
@@ -221,15 +273,7 @@ pub async fn send(
     else {
         return Ok(());
     };
-    let place = Place {
-        database: if album.owned() {
-            Database::Private
-        } else {
-            Database::Shared
-        },
-        zone: album.zone.clone(),
-        owner: album.owner.clone(),
-    };
+    let place = place_of(&album);
     let job = match change.job.clone() {
         Some(job) => job,
         None => {

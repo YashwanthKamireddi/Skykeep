@@ -872,7 +872,8 @@
     "downloadAlbum": "Album laden …",
     "downloadLibrary": "Mediathek laden …",
     "chooseDownloadFolder": "Wähle, wo die Fotos gesichert werden",
-    "iCloudPhotos": "iCloud-Fotos"
+    "iCloudPhotos": "iCloud-Fotos",
+    "alreadyInAlbum": "Bereits in „{album}“"
   },
   "reminders": {
     "suggestDone": "In dieser Liste erledigt",

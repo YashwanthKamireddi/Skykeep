@@ -872,7 +872,8 @@
     "downloadAlbum": "Unduh Album…",
     "downloadLibrary": "Unduh Pustaka…",
     "chooseDownloadFolder": "Pilih lokasi untuk menyimpan foto",
-    "iCloudPhotos": "Foto iCloud"
+    "iCloudPhotos": "Foto iCloud",
+    "alreadyInAlbum": "Sudah ada di “{album}”"
   },
   "reminders": {
     "suggestDone": "Selesai dalam daftar ini",

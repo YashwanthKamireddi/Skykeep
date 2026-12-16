@@ -3815,15 +3815,7 @@ async fn into_shared_album(
     let Some(album) = album else {
         return;
     };
-    let place = quince_icloud::shared_collections::Place {
-        database: if album.owned() {
-            quince_icloud::cloudkit::Database::Private
-        } else {
-            quince_icloud::cloudkit::Database::Shared
-        },
-        zone: album.zone.clone(),
-        owner: album.owner.clone(),
-    };
+    let place = quince_sync::shared_albums::place_of(&album);
     if let Err(e) = quince_icloud::shared_collections::post(
         http,
         ck,
@@ -3834,7 +3826,20 @@ async fn into_shared_album(
     )
     .await
     {
-        quiet!("photos upload: the shared album's post wasn't made: {e}");
+        // Without its post the photo is in the album's zone but shows to no one it is shared
+        // with: queued, and sent again until Apple has it.
+        quiet!("photos upload: the shared album's post wasn't made, queued: {e}");
+        let post = quince_sync::shared_albums::SharedPost {
+            zone: album.zone.clone(),
+            batch: u.batch.clone(),
+            at: u.added_at * 1000,
+        };
+        let data = app.state::<Data>();
+        let queued = quince_sync::shared_albums::record_post(&mut *data.0.lock().await, &post);
+        if let Err(e) = queued {
+            quiet!("photos upload: the shared album's post wasn't queued: {e}");
+        }
+        crate::outbox::kick();
     }
 }
 
