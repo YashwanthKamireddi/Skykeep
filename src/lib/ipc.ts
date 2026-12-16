@@ -1863,3 +1863,21 @@ export const davApi = {
 
 /** An address book of an account other than iCloud. Its cards' guids begin with its own. */
 export type DavBook = { guid: string; account: string; title: string };
+
+/** The iPhone on this computer (src-tauri/src/phone.rs): its notifications over Bluetooth. */
+export type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
+export type PhoneView = {
+  supported: boolean;
+  enabled: boolean;
+  status: PhoneStatus | "";
+  name: string | null;
+  battery: number | null;
+  /** While pairing: the code to compare with the iPhone's. */
+  code: string | null;
+};
+export const phoneApi = {
+  view: () => invoke<PhoneView>("phone_view"),
+  setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
+  pair: () => invoke<void>("phone_pair"),
+  cancelPair: () => invoke<void>("phone_cancel_pair"),
+};

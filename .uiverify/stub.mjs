@@ -1795,6 +1795,15 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "plugin:window|set_title": (window.__titles ??= []).push(args.value); return null;
         case "plugin:window|close": (window.__closed ??= []).push(args.label); return null;
         // Connections, as connections.rs answers (see `connRows` above).
+        // The iPhone (phone.rs): its view as a suite sets it in window.__phone.
+        case "phone_view":
+          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null };
+        case "phone_set_enabled":
+          window.__phone = { ...(window.__phone ?? { supported: true, status: "notPaired", name: null, battery: null, code: null }), enabled: Boolean(args.on) };
+          return window.__phone;
+        case "phone_pair":
+        case "phone_cancel_pair":
+          return null;
         case "connections_list":
           (window.__connCalls ??= []).push([cmd, args]);
           if (window.__connListFails) throw window.__connListFails;

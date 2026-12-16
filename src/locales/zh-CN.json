@@ -2494,5 +2494,24 @@
       "removed": "该连接已被移除。",
       "partly": "已部分撤销。{reason}"
     }
+  },
+  "phone": {
+    "title": "iPhone",
+    "subtitle": "通过蓝牙在这台电脑上显示 iPhone 的通知，无需在 iPhone 上安装任何东西。",
+    "show": "显示 iPhone 通知",
+    "pair": "配对 iPhone…",
+    "cancel": "取消",
+    "unsupported": "即将支持此系统。",
+    "code": "确认你的 iPhone 显示 {code}，然后在 iPhone 上轻点“配对”。",
+    "status": {
+      "noBluetooth": "蓝牙已关闭，或这台电脑没有蓝牙。",
+      "notPaired": "尚未配对 iPhone。",
+      "pairing": "在 iPhone 上打开“设置 › 蓝牙”并保持打开。",
+      "away": "不在附近。回到范围内后通知会再次送达。",
+      "connecting": "正在连接…",
+      "needsSharing": "在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“共享系统通知”。",
+      "live": "正在接收通知",
+      "recovering": "正在重置蓝牙…"
+    }
   }
 }

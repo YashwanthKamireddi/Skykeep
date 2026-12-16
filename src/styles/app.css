@@ -2238,3 +2238,21 @@
   .free-up-stays-sum { display: inline; font-weight: 400; color: var(--text-3); }
   .free-up-head p { font-size: var(--t-12); }
 }
+
+/* ---- Settings › iPhone (components/IPhonePane): the iPhone as System Settings' Bluetooth pane
+   shows a device. Its line is green only while notifications arrive; every other state is the
+   quiet secondary colour, with what to do in its words. */
+.phone-intro { grid-column: 1 / -1; margin: -6px 0 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
+.phone-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.phone-device { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.phone-row { align-items: center; }
+.phone-tile {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px;
+  background: var(--fill-selected); color: var(--text);
+}
+.phone-status { display: inline-flex; align-items: baseline; gap: 6px; }
+.phone-status.is-live { color: var(--sk-green); }
+.phone-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; transform: translateY(-1px); }
+.phone-battery { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
+.phone-code-row { flex-direction: column; align-items: flex-start; gap: 4px; }
+.phone-code { font-size: var(--t-24, 24px); font-weight: 650; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }

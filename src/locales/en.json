@@ -2494,5 +2494,24 @@
       "removed": "That connection was removed.",
       "partly": "Partly undone. {reason}"
     }
+  },
+  "phone": {
+    "title": "iPhone",
+    "subtitle": "Your iPhone's notifications on this computer over Bluetooth, with nothing to install on your iPhone.",
+    "show": "Show iPhone Notifications",
+    "pair": "Pair iPhone…",
+    "cancel": "Cancel",
+    "unsupported": "Coming to this system soon.",
+    "code": "Check that your iPhone shows {code}, then tap Pair on your iPhone.",
+    "status": {
+      "noBluetooth": "Bluetooth is off, or this computer has none.",
+      "notPaired": "No iPhone paired yet.",
+      "pairing": "On your iPhone, open Settings › Bluetooth and keep it open.",
+      "away": "Not nearby. Notifications arrive again when it's back in range.",
+      "connecting": "Connecting…",
+      "needsSharing": "On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Share System Notifications.",
+      "live": "Notifications arriving",
+      "recovering": "Resetting Bluetooth…"
+    }
   }
 }

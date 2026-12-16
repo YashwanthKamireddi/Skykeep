@@ -2494,5 +2494,24 @@
       "removed": "Koneksi itu telah dihapus.",
       "partly": "Sebagian diurungkan. {reason}"
     }
+  },
+  "phone": {
+    "title": "iPhone",
+    "subtitle": "Notifikasi iPhone Anda di komputer ini lewat Bluetooth, tanpa memasang apa pun di iPhone.",
+    "show": "Tampilkan Notifikasi iPhone",
+    "pair": "Pasangkan iPhone…",
+    "cancel": "Batal",
+    "unsupported": "Segera hadir di sistem ini.",
+    "code": "Pastikan iPhone Anda menampilkan {code}, lalu ketuk Pasangkan di iPhone.",
+    "status": {
+      "noBluetooth": "Bluetooth mati, atau komputer ini tidak memilikinya.",
+      "notPaired": "Belum ada iPhone yang dipasangkan.",
+      "pairing": "Di iPhone, buka Pengaturan › Bluetooth dan biarkan terbuka.",
+      "away": "Tidak di dekat sini. Notifikasi datang lagi saat kembali dalam jangkauan.",
+      "connecting": "Menghubungkan…",
+      "needsSharing": "Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Bagikan Notifikasi Sistem.",
+      "live": "Notifikasi masuk",
+      "recovering": "Mengatur ulang Bluetooth…"
+    }
   }
 }

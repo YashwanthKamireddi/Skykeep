@@ -2494,5 +2494,24 @@
       "removed": "Esa conexión se eliminó.",
       "partly": "Deshecho en parte. {reason}"
     }
+  },
+  "phone": {
+    "title": "iPhone",
+    "subtitle": "Las notificaciones de tu iPhone en este ordenador por Bluetooth, sin instalar nada en el iPhone.",
+    "show": "Mostrar notificaciones del iPhone",
+    "pair": "Enlazar iPhone…",
+    "cancel": "Cancelar",
+    "unsupported": "Llegará pronto a este sistema.",
+    "code": "Comprueba que tu iPhone muestra {code} y toca Enlazar en el iPhone.",
+    "status": {
+      "noBluetooth": "El Bluetooth está desactivado o este ordenador no tiene.",
+      "notPaired": "Aún no hay ningún iPhone enlazado.",
+      "pairing": "En tu iPhone, abre Ajustes › Bluetooth y déjalo abierto.",
+      "away": "No está cerca. Las notificaciones volverán cuando esté al alcance.",
+      "connecting": "Conectando…",
+      "needsSharing": "En tu iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Compartir notificaciones del sistema.",
+      "live": "Llegan notificaciones",
+      "recovering": "Restableciendo el Bluetooth…"
+    }
   }
 }

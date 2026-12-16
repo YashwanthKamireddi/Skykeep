@@ -2494,5 +2494,24 @@
       "removed": "Cette connexion a été supprimée.",
       "partly": "Annulé en partie. {reason}"
     }
+  },
+  "phone": {
+    "title": "iPhone",
+    "subtitle": "Les notifications de votre iPhone sur cet ordinateur par Bluetooth, sans rien installer sur l’iPhone.",
+    "show": "Afficher les notifications de l’iPhone",
+    "pair": "Jumeler un iPhone…",
+    "cancel": "Annuler",
+    "unsupported": "Bientôt disponible sur ce système.",
+    "code": "Vérifiez que votre iPhone affiche {code}, puis touchez Jumeler sur l’iPhone.",
+    "status": {
+      "noBluetooth": "Le Bluetooth est désactivé ou cet ordinateur n’en a pas.",
+      "notPaired": "Aucun iPhone jumelé.",
+      "pairing": "Sur votre iPhone, ouvrez Réglages › Bluetooth et laissez-le ouvert.",
+      "away": "Pas à proximité. Les notifications reviendront dès qu’il sera à portée.",
+      "connecting": "Connexion…",
+      "needsSharing": "Sur votre iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Partager les notifications système.",
+      "live": "Notifications reçues",
+      "recovering": "Réinitialisation du Bluetooth…"
+    }
   }
 }

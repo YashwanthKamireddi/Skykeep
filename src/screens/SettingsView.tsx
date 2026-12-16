@@ -5,7 +5,8 @@ import { ConfirmSheet } from "../components/Confirm";
 import { toast, toastSaved, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { IPhonePane } from "../components/IPhonePane";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
@@ -827,6 +828,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
       { id: "computer", label: t("settings.thisComputer") },
     ],
     [
+      { id: "iphone", label: t("phone.title") },
       { id: "notifications", label: t("settings.notifications") },
       { id: "connections", label: t("connections.title") },
       { id: "general", label: t("settings.general") },
@@ -1024,6 +1026,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             </div>
             <Downloaded />
           </Pane>
+        <Pane id="iphone" shown={pane === "iphone"} title={t("phone.title")}>
+            <IPhonePane />
+        </Pane>
         <Pane id="notifications" shown={pane === "notifications"} title={t("settings.notifications")}>
             <div className="settings-group">
               {(
@@ -1277,12 +1282,13 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "notifications" | "connections" | "general" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "iphone" | "notifications" | "connections" | "general" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   backup: Archive,
   computer: Laptop,
+  iphone: Smartphone,
   notifications: Bell,
   connections: Plug,
   general: Gear,
