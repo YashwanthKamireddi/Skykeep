@@ -883,7 +883,7 @@ pub async fn fetch_cloudkit(
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
     let walk = client.all_records(ZONE, since).await?;
     let whole = walk.whole();
-    let (memberships, section_orders) = futures_util::join!(
+    let (memberships, section_orders) = tokio::join!(
         fetch_memberships(http, &walk.records),
         fetch_section_orders(http, &walk.records)
     );

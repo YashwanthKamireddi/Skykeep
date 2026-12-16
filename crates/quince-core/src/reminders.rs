@@ -685,6 +685,24 @@ impl Library {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    /// The reminders in a section, and the subtasks of each: what goes when the section does.
+    pub fn reminder_guids_in_section(&self, section_guid: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT guid FROM reminders WHERE section_guid = ?1
+             UNION SELECT guid FROM reminders WHERE parent_guid IN
+                   (SELECT guid FROM reminders WHERE section_guid = ?1)",
+        )?;
+        let rows = stmt.query_map(params![section_guid], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+    }
+
+    /// A section deleted here: gone at once, with every reminder in it and their subtasks.
+    pub fn forget_reminder_section(&mut self, section_guid: &str) -> Result<()> {
+        let guids = self.reminder_guids_in_section(section_guid)?;
+        self.forget_reminders(&guids, &[])?;
+        self.put_reminder_sections(&[], &[section_guid.to_string()])
+    }
+
     /// A list's sections in the order the iPhone shows them, as section record names; empty for
     /// a list with no order of its own (its sections then show in the order they were made).
     pub fn set_section_order(&mut self, list_guid: &str, ordered: &[String]) -> Result<()> {

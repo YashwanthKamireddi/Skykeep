@@ -1188,7 +1188,12 @@
         "noTime": "無時間"
       },
       "unreadable": "無法讀取此智慧型列表的過濾條件，因此暫時無法更改。請稍後再試。"
-    }
+    },
+    "renameSectionMenu": "重新命名區塊",
+    "moveSectionUp": "上移區塊",
+    "moveSectionDown": "下移區塊",
+    "deleteSection": "刪除區塊",
+    "deleteSectionBody": "此區塊中的所有提醒事項也會在你的所有裝置上被刪除。"
   },
   "calendar": {
     "newEvent": "新增行程",

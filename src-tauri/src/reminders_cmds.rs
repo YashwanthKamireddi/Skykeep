@@ -472,6 +472,54 @@ pub async fn reminder_section_rename(
     finish(done, &http, &root, params, &data).await
 }
 
+/// Delete a section and every reminder in it, as Reminders on the iPhone and the Mac do: gone
+/// here at once; a refusal reads the list back as Apple has it.
+#[tauri::command]
+pub async fn reminder_section_delete(
+    list_guid: String,
+    guid: String,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    crate::icloud_only(&list_guid)?;
+    let known = {
+        let mut library = data.0.lock().await;
+        let known = library
+            .reminder_guids_in_section(&guid)
+            .map_err(|e| e.to_string())?;
+        library
+            .forget_reminder_section(&guid)
+            .map_err(|e| e.to_string())?;
+        known
+    };
+    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let done =
+        details::delete_section_cloudkit(&http, &root, params.clone(), &list_guid, &guid, &known)
+            .await;
+    finish(done, &http, &root, params, &data).await
+}
+
+/// A list's sections put in this order (first to last), as dragging them on the iPhone does.
+#[tauri::command]
+pub async fn reminder_sections_order(
+    list_guid: String,
+    ordered: Vec<String>,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
+    crate::icloud_only(&list_guid)?;
+    {
+        let mut library = data.0.lock().await;
+        library
+            .set_section_order(&list_guid, &ordered)
+            .map_err(|e| e.to_string())?;
+    }
+    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let done =
+        details::order_sections_cloudkit(&http, &root, params.clone(), &list_guid, &ordered).await;
+    finish(done, &http, &root, params, &data).await
+}
+
 /// Move a reminder into a section of its list, or out of every one with `null`. Shown here
 /// at once; a refusal puts it back as Apple has it.
 #[tauri::command]

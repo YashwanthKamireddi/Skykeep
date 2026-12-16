@@ -1286,6 +1286,9 @@ async fn upload_asset(
 }
 
 const MEMBERSHIP_FILE: &str = "MembershipsOfRemindersInSectionsAsData";
+/// The list's file of its sections' order, as an iPhone writes it: `orderedIdentifiers`, the
+/// section ids first to last (read back from one reordered on an iPhone, 16 Dec 2026).
+const ORDER_FILE: &str = "SectionIDsOrderingAsData";
 const MEMBERSHIP_SUM: &str = "MembershipsOfRemindersInSectionsChecksum";
 
 /// Move a reminder into a section of its list, or out of every one (`section` `None`).
@@ -1318,6 +1321,120 @@ pub async fn move_to_section_cloudkit(
         place_in_section(current, reminder_guid, section, now).map(Some)
     })
     .await
+}
+
+/// Delete a section and every reminder in it, completed ones too, as Reminders on the iPhone
+/// and the Mac delete one. Its reminders are the ones Apple's membership file places in it now
+/// (so one put there on another device since is not left behind), with `known` — what the
+/// library holds in it, and their subtasks. Each is marked deleted, then the section.
+pub async fn delete_section_cloudkit(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    list_guid: &str,
+    section_guid: &str,
+    known: &[String],
+) -> Result<()> {
+    writes()?;
+    let zc = client(http, root, params);
+    let Some(list) = zc.lookup_record(ZONE, list_guid).await? else {
+        return Err(Error::Refused("That list is no longer in iCloud.".into()));
+    };
+    let mut doomed: Vec<String> = known.to_vec();
+    if let Some(url) = list
+        .pointer(&format!("/fields/{MEMBERSHIP_FILE}/value/downloadURL"))
+        .and_then(Value::as_str)
+    {
+        let got = http.get(url.replace("${f}", "memberships")).send().await?;
+        if !got.status().is_success() {
+            return Err(Error::Protocol(format!(
+                "the list's sections did not download ({})",
+                got.status()
+            )));
+        }
+        let bytes = got.bytes().await?;
+        doomed.extend(
+            crate::reminders::memberships_from(&bytes)
+                .into_iter()
+                .filter(|(_, section)| section.eq_ignore_ascii_case(section_guid))
+                .map(|(reminder, _)| reminder),
+        );
+    }
+    doomed.sort();
+    doomed.dedup();
+    let deleted = json!({
+        "Deleted": { "type": "NUMBER_INT64", "value": 1 },
+        "LastModifiedDate": { "type": "TIMESTAMP", "value": now_millis() },
+    });
+    let updates: Vec<(String, Value)> = doomed.into_iter().map(|g| (g, deleted.clone())).collect();
+    for outcome in zc.update_records_signed(ZONE, "Reminder", &updates).await? {
+        match outcome {
+            Ok(_) | Err(Error::NotFound) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    match zc
+        .update_record_signed(
+            ZONE,
+            section_guid,
+            "ListSection",
+            None,
+            json!({ "Deleted": { "type": "NUMBER_INT64", "value": 1 } }),
+        )
+        .await
+    {
+        Ok(_) | Err(Error::NotFound) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// A list's sections put in this order (section record names, first to last): its order file
+/// written as an iPhone writes it, over exactly the version of the list read.
+pub async fn order_sections_cloudkit(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    list_guid: &str,
+    ordered: &[String],
+) -> Result<()> {
+    writes()?;
+    let ids: Vec<&str> = ordered.iter().map(|g| bare(g)).collect();
+    let file = serde_json::to_vec(&json!({
+        "orderedIdentifiers": ids,
+        "minimumSupportedVersion": 20_230_430,
+    }))
+    .map_err(|e| Error::Protocol(e.to_string()))?;
+    let zc = client(http, root, params.clone());
+    for _ in 0..5 {
+        let Some(list) = zc.lookup_record(ZONE, list_guid).await? else {
+            return Err(Error::Refused("That list is no longer in iCloud.".into()));
+        };
+        let Some(tag) = list.get("recordChangeTag").and_then(Value::as_str) else {
+            return Err(Error::Conflict);
+        };
+        let receipt = upload_asset(
+            http,
+            root,
+            &params,
+            "List",
+            list_guid,
+            ORDER_FILE,
+            file.clone(),
+        )
+        .await?;
+        let changes = json!({
+            ORDER_FILE: { "type": "ASSETID", "value": receipt },
+            "ResolutionTokenMap": stamp_only(&list, &["sectionIDsOrderingAsData"], apple_now()),
+        });
+        match zc
+            .update_record_exact(ZONE, list_guid, "List", tag, changes)
+            .await
+        {
+            Err(Error::Conflict) => continue,
+            other => return other.map(|_| ()),
+        }
+    }
+    Err(Error::Conflict)
 }
 
 /// The list's membership file with every reminder in `section` taken out of it (its entry

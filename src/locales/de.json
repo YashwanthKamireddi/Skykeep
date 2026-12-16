@@ -1188,7 +1188,12 @@
         "noTime": "Keine Uhrzeit"
       },
       "unreadable": "Die Filter dieser intelligenten Liste konnten nicht gelesen werden und lassen sich gerade nicht ändern. Versuche es gleich noch einmal."
-    }
+    },
+    "renameSectionMenu": "Abschnitt umbenennen",
+    "moveSectionUp": "Abschnitt nach oben",
+    "moveSectionDown": "Abschnitt nach unten",
+    "deleteSection": "Abschnitt löschen",
+    "deleteSectionBody": "Alle Erinnerungen in diesem Abschnitt werden ebenfalls gelöscht, auf allen deinen Geräten."
   },
   "calendar": {
     "newEvent": "Neues Ereignis",

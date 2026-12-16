@@ -1188,7 +1188,12 @@
         "noTime": "Sin hora"
       },
       "unreadable": "No se han podido leer los filtros de esta lista inteligente, así que ahora no se pueden cambiar. Inténtalo de nuevo en un momento."
-    }
+    },
+    "renameSectionMenu": "Renombrar sección",
+    "moveSectionUp": "Subir sección",
+    "moveSectionDown": "Bajar sección",
+    "deleteSection": "Eliminar sección",
+    "deleteSectionBody": "También se eliminarán todos los recordatorios de esta sección, en todos tus dispositivos."
   },
   "calendar": {
     "newEvent": "Nuevo evento",

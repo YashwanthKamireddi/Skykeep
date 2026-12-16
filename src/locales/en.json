@@ -1188,7 +1188,12 @@
         "noTime": "No Time"
       },
       "unreadable": "This smart list’s filters couldn’t be read, so they can’t be changed right now. Try again in a moment."
-    }
+    },
+    "renameSectionMenu": "Rename Section",
+    "moveSectionUp": "Move Section Up",
+    "moveSectionDown": "Move Section Down",
+    "deleteSection": "Delete Section",
+    "deleteSectionBody": "Every reminder in this section is deleted too, on all your devices."
   },
   "calendar": {
     "newEvent": "New Event",

@@ -1188,7 +1188,12 @@
         "noTime": "Sans heure"
       },
       "unreadable": "Les filtres de cette liste intelligente n’ont pas pu être lus et ne peuvent pas être modifiés pour l’instant. Réessayez dans un instant."
-    }
+    },
+    "renameSectionMenu": "Renommer la section",
+    "moveSectionUp": "Monter la section",
+    "moveSectionDown": "Descendre la section",
+    "deleteSection": "Supprimer la section",
+    "deleteSectionBody": "Tous les rappels de cette section seront aussi supprimés, sur tous vos appareils."
   },
   "calendar": {
     "newEvent": "Nouvel événement",

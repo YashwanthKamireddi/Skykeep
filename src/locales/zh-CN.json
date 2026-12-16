@@ -1188,7 +1188,12 @@
         "noTime": "无时间"
       },
       "unreadable": "无法读取此智能列表的过滤条件，因此暂时无法更改。请稍后再试。"
-    }
+    },
+    "renameSectionMenu": "重命名分组",
+    "moveSectionUp": "上移分组",
+    "moveSectionDown": "下移分组",
+    "deleteSection": "删除分组",
+    "deleteSectionBody": "此分组中的所有提醒事项也会在你的所有设备上被删除。"
   },
   "calendar": {
     "newEvent": "新日程",

@@ -1594,6 +1594,12 @@ export const remindersApi = {
     invoke<ReminderSection>("reminder_section_create", { listGuid, title }),
   sectionRename: (guid: string, title: string) =>
     invoke<void>("reminder_section_rename", { guid, title }),
+  /** A section and every reminder in it deleted, as on the iPhone. */
+  sectionDelete: (listGuid: string, guid: string) =>
+    invoke<void>("reminder_section_delete", { listGuid, guid }),
+  /** The list's sections in this order, first to last. */
+  sectionsOrder: (listGuid: string, ordered: string[]) =>
+    invoke<void>("reminder_sections_order", { listGuid, ordered }),
   /** Into a section of its list, or out of every one with null. */
   sectionMove: (listGuid: string, guid: string, section: string | null) =>
     invoke<void>("reminder_section_move", { listGuid, guid, section }),
