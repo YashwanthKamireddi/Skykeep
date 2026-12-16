@@ -24,7 +24,15 @@ async fn main() -> Result<()> {
         let name = r["fields"]["Name"]["value"].as_str().unwrap_or("");
         if name.starts_with("Quince ") && name.ends_with("test") {
             let guid = r["recordName"].as_str().unwrap_or("");
-            quince_icloud::reminders::delete_list_cloudkit(&http, &root, p.clone(), guid).await?;
+            quince_icloud::reminders::delete_list_cloudkit(
+                &http,
+                &root,
+                p.clone(),
+                guid,
+                &[],
+                None,
+            )
+            .await?;
             println!("deleted leftover list {name:?} ({guid})");
             n += 1;
         }
