@@ -155,6 +155,74 @@ async fn two_factor_sign_in_stores_the_trust_token() {
     );
 }
 
+/// A security-key account (issue #591): Apple's challenge is read from the two-factor answer,
+/// the key's answer goes to `verify/security/key` as pyicloud sends it, and the session is
+/// trusted as a code's is.
+#[tokio::test]
+async fn a_security_key_answer_is_sent_and_the_session_trusted() {
+    let server = MockServer::start().await;
+    mount_init(&server, 200).await;
+    mount_complete(&server, 409).await;
+    Mock::given(method("GET"))
+        .and(path("/appleauth/auth"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "fsaChallenge": { "challenge": "Y2hhbGxlbmdl", "keyHandles": ["a2V5"], "rpId": "apple.com" },
+            "keyNames": ["YubiKey"],
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/appleauth/auth/verify/security/key"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    mount_trust_and_login(&server).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    client
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap();
+    let options = client.two_factor_options().await.unwrap();
+    assert!(options.security_key);
+
+    let req = client
+        .security_key_challenge()
+        .expect("the challenge is kept");
+    assert_eq!(req.rp_id, "apple.com");
+    assert_eq!(req.key_handles, ["a2V5"]);
+    let answer = quince_auth::fido::Assertion {
+        client_data: b"{}".to_vec(),
+        authenticator_data: vec![1],
+        signature: vec![2],
+        credential_id: vec![3],
+        user_handle: None,
+    };
+    client.submit_security_key(&req, &answer).await.unwrap();
+
+    let reqs = server.received_requests().await.unwrap();
+    let sent = requests_to(&reqs, "/verify/security/key");
+    assert_eq!(sent.len(), 1);
+    let body: serde_json::Value = serde_json::from_slice(&sent[0].body).unwrap();
+    assert_eq!(
+        body,
+        json!({
+            "challenge": "Y2hhbGxlbmdl",
+            "clientData": "e30=",
+            "signatureData": "Ag==",
+            "authenticatorData": "AQ==",
+            "userHandle": null,
+            "credentialID": "Aw==",
+            "rpId": "apple.com",
+        })
+    );
+    assert_eq!(
+        client.session().trust_token.as_deref(),
+        Some("trust-token-xyz")
+    );
+}
+
 /// The regression: an abandoned attempt left `scnt` behind, and replaying it into a new
 /// `/signin/init` made Apple answer 409.
 #[tokio::test]
@@ -192,6 +260,52 @@ async fn sign_in_never_replays_a_previous_challenge() {
             "/signin/init #{i} leaked a session id from an earlier challenge"
         );
     }
+}
+
+/// Apple refuses some accounts' first `/signin/init` with 400 and -900007, and takes one sent
+/// straight after (#666, icloud-photos-downloader#1499): sent again once, with a new key and the
+/// refusal's scnt, the sign-in goes on; before, it ended at "Apple sent back something
+/// unexpected".
+#[tokio::test]
+async fn a_first_init_refused_with_900007_is_sent_once_more() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/appleauth/auth/signin/init"))
+        .respond_with(
+            ResponseTemplate::new(400)
+                .insert_header("scnt", "scnt-from-refusal")
+                .set_body_json(json!({
+                    "iteration": 0,
+                    "serviceErrors": [{ "code": "-900007", "suppressDismissal": false }],
+                })),
+        )
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    mount_init(&server, 200).await;
+    mount_complete(&server, 409).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    let outcome = client
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap();
+    assert_eq!(outcome, SignInOutcome::NeedsTwoFactor);
+
+    let reqs = server.received_requests().await.unwrap();
+    let inits = requests_to(&reqs, "/signin/init");
+    assert_eq!(inits.len(), 2, "sent once more, and only once");
+    assert!(inits[0].headers.get("scnt").is_none());
+    assert_eq!(
+        inits[1].headers.get("scnt").map(|v| v.to_str().unwrap()),
+        Some("scnt-from-refusal"),
+        "the second carries the refusal's scnt, as the browser's does"
+    );
+    let key =
+        |r: &Request| serde_json::from_slice::<serde_json::Value>(&r.body).unwrap()["a"].clone();
+    assert_ne!(key(inits[0]), key(inits[1]), "a new key for the second");
 }
 
 /// The other regression: only the two SRP calls may carry the idmsa Origin.
@@ -329,6 +443,43 @@ async fn throttling_is_named_so_the_fix_is_to_wait() {
         matches!(err, quince_auth::Error::RateLimited),
         "throttling must be distinguishable from a real failure: {err}"
     );
+    assert_eq!(
+        err.to_string(),
+        "Apple asked to wait before signing in again. Try again in a few minutes: trying \
+         again right away can make Apple lock the account for a while."
+    );
+}
+
+#[tokio::test]
+async fn a_sign_in_503_names_the_step_and_keeps_the_protective_wait() {
+    let server = MockServer::start().await;
+    mount_init(&server, 503).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut client = client_for(&server, dir.path());
+    let err = client
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap_err();
+    assert!(!err.ends_session());
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.\n\n\
+             HTTP 503 · starting sign-in · Skykeep {}",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+    let before = server.received_requests().await.unwrap().len();
+    let mut restarted = client_for(&server, dir.path());
+    let retry = restarted
+        .sign_in("someone@example.invalid", "hunter2")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        retry,
+        quince_auth::Error::CoolingDown { seconds: 590..=600 }
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), before);
 }
 
 /// A dead stored session must not block a fresh sign-in.
@@ -827,7 +978,7 @@ async fn an_outage_while_signing_back_in_is_not_a_sign_out() {
         assert!(
             matches!(
                 err,
-                quince_auth::Error::Unavailable(_) | quince_auth::Error::RateLimited
+                quince_auth::Error::Unavailable(_) | quince_auth::Error::SignInUnavailable { .. }
             ),
             "{init}/{complete}: {err:?}"
         );

@@ -1,12 +1,11 @@
-import { dateLocale, timeText } from "../lib/when";
 import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
 import { onWindows } from "../lib/platform";
 import { ConfirmSheet } from "../components/Confirm";
 import { toast, toastSaved, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, House, Laptop, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { pickOpen } from "../lib/pick";
@@ -45,7 +44,7 @@ import { setBlack, storedBlack } from "../lib/look";
 import { chooseThemeFile, onThemes, storedThemeFile, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
-import { setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
+import { onHourCycle, setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
 import remindersIcon from "../assets/apps/reminders.png";
 import driveIcon from "../assets/apps/drive.png";
 import photosIcon from "../assets/apps/photos.png";
@@ -54,18 +53,37 @@ import { Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
-import { daysPerWeek, hourLabel, localeFirstDay, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
+import { alternateCalendar, daysPerWeek, hourLabel, localeFirstDay, setAlternateCalendar, setDaysPerWeek, setWeekStart, setWorkingDay, weekStartChoice, workingDay, type DaysPerWeek, type WeekStartChoice } from "./calendar/model";
+import { ALTERNATE_CALENDARS, type AlternateCalendar } from "./calendar/alternate";
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
-import { appName, t, useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, systemLanguage, languageName, plural } from "../lib/i18n";
+import { useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, type Words, systemLanguage, languageName } from "../lib/i18n";
+import { InUse } from "../components/InUse";
+import {
+  CHANGED as CONNECTIONS_CHANGED,
+  coalesced,
+  connectionsApi,
+  onConnectionsAsked,
+  showConnections,
+  takeAskedFromOtherWindows,
+  useWaiting,
+  type Connection,
+  type ConnectionsPage,
+} from "../lib/connections";
+import { useTick } from "../lib/inUse";
+import { later } from "../lib/later";
 
 // Its licence texts are some 400 kB: loaded when the sheet is first opened, not with Settings.
 // Opened only when asked for: its code is not part of Settings' own.
-const ReportSheet = lazy(() => import("../components/ReportProblem").then((m) => ({ default: m.ReportSheet })));
-const LicencesSheet = lazy(() => import("../components/LicencesSheet").then((m) => ({ default: m.LicencesSheet })));
+const ReportSheet = later(() => import("../components/ReportProblem").then((m) => m.ReportSheet));
+const LicencesSheet = later(() => import("../components/LicencesSheet").then((m) => m.LicencesSheet));
+// Connections' pages and its card: read in as Settings opens (every section is made then), not
+// part of the code Settings needs to draw its first frame.
+const ConnectionsPane = later(() => import("../components/Connections").then((m) => m.ConnectionsPane));
+const ApprovalHost = later(() => import("../components/ApprovalCard").then((m) => m.ApprovalHost));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
-function folderState(f: DriveFolder, t: Translate): string {
+function folderState({ t, plural }: Words, f: DriveFolder): string {
   const w = f.waiting;
   if (!w || w.files === 0) return t("settings.driveUpToDate", { path: f.path });
   if (w.failure) return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure: w.failure });
@@ -76,7 +94,7 @@ function folderState(f: DriveFolder, t: Translate): string {
 }
 
 /** A size on this computer, with the system's decimal mark: "6.8 GB", "6,8 GB". */
-function size(bytes: number): string {
+function size({ t }: Words, bytes: number): string {
   const gb = bytes / 1024 ** 3;
   const places = gb >= 10 ? 0 : 1;
   if (gb >= 1) return `${gb.toLocaleString(undefined, { minimumFractionDigits: places, maximumFractionDigits: places })} GB`;
@@ -93,7 +111,7 @@ function size(bytes: number): string {
 type Unsent = { changes: number; files: number; photos: number };
 
 /** What has not reached iCloud yet, as a sentence's subject: "2 changes and 1 file". */
-function unsentPhrase(u: Unsent, t: Translate): string | null {
+function unsentPhrase({ t, plural }: Words, u: Unsent): string | null {
   const parts = [
     u.changes > 0 && t(`settings.unsentChange${plural(u.changes)}`, { count: u.changes }),
     u.files > 0 && t(`settings.unsentFile${plural(u.files)}`, { count: u.files }),
@@ -122,8 +140,9 @@ function SignOutSheet({
   onCancel: () => void;
   onChoose: (keep: boolean) => void;
 }) {
-  const { t } = useI18n();
-  const waiting = unsentPhrase(unsent, t);
+  const words = useI18n();
+  const { t } = words;
+  const waiting = unsentPhrase(words, unsent);
   const total = unsent.changes + unsent.files + unsent.photos;
   return (
     <ConfirmSheet<boolean>
@@ -276,7 +295,8 @@ const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?
  * included only once unlocked, with the sheet Photos unlocks it with.
  */
 function BackupRow({ onError }: { onError: (m: string) => void }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t, plural } = words;
   const [state, setState] = useState<BackupStatus | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   useEffect(() => {
@@ -288,8 +308,8 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
       void off.then((f) => f());
     };
   }, []);
-  const set = (folder: string | null, hidden: boolean, drive = state?.drive ?? true) =>
-    backupApi.set(folder, hidden, drive).then(setState, (e) => onError(messageOf(e)));
+  const set = (folder: string | null, hidden: boolean, drive?: boolean) =>
+    backupApi.set(folder, hidden, drive ?? state?.drive ?? true).then(setState, (e) => onError(messageOf(e)));
   const choose = async () => {
     const picked = await pickOpen({ directory: true, title: t("settings.chooseBackupLocation") }).catch((e) => {
       onError(messageOf(e));
@@ -310,12 +330,12 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
       ? t("settings.photosCountOfTotal", {
           copied: state.copied.toLocaleString(),
           total: state.total.toLocaleString(),
-          copiedSize: size(state.photosBytes),
-          totalSize: size(state.photosBytesTotal),
+          copiedSize: size(words, state.photosBytes),
+          totalSize: size(words, state.photosBytesTotal),
         })
       : t(`settings.photosCountAndSize${plural(state.total)}`, {
           count: state.total.toLocaleString(),
-          size: size(state.photosBytesTotal),
+          size: size(words, state.photosBytesTotal),
         });
   const driveLine = !state
     ? ""
@@ -326,14 +346,14 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
           ? t("settings.driveFilesOfTotal", {
               copied: state.driveFiles.toLocaleString(),
               total: state.driveFilesTotal.toLocaleString(),
-              copiedSize: size(state.driveBytes),
-              totalSize: size(state.driveBytesTotal),
+              copiedSize: size(words, state.driveBytes),
+              totalSize: size(words, state.driveBytesTotal),
             })
           : t("settings.readingDrive")
         : state.driveFiles > 0
           ? t(`settings.driveFilesCountAndSize${plural(state.driveFiles)}`, {
               count: state.driveFiles.toLocaleString(),
-              size: size(state.driveBytes),
+              size: size(words, state.driveBytes),
             })
           : t("settings.driveHint");
   return (
@@ -439,7 +459,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
 }
 
 function ExportRow({ onError }: { onError: (m: string) => void }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const state = useSyncExternalStore(subscribeExport, () => exportState);
   const running = state.phase === "running";
   const p = running ? state.progress : null;
@@ -508,7 +528,8 @@ function localDate(back: number): string {
  * keeps on this computer (quince-record); nothing here leaves it.
  */
 function Downloaded() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [days, setDays] = useState<RecordDay[] | null>(null);
   useEffect(() => {
     downloadRecordApi.days().then(setDays, () => setDays([]));
@@ -533,7 +554,7 @@ function Downloaded() {
           <span className="settings-hint">
             {weekTotal < 1024 ** 2
               ? t("settings.downloadedNone")
-              : t("settings.downloadedHint", { today: size(today ? total(today) : 0), week: size(weekTotal) })}
+              : t("settings.downloadedHint", { today: size(words, today ? total(today) : 0), week: size(words, weekTotal) })}
           </span>
         </span>
       </div>
@@ -543,11 +564,11 @@ function Downloaded() {
             {t(`settings.why.${why}`)}
             {why === "folders" && readers.length > 0 && (
               <span className="settings-hint">
-                {readers.map(([name, n]) => t("settings.programRead", { program: name, size: size(n) })).join(", ")}
+                {readers.map(([name, n]) => t("settings.programRead", { program: name, size: size(words, n) })).join(", ")}
               </span>
             )}
           </span>
-          <span className="settings-value">{size(bytes)}</span>
+          <span className="settings-value">{size(words, bytes)}</span>
         </div>
       ))}
     </div>
@@ -555,7 +576,8 @@ function Downloaded() {
 }
 
 function PhotoCacheCap({ onError }: { onError: (m: string) => void }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
   const [cache, setCache] = useState<PhotoCache | null>(null);
   useEffect(() => {
     photoCacheApi.status().then(setCache, () => {});
@@ -569,8 +591,8 @@ function PhotoCacheCap({ onError }: { onError: (m: string) => void }) {
         {t("settings.keepPhotosUpTo")}
         <span className="settings-hint">
           {cache.limit < cache.cap
-            ? t("settings.diskRoomHint", { size: size(cache.limit) })
-            : t("settings.photosOfflineHint", { size: size(cache.used) })}
+            ? t("settings.diskRoomHint", { size: size(words, cache.limit) })
+            : t("settings.photosOfflineHint", { size: size(words, cache.used) })}
         </span>
       </span>
       <Picker
@@ -649,7 +671,8 @@ function StorageBar({ storage, used }: { storage: ICloudStorage | null; used: nu
 }
 
 export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Promise<void> }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t, plural, lang } = words;
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [storage, setStorage] = useState<ICloudStorage | null>(null);
   const [storageUnread, setStorageUnread] = useState(false);
@@ -697,6 +720,19 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     setPane(next);
     mainRef.current?.scrollTo({ top: 0 });
   };
+  // Connections asked for — by the in-use line, or by another window's — on the page asked.
+  const [connectionsAsked, setConnectionsAsked] = useState<{ page: ConnectionsPage; at: number } | null>(null);
+  useEffect(
+    () =>
+      onConnectionsAsked((page) => {
+        setPane("connections");
+        mainRef.current?.scrollTo({ top: 0 });
+        setConnectionsAsked({ page, at: Date.now() });
+      }),
+    [],
+  );
+  useEffect(() => takeAskedFromOtherWindows(), []);
+  const waiting = useWaiting();
 
   useEffect(() => {
     api.accountInfo().then(setAccount, () => setAccount({ name: null, email: null }));
@@ -792,6 +828,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     ],
     [
       { id: "notifications", label: t("settings.notifications") },
+      { id: "connections", label: t("connections.title") },
       { id: "general", label: t("settings.general") },
     ],
     [
@@ -818,51 +855,64 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   return (
     <div className="settings prefs">
       <h1 className="visually-hidden">Skykeep</h1>
-      <nav
-        className="prefs-side"
-        role="tablist"
-        aria-orientation="vertical"
-        aria-label={t("settings.sections")}
-        ref={navRef}
-        onKeyDown={onNavKey}
-      >
-        <div className="prefs-group">
-          <button
-            className="source-row"
-            role="tab"
-            data-pane="home"
-            id="tab-home"
-            aria-controls="pane-home"
-            aria-selected={pane === "home"}
-            tabIndex={pane === "home" ? 0 : -1}
-            onClick={() => choose("home")}
-            title={t("settings.home")}
-          >
-            <House className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span className="source-name">{t("settings.home")}</span>
-          </button>
-        </div>
-        {nav.map((group, i) => (
-          <div className="prefs-group" key={i}>
-            {group.map((n) => (
-              <button
-                key={n.id}
-                className="source-row"
-                role="tab"
-                data-pane={n.id}
-                id={`tab-${n.id}`}
-                aria-controls={`pane-${n.id}`}
-                aria-selected={pane === n.id}
-                tabIndex={pane === n.id ? 0 : -1}
-                onClick={() => choose(n.id)}
-                title={n.label}
-              >
-                <NavTile pane={n.id} />
-                <span className="source-name">{n.label}</span>
-              </button>
-            ))}
+      <nav className="prefs-side" ref={navRef} onKeyDown={onNavKey}>
+        {/* The sections, as tabs; the line under them (an app at work) is not one of them. */}
+        <div className="prefs-tabs" role="tablist" aria-orientation="vertical" aria-label={t("settings.sections")}>
+          <div className="prefs-group">
+            <button
+              className="source-row"
+              role="tab"
+              data-pane="home"
+              id="tab-home"
+              aria-controls="pane-home"
+              aria-selected={pane === "home"}
+              tabIndex={pane === "home" ? 0 : -1}
+              onClick={() => choose("home")}
+              title={t("settings.home")}
+            >
+              <House className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span className="source-name">{t("settings.home")}</span>
+            </button>
           </div>
-        ))}
+          {nav.map((group, i) => (
+            <div className="prefs-group" key={i}>
+              {group.map((n) => (
+                <button
+                  key={n.id}
+                  className="source-row"
+                  role="tab"
+                  data-pane={n.id}
+                  id={`tab-${n.id}`}
+                  aria-controls={`pane-${n.id}`}
+                  aria-selected={pane === n.id}
+                  aria-describedby={n.id === "connections" && waiting.list.length > 0 ? "connections-waiting" : undefined}
+                  tabIndex={pane === n.id ? 0 : -1}
+                  onClick={() => choose(n.id)}
+                  title={n.label}
+                >
+                  <NavTile pane={n.id} />
+                  <span className="source-name">{n.label}</span>
+                  {/* Changes waiting for the person, counted in the system's red capsule; said
+                      in words as the tab's description (below), so its name stays "Connections". */}
+                  {n.id === "connections" && waiting.list.length > 0 && (
+                    <span className="prefs-badge" aria-hidden="true">
+                      {waiting.list.length.toLocaleString(lang)}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        {waiting.list.length > 0 && (
+          <span id="connections-waiting" className="visually-hidden">
+            {t(`connections.waitingBadge${plural(waiting.list.length)}`, { count: waiting.list.length })}
+          </span>
+        )}
+        {/* An app at work through Connections, said while it happens. */}
+        <div className="prefs-foot">
+          <InUse onOpen={() => showConnections({ kind: "activity", client: null })} />
+        </div>
       </nav>
       <div className="prefs-main" ref={mainRef}>
         <div className="prefs-column">
@@ -934,7 +984,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                     off={onWindows ? t("settings.driveFolderExplorerHint") : t("settings.driveFolderFilesHint")}
                     folder={folder}
                     busy={folderBusy}
-                    line={(f) => folderState(f, t)}
+                    line={(f) => folderState(words, f)}
                     onOpen={api.driveFolderOpen}
                     unread={folderUnread}
                     onSet={(on) => folder && setFolderOn(folder, on, setFolder, setFolderBusy, api.driveFolderSet)}
@@ -962,10 +1012,10 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <span className="settings-label settings-stack">
                   {t("settings.cachedPictures")}
                   <span className="settings-hint" aria-live="polite">
-                    {freed != null ? t("settings.clearedHint", { size: size(freed) }) : t("settings.cachedPicturesHint")}
+                    {freed != null ? t("settings.clearedHint", { size: size(words, freed) }) : t("settings.cachedPicturesHint")}
                   </span>
                 </span>
-                {local && local.clearable >= MB && <span className="settings-value">{size(local.clearable)}</span>}
+                {local && local.clearable >= MB && <span className="settings-value">{size(words, local.clearable)}</span>}
                 <button className="quiet" onClick={clearPictures} disabled={!local || clearing || local.clearable < MB}>
                   {clearing ? t("common.clearing") : t("common.clear")}
                 </button>
@@ -1004,6 +1054,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </div>
               )}
             </div>
+          </Pane>
+        <Pane id="connections" shown={pane === "connections"} title={t("connections.title")} hideTitle>
+            <ConnectionsPane asked={connectionsAsked} />
           </Pane>
         <Pane id="general" shown={pane === "general"} title={t("settings.general")}>
             <div className="settings-group">
@@ -1118,6 +1171,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             <div className="settings-group">
               <WeekStartRow />
               <WorkWeekRows />
+              <AlternateCalendarRow />
               <DefaultCalendarRow />
             </div>
           {/* Notes' own setting, as Apple keeps it in Notes' settings on the iPhone and the Mac. */}
@@ -1133,7 +1187,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
           </Pane>
         {/* What Skykeep talks to, in plain sight: a statement of trust is not hidden behind a link. */}
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
-            <ReachGroup />
+            <ReachGroup onConnections={() => choose("connections")} />
           </Pane>
         <Pane id="updates" shown={pane === "updates"} title={t("settings.softwareUpdate")}>
             <UpdatesGroup />
@@ -1189,23 +1243,19 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
         </div>
       </div>
       {reporting && (
-        <Suspense fallback={null}>
-          <ReportSheet
-            recording={recording}
-            onRecord={() => {
-              setReporting(false);
-              reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
-            }}
-            onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
-            onClose={() => setReporting(false)}
-          />
-        </Suspense>
+        <ReportSheet
+          recording={recording}
+          onRecord={() => {
+            setReporting(false);
+            reportApi.recordStart().then(setRecording, (e) => setError(messageOf(e)));
+          }}
+          onSaved={() => void reportApi.recordStatus().then(setRecording, () => setRecording(null))}
+          onClose={() => setReporting(false)}
+        />
       )}
-      {licences && (
-        <Suspense fallback={null}>
-          <LicencesSheet onClose={() => setLicences(false)} />
-        </Suspense>
-      )}
+      {licences && <LicencesSheet onClose={() => setLicences(false)} />}
+      {/* A change an app asks to make, as Skykeep's own alert, over whatever section is open. */}
+      <ApprovalHost />
       {signingOut && (
         <SignOutSheet
           unsent={signingOut}
@@ -1227,13 +1277,14 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "notifications" | "general" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "notifications" | "connections" | "general" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   backup: Archive,
   computer: Laptop,
   notifications: Bell,
+  connections: Plug,
   general: Gear,
   privacy: ShieldCheck,
   updates: ArrowDownCircle,
@@ -1283,13 +1334,18 @@ function Pane({
  * what in it was left out, is said beneath it.
  */
 /** A theme file's note, in the reader's language. */
-const said = (n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
+const said = ({ t }: Words, n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
 /**
  * Theme: the one choice of look. Skykeep's own takes the desktop's accent colour by itself where
  * the desktop has one (look.ts); a theme file brings everything else, a frosted window included
  * (frost.ts). Only what needs the person is said: a theme file gone or not readable.
  */
+/** The folder theme files are put in, in the file manager. */
+const openThemesFolder = () => import("@tauri-apps/api/core").then(({ invoke }) => invoke("themes_open"));
+
 function ThemeRow() {
+  const words = useI18n();
+  const { t } = words;
   const [file, setFile] = useState<string | null>(storedThemeFile);
   const [list, setList] = useState(themesFound);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
@@ -1306,7 +1362,7 @@ function ThemeRow() {
   let note: string | null = null;
   if (openFailed) note = openFailed;
   else if (file && !current) note = t("settings.themeMissing", { file });
-  else if (current?.parsed.error) note = said(current.parsed.error);
+  else if (current?.parsed.error) note = said(words, current.parsed.error);
   const choose = (v: string) => {
     setFile(v || null);
     chooseThemeFile(v || null);
@@ -1321,9 +1377,7 @@ function ThemeRow() {
         className="quiet"
         onClick={() => {
           setOpenFailed(null);
-          void import("@tauri-apps/api/core")
-            .then(({ invoke }) => invoke("themes_open"))
-            .catch((e) => setOpenFailed(messageOf(e)));
+          openThemesFolder().catch((e) => setOpenFailed(messageOf(e)));
         }}
       >
         {t("settings.themesFolder")}
@@ -1344,6 +1398,7 @@ function ThemeRow() {
 
 /** Pure Black: in Dark, black behind everything, for OLED screens. */
 function BlackRow() {
+  const { t } = useI18n();
   const [on, set] = useState(storedBlack);
   return (
     <div className="settings-row">
@@ -1422,8 +1477,8 @@ function LanguageRow() {
  * time written as it now reads, so what Automatic gives is plain without words.
  */
 function TimeFormatRow() {
-  const { t } = useI18n();
-  const chosen = storedTimeFormat();
+  const { t, timeText } = useI18n();
+  const chosen = useSyncExternalStore(onHourCycle, storedTimeFormat, storedTimeFormat);
   const example = timeText(new Date(2026, 0, 1, 13, 30), { hour: "numeric", minute: "2-digit" });
   return (
     <div className="settings-row">
@@ -1444,7 +1499,7 @@ function TimeFormatRow() {
 
 /** Calendar's first day of the week: the locale's, or one chosen here, as Calendar on a Mac. */
 function WeekStartRow() {
-  const { t } = useI18n();
+  const { t, dateLocale } = useI18n();
   const [choice, setChoice] = useState<WeekStartChoice>(weekStartChoice);
   const day = (n: number) => new Intl.DateTimeFormat(dateLocale(), { weekday: "long" }).format(new Date(2026, 0, 4 + n));
   // The locale's own day, named in Automatic, so it is clear what Automatic gives.
@@ -1520,13 +1575,14 @@ function DefaultCalendarRow() {
  *  General: Week shows seven days or Monday to Friday, and Day and Week open at the day's start
  *  and shade the hours outside it. Kept on this computer, as the Mac keeps them. */
 function WorkWeekRows() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t, dateLocale } = words;
   const [days, setDays] = useState<DaysPerWeek>(daysPerWeek);
   const [day, setDay] = useState(workingDay);
   const hours = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i).map((h) => ({
       value: String(h),
-      label: h === 0 || h === 24 ? t("settings.midnight") : hourLabel(h),
+      label: h === 0 || h === 24 ? t("settings.midnight") : hourLabel(words, h),
     }));
   const choose = (starts: number, ends: number) => {
     // A day that would end before it starts moves its end along, as Calendar's pickers do.
@@ -1574,6 +1630,34 @@ function WorkWeekRows() {
   );
 }
 
+/** Calendar's alternate calendar, as the Mac has it in Settings › General ("Show alternate
+ *  calendar") and the iPhone in Settings › Calendar: the Chinese, Hebrew or Islamic date beside
+ *  each day in Month and over each day in Week and Day. Kept on this computer, as the Mac keeps it. */
+function AlternateCalendarRow() {
+  const { t } = useI18n();
+  const [kind, setKind] = useState<AlternateCalendar | null>(alternateCalendar);
+  return (
+    <div className="settings-row">
+      <span className="settings-label">{t("settings.alternateCalendar")}</span>
+      <Picker
+        label={t("settings.alternateCalendar")}
+        value={kind ?? "off"}
+        onChange={(v) => {
+          const next = ALTERNATE_CALENDARS.find((c) => c === v) ?? null;
+          setKind(next);
+          setAlternateCalendar(next);
+        }}
+        options={[
+          { value: "off", label: t("settings.alternateOff") },
+          { value: "chinese", label: t("settings.alternateChinese") },
+          { value: "hebrew", label: t("settings.alternateHebrew") },
+          { value: "islamic", label: t("settings.alternateIslamic") },
+        ]}
+      />
+    </div>
+  );
+}
+
 type Reach = { accounts: string[]; apple: string[]; subscribed: string[]; updates: string[] };
 
 /** What Skykeep can reach, as its network locks hold it (`network_reach`). */
@@ -1605,7 +1689,7 @@ function Hosts({ hosts }: { hosts: string[] }) {
  * (`quince_auth::releases::RELEASE_HOSTS`) for a copy that updates itself. Each is reached by a
  * client of its own that can reach nothing else.
  */
-function ReachGroup() {
+function ReachGroup({ onConnections }: { onConnections: () => void }) {
   const { t } = useI18n();
   const reach = useReach();
   if (!reach) return null;
@@ -1644,15 +1728,48 @@ function ReachGroup() {
             )}
           </span>
         </div>
+        <AppsReachRow onOpen={onConnections} />
       </section>
     </>
   );
 }
 
 
-/** When this copy last checked, said as a person would. */
-function checkedLine(at: number | null): string {
-  return checkedFreshness(at);
+/**
+ * The apps on this computer that use iCloud through Skykeep (Settings › Connections), in the
+ * list of everything Skykeep reaches: what each may use is theirs to set there, and nothing
+ * reaches them but over Skykeep's private channel on this computer (quince-connect channel.rs).
+ */
+function AppsReachRow({ onOpen }: { onOpen: () => void }) {
+  const { t, lang } = useI18n();
+  const [list, setList] = useState<Connection[] | null>(null);
+  useEffect(() => {
+    // Not read, nothing is claimed: "none" said of a list that couldn't be read would be untrue.
+    const read = () => void connectionsApi.list().then(setList, () => {});
+    read();
+    const off = listen(CONNECTIONS_CHANGED, coalesced(read));
+    return () => {
+      void off.then((f) => f()).catch(() => {});
+    };
+  }, []);
+  const live = (list ?? []).filter((c) => c.removedAt === null).map((c) => c.name);
+  return (
+    <div className="settings-row">
+      <span className="settings-label settings-stack">
+        {t("connections.privacy.label")}
+        <span className="settings-hint settings-hint-wrap">
+          {list === null
+            ? ""
+            : live.length === 0
+              ? t("connections.privacy.none")
+              : t("connections.privacy.some", { names: new Intl.ListFormat(lang, { type: "conjunction" }).format(live) })}
+        </span>
+      </span>
+      <button className="quiet" onClick={onOpen}>
+        {t("common.open")}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -1661,7 +1778,10 @@ function checkedLine(at: number | null): string {
  * notice; here it can be installed too.
  */
 function UpdatesGroup() {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t } = words;
+  // "Checked 4 min ago" moves on by itself.
+  const now = useTick(60_000);
   const [status, setStatus] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
   if (!status) return null;
@@ -1702,10 +1822,10 @@ function UpdatesGroup() {
       trouble = true;
       break;
     case "current":
-      line = t("settings.upToDate", { version: status.current, checked: checkedLine(status.checkedAt) });
+      line = t("settings.upToDate", { version: status.current, checked: checkedFreshness(words, status.checkedAt, now) });
       break;
     default:
-      line = t("settings.versionChecked", { version: status.current, checked: checkedLine(status.checkedAt) });
+      line = t("settings.versionChecked", { version: status.current, checked: checkedFreshness(words, status.checkedAt, now) });
   }
   return (
     <>
@@ -1837,23 +1957,29 @@ function ContactsSortRow() {
   );
 }
 
+function movesChecked(): boolean {
+  try {
+    return localStorage.getItem(MOVE_CHECKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function keepMovesChecked(on: boolean) {
+  try {
+    localStorage.setItem(MOVE_CHECKED_KEY, on ? "1" : "0");
+  } catch {
+    /* kept for this session only */
+  }
+}
+
 /** Notes' Sort Checked Items, Automatically: on this computer, as each iPhone keeps its own. */
 function MoveCheckedRow() {
   const { t } = useI18n();
-  const [on, setOn] = useState(() => {
-    try {
-      return localStorage.getItem(MOVE_CHECKED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [on, setOn] = useState(movesChecked);
   const choose = (next: boolean) => {
     setOn(next);
-    try {
-      localStorage.setItem(MOVE_CHECKED_KEY, next ? "1" : "0");
-    } catch {
-      /* kept for this session only */
-    }
+    keepMovesChecked(next);
   };
   // Apple's own choice, worded as Apple words it: Sort Checked Items, Manually or Automatically.
   return (

@@ -1,12 +1,12 @@
 // Which browser engine a suite drives. Quince draws in WebKitGTK, so WebKit is the one that
 // matters; Chromium stays the default only because it needs nothing extra to run.
 //
-//   ENGINE=webkit node .uiverify/calendar.mjs   WebKit's WPE port, off-screen
-//   ENGINE=gtk    node .uiverify/calendar.mjs   WebKit's GTK port — Quince's own — in a real
+//   ENGINE=webkit node .uiverify/csp.mjs        WebKit's WPE port, off-screen
+//   ENGINE=gtk    node .uiverify/csp.mjs        WebKit's GTK port — Quince's own — in a real
 //                                              window on this display
-//   ENGINE=msedge node .uiverify/calendar.mjs   Microsoft Edge — the engine WebView2 is, with
+//   ENGINE=msedge node .uiverify/csp.mjs        Microsoft Edge — the engine WebView2 is, with
 //                                              Windows' own fonts — on a Windows machine
-//   WEBVIEW2=1 node .uiverify/photos-drag.mjs   Chromium as Skykeep's window is on Windows:
+//   WEBVIEW2=1 node .uiverify/photos.mjs        Chromium as Skykeep's window is on Windows:
 //                                              WebView2's user agent, and no drag event of the
 //                                              engine's own reaching the page — Tauri holds the
 //                                              window's drop target there, for files dropped
@@ -27,11 +27,16 @@ const base = engineName === "webkit" || engineName === "gtk" ? webkit : chromium
  */
 export const engine = {
   launch: async (options = {}) => {
-    const browser = await base.launch({
-      ...options,
-      ...(engineName === "gtk" ? { headless: false } : {}),
-      ...(engineName === "msedge" ? { channel: "msedge" } : {}),
-    });
+    // A run of many suites (scripts/check.sh) shares one browser per engine (browsers.mjs): a
+    // suite connects to it, makes its own contexts, and its close lets go of only those.
+    const shared = { chromium: process.env.PW_WS_CHROMIUM, webkit: process.env.PW_WS_WEBKIT }[engineName];
+    const browser = shared
+      ? await base.connect(shared)
+      : await base.launch({
+          ...options,
+          ...(engineName === "gtk" ? { headless: false } : {}),
+          ...(engineName === "msedge" ? { channel: "msedge" } : {}),
+        });
     englishUnlessAsked(browser);
     if (webview2) return asWebView2(browser);
     if (engineName !== "gtk") return browser;

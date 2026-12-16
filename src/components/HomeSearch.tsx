@@ -17,13 +17,13 @@
  * Escape clears the field, and a second Escape leaves it. While results show they take the
  * place of the account and the apps; cleared, Home is back as it was.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api, contactPhotoSrc, nextSearchSeq, pictureSrc, type SearchGroup, type SearchHit } from "../lib/ipc";
-import { appName, t, useI18n } from "../lib/i18n";
+import { useI18n, type Words } from "../lib/i18n";
 import { composing } from "../lib/keys";
 import { modalOpen } from "../lib/screen";
-import { dateText } from "../lib/when";
+import { useClock } from "../lib/when";
 import { SearchField } from "./SearchField";
 import { Face } from "./Face";
 import { APPS } from "./Launcher";
@@ -33,14 +33,14 @@ const EACH = 5;
 /** How long after the last key the library is asked: a word typed fast asks once. */
 const SETTLE = 80;
 
-const thisYear = () => new Date().getFullYear();
-/** A result's date: the year only when it is not this one; the time for a timed event or due. */
-function dated(secs: number, withTime: boolean): string {
+/** A result's date: the year only when it is not the year of `now` (ms); the time for a timed
+ *  event or due. */
+function dated({ dateText }: Words, secs: number, withTime: boolean, now: number): string {
   const d = new Date(secs * 1000);
   return dateText(d, {
     day: "numeric",
     month: "short",
-    ...(d.getFullYear() === thisYear() ? {} : { year: "numeric" }),
+    ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }),
     ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
   });
 }
@@ -68,14 +68,15 @@ function initials(name: string): string {
 type Item = { app: string; hit: SearchHit };
 
 /** What a result says under its title, and the date it shows at its end. */
-function lines(app: string, hit: SearchHit): { detail: string | null; marked: boolean; when: string | null } {
+function lines(words: Words, app: string, hit: SearchHit, now: number): { detail: string | null; marked: boolean; when: string | null } {
+  const { t } = words;
   const detail =
     app === "notes" ? (hit.locked ? t("notes.locked") : hit.detail ?? t("notes.noAdditionalText")) : hit.detail;
   const timed = (app === "reminders" || app === "calendar") && !hit.allDay;
   return {
     detail,
     marked: detail === hit.detail,
-    when: hit.when == null || app === "contacts" ? null : dated(hit.when, timed),
+    when: hit.when == null || app === "contacts" ? null : dated(words, hit.when, timed, now),
   };
 }
 
@@ -85,7 +86,9 @@ export function HomeSearch({ onSummon, children }: {
   /** Home itself, shown while nothing is searched. */
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t, appName } = words;
+  const now = useClock();
   const [query, setQuery] = useState("");
   /** The newest answer drawn, and the words it answered. */
   const [found, setFound] = useState<{ q: string; groups: SearchGroup[] } | null>(null);
@@ -132,11 +135,10 @@ export function HomeSearch({ onSummon, children }: {
   // Asked for: Home is shown in the same render, and the field takes the focus as soon as that
   // render is on screen (a field in a hidden section cannot take it).
   const [summoned, setSummoned] = useState(0);
-  const summon = useRef(() => {});
-  summon.current = () => {
+  const summon = useEffectEvent(() => {
     onSummon();
     setSummoned((n) => n + 1);
-  };
+  });
   useLayoutEffect(() => {
     if (!summoned) return;
     field.current?.focus();
@@ -149,7 +151,7 @@ export function HomeSearch({ onSummon, children }: {
       if (k !== "f" && k !== "k") return;
       if (modalOpen()) return;
       e.preventDefault();
-      summon.current();
+      summon();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -198,7 +200,13 @@ export function HomeSearch({ onSummon, children }: {
 
   const total = found ? found.groups.reduce((n, g) => n + g.count, 0) : 0;
   const empty = items.length === 0;
-  let index = 0;
+  // Each group's first result's place in the whole list, as the arrows count them.
+  const firsts: number[] = [];
+  let before = 0;
+  for (const g of shown?.groups ?? []) {
+    firsts.push(before);
+    before += g.hits.length;
+  }
 
   return (
     <>
@@ -246,7 +254,7 @@ export function HomeSearch({ onSummon, children }: {
           // A click on a result leaves the keys in the field.
           onMouseDown={(e) => e.preventDefault()}
         >
-          {shown.groups.map((g) => {
+          {shown.groups.map((g, gi) => {
             const app = APPS.find((a) => a.key === g.app)!;
             const name = appName(app.service) ?? app.name;
             return (
@@ -263,9 +271,9 @@ export function HomeSearch({ onSummon, children }: {
                   {g.count > g.hits.length && <span className="home-group-count">{g.count.toLocaleString()}</span>}
                 </h3>
                 <div className="home-group-rows">
-                  {g.hits.map((hit) => {
-                    const i = index++;
-                    const l = lines(g.app, hit);
+                  {g.hits.map((hit, hi) => {
+                    const i = firsts[gi] + hi;
+                    const l = lines(words, g.app, hit, now);
                     return (
                       <div
                         key={hit.id}

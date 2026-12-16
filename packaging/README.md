@@ -49,6 +49,20 @@ makepkg -si
 This installs Skykeep like any other program: `skykeep` on the path, launcher entries for the
 main app and each of the six apps, the icon, search providers and the licence.
 
+### Installing from source: one list
+
+Every package built from source installs Skykeep's files through one target, so a launcher,
+its icon or a menu can't be left out of one package and kept in another:
+
+```sh
+make -C packaging/linux install DESTDIR="$pkgdir" PREFIX=/usr BIN=target/release/quince-app
+```
+
+It installs the program as `skykeep`, the main and per-app launchers with their icons, the
+metainfo, the desktop-search providers and the file managers' Send to iPhone menu. The Arch,
+AUR and COPR recipes call it; CI checks that every launcher it installs (and every one in the
+.deb and .rpm) finds its icon (`packaging/linux/check-icons.py`).
+
 ### The AUR
 
 `aur/skykeep` is the one to recommend: the tagged release, built with the same steps as
@@ -217,7 +231,7 @@ display name is "Skykeep", the name reserved there. A tag input builds that rele
 The package has the same seven Start-menu entries as the installers, each entry's ID the
 installers' app ID, so Windows knows them as `<package family name>!io.github.yashwanthkamireddi.Skykeep`,
 `…!io.github.yashwanthkamireddi.Skykeep.Notes` and so on, and the windows, toasts and jump lists
-use those (`src-tauri/src/package.rs`, `taskbar.rs`). It opens `.ics` and `.vcf` files. Open at
+use those (`crates/quince-desktop/src/package.rs`, `src-tauri/src/taskbar.rs`). It opens `.ics` and `.vcf` files. Open at
 Login is the package's startup task (`SkykeepStartup`, listed in Task Manager's Startup apps),
 turned on and off through Windows' StartupTask API (`login.rs`), not the `Run` key. It never
 updates itself: a copy running from a package is the Store's to update (`updates.rs`,

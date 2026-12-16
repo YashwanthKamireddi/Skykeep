@@ -5,7 +5,7 @@
 #          and test files; the probe examples are live tools, not tests), on every pull request
 #          that changes Rust;
 #   android — the engine for the phone, the app built and its unit tests run (job below);
-#   web  — npm ci, the type check, the production build, the model tests, and a smoke run of
+#   web  — npm ci, the lint, the type check, the production build, the model tests, and a smoke run of
 #          the key interface suites in Chromium against `vite preview`.
 # The jobs run side by side. A pull request's newer push cancels its older run. Windows is
 # built and tested by every release (windows.yml), or by hand. A branch can be run by hand
@@ -74,6 +74,12 @@ jobs:
       # without them regenerated failed only there, at release (v0.1.18).
       - name: The Flatpak's offline sources match the lockfiles
         run: python3 packaging/flatpak/sources-current.py
+      # The Arch, AUR and COPR packages install through packaging/linux/Makefile: every launcher
+      # it installs must find its icon there (an AUR package once showed the apps blank).
+      - name: Every launcher the source packages install finds its icon
+        run: |
+          make -s -C packaging/linux install DESTDIR="$RUNNER_TEMP/root" BIN=/bin/true
+          python3 packaging/linux/check-icons.py "$RUNNER_TEMP/root"
       - name: No secret in any commit
         env:
           GITLEAKS: "8.30.1"
@@ -135,7 +141,7 @@ jobs:
             # everything, and this file changing runs both, to prove them.
             always='^\.github/workflows/ci\.yml$'
             grep -qE "$always|^android/|^crates/(quince-(auth|icloud|core|media|sync|vfs|thumbs|mobile)|uniffi-bindgen)/|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$" <<< "$files" || android=false
-            grep -qE "$always|^src/|^\.uiverify/|^package(-lock)?\.json$|^index\.html$|^vite\.config|^tsconfig" <<< "$files" || web=false
+            grep -qE "$always|^src/|^\.uiverify/|^package(-lock)?\.json$|^index\.html$|^vite\.config|^tsconfig|^\.oxlintrc" <<< "$files" || web=false
             # Rust only for Rust: a pull request that changes no crate, the app's Rust or its
             # toolchain can't break fmt, clippy or the tests. One that does is checked here, not
             # first at the release (#447 reached main unformatted when no pull request ran it).
@@ -200,6 +206,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build dependencies
         run: |
+          # The runner also lists the Microsoft package source, which nothing here installs from;
+          # its outages failed whole jobs at apt-get update (HTTP 403, 11 Dec 2026). Dropped.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
@@ -214,6 +223,11 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # The gate's Rust lane builds the same way and reads the same cache, which
+          # rust-caches.yml keeps current on main whenever a dependency moves. This job never
+          # runs on main, so its own copy was saved last on 3 Dec: nine days later, every pull
+          # request compiled 555 crates for clippy and 374 for the tests (14.5 minutes).
+          shared-key: linux-dev
           # Only main writes the cache; pull requests read it, so they cannot crowd it out.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
@@ -272,6 +286,10 @@ jobs:
         run: cargo nextest run ${{ steps.scope.outputs.sel }} --locked --config profile.dev.opt-level=0 --profile ci
         env:
           TZ: America/Chicago
+          # A pull request runs the randomised outbox test and the largest folder download at a
+          # fifth of their size; main and the full gate (scripts/check.sh) run them whole.
+          OUTBOX_RUNS: ${{ github.event_name == 'pull_request' && '60' || '300' }}
+          SKYKEEP_SCALE_FOLDERS: ${{ github.event_name == 'pull_request' && '200' || '1000' }}
       # The keyring code against a real, throwaway gnome-keyring on a private bus (scripts/check.sh's
       # "real keyring"): what the keyring crate saved reads with ours, and a burst is survived.
       # The ignored tests below run through nextest with the suite's own selection, so they
@@ -329,6 +347,9 @@ jobs:
       # longer be needed; drop it once a run without it is green.
       - name: Host libraries for the bindings build
         run: |
+          # The runner also lists the Microsoft package source, which nothing here installs from;
+          # its outages failed whole jobs at apt-get update (HTTP 403, 11 Dec 2026). Dropped.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends pkg-config libheif-dev \
@@ -368,6 +389,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npm run lint
       - run: npx tsc --noEmit
       - run: npx vite build
       - name: Model tests
@@ -380,7 +402,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ steps.pw.outputs.version }}
       - name: Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+        run: |
+          # --with-deps runs apt-get update; the Microsoft source it would also read is dropped
+          # (its 403s failed jobs, 11 and 12 Dec 2026).
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          npx playwright install --with-deps --only-shell chromium
       - name: Interface smoke, in Chromium
         env:
           ENGINE: chromium
@@ -402,16 +428,15 @@ jobs:
             exit 1
           fi
           echo "preview up"
-          # The key flows, one or two per app: the window's security policy, accessibility,
-          # sign-out, Skykeep's window and each app's own, and an instant write in each app.
-          # scripts/check.sh refuses a name here that is not a suite it runs.
-          # Two at a time, half the runner's cores, as scripts/check.sh pools these same suites
-          # (none of them measures time). The longest first, so the other lane fills in beside
-          # them: a11y alone is over two minutes; one by one they took 6.3 minutes (3 Dec).
-          suites="a11y photos-open-on-newest side-pane open-items photos device-approval csp
-                  updates app-window drive-nav footer-refresh calendar-edits notes-compose settings
-                  reminders-instant photos-sweep-whole contacts-select reminders-add-done
-                  photos-sort-hints boundary signout notes-instant"
+          # The key flows, one or two per app: the window's security policy, a screen failing
+          # alone, sign-out, Skykeep's window and each app's own, a note written and saved on
+          # quit, and a write in each app. scripts/check.sh refuses a name here that is not a
+          # suite it runs.
+          # Two at a time, half the runner's cores, as scripts/check.sh pools these same suites.
+          # The longest first, so the other lane fills in beside them.
+          suites="app-window settings-connections-approval photos updates csp calendar-edits
+                  notes-compose contacts-instant drive-upload device-approval notes-flush
+                  reminders-instant signout boundary"
           lanes=$(( $(nproc) / 2 )); [ "$lanes" -ge 1 ] || lanes=1
           running=()
           for t in $suites; do

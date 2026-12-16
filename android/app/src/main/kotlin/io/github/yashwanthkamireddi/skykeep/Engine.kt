@@ -34,6 +34,14 @@ object Engine {
   }
 
   /**
+   * Every locked note opened this session locked again (the passwords in memory wiped), as Notes
+   * locks them when it leaves the screen. Nothing to do when the engine was never opened.
+   */
+  fun lockNotes() {
+    account?.notesLockNow()
+  }
+
+  /**
    * Where Drive's parts read for other apps are kept: the app's cache, at most half the share
    * of storage Android suggests for this app's cache (StorageManager.getCacheQuotaBytes), between
    * 64 MB and 1 GB. Past it, the parts read longest ago are let go of; Android may also clear

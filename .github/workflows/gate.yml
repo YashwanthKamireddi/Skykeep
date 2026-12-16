@@ -1,0 +1,131 @@
+# The full gate (scripts/check.sh) on GitHub's machines: every check, the Rust lane and every
+# browser suite in Chromium and WebKit, as the release asks of main. Started by hand (Actions >
+# Full gate > Run workflow) or `gh workflow run gate.yml -f ref=<branch or sha>`, so a release no
+# longer waits on one laptop being on and idle. Split across four machines (check.sh's
+# GATE_SHARD): shard 0 runs the checks and the Rust lane alone, and shards 1 to 3 each take every
+# third browser suite, two at a time. Sixty suites in two engines since the lean suite (12 Dec
+# 2026; nine machines carried 583 runs before it); three browsers at a time on a four-core
+# runner starved them.
+name: Full gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to check (default: the branch this runs on)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+# ci.yml's own, so the Rust lane builds as its rust job does and reads the same cache (rust-cache's
+# key hashes every CARGO_ variable): our crates without debug info, `CARGO_PROFILE_DEV_OPT_LEVEL`
+# below unoptimised.
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  shard:
+    name: gate ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - name: System packages
+        if: matrix.shard == 0
+        run: |
+          # The runner also lists the Microsoft package source, which nothing here installs from;
+          # its outages failed whole jobs at apt-get update (HTTP 403, 11 Dec 2026). Dropped.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          # gcc-mingw-w64: "windows compiles" builds ring's C for x86_64-pc-windows-gnu.
+          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsecret-1-dev libheif-dev libheif-plugin-libde265 libfuse3-dev pkg-config \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly gstreamer1.0-libav \
+            gnome-keyring dbus-daemon \
+            gcc-mingw-w64-x86-64
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        if: matrix.shard == 0
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-gnu
+      - name: The pinned toolchain's Windows target too
+        if: matrix.shard == 0
+        # rust-toolchain.toml pins the version the gate builds with; the action set up stable.
+        run: rustup target add x86_64-pc-windows-gnu
+      # ci.yml's rust job's cache, kept current on main by rust-caches.yml. Its own, saved only by
+      # a gate run on main, was usually old or missing: the Rust lane then took 28 minutes, against
+      # 9 with it current (11 Dec, runs 48888816862 and 48897951724).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: matrix.shard == 0
+        with:
+          shared-key: linux-dev
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        if: matrix.shard == 0
+        with:
+          tool: cargo-nextest,cargo-about
+      # actionlint's own release, pinned and checked against its published checksum, as ci.yml
+      # installs it (install-action does not carry it).
+      - name: actionlint
+        if: matrix.shard == 0
+        env:
+          VERSION: "1.7.12"
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "${SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$HOME/.local/bin" actionlint
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Chromium and WebKit, with their system libraries
+        if: matrix.shard != 0
+        run: |
+          # --with-deps runs apt-get update: the Microsoft source dropped and Ubuntu's mirrors
+          # listed, as for shard 0 (a 403 from it failed a shard before any suite ran, 12 Dec).
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          npx playwright install --with-deps chromium webkit
+      - name: The gate, this shard
+        env:
+          # Our own crates unoptimised, as ci.yml builds them (`--config profile.dev.opt-level=0`
+          # there), which the cache above holds; set here, not above, so the cache's key stays
+          # ci.yml's. Cargo.toml's opt-level 1 is for the app he runs.
+          CARGO_PROFILE_DEV_OPT_LEVEL: "0"
+          GATE_SHARD: ${{ matrix.shard }}/4
+          GATE_SYSTEM_DEPS: "1"
+          CHECK_JOBS: "2"
+        run: ./scripts/check.sh
+
+  gate-ok:
+    name: gate-ok
+    needs: shard
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every shard passed
+        run: |
+          if [ "${{ needs.shard.result }}" != "success" ]; then
+            echo "::error::a shard of the full gate failed (${{ needs.shard.result }})"; exit 1
+          fi

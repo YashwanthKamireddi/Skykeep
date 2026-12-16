@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
 import { describe, drawMedia } from "./NoteEditor";
 import { addressesIn, openLinkAt } from "./links";
 import { listNumbers } from "./rich";
-import { t } from "../../lib/i18n";
+import { useI18n, type Words } from "../../lib/i18n";
 import { refusedLink, linkedNote, outsideHref } from "../../lib/links";
 export type Run = {
   length: number;
@@ -116,7 +116,7 @@ function Attachment({ id }: { id: string }) {
   return <span ref={host} className="nf-attachment" />;
 }
 
-function Inline({ span }: { span: Span }) {
+function Inline({ span, words }: { span: Span; words: Words }) {
   const { run, text } = span;
   if (run.attachment && text.includes("\ufffc")) return <Attachment id={run.attachment} />;
   let node: React.ReactNode = run.link ? text : withAddresses(text);
@@ -134,7 +134,7 @@ function Inline({ span }: { span: Span }) {
   } else if (run.link) {
     // A link to something Skykeep does not open (a file on a share, a program's own scheme)
     // is its text, saying why it is not a link.
-    node = <span className="nf-link-refused" title={refusedLink()}>{node}</span>;
+    node = <span className="nf-link-refused" title={refusedLink(words)}>{node}</span>;
   }
   return <>{node}</>;
 }
@@ -154,6 +154,8 @@ export function FormattedBody({
   skip: number;
   onTick?: (paragraphStart: number, checked: boolean) => void;
 }) {
+  const words = useI18n();
+  const { t } = words;
   const all = paragraphs(text, runs).filter((p) => p.start >= skip);
   // Counted as the editor counts them: a nested list on its own, the outer one carrying on.
   const numbers = listNumbers(all.map((p) => ({ style: p.run?.style ?? STYLE.body, indent: p.run?.indent ?? 0, start: p.run?.start ?? null })));
@@ -163,7 +165,7 @@ export function FormattedBody({
         const style = p.run?.style ?? STYLE.body;
         const indent = { paddingInlineStart: `${(p.run?.indent ?? 0) * 1.5}em` };
         const at = { "data-start": p.start, ...(p.run?.quote ? { "data-quote": "true" } : {}) } as Record<string, number | string>;
-        const content = p.spans.length ? p.spans.map((s, j) => <Inline key={j} span={s} />) : <br />;
+        const content = p.spans.length ? p.spans.map((s, j) => <Inline key={j} span={s} words={words} />) : <br />;
         if (style === STYLE.title) return <h2 key={i} className="nf-title" style={indent} {...at}>{content}</h2>;
         if (style === STYLE.heading) return <h3 key={i} className="nf-heading" style={indent} {...at}>{content}</h3>;
         if (style === STYLE.subheading) return <h4 key={i} className="nf-subheading" style={indent} {...at}>{content}</h4>;

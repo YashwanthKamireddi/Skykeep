@@ -22,9 +22,12 @@ packaging/arch/*.log
 # every note into the public repo (0.1.6).
 /docs/*
 !/docs/media/
-# The public pages: how other programs use Skykeep (linked from the README).
+# The public pages: how other programs use Skykeep, and what a save in the iCloud Drive folder
+# does and how it is tested (linked from the README).
 !/docs/cli.md
+!/docs/faq.md
 !/docs/dbus.md
+!/docs/drive-saves.md
 # How to make a theme: the guide, its schema, examples and templates.
 !/docs/theming.md
 !/docs/theme.schema.json

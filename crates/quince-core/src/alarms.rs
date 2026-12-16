@@ -76,7 +76,13 @@ const PENDING: &str = "
                                    '-' || e.count || ' months') AS INTEGER) END
       FROM reminder_early_alerts e
       JOIN reminders r ON r.guid = e.reminder_guid
-     WHERE r.due_at IS NOT NULL AND r.all_day = 0 AND e.count > 0";
+     WHERE r.due_at IS NOT NULL AND r.all_day = 0 AND e.count > 0
+    UNION ALL
+    -- A task of another account's list (dav.rs) due at a time rings then, as a reminder with a
+    -- time does: the standard keeps no alarm Skykeep reads for it.
+    SELECT 'due:' || r.guid, r.guid, r.due_at
+      FROM reminders r
+     WHERE substr(r.guid, 1, 11) = 'quince:dav:' AND r.due_at IS NOT NULL AND r.all_day = 0";
 
 /// When an all-day reminder rings on its day: nine in the morning on this computer's clock, as
 /// Reminders' "Today Notification" does on a Mac and an iPhone, where 9:00 AM is the default.

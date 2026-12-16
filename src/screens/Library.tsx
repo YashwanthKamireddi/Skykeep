@@ -3,18 +3,21 @@ import { ToastHost, toast } from "../components/Toast";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { EmptyState } from "../components/EmptyState";
 import { StatusLine } from "../components/StatusLine";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { later } from "../lib/later";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { api, DATA_ACCESS, messageOf, NEW_EVENT, SYNCED, type AccountInfo, type DataAccess } from "../lib/ipc";
 import { ApprovalNotice, ApprovalScreen, awaitsApproval } from "../components/DeviceApproval";
 import { SyncProvider, serviceOf, useSync, useSyncActions } from "../lib/sync";
 import { AccountCard } from "../components/Account";
+import { InUse } from "../components/InUse";
+import { openActivityElsewhere } from "../lib/inUse";
 import { AppFootContext } from "../components/AppFoot";
 import { useFloatOnTop } from "../components/FloatOnTop";
 import { useSidePane } from "../components/SidePane";
 import { reveal, revealInAddress, takeWaiting, type Reveal } from "../lib/reveal";
-import { appName, rich, useI18n } from "../lib/i18n";
+import { rich, useI18n } from "../lib/i18n";
 
 /*
  * Each app is its own chunk, so the window opens on the code for the app it shows, not all
@@ -67,8 +70,9 @@ const PhotosView = apps.photos.Screen;
 const SettingsView = apps.settings.Screen;
 import { ScreenBoundary } from "../components/ScreenBoundary";
 import { modalOpen } from "../lib/screen";
+import { windowLabel } from "../lib/platform";
 // Only when asked for (Ctrl-/): the window opens without its code.
-const ShortcutsSheet = lazy(() => import("../components/ShortcutsSheet").then((m) => ({ default: m.ShortcutsSheet })));
+const ShortcutsSheet = later(() => import("../components/ShortcutsSheet").then((m) => m.ShortcutsSheet));
 
 /**
  * What the sidebar holds: the services with a real screen behind them, most used first.
@@ -115,37 +119,33 @@ function UpdateKeys({ screen }: { screen: string | null }) {
  */
 function AppKeys({ screen, onSettings }: { screen: string | null; onSettings: () => void }) {
   const [sheet, setSheet] = useState(false);
-  const sheetOpen = useRef(false);
-  sheetOpen.current = sheet;
+  // Read as each key is pressed: whether the sheet is open, and what opens Settings.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+    // The key that opened the shortcuts closes them, as a toggle does.
+    if ((e.key === "/" || e.key === "?") && sheet) {
+      e.preventDefault();
+      setSheet(false);
+      return;
+    }
+    if ((e.key === "," || e.key === "/" || e.key === "?") && modalOpen()) {
+      e.preventDefault();
+      return;
+    }
+    if (e.key === ",") {
+      e.preventDefault();
+      onSettings();
+    } else if (e.key === "/" || e.key === "?") {
+      e.preventDefault();
+      setSheet(true);
+    }
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
-      // The key that opened the shortcuts closes them, as a toggle does.
-      if ((e.key === "/" || e.key === "?") && sheetOpen.current) {
-        e.preventDefault();
-        setSheet(false);
-        return;
-      }
-      if ((e.key === "," || e.key === "/" || e.key === "?") && modalOpen()) {
-        e.preventDefault();
-        return;
-      }
-      if (e.key === ",") {
-        e.preventDefault();
-        onSettings();
-      } else if (e.key === "/" || e.key === "?") {
-        e.preventDefault();
-        setSheet(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onSettings]);
-  return sheet ? (
-    <Suspense fallback={null}>
-      <ShortcutsSheet front={screen} onClose={() => setSheet(false)} />
-    </Suspense>
-  ) : null;
+    const listener = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+  return sheet ? <ShortcutsSheet front={screen} onClose={() => setSheet(false)} /> : null;
 }
 
 /**
@@ -225,6 +225,9 @@ const ONLY = new URLSearchParams(window.location.search).get("app");
  * window, and Settings in Skykeep's.
  */
 const SOLO: string = ONLY && ONLY in apps ? ONLY : "settings";
+/** A note's own window (`?app=notes&float=<id>`, apps.rs `note_window_open`): the note alone,
+ *  with no sidebar to show or hide, named for the note by Notes itself. */
+const NOTE_WINDOW = SOLO === "notes" && new URLSearchParams(window.location.search).has("float");
 
 /**
  * The code for the screen this window will most likely open on, asked for as this file loads —
@@ -241,7 +244,7 @@ function Drawn({ then }: { then: () => void }) {
 }
 
 export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => Promise<void>; onShown?: () => void }) {
-  const { t } = useI18n();
+  const { t, appName } = useI18n();
   const [services, setServices] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -312,9 +315,11 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   }, [access]);
 
   useEffect(() => {
-    api
-      .services()
-      .then((list) => {
+    // The screen's code (asked for as this file loaded, LIKELY) is in before it is chosen, so it
+    // draws in the same commit and never puts up a Suspense fallback: React 19 holds the content
+    // of every boundary back for 300 ms after a fallback (lib/later.tsx).
+    Promise.all([api.services(), apps[SOLO as keyof typeof apps]?.fetch().catch(() => {})])
+      .then(([list]) => {
         const offered = SCREENS.map((s) => s.key).filter((k) => list.includes(k));
         setServices(offered);
         setSelected(SOLO);
@@ -335,7 +340,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   // The window is named for what it shows: an app's own window that has moved on to Photos
   // is not "Notes" any more. Outside Tauri, or where not permitted, the title simply stays.
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || NOTE_WINDOW) return;
     // Skykeep's own window is Skykeep (the account, sync, Backup and settings), as its icon
     // and the tray name it; an app's window is the app.
     const title = selected === "settings" ? "Skykeep" : appName(selected);
@@ -343,13 +348,9 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
     document.title = title;
     // Asked of the window plugin by itself: `@tauri-apps/api/window` for this one call was a
     // quarter of the code the window had to read before it could draw anything.
-    try {
-      const label = (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
-      if (label) void invoke("plugin:window|set_title", { label, value: title }).catch(() => {});
-    } catch {
-      // Not in a Tauri window.
-    }
-  }, [selected]);
+    const label = windowLabel();
+    if (label) void invoke("plugin:window|set_title", { label, value: title }).catch(() => {});
+  }, [selected, appName]);
 
   // The window is shown once there is something in it: the sidebar's apps, and the screen in
   // front drawn with its code in (`Drawn`, beside it under its Suspense) — so it maps on the
@@ -357,7 +358,9 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
   // soon as that is known. (The backend shows the window anyway after three seconds.)
   const told = useRef(false);
   const onShownRef = useRef(onShown);
-  onShownRef.current = onShown;
+  useLayoutEffect(() => {
+    onShownRef.current = onShown;
+  });
   const drawn = useCallback(() => {
     if (told.current) return;
     told.current = true;
@@ -376,16 +379,16 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
    * approval screen up for the moment that answer takes would throw away the app's place and
    * selection when Apple begins waiting on an approval while it is open.
    */
-  const lastApproval = useRef<"screen" | "notice" | null>("screen");
+  const [lastApproval, setLastApproval] = useState<"screen" | "notice" | null>("screen");
   const approval: "screen" | "notice" | null = !waits
     ? null
     : lastSynced
       ? lastSynced[frontService!]
         ? "notice"
         : "screen"
-      : lastApproval.current;
+      : lastApproval;
   // Only once Apple's answer on approvals is in: before it, nothing has been decided.
-  if (access) lastApproval.current = approval;
+  if (access && approval !== lastApproval) setLastApproval(approval);
   const noScreen =
     Boolean(error) || (ready && (!selected || webAccess === false || approval === "screen" || atIcloud !== null));
   useEffect(() => {
@@ -455,11 +458,12 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
 
   // A request for an item (a link, the desktop's search, another app's Show in…): this
   // window's own is taken by its screen; another app's is handed to that app's window.
+  const chooseRevealed = useEffectEvent((screen: string) => choose(screen));
   useEffect(() => {
     const front = (e?: Event) => {
       const screen = revealedScreen ?? (e as CustomEvent<{ screen?: string }> | undefined)?.detail?.screen ?? null;
       revealedScreen = null;
-      if (screen && services.includes(screen)) choose(screen);
+      if (screen && services.includes(screen)) chooseRevealed(screen);
     };
     front();
     window.addEventListener("quince:revealed", front);
@@ -467,7 +471,6 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
     return () => {
       window.removeEventListener("quince:revealed", front);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [services]);
 
   // Apple waiting on something at icloud.com (new terms, an account to finish): every service
@@ -495,21 +498,26 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
     ) : null;
 
   // The sidebar button: in an app's own window, over an app (not a notice in its place).
-  const side = useSidePane(SOLO !== "settings" && !icloudNotice && webAccess !== false ? SOLO : null);
-  // Float on Top, beside the sidebar button (#40).
-  const float = useFloatOnTop(SOLO !== "settings" && !icloudNotice && webAccess !== false ? SOLO : null);
+  const side = useSidePane(SOLO !== "settings" && !NOTE_WINDOW && !icloudNotice && webAccess !== false ? SOLO : null);
+  // Float on Top, beside the sidebar button (#40); in a note's own window at the top left, and
+  // remembered for note windows apart from Notes' own.
+  const float = useFloatOnTop(SOLO !== "settings" && !icloudNotice && webAccess !== false ? (NOTE_WINDOW ? "note" : SOLO) : null);
 
   // An app's own window: the account and sync status at the foot of the app's own sidebar,
-  // opening Settings in the main window (see `choose`).
+  // opening Settings in the main window (see `choose`); above it, while an app connected
+  // through Skykeep is at work, the line that says so, opening Connections' Activity there.
   const soloFoot = SOLO !== "settings" ? (
-    <AccountCard
-      current={false}
-      onOpen={() => choose("settings")}
-      app={(() => {
-        const app = SCREENS.find((s) => s.key === SOLO);
-        return app && webAccess !== false ? { service: serviceOf(app.key), name: appName(app.key) ?? app.name } : null;
-      })()}
-    />
+    <>
+      <InUse onOpen={openActivityElsewhere} />
+      <AccountCard
+        current={false}
+        onOpen={() => choose("settings")}
+        app={(() => {
+          const app = SCREENS.find((s) => s.key === SOLO);
+          return app && webAccess !== false ? { service: serviceOf(app.key), name: appName(app.key) ?? app.name } : null;
+        })()}
+      />
+    </>
   ) : null;
 
   return (
@@ -518,7 +526,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
       <AppKeys screen={selected} onSettings={() => choose("settings")} />
       <FirstSyncHint />
       <AppFootContext.Provider value={soloFoot}>
-      <div className={`library enter-library is-solo${side.className}`} data-app={SOLO}>
+      <div className={`library enter-library is-solo${side.className}${NOTE_WINDOW ? " is-note-window" : ""}`} data-app={SOLO}>
         {side.button}
         {float}
 

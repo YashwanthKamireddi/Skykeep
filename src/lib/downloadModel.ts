@@ -7,7 +7,7 @@
  * held one by one (for their bytes), and only the first NAMED failures by name.
  */
 import type { DownloadEvent, DownloadReport, DriveItem } from "./ipc";
-import { t } from "./i18n.ts";
+import type { Words } from "./i18n.ts";
 
 /** How many failures a line names; past this they are counted. */
 export const NAMED = 200;
@@ -20,6 +20,8 @@ export type DownloadLine = {
   title: string;
   /** What was chosen, to download again: that resumes it. */
   items: DriveItem[];
+  /** A download of Photos instead: the album, or null for the whole library. */
+  photos: { album: string | null } | null;
   /** Counted while the tree is read: files and their bytes. */
   found: number;
   done: number;
@@ -37,13 +39,18 @@ export type DownloadLine = {
   error: string | null;
   /** An unfinished download from before Skykeep was last closed: what of it is in Downloads. */
   paused: { key: string; saved: string[] } | null;
+  /** The furthest it has been shown to get, 0–100: progress only ever moves forward. Four
+   *  files arrive at once and report out of step, and a bar that slid back on every report
+   *  read as broken. */
+  peak: number;
 };
 
-export function newLine(batch: string, title: string, items: DriveItem[]): DownloadLine {
+export function newLine(batch: string, title: string, items: DriveItem[], photos: DownloadLine["photos"] = null): DownloadLine {
   return {
     batch,
     title,
     items,
+    photos,
     found: 0,
     done: 0,
     failedCount: 0,
@@ -56,12 +63,13 @@ export function newLine(batch: string, title: string, items: DriveItem[]): Downl
     report: null,
     error: null,
     paused: null,
+    peak: 0,
   };
 }
 
 /** An unfinished download from before, shown so it can be gone on with. */
-export function pausedLine(key: string, title: string, items: DriveItem[], saved: string[]): DownloadLine {
-  return { ...newLine(`unfinished:${key}`, title, items), finished: true, paused: { key, saved } };
+export function pausedLine(key: string, title: string, items: DriveItem[], saved: string[], photos: DownloadLine["photos"] = null): DownloadLine {
+  return { ...newLine(`unfinished:${key}`, title, items, photos), finished: true, paused: { key, saved } };
 }
 
 function fail(line: DownloadLine, e: DownloadEvent) {
@@ -73,6 +81,11 @@ function fail(line: DownloadLine, e: DownloadEvent) {
 
 /** One event from the backend, counted into its line. */
 export function apply(line: DownloadLine, e: DownloadEvent) {
+  count(line, e);
+  line.peak = Math.max(line.peak, progress(line) ?? 0);
+}
+
+function count(line: DownloadLine, e: DownloadEvent) {
   if (line.finished) return;
   if (e.state === "found") {
     line.found = e.sent;
@@ -149,16 +162,21 @@ type LineView = {
 
 const arrived = (line: DownloadLine) => line.bytesDone + [...line.inflight.values()].reduce((n, b) => n + b, 0);
 
+/** How far a line has got, 0–100, as its counts say; null while it is not known how much
+ *  there is. */
+function progress(line: DownloadLine): number | null {
+  if (!line.planned) return null;
+  const { bytes, files } = line.planned;
+  if (bytes > 0) return Math.min(100, Math.floor((arrived(line) / bytes) * 100));
+  if (files > 0) return Math.min(100, Math.floor((line.done / files) * 100));
+  return line.finished ? 100 : 0;
+}
+
 /** How far a line has got, and what it is doing, in the fewest words that are true. */
-export function view(line: DownloadLine): LineView {
+export function view({ t }: Words, line: DownloadLine): LineView {
   const running = !line.finished;
-  let percent: number | null = null;
-  if (line.planned) {
-    const { bytes, files } = line.planned;
-    if (bytes > 0) percent = Math.min(100, Math.floor((arrived(line) / bytes) * 100));
-    else if (files > 0) percent = Math.min(100, Math.floor((line.done / files) * 100));
-    else percent = running ? 0 : 100;
-  }
+  const counted = progress(line);
+  const percent = counted === null ? null : Math.max(counted, line.peak);
   const failures = line.failures;
   const unnamed = Math.max(0, line.failedCount - failures.length);
   const saved = line.report?.saved ?? line.paused?.saved ?? [];
@@ -197,7 +215,7 @@ export function view(line: DownloadLine): LineView {
 }
 
 /** The tray's head: what is happening, across every line. */
-export function heading(views: LineView[]): string {
+export function heading({ t }: Words, views: LineView[]): string {
   const running = views.filter((v) => v.running);
   if (running.length === 1) return t("downloads.downloadingName", { name: running[0].title });
   if (running.length > 1) return t("downloads.downloading");

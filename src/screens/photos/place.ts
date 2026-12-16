@@ -43,6 +43,8 @@ export class GridPlace {
   private frame = 0;
   /** The scroll last set here: a scroll event at it is ours, any other the person's. */
   private ours = -1;
+  /** The scroll the anchor was last taken at, by a scroll event of the person's. */
+  private seen = -1;
   private readonly grows: ResizeObserver;
   private readonly added: MutationObserver;
 
@@ -120,6 +122,11 @@ export class GridPlace {
 
   /** What the view is anchored to now, to be set again later (All Photos, back from Months). */
   get(): Anchor {
+    // A scroll of the person's whose event has not come yet (one made in this frame, a key
+    // pressed straight after it) is where the view is: Months and back put it 900px short.
+    const el = this.el;
+    const top = el.scrollTop;
+    if (!this.gliding && el.clientHeight && Math.abs(top - this.ours) >= 1 && Math.abs(top - this.seen) >= 1) this.scrolled();
     return this.anchor;
   }
 
@@ -199,6 +206,7 @@ export class GridPlace {
     const el = this.el;
     if (Math.abs(el.scrollTop - this.ours) < 1) return;
     this.ours = -1;
+    this.seen = el.scrollTop;
     this.anchorHere();
   };
 

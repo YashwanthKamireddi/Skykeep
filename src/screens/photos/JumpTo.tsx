@@ -3,9 +3,8 @@
  * year's months as tiles with a photo from each, in the calendar's order. A tile takes the grid
  * to that month. Only months the library has photos in are offered.
  */
-import { t } from "../../lib/i18n";
-import { dateText } from "../../lib/when";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useI18n, type Words } from "../../lib/i18n";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fitSrc } from "../../lib/ipc";
 import { Portal } from "../../components/Portal";
 import { grow } from "../../lib/fade";
@@ -13,7 +12,7 @@ import { grow } from "../../lib/fade";
 export type MonthCover = { label: string; year: number; month: number; cover: { id: string } };
 
 /** A month's short name in the reader's language (0 = January). */
-const short = (m: number) => dateText(new Date(2023, m, 1), { month: "short" });
+const short = ({ dateText }: Words, m: number) => dateText(new Date(2023, m, 1), { month: "short" });
 
 export function JumpTo({
   months,
@@ -30,6 +29,8 @@ export function JumpTo({
   onPick: (label: string) => void;
   onClose: () => void;
 }) {
+  const words = useI18n();
+  const { t } = words;
   const years = useMemo(() => [...new Set(months.map((m) => m.year))].sort((a, b) => b - a), [months]);
   const startYear = months.find((m) => m.label === current)?.year ?? years[0];
   const [year, setYear] = useState(startYear);
@@ -38,7 +39,8 @@ export function JumpTo({
 
   // Once, before its first frame is painted: run after it, the picker showed whole for a frame
   // and then began its fade from nothing — a flash. It grows out of the button that opened it.
-  useLayoutEffect(() => grow(box.current, { x: at.left + at.width / 2, y: at.top + at.height / 2 }), []);
+  const growIn = useEffectEvent(() => grow(box.current, { x: at.left + at.width / 2, y: at.top + at.height / 2 }));
+  useLayoutEffect(() => growIn(), []);
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
     const down = (e: MouseEvent) => {
@@ -90,7 +92,7 @@ export function JumpTo({
                 }}
               >
                 <img src={fitSrc(m.cover.id, 128 * dpr)} alt="" decoding="async" draggable={false} />
-                <span>{short(m.month)}</span>
+                <span>{short(words, m.month)}</span>
               </button>
             ))}
           </div>

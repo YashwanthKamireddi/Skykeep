@@ -44,3 +44,12 @@ test("a link to another note is the app's own", () => {
   assert.equal(linkedNote("applenotes:note/0b1c2d3e-aaaa-bbbb-cccc-000000000000?ownerIdentifier=x"), "0B1C2D3E-AAAA-BBBB-CCCC-000000000000");
   assert.equal(linkedNote("https://example.org/note/0b1c2d3e-aaaa-bbbb-cccc-000000000000"), null);
 });
+
+test("links copied from Apple Notes open the target note", () => {
+  const id = "0b1c2d3e-aaaa-bbbb-cccc-000000000000";
+  assert.equal(linkedNote(`applenotes://showNote?identifier=${id}`), id.toUpperCase());
+  assert.equal(linkedNote(`applenotes://showNote?paragraphID=${id}&identifier=${id}`), id.toUpperCase());
+  assert.equal(linkedNote(`applenotes:showNote?identifier=${id}#section`), id.toUpperCase());
+  assert.equal(linkedNote(`applenotes://showNote?noteIdentifier=${id}`), null);
+  assert.equal(linkedNote(`applenotes://showNote?identifier=${id}extra`), null);
+});

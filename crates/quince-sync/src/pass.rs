@@ -730,7 +730,9 @@ pub async fn shared_albums(ctx: &Ctx<'_>, root: &str, data: &LibraryLock) -> boo
                 };
                 library.put_shared_album(&album, &r.photos, r.token.as_deref())?;
             }
-            library.keep_shared_albums(&zones)
+            library.keep_shared_albums(&zones)?;
+            // Photos added here and still on their way stay shown in their albums.
+            crate::shared_albums::lay(library)
         })
     });
     if let Err(e) = stored {

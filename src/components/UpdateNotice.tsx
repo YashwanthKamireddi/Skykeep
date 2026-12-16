@@ -1,4 +1,4 @@
-import { t } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDownToLine, TriangleAlert } from "lucide-react";
 import { fadeIn } from "../lib/fade";
@@ -17,6 +17,7 @@ const NEAR = new Set<UpdateStatus["phase"]>(["available", "ready", "downloading"
  * foot of the content.
  */
 export function UpdateNotice() {
+  const { t } = useI18n();
   const [status, setStatus] = useUpdateStatus();
   const [error, setError] = useState<string | null>(null);
   useTypingReport(Boolean(status && status.install === "here" && NEAR.has(status.phase)));

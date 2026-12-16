@@ -77,15 +77,16 @@ interface suites don't run inside it. They were left out, so the file is unchang
 curl -LO https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
 uv run --script flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
 
-# npm: flatpak-node-generator is a Python package in the same repository. Current versions
-# add esbuild's binary by themselves (there is no --esbuild flag any more). Drop the
+# npm: flatpak-node-generator is a Python package in the same repository. Drop the
 # ms-playwright entries it adds; the build doesn't need them.
 uvx --from 'git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node' \
     flatpak-node-generator npm package-lock.json -o packaging/flatpak/node-sources.json
 ```
 
-The esbuild entries place the binary that `ESBUILD_BINARY_PATH` in the manifest points at.
-Without them, Vite can't run offline.
+Vite 8 bundles with Rolldown, and TypeScript 7 and oxlint are native binaries: each ships one
+optional npm package per platform, which the lockfile names and the generator vendors like any
+other, so nothing outside `node-sources.json` is needed (esbuild and `ESBUILD_BINARY_PATH` left
+with Vite 6 in December 2026).
 
 ## Building locally
 

@@ -341,6 +341,7 @@ impl Remote for PhotosRemote {
                     app.state(),
                 )
                 .await
+                .map(|_| ())
                 .map_err(|e| e.to_string()),
                 None => crate::photos::photos_set_flag(
                     ids,

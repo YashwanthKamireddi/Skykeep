@@ -3406,7 +3406,7 @@ mod write_tests {
 /// Apple stores whatever it is told here and hands it back on download, so a wrong guess shows
 /// up later as a file the browser refuses to preview. The list covers what people actually put
 /// in a Drive; anything else is declared as bytes, which is honest rather than wrong.
-fn content_type(name: &str) -> &'static str {
+pub(crate) fn content_type(name: &str) -> &'static str {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     match extension.as_deref() {
         Some("jpg" | "jpeg") => "image/jpeg",

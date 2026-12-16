@@ -1,4 +1,4 @@
-import { t } from "./i18n.ts";
+import type { Words } from "./i18n.ts";
 
 /**
  * Which links Skykeep opens. Much of what the window shows was written by someone else — a
@@ -7,16 +7,16 @@ import { t } from "./i18n.ts";
  * share, a `search-ms:` query, a `.desktop` file. Only the kinds a person means by "a link" go
  * out: a web page, an email, a call, a place on a map. Anything else stays text.
  *
- * The same list is kept in Rust, where the window's navigation is refused (main.rs, `links`),
+ * The same list is kept in Rust, where the window's navigation is refused (lib.rs, `links`),
  * so a link that slips past this still goes nowhere.
  */
 
 /** The kinds of address handed to the computer: everything else is refused. */
 const OUTSIDE_SCHEMES = ["http:", "https:", "mailto:", "tel:", "geo:"] as const;
 
-/** What a refused link says, once, when clicked. */
-/** What a link Skykeep will not open says, in the interface's language. */
-export const refusedLink = () => t("common.refusedLink");
+/** What a link Skykeep will not open says, in the interface's language: drawn with the
+ *  window's words (`useI18n`), or `wordsNow()` when clicked. */
+export const refusedLink = ({ t }: Words) => t("common.refusedLink");
 
 /** A place or an address on one line, for the map app this computer opens `geo:` links with. */
 export const mapsHref = (place: string) => `geo:0,0?q=${encodeURIComponent(place.split("\n").join(", "))}`;
@@ -28,8 +28,13 @@ export const OPEN_NOTE_EVENT = "quince:open-note";
  * carries the note's record name, lower-cased (measured on his "Link feature of notes"). */
 export function linkedNote(href: string): string | null {
   const m = /^applenotes:(?:\/\/)?note\/([0-9a-f-]{36})/i.exec(href);
-  return m ? m[1].toUpperCase() : null;
+  if (m) return m[1].toUpperCase();
+  const shown = /^applenotes:(?:\/\/)?showNote\?([^#]*)(?:#.*)?$/i.exec(href.trim());
+  if (!shown) return null;
+  const id = [...new URLSearchParams(shown[1])].find(([name]) => name.toLowerCase() === "identifier")?.[1];
+  return id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id.toUpperCase() : null;
 }
+
 
 /**
  * The address to hand to the computer for a link, or null when it is not one Skykeep opens.

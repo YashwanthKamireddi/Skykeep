@@ -15,6 +15,36 @@ use serde::{Deserialize, Serialize};
 /// The queue Reminders' changes wait in.
 pub const REMINDERS: &str = "reminders";
 
+/// Where the queue of a calendar account's lists of tasks (CalDAV, `quince_core::dav`) is
+/// named: one each, so a server that is down holds up only its own changes.
+pub const TASK_QUEUE: &str = "davtasks:";
+
+/// The queue of the lists of tasks of the calendar account `id`.
+pub fn task_queue(id: &str) -> String {
+    format!("{TASK_QUEUE}{id}")
+}
+
+/// The queue a change to a reminder in this list waits in: iCloud's, or its account's.
+pub fn queue_of(list_guid: &str) -> String {
+    quince_core::dav::account_of(list_guid).map_or_else(|| REMINDERS.to_string(), task_queue)
+}
+
+/// A new reminder's name: Apple's record name, or for another account's list the list's guid
+/// and the name its file will have, so its guid is known before the server has it.
+fn new_name(list_guid: &str) -> String {
+    let apple = quince_icloud::reminders::new_reminder_name();
+    if quince_core::dav::is_dav(list_guid) {
+        let uuid = apple.rsplit('/').next().unwrap_or(&apple);
+        format!("{list_guid}:{uuid}")
+    } else {
+        apple
+    }
+}
+
+/// The `app_state` key holding the list a reminder was last added to: where one asked for with
+/// no list goes (the quick capture, the command line, a connected AI app).
+pub const LAST_LIST: &str = "reminders_last_list";
+
 /// What a waiting change does to a reminder: ticked (`at` the moment) or not, over the copy of
 /// Apple's record it was made from (`base`: what tells a change made elsewhere since from one
 /// sent from here). A tick queued before there was a base has none, and is sent unless Apple
@@ -192,6 +222,96 @@ pub struct Sort {
     pub sorting: String,
 }
 
+/// A custom smart list made or changed here (`SmartList/<UUID>`): the whole of it as it is to
+/// be, so only the last change still waiting goes, and sent twice it writes nothing new.
+pub use quince_icloud::reminders::details::SmartListSave;
+
+/// A smart list as it shows here once `save` is laid over it.
+fn smart_list_shown(
+    guid: &str,
+    s: &SmartListSave,
+    was: Option<quince_core::reminders::ReminderSmartList>,
+) -> quince_core::reminders::ReminderSmartList {
+    let colour = s.colour.as_deref().and_then(|c| {
+        quince_icloud::reminders::LIST_COLOURS
+            .iter()
+            .find(|(ck, _, _)| *ck == c)
+            .map(|(_, [r, g, b], _)| format!("#{r:02X}{g:02X}{b:02X}"))
+    });
+    let was = was.unwrap_or_default();
+    quince_core::reminders::ReminderSmartList {
+        guid: guid.to_string(),
+        kind: "custom".into(),
+        title: Some(s.title.trim().to_string()),
+        colour: colour.or(was.colour),
+        emblem: s.emblem.clone().or(was.emblem),
+        pinned: was.pinned,
+        sorting: was.sorting,
+        filter: Some(s.filter.clone()),
+    }
+}
+
+/// A change turned down before it is queued, in words for the person.
+fn refused(why: &str) -> quince_core::Error {
+    quince_core::Error::Io(std::io::Error::other(why.to_string()))
+}
+
+fn lay_smart_list(l: &mut Library, guid: &str, s: &SmartListSave) -> quince_core::Result<()> {
+    let was = l
+        .reminder_smart_lists()?
+        .into_iter()
+        .find(|x| x.guid == guid);
+    l.put_smart_list_local(&smart_list_shown(guid, s, was))
+}
+
+/// A custom smart list made (no `guid`: one is given here) or changed: shown at once, sent
+/// behind. Answers its name.
+pub fn record_smart_list_save(
+    library: &mut Library,
+    guid: Option<&str>,
+    save: &SmartListSave,
+) -> quince_core::Result<String> {
+    if save.title.trim().is_empty() {
+        return Err(refused("A smart list needs a name."));
+    }
+    let guid = guid.map_or_else(
+        quince_icloud::reminders::details::new_smart_list_name,
+        ToString::to_string,
+    );
+    if let Some(was) = library
+        .reminder_smart_lists()?
+        .iter()
+        .find(|x| x.guid == guid)
+    {
+        if was.kind != "custom" {
+            return Err(refused("Reminders' own smart lists can't be changed."));
+        }
+    }
+    let payload = json(save)?;
+    library.atomically(|l| {
+        l.outbox_push(REMINDERS, &guid, "smart-save", &payload)?;
+        lay_smart_list(l, &guid, save)
+    })?;
+    Ok(guid)
+}
+
+/// A custom smart list deleted here: gone at once, deleted at Apple behind.
+pub fn record_smart_list_delete(library: &mut Library, guid: &str) -> quince_core::Result<()> {
+    if let Some(was) = library
+        .reminder_smart_lists()?
+        .iter()
+        .find(|x| x.guid == guid)
+    {
+        if was.kind != "custom" {
+            return Err(refused("Reminders' own smart lists can't be deleted."));
+        }
+    }
+    library.atomically(|l| {
+        l.outbox_append(REMINDERS, guid, "smart-delete", "{}")?;
+        l.forget_smart_list(guid)
+    })
+}
+
 // --- Recording: each change recorded and laid over the library as one transaction, so a crash
 // leaves both or neither.
 
@@ -200,9 +320,14 @@ pub fn record_reminder_create(
     library: &mut Library,
     create: &Create,
 ) -> quince_core::Result<String> {
-    let guid = quince_icloud::reminders::new_reminder_name();
+    let guid = new_name(&create.list_guid);
     library.atomically(|l| {
-        l.outbox_append(REMINDERS, &guid, "create", &json(create)?)?;
+        l.outbox_append(
+            &queue_of(&create.list_guid),
+            &guid,
+            "create",
+            &json(create)?,
+        )?;
         lay_create(l, &guid, create)?;
         Ok(guid.clone())
     })
@@ -233,9 +358,10 @@ pub fn record_reminder_edit(
     reminder: &Reminder,
     edit: &ReminderEdit,
 ) -> quince_core::Result<()> {
+    let queue = queue_of(&reminder.list_guid);
     library.atomically(|l| {
         let fresh = Edit::new(edit, &reminder.list_guid);
-        let waiting = last_word(l, REMINDERS, &reminder.guid, "edit")?
+        let waiting = last_word(l, &queue, &reminder.guid, "edit")?
             .filter(|p| p.tries == 0)
             .and_then(|p| {
                 serde_json::from_str::<Edit>(&p.payload)
@@ -247,7 +373,7 @@ pub fn record_reminder_edit(
             None => false,
         };
         if !amended {
-            l.outbox_append(REMINDERS, &reminder.guid, "edit", &json(&fresh)?)?;
+            l.outbox_append(&queue, &reminder.guid, "edit", &json(&fresh)?)?;
         }
         lay_edit(l, &reminder.guid, &fresh)
     })
@@ -289,7 +415,12 @@ pub fn record_reminder_delete_kept(
             reminder: reminder.clone(),
             children,
         };
-        l.outbox_append(REMINDERS, &reminder.guid, "delete", &json(&delete)?)?;
+        l.outbox_append(
+            &queue_of(&reminder.list_guid),
+            &reminder.guid,
+            "delete",
+            &json(&delete)?,
+        )?;
         lay_delete(l, &delete)?;
         Ok(delete)
     })
@@ -303,16 +434,14 @@ pub fn record_reminder_delete_kept(
 pub fn record_reminder_restore(library: &mut Library, deleted: &Delete) -> quince_core::Result<()> {
     library.atomically(|l| {
         let guid = &deleted.reminder.guid;
-        let waiting = l
-            .outbox_waiting(REMINDERS, guid, "delete")?
-            .into_iter()
-            .last();
+        let queue = queue_of(&deleted.reminder.list_guid);
+        let waiting = l.outbox_waiting(&queue, guid, "delete")?.into_iter().last();
         let withdrawn = match waiting {
             Some(p) => l.outbox_withdraw(p.id)?,
             None => false,
         };
         if !withdrawn {
-            l.outbox_append(REMINDERS, guid, "restore", &json(deleted)?)?;
+            l.outbox_append(&queue, guid, "restore", &json(deleted)?)?;
         }
         lay_restore(l, deleted)
     })
@@ -375,7 +504,12 @@ pub fn record_reminder_advance(
             from_due: reminder.due_at,
             at,
         };
-        l.outbox_append(REMINDERS, &reminder.guid, "advance", &json(&advance)?)?;
+        l.outbox_append(
+            &queue_of(&reminder.list_guid),
+            &reminder.guid,
+            "advance",
+            &json(&advance)?,
+        )?;
         lay_advance(l, &reminder.guid, &advance)
     })
 }
@@ -426,7 +560,12 @@ pub fn record_reminder_tick(
     // back by the next pass.
     library.atomically(|l| {
         l.set_reminder_completed(&reminder.guid, done.then_some(at))?;
-        l.outbox_push(REMINDERS, &reminder.guid, "done", &payload)?;
+        l.outbox_push(
+            &queue_of(&reminder.list_guid),
+            &reminder.guid,
+            "done",
+            &payload,
+        )?;
         Ok(())
     })
 }
@@ -442,7 +581,10 @@ pub fn record_list_sort(
         sorting: sorting.to_string(),
     })?;
     library.atomically(|l| {
-        l.outbox_push(REMINDERS, list_guid, "sort", &payload)?;
+        // Another account's server keeps no order of its own: the choice is kept here.
+        if !quince_core::dav::is_dav(list_guid) {
+            l.outbox_push(REMINDERS, list_guid, "sort", &payload)?;
+        }
         l.set_reminder_list_sorting(list_guid, sorting)
     })
 }
@@ -485,6 +627,12 @@ pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
                 l.set_reminder_list_sorting(&p.record, &s.sorting)?;
             }
         }
+        "smart-save" => {
+            if let Ok(s) = serde_json::from_str::<SmartListSave>(&p.payload) {
+                lay_smart_list(l, &p.record, &s)?;
+            }
+        }
+        "smart-delete" => l.forget_smart_list(&p.record)?,
         _ => {}
     }
     Ok(())
@@ -664,6 +812,20 @@ pub async fn send(
                 r::restore_cloudkit(http, root, params.clone(), child).await?;
             }
             Ok(())
+        }
+        "smart-save" => {
+            let save: SmartListSave =
+                serde_json::from_str(&p.payload).map_err(|e| unreadable(&e))?;
+            quince_icloud::reminders::details::save_smart_list_cloudkit(
+                http, root, params, &p.record, &save,
+            )
+            .await
+        }
+        "smart-delete" => {
+            quince_icloud::reminders::details::delete_smart_list_cloudkit(
+                http, root, params, &p.record,
+            )
+            .await
         }
         other => Err(Error::Refused(format!(
             "Skykeep does not know how to send “{other}”."

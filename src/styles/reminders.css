@@ -165,6 +165,14 @@
 .rx-tag-chip[aria-current="true"] { background: var(--selection); color: var(--on-selection); }
 .rx-side-heading { margin-top: var(--source-gap); }
 .rx-side-heading:first-of-type { margin-top: 0; }
+/* Another account's heading, and its "!" while its server can't be reached or refuses the
+   sign-in (said in full on hover), as Calendar's sidebar marks the same account. */
+.rx-account-heading { display: flex; align-items: center; gap: 6px; }
+.rx-account-problem {
+  flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  background: color-mix(in srgb, var(--sk-orange) 22%, transparent); color: var(--sk-orange-strong);
+  font-size: var(--t-10); font-weight: 700;
+}
 
 .rx-new-list { display: flex; margin-top: 4px; }
 .rx-new-list .field, .rx-list-row > .field { flex: 1; }
@@ -614,3 +622,88 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-day.is-pick.is-on { background: var(--selection); color: var(--on-selection); }
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
+
+/* The list's icons: round grey buttons, the chosen ringed. Wider than the sheet was, so the
+   seventy-one sit in a few rows; when the window is too short for them all the grid scrolls,
+   never the name, the colours or Done. */
+.rx-info { width: min(620px, calc(100vw - 32px)); }
+.rx-info > :not(.rx-info-emblems) { flex-shrink: 0; }
+.rx-info-emblems { align-self: stretch; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 34px);
+  gap: 10px; justify-content: center; padding: 5px; }
+.rx-info-emblem { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text-2); box-shadow: none; cursor: default; }
+.rx-info-emblem:hover { background: color-mix(in srgb, var(--text) 20%, transparent); }
+.rx-info-emblem.is-on { box-shadow: 0 0 0 2px var(--sheet, var(--bg)), 0 0 0 4px var(--text-3); color: var(--text); }
+.rx-info-emblem:focus-visible { outline: var(--focus-ring); }
+.rx-section:has(.rx-section-fold) { display: flex; align-items: center; gap: 6px; }
+.rx-section-fold {
+  margin-inline-start: auto; display: inline-flex; align-items: center;
+  justify-content: center; border: 0; border-radius: 4px; padding: 4px;
+  color: inherit; background: transparent; cursor: pointer;
+}
+.rx-section-fold:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.rx-section-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+/* A section's own field at its foot (SectionAdd): a line of the list, laid out as the add field
+   above the list rather than as a reminder's row. */
+.rx-row.rx-section-add { display: block; margin-bottom: 10px; }
+.rx-detail-head {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding-bottom: 6px; border-bottom: var(--hairline) solid var(--separator);
+}
+textarea.rx-detail-title {
+  flex: 1; min-width: 0; resize: none; overflow: hidden;
+  font-size: var(--t-17); font-weight: 700; line-height: 1.35;
+}
+.rx-detail-close {
+  border: 0; border-radius: 6px; background: none;
+  color: var(--text-3); padding: 4px 6px; cursor: pointer;
+}
+.rx-detail-close:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+/* Suggestions while a new reminder is typed: what this list has had done, to bring back. */
+.rx-add { position: relative; }
+.rx-suggest { position: absolute; left: 28px; right: 0; top: calc(100% + 2px); z-index: 30; display: flex; flex-direction: column;
+  padding: 6px; border-radius: 12px; background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter);
+  backdrop-filter: var(--veil-filter); box-shadow: var(--veil-float, 0 12px 32px rgba(0,0,0,.35)); }
+.rx-suggest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rx-suggest-head { padding: 2px 8px 6px; color: var(--text-3); font-size: var(--t-11, 11px); font-weight: 600; }
+.rx-suggest-item { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 7px; padding: 6px 8px; background: none;
+  color: var(--text); font: inherit; font-size: var(--t-14, 14px); text-align: left; cursor: default; }
+.rx-suggest-item.is-picked { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.rx-suggest-tick { color: var(--text-3); font-size: 12px; width: 14px; text-align: center; }
+.rx-suggest-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- a smart list's editor, as New List ▸ Make into Smart List lays it out: the list's mark,
+   name and colour, then whether all filters or any must match, and each filter on its own
+   switch, what it asks shown under it once on. Only the filters scroll. */
+.rx-smart-sheet { width: min(520px, calc(100vw - 32px)); max-height: min(720px, 88vh); gap: 14px; }
+.rx-smart-sheet > :not(.rx-rules) { flex-shrink: 0; }
+.rx-smart-sheet > .rx-rules { flex: 0 1 auto; }
+.rx-smart-sheet .rx-info-mark { width: 56px; height: 56px; }
+.rx-smart-sheet .rx-info-mark svg { width: 28px; height: 28px; }
+.rx-rules { align-self: stretch; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+  border-top: var(--hairline) solid var(--separator); padding-top: 12px; }
+.rx-rules-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px 10px; color: var(--text-2); font-size: var(--t-13); }
+.rx-rule { padding: 9px 2px; border-top: var(--hairline) solid var(--separator); }
+.rx-rule-head { width: 100%; justify-content: flex-start; color: var(--text); }
+.rx-rule-name { font-weight: 500; }
+.rx-rule-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 9px 0 2px 46px; }
+.rx-rule-body .picker { width: auto; }
+.rx-rule-day { width: auto; flex: 0 1 11em; }
+.rx-rule-count { width: 7ch; text-align: center; }
+.rx-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--t-13); }
+.rx-rule-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+/* A chip in a Tags or Lists filter: plain until chosen; included in the accent, left out
+   struck through, as the iPhone marks a tag it excludes. */
+.rx-rule-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border: 0; border-radius: 999px;
+  background: var(--fill); color: var(--text); font: inherit; font-size: var(--t-13); box-shadow: none; cursor: default; }
+.rx-rule-chip:hover { background: var(--fill-raised-hover); }
+.rx-rule-chip:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.rx-rule-chip[data-state="in"] { background: var(--selection); color: var(--on-selection); }
+.rx-rule-chip[data-state="out"] { color: var(--text-3); text-decoration: line-through; }
+.rx-rule-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.rx-rule-note { width: 100%; margin: 2px 0 0; color: var(--text-3); font-size: var(--t-12, 12px); }
+.rx-rules > .rx-rule-note { margin-top: 10px; }
+/* Add List, and beside it a smart list, at the foot of the sidebar. */
+.rx-side-adds { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }
+.rx-side-adds .side-add { margin-top: 0; }
+.rx-side-smart { color: var(--text-2); }

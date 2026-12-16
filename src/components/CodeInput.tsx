@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef } from "react";
 import { useI18n } from "../lib/i18n";
 
 /**
@@ -30,10 +30,10 @@ export function CodeInput({
 
   // Into the first empty box whenever the boxes come back: on arrival, and after a code was
   // checked — they were disabled while it was, and a disabled box drops focus.
+  // Only on enabling: following every keystroke would fight the arrows.
+  const focusFirstEmpty = useEffectEvent(() => boxes.current[activeIndex]?.focus());
   useEffect(() => {
-    if (!disabled) boxes.current[activeIndex]?.focus();
-    // Only on enabling: following every keystroke would fight the arrows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!disabled) focusFirstEmpty();
   }, [disabled]);
 
   function setAt(index: number, digit: string) {

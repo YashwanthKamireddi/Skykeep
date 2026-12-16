@@ -7,11 +7,23 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 Skykeep's Windows programs and installers from GitHub Releases: `skykeep.exe`, the File
 Explorer extension `quince_thumbs.dll`, the `.msi` and the `-setup.exe` installer. The Microsoft Store package is signed by
-Microsoft. The Android APK is signed with Skykeep's own key, whose fingerprint the README
-shows.
+Microsoft. The Android APK is signed with Skykeep's own key, whose fingerprint is below.
 
 Only files built from this repository's own source are signed. Third-party files inside an
 installer keep their makers' own signatures, where they have them.
+
+## Official downloads
+
+Skykeep comes only from this repository's [Releases](https://github.com/YashwanthKamireddi/Skykeep/releases),
+the [Microsoft Store](https://apps.microsoft.com/detail/9P6B042JNK54), the
+[Snap Store](https://snapcraft.io/skykeep) and the Fedora COPR repository `yashonfed/skykeep`. Every release file has a SHA-256 checksum on its
+release page. The AUR packages are community-maintained builds of these releases.
+
+The Android APK is signed with this certificate (SHA-256):
+
+```
+61:0A:64:50:6D:95:DA:6C:CE:75:FF:0E:40:B8:59:02:FA:41:E4:0D:00:1B:BA:87:BF:40:70:FE:CB:F2:3A:FB
+```
 
 ## How a file gets signed
 

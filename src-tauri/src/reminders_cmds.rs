@@ -2,11 +2,12 @@
 //! smart lists, and sections. Reads come from the library; writes go to Apple (each refused
 //! there whenever `REMINDER_DETAIL_WRITES` is off) and the library is read again after.
 
-use crate::{Auth, Data, UiResult};
+use crate::{outbox, Auth, Data, UiResult};
 use quince_core::reminders::{
     Reminder, ReminderDetail, ReminderExtras, ReminderMarks, ReminderMore, ReminderSection,
     ReminderSmartList, SmartListContents, TagCount,
 };
+use quince_core::smart_rules::SmartRules;
 use quince_icloud::reminders::{details, more};
 use tauri::State;
 
@@ -278,6 +279,77 @@ pub async fn reminders_in_smart_list(
         .map_err(|e| e.to_string())
 }
 
+/// A custom smart list's rules, as its editor shows them: Apple's filter read into the rules
+/// Reminders offers, with any it does not (a place) named and kept as they are.
+#[tauri::command]
+pub async fn reminder_smart_rules(guid: String, data: State<'_, Data>) -> UiResult<SmartRules> {
+    let filter = data
+        .0
+        .read(|library| library.reminder_smart_lists())
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|s| s.guid == guid)
+        .and_then(|s| s.filter);
+    Ok(SmartRules::from_apple(filter.as_deref()))
+}
+
+/// Make a custom smart list (no `guid`) or change one, as Reminders' New List ▸ Make into
+/// Smart List and Show List Info do: shown at once, sent behind. Answers its name.
+#[tauri::command]
+pub async fn reminder_smart_list_save(
+    guid: Option<String>,
+    title: String,
+    rules: SmartRules,
+    colour: Option<String>,
+    emblem: Option<String>,
+    data: State<'_, Data>,
+) -> UiResult<String> {
+    if let Some(c) = colour.as_deref() {
+        if quince_icloud::reminders::list_colour_value(c).is_none() {
+            return Err("That colour isn't one Reminders has.".into());
+        }
+    }
+    let guid = {
+        let mut library = data.0.lock().await;
+        let was = match guid.as_deref() {
+            Some(g) => Some(
+                library
+                    .reminder_smart_lists()
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .find(|s| s.guid == g)
+                    .ok_or("That smart list is no longer in iCloud.")?,
+            ),
+            None => None,
+        };
+        let filter = rules
+            .to_apple(was.as_ref().and_then(|w| w.filter.as_deref()))
+            .map_err(|e| e.0.to_string())?;
+        let save = outbox::SmartListSave {
+            title: title.trim().to_string(),
+            filter,
+            colour,
+            emblem: emblem.filter(|e| !e.trim().is_empty()),
+        };
+        outbox::record_smart_list_save(&mut library, guid.as_deref(), &save)
+            .map_err(|e| e.to_string())?
+    };
+    outbox::kick();
+    Ok(guid)
+}
+
+/// Delete a custom smart list: gone at once, deleted at Apple behind. Its reminders stay.
+#[tauri::command]
+pub async fn reminder_smart_list_delete(guid: String, data: State<'_, Data>) -> UiResult<()> {
+    {
+        let mut library = data.0.lock().await;
+        outbox::record_smart_list_delete(&mut library, &guid).map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    Ok(())
+}
+
 /// A write's result, with the library read again either way: on success it brings Apple's
 /// copy, on a refusal it puts back whatever was shown ahead of Apple.
 async fn finish<T>(
@@ -301,6 +373,7 @@ pub async fn reminder_tag_add(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let made = details::add_tag_cloudkit(&http, &root, params.clone(), &guid, &name).await;
     finish(made.map(|_| ()), &http, &root, params, &data).await
@@ -314,6 +387,7 @@ pub async fn reminder_tag_remove(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let done = details::remove_tag_cloudkit(&http, &root, params.clone(), &guid, &name).await;
     finish(done, &http, &root, params, &data).await
@@ -327,6 +401,7 @@ pub async fn reminder_url_set(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let url = url.filter(|u| !u.trim().is_empty());
     let done = details::set_url_cloudkit(&http, &root, params.clone(), &guid, url.as_deref()).await;
@@ -343,6 +418,7 @@ pub async fn reminder_early_alert_set(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let account = {
         let library = data.0.lock().await;
         library.early_alert_account().map_err(|e| e.to_string())?
@@ -369,6 +445,7 @@ pub async fn reminder_section_create(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<ReminderSection> {
+    crate::icloud_only(&list_guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let made =
         details::create_section_cloudkit(&http, &root, params.clone(), &list_guid, &title).await;
@@ -389,6 +466,7 @@ pub async fn reminder_section_rename(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&guid)?;
     let (http, root, params) = crate::cloudkit_context(&auth).await?;
     let done = details::rename_section_cloudkit(&http, &root, params.clone(), &guid, &title).await;
     finish(done, &http, &root, params, &data).await
@@ -404,6 +482,7 @@ pub async fn reminder_section_move(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    crate::icloud_only(&list_guid)?;
     {
         let mut library = data.0.lock().await;
         library

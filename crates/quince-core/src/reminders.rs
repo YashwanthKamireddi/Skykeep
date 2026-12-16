@@ -901,15 +901,14 @@ impl Library {
                     stamp
                 ])?;
             }
+            // A list of another account (dav.rs) was never Apple's to report: Apple's list is
+            // the whole truth about Apple's lists only.
             let keep: Vec<&str> = lists.iter().map(|l| l.guid.as_str()).collect();
-            if keep.is_empty() {
-                tx.execute("DELETE FROM reminder_lists", [])?;
-            } else {
-                tx.execute(
-                    "DELETE FROM reminder_lists WHERE guid NOT IN (SELECT value FROM json_each(?1))",
-                    params![crate::id_list(&keep)],
-                )?;
-            }
+            tx.execute(
+                "DELETE FROM reminder_lists WHERE guid NOT IN (SELECT value FROM json_each(?1))
+                   AND substr(guid, 1, length(?2)) != ?2",
+                params![crate::id_list(&keep), crate::dav::PREFIX],
+            )?;
         }
         tx.commit()?;
         Ok(())
@@ -928,9 +927,11 @@ impl Library {
             let mut known: std::collections::HashSet<&str> =
                 keep.iter().map(String::as_str).collect();
             // A reminder with no list would fail its foreign key anyway; leave those alone.
-            let mut stmt = tx.prepare("SELECT guid FROM reminders")?;
+            // Another account's (dav.rs) were never Apple's to report.
+            let mut stmt =
+                tx.prepare("SELECT guid FROM reminders WHERE substr(guid, 1, length(?1)) != ?1")?;
             let all: Vec<String> = stmt
-                .query_map([], |row| row.get::<_, String>(0))?
+                .query_map(params![crate::dav::PREFIX], |row| row.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(stmt);
 
@@ -3232,8 +3233,13 @@ fn apple_date(value: &serde_json::Value) -> Option<DateFilter> {
     }
     let r = o.get("relativeRange")?.as_object()?;
     let direction = r.get("direction")?.as_str()?.to_ascii_lowercase();
+    // Reminders writes the count as text ("3"); read as a number only, every relative
+    // range Apple made was not understood.
+    let magnitude = r.get("magnitude")?;
     Some(DateFilter::Relative {
-        count: r.get("magnitude")?.as_i64()?,
+        count: magnitude
+            .as_i64()
+            .or_else(|| magnitude.as_str()?.trim().parse().ok())?,
         unit: r.get("units")?.as_str()?.to_ascii_lowercase(),
         past: ["past", "previous", "last", "before"]
             .iter()
@@ -3378,6 +3384,16 @@ fn date_holds(d: &DateFilter, r: &Reminder, now: i64) -> bool {
                 return true;
             }
             let n = count.abs().clamp(0, 10_000);
+            // Hours and minutes count from now, as Reminders' "In the Next 2 Hours" does.
+            if unit.starts_with("hour") || unit.starts_with("minute") {
+                let span = n * if unit.starts_with("hour") { 3600 } else { 60 };
+                return if *past {
+                    due >= now - span && due < now
+                } else {
+                    // Past due already counted above when asked for; otherwise from now on.
+                    due >= now && due < now + span
+                };
+            }
             let span = match unit.as_str() {
                 u if u.starts_with("week") => jiff::Span::new().weeks(n),
                 u if u.starts_with("month") => jiff::Span::new().months(n),
@@ -3746,6 +3762,38 @@ impl Library {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// A smart list made or changed here, shown at once while the change is on its way.
+    pub fn put_smart_list_local(&mut self, s: &ReminderSmartList) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO reminder_smart_lists (guid, kind, title, colour, emblem, pinned,
+                                               sorting, filter, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(guid) DO UPDATE SET kind = excluded.kind, title = excluded.title,
+               colour = excluded.colour, emblem = excluded.emblem, filter = excluded.filter",
+            params![
+                s.guid,
+                s.kind,
+                s.title,
+                s.colour,
+                s.emblem,
+                i64::from(s.pinned),
+                s.sorting,
+                s.filter,
+                now()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// A smart list deleted here, gone from the sidebar at once.
+    pub fn forget_smart_list(&mut self, guid: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM reminder_smart_lists WHERE guid = ?1",
+            params![guid],
+        )?;
+        Ok(())
     }
 
     /// What a custom smart list holds at `now`, worked out here from its filter.
@@ -4311,6 +4359,27 @@ mod detail_tests {
             decode(r#"{"date":{"relativeRange":{"direction":"future","magnitude":2,"units":"week","includePastDue":true}}}"#).date,
             Some(DateFilter::Relative { count: 2, past: false, past_due: true, .. })
         ));
+        // As Reminders itself writes one: the count as text, in hours from now.
+        let next_hour = decode(r#"{"date":{"relativeRange":{"direction":"inNext","magnitude":"1","includePastDue":false,"units":"hour"}}}"#).date.unwrap();
+        assert!(matches!(
+            next_hour,
+            DateFilter::Relative {
+                count: 1,
+                past: false,
+                ..
+            }
+        ));
+        let mut soon = reminder("S", "L");
+        soon.due_at = Some(1_000_000 + 1800);
+        assert!(
+            date_holds(&next_hour, &soon, 1_000_000),
+            "due in half an hour"
+        );
+        soon.due_at = Some(1_000_000 + 5400);
+        assert!(
+            !date_holds(&next_hour, &soon, 1_000_000),
+            "due in an hour and a half"
+        );
 
         // A day's rule, on an all-day reminder: its own day, whatever this computer's zone.
         let mut day = reminder("D", "L");

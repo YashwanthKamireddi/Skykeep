@@ -1,7 +1,8 @@
 // Shared Albums, as iOS 27 keeps them and icloud.com lists them: a card each with its newest
 // photo, its name, "Created by You" or "Shared with You", and when it expires; a card opens the
 // album in the grid. A shared album is looked at, copied and saved — never edited from here:
-// no Favorite, Hide, Delete or Remove in its menus or viewer, and Delete does nothing.
+// no Favorite, Hide, Delete or Remove in its menus or viewer, and Delete does nothing. Photos
+// are added to one you made: from disk inside it, or from the library with Add to Shared Album.
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
 const b = await engine.launch();
@@ -94,7 +95,12 @@ const albumAfterSync = async () => { await page.evaluate(() => window.__emit?.("
 await albumAfterSync();
 ok((await page.locator(".px-bar h1").innerText()) === "Wallpapers", "and stays open when a sync lands (it is in no album list of yours)");
 
-ok((await page.getByRole("button", { name: "Add Photos" }).count()) === 0, "no Add Photos in a shared album: it would add to your library, not the album");
+// One you made takes photos and videos from disk, straight into it, as icloud.com's Add does.
+ok((await page.getByRole("button", { name: "Add Photos" }).count()) === 1, "Add Photos in a shared album you made");
+await page.evaluate(() => { window.__pick = ["/home/u/Pictures/beach.jpg"]; });
+await page.getByRole("button", { name: "Add Photos" }).click();
+await page.waitForTimeout(300);
+ok(JSON.stringify(await page.evaluate(() => window.__photoUploadAlbums?.at(-1))) === '"SharedCollection-W"', "and what is added goes into that album, not only the library");
 // Looked at, never edited.
 await page.locator(".px-tile").first().click({ button: "right" });
 const menu = await page.locator(".row-menu").innerText();
@@ -110,6 +116,34 @@ const buttons = await page.locator(".px-viewer button[aria-label]").evaluateAll(
 ok(buttons.includes("Download") && !buttons.some((l) => /Favorite|Delete|Remove/.test(l ?? "")), `the viewer offers Download, not Favorite or Delete  ${JSON.stringify(buttons)}`);
 await page.keyboard.press("Escape");
 await page.waitForTimeout(250);
+
+// One shared with you takes nothing from here.
+await page.locator(".px-source", { hasText: "Shared Albums" }).click();
+await page.waitForTimeout(300);
+await page.locator(".px-albums-page .px-card", { hasText: "Family" }).click();
+await page.waitForTimeout(350);
+ok((await page.getByRole("button", { name: "Add Photos" }).count()) === 0, "no Add Photos in one shared with you: it would add to your library, not the album");
+
+// Add to Shared Album from the library, as icloud.com's: the albums you made, the photo there at once.
+await page.locator(".px-source", { hasText: "Library" }).click();
+await page.waitForTimeout(400);
+const first = page.locator(".px-tile").first();
+const firstId = await first.getAttribute("data-id");
+await first.click({ button: "right" });
+await page.locator(".row-menu [role=menuitem]", { hasText: "Add to Shared Album" }).hover();
+await page.waitForTimeout(200);
+const offered = await page.locator(".row-menu").last().innerText();
+ok(/Wallpapers/.test(offered) && !/Family/.test(offered), `it offers the shared albums you made, not ones shared with you  ${JSON.stringify(offered)}`);
+await page.locator(".row-menu [role=menuitem]", { hasText: "Wallpapers" }).click();
+await page.waitForTimeout(300);
+const add = await page.evaluate(() => window.__sharedAdds?.at(-1));
+ok(add?.zone === "SharedCollection-W" && add.ids.join() === firstId, `the photo goes to that album  ${JSON.stringify(add)}`);
+ok((await page.locator(".toast-host", { hasText: "Added to Wallpapers" }).count()) === 1, "and a toast says where it went");
+await page.locator(".px-source", { hasText: "Shared Albums" }).click();
+await page.waitForTimeout(300);
+await page.locator(".px-albums-page .px-card", { hasText: "Wallpapers" }).click();
+await page.waitForTimeout(400);
+ok((await page.locator(`.px-tile[data-id="${firstId}"]`).count()) === 1, "it shows in the album at once");
 
 // No albums: said plainly.
 await page.evaluate(() => { window.__shared = []; });

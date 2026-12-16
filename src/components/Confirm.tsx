@@ -80,6 +80,18 @@ export function ConfirmSheet<T>({
             if (e.key === "Escape") {
               e.stopPropagation();
               onCancel();
+              return;
+            }
+            if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+            if (!(e.target instanceof HTMLButtonElement)) return;
+            const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(".confirm-actions button"));
+            const index = buttons.indexOf(e.target);
+            if (index < 0) return;
+            const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+            if (direction) {
+              e.preventDefault();
+              e.stopPropagation();
+              buttons[(index + direction + buttons.length) % buttons.length].focus();
             }
           }}
         >

@@ -210,6 +210,20 @@ impl Service<'_> {
     }
 }
 
+/// `putAsset`'s body, as icloud.com builds it: into a shared album (a `SharedCollection-…`
+/// zone) the batch is the `assetBatchId` — the photos' post in the album, named the same —
+/// and into the library it is the `importGroup` (ui.main.js, photos3 2642Build18).
+fn asset_request(zone: &str, time_zone: &str, batch: &str, files: Value) -> Value {
+    let mut body = json!({ "zoneName": zone, "localTimeZoneId": time_zone, "files": files });
+    let key = if zone.starts_with(crate::shared_collections::ZONE_PREFIX) {
+        "assetBatchId"
+    } else {
+        "importGroup"
+    };
+    body[key] = json!(batch);
+    body
+}
+
 /// A file sent and made into a photo, Apple still finishing it: the job to ask about
 /// ([`job_states`]), and the photo it is making.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -458,17 +472,17 @@ pub async fn send(
     let (status, made) = service
         .call(
             "putAsset",
-            &json!({
-                "zoneName": library,
-                "localTimeZoneId": time_zone,
-                "importGroup": import_group,
-                "files": [{
+            &asset_request(
+                library,
+                time_zone,
+                import_group,
+                json!([{
                     "fileName": upload_name(name),
                     "lastModDate": modified_ms,
                     "timeZoneOffset": offset_minutes,
                     "singleFileUploadRequest": single,
-                }],
-            }),
+                }]),
+            ),
         )
         .await?;
     if status == 507 {
@@ -520,6 +534,19 @@ pub async fn send(
 
 #[cfg(test)]
 mod tests {
+
+    /// Into a shared album the batch goes as `assetBatchId` (the photo's post there, proven live
+    /// 13 Dec 2026), into the library as `importGroup`.
+    #[test]
+    fn a_shared_album_upload_names_its_batch_as_icloud_com_does() {
+        let album = super::asset_request("SharedCollection-A", "UTC", "B", json!([]));
+        assert_eq!(album["assetBatchId"], json!("B"));
+        assert!(album.get("importGroup").is_none());
+        let library = super::asset_request("PrimarySync", "UTC", "B", json!([]));
+        assert_eq!(library["importGroup"], json!("B"));
+        assert!(library.get("assetBatchId").is_none());
+        assert_eq!(library["zoneName"], json!("PrimarySync"));
+    }
 
     /// Every job asked about in one request, each answered as Apple has it: done, still
     /// working, or failed; one Apple doesn't mention is still working.

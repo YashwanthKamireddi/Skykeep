@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { Portal } from "./Portal";
 import { useTypeSelect } from "./RowMenu";
 
 /** `divider` draws a rule above the choice, setting it apart from the ones before it;
  *  `disabled` shows a choice greyed, as a Mac menu shows one that cannot be taken here. */
 export type PickerOption = { value: string; label: string; divider?: boolean; disabled?: boolean };
+
+/** A menu row's classes: lit, set apart by a rule, greyed; none, no attribute. */
+function rowClass(lit: boolean, option: PickerOption): string | undefined {
+  return [lit ? "is-active" : "", option.divider ? "has-divider" : "", option.disabled ? "is-disabled" : ""].join(" ").trim() || undefined;
+}
 
 /**
  * A pop-up button, in the shape macOS actually uses.
@@ -67,7 +72,8 @@ export function Picker({
    */
   const menu = useRef<HTMLUListElement | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
-  useLayoutEffect(() => {
+  // On opening only: what is chosen does not move the menu while it is open.
+  const placeMenu = useEffectEvent(() => {
     if (!open || !menu.current || !button.current) {
       setPlace(null);
       return;
@@ -99,16 +105,15 @@ export function Picker({
     setPlace({ left, top, width, maxHeight });
     // Taller than the window: scrolled so the chosen row is in view.
     if (chosen && list.scrollHeight > maxHeight) list.scrollTop = Math.max(0, rowTop - (b.top - top));
-    // On opening only: what is chosen does not move the menu while it is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  });
+  useLayoutEffect(() => placeMenu(), [open]);
 
   const close = useCallback(
     (restoreFocus: boolean) => {
       setOpen(false);
       if (restoreFocus) button.current?.focus();
     },
-    []
+    [setOpen]
   );
 
   const choose = useCallback(
@@ -152,13 +157,13 @@ export function Picker({
   useEffect(() => {
     if (shown && byKeyboard.current) items.current[active]?.focus({ preventScroll: true });
   }, [shown, active]);
+  // Only on opening.
+  const focusOpened = useEffectEvent(() => {
+    byKeyboard.current = true;
+    items.current[active]?.focus({ preventScroll: true });
+  });
   useEffect(() => {
-    if (shown) {
-      byKeyboard.current = true;
-      items.current[active]?.focus({ preventScroll: true });
-    }
-    // Only on opening.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (shown) focusOpened();
   }, [shown]);
 
   // Clicking anywhere else dismisses the menu, which is what every menu does.
@@ -189,7 +194,7 @@ export function Picker({
       window.removeEventListener("resize", onLeave);
       window.removeEventListener("blur", onLeave);
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   const typeSelect = useTypeSelect(() => options.map((o) => o.label));
   const onListKey = (e: React.KeyboardEvent) => {
@@ -285,7 +290,7 @@ export function Picker({
               aria-selected={option.value === value}
               aria-disabled={option.disabled || undefined}
               tabIndex={index === active ? 0 : -1}
-              className={[lit && index === active ? "is-active" : "", option.divider ? "has-divider" : "", option.disabled ? "is-disabled" : ""].join(" ").trim() || undefined}
+              className={rowClass(lit && index === active, option)}
               onKeyDown={onListKey}
               onClick={() => choose(index)}
               // The pointer highlights a row only once it moves. The menu opens over the

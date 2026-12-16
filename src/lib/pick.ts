@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 /**
  * The system's open and save dialogs, shown by the app's Rust side. A file chosen here is the
  * only kind (with one dropped on the window, or opened with Skykeep) that the commands which
- * read or write files will accept: the window itself cannot name a file (src-tauri/src/grants.rs).
+ * read or write files will accept: the window itself cannot name a file (crates/quince-desktop/src/grants.rs).
  */
 type PickFilter = { name: string; extensions: string[] };
 

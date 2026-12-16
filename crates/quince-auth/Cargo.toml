@@ -1,6 +1,6 @@
 [package]
 name = "quince-auth"
-version = "0.1.60"
+version = "0.2.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -54,6 +54,8 @@ keyring = { version = "3", default-features = false, features = ["sync-secret-se
 # Linux talks to the Secret Service itself, over one connection (session.rs, `secret_service`):
 # the keyring crate's connection per call crashes gnome-keyring 50 and 51.
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
+# The security key's wait for a touch: poll(2) with a deadline (fido.rs).
+libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }

@@ -45,6 +45,12 @@ export function timeText(date: Date, options: Intl.DateTimeFormatOptions): strin
   return formatter(options).format(date);
 }
 
+/** From `start` to `end`, written as the language writes a span ("Dec 15 – 17, 2026",
+ * "Dec 15, 2026, 9:00 – 10:00 AM"), one date when both fall on it. */
+export function rangeText(start: Date, end: Date, options: Intl.DateTimeFormatOptions): string {
+  return formatter(options).formatRange(start, end);
+}
+
 /** A number as two digits, as a date field writes its month, day, hour and minute ("07"). */
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 

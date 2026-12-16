@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Mark } from "../components/Mark";
 import { CodeInput } from "../components/CodeInput";
 import { StatusLine } from "../components/StatusLine";
@@ -35,6 +35,17 @@ export function CodeEntry({
     api.twoFactorOptions().then(setOptions).catch(() => setOptions(null));
   }, []);
 
+  async function run(action: () => Promise<void>, done: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    await action().then(
+      () => setNotice(done || null),
+      (err: unknown) => setError(sentence(messageOf(err))),
+    );
+    setBusy(false);
+  }
+
   /** Apple has been asked for this sign-in's code. */
   const [asked, setAsked] = useState(request === undefined);
   const askForCode = () =>
@@ -42,10 +53,11 @@ export function CodeEntry({
       await api.requestCode();
       setAsked(true);
     }, "");
-  useEffect(() => {
+  // Once, as the screen opens.
+  const askAtOpen = useEffectEvent(() => {
     if (request === "now") void askForCode();
-    // Once, as the screen opens.
-  }, []);
+  });
+  useEffect(() => askAtOpen(), []);
 
   // If Apple pushed to nothing, say so immediately rather than letting someone wait.
   const nothingSent = options?.trustedDeviceCount === 0;
@@ -84,22 +96,52 @@ export function CodeEntry({
     }
   }
 
-  async function run(action: () => Promise<void>, done: string) {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await action();
-      setNotice(done || null);
-    } catch (err) {
-      setError(sentence(messageOf(err)));
-    } finally {
-      setBusy(false);
-    }
+  // An account that signs in with a security key gets no code: Apple asks for the key. Where
+  // this build can ask a key, it does, once the person says the key is in (issue #591).
+  if (options?.securityKey && options.securityKeySupported) {
+    return (
+      <div className="sheet enter-sheet" aria-busy={verifying}>
+        <Mark className="mark" />
+        <h1>{t("codeEntry.securityKeyUseTitle")}</h1>
+        <p className="lede">{t("codeEntry.securityKeyUseLede")}</p>
+        <button
+          className="primary"
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              setVerifying(true);
+              await api.signInWithSecurityKey().finally(() => setVerifying(false));
+              onVerified();
+            }, "")
+          }
+        >
+          {t("codeEntry.securityKeyContinue")}
+        </button>
+        <div className="sheet-status">
+          {verifying ? (
+            <StatusLine tone="pending">{t("codeEntry.securityKeyWaiting")}</StatusLine>
+          ) : error ? (
+            <StatusLine tone="error">{error}</StatusLine>
+          ) : null}
+        </div>
+        {verifying && (
+          // The wait for a touch given up: the key is told to stop, as it is on a Mac.
+          <button className="link" type="button" onClick={() => void api.cancelSecurityKey()}>
+            {t("common.cancel")}
+          </button>
+        )}
+        <div className="sheet-foot">
+          <p className="assurance">{t("codeEntry.staySignedInAssurance")}</p>
+          <button className="link" type="button" onClick={onCancel} disabled={verifying}>
+            {t("codeEntry.useDifferentAccount")}
+          </button>
+        </div>
+      </div>
+    );
   }
 
-  // An account that signs in with a security key gets no code: Apple asks for the key. Said
-  // plainly, rather than a code screen waiting for something that never comes.
+  // Where it can't, said plainly, rather than a code screen waiting for something that never comes.
   if (options?.securityKey) {
     return (
       <div className="sheet enter-sheet">

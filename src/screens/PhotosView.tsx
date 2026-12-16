@@ -3,17 +3,16 @@
  * for how many across; a photo opens on a dark stage with the arrows to go through them. Everything draws from the local library at once; thumbnails come
  * from the disk cache and are fetched once.
  */
-import { dateLocale } from "../lib/when";
-import { useHourCycle, withHourCycle } from "../lib/hourCycle";
-import { t, activeLanguage, plural, useI18n, type Key } from "../lib/i18n";
+import { useI18n, type Key, type Words } from "../lib/i18n";
+import { useClock } from "../lib/when";
 import { AppFoot } from "../components/AppFoot";
 import { useUndoDelete } from "../lib/undo";
 import { putAway, watchNear } from "../lib/near";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { pickOpen } from "../lib/pick";
-import { ChevronLeft, ChevronRight, Ellipsis, GalleryThumbnails, CopyMinus, CopyPlus, Download, Clock, Heart, ImagePlus, Images, Info, Minus, Play, Plus, RotateCcw, Scan, Trash2, EyeOff, Lock, ArrowDownUp, MonitorPlay, Square, RectangleHorizontal, Star, Layers, SquareStack, Folder as FolderIcon, Aperture, Video, X, CalendarDays, Maximize2, Minimize2, Users, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, GalleryThumbnails, CopyMinus, CopyPlus, Download, Clock, Heart, ImagePlus, Images, Info, Minus, Play, Plus, RotateCcw, Scan, Trash2, EyeOff, Lock, ArrowDownUp, MonitorPlay, Square, RectangleHorizontal, Star, Layers, SquareStack, Folder as FolderIcon, Aperture, Video, X, CalendarDays, Maximize2, Minimize2, Users, CircleDot, FileImage, Film, type LucideIcon } from "lucide-react";
 import {
   api,
   messageOf,
@@ -22,11 +21,13 @@ import {
   PHOTO_UPLOAD,
   type Photo,
   type PhotoAlbum,
+  type DeletedAlbum,
   type PhotoMonth,
   type PhotoOrder,
   type PhotoLibrary,
   type PhotoSource,
   type PhotoView,
+  type SharedAlbum,
   type UploadEvent,
   turnStyle,
   type Turn,
@@ -60,6 +61,8 @@ import { carryPicture } from "../lib/dragPicture";
 import { useOutbox } from "../lib/outbox";
 import { Unsent } from "../components/Unsent";
 import { clickIntent, doubleClickOpens } from "../lib/clicks";
+import { startPhotosDownload } from "../lib/downloads";
+import { DownloadTray } from "../components/DownloadTray";
 
 /** A photo's day and time, as `toLocaleString()` writes them by default, named so the clock
  *  chosen (hourCycle.ts) can be added. */
@@ -81,9 +84,13 @@ const VIEWS: { key: PhotoView; label: Key; Icon: LucideIcon }[] = [
 /** Photos' Media Types: the library by what kind of picture each is. */
 const MEDIA: typeof VIEWS = [
   { key: "videos", label: "photos.views.videos", Icon: Video },
+  { key: "livePhotos", label: "photos.views.livePhotos", Icon: CircleDot },
   { key: "portrait", label: "photos.views.portrait", Icon: Aperture },
   { key: "panoramas", label: "photos.views.panoramas", Icon: RectangleHorizontal },
+  { key: "bursts", label: "photos.views.bursts", Icon: SquareStack },
   { key: "screenshots", label: "photos.views.screenshots", Icon: Scan },
+  { key: "raw", label: "photos.views.raw", Icon: FileImage },
+  { key: "animated", label: "photos.views.animated", Icon: Film },
 ];
 /** Photos' Utilities: what is kept out of the library. */
 const UTILITIES: typeof VIEWS = [
@@ -121,14 +128,14 @@ const AlbumGlyph = () => (
 );
 
 /** "3 Photos Selected", "1 Video Selected", "5 Items Selected" — Photos' words. */
-const pickedWords = (kinds: Photo["kind"][]) => {
+const pickedWords = ({ t, plural }: Words, kinds: Photo["kind"][]) => {
   const videos = kinds.filter((k) => k === "video").length;
   const n = kinds.length;
   const noun = videos === 0 ? "Photo" : videos === n ? "Video" : "Item"; // i18n: key part (photos.*Photo / *Video / *Item)
   return t(`photos.selected${noun}${plural(n)}`, { count: n.toLocaleString() });
 };
 /** "340 photos", "12 videos", "352 items" — what a batch being received holds. */
-const receivingWords = (n: number, videos: number) => {
+const receivingWords = ({ t, plural }: Words, n: number, videos: number) => {
   const noun = videos === 0 ? "Photo" : videos === n ? "Video" : "Item"; // i18n: key part (photos.*Photo / *Video / *Item)
   return t(`photos.receiving${noun}${plural(n)}`, { count: n.toLocaleString() });
 };
@@ -156,6 +163,13 @@ const orderOf = (view: PhotoView, album: PhotoAlbum | null, query: string, sorts
 const sameOrder = (a: Sort | null, b: Sort | null) => a?.by === b?.by && a?.oldest === b?.oldest;
 /** A delete Undo can take back: the photos, and the view they left as it was drawn then. */
 type PhotosDeleted = { ids: string[]; before: PhotoList | null; where: { view: PhotoView; album: PhotoAlbum | null; query: string; order: Sort | null } };
+type AlbumEntry = [PhotoAlbum, number, (string | null)?];
+/** What Undo takes back in Photos: photos deleted, photos removed from an album (and where
+ *  each was, once Apple has answered), or albums deleted (as Apple answered). */
+type Undoable =
+  | { photos: PhotosDeleted }
+  | { removed: { album: PhotoAlbum; ids: string[]; before: PhotoList | null; were: Promise<[string, number][]> } }
+  | { albums: { before: AlbumEntry[]; gone: Promise<DeletedAlbum[]> } };
 const sortKey = (p: Photo, by: Sort["by"]) => (by === "added" ? (p.addedAt ?? p.takenAt) : p.takenAt);
 const readSorts = (): Partial<Record<PhotoView, Sort>> => {
   try {
@@ -167,15 +181,16 @@ const readSorts = (): Partial<Record<PhotoView, Sort>> => {
 
 /**
  * How long a photo in Recently Deleted has left, in Photos' words: "29 days left" (or, on a
- * tile, "29 days"), then hours, then minutes; red under four days, as Photos turns it.
+ * tile, "29 days"), then hours, then minutes; red under four days, as Photos turns it. `now`
+ * is the screen's clock (useClock), which moves on at midnight.
  */
-const timeLeft = (p: Photo, compact: boolean) => {
+const timeLeft = ({ t, lang }: Words, p: Photo, compact: boolean, now: number) => {
   if (!p.expungeAt) return null;
-  const ms = Math.max(0, p.expungeAt * 1000 - Date.now());
+  const ms = Math.max(0, p.expungeAt * 1000 - now);
   const [unit, size] = ms >= 86_400_000 ? (["day", 86_400_000] as const) : ms >= 3_600_000 ? (["hour", 3_600_000] as const) : (["minute", 60_000] as const);
   const n = Math.max(1, Math.floor(ms / size));
   // "29 days", "3 Stunden", "5 分钟": the unit and its plural in the language shown.
-  const time = new Intl.NumberFormat(activeLanguage(), { style: "unit", unit, unitDisplay: "long" }).format(n);
+  const time = new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "long" }).format(n);
   return { words: compact ? time : t("photos.timeLeft", { time }), soon: ms < 4 * 86_400_000 };
 };
 
@@ -201,20 +216,58 @@ const fitFrame = (p: Photo): React.CSSProperties =>
  * wider in the middle; a click goes to it. Only the sixty or so nearest are built, and the
  * strip moves at once to keep the one shown in the middle (animated, it flickered on his screen).
  */
+/**
+ * A grid's months with each one's items as last drawn, by its key: an array kept when a read
+ * leaves that month's photos and their places the same, so the month draws nothing again for
+ * it (see sameMonth). One record per store, so per screen.
+ */
+const lastItems = new WeakMap<PhotoStore, Map<string, Item[]>>();
+function keptItems<M extends { key: string; items: Item[] }>(store: PhotoStore, out: M[]): M[] {
+  const was = lastItems.get(store);
+  const now = new Map<string, Item[]>();
+  for (const m of out) {
+    const old = was?.get(m.key);
+    if (old && old.length === m.items.length && old.every((x, i) => x.id === m.items[i].id && x.index === m.items[i].index)) m.items = old;
+    now.set(m.key, m.items);
+  }
+  lastItems.set(store, now);
+  return out;
+}
+
+/**
+ * The photos `from`–`to` of a list as the store has them now: the same array until one of them
+ * changes (a page lands, a heart), so a view drawing from it as its store snapshot draws again
+ * for that and nothing else. Each reader keeps its own last read, by list.
+ */
+type RangeRead = WeakMap<PhotoList, { version: number; from: number; to: number; photos: (Photo | undefined)[] }>;
+function photosIn(reads: RangeRead, list: PhotoList, from: number, to: number): (Photo | undefined)[] {
+  const was = reads.get(list);
+  if (was && was.version === list.store.version && was.from === from && was.to === to) return was.photos;
+  const photos: (Photo | undefined)[] = [];
+  for (let i = from; i <= to; i++) photos.push(list.at(i));
+  const kept = was && was.from === from && was.to === to && was.photos.every((p, k) => p === photos[k]) ? was.photos : photos;
+  reads.set(list, { version: list.store.version, from, to, photos: kept });
+  return kept;
+}
+const stripRead: RangeRead = new WeakMap();
+const viewerRead: RangeRead = new WeakMap();
+const NONE: (Photo | undefined)[] = [];
+
 const SLIP = 26;
 const SHOWN = 54;
 const GAP = 2;
 const REACH = 30;
 function Filmstrip({ photos, at, onPick }: { photos: PhotoList; at: number; onPick: (index: number) => void }) {
-  // Its slips' photos as they land: the screen no longer draws again for every page (see
-  // PhotosView's store subscription), so the strip watches the store itself.
-  useSyncExternalStore(photos.store.subscribe, () => photos.store.version);
+  const { t } = useI18n();
   // Enough either side to fill the window's width and more, so a slip is always built (and its
   // picture decoded) before it can be seen: built at the edge of the screen, slips came in
   // blank and filled in as each step was taken.
   const reach = Math.max(REACH, Math.ceil(window.innerWidth / (SLIP + GAP) / 2) + 12);
   const from = Math.max(0, at - reach);
   const to = Math.min(photos.length - 1, at + reach);
+  // Its slips' photos as they land: the screen no longer draws again for every page (see
+  // PhotosView's store subscription), so the strip watches the store itself.
+  const here = useSyncExternalStore(photos.store.subscribe, () => photosIn(stripRead, photos, from, to));
   // Each slip has its place by its index in the whole library, so the slips built as the
   // window moves along never jump; the strip is placed to put the shown one's centre in the middle.
   const shift = -(at * (SLIP + GAP) + SHOWN / 2);
@@ -225,15 +278,11 @@ function Filmstrip({ photos, at, onPick }: { photos: PhotoList; at: number; onPi
     void photos.need(from, to);
     return release;
   }, [photos, from, to]);
-  const slips = [];
-  for (let i = from; i <= to; i++) {
-    const p = photos.at(i);
+  const slips = here.map((p, k) => {
+    const i = from + k;
     const place = { transform: `translateX(${i * (SLIP + GAP) + (i > at ? SHOWN - SLIP : 0)}px)` };
-    if (!p) {
-      slips.push(<span key={photos.ids[i]} className="px-slip is-waiting" style={place} aria-hidden="true" />);
-      continue;
-    }
-    slips.push(
+    if (!p) return <span key={photos.ids[i]} className="px-slip is-waiting" style={place} aria-hidden="true" />;
+    return (
       <button
         key={p.id}
         data-id={p.id}
@@ -249,9 +298,9 @@ function Filmstrip({ photos, at, onPick }: { photos: PhotoList; at: number; onPi
         {/* One size for every slip, shown or not, so a step never asks for a new picture; decoded
             before it is drawn (they are small), so none appears blank first. */}
         <img src={fitSrc(p, SHOWN * 2 * (window.devicePixelRatio || 1))} alt="" decoding="async" draggable={false} />
-      </button>,
+      </button>
     );
-  }
+  });
   // A wheel or a two-finger swipe over the strip skims through the photos, as in Photos: one
   // photo every 40 pixels of scroll, a fling several.
   const spun = useRef(0);
@@ -303,9 +352,9 @@ let resting: number | undefined;
 const warming = new Map<string, Promise<boolean>>();
 /** The viewer's stage, in CSS pixels, as last measured (a guess from the window before). */
 let stageBox = { w: 0, h: 0 };
-/** The picture the viewer shows for a photo: the size its stage draws it at. */
-function viewSrc(p: Photo): string {
-  const box = stageBox.w ? stageBox : { w: Math.max(320, window.innerWidth - 400), h: Math.max(240, window.innerHeight - 140) };
+/** The picture the viewer shows for a photo: the size its stage (`stage`, as measured) draws it at. */
+function viewSrc(p: Photo, stage = stageBox): string {
+  const box = stage.w ? stage : { w: Math.max(320, window.innerWidth - 400), h: Math.max(240, window.innerHeight - 140) };
   const r = p.width && p.height ? p.width / p.height : 4 / 3;
   const w = Math.min(box.w, box.h * r, (p.width || 4000) * 1.5);
   return fitSrc(p, Math.max(w, w / r) * (window.devicePixelRatio || 1));
@@ -346,6 +395,90 @@ function warm(p: Photo): Promise<boolean> {
   }
   return ready;
 }
+
+/**
+ * Copy, as in Photos: the photo on the clipboard as a picture, to paste into any app. One
+ * picture — the clipboard holds one, on Linux and Windows alike — so with several chosen it
+ * is the first photo of them (a video is never copied). Quiet: "Copied" once it is there, and
+ * a word while it is made only when that takes a moment (a large HEIC, or one not here yet).
+ * `latest` says whether this is still the last copy asked for: only that one speaks.
+ */
+async function copyPhoto(store: PhotoStore, ids: string[], { t }: Words, latest: () => boolean, failed: (e: unknown) => void) {
+  let picked: Photo | undefined;
+  try {
+    picked = (await store.load(ids)).find((x) => x.kind !== "video");
+  } catch (e) {
+    failed(e);
+    return;
+  }
+  if (!picked) return;
+  let waitNote = 0;
+  const slow = window.setTimeout(() => {
+    waitNote = toast({ message: t("photos.copyingPhoto"), duration: null });
+  }, 300);
+  try {
+    const png = await api.photoCopy(picked.id);
+    // Not on Linux or Windows, where the app has put it there itself: the webview's own
+    // clipboard, which takes a PNG as the system's picture.
+    if (png.byteLength) await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
+    if (latest()) toast({ message: ids.length > 1 ? t("photos.copiedFirst") : t("photos.copied"), tone: "done" });
+  } catch (e) {
+    if (latest()) failed(e);
+  } finally {
+    window.clearTimeout(slow);
+    if (waitNote) dismissToast(waitNote);
+  }
+}
+
+/** Photos saved to Downloads one after another, as `want` asks; the last one saved. */
+async function downloadAll(list: string[], want: Want): Promise<string> {
+  let last = "";
+  for (const id of list) last = await api.photoDownload(id, want);
+  return last;
+}
+
+/** A setting kept on this machine; null where it can't be read. */
+function readKept(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+/** A setting kept on this machine, or for this run only where it can't be written. */
+function keep(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // For this run only.
+  }
+}
+/** Which of the sidebar's branches are open — Albums and Media Types — as kept. */
+function readBranches(): { albums: boolean; media: boolean } {
+  try {
+    return { albums: true, media: true, ...JSON.parse(readKept("quince.photos.branches") ?? "{}") };
+  } catch {
+    return { albums: true, media: true };
+  }
+}
+
+/** Photos changed here a moment ago, by id, for each screen (by its store): one coming back
+ *  from Apple is no arrival. */
+const ownChanges = new WeakMap<PhotoStore, Map<string, number>>();
+function touchOwn(store: PhotoStore, ids: Iterable<string>) {
+  let own = ownChanges.get(store);
+  if (!own) ownChanges.set(store, (own = new Map()));
+  const now = Date.now();
+  for (const id of ids) own.set(id, now);
+  for (const [id, at] of own) if (now - at > 120_000) own.delete(id);
+}
+const changedHere = (store: PhotoStore, id: string) => ownChanges.get(store)?.has(id) ?? false;
+
+/** The files being sent from here, by name: each lands in the library as a photo of that name. */
+const ownNames = (uploads: UploadStore) => new Set(uploads.list().filter((u) => u.state !== "failed" && u.state !== "cancelled").map((u) => u.name));
+
+/** Every tile lifted for a photo's flight put back. */
+const land = () => document.querySelectorAll(".px-tile[data-lifted]").forEach((t) => t.removeAttribute("data-lifted"));
 
 /** A tile's picture: the size it is drawn at — the whole cell when fitted, cropped to fill it
  *  as a square (so its longer side reaches past the cell). */
@@ -399,8 +532,8 @@ const Tile = memo(function Tile({
   act: Acts;
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
-  const born = useRef(performance.now());
+  const { dateLocale, plural, t, withHourCycle } = useI18n();
+  const [born] = useState(() => performance.now());
   // Just arrived from the phone: its picture fades in once, briefly — the one thing that moves.
   const arriving = useRef<boolean | null>(null);
   if (arriving.current === null) arriving.current = justArrived(photo.id);
@@ -502,7 +635,7 @@ const Tile = memo(function Tile({
           // Never made: the thumbnail stays.
           onLoad={(e) => {
             landed.current = true;
-            e.currentTarget.dataset.in = performance.now() - born.current > 80 ? "fade" : "now";
+            e.currentTarget.dataset.in = performance.now() - born > 80 ? "fade" : "now";
             if (arriving.current) {
               arriving.current = false;
               fadeIn(e.currentTarget, { duration: 120 });
@@ -572,7 +705,7 @@ function sameMonth(a: MonthProps, b: MonthProps): boolean {
   // same (its items kept, see PhotosView's months) draws the same from it: each read once drew
   // every built month again, for a change somewhere else or none at all.
   if (a.list !== b.list && (a.items !== b.items || a.list.store !== b.list.store)) return false;
-  if (a.label !== b.label || a.view !== b.view || a.month !== b.month || a.items !== b.items || a.deleted !== b.deleted || a.eager !== b.eager || a.fromEnd !== b.fromEnd || a.across !== b.across
+  if (a.now !== b.now || a.label !== b.label || a.view !== b.view || a.month !== b.month || a.items !== b.items || a.deleted !== b.deleted || a.eager !== b.eager || a.fromEnd !== b.fromEnd || a.across !== b.across
     || a.fit !== b.fit || a.cell !== b.cell || a.act !== b.act) return false;
   if (a.chosen !== b.chosen) {
     // Only the photos whose selection changed are looked at (worked out once per change, not
@@ -616,6 +749,37 @@ function photosArea(sec: HTMLElement): { top: number; height: number } {
  * came near: the work a fast scroll asks for is spread over frames instead of landing in one.
  */
 const BUILD_TILES = 28;
+
+/**
+ * What a month draws from the store: how many of its photos are here in a row from the end it
+ * is seen from (`ready`), how many in all, and the photos themselves, in its items' order. The
+ * same object until one of those changes or one of its photos changes (a heart): read as its
+ * store snapshot, a page landing elsewhere draws nothing here.
+ */
+type MonthRead = { ready: number; here: number; photos: (Photo | undefined)[] };
+const NOTHING_READ: MonthRead = { ready: 0, here: 0, photos: [] };
+const monthReads = new WeakMap<Item[], { store: PhotoStore; version: number; tail: boolean; sig: string; read: MonthRead }>();
+function monthRead(store: PhotoStore, items: Item[], tail: boolean): MonthRead {
+  const was = monthReads.get(items);
+  if (was && was.store === store && was.version === store.version && was.tail === tail) return was.read;
+  // How many from its start are here, how many in all, and each one's change count: a photo
+  // read again or changed here (a heart) draws its tile again, and nothing else does.
+  let ready = 0;
+  let here = 0;
+  let turns = 0;
+  const n = items.length;
+  for (let k = 0; k < n; k++) {
+    const { id } = items[tail ? n - 1 - k : k];
+    if (!store.get(id)) continue;
+    if (here === ready) ready++;
+    here++;
+    turns += store.turns(id);
+  }
+  const sig = `${ready}:${here}:${turns}`;
+  const read = was && was.store === store && was.tail === tail && was.sig === sig ? was.read : { ready, here, photos: items.map(({ id }) => store.get(id)) };
+  monthReads.set(items, { store, version: store.version, tail, sig, read });
+  return read;
+}
 const builds: (() => boolean)[] = [];
 let buildFrame = 0;
 function buildSoon(job: () => boolean) {
@@ -634,6 +798,8 @@ function buildNext() {
 type Item = { id: string; index: number };
 
 type MonthProps = {
+  /** The screen's clock (useClock), for Recently Deleted's time left; 0 in any other view. */
+  now: number;
   label: string;
   /** The view it is drawn in (see Month's `whole`). */
   view: string;
@@ -654,6 +820,7 @@ type MonthProps = {
 };
 
 const Month = memo(function Month({
+  now,
   label,
   view,
   month,
@@ -669,6 +836,7 @@ const Month = memo(function Month({
   cell,
   act,
 }: {
+  now: number;
   label: string;
   view: string;
   month: string;
@@ -686,6 +854,7 @@ const Month = memo(function Month({
   cell: number;
   act: Acts;
 }) {
+  const words = useI18n();
   const ref = useRef<HTMLElement | null>(null);
   // How many of its photos are built: all at once for the first months, and for the rest a few
   // rows a frame once the month comes near (see buildSoon). Built whole in one go, a month of a
@@ -705,48 +874,24 @@ const Month = memo(function Month({
   // made (the sort turned while it stayed on screen); any other, the side it was met from.
   const tail = eager ? fromEnd : metFromBelow;
   const tailNow = useRef(tail);
-  tailNow.current = tail;
   // Once built whole, it stays whole as it grows: a photo arriving in it is drawn with the rest,
   // where its last row used to go back to the placeholder. Whole for the view it was built in —
   // another view's month of the same name builds a few rows a frame, as a new month does.
-  const whole = useRef<string | null>(null);
-  if (builtTo >= items.length) whole.current = view;
-  const built = whole.current === view ? items.length : builtTo;
+  const [wholeIn, setWholeIn] = useState<string | null>(null);
+  if (builtTo >= items.length && wholeIn !== view) setWholeIn(view);
+  const built = wholeIn === view || builtTo >= items.length ? items.length : builtTo;
   const builtNow = useRef(built);
-  builtNow.current = built;
   const step = useRef(across);
-  step.current = across;
   /*
    * Its photos, a page at a time, fetched once it comes near (the first months at once) and
    * again whenever it comes back near after they were let go (see photos/list). Until then it
    * has only its ids, and draws as one block exactly as tall as its rows will be.
    */
   const [near, setNear] = useState(eager);
-  const seen = useRef<{ version: number; items: Item[] | null; sig: string }>({ version: -1, items: null, sig: "" });
   // Watched once near, or once it has begun to build (its own watcher saw it first).
   const watching = near || built > 0;
-  const sig = useSyncExternalStore(list.store.subscribe, () => {
-    if (!watching) return "";
-    const store = list.store;
-    if (seen.current.version === store.version && seen.current.items === items) return seen.current.sig;
-    // How many from its start are here, how many in all, and each one's change count: a photo
-    // read again or changed here (a heart) draws its tile again, and nothing else does.
-    // Ready: how many are here in a row from the end it is seen from.
-    let ready = 0;
-    let here = 0;
-    let turns = 0;
-    const n = items.length;
-    for (let k = 0; k < n; k++) {
-      const { id } = items[tail ? n - 1 - k : k];
-      if (!store.get(id)) continue;
-      if (here === ready) ready++;
-      here++;
-      turns += store.turns(id);
-    }
-    seen.current = { version: store.version, items, sig: `${ready}:${here}:${turns}` };
-    return seen.current.sig;
-  });
-  const [ready, here] = watching ? sig.split(":").map((n) => Number(n || 0)) : [0, 0];
+  const seen = useSyncExternalStore(list.store.subscribe, () => (watching ? monthRead(list.store, items, tail) : NOTHING_READ));
+  const { ready, here } = seen;
   useEffect(() => {
     if (eager && items.length) void list.need(items[0].index, items[items.length - 1].index);
   }, [eager, list, items]);
@@ -842,9 +987,15 @@ const Month = memo(function Month({
   // five hundred observers torn down and made again (three thousand by day), and every one of
   // them answered at once. A new read of its photos is taken up by the effect below instead.
   const itemsNow = useRef(items);
-  itemsNow.current = items;
   const listNow = useRef(list);
-  listNow.current = list;
+  // What its watchers and its building read, as of the last commit: they run between frames.
+  useLayoutEffect(() => {
+    tailNow.current = tail;
+    builtNow.current = built;
+    step.current = across;
+    itemsNow.current = items;
+    listNow.current = list;
+  });
   const close = useRef(false);
   const build = useRef<() => void>(() => {});
   /**
@@ -852,12 +1003,11 @@ const Month = memo(function Month({
    * it may show them (photos/list `hold`, #84); let go to the store's limit once it is far.
    */
   const holding = useRef<(() => void) | null>(null);
-  const holdNow = useRef(() => {});
-  holdNow.current = () => {
+  const holdNow = useEffectEvent(() => {
     const was = holding.current;
     holding.current = close.current && items.length ? list.store.hold(items.map((i) => i.id)) : null;
     was?.();
-  };
+  });
   useEffect(() => {
     const el = ref.current;
     let gone = false;
@@ -891,7 +1041,7 @@ const Month = memo(function Month({
     const root = el.closest(".px-scroll");
     const stop = watchNear(el, root, "4000px 0px", (on) => {
       close.current = on;
-      holdNow.current();
+      holdNow();
       if (!on) return;
       // Not begun yet: built from the side the view is on. Its top above the view's top, the
       // view is at (or coming up from) its lower part. From its foot whenever its top was above,
@@ -935,7 +1085,7 @@ const Month = memo(function Month({
   // ones asked for, and built on from where it was.
   useEffect(() => {
     if (!close.current || !items.length) return;
-    holdNow.current();
+    holdNow();
     void list.need(items[0].index, items[items.length - 1].index);
     build.current();
   }, [list, items]);
@@ -945,7 +1095,7 @@ const Month = memo(function Month({
   // the tiles around it stay as they are. Stopping at it, the grid went back to its placeholder
   // and every tile was made again when it came — the grey flash of a photo arriving. Only a month
   // whose photos have all been let go (far off, see photos/list) goes back to its block.
-  const showing = useRef(false);
+  const [showing, setShowing] = useState(false);
   // A month longer than the store keeps shows once its photos begin to arrive, not once every
   // one from its start is here: opened at its foot (where Photos opens, on the newest), a month
   // of 4,000 screenshots waited for all of them in order, a blank block, for longer than the
@@ -953,7 +1103,7 @@ const Month = memo(function Month({
   // Built outward from inside, it shows as it is built: what it shows first is in the middle,
   // never a run from its start.
   const midway = from !== null && !tail;
-  const upTo = (showing.current || items.length > KEEP || midway) && here > 0 ? built : Math.min(built, ready);
+  const upTo = (showing || items.length > KEEP || midway) && here > 0 ? built : Math.min(built, ready);
   // What is shown, `lo` to before `hi`, on whole rows of the finished grid, so no tile moves
   // when the rest is built in around it: from its start, whole rows; from its end, everything
   // after the first whole row boundary that leaves `upTo` shown; from inside, half the rows
@@ -973,6 +1123,7 @@ const Month = memo(function Month({
     else hi = rows * across;
   }
   const live = hi > lo;
+  if (live !== showing) setShowing(live);
   const shownItems = lo === 0 && hi === n ? items : items.slice(lo, hi);
   // Not built yet (far from the screen): one block as tall as its rows will be, its tiles
   // painted on it as plain boxes, so a fast scroll shows photos on their way — never an empty
@@ -985,17 +1136,16 @@ const Month = memo(function Month({
         <i className="px-later-in" />
       </div>
     ) : null;
-  showing.current = live;
   return (
     <section ref={ref} className="px-month" aria-label={label || undefined} data-month={month || undefined}>
       {label && <h2 className="px-month-title">{label}</h2>}
       {later(live ? lo : 0)}
       {live && (
         <div className="px-grid" role="listbox" aria-multiselectable="true" aria-label={label || "Photos"}>
-          {shownItems.map(({ id, index }) => {
-            const photo = list.store.get(id);
+          {shownItems.map(({ id, index }, k) => {
+            const photo = seen.photos[lo + k];
             if (!photo) return <div key={id} className="px-ph" aria-hidden="true" />;
-            const t = deleted ? timeLeft(photo, true) : null;
+            const t = deleted ? timeLeft(words, photo, true, now) : null;
             return (
               <Tile
                 key={photo.id}
@@ -1021,7 +1171,10 @@ const Month = memo(function Month({
 
 export function PhotosView() {
   // Read through the hook so the screen draws again when the language changes.
-  const { t } = useI18n();
+  const words = useI18n();
+  const { t, plural, withHourCycle, lang } = words;
+  // The day, for Recently Deleted's time left: moved on at midnight.
+  const now = useClock();
   const revision = useRevision("photos");
   /** Flag changes on their way to Apple, and those it turned down (kept, to send again). */
   const outbox = useOutbox("photos");
@@ -1032,26 +1185,21 @@ export function PhotosView() {
   /** An album open instead of a view. */
   const [album, setAlbum] = useState<PhotoAlbum | null>(null);
   const [albums, setAlbums] = useState<[PhotoAlbum, number, (string | null)?][]>([]);
+  // The shared albums this account made: what Add to Shared Album offers, as icloud.com's does.
+  const [ownShared, setOwnShared] = useState<SharedAlbum[]>([]);
+  useEffect(() => {
+    api.photosSharedAlbums().then((all) => setOwnShared(all.filter((a) => a.database === "private")), () => {});
+  }, [revision]);
   /** The Albums page open: every album as a card with its cover, as icloud.com's. */
   const [albumsPage, setAlbumsPage] = useState(false);
   /** The Shared Albums page open (Sharing, in the sidebar). */
   const [sharedPage, setSharedPage] = useState(false);
   // Which of the sidebar's branches are open — Albums and Media Types — kept on this machine.
-  const [branches, setBranches] = useState<{ albums: boolean; media: boolean }>(() => {
-    try {
-      return { albums: true, media: true, ...JSON.parse(window.localStorage.getItem("quince.photos.branches") ?? "{}") };
-    } catch {
-      return { albums: true, media: true };
-    }
-  });
+  const [branches, setBranches] = useState(readBranches);
   const branch = (which: "albums" | "media") =>
     setBranches((b) => {
       const next = { ...b, [which]: !b[which] };
-      try {
-        window.localStorage.setItem("quince.photos.branches", JSON.stringify(next));
-      } catch {
-        // For this run only.
-      }
+      keep("quince.photos.branches", JSON.stringify(next));
       return next;
     });
   /**
@@ -1074,34 +1222,22 @@ export function PhotosView() {
   const [error, setError] = useState<string | null>(null);
   useErrorToast(error, () => setError(null));
   const [zoom, setZoom] = useState(1);
+  const across = ACROSS[zoom];
   // The Library's level — Years, Months or All Photos — kept on this machine, as Photos keeps it.
   const [level, setLevel] = useState<Level>(() => {
-    try {
-      const kept = window.localStorage.getItem(LEVEL_KEY);
-      return kept === "years" || kept === "months" ? kept : "all";
-    } catch {
-      return "all";
-    }
+    const kept = readKept(LEVEL_KEY);
+    return kept === "years" || kept === "months" ? kept : "all";
   });
   // Squares that fill each cell, or each photo whole in its own shape — icloud.com's toggle,
   // kept on this machine.
-  const [fit, setFit] = useState(() => {
-    try {
-      return window.localStorage.getItem("quince.photos.fit") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [fit, setFit] = useState(() => readKept("quince.photos.fit") === "1");
   const toggleFit = () =>
     setFit((f) => {
-      try {
-        window.localStorage.setItem("quince.photos.fit", f ? "0" : "1");
-      } catch {
-        // For this run only.
-      }
+      keep("quince.photos.fit", f ? "0" : "1");
       return !f;
     });
   const [open, setOpen] = useState<number | null>(null);
+  const isOpen = open !== null;
   /*
    * What this screen itself draws from the store: the photo open in the viewer and the two
    * beside it (decoded ahead). The months subscribe for their own photos, and the film strip
@@ -1109,29 +1245,33 @@ export function PhotosView() {
    * toolbar, every month's comparison) drew again for every page that landed while scrolling,
    * several times a second, in the scroll's own frames.
    */
-  const seenOpen = useRef<(Photo | undefined)[]>([]);
-  useSyncExternalStore(store.subscribe, () => {
-    if (open === null || !photos) return seenOpen.current.length ? (seenOpen.current = []) : seenOpen.current;
-    const now = [photos.at(open - 1), photos.at(open), photos.at(open + 1)];
-    const was = seenOpen.current;
-    return was.length === 3 && was.every((p, i) => p === now[i]) ? was : (seenOpen.current = now);
-  });
+  const near = useSyncExternalStore(store.subscribe, () => (open === null || !photos ? NONE : photosIn(viewerRead, photos, open - 1, open + 1)));
   const [info, setInfo] = useState(false);
   /** A slideshow playing: what it shows, and where it begins. */
   const [show, setShow] = useState<{ ids: string[]; start: number } | null>(null);
   /** Photos selected in the grid, as on a Mac: a click selects, a double-click opens. */
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  // Read by the handlers the moment it is set (`anchor`); drawn from `anchorShown`, the tile that
+  // takes Tab. `setAnchor` sets both.
   const anchor = useRef<number | null>(null);
+  const [anchorShown, showAnchor] = useState<number | null>(null);
+  const setAnchor = (at: number | null) => {
+    anchor.current = at;
+    showAnchor(at);
+  };
   // The anchor is a place in the list, so it follows its photo when the list changes under it
   // (the order turned round, a sync's new photos above it): left where it was, Shift-click and
   // the arrows started from whichever photo had come to stand there.
-  const anchorList = useRef(photos);
-  if (anchorList.current !== photos) {
-    const id = anchor.current !== null ? anchorList.current?.ids[anchor.current] : undefined;
+  const [anchorList, setAnchorList] = useState(photos);
+  if (anchorList !== photos) {
+    const id = anchorShown !== null ? anchorList?.ids[anchorShown] : undefined;
     const at = id !== undefined && photos ? photos.indexOf(id) : -1;
-    anchor.current = at >= 0 ? at : null;
-    anchorList.current = photos;
+    setAnchorList(photos);
+    showAnchor(at >= 0 ? at : null);
   }
+  useLayoutEffect(() => {
+    anchor.current = anchorShown;
+  }, [anchorShown]);
   // The uploads under way, laid in once a frame and drawn by their panel alone (UploadStore).
   const uploads = useMemo(() => new UploadStore(), []);
   /**
@@ -1218,28 +1358,24 @@ export function PhotosView() {
   };
   // The order asked of the library for what is being chosen now (the backend sorts: a view is
   // sorted where it is kept, and its index and pages come in that order).
-  const want = orderOf(view, album, searching, sorts);
+  const want = useMemo(() => orderOf(view, album, searching, sorts), [view, album, searching, sorts]);
 
   // Reads can pass each other: a sync's read of one view can land after another view was
   // chosen. Only the newest read may draw, or a view shows another's photos under its title.
   const reads = useRef(0);
   /** A burst is being gone through: the library's reads wait until it is left (see viewBurst). */
   const burstOpen = useRef(false);
+  // What the reads and the place keeper go by, as of the last commit.
   const drawnNow = useRef(drawn);
-  drawnNow.current = drawn;
   const photosNow = useRef(photos);
-  photosNow.current = photos;
+  useLayoutEffect(() => {
+    drawnNow.current = drawn;
+    photosNow.current = photos;
+  });
   /** The list the last read drew: an arrival is only one over a list read whole, not one changed here. */
   const readList = useRef<PhotoList | null>(null);
-  /** Photos changed here a moment ago, by id: one coming back from Apple is no arrival. */
-  const ownIds = useRef(new Map<string, number>());
-  const ownTouch = (ids: Iterable<string>) => {
-    const now = Date.now();
-    for (const id of ids) ownIds.current.set(id, now);
-    for (const [id, at] of ownIds.current) if (now - at > 120_000) ownIds.current.delete(id);
-  };
-  /** The files being sent from here, by name: each lands in the library as a photo of that name. */
-  const ownNames = () => new Set(uploads.list().filter((u) => u.state !== "failed" && u.state !== "cancelled").map((u) => u.name));
+  /** Photos changed here a moment ago noted (touchOwn): one coming back from Apple is no arrival. */
+  const ownTouch = (ids: Iterable<string>) => touchOwn(store, ids);
   const read = useCallback(async () => {
     if (burstOpen.current) return;
     const mine = ++reads.current;
@@ -1290,9 +1426,9 @@ export function PhotosView() {
       if (mine !== reads.current) return;
       // A few arriving where the grid was already drawn from a whole read fade in, each alone;
       // a batch, the person's own, or anything over a partial first page simply appears.
-      const own = ownNames();
+      const own = ownNames(uploads);
       const incoming = before === readList.current && !before.partial
-        ? fresh.filter((id) => !ownIds.current.has(id) && !own.has(store.get(id)?.filename ?? ""))
+        ? fresh.filter((id) => !changedHere(store, id) && !own.has(store.get(id)?.filename ?? ""))
         : [];
       const arriving = fresh.length <= ARRIVALS ? incoming : [];
       const at = performance.now();
@@ -1332,7 +1468,7 @@ export function PhotosView() {
     if (l) setLibrary((was) => (was.showing === l.showing && was.hasShared === l.hasShared ? was : l));
     // An album deleted elsewhere is not left open, empty.
     if (album && !album.shared && !a.some(([x]) => x.id === album.id)) setAlbum(null);
-  }, [view, album, searching, want?.by, want?.oldest, hiddenOpen, library.showing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, album, searching, want, hiddenOpen, store, uploads]);
   const hiddenLocked = view === "hidden" && !album && !searching && !hiddenOpen;
   // Locked again once it is left — another place, an album, a search — and whenever the window
   // goes out of sight (minimised, closed to the tray, another workspace).
@@ -1358,36 +1494,24 @@ export function PhotosView() {
   const [unlocking, setUnlocking] = useState(false);
   useEffect(() => {
     read().catch((e) => setError(messageOf(e)));
-    // `outbox.tick`: a change sent, or turned down and put back, changes what the library holds.
-  }, [read, revision, outbox.tick]);
+    // `outbox.tick`: a change sent, or turned down and put back, changes what the library holds;
+    // `library.showing`: another library chosen is another set of photos.
+  }, [read, revision, outbox.tick, library.showing]);
 
   // Grouped by month, as the library reads — or, zoomed in close, by day, as Photos' Days do;
   // an album is one grid in its own order. Each group knows its month, for the month picker and
   // the line under the title.
   const byDay = zoom >= DAYS_FROM;
   // Each month's items as last drawn, by its key: kept when a read leaves its photos and their
-  // places the same, so the month draws nothing again for it (see sameMonth).
-  const lastItems = useRef(new Map<string, Item[]>());
+  // places the same, so the month draws nothing again for it (see sameMonth, keptItems).
   const months = useMemo(() => {
-    const out = groupMonths();
-    const was = lastItems.current;
-    const now = new Map<string, Item[]>();
-    for (const m of out) {
-      const old = was.get(m.key);
-      if (old && old.length === m.items.length && old.every((x, i) => x.id === m.items[i].id && x.index === m.items[i].index)) m.items = old;
-      now.set(m.key, m.items);
-    }
-    lastItems.current = now;
-    return out;
-  }, [photos, drawn, byDay]); // eslint-disable-line react-hooks/exhaustive-deps
-  function groupMonths() {
     const out: { key: string; label: string; month: string; items: Item[] }[] = [];
     // An album keeps its own order, and Recently Deleted is in the order things were deleted:
     // grouped by the month they were taken, the same month came back again and again. Both are
     // one grid, as icloud.com shows them.
-    if (!photos) return out;
-    if (drawn.album || drawn.view === "recentlyDeleted") return [{ key: "", label: "", month: "", items: photos.ids.map((id, index) => ({ id, index })) }];
-    const thisYear = new Date().getFullYear();
+    if (!photos) return keptItems(store, out);
+    if (drawn.album || drawn.view === "recentlyDeleted") return keptItems(store, [{ key: "", label: "", month: "", items: photos.ids.map((id, index) => ({ id, index })) }]);
+    const thisYear = new Date(now).getFullYear();
     const rated = drawn.view === "rated" && !drawn.album;
     // Named once a month (or day), not once a photo: fifty thousand dates formatted on every
     // read was most of laying the grid out.
@@ -1431,10 +1555,29 @@ export function PhotosView() {
         out.push({ key: times > 1 ? `${label}#${times}` : label, label, month, items: [{ id, index }] });
       }
     });
-    return out;
-  }
+    return keptItems(store, out);
+  }, [photos, drawn, byDay, store, now, t, plural]);
+  // The tile at an index, focused and in view; built first if its month is not yet.
+  const reach = (to: number) => {
+    const sel = `.px-scroll .px-tile[data-index="${to}"]`;
+    // Looked for again each frame, twelve times at most.
+    const go = (tries: number) => {
+      const tile = document.querySelector<HTMLElement>(sel);
+      if (tile) {
+        tile.focus({ preventScroll: true });
+        tile.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      const k = months.findIndex((m) => m.items.some((x) => x.index === to));
+      document.querySelectorAll<HTMLElement>(".px-scroll .px-month")[k]?.scrollIntoView({ block: "nearest" });
+      if (tries + 1 < 12) requestAnimationFrame(() => go(tries + 1));
+    };
+    go(0);
+  };
 
-  const shown = open !== null ? photos?.at(open) ?? null : null;
+
+  const shown = near[1] ?? null;
+  const shownId = shown?.id;
   /**
    * The picture last painted on the stage, kept beneath the next one until that one is decoded:
    * a step never shows a blank, nor the soft thumbnail before the sharp picture (the flicker on
@@ -1442,11 +1585,12 @@ export function PhotosView() {
    * holding the step back until a copy off the page was decoded cost a fifth of its frames.
    */
   // The viewer's date, time and place among the photos, as its bar shows them.
+  const shownLeft = shown && timeLeft(words, shown, false, now);
   const when = shown && (
     <div className="px-viewer-when">
       <strong>{new Date(shown.takenAt * 1000).toLocaleDateString(undefined, { dateStyle: "long" })}</strong>
-      {place === "recentlyDeleted" && !inAlbum && timeLeft(shown, false) ? (
-        <span className={timeLeft(shown, false)!.soon ? "is-soon" : undefined}>{timeLeft(shown, false)!.words}</span>
+      {place === "recentlyDeleted" && !inAlbum && shownLeft ? (
+        <span className={shownLeft.soon ? "is-soon" : undefined}>{shownLeft.words}</span>
       ) : (
         <span>
           {new Date(shown.takenAt * 1000).toLocaleTimeString(undefined, withHourCycle({ timeStyle: "short" }))}
@@ -1461,12 +1605,22 @@ export function PhotosView() {
       )}
     </div>
   );
-  const painted = useRef<Photo | null>(null);
+  /** The stage as last measured, drawn again only when that changes the picture shown (see the
+   *  stage's measure). */
+  const [stageNow, setStageNow] = useState(stageBox);
   const underEl = useRef<HTMLImageElement | null>(null);
   // The last picture painted, held under a step until the next one is decoded at the size the
   // stage draws it: the previous sharp photo, never the soft thumbnail, and never an empty frame.
-  const under = shown && shown.kind !== "video" && painted.current && painted.current.id !== shown.id && painted.current.kind !== "video" && !decoded.has(viewSrc(shown)) ? painted.current : null;
-  if (!shown || shown.kind === "video") painted.current = null;
+  // Worked out as a step is taken: the photo stepped from, once its picture was decoded; stepped
+  // on from before it was, the one painted before it. None for a film, nor once the viewer closes.
+  const [stepped, setStepped] = useState<{ shown: Photo | null; painted: Photo | null }>({ shown: null, painted: null });
+  if (stepped.shown !== shown) {
+    const was = stepped.shown;
+    const last = was && was.kind !== "video" && decoded.has(viewSrc(was, stageNow)) ? was : stepped.painted;
+    setStepped({ shown, painted: !shown || shown.kind === "video" ? null : last });
+  }
+  const painted = stepped.shown === shown ? stepped.painted : null;
+  const under = shown && shown.kind !== "video" && painted && painted.id !== shown.id && painted.kind !== "video" && !decoded.has(viewSrc(shown, stageNow)) ? painted : null;
   // The viewer follows the photo, not its place: when the list moves under it — its date
   // changed, a sync reordered the library — it finds the photo again rather than showing
   // whichever came to stand where it was.
@@ -1522,14 +1676,13 @@ export function PhotosView() {
     if (on) grid.setAttribute("data-behind", "");
     else grid.removeAttribute("data-behind");
   };
+  const unhideGrid = useEffectEvent(() => gridBehind(false));
   useEffect(() => {
-    if (open === null) gridBehind(false);
-  }, [open === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isOpen) unhideGrid();
+  }, [isOpen]);
   // A close still running: its animations and its fallback, so a photo opened in the middle
   // of it is not shut by the close finishing, nor left faded out by it.
   const closingRun = useRef<{ anims: Animation[]; timer: number } | null>(null);
-  /** Every tile lifted for a photo's flight put back. */
-  const land = () => document.querySelectorAll(".px-tile[data-lifted]").forEach((t) => t.removeAttribute("data-lifted"));
   const stopClosing = () => {
     const run = closingRun.current;
     if (!run) return;
@@ -1593,32 +1746,35 @@ export function PhotosView() {
   // growing out of its tile, the backdrop fading, the bars fading, the grid behind it hidden or
   // shown during the move — still showed him a flicker in WebKitGTK on Hyprland. Opened, the
   // grid behind it is left unpainted (gridBehind); it is painted again before the viewer goes.
+  const hideGrid = useEffectEvent(() => gridBehind(true));
   useLayoutEffect(() => {
-    if (open === null) return;
+    if (!isOpen) return;
     origin.current = null;
     const el = viewer.current;
     if (el) el.style.visibility = "";
-    gridBehind(true);
-  }, [open !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+    hideGrid();
+  }, [isOpen]);
 
   // The window takes the viewer's near-black while it is open, and the app's colour again
   // after: a resize then never shows a lighter band beside the photo.
   useLayoutEffect(() => {
-    if (open === null) return undefined;
+    if (!isOpen) return undefined;
     tintFrom(viewer.current?.querySelector(".px-backdrop") ?? null);
     return () => tintFrom(document.body);
-  }, [open !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   /** The photo the viewer was on as it closed: the library comes back with it chosen and in view. */
   const backTo = useRef<number | null>(null);
   const openNow = useRef(open);
-  openNow.current = open;
-  const close = useCallback(() => {
+  useLayoutEffect(() => {
+    openNow.current = open;
+  });
+  const close = () => {
     gridBehind(false);
     land();
     backTo.current = openNow.current;
     setOpen(null);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  };
   // A step lands only on a photo that is here — the next ones are fetched well ahead (below) —
   // so the stage never shows nothing; a key held at the edge of what is here waits for it.
   const step = useCallback(
@@ -1741,27 +1897,34 @@ export function PhotosView() {
   // However the viewer went (closed, its last photo deleted, another view chosen), no tile is
   // left lifted out after it.
   useEffect(() => {
-    if (open !== null) return undefined;
+    if (isOpen) return undefined;
     const id = requestAnimationFrame(land);
     return () => cancelAnimationFrame(id);
-  }, [open === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen]);
   // Closing the viewer inside a burst brings the library back.
+  const leaveBurstClosed = useEffectEvent(() => {
+    if (inBurst) void leaveBurst(false);
+  });
   useEffect(() => {
-    if (open === null && inBurst) void leaveBurst(false);
-  }, [open === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isOpen) leaveBurstClosed();
+  }, [isOpen]);
   // Closed after going through the photos, as Photos: the one last shown is the one chosen in
   // the library, and the grid has it in view with the keys' focus on it — not the photo it was
   // opened from, forty photos and two months back up the grid.
-  useLayoutEffect(() => {
+  const comeBack = useEffectEvent(() => {
     const at = backTo.current;
     backTo.current = null;
-    if (open !== null || at === null || inBurst) return;
+    if (at === null || inBurst) return;
     const id = photos?.ids[at];
     if (!id) return;
-    anchor.current = at;
+    setAnchor(at);
     setChosen((c) => (c.size === 1 && c.has(id) ? c : new Set([id])));
     reach(at);
-  }, [open === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useLayoutEffect(() => {
+    if (isOpen) backTo.current = null;
+    else comeBack();
+  }, [isOpen]);
   /**
    * The window full screen for a photo, as icloud.com's viewer offers: the button, and Escape
    * leaving full screen before it closes the photo. Closing the photo leaves it too.
@@ -1774,28 +1937,21 @@ export function PhotosView() {
       setError(messageOf(e));
     }
   };
+  const leaveFullscreen = useEffectEvent(() => {
+    if (fullscreen) void toggleFullscreen(false);
+  });
   useEffect(() => {
-    if (open === null && fullscreen) void toggleFullscreen(false);
-  }, [open === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isOpen) leaveFullscreen();
+  }, [isOpen]);
   /**
    * Full screen is the photo alone, as icloud.com's: black to every edge, its bar out of sight
    * until the pointer goes to the top (or a key's focus lands in it), the thumbnails along the
    * bottom only when asked for — remembered for next time.
    */
-  const [thumbs, setThumbs] = useState(() => {
-    try {
-      return localStorage.getItem("quince.photos.fullThumbs") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [thumbs, setThumbs] = useState(() => readKept("quince.photos.fullThumbs") === "1");
   const toggleThumbs = () =>
     setThumbs((v) => {
-      try {
-        localStorage.setItem("quince.photos.fullThumbs", v ? "0" : "1");
-      } catch {
-        /* a convenience only */
-      }
+      keep("quince.photos.fullThumbs", v ? "0" : "1");
       return !v;
     });
   // A toast says its piece above the filmstrip, never on it.
@@ -1811,17 +1967,24 @@ export function PhotosView() {
       setBarUp(false);
     }, after);
   };
+  const barShown = useEffectEvent(() => barAway());
   useEffect(() => {
     if (!fullscreen) return window.clearTimeout(barTimer.current);
     setBarUp(true);
-    barAway();
+    barShown();
     return () => window.clearTimeout(barTimer.current);
-  }, [fullscreen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fullscreen]);
   // It comes back with a page-drawn fade, never the compositor's (see lib/fade).
   useLayoutEffect(() => {
     if (fullscreen && barUp) fadeIn(fullBar.current, { duration: 120 });
   }, [barUp, fullscreen]);
   const zoomSlider = useRef<HTMLInputElement | null>(null);
+  // The slider, as full screen shows it with a still, made where the lens is; a gesture then
+  // keeps it there (see draw).
+  const sliding = fullscreen && !!shown && shown.kind !== "video";
+  useLayoutEffect(() => {
+    if (sliding && zoomSlider.current) zoomSlider.current.value = String(lensRef.current.k);
+  }, [sliding]);
   /** Zoom about the stage's middle, as the bar's slider and its − and + do. */
   const zoomMiddle = (k: number, glide = true) => {
     const box = stage.current?.getBoundingClientRect();
@@ -1829,7 +1992,7 @@ export function PhotosView() {
   };
   /** A Live Photo's moving part playing over it. */
   const [moving, setMoving] = useState<string | null>(null);
-  useEffect(() => setMoving(null), [shown?.id]);
+  useEffect(() => setMoving(null), [shownId]);
   /** How the film being played is turned, as its file records it (see turnStyle). */
   const [turn, setTurn] = useState<{ key: string; value: Turn; zoom: number } | null>(null);
   /** Videos Apple keeps no streaming copy of: played from the original instead. */
@@ -1838,8 +2001,9 @@ export function PhotosView() {
   // the original as shot — often a gigabyte of HEVC this computer can barely decode.
   const film = shown?.kind === "video" ? `${shown.id}/${noCopy.has(shown.id) ? "original" : "video"}` : null;
   const turnFor = film ?? (moving && moving === shown?.id ? `${moving}/video` : null);
+  const turnKnown = turn?.key === turnFor;
   useEffect(() => {
-    if (!turnFor || turn?.key === turnFor) return undefined;
+    if (!turnFor || turnKnown) return undefined;
     let live = true;
     const [id, which] = turnFor.split("/") as [string, "original" | "video"];
     // Its turn and its margin, both read from the film's header.
@@ -1855,7 +2019,7 @@ export function PhotosView() {
     return () => {
       live = false;
     };
-  }, [turnFor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [turnFor, turnKnown]);
   /** Videos this computer's engine could not play; each opens in the system's player instead. */
   const [unplayable, setUnplayable] = useState<Set<string>>(() => new Set());
   // The window's player reads only http(s): videos come from the app's own loopback server.
@@ -1894,48 +2058,50 @@ export function PhotosView() {
   };
   // Back to the fit as another photo comes up, before it is drawn: put back a frame later,
   // the next photo was painted first at the last one's zoom and pan.
-  useLayoutEffect(() => {
+  const fitLens = useEffectEvent(() => {
     if (gliding.current !== null) cancelAnimationFrame(gliding.current);
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     gliding.current = frame.current = null;
     lensRef.current = { k: 1, x: 0, y: 0 };
     draw(lensRef.current);
     setZoomedId(null);
-  }, [shown?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useLayoutEffect(() => fitLens(), [shownId]);
   // The stage, measured as it opens and as the window is resized: the picture the viewer shows
   // is made for its size (viewSrc), and asked for again only when that size crosses a step.
-  const [, setStep] = useState("");
+  const measureStage = useEffectEvent((el: HTMLDivElement) => {
+    // Not laid out it has no box: nothing to measure.
+    if (!el.clientWidth) return;
+    const cs = getComputedStyle(el);
+    const next = {
+      w: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      h: el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+    };
+    stageBox = next;
+    if (shown && shown.kind !== "video") setStageNow((was) => (viewSrc(shown, was) === viewSrc(shown, next) ? was : next));
+    // Where the photo itself sits on the stage, for the LIVE mark laid on its corner: read a
+    // frame later, once the picture has its box. Only for a Live Photo, and written only when
+    // it moved — read and set on every step, it restyled the whole stage each time and cost
+    // the stepping a fifth of its frames.
+    if (shown?.kind !== "live") return;
+    requestAnimationFrame(() => {
+      const p = el.querySelector<HTMLElement>(".px-pan");
+      if (!p) return;
+      const x = `${p.offsetLeft}px`;
+      const y = `${p.offsetTop}px`;
+      if (el.style.getPropertyValue("--photo-x") !== x) el.style.setProperty("--photo-x", x);
+      if (el.style.getPropertyValue("--photo-y") !== y) el.style.setProperty("--photo-y", y);
+    });
+  });
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return undefined;
-    const measure = () => {
-      // Not laid out it has no box: nothing to measure.
-      if (!el.clientWidth) return;
-      const cs = getComputedStyle(el);
-      stageBox = {
-        w: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
-        h: el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
-      };
-      if (shown && shown.kind !== "video") setStep(viewSrc(shown));
-      // Where the photo itself sits on the stage, for the LIVE mark laid on its corner: read a
-      // frame later, once the picture has its box. Only for a Live Photo, and written only when
-      // it moved — read and set on every step, it restyled the whole stage each time and cost
-      // the stepping a fifth of its frames.
-      if (shown?.kind !== "live") return;
-      requestAnimationFrame(() => {
-        const p = el.querySelector<HTMLElement>(".px-pan");
-        if (!p) return;
-        const x = `${p.offsetLeft}px`;
-        const y = `${p.offsetTop}px`;
-        if (el.style.getPropertyValue("--photo-x") !== x) el.style.setProperty("--photo-x", x);
-        if (el.style.getPropertyValue("--photo-y") !== y) el.style.setProperty("--photo-y", y);
-      });
-    };
+    const measure = () => measureStage(el);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [open !== null, shown?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, shownId]);
   // A pinch or Ctrl + wheel: the page must not zoom too, so this listener is not passive.
   useEffect(() => {
     const el = stage.current;
@@ -1960,61 +2126,7 @@ export function PhotosView() {
       const p = photos.at(open + by);
       if (p && p.kind !== "video") void warm(p);
     }
-  }, [open, photos, open !== null && photos?.at(open + 1), open !== null && photos?.at(open - 1)]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The viewer's keys: arrows to go through, Escape to close, I for the details.
-  useEffect(() => {
-    if (open === null) return undefined;
-    const current = photos?.at(open) ?? null;
-    const onKey = (e: KeyboardEvent) => {
-      // Keys typed into a field — the caption — are words, not commands.
-      if ((e.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, [contenteditable]")) return;
-      // A sheet or menu over the viewer (Adjust Date, the Delete confirm, a ⋯ menu) has the keys:
-      // F, H, Delete and the arrows pressed there favorited, hid or deleted the photo behind it.
-      // The viewer is itself a dialog, so only one other than it counts.
-      if ((e.target as HTMLElement | null)?.closest?.(".row-menu, [role=alertdialog], [role=dialog]:not(.px-viewer)")) return;
-      if (document.querySelector('[aria-modal="true"], .row-menu')) return;
-      // The zoom slider's own arrows move it; every other key still works with it focused.
-      if ((e.target as HTMLElement | null)?.matches?.("input[type=range]") && e.key.startsWith("Arrow")) return;
-      if (e.key === "ArrowRight") step(1);
-      else if (e.key === "ArrowLeft") step(-1);
-      else if (e.key === "Escape" && lensRef.current.k > 1) unzoom();
-      else if (e.key === "Escape" && fullscreen) void toggleFullscreen(false);
-      else if (e.key === "Escape") close();
-      // Cmd/Ctrl + "." closes too, as icloud.com's one-up view does.
-      else if ((e.ctrlKey || e.metaKey) && e.key === ".") close();
-      // Ctrl+C: the photo shown, on the clipboard — unless words in the Info are selected.
-      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && current && current.kind !== "video" && !window.getSelection()?.toString()) void copy([current.id]);
-      // Z: fit, or the photo at full size about its middle.
-      else if (e.key.toLowerCase() === "z" && !e.ctrlKey && !e.metaKey && current?.kind !== "video") {
-        const box = pan.current?.getBoundingClientRect();
-        if (box) zoomAt(lensRef.current.k > 1 ? 1 : 2.5, box.left + box.width / 2, box.top + box.height / 2);
-      }
-      else if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0") && current?.kind !== "video") {
-        const box = pan.current?.getBoundingClientRect();
-        if (!box) return;
-        const k = e.key === "0" ? 1 : lensRef.current.k * (e.key === "-" ? 1 / 1.5 : 1.5);
-        zoomAt(k, box.left + box.width / 2, box.top + box.height / 2);
-      }
-      // Space, as in Photos: a video plays and pauses (its player takes the key first), a Live
-      // Photo plays its moving part, and a still goes back to the library it was opened from.
-      else if (e.key === " " && current?.kind === "video" && !(videoBase && !unplayable.has(current.id))) void play(current);
-      else if (e.key === " " && current?.kind === "live" && videoBase) setMoving((m) => (m === current.id ? null : current.id));
-      else if (e.key === " " && current?.kind === "image" && !(e.target as HTMLElement | null)?.closest?.("button, [role=radio], [role=slider]")) close();
-      else if (e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) setInfo((v) => !v);
-      // As in Photos: "." favorites, Delete sends it to Recently Deleted.
-      // F as well as ".", and H as well as Ctrl+L, as icloud.com takes them.
-      else if ((e.key === "." || (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey)) && current && place !== "recentlyDeleted") void change(current, "favorite", !current.favorite);
-      else if (((e.ctrlKey || e.metaKey) ? e.key.toLowerCase() === "l" : e.key.toLowerCase() === "h") && current && place !== "recentlyDeleted") void change(current, "hidden", place !== "hidden");
-      else if ((e.key === "Delete" || e.key === "Backspace") && current && inAlbum) void removeFrom([current.id]);
-      else if ((e.key === "Delete" || e.key === "Backspace") && current && place !== "recentlyDeleted") void change(current, "deleted", true);
-      else if ((e.key === "Delete" || e.key === "Backspace") && current && place === "recentlyDeleted" && !inAlbum) void change(current, "expunged", true);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [open, photos, near]);
 
   /**
    * Favorite, Delete and Recover show at once, as on the phone; Apple's answer only matters if
@@ -2077,7 +2189,7 @@ export function PhotosView() {
     if (leaves) setPhotos((all) => all?.without(ids) ?? all);
     else store.patch(ids, (x) => ({ ...x, [flag]: on }));
     // A delete can be taken back (the toast's Undo, or Ctrl+Z), as Edit ▸ Undo Delete in Photos.
-    const deleted: PhotosDeleted | null = flag === "deleted" && on ? { ids: list, before, where: drawnNow.current } : null;
+    const deleted: Undoable | null = flag === "deleted" && on ? { photos: { ids: list, before, where: drawnNow.current } } : null;
     if (deleted) undo.offer(deleted, t(`photos.deleted${plural(n)}`, { count: n.toLocaleString() }));
     if (leaves) {
       setChosen((c) => new Set([...c].filter((id) => !ids.has(id))));
@@ -2121,9 +2233,49 @@ export function PhotosView() {
     }
     return changeAll(u.ids, "deleted", false);
   };
+  /**
+   * Undo of Remove from Album, as Edit ▸ Undo in Photos: the photos back in the album at once,
+   * each where it stood if the album is the one showing, and put back where it was on iCloud.
+   */
+  const putBack = async ({ album: from, ids, before, were }: { album: PhotoAlbum; ids: string[]; before: PhotoList | null; were: Promise<[string, number][]> }) => {
+    const items = await were;
+    if (items.length === 0) return;
+    const now = photosNow.current;
+    if (now && before && drawnNow.current.album?.id === from.id) setPhotos(now.restored(before, new Set(ids)));
+    setAlbums((list) => list.map((x) => (x[0].id === from.id ? [x[0], x[1] + items.length, x[2]] : x)));
+    try {
+      ownTouch(ids);
+      await api.photosAlbumPutBack(from.id, items);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    read().catch(() => {});
+  };
+  /**
+   * Undo of Delete Album, as Edit ▸ Undo Delete Album in Photos: the same album (a folder with
+   * what was in it) back in its place in the list, its photos as they were.
+   */
+  const restoreAlbums = async ({ before, gone }: { before: AlbumEntry[]; gone: Promise<DeletedAlbum[]> }) => {
+    const deleted = await gone;
+    if (deleted.length === 0) return;
+    const ids = new Set(deleted.map((d) => d.album.id));
+    // In the order they were listed, among what is listed now.
+    setAlbums((list) => [
+      ...before.flatMap((x) => (ids.has(x[0].id) ? [x] : list.filter((c) => c[0].id === x[0].id))),
+      ...list.filter((c) => !before.some((b) => b[0].id === c[0].id)),
+    ]);
+    try {
+      await api.photosAlbumRestore(deleted);
+    } catch (e) {
+      setAlbums((list) => list.filter((x) => !ids.has(x[0].id)));
+      setError(messageOf(e));
+    }
+    read().catch(() => {});
+  };
+  const undoStep = (u: Undoable) => ("photos" in u ? undoDelete(u.photos) : "removed" in u ? putBack(u.removed) : restoreAlbums(u.albums));
   // The grid's months are list boxes and the viewer a dialog, both the screen's own: not
   // something over it that keeps the keys.
-  const undo = useUndoDelete(undoDelete, { inside: ".px-viewer, .px-grid" });
+  const undo = useUndoDelete(undoStep, { inside: ".px-viewer, .px-grid" });
 
   /*
    * Albums, as Photos keeps them: every change shows at once and goes to iCloud behind it; a
@@ -2133,8 +2285,9 @@ export function PhotosView() {
     const before = albums;
     const temp: PhotoAlbum = { id: `new:${Date.now()}`, name, position: -1, changeTag: null, folder, parent };
     setAlbums((list) => [[temp, then.length], ...list]);
+    const under = parent ?? undefined;
     try {
-      const made = await api.photosAlbumCreate(name, parent ?? undefined, folder);
+      const made = await api.photosAlbumCreate(name, under, folder);
       setAlbums((list) => list.map((x) => (x[0].id === temp.id ? [made, x[1]] : x)));
       ownTouch(then);
       if (then.length) await api.photosAlbumAdd(made.id, then);
@@ -2149,12 +2302,13 @@ export function PhotosView() {
     if (name === a.name) return;
     const before = albums;
     setAlbums((list) => list.map((x) => (x[0].id === a.id ? [{ ...x[0], name }, x[1]] : x)));
-    if (album?.id === a.id) setAlbum({ ...a, name });
+    const wasOpen = album?.id === a.id;
+    if (wasOpen) setAlbum({ ...a, name });
     try {
       await api.photosAlbumRename(a.id, name);
     } catch (e) {
       setAlbums(before);
-      if (album?.id === a.id) setAlbum(a);
+      if (wasOpen) setAlbum(a);
       setError(messageOf(e));
     }
   };
@@ -2184,9 +2338,14 @@ export function PhotosView() {
     setAlbums((list) => list.filter((x) => !gone.has(x[0].id)));
     if (folderPage && gone.has(folderPage)) setFolderPage(a.parent ?? null);
     if (album?.id === a.id) setAlbum(null);
+    // Undo (the toast's, or Ctrl+Z) offers it back from the moment it goes.
+    const call = api.photosAlbumDelete(a.id);
+    const step: Undoable = { albums: { before, gone: call.catch(() => []) } };
+    undo.offer(step, t("photos.deletedNamed", { name: a.name }));
     try {
-      await api.photosAlbumDelete(a.id);
+      await call;
     } catch (e) {
+      undo.forget(step);
       setAlbums(before);
       setError(messageOf(e));
     }
@@ -2195,10 +2354,11 @@ export function PhotosView() {
   const addTo = async (a: PhotoAlbum, ids: string[]) => {
     const before = albums;
     setAlbums((list) => list.map((x) => (x[0].id === a.id ? [x[0], x[1] + ids.length] : x)));
+    const added = ids.length === 1 ? t("photos.addedToOne", { album: a.name }) : t("photos.addedToMany", { count: ids.length, album: a.name });
     try {
       ownTouch(ids);
       await api.photosAlbumAdd(a.id, ids);
-      toast({ message: ids.length === 1 ? t("photos.addedToOne", { album: a.name }) : t("photos.addedToMany", { count: ids.length, album: a.name }), tone: "done" });
+      toast({ message: added, tone: "done" });
       read().catch(() => {});
     } catch (e) {
       setAlbums(before);
@@ -2225,10 +2385,14 @@ export function PhotosView() {
       const left = photos.length - n;
       return left <= 0 ? null : Math.min(at, left - 1);
     });
+    const call = api.photosAlbumRemove(album.id, [...ids]);
+    const step: Undoable = { removed: { album, ids: gone, before, were: call.catch(() => []) } };
+    undo.offer(step, t(`photos.removed${plural(n)}`, { count: n.toLocaleString(), album: album.name }));
     try {
-      await api.photosAlbumRemove(album.id, [...ids]);
+      await call;
       read().catch(() => {});
     } catch (e) {
+      undo.forget(step);
       setPhotos(before);
       setError(messageOf(e));
     }
@@ -2248,26 +2412,6 @@ export function PhotosView() {
   const kindsOf = (ids: string[]) => ids.map((id) => photos?.kind(photos.indexOf(id)) ?? "image");
   const anyPlain = (ids: string[]) => ids.some((id) => !(photos?.favorite(photos.indexOf(id)) ?? false));
 
-  // A photo found by the search across everything: the whole library shown, and the photo
-  // opened in the viewer once the library's photos are here.
-  const revealing = useRef<string | null>(null);
-  useReveal("photos", (r) => {
-    revealing.current = r.id;
-    setAlbum(null);
-    setAlbumsPage(false);
-    setSharedPage(false);
-    endSearch();
-    setView("library");
-  });
-  useEffect(() => {
-    const id = revealing.current;
-    if (!id || view !== "library" || album) return;
-    const at = photos?.indexOf(id) ?? -1;
-    if (at < 0) return;
-    revealing.current = null;
-    void openAt(at);
-  }, [photos, view, album]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const openAt = async (index: number) => {
     if (!photos) return;
     // Opened from a tile it is here; from a search, its page is fetched first.
@@ -2284,6 +2428,27 @@ export function PhotosView() {
     land();
     setOpen(index);
   };
+
+  // A photo found by the search across everything: the whole library shown, and the photo
+  // opened in the viewer once the library's photos are here.
+  const revealing = useRef<string | null>(null);
+  useReveal("photos", (r) => {
+    revealing.current = r.id;
+    setAlbum(null);
+    setAlbumsPage(false);
+    setSharedPage(false);
+    endSearch();
+    setView("library");
+  });
+  const openRevealed = useEffectEvent((at: number) => void openAt(at));
+  useEffect(() => {
+    const id = revealing.current;
+    if (!id || view !== "library" || album) return;
+    const at = photos?.indexOf(id) ?? -1;
+    if (at < 0) return;
+    revealing.current = null;
+    openRevealed(at);
+  }, [photos, view, album]);
 
   // A click as Photos takes it: alone it selects that one, with Ctrl (⌘) it adds or takes
   // away, with Shift it selects everything from the last one chosen.
@@ -2306,7 +2471,7 @@ export function PhotosView() {
     } else {
       setChosen(new Set([id]));
     }
-    anchor.current = index;
+    setAnchor(index);
   };
 
   // The tile to land on from another by an arrow: the nearest in that direction as laid out,
@@ -2336,96 +2501,6 @@ export function PhotosView() {
     const lastRow = Math.floor((last.items.length - 1) / across) * across;
     return last.items[Math.min(lastRow + col, last.items.length - 1)].index;
   };
-
-  // The tile at an index, focused and in view; built first if its month is not yet.
-  const reach = (to: number) => {
-    const sel = `.px-scroll .px-tile[data-index="${to}"]`;
-    let tries = 0;
-    const go = () => {
-      const tile = document.querySelector<HTMLElement>(sel);
-      if (tile) {
-        tile.focus({ preventScroll: true });
-        tile.scrollIntoView({ block: "nearest" });
-        return;
-      }
-      const k = months.findIndex((m) => m.items.some((x) => x.index === to));
-      document.querySelectorAll<HTMLElement>(".px-scroll .px-month")[k]?.scrollIntoView({ block: "nearest" });
-      if (++tries < 12) requestAnimationFrame(go);
-    };
-    go();
-  };
-
-  // The grid's keys, while no photo is open and nothing is being typed.
-  useEffect(() => {
-    if (open !== null) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest?.("input, textarea, [contenteditable], .row-menu, [role=dialog]") || naming) return;
-      // The arrows in the sidebar move through the sidebar (Library.tsx), never the grid.
-      if (t?.closest?.(".px-side") && /^(Arrow|Home$|End$)/.test(e.key)) return;
-      const list = photos?.ids ?? [];
-      const ctrl = e.ctrlKey || e.metaKey;
-      // Ctrl+A is the photos' wherever the focus rests on this screen — the app list keeps it
-      // after Photos is chosen there — never the page's text.
-      const selectAll = ctrl && e.key.toLowerCase() === "a";
-      if (!selectAll && !t?.closest?.(".px") && t !== document.body) return;
-      // Ctrl+[ — and Escape, with nothing selected — step out a level, as Photos' Back does:
-      // All Photos to Months, Months to Years.
-      if (periodsHere && level !== "years" && !e.altKey && !e.shiftKey && !chosen.size
-        && ((ctrl && (e.key === "[" || e.code === "BracketLeft")) || (!ctrl && e.key === "Escape"))) {
-        e.preventDefault();
-        goLevel(level === "all" ? "months" : "years");
-        return;
-      }
-      // Years or Months showing: the grid behind them takes no keys.
-      if (away) return;
-      if (ctrl && e.key.toLowerCase() === "a") {
-        setChosen(new Set(list));
-      } else if (ctrl && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && selected.length && place !== "recentlyDeleted") {
-        // Ctrl+C: the selected photo on the clipboard, to paste into any app.
-        void copy(selected);
-      } else if (e.key === "Escape" && chosen.size) {
-        setChosen(new Set());
-      } else if ((e.key === "Enter" || e.key === " ") && t?.closest?.(".px-tile[data-index]") && !t.closest(".px-tile")!.matches('[aria-selected="true"]')) {
-        // The photo the keys rest on — Tab lands on one before any is chosen — opens.
-        e.preventDefault();
-        const at = Number(t.closest(".px-tile")!.getAttribute("data-index"));
-        setChosen(new Set([list[at]]));
-        anchor.current = at;
-        openAt(at);
-      } else if ((e.key === "Enter" || e.key === " ") && selected.length) {
-        openAt(photos!.indexOf(selected[0]));
-      } else if (e.key.startsWith("Arrow") && list.length) {
-        const from = anchor.current ?? (e.key === "ArrowLeft" || e.key === "ArrowUp" ? list.length : -1);
-        const to = from < 0 ? 0 : from >= list.length ? list.length - 1 : neighbour(from, e.key);
-        if (to === null) return e.preventDefault();
-        if (e.shiftKey && anchor.current !== null) setChosen((c) => new Set([...c, list[to]]));
-        else setChosen(new Set([list[to]]));
-        anchor.current = to;
-        reach(to);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length && !viewOnly) {
-        if (inAlbum) void removeFrom(selected);
-        else if (place !== "recentlyDeleted") void changeAll(selected, "deleted", true);
-        else void changeAll(selected, "expunged", true);
-      } else if (!ctrl && (e.key === "=" || e.key === "+" || e.key === "-")) {
-        // = and − size the thumbnails, as in icloud.com's grid.
-        zoomBy(e.key === "-" ? -1 : 1);
-      } else if (!ctrl && e.key.toLowerCase() === "i" && selected.length) {
-        // I: the selected photo, opened with its details.
-        setInfo(true);
-        openAt(photos!.indexOf(selected[0]));
-      } else if ((ctrl ? e.key.toLowerCase() === "l" : e.key.toLowerCase() === "h") && selected.length && place !== "recentlyDeleted") {
-        // ⌘L in Photos: hide, or in Hidden, unhide.
-        void changeAll(selected, "hidden", place !== "hidden");
-      } else if ((e.key === "." || (!ctrl && e.key.toLowerCase() === "f")) && selected.length && place !== "recentlyDeleted") {
-        // As Photos: if any is not a favorite, all become favorites; else all stop being.
-        void changeAll(selected, "favorite", anyPlain(selected));
-      } else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
 
   /*
    * Sweeping out a rectangle from the space around the photos selects every photo it touches,
@@ -2548,7 +2623,7 @@ export function PhotosView() {
         // The keys go on from the sweep's last photo.
         const ids = [...(picked ?? chosenNow.current)];
         const at = ids.length ? Math.max(...ids.map((id) => photos?.indexOf(id) ?? -1)) : -1;
-        anchor.current = at >= 0 ? at : anchor.current;
+        setAnchor(at >= 0 ? at : anchor.current);
       }
     };
     window.addEventListener("pointermove", move);
@@ -2556,7 +2631,9 @@ export function PhotosView() {
     window.addEventListener("pointercancel", end);
   };
   const chosenNow = useRef(chosen);
-  chosenNow.current = chosen;
+  useLayoutEffect(() => {
+    chosenNow.current = chosen;
+  });
 
   // A slideshow of what is selected when that is more than one photo, else of the whole view
   // from this photo on, as Photos starts one.
@@ -2566,89 +2643,37 @@ export function PhotosView() {
     setShow({ ids, start: Math.max(0, ids.indexOf(from.id)) });
   };
 
+  /**
+   * Add to Shared Album, as icloud.com and Photos offer it: the shared albums this account made,
+   * the photos shown in the album at once and copied there by Apple behind.
+   */
+  const addToShared = (a: SharedAlbum, ids: string[]) => {
+    const name = a.title ?? t("photos.sharedAlbum");
+    const here = album?.shared === a.zone;
+    const said = (n: number) => (n === 1 ? t("photos.addedToOne", { album: name }) : t("photos.addedToMany", { count: n, album: name }));
+    return api.photosSharedAlbumAdd(a.zone, ids).then(
+      (added) => {
+        toast({ message: said(added.length || ids.length), tone: "done" });
+        if (here) read().catch(() => {});
+      },
+      (e: unknown) => setError(messageOf(e)),
+    );
+  };
+  const sharedEntry = (ids: string[]): MenuEntry[] => {
+    const into = ownShared.filter((a) => a.zone !== album?.shared);
+    return into.length
+      ? [{ label: t("photos.addToSharedAlbum"), submenu: into.map((a) => ({ label: a.title ?? t("photos.sharedAlbum"), run: () => void addToShared(a, ids) })) }]
+      : [];
+  };
+  // Inside a shared album this account made, photos and videos can be added to it straight
+  // from disk, as icloud.com's Add button does there.
+  const addsHere = !!album?.shared && ownShared.some((a) => a.zone === album.shared);
+
   const albumEntries = (ids: string[]): MenuEntry[] => [
     ...albums.filter(([a]) => !a.folder && a.id !== album?.id && !a.id.startsWith("new:")).map(([a]) => ({ label: a.name, run: () => void addTo(a, ids) })),
     ...(albums.length ? [null] : []),
     { label: t("photos.newAlbum"), run: () => setNaming({ id: null, then: ids, draft: "" }) },
   ];
-
-  const photoMenu = (p: Photo, at: { x: number; y: number; alignRight: boolean }) => {
-    // A right-click on a selected photo acts on the whole selection; on any other, it
-    // selects that one first, as Photos does.
-    const group = chosen.has(p.id) && selected.length > 1 ? selected : [p.id];
-    if (!chosen.has(p.id)) {
-      setChosen(new Set([p.id]));
-      anchor.current = photos?.indexOf(p.id) ?? null;
-    }
-    if (group.length > 1) {
-      const n = group.length;
-      const plain = anyPlain(group);
-      setMenu({
-        at,
-        entries: viewOnly
-          ? [
-              { label: t("photos.downloadItems", { count: n }), run: () => void downloadAs(group, "originals") },
-              { label: t("photos.moreDownloadOptions"), run: () => void store.load(group).then(setOptions, (e) => setError(messageOf(e))) },
-              null,
-              { label: t("photos.startSlideshow"), run: () => startShow(p) },
-            ]
-          : place === "recentlyDeleted" && !inAlbum
-            ? [
-                { label: t("photos.recoverItems", { count: n }), run: () => void changeAll(group, "deleted", false) },
-                null,
-                { label: t("photos.deleteItems", { count: n }), danger: true, run: () => void changeAll(group, "expunged", true) },
-              ]
-            : [
-                { label: plain ? t("photos.favorite") : t("photos.unfavorite"), run: () => void changeAll(group, "favorite", plain) },
-                null,
-                { label: t("photos.downloadItems", { count: n }), run: () => void downloadAs(group, "originals") },
-                { label: t("photos.moreDownloadOptions"), run: () => void store.load(group).then(setOptions, (e) => setError(messageOf(e))) },
-                null,
-                { label: t("photos.startSlideshow"), run: () => startShow(p) },
-                { label: t("photos.addToAlbum"), submenu: albumEntries(group) },
-                null,
-                place === "hidden" && !inAlbum
-                  ? { label: t("photos.unhidePhotos", { count: n }), run: () => void changeAll(group, "hidden", false) }
-                  : { label: t("photos.hidePhotos", { count: n }), run: () => void changeAll(group, "hidden", true) },
-                inAlbum
-                  ? { label: t("photos.removePhotosFromAlbum", { count: n }), danger: true, run: () => void removeFrom(group) }
-                  : { label: t("photos.deletePhotos", { count: n }), danger: true, run: () => void changeAll(group, "deleted", true) },
-              ],
-      });
-      return;
-    }
-    const entries: MenuEntry[] = viewOnly
-      ? [
-          ...(p.kind !== "video" ? [{ label: t("photos.copy"), run: () => void copy([p.id]) }] : []),
-          { label: t("photos.download"), run: () => void download(p) },
-          { label: t("photos.moreDownloadOptions"), run: () => setOptions([p]) },
-          { label: t("photos.startSlideshow"), run: () => startShow(p) },
-        ]
-      : place === "recentlyDeleted" && !inAlbum
-        ? [
-            { label: t("photos.recover"), run: () => void change(p, "deleted", false) },
-            null,
-            { label: t("photos.delete"), danger: true, run: () => void change(p, "expunged", true) },
-          ]
-        : [
-            { label: p.favorite ? t("photos.unfavorite") : t("photos.favorite"), run: () => void change(p, "favorite", !p.favorite) },
-            // A picture to paste anywhere; a video has none to give.
-            ...(p.kind !== "video" ? [{ label: t("photos.copy"), run: () => void copy([p.id]) }] : []),
-            { label: t("photos.download"), run: () => void download(p) },
-            { label: t("photos.moreDownloadOptions"), run: () => setOptions([p]) },
-            { label: t("photos.startSlideshow"), run: () => startShow(p) },
-            null,
-            { label: t("photos.addToAlbum"), submenu: albumEntries([p.id]) },
-            null,
-            place === "hidden" && !inAlbum
-              ? { label: t("photos.unhidePhoto"), run: () => void change(p, "hidden", false) }
-              : { label: t("photos.hidePhoto"), run: () => void change(p, "hidden", true) },
-            inAlbum
-              ? { label: t("photos.removeFromAlbum"), danger: true, run: () => void removeFrom([p.id]) }
-              : { label: t("photos.delete"), danger: true, run: () => void change(p, "deleted", true) },
-          ];
-    setMenu({ at, entries });
-  };
 
   // The tiles' handlers, one object for the life of the screen; each call reaches the newest.
   /*
@@ -2661,7 +2686,7 @@ export function PhotosView() {
     const ids = chosen.has(p.id) ? selected : [p.id];
     if (!chosen.has(p.id)) {
       setChosen(new Set([p.id]));
-      anchor.current = photos?.indexOf(p.id) ?? null;
+      setAnchor(photos?.indexOf(p.id) ?? null);
     }
     dragging2.current = ids;
     e.dataTransfer.effectAllowed = "copy";
@@ -2706,40 +2731,13 @@ export function PhotosView() {
     },
   });
 
-  const acts = useRef({ pick, openAt, photoMenu, dragFrom, zoomBy });
-  acts.current = { pick, openAt, photoMenu, dragFrom, zoomBy };
-  const act = useMemo<Acts>(
-    () => ({
-      // A click selects and a double-click opens, as in Photos; in Single-Click (lib/clicks) a
-      // plain click selects the photo and opens it, and Ctrl- and Shift-clicks still select.
-      pick: (i, e) => {
-        const intent = clickIntent(e);
-        if (intent === "none") return;
-        acts.current.pick(i, e);
-        if (intent === "open") {
-          clickOpenedAt = performance.now();
-          void acts.current.openAt(i);
-        }
-      },
-      open: (i) => {
-        if (doubleClickOpens()) void acts.current.openAt(i);
-      },
-      menu: (p, e) => acts.current.photoMenu(p, { x: e.clientX, y: e.clientY, alignRight: false }),
-      drag: (p, e) => acts.current.dragFrom(p, e),
-      dragEnd: () => {
-        dragging2.current = null;
-        setDropOn(null);
-      },
-    }),
-    [],
-  );
-
   // Enter submits and closes the field, and closing it blurs it, which would submit again
   // with the same name still in hand: one album per name typed.
   const namedOnce = useRef(false);
+  const isNaming = naming !== null;
   useEffect(() => {
-    if (naming) namedOnce.current = false;
-  }, [naming === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (isNaming) namedOnce.current = false;
+  }, [isNaming]);
   const finishNaming = () => {
     if (!naming || namedOnce.current) return;
     namedOnce.current = true;
@@ -2800,7 +2798,7 @@ export function PhotosView() {
   };
   const wordsLeft = (p: Photo, e: React.FocusEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-    void words(p, titleField.current?.value ?? p.title ?? "", captionField.current?.value ?? p.caption ?? "");
+    void saveText(p, titleField.current?.value ?? p.title ?? "", captionField.current?.value ?? p.caption ?? "");
   };
   const keywords = async (p: Photo, words: string[]) => {
     store.patch([p.id], (x) => ({ ...x, keywords: words }));
@@ -2829,7 +2827,7 @@ export function PhotosView() {
     }
   };
 
-  const words = async (p: Photo, title: string, caption: string) => {
+  const saveText = async (p: Photo, title: string, caption: string) => {
     const [t, c] = [title.trim(), caption.trim()];
     if (t === (p.title ?? "") && c === (p.caption ?? "")) return;
     store.patch([p.id], (x) => ({ ...x, title: t || null, caption: c || null }));
@@ -2850,39 +2848,10 @@ export function PhotosView() {
     }
   };
 
-  /**
-   * Copy, as in Photos: the photo on the clipboard as a picture, to paste into any app. One
-   * picture — the clipboard holds one, on Linux and Windows alike — so with several chosen it
-   * is the first photo of them (a video is never copied). Quiet: "Copied" once it is there, and
-   * a word while it is made only when that takes a moment (a large HEIC, or one not here yet).
-   */
   const copying = useRef(0);
-  const copy = async (ids: string[]) => {
+  const copy = (ids: string[]) => {
     const mine = ++copying.current;
-    let picked: Photo | undefined;
-    try {
-      picked = (await store.load(ids)).find((x) => x.kind !== "video");
-    } catch (e) {
-      setError(messageOf(e));
-      return;
-    }
-    if (!picked) return;
-    let waitNote = 0;
-    const slow = window.setTimeout(() => {
-      waitNote = toast({ message: t("photos.copyingPhoto"), duration: null });
-    }, 300);
-    try {
-      const png = await api.photoCopy(picked.id);
-      // Not on Linux or Windows, where the app has put it there itself: the webview's own
-      // clipboard, which takes a PNG as the system's picture.
-      if (png.byteLength) await navigator.clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
-      if (mine === copying.current) toast({ message: ids.length > 1 ? t("photos.copiedFirst") : t("photos.copied"), tone: "done" });
-    } catch (e) {
-      if (mine === copying.current) setError(messageOf(e));
-    } finally {
-      window.clearTimeout(slow);
-      if (waitNote) dismissToast(waitNote);
-    }
+    return copyPhoto(store, ids, words, () => mine === copying.current, (e) => setError(messageOf(e)));
   };
 
   const download = async (p: Photo) => {
@@ -2913,14 +2882,161 @@ export function PhotosView() {
   const [options, setOptions] = useState<Photo[] | null>(null);
   const downloadAs = async (list: string[], want: Want) => {
     setOptions(null);
-    let last = "";
     try {
-      for (const id of list) last = await api.photoDownload(id, want);
-      toastSaved(last, list.length);
+      toastSaved(await downloadAll(list, want), list.length);
     } catch (e) {
       setError(messageOf(e));
     }
   };
+
+  /**
+   * An album, or the whole library, saved into a folder chosen here, as Export Unmodified
+   * Originals saves them: shown in the downloads tray, resumable, and what is already in that
+   * folder is not fetched again.
+   */
+  const downloadTo = (a: PhotoAlbum | null) =>
+    pickOpen({ directory: true, title: t("photos.chooseDownloadFolder") }).then(
+      (chosen) => {
+        if (chosen) void startPhotosDownload(a?.id ?? null, a?.name ?? t("photos.iCloudPhotos"), chosen[0]);
+      },
+      (e: unknown) => setError(messageOf(e)),
+    );
+
+  const photoMenu = (p: Photo, at: { x: number; y: number; alignRight: boolean }) => {
+    // A right-click on a selected photo acts on the whole selection; on any other, it
+    // selects that one first, as Photos does.
+    const group = chosen.has(p.id) && selected.length > 1 ? selected : [p.id];
+    if (!chosen.has(p.id)) {
+      setChosen(new Set([p.id]));
+      setAnchor(photos?.indexOf(p.id) ?? null);
+    }
+    if (group.length > 1) {
+      const n = group.length;
+      const plain = anyPlain(group);
+      setMenu({
+        at,
+        entries: viewOnly
+          ? [
+              { label: t("photos.downloadItems", { count: n }), run: () => void downloadAs(group, "originals") },
+              { label: t("photos.moreDownloadOptions"), run: () => void store.load(group).then(setOptions, (e) => setError(messageOf(e))) },
+              null,
+              { label: t("photos.startSlideshow"), run: () => startShow(p) },
+            ]
+          : place === "recentlyDeleted" && !inAlbum
+            ? [
+                { label: t("photos.recoverItems", { count: n }), run: () => void changeAll(group, "deleted", false) },
+                null,
+                { label: t("photos.deleteItems", { count: n }), danger: true, run: () => void changeAll(group, "expunged", true) },
+              ]
+            : [
+                { label: plain ? t("photos.favorite") : t("photos.unfavorite"), run: () => void changeAll(group, "favorite", plain) },
+                null,
+                { label: t("photos.downloadItems", { count: n }), run: () => void downloadAs(group, "originals") },
+                { label: t("photos.moreDownloadOptions"), run: () => void store.load(group).then(setOptions, (e) => setError(messageOf(e))) },
+                null,
+                { label: t("photos.startSlideshow"), run: () => startShow(p) },
+                { label: t("photos.addToAlbum"), submenu: albumEntries(group) },
+                ...sharedEntry(group),
+                null,
+                place === "hidden" && !inAlbum
+                  ? { label: t("photos.unhidePhotos", { count: n }), run: () => void changeAll(group, "hidden", false) }
+                  : { label: t("photos.hidePhotos", { count: n }), run: () => void changeAll(group, "hidden", true) },
+                inAlbum
+                  ? { label: t("photos.removePhotosFromAlbum", { count: n }), danger: true, run: () => void removeFrom(group) }
+                  : { label: t("photos.deletePhotos", { count: n }), danger: true, run: () => void changeAll(group, "deleted", true) },
+              ],
+      });
+      return;
+    }
+    const entries: MenuEntry[] = viewOnly
+      ? [
+          ...(p.kind !== "video" ? [{ label: t("photos.copy"), run: () => void copy([p.id]) }] : []),
+          { label: t("photos.download"), run: () => void download(p) },
+          { label: t("photos.moreDownloadOptions"), run: () => setOptions([p]) },
+          { label: t("photos.startSlideshow"), run: () => startShow(p) },
+        ]
+      : place === "recentlyDeleted" && !inAlbum
+        ? [
+            { label: t("photos.recover"), run: () => void change(p, "deleted", false) },
+            null,
+            { label: t("photos.delete"), danger: true, run: () => void change(p, "expunged", true) },
+          ]
+        : [
+            { label: p.favorite ? t("photos.unfavorite") : t("photos.favorite"), run: () => void change(p, "favorite", !p.favorite) },
+            // A picture to paste anywhere; a video has none to give.
+            ...(p.kind !== "video" ? [{ label: t("photos.copy"), run: () => void copy([p.id]) }] : []),
+            { label: t("photos.download"), run: () => void download(p) },
+            { label: t("photos.moreDownloadOptions"), run: () => setOptions([p]) },
+            { label: t("photos.startSlideshow"), run: () => startShow(p) },
+            null,
+            { label: t("photos.addToAlbum"), submenu: albumEntries([p.id]) },
+            ...sharedEntry([p.id]),
+            null,
+            place === "hidden" && !inAlbum
+              ? { label: t("photos.unhidePhoto"), run: () => void change(p, "hidden", false) }
+              : { label: t("photos.hidePhoto"), run: () => void change(p, "hidden", true) },
+            inAlbum
+              ? { label: t("photos.removeFromAlbum"), danger: true, run: () => void removeFrom([p.id]) }
+              : { label: t("photos.delete"), danger: true, run: () => void change(p, "deleted", true) },
+          ];
+    setMenu({ at, entries });
+  };
+
+  // The viewer's keys: arrows to go through, Escape to close, I for the details. Listened for
+  // as the viewer is drawn, not after it is painted: a key pressed in between (Space to close,
+  // straight after Space opened it) found no viewer listening and was lost (12 Dec gate).
+  useLayoutEffect(() => {
+    if (open === null) return undefined;
+    const current = photos?.at(open) ?? null;
+    const onKey = (e: KeyboardEvent) => {
+      // Keys typed into a field — the caption — are words, not commands.
+      if ((e.target as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, [contenteditable]")) return;
+      // A sheet or menu over the viewer (Adjust Date, the Delete confirm, a ⋯ menu) has the keys:
+      // F, H, Delete and the arrows pressed there favorited, hid or deleted the photo behind it.
+      // The viewer is itself a dialog, so only one other than it counts.
+      if ((e.target as HTMLElement | null)?.closest?.(".row-menu, [role=alertdialog], [role=dialog]:not(.px-viewer)")) return;
+      if (document.querySelector('[aria-modal="true"], .row-menu')) return;
+      // The zoom slider's own arrows move it; every other key still works with it focused.
+      if ((e.target as HTMLElement | null)?.matches?.("input[type=range]") && e.key.startsWith("Arrow")) return;
+      if (e.key === "ArrowRight") step(1);
+      else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "Escape" && lensRef.current.k > 1) unzoom();
+      else if (e.key === "Escape" && fullscreen) void toggleFullscreen(false);
+      else if (e.key === "Escape") close();
+      // Cmd/Ctrl + "." closes too, as icloud.com's one-up view does.
+      else if ((e.ctrlKey || e.metaKey) && e.key === ".") close();
+      // Ctrl+C: the photo shown, on the clipboard — unless words in the Info are selected.
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && current && current.kind !== "video" && !window.getSelection()?.toString()) void copy([current.id]);
+      // Z: fit, or the photo at full size about its middle.
+      else if (e.key.toLowerCase() === "z" && !e.ctrlKey && !e.metaKey && current?.kind !== "video") {
+        const box = pan.current?.getBoundingClientRect();
+        if (box) zoomAt(lensRef.current.k > 1 ? 1 : 2.5, box.left + box.width / 2, box.top + box.height / 2);
+      }
+      else if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0") && current?.kind !== "video") {
+        const box = pan.current?.getBoundingClientRect();
+        if (!box) return;
+        const k = e.key === "0" ? 1 : lensRef.current.k * (e.key === "-" ? 1 / 1.5 : 1.5);
+        zoomAt(k, box.left + box.width / 2, box.top + box.height / 2);
+      }
+      // Space, as in Photos: a video plays and pauses (its player takes the key first), a Live
+      // Photo plays its moving part, and a still goes back to the library it was opened from.
+      else if (e.key === " " && current?.kind === "video" && !(videoBase && !unplayable.has(current.id))) void play(current);
+      else if (e.key === " " && current?.kind === "live" && videoBase) setMoving((m) => (m === current.id ? null : current.id));
+      else if (e.key === " " && current?.kind === "image" && !(e.target as HTMLElement | null)?.closest?.("button, [role=radio], [role=slider]")) close();
+      else if (e.key.toLowerCase() === "i" && !e.metaKey && !e.ctrlKey) setInfo((v) => !v);
+      // As in Photos: "." favorites, Delete sends it to Recently Deleted.
+      // F as well as ".", and H as well as Ctrl+L, as icloud.com takes them.
+      else if ((e.key === "." || (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey)) && current && place !== "recentlyDeleted") void change(current, "favorite", !current.favorite);
+      else if (((e.ctrlKey || e.metaKey) ? e.key.toLowerCase() === "l" : e.key.toLowerCase() === "h") && current && place !== "recentlyDeleted") void change(current, "hidden", place !== "hidden");
+      else if ((e.key === "Delete" || e.key === "Backspace") && current && inAlbum) void removeFrom([current.id]);
+      else if ((e.key === "Delete" || e.key === "Backspace") && current && place !== "recentlyDeleted") void change(current, "deleted", true);
+      else if ((e.key === "Delete" || e.key === "Backspace") && current && place === "recentlyDeleted" && !inAlbum) void change(current, "expunged", true);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   // Uploads report as they go; a finished one never goes back, as events can pass each other.
   // The library itself is redrawn by the sync each landed photo starts.
@@ -2950,18 +3066,20 @@ export function PhotosView() {
       cancelled = true;
       stop?.();
     };
-  }, []);
+  }, [uploads]);
   const dismissUploads = useCallback(() => uploads.clear(), [uploads]);
 
   const add = useCallback(async (paths: string[]) => {
     if (paths.length === 0) return;
+    // With an album open, what is added goes into it too, as Photos files an import; into a
+    // shared album this account made, straight into that album.
+    const into = addsHere ? album?.shared : album?.id;
     try {
-      // With an album open, what is added goes into it too, as Photos files an import.
-      await api.photosUpload(paths, album?.id);
+      await api.photosUpload(paths, into);
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [album]);
+  }, [album, addsHere]);
 
   const choose = async () => {
     try {
@@ -3024,7 +3142,7 @@ export function PhotosView() {
     const part = (n: number, kind: "photo" | "video") => t(`photos.${kind}${plural(n)}`, { count: n.toLocaleString() });
     if (stills && videos) return t("photos.tallyBoth", { photos: part(stills, "photo"), videos: part(videos, "video") });
     return stills ? part(stills, "photo") : part(videos, "video");
-  }, [photos, t]);
+  }, [photos, t, plural]);
 
   // Scrolled, the line under the title names the month at the top of the view, as Photos
   // does; read once a frame at most, and set only when it changes.
@@ -3043,7 +3161,7 @@ export function PhotosView() {
         const d = new Date(photos!.keys[m.items[0].index] * 1000);
         return { label: m.month, year: d.getFullYear(), month: d.getMonth(), cover: { id: m.items[0].id } };
       });
-  }, [months, drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [months, drawn, photos]);
   /**
    * The grid sent to where `offset` (how far what is wanted sits below where it belongs,
    * measured afresh) is nothing. At once, it is anchored there (photos/place), and stays there
@@ -3101,7 +3219,7 @@ export function PhotosView() {
   const placeKeeper = useRef<GridPlace | null>(null);
   /** How far below the grid's top a photo's tile lies, from this render's months and columns. */
   const whereNow = useRef<(id: string) => number | null>(() => null);
-  whereNow.current = (id) => {
+  const where = (id: string) => {
     // Its own tile, by its id: a tile is not drawn again when photos land above it, so its
     // data-index still says where it stood before them (and the tile at its new index is
     // another photo, a row away).
@@ -3112,13 +3230,16 @@ export function PhotosView() {
     const i = photosNow.current?.indexOf(id) ?? -1;
     return i < 0 ? null : tileBelow(i);
   };
+  useLayoutEffect(() => {
+    whereNow.current = where;
+  });
   /**
    * The photo at the top of the view (under the bar) and how far below the grid's top it is,
    * from the months' own layout — so the same where its month is not built yet and has no tiles
    * in the page (a jump far down lands on blocks), as tileBelow measures it.
    */
   const topNow = useRef<() => { id: string; top: number } | null>(() => null);
-  topNow.current = () => {
+  const topOfView = () => {
     const el = scroller.current;
     if (!el || !el.clientHeight) return null;
     const box = el.getBoundingClientRect();
@@ -3141,6 +3262,9 @@ export function PhotosView() {
     return item ? { id: item.id, top: r.top + row * rowH - box.top } : null;
   };
   useLayoutEffect(() => {
+    topNow.current = topOfView;
+  });
+  useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return undefined;
     const keeper = new GridPlace(el, (id) => whereNow.current(id), () => topNow.current());
@@ -3151,29 +3275,32 @@ export function PhotosView() {
     };
   }, []);
   const looking = useRef(false);
-  // Read a few times a second, not every frame, and by halving rather than going down every
-  // month: at the foot of three hundred months, measuring each one on every frame was work
-  // the scroll itself was waiting for.
+  /** The month at the top of the grid as it is scrolled now, or null at its very top. Found by
+   *  halving rather than going down every month: at the foot of three hundred months, measuring
+   *  each one was work the scroll itself was waiting for. */
+  const monthAtTop = useCallback((): string | null => {
+    const el = scroller.current;
+    if (!el || album || el.scrollTop < 24) return null;
+    const edge = el.getBoundingClientRect().top + 96;
+    const months = el.querySelectorAll<HTMLElement>(".px-month");
+    let [lo, hi] = [0, months.length - 1];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (months[mid].getBoundingClientRect().bottom > edge) hi = mid;
+      else lo = mid + 1;
+    }
+    return months[lo]?.dataset.month || months[lo]?.getAttribute("aria-label") || null;
+  }, [album]);
+  // The title reads it a few times a second, not every frame.
   const onScroll = useCallback(() => {
     markUnder(scroller.current);
     if (looking.current) return;
     looking.current = true;
     window.setTimeout(() => {
       looking.current = false;
-      const el = scroller.current;
-      if (!el || album) return setHere(null);
-      if (el.scrollTop < 24) return setHere(null);
-      const edge = el.getBoundingClientRect().top + 96;
-      const months = el.querySelectorAll<HTMLElement>(".px-month");
-      let [lo, hi] = [0, months.length - 1];
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (months[mid].getBoundingClientRect().bottom > edge) hi = mid;
-        else lo = mid + 1;
-      }
-      setHere(months[lo]?.dataset.month || months[lo]?.getAttribute("aria-label") || null);
+      setHere(monthAtTop());
     }, 120);
-  }, [album]);
+  }, [monthAtTop]);
   useEffect(() => setHere(null), [view, album]);
 
   /*
@@ -3186,7 +3313,9 @@ export function PhotosView() {
   const periodsHere = drawn.view === "library" && !drawn.album && !drawn.query;
   const away = periodsHere && level !== "all";
   const awayRef = useRef(away);
-  awayRef.current = away;
+  useLayoutEffect(() => {
+    awayRef.current = away;
+  });
   // The header's fade follows whichever of the two is showing (markUnder): Years and Months come
   // in at their own place, which no scroll of theirs may have said yet.
   useLayoutEffect(() => {
@@ -3229,7 +3358,9 @@ export function PhotosView() {
       const d = new Date(p.takenAt * 1000);
       return { year: d.getFullYear(), month: d.getMonth() + 1 };
     }
-    const label = here ?? months[0]?.month;
+    // Read from the grid as it is now: the title's month can be up to a moment behind a scroll,
+    // and a step out straight after one landed at the newest month.
+    const label = monthAtTop() ?? months[0]?.month;
     const g = months.find((m) => m.month === label && m.items.length);
     if (!g || !photos) return null;
     const d = new Date(photos.keys[g.items[0].index] * 1000);
@@ -3243,7 +3374,7 @@ export function PhotosView() {
       leftAll.current = { anchor: placeKeeper.current?.get() ?? null, place: from };
       // Nothing stays chosen out of sight, for a key to act on.
       setChosen(new Set());
-      anchor.current = null;
+      setAnchor(null);
     }
     setJumping(null);
     if (next === "all") toAll.current = place;
@@ -3257,7 +3388,7 @@ export function PhotosView() {
   };
   // All Photos shown again: at the month chosen, or exactly where it was left when that is the
   // same month, or a year it was in (Escape and back again), before its first frame is painted.
-  useLayoutEffect(() => {
+  const showAll = useEffectEvent(() => {
     const to = toAll.current;
     toAll.current = undefined;
     const el = scroller.current;
@@ -3279,31 +3410,19 @@ export function PhotosView() {
     }
     // A year alone: its first month as the grid shows them.
     const label = to.month
-      ? monthName(to.year, to.month)
+      ? monthName(words, to.year, to.month)
       : months.find((m) => m.month && photos && new Date(photos.keys[m.items[0].index] * 1000).getFullYear() === to.year)?.month;
     if (label) goToMonth(label, true);
-  }, [level]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useLayoutEffect(() => showAll(), [level]);
   // Info closes with the photo: the next photo opens plain, as he expects it to.
   useEffect(() => {
-    if (open === null) setInfo(false);
-  }, [open === null]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isOpen) setInfo(false);
+  }, [isOpen]);
   useEffect(() => {
     setChosen(new Set());
-    anchor.current = null;
+    setAnchor(null);
   }, [view, album]);
-
-  // Zoom from the keys as in Photos: Ctrl and + or −.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || viewer.current || awayRef.current) return;
-      if (e.key === "=" || e.key === "+") acts.current.zoomBy(1);
-      else if (e.key === "-") acts.current.zoomBy(-1);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   // A view chosen whose photos have not come yet. Nearly always they come within a frame or
   // two and nothing in between is shown; when the app is busy and they take longer, the new
@@ -3342,13 +3461,15 @@ export function PhotosView() {
   // settles in with a short fade (drawn frame by frame by the page, never the compositor's,
   // which glitched on his screen), from part-shown so there is never an empty moment.
   const firstDraw = useRef(true);
+  const oldestFirst = readIn?.oldest;
   useLayoutEffect(() => {
     // On the newest: anchored at the foot when oldest come first, at the top otherwise, and kept
     // there as the photos arrive and the months take their height (photos/place).
-    placeKeeper.current?.set({ kind: readIn?.oldest ? "foot" : "top" });
+    placeKeeper.current?.set({ kind: oldestFirst ? "foot" : "top" });
     if (firstDraw.current) firstDraw.current = false;
     else fadeIn(scroller.current, { from: 0.35, duration: 160 });
-  }, [drawn, readIn?.oldest, readIn?.by]); // eslint-disable-line react-hooks/exhaustive-deps
+    // `drawn`: another view drawn, or its order turned round, arrives at its newest again.
+  }, [drawn, oldestFirst]);
   /**
    * The months built whole at once, their photos fetched and pictures drawn: the ones at the end
    * the view opens on — its foot when oldest come first, its top otherwise — up to three, and no
@@ -3367,7 +3488,6 @@ export function PhotosView() {
     }
     return keys;
   }, [months, readIn?.oldest]);
-  const across = ACROSS[zoom];
   // Put back in the same commit that changed the grid (photos landing, another month, the
   // columns), before any frame can see it moved; what changes outside React — the window's size,
   // a month built — its own watcher answers (photos/place).
@@ -3397,6 +3517,120 @@ export function PhotosView() {
     }
     setZoom(next);
   }
+  // The grid's keys, while no photo is open and nothing is being typed.
+  useEffect(() => {
+    if (open !== null) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, [contenteditable], .row-menu, [role=dialog]") || naming) return;
+      // The arrows in the sidebar move through the sidebar (Library.tsx), never the grid.
+      if (t?.closest?.(".px-side") && /^(Arrow|Home$|End$)/.test(e.key)) return;
+      const list = photos?.ids ?? [];
+      const ctrl = e.ctrlKey || e.metaKey;
+      // Ctrl+A is the photos' wherever the focus rests on this screen — the app list keeps it
+      // after Photos is chosen there — never the page's text.
+      const selectAll = ctrl && e.key.toLowerCase() === "a";
+      if (!selectAll && !t?.closest?.(".px") && t !== document.body) return;
+      // Ctrl+[ — and Escape, with nothing selected — step out a level, as Photos' Back does:
+      // All Photos to Months, Months to Years.
+      if (periodsHere && level !== "years" && !e.altKey && !e.shiftKey && !chosen.size
+        && ((ctrl && (e.key === "[" || e.code === "BracketLeft")) || (!ctrl && e.key === "Escape"))) {
+        e.preventDefault();
+        goLevel(level === "all" ? "months" : "years");
+        return;
+      }
+      // Years or Months showing: the grid behind them takes no keys.
+      if (away) return;
+      if (ctrl && e.key.toLowerCase() === "a") {
+        setChosen(new Set(list));
+      } else if (ctrl && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && selected.length && place !== "recentlyDeleted") {
+        // Ctrl+C: the selected photo on the clipboard, to paste into any app.
+        void copy(selected);
+      } else if (e.key === "Escape" && chosen.size) {
+        setChosen(new Set());
+      } else if ((e.key === "Enter" || e.key === " ") && t?.closest?.(".px-tile[data-index]") && !t.closest(".px-tile")!.matches('[aria-selected="true"]')) {
+        // The photo the keys rest on — Tab lands on one before any is chosen — opens.
+        e.preventDefault();
+        const at = Number(t.closest(".px-tile")!.getAttribute("data-index"));
+        setChosen(new Set([list[at]]));
+        setAnchor(at);
+        openAt(at);
+      } else if ((e.key === "Enter" || e.key === " ") && selected.length) {
+        openAt(photos!.indexOf(selected[0]));
+      } else if (e.key.startsWith("Arrow") && list.length) {
+        const from = anchor.current ?? (e.key === "ArrowLeft" || e.key === "ArrowUp" ? list.length : -1);
+        const to = from < 0 ? 0 : from >= list.length ? list.length - 1 : neighbour(from, e.key);
+        if (to === null) return e.preventDefault();
+        if (e.shiftKey && anchor.current !== null) setChosen((c) => new Set([...c, list[to]]));
+        else setChosen(new Set([list[to]]));
+        setAnchor(to);
+        reach(to);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected.length && !viewOnly) {
+        if (inAlbum) void removeFrom(selected);
+        else if (place !== "recentlyDeleted") void changeAll(selected, "deleted", true);
+        else void changeAll(selected, "expunged", true);
+      } else if (!ctrl && (e.key === "=" || e.key === "+" || e.key === "-")) {
+        // = and − size the thumbnails, as in icloud.com's grid.
+        zoomBy(e.key === "-" ? -1 : 1);
+      } else if (!ctrl && e.key.toLowerCase() === "i" && selected.length) {
+        // I: the selected photo, opened with its details.
+        setInfo(true);
+        openAt(photos!.indexOf(selected[0]));
+      } else if ((ctrl ? e.key.toLowerCase() === "l" : e.key.toLowerCase() === "h") && selected.length && place !== "recentlyDeleted") {
+        // ⌘L in Photos: hide, or in Hidden, unhide.
+        void changeAll(selected, "hidden", place !== "hidden");
+      } else if ((e.key === "." || (!ctrl && e.key.toLowerCase() === "f")) && selected.length && place !== "recentlyDeleted") {
+        // As Photos: if any is not a favorite, all become favorites; else all stop being.
+        void changeAll(selected, "favorite", anyPlain(selected));
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // The tiles' one `act`, kept the same, calls the handlers of the last commit.
+  const acts = useRef({ pick, openAt, photoMenu, dragFrom, zoomBy });
+  useLayoutEffect(() => {
+    acts.current = { pick, openAt, photoMenu, dragFrom, zoomBy };
+  });
+  // Made once: the same object for the life of the screen, so no tile draws again for it.
+  const [act] = useState<Acts>(() => ({
+      // A click selects and a double-click opens, as in Photos; in Single-Click (lib/clicks) a
+      // plain click selects the photo and opens it, and Ctrl- and Shift-clicks still select.
+      pick: (i, e) => {
+        const intent = clickIntent(e);
+        if (intent === "none") return;
+        acts.current.pick(i, e);
+        if (intent === "open") {
+          clickOpenedAt = performance.now();
+          void acts.current.openAt(i);
+        }
+      },
+      open: (i) => {
+        if (doubleClickOpens()) void acts.current.openAt(i);
+      },
+      menu: (p, e) => acts.current.photoMenu(p, { x: e.clientX, y: e.clientY, alignRight: false }),
+      drag: (p, e) => acts.current.dragFrom(p, e),
+      dragEnd: () => {
+        dragging2.current = null;
+        setDropOn(null);
+      },
+  }));
+
+  // Zoom from the keys as in Photos: Ctrl and + or −.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || viewer.current || awayRef.current) return;
+      if (e.key === "=" || e.key === "+") acts.current.zoomBy(1);
+      else if (e.key === "-") acts.current.zoomBy(-1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // A cell's width in device pixels, for the size each tile's picture is made at; in steps of
   // 32, so a window being resized does not redraw every tile on every frame.
   const [gridWidth, setGridWidth] = useState(0);
@@ -3459,7 +3693,8 @@ export function PhotosView() {
       api.photosPrepare({ cell, fit, stageW: box.w, stageH: box.h, dpr, view: hiddenLocked ? "library" : view }).catch(() => {});
     }, 400);
     return () => window.clearTimeout(t);
-  }, [cell, fit, open !== null, view, dpr, hiddenLocked]); // eslint-disable-line react-hooks/exhaustive-deps
+    // `isOpen`: the viewer's stage measured as it opens (stageBox) is what is made for.
+  }, [cell, fit, isOpen, view, dpr, hiddenLocked]);
 
   // A new album or folder, at the top or in a folder: named in place in the sidebar.
   const startNew = (parent: string | null, folder: boolean) => {
@@ -3566,6 +3801,7 @@ export function PhotosView() {
               at: { x: e.clientX, y: e.clientY, alignRight: false },
               entries: [
                 { label: t("photos.renameAlbum"), run: () => setNaming({ id: a.id, then: [], draft: a.name }) },
+                { label: t("photos.downloadAlbum"), run: () => void downloadTo(a) },
                 null,
                 { label: t("photos.deleteAlbum"), danger: true, run: () => void deleteAlbum(a) },
               ],
@@ -3590,6 +3826,14 @@ export function PhotosView() {
       key={v.key}
       className="source-row px-source"
       aria-current={!album && !albumsPage && !sharedPage && view === v.key}
+      onContextMenu={
+        v.key === "library"
+          ? (e) => {
+              e.preventDefault();
+              setMenu({ at: { x: e.clientX, y: e.clientY, alignRight: false }, entries: [{ label: t("photos.downloadLibrary"), run: () => void downloadTo(null) }] });
+            }
+          : undefined
+      }
       onClick={() => {
         setView(v.key);
         setAlbum(null);
@@ -3821,6 +4065,7 @@ export function PhotosView() {
                                   if (a.parent) setOpenFolders((open) => new Set(open).add(a.parent!));
                                   setNaming({ id: a.id, then: [], draft: a.name });
                                 } },
+                                ...(a.folder ? [] : [{ label: t("photos.downloadAlbum"), run: () => void downloadTo(a) }]),
                                 null,
                                 { label: a.folder ? t("photos.deleteFolder") : t("photos.deleteAlbum"), danger: true, run: () => void deleteAlbum(a) },
                               ],
@@ -3857,7 +4102,7 @@ export function PhotosView() {
             countClassName="px-span"
             count={
               selected.length > 0
-                ? pickedWords(kindsOf(selected))
+                ? pickedWords(words, kindsOf(selected))
                 : drawn.query
                   ? t(`photos.result${plural(photos?.length ?? 0)}`, { count: (photos?.length ?? 0).toLocaleString() })
                   : receiving
@@ -3865,7 +4110,7 @@ export function PhotosView() {
                         <>
                           {(here ?? span) && <>{here ?? span} · </>}
                           <span className="px-receiving" role="status">
-                            {receivingWords(receiving.ids.size, receiving.videos)}
+                            {receivingWords(words, receiving.ids.size, receiving.videos)}
                           </span>
                         </>
                       )
@@ -3965,9 +4210,9 @@ export function PhotosView() {
               <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>}
-          {/* Adds to the library — so not offered in a shared album, where it would read as
-              adding to the album. */}
-          {!viewOnly && (
+          {/* Adds to the library — so not offered in a shared album someone else made, where it
+              would read as adding to the album; in one this account made, adds to that album. */}
+          {(!viewOnly || addsHere) && (
             <div className="toolbar-group">
               <button className="tool px-cap px-add" onClick={() => void choose()} title={t("ui.addPhotosAndVideos")} aria-label={t("ui.addPhotos")}>
                 <ImagePlus size={16} strokeWidth={1.9} aria-hidden="true" />
@@ -4081,13 +4326,14 @@ export function PhotosView() {
               // By its name, never its place: a new month at the top moved every month's place,
               // and each was made again from nothing — every tile and every picture.
               key={m.key}
+              now={drawn.view === "recentlyDeleted" && !drawn.album ? now : 0}
               label={m.label}
               view={drawnKey}
               month={m.month}
               items={m.items}
               list={photos!}
               chosen={chosen}
-              anchor={anchor.current}
+              anchor={anchorShown}
               deleted={drawn.view === "recentlyDeleted" && !drawn.album}
               eager={eagerMonths.has(m.key)}
               fromEnd={readIn?.oldest ?? false}
@@ -4106,7 +4352,7 @@ export function PhotosView() {
             months={periodMonths}
             oldest={readIn?.oldest ?? false}
             land={landAt}
-            at={periodAt}
+            atRef={periodAt}
             onYear={(year) => goLevel("months", { year })}
             onMonth={(year, month) => goLevel("all", { year, month })}
           />
@@ -4170,7 +4416,6 @@ export function PhotosView() {
                       min={1}
                       max={5}
                       step={0.01}
-                      defaultValue={lensRef.current.k}
                       aria-label={t("photos.zoom")}
                       onInput={(e) => zoomMiddle(Number(e.currentTarget.value), false)}
                     />
@@ -4331,7 +4576,7 @@ export function PhotosView() {
                     zoom={turn?.key === film ? turn.zoom : 1}
                     shape={shapeOf(shown)}
                     src={`${videoBase}/${film}`}
-                    poster={viewSrc(shown)}
+                    poster={viewSrc(shown, stageNow)}
                     label={shown.filename ?? t("photos.video")}
                     style={fitted(shown)}
                     onError={() =>
@@ -4346,7 +4591,7 @@ export function PhotosView() {
                 // opens it in the system's own player.
                 <div className="px-video-hold">
                   <button className="px-video" aria-label={t("ui.playInYourVideoPlayer")} onClick={() => void play(shown)}>
-                    <img key={shown.id} className="px-shown" src={viewSrc(shown)} alt={shown.filename ?? ""} decoding="async" style={fitted(shown)} />
+                    <img key={shown.id} className="px-shown" src={viewSrc(shown, stageNow)} alt={shown.filename ?? ""} decoding="async" style={fitted(shown)} />
                     <span className="px-play" aria-hidden="true">
                       <Play size={28} strokeWidth={0} fill="currentColor" />
                     </span>
@@ -4355,7 +4600,7 @@ export function PhotosView() {
                   {videoBase && (
                     <p className="px-video-note" role="status">
                       {videoSupport && videoSupport.missing.length > 0
-                        ? t("photos.videoMissing", { what: new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(videoSupport.missing) })
+                        ? t("photos.videoMissing", { what: new Intl.ListFormat(lang, { type: "conjunction" }).format(videoSupport.missing) })
                         : t("photos.videoCantPlay")}
                     </p>
                   )}
@@ -4368,7 +4613,7 @@ export function PhotosView() {
                     key={`${under.id}-under`}
                     ref={underEl}
                     className="px-under"
-                    src={viewSrc(under)}
+                    src={viewSrc(under, stageNow)}
                     alt=""
                     aria-hidden="true"
                     decoding="async"
@@ -4404,9 +4649,9 @@ export function PhotosView() {
                   <img
                     key={shown.id}
                     className="px-shown"
-                    src={viewSrc(shown)}
+                    src={viewSrc(shown, stageNow)}
                     // What was asked for, kept whatever the fallback below does to `src`.
-                    data-picture={viewSrc(shown)}
+                    data-picture={viewSrc(shown, stageNow)}
                     alt={shown.filename ?? ""}
                     decoding="async"
                     draggable={false}
@@ -4416,11 +4661,10 @@ export function PhotosView() {
                     style={under ? { ...fitted(shown), backgroundImage: "none" } : fitted(shown)}
                     onLoad={(e) => {
                       const img = e.currentTarget;
-                      const url = viewSrc(shown);
+                      const url = viewSrc(shown, stageNow);
                       learnShape(shown, img);
                       const done = () => {
                         decoded.add(url);
-                        painted.current = shown;
                         if (underEl.current) underEl.current.style.visibility = "hidden";
                       };
                       img.decode().then(done, done);
@@ -4686,6 +4930,9 @@ export function PhotosView() {
         </Portal>
       )}
       <UploadPanel store={uploads} onDismiss={dismissUploads} cancel={api.photosUploadCancel} />
+      <div className="trays">
+        <DownloadTray />
+      </div>
     </div>
   );
 }

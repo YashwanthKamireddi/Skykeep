@@ -390,7 +390,8 @@ mod tests {
 // been migrated — a list named "Reminders ⚠️" holding "Where are my reminders?". The real
 // records live in the CloudKit `Reminders` zone, so this is the path that actually works.
 
-use crate::cloudkit::{field, ZoneClient};
+use crate::cloudkit::{field, share, ZoneClient};
+use quince_core::sharing::Place;
 
 /// Tags, links, early alerts, smart lists and section moves.
 #[path = "reminders_details.rs"]
@@ -511,7 +512,9 @@ fn list_from_record(record: &Value) -> Option<ReminderList> {
         title,
         colour: field::string(record, "Color").and_then(|c| hex_colour(&c)),
         ctag: None,
-        emblem: field::string(record, "BadgeEmblem").filter(|e| !e.trim().is_empty()),
+        emblem: field::string(record, "BadgeEmblem")
+            // `default` is the plain bulleted list, as a missing value is (BadgeEmblem in the doc).
+            .filter(|e| !e.trim().is_empty() && e != "default"),
         group_guid: field::reference(record, "ParentList"),
         pinned: pinned_at(record).is_some(),
         pinned_at: pinned_at(record),
@@ -880,6 +883,13 @@ fn apply_cloudkit_whole(
     // Repeat rules and place triggers, kept whole beside their reminders.
     let mut parts: Vec<quince_core::reminders::ReminderPart> = Vec::new();
     let mut gone_parts: Vec<String> = Vec::new();
+    // Whom each list reaches (sharing.rs): the share each list read is the root of (`""`
+    // none), whom each share read reaches, and names gone (any may have been a share).
+    let mut list_shares: Vec<(String, Option<String>)> = Vec::new();
+    // Each share's root, where the share names it: shared whatever its own record said.
+    let mut roots: Vec<(String, Option<String>)> = Vec::new();
+    let mut shares: Vec<(String, quince_core::sharing::Sharing)> = Vec::new();
+    let mut gone_shares: Vec<String> = Vec::new();
 
     for record in &records {
         let Some(name) = field::record_name(record) else {
@@ -903,6 +913,7 @@ fn apply_cloudkit_whole(
                 gone_parts.push(name.clone());
                 gone_alarms.push(name.clone());
                 details.gone.push(name.clone());
+                gone_shares.push(name.clone());
                 gone_lists.push(name);
             }
             continue;
@@ -950,6 +961,7 @@ fn apply_cloudkit_whole(
                     group.sort_order = i64::try_from(lists.len() + groups.len()).unwrap_or(0);
                     groups.push(group);
                 } else if let Some(mut list) = list_from_record(record) {
+                    list_shares.push((list.guid.clone(), share::kept(record)));
                     // Apple walks the zone in a stable order that is the same on every device,
                     // and a List record carries no date or rank of its own. Keeping the
                     // position it arrived in is what stops the sidebar coming out differently
@@ -1007,6 +1019,18 @@ fn apply_cloudkit_whole(
                 let order = account_list_order(record);
                 if !order.is_empty() {
                     account_order = order;
+                }
+            }
+            // What shares a list: whom it reaches, kept apart from the list, which doesn't
+            // change when someone is invited or leaves.
+            share::RECORD_TYPE => {
+                if removed {
+                    gone_shares.push(name);
+                } else {
+                    if let Some(root) = share::root(record) {
+                        roots.push((root, Some(name.clone())));
+                    }
+                    shares.push((name, share::sharing(record)));
                 }
             }
             // An older record of the order, used only where the account holds none.
@@ -1105,6 +1129,9 @@ fn apply_cloudkit_whole(
     } else {
         library.put_reminder_lists(&lists)?;
     }
+    library.set_shares(Place::ReminderList, &list_shares)?;
+    library.set_shares(Place::ReminderList, &roots)?;
+    library.put_shares(Place::ReminderList, &shares, &gone_shares, !incremental)?;
     // Groups: a full pass has every one; an incremental pass only the ones that changed, laid
     // over what is stored, less any that were deleted.
     let groups = if incremental {
@@ -2081,6 +2108,81 @@ pub async fn set_list_sorting_cloudkit(
             "List",
             None,
             serde_json::json!({ "SortingStyle": { "type": "STRING", "value": sorting } }),
+        )
+        .await?;
+    Ok(())
+}
+
+/// Apple's named list icons, family and how many it numbers (`shopping1` … `shopping4`); a
+/// count of zero is a family named once, unnumbered (`fitness`). The grid icloud.com's Show
+/// List Info offers (docs/icloud-web/reminders.md, BadgeEmblem), `default` the plain bulleted
+/// list; less `emoji`, which is not a name but a JSON value (`{"Emoji":"🛒"}`).
+const LIST_EMBLEM_FAMILIES: [(&str, u8); 23] = [
+    ("bookmarks", 2),
+    ("celebration", 2),
+    ("education", 5),
+    ("finance", 3),
+    ("fitness", 0),
+    ("sport", 6),
+    ("food", 0),
+    ("wine", 0),
+    ("health", 2),
+    ("lifestyle", 2),
+    ("location", 3),
+    ("media", 5),
+    ("nature", 2),
+    ("people", 3),
+    ("pet", 3),
+    ("shopping", 4),
+    ("transport", 4),
+    ("vacation", 0),
+    ("weather", 5),
+    ("work", 5),
+    ("concept", 3),
+    ("symbol", 7),
+    ("default", 0),
+];
+
+/// Whether `name` is one of the icons Apple's clients offer for a list (`default`, the plain
+/// bulleted list, among them). Anything else is refused before it is sent, so a phone never
+/// reads an icon it cannot draw.
+pub fn is_list_emblem(name: &str) -> bool {
+    LIST_EMBLEM_FAMILIES.iter().any(|&(family, count)| {
+        let Some(number) = name.strip_prefix(family) else {
+            return false;
+        };
+        if count == 0 {
+            return number.is_empty();
+        }
+        !number.starts_with('0') && number.parse::<u8>().is_ok_and(|n| (1..=count).contains(&n))
+    })
+}
+
+/// Change a list's icon, as Show List Info does: `BadgeEmblem` only, with its token advanced
+/// so every device takes the change. `None` puts back the plain bulleted list.
+pub async fn set_list_emblem_cloudkit(
+    http: &reqwest::Client,
+    ckdatabasews_root: &str,
+    params: Vec<(String, String)>,
+    list_guid: &str,
+    emblem: Option<&str>,
+) -> Result<()> {
+    // None is the plain list, which icloud.com writes as `default` (it reads a missing value
+    // and `default` as the same).
+    let value = emblem.unwrap_or("default");
+    if !is_list_emblem(value) {
+        return Err(Error::Refused(format!(
+            "\u{201c}{value}\u{201d} isn't one of Apple's list icons."
+        )));
+    }
+    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    client
+        .update_record_signed(
+            ZONE,
+            list_guid,
+            "List",
+            None,
+            serde_json::json!({ "BadgeEmblem": { "type": "STRING", "value": value } }),
         )
         .await?;
     Ok(())
@@ -3566,6 +3668,106 @@ mod list_write_tests {
         assert!(op["record"]["fields"].get("Deleted").is_none());
     }
 
+    /// The names icloud.com's grid offers, and only those: a phone reading a name it has no
+    /// icon for draws nothing.
+    #[test]
+    fn only_apples_list_icons_are_taken() {
+        for name in [
+            "default",
+            "bookmarks1",
+            "bookmarks2",
+            "fitness",
+            "food",
+            "wine",
+            "vacation",
+            "sport1",
+            "sport6",
+            "education5",
+            "symbol7",
+            "shopping4",
+            "concept3",
+        ] {
+            assert!(is_list_emblem(name), "{name} is one of Apple's");
+        }
+        for name in [
+            "",
+            "fitness1",
+            "sport0",
+            "sport7",
+            "sport01",
+            "bookmarks3",
+            "shopping",
+            "symbol8",
+            "Shopping1",
+            "shopping1 ",
+            "emoji",
+            "{\"Emoji\":\"x\"}",
+            "rocket1",
+        ] {
+            assert!(!is_list_emblem(name), "{name:?} is not");
+        }
+    }
+
+    /// A name Apple doesn't offer is refused before anything is sent.
+    #[tokio::test]
+    async fn an_unknown_list_icon_is_refused_unsent() {
+        let server = accepting().await;
+        let err = set_list_emblem_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            Some("rocket1"),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::Refused(_)), "{err:?}");
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    /// The icon goes in `BadgeEmblem` alone, its token advanced as Show List Info advances it.
+    #[tokio::test]
+    async fn a_list_icon_is_written_with_its_token() {
+        let server = accepting().await;
+        set_list_emblem_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            Some("shopping1"),
+        )
+        .await
+        .unwrap();
+        let op = sent(&server).await;
+        let fields = &op["record"]["fields"];
+        assert_eq!(op["operationType"], "update");
+        assert_eq!(fields["BadgeEmblem"]["value"], "shopping1");
+        let tokens: Value =
+            serde_json::from_str(fields["ResolutionTokenMap"]["value"].as_str().unwrap()).unwrap();
+        assert_eq!(tokens["map"]["badgeEmblem"]["counter"], 1);
+        let written: Vec<&String> = fields.as_object().unwrap().keys().collect();
+        assert_eq!(written, ["BadgeEmblem", "ResolutionTokenMap"]);
+    }
+
+    /// No icon is the plain list, which icloud.com writes as `default`, not an empty string.
+    #[tokio::test]
+    async fn no_list_icon_writes_default() {
+        let server = accepting().await;
+        set_list_emblem_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            "List/a",
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            sent(&server).await["record"]["fields"]["BadgeEmblem"]["value"],
+            "default"
+        );
+    }
+
     /// The phone added a reminder to the list between this app reading its order and writing
     /// it: Apple refuses the write, and the retry is worked out again from the list as it now
     /// is — the phone's reminder stays in the order. Resending the array from the first read
@@ -4414,7 +4616,7 @@ mod tombstone_tests {
         );
     }
 
-    /// The re-read after a section write is a delta (main.rs `resync_reminders`), so the delta
+    /// The re-read after a section write is a delta (lib.rs `resync_reminders`), so the delta
     /// must carry what a list change moves: the new section and the list's placements from its
     /// membership file land, and nothing the walk left out is touched.
     #[test]
@@ -4735,6 +4937,15 @@ mod list_shape_tests {
                 "SortingStyle": { "type": "STRING", "value": "displayDate_asc" },
             }
         })
+    }
+
+    /// `default` is the plain list, as no value is: read back the same, so the list shows no
+    /// chosen icon and Show List Info marks the plain one.
+    #[test]
+    fn a_default_list_icon_reads_as_none() {
+        let mut record = gym_record();
+        record["fields"]["BadgeEmblem"]["value"] = json!("default");
+        assert_eq!(list_from_record(&record).unwrap().emblem, None);
     }
 
     /// The colour arrives as JSON; stored as it came, every list drew white.
@@ -5541,6 +5752,85 @@ mod account_order_tests {
             "Frequency": { "type": "INT64", "value": frequency },
             "Interval": { "type": "INT64", "value": 1 },
         }})
+    }
+
+    /// A list shared out names its share; the share says whom it reaches, everyone on it but
+    /// the owner, and someone who left isn't counted. A list with no share is the person's
+    /// alone; one no pass has read since isn't known.
+    #[test]
+    fn whom_a_list_reaches() {
+        use quince_core::sharing::{Place, Sharing};
+        let mut library = quince_core::Library::in_memory().unwrap();
+        let mut shared = list("List/HOME", "Home", None, false);
+        shared["share"] = json!({ "recordName": "Share-H" });
+        let person = |kind: &str, status: &str| json!({ "type": kind, "acceptanceStatus": status });
+        let share = json!({ "recordName": "Share-H", "recordType": "cloudkit.share",
+            "participants": [person("OWNER", "ACCEPTED"), person("USER", "ACCEPTED"),
+                             person("USER", "PENDING"), person("USER", "REMOVED")],
+            "publicPermission": "NONE" });
+        pass(
+            &mut library,
+            vec![shared, list("List/TODO", "To-Do", None, false), share],
+            false,
+        );
+        let of = |l: &quince_core::Library, g| l.sharing(Place::ReminderList, g).unwrap();
+        assert_eq!(
+            of(&library, "List/HOME"),
+            Some(Sharing::People { count: Some(2) })
+        );
+        assert_eq!(of(&library, "List/TODO"), Some(Sharing::Private));
+        // A list an incremental pass didn't carry keeps what was read; a share gone by its
+        // tombstone leaves the list shared, whom not known, until the list comes again.
+        pass(
+            &mut library,
+            vec![json!({ "recordName": "Share-H", "deleted": true })],
+            true,
+        );
+        assert_eq!(
+            of(&library, "List/HOME"),
+            Some(Sharing::People { count: None })
+        );
+        pass(
+            &mut library,
+            vec![list("List/HOME", "Home", None, false)],
+            true,
+        );
+        assert_eq!(of(&library, "List/HOME"), Some(Sharing::Private));
+    }
+
+    /// A share no list claims (a group's, or a list whose share field wasn't read) leaves
+    /// every list not known; one that names its list makes it shared.
+    #[test]
+    fn a_share_no_list_claims_leaves_lists_not_known() {
+        use quince_core::sharing::{Place, Sharing};
+        let mut library = quince_core::Library::in_memory().unwrap();
+        let share = |root: Option<&str>| {
+            let mut s = json!({ "recordName": "Share-G", "recordType": "cloudkit.share",
+                "participants": [{ "type": "OWNER" }, { "type": "USER" }] });
+            if let Some(root) = root {
+                s["rootRecord"] = json!({ "recordName": root });
+            }
+            s
+        };
+        let mut group = list("List/LIFE", "Life", None, true);
+        group["share"] = json!({ "recordName": "Share-G" });
+        pass(
+            &mut library,
+            vec![group, list("List/TODO", "To-Do", None, false), share(None)],
+            false,
+        );
+        let of = |l: &quince_core::Library, g| l.sharing(Place::ReminderList, g).unwrap();
+        assert_eq!(
+            of(&library, "List/TODO"),
+            None,
+            "a group's share: not known"
+        );
+
+        pass(&mut library, vec![share(Some("List/TODO"))], true);
+        assert_eq!(
+            of(&library, "List/TODO"),
+            Some(Sharing::People { count: Some(1) })
+        );
     }
 
     /// Renamed on the phone, a repeating reminder comes back in a pass of changes without its

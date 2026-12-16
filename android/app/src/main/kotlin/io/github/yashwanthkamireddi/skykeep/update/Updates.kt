@@ -105,6 +105,10 @@ object Updates {
       clearOldDownloads(app)
       if (mutable.value == State.Idle) remembered(app)?.let { if (newer(it)) mutable.value = State.Available(it) }
       if (BuildConfig.BUILD_TYPE != "release") return@launch
+      // Installed by an app store (F-Droid's client and its kin, which the IzzyOnDroid repo is
+      // read through, or Obtainium): that store updates it, so Skykeep never offers the same
+      // update a second time. Check for Updates in Settings still asks GitHub when pressed.
+      if (installedByStore(app)) return@launch
       val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
       val now = System.currentTimeMillis()
       val checked = prefs.getLong(CHECKED_AT, 0)
@@ -113,6 +117,27 @@ object Updates {
       fun due(at: Long, every: Long) = at > now || now - at >= every
       if (due(checked, DAY_MS) && due(failed, AFTER_FAILURE_MS)) check(app, asked = false)
     }
+  }
+
+  /** The stores that keep Skykeep up to date by themselves. */
+  private val STORES = setOf(
+    "org.fdroid.fdroid",
+    "org.fdroid.basic",
+    "com.looker.droidify",
+    "com.machiav3lli.fdroid",
+    "dev.imranr.obtainium",
+    "dev.imranr.obtainium.fdroid",
+    "com.aurora.store",
+    "com.android.vending",
+  )
+
+  /** Whether one of [STORES] installed this copy (Android 11 and later say so). */
+  private fun installedByStore(context: Context): Boolean {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return false
+    val by = runCatching {
+      context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+    }.getOrNull()
+    return by in STORES
   }
 
   /** Check for Updates in Settings: always asks GitHub, and says how it went. */

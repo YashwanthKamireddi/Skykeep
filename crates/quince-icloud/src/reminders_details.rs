@@ -32,7 +32,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use quince_core::reminders::{
     EarlyAlert, ReminderAttachment, ReminderHashtag, ReminderSection, ReminderSmartList,
 };
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 const CONTAINER: &str = "com.apple.reminders";
 const ZONE: &str = "Reminders";
@@ -973,6 +973,237 @@ pub async fn rename_section_cloudkit(
         )
         .await?;
     Ok(())
+}
+
+/// Smart lists made, changed and deleted here. Each write is the record a phone makes for one
+/// (measured: three made in Reminders on an iPhone on this account), and each was sent once,
+/// on lists named "Skykeep test …", and read back as written (13 Dec 2026).
+pub const SMART_LIST_WRITES: bool = true;
+
+/// What a phone writes on a custom smart list: its kind, and the version it asks a reader for.
+const CUSTOM_SMART_LIST: &str = "com.apple.reminders.smartlist.custom";
+const SMART_LIST_APP_VERSION: i64 = 20_220_430;
+
+/// A custom smart list as it is to be kept: its name, Apple's `FilterData` JSON
+/// (`quince_core::smart_rules`), and — where chosen — its colour (one of
+/// [`crate::reminders::LIST_COLOURS`], by CloudKit name) and icon (a `BadgeEmblem`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartListSave {
+    pub title: String,
+    pub filter: String,
+    pub colour: Option<String>,
+    pub emblem: Option<String>,
+}
+
+impl SmartListSave {
+    /// The fields that differ from `current` (all of them for a new list), or a refusal.
+    fn fields(&self, current: Option<&Value>) -> Result<Map<String, Value>> {
+        let title = self.title.trim();
+        if title.is_empty() {
+            return Err(Error::Refused("A smart list needs a name.".into()));
+        }
+        if serde_json::from_str::<Value>(&self.filter).map_or(true, |v| !v.is_object()) {
+            return Err(Error::Refused("Those filters couldn't be read.".into()));
+        }
+        let mut out = Map::new();
+        let same = |name: &str, value: &str| {
+            current.and_then(|c| field::string(c, name)).as_deref() == Some(value)
+        };
+        if !same("Name", title) {
+            out.insert(
+                "Name".into(),
+                json!({ "type": "STRING", "value": title, "isEncrypted": true }),
+            );
+        }
+        let was = current
+            .and_then(|c| field::string(c, "FilterData"))
+            .and_then(|b| B64.decode(b.trim()).ok())
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        if was != serde_json::from_str::<Value>(&self.filter).ok() {
+            out.insert(
+                "FilterData".into(),
+                json!({ "type": "ENCRYPTED_BYTES", "value": B64.encode(self.filter.as_bytes()) }),
+            );
+        }
+        if let Some(colour) = &self.colour {
+            let value = crate::reminders::list_colour_value(colour)
+                .ok_or_else(|| Error::Refused("That colour isn't one Reminders has.".into()))?;
+            // Compared by Apple's own name for it, as Reminders resolves a colour.
+            let named = |c: &Value| {
+                field::string(c, "Color")
+                    .and_then(|j| serde_json::from_str::<Value>(&j).ok())
+                    .and_then(|j| j.get("ckSymbolicColorName")?.as_str().map(str::to_string))
+            };
+            if current.and_then(named).as_deref() != Some(colour.as_str()) {
+                out.insert("Color".into(), json!({ "type": "STRING", "value": value }));
+            }
+        }
+        if let Some(emblem) = &self.emblem {
+            if !same("BadgeEmblem", emblem) {
+                out.insert(
+                    "BadgeEmblem".into(),
+                    json!({ "type": "STRING", "value": emblem }),
+                );
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// A name for a new smart list, as a phone names one.
+#[must_use]
+pub fn new_smart_list_name() -> String {
+    format!("SmartList/{}", new_id())
+}
+
+/// The token Apple keeps for each smart list field written here.
+fn smart_token(field_name: &str) -> &'static str {
+    match field_name {
+        "Name" => "name",
+        "FilterData" => "filterData",
+        "Color" => "color",
+        "BadgeEmblem" => "badgeEmblem",
+        "SmartListType" => "smartListType",
+        "IsLinkedToAccount" => "parentAccount",
+        "MinimumSupportedAppVersion" => "minimumSupportedVersion",
+        _ => "showingLargeAttachments",
+    }
+}
+
+/// Make a custom smart list named `guid` (`SmartList/<UUID>`), or bring the one Apple has to
+/// `save`: only what differs is written, each with its token advanced, so sent again after a
+/// failure it does nothing twice. A list deleted on another device meanwhile is not brought
+/// back.
+pub async fn save_smart_list_cloudkit(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    guid: &str,
+    save: &SmartListSave,
+) -> Result<()> {
+    gate(SMART_LIST_WRITES)?;
+    let zc = client(http, root, params);
+    let Some(current) = zc.lookup_record(ZONE, guid).await? else {
+        // New: the fields and tokens a phone gives one it makes — `Deleted` and `Imported`
+        // carry none, and `IsLinkedToAccount` is the `parentAccount` token.
+        let mut fields = save.fields(None)?;
+        for (name, value) in [
+            (
+                "SmartListType",
+                json!({ "type": "STRING", "value": CUSTOM_SMART_LIST }),
+            ),
+            (
+                "IsLinkedToAccount",
+                json!({ "type": "NUMBER_INT64", "value": 1 }),
+            ),
+            (
+                "MinimumSupportedAppVersion",
+                json!({ "type": "NUMBER_INT64", "value": SMART_LIST_APP_VERSION }),
+            ),
+            (
+                "ShowingLargeAttachments",
+                json!({ "type": "NUMBER_INT64", "value": 0 }),
+            ),
+        ] {
+            fields.insert(name.into(), value);
+        }
+        let tokens: Vec<&str> = fields.keys().map(|k| smart_token(k)).collect();
+        let map = stamp_only(&json!({}), &tokens, apple_now());
+        fields.insert(
+            "Deleted".into(),
+            json!({ "type": "NUMBER_INT64", "value": 0 }),
+        );
+        fields.insert(
+            "Imported".into(),
+            json!({ "type": "NUMBER_INT64", "value": 0 }),
+        );
+        fields.insert("ResolutionTokenMap".into(), map);
+        zc.create_record(ZONE, guid, "SmartList", Value::Object(fields))
+            .await?;
+        return Ok(());
+    };
+    if deleted(&current) {
+        return Err(Error::Refused(
+            "This smart list was deleted on another device, so the change wasn’t saved.".into(),
+        ));
+    }
+    let gone = std::sync::atomic::AtomicBool::new(false);
+    let refused = std::sync::Mutex::new(None);
+    zc.edit_record(ZONE, guid, "SmartList", |current| {
+        if deleted(current) {
+            gone.store(true, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
+        let mut fields = match save.fields(Some(current)) {
+            Ok(f) if f.is_empty() => return None,
+            Ok(f) => f,
+            Err(e) => {
+                *refused
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e);
+                return None;
+            }
+        };
+        let tokens: Vec<&str> = fields.keys().map(|k| smart_token(k)).collect();
+        fields.insert(
+            "ResolutionTokenMap".into(),
+            stamp_only(current, &tokens, apple_now()),
+        );
+        Some(Value::Object(fields))
+    })
+    .await?;
+    if let Some(e) = refused
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    {
+        return Err(e);
+    }
+    if gone.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(Error::Refused(
+            "This smart list was deleted on another device, so the change wasn’t saved.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Delete a custom smart list as a phone does: marked `Deleted` and unlinked from the account,
+/// its `parentAccount` token advanced, the record kept. Never a built-in one.
+pub async fn delete_smart_list_cloudkit(
+    http: &reqwest::Client,
+    root: &str,
+    params: Vec<(String, String)>,
+    guid: &str,
+) -> Result<()> {
+    gate(SMART_LIST_WRITES)?;
+    let zc = client(http, root, params);
+    let built_in = std::sync::atomic::AtomicBool::new(false);
+    let found = zc
+        .edit_record(ZONE, guid, "SmartList", |current| {
+            if deleted(current) {
+                return None;
+            }
+            if field::string(current, "SmartListType").as_deref() != Some(CUSTOM_SMART_LIST) {
+                built_in.store(true, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            }
+            Some(json!({
+                "Deleted": { "type": "NUMBER_INT64", "value": 1 },
+                "IsLinkedToAccount": { "type": "NUMBER_INT64", "value": 0 },
+                "ResolutionTokenMap": stamp_only(current, &["parentAccount"], apple_now()),
+            }))
+        })
+        .await;
+    match found {
+        // Gone already: what was asked is done.
+        Err(Error::Refused(_)) | Ok(_) if !built_in.load(std::sync::atomic::Ordering::Relaxed) => {
+            Ok(())
+        }
+        Ok(_) | Err(Error::Refused(_)) => Err(Error::Refused(
+            "Reminders' own smart lists can't be deleted.".into(),
+        )),
+        Err(e) => Err(e),
+    }
 }
 
 /// The query string every CloudKit request carries, as `ZoneClient` sends it.

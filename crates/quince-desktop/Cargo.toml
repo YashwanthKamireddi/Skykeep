@@ -1,0 +1,56 @@
+[package]
+name = "quince-desktop"
+version = "0.2.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The desktop app's own parts that need nothing of its state: the computer it runs on, its buses, what it recorded of a crash, which files the window may name."
+
+# A crate of its own so the app's compile is shorter: these build beside the iCloud crates the
+# app waits for, and its single release codegen unit no longer carries them.
+[dependencies]
+quince-auth = { path = "../quince-auth" }
+quince-core = { path = "../quince-core" }
+quince-icloud = { path = "../quince-icloud" }
+quince-sync = { path = "../quince-sync" }
+quince-vfs = { path = "../quince-vfs" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+jiff = "0.2.37"
+serde.workspace = true
+tauri = "2"
+tauri-plugin-dialog = "2.7.3"
+tokio = { workspace = true, features = ["sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+# The shared session bus asked from the tray's own threads, with a time limit (bus.rs).
+async-io = "2"
+# The file manager's copied files, read through GTK (clipboard.rs).
+gtk = "0.18"
+gdk = "0.18"
+glib = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+# Windows Hello's answer (hello.rs).
+windows-future = "0.3"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Security_Credentials_UI",
+    "Win32_Foundation",
+    # Region's language for the backend's few words (words.rs).
+    "Win32_Globalization",
+    # What Windows recorded of a run that ended without quitting (win_events.rs).
+    "Win32_System_EventLog",
+    # Windows' build, edition and version for the diagnostic report (system.rs).
+    "Win32_System_Registry",
+    "Win32_System_WinRT",
+    # Whether this copy is an MSIX package's (package.rs).
+    "Win32_Storage_Packaging_Appx",
+] }
+
+[dev-dependencies]
+tempfile = "3"

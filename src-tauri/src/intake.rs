@@ -102,6 +102,10 @@ pub struct ImportContact {
 /// capture, or files to import. Whether it asked for either; if not, the caller opens what
 /// it would have opened anyway.
 pub fn arrived(app: &AppHandle, args: &[String], cwd: &Path, this_launch: bool) -> bool {
+    // Started (or found running) by `skykeep mcp`: nothing to show (connections.rs).
+    if crate::connections::woken(app, args, this_launch) {
+        return true;
+    }
     // A press on a reminder's or an event's toast (Windows): answered here, whether it started
     // Skykeep or was handed to the copy running, with no window unless it was to open one.
     if let Some(asked) = crate::alerts::asked(args) {

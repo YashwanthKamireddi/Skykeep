@@ -1,9 +1,10 @@
-import { t, activeLanguage, type Key } from "../lib/i18n";
+import { useI18n, type Key, type Words } from "../lib/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { fadeIn } from "../lib/fade";
 import { api, messageOf, type DataAccess } from "../lib/ipc";
 import { freshness } from "../lib/sync";
+import { useTick } from "../lib/inUse";
 import { Spinner } from "./Spinner";
 
 /** What each service is called on screen, in the order they are listed. */
@@ -15,10 +16,10 @@ const NAMES: [string, Key][] = [
 ];
 
 /** "Notes, Reminders and iCloud Drive". */
-function listed(services: readonly string[]): string {
+function listed({ t, lang }: Words, services: readonly string[]): string {
   const names = NAMES.filter(([key]) => services.includes(key)).map(([, name]) => t(name));
   if (names.length <= 1) return names[0] ?? t("approval.yourICloud");
-  return new Intl.ListFormat(activeLanguage(), { type: "conjunction" }).format(names);
+  return new Intl.ListFormat(lang, { type: "conjunction" }).format(names);
 }
 
 /** The states in which a service waits on an approval on the person's devices. */
@@ -44,7 +45,7 @@ function useSyncNow(onAccess: (a: DataAccess) => void) {
 }
 
 /** The line that says where the approval stands, when there is something to say. */
-function standing(access: DataAccess, problem: string | null): string | null {
+function standing({ t }: Words, access: DataAccess, problem: string | null): string | null {
   if (problem) return problem;
   if (access.state === "notSent") {
     return t("approval.notSent");
@@ -66,15 +67,17 @@ export function ApprovalScreen({
   access: DataAccess;
   onAccess: (a: DataAccess) => void;
 }) {
+  const words = useI18n();
+  const { t } = words;
   const { ask, asking, error } = useSyncNow(onAccess);
   const waiting = access.state === "waiting";
-  const line = standing(access, error ?? access.problem);
+  const line = standing(words, access, error ?? access.problem);
   return (
     <div className="web-access-off device-approval">
       <Smartphone className="device-approval-glyph" size={30} strokeWidth={1.6} aria-hidden="true" />
       <h1>{t("approval.title")}</h1>
       <p>
-        {t("approval.body", { services: listed(access.services) })}
+        {t("approval.body", { services: listed(words, access.services) })}
       </p>
       <p className="device-approval-status" role="status" aria-live="polite">
         {waiting && <Spinner small />}
@@ -100,12 +103,15 @@ export function ApprovalNotice({
   lastSyncedAt: number | null;
   onAccess: (a: DataAccess) => void;
 }) {
+  const words = useI18n();
+  const { t } = words;
+  const now = useTick(30_000);
   const { ask, asking, error } = useSyncNow(onAccess);
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => fadeIn(card.current, { duration: 140 }), []);
   const waiting = access.state === "waiting";
-  const names = listed(access.services);
-  const line = standing(access, error ?? access.problem);
+  const names = listed(words, access.services);
+  const line = standing(words, access, error ?? access.problem);
   return (
     <div ref={card} className="toast update-notice device-approval-notice" role="group" aria-label={t("ui.advancedDataProtection")}>
       {waiting ? <Spinner small /> : <Smartphone className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />}
@@ -115,7 +121,7 @@ export function ApprovalNotice({
             ? t("approval.approveToSync", { services: names })
             : t("approval.cardBody", { services: names })}
         </p>
-        <p className="update-line device-approval-when">{line ?? freshness(lastSyncedAt)}</p>
+        <p className="update-line device-approval-when">{line ?? freshness(words, lastSyncedAt, now)}</p>
         {!waiting && (
           <div className="update-actions">
             <button className="toast-action" onClick={ask} disabled={asking}>

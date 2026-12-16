@@ -19,7 +19,7 @@ const MOST_BYTES: usize = 64 * 1024 * 1024;
 /// How many events are asked for in one request.
 const BATCH: usize = 100;
 
-const NS: &str = r#"xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:i="http://apple.com/ns/ical/""#;
+const NS: &str = r#"xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:i="http://apple.com/ns/ical/" xmlns:card="urn:ietf:params:xml:ns:carddav""#;
 
 const WRONG_PASSWORD: &str = "That username or password wasn’t accepted.";
 
@@ -228,6 +228,18 @@ pub struct RemoteCalendar {
     pub ctag: Option<String>,
     pub writable: bool,
     pub order: i64,
+    /// It holds events (`VEVENT`).
+    pub events: bool,
+    /// It holds tasks (`VTODO`): a list in Reminders.
+    pub tasks: bool,
+}
+
+/// An address book on the server (CardDAV).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteBook {
+    pub url: String,
+    pub title: String,
+    pub ctag: Option<String>,
 }
 
 /// One event's file on the server.
@@ -273,12 +285,22 @@ pub fn calendar_guid(account: &str, url: &str) -> String {
 /// with `__` in it, which is what marks one occurrence of a repeating event.
 #[must_use]
 pub fn event_guid(calendar: &str, href: &str) -> String {
+    guid_in(calendar, href, ".ics")
+}
+
+/// A card's guid in its address book, from where it lives, as [`event_guid`] makes an event's.
+#[must_use]
+pub fn card_guid(book: &str, href: &str) -> String {
+    guid_in(book, href, ".vcf")
+}
+
+fn guid_in(calendar: &str, href: &str, extension: &str) -> String {
     let file = href
         .trim_end_matches('/')
         .rsplit('/')
         .next()
         .unwrap_or(href);
-    let stem = file.strip_suffix(".ics").unwrap_or(file);
+    let stem = file.strip_suffix(extension).unwrap_or(file);
     let plain = !stem.is_empty()
         && stem.len() <= 64
         && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
@@ -387,6 +409,14 @@ impl Remote {
     /// The account's calendars of events, from where they are listed. A list of tasks alone,
     /// and the server's own inbox, outbox and bin, are no calendars here.
     pub async fn calendars(&self, home: &str) -> Result<Vec<RemoteCalendar>> {
+        let mut all = self.collections(home).await?;
+        all.retain(|c| c.events);
+        Ok(all)
+    }
+
+    /// Every calendar collection of the account, whether it holds events, tasks or both. The
+    /// server's own inbox, outbox and bin are none.
+    pub async fn collections(&self, home: &str) -> Result<Vec<RemoteCalendar>> {
         let body = propfind_of(
             "<d:resourcetype/><d:displayname/><cs:getctag/><i:calendar-color/><i:calendar-order/>\
              <c:supported-calendar-component-set/><d:current-user-privilege-set/>",
@@ -401,13 +431,16 @@ impl Remote {
             if !is_calendar {
                 continue;
             }
-            let holds_events = a
-                .props
-                .get("supported-calendar-component-set")
-                .is_none_or(|p| {
-                    p.comps.is_empty() || p.comps.iter().any(|c| c.eq_ignore_ascii_case("VEVENT"))
-                });
-            if !holds_events {
+            // A server that names no set holds every kind (RFC 4791 §5.2.3).
+            let holds = |kind: &str| {
+                a.props
+                    .get("supported-calendar-component-set")
+                    .is_none_or(|p| {
+                        p.comps.is_empty() || p.comps.iter().any(|c| c.eq_ignore_ascii_case(kind))
+                    })
+            };
+            let (events, tasks) = (holds("VEVENT"), holds("VTODO"));
+            if !events && !tasks {
                 continue;
             }
             let writable = a.props.get("current-user-privilege-set").is_none_or(|p| {
@@ -438,6 +471,8 @@ impl Remote {
                     .unwrap_or(0),
                 writable,
                 url,
+                events,
+                tasks,
             });
         }
         Ok(out)
@@ -445,8 +480,21 @@ impl Remote {
 
     /// Every event's address in a calendar, and its tag.
     pub async fn etags(&self, calendar: &str) -> Result<HashMap<String, Option<String>>> {
+        self.etags_of(calendar, "VEVENT").await
+    }
+
+    /// Every task's address in a list, and its tag.
+    pub async fn task_etags(&self, list: &str) -> Result<HashMap<String, Option<String>>> {
+        self.etags_of(list, "VTODO").await
+    }
+
+    async fn etags_of(
+        &self,
+        calendar: &str,
+        component: &str,
+    ) -> Result<HashMap<String, Option<String>>> {
         let body = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?><c:calendar-query {NS}><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"/></c:comp-filter></c:filter></c:calendar-query>"#
+            r#"<?xml version="1.0" encoding="UTF-8"?><c:calendar-query {NS}><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="{component}"/></c:comp-filter></c:filter></c:calendar-query>"#
         );
         let answers = self.ask(method("REPORT"), calendar, "1", body).await?;
         Ok(answers
@@ -529,11 +577,22 @@ impl Remote {
         ics: &str,
         header: (reqwest::header::HeaderName, HeaderValue),
     ) -> Result<()> {
+        self.put_as(url, ics, "text/calendar; charset=utf-8", header)
+            .await
+    }
+
+    async fn put_as(
+        &self,
+        url: &str,
+        ics: &str,
+        kind: &'static str,
+        header: (reqwest::header::HeaderName, HeaderValue),
+    ) -> Result<()> {
         let response = self
             .http
             .put(url)
             .basic_auth(&self.user, Some(&self.password))
-            .header(CONTENT_TYPE, "text/calendar; charset=utf-8")
+            .header(CONTENT_TYPE, kind)
             .header(header.0, header.1)
             .body(ics.to_string())
             .send()
@@ -612,6 +671,147 @@ impl Remote {
     pub async fn delete_calendar(&self, url: &str) -> Result<()> {
         self.delete(url, None).await
     }
+
+    // --- Address books (CardDAV, RFC 6352).
+
+    /// The account's address books, from where they are listed.
+    pub async fn books(&self, home: &str) -> Result<Vec<RemoteBook>> {
+        let body = propfind_of("<d:resourcetype/><d:displayname/><cs:getctag/>");
+        let answers = self.ask(method("PROPFIND"), home, "1", body).await?;
+        let mut out = Vec::new();
+        for a in answers {
+            let is_book = a
+                .props
+                .get("resourcetype")
+                .is_some_and(|p| p.children.iter().any(|c| c == "addressbook"));
+            if !is_book {
+                continue;
+            }
+            let text = |name: &str| {
+                a.props
+                    .get(name)
+                    .map(|p| p.text.clone())
+                    .filter(|t| !t.is_empty())
+            };
+            out.push(RemoteBook {
+                title: text("displayname").unwrap_or_else(|| {
+                    a.href
+                        .trim_end_matches('/')
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or("Contacts")
+                        .to_string()
+                }),
+                ctag: text("getctag"),
+                url: with_slash(join(home, &a.href)?),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Every card's address in a book, and its tag.
+    pub async fn card_etags(&self, book: &str) -> Result<HashMap<String, Option<String>>> {
+        let body = propfind_of("<d:resourcetype/><d:getetag/>");
+        let answers = self.ask(method("PROPFIND"), book, "1", body).await?;
+        Ok(answers
+            .into_iter()
+            // Never the book itself, nor a collection inside it.
+            .filter(|a| !a.href.is_empty() && !a.href.ends_with('/'))
+            .filter(|a| {
+                !a.props
+                    .get("resourcetype")
+                    .is_some_and(|p| p.children.iter().any(|c| c == "collection"))
+            })
+            .map(|a| {
+                let tag = a
+                    .props
+                    .get("getetag")
+                    .map(|p| p.text.clone())
+                    .filter(|t| !t.is_empty());
+                (a.href, tag)
+            })
+            .collect())
+    }
+
+    /// These cards, a batch at a time.
+    pub async fn fetch_cards(&self, book: &str, hrefs: &[String]) -> Result<Vec<Resource>> {
+        let mut out = Vec::new();
+        for batch in hrefs.chunks(BATCH) {
+            let wanted: String = batch
+                .iter()
+                .map(|h| format!("<d:href>{}</d:href>", xml_text(h)))
+                .collect();
+            let body = format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?><card:addressbook-multiget {NS}><d:prop><d:getetag/><card:address-data/></d:prop>{wanted}</card:addressbook-multiget>"#
+            );
+            let answers = self.ask(method("REPORT"), book, "1", body).await?;
+            for a in answers {
+                let Some(vcf) = a
+                    .props
+                    .get("address-data")
+                    .map(|p| p.text.clone())
+                    .filter(|t| t.to_ascii_uppercase().contains("BEGIN:VCARD"))
+                else {
+                    continue;
+                };
+                let etag = a
+                    .props
+                    .get("getetag")
+                    .map(|p| p.text.clone())
+                    .filter(|t| !t.is_empty());
+                out.push(Resource {
+                    href: a.href,
+                    etag,
+                    ics: vcf,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// One card as the server holds it now.
+    pub async fn get_card(&self, url: &str) -> Result<Resource> {
+        let response = self.raw(Method::GET, url, None, None).await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(failure(status));
+        }
+        let etag = response
+            .headers()
+            .get(ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(ToString::to_string);
+        let vcf = Self::read(response).await?;
+        if !vcf.to_ascii_uppercase().contains("BEGIN:VCARD") {
+            return Err(Error::Protocol("the server sent something else".into()));
+        }
+        Ok(Resource {
+            href: path_of(url),
+            etag,
+            ics: vcf,
+        })
+    }
+
+    /// A new card. `Conflict`: one is already there.
+    pub async fn create_card(&self, url: &str, vcf: &str) -> Result<()> {
+        self.put_as(
+            url,
+            vcf,
+            "text/vcard; charset=utf-8",
+            (IF_NONE_MATCH, HeaderValue::from_static("*")),
+        )
+        .await
+    }
+
+    /// A card changed, only if it is still the version `etag` names.
+    pub async fn update_card(&self, url: &str, vcf: &str, etag: Option<&str>) -> Result<()> {
+        let tag = match etag.and_then(|t| HeaderValue::from_str(t).ok()) {
+            Some(tag) => tag,
+            None => HeaderValue::from_static("*"),
+        };
+        self.put_as(url, vcf, "text/vcard; charset=utf-8", (IF_MATCH, tag))
+            .await
+    }
 }
 
 fn xml_text(s: &str) -> String {
@@ -664,6 +864,31 @@ fn is_public(ip: std::net::IpAddr) -> bool {
 /// Builds the client for a set of hosts: `quince_auth::account_only`, from the app.
 pub type ClientFor<'a> = &'a (dyn Fn(&[String]) -> Result<Client> + Send + Sync);
 
+/// What is being looked for: an account's calendars, or its address books.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Home {
+    Calendars,
+    Contacts,
+}
+
+impl Home {
+    /// The property naming where they are listed, its element, and what a missing one says.
+    fn prop(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Calendars => (
+                "calendar-home-set",
+                "<c:calendar-home-set/>",
+                "No calendars were found at that address. Check it and try again.",
+            ),
+            Self::Contacts => (
+                "addressbook-home-set",
+                "<card:addressbook-home-set/>",
+                "No contacts were found at that address. Check it and try again.",
+            ),
+        }
+    }
+}
+
 /// Find where an account's calendars are listed, trying each address until one answers.
 pub async fn discover(
     client_for: ClientFor<'_>,
@@ -671,10 +896,21 @@ pub async fn discover(
     user: &str,
     password: &str,
 ) -> Result<Found> {
-    let mut last =
-        Error::Refused("No calendars were found at that address. Check it and try again.".into());
+    discover_home(client_for, starts, user, password, Home::Calendars).await
+}
+
+/// Find where an account's calendars or address books are listed, trying each address until
+/// one answers.
+pub async fn discover_home(
+    client_for: ClientFor<'_>,
+    starts: &[Url],
+    user: &str,
+    password: &str,
+    home: Home,
+) -> Result<Found> {
+    let mut last = Error::Refused(home.prop().2.into());
     for start in starts {
-        match discover_from(client_for, start, user, password).await {
+        match discover_from(client_for, start, user, password, home).await {
             Ok(found) => return Ok(found),
             // A wrong password is the same wrong password at every address.
             Err(Error::ReauthRequired) => return Err(Error::Refused(WRONG_PASSWORD.into())),
@@ -690,8 +926,10 @@ async fn discover_from(
     start: &Url,
     user: &str,
     password: &str,
+    wanted: Home,
 ) -> Result<Found> {
-    let body = propfind_of("<d:current-user-principal/><c:calendar-home-set/>");
+    let (prop, element, _) = wanted.prop();
+    let body = propfind_of(&format!("<d:current-user-principal/>{element}"));
     let mut hosts: Vec<String> = host_name(start).into_iter().collect();
     let mut url = start.clone();
     // Redirects read here, not by the client: a redirect it followed would come back a GET
@@ -736,7 +974,7 @@ async fn discover_from(
                 .iter()
                 .find_map(|a| a.props.get(name).and_then(|p| p.hrefs.first().cloned()))
         };
-        if let Some(home) = prop_href("calendar-home-set") {
+        if let Some(home) = prop_href(prop) {
             return Ok(Found {
                 home: with_slash(join(url.as_str(), &home)?),
                 hosts,
@@ -745,18 +983,14 @@ async fn discover_from(
         let principal = prop_href("current-user-principal")
             .ok_or_else(|| Error::Protocol("no account was named at that address".into()))?;
         let principal = join(url.as_str(), &principal)?;
-        let body = propfind_of("<c:calendar-home-set/>");
+        let body = propfind_of(element);
         let answers = remote
             .ask(method("PROPFIND"), &principal, "0", body)
             .await?;
         let home = answers
             .iter()
-            .find_map(|a| {
-                a.props
-                    .get("calendar-home-set")
-                    .and_then(|p| p.hrefs.first().cloned())
-            })
-            .ok_or_else(|| Error::Protocol("that account has no calendars".into()))?;
+            .find_map(|a| a.props.get(prop).and_then(|p| p.hrefs.first().cloned()))
+            .ok_or_else(|| Error::Protocol("that account has nothing of that kind".into()))?;
         return Ok(Found {
             home: with_slash(join(&principal, &home)?),
             hosts,
@@ -881,6 +1115,20 @@ mod tests {
         );
         assert_eq!(found[1].title, "Team");
         assert!(!found[1].writable, "shared for reading only");
+        // Every collection, for Reminders too: the task list, and Personal, which holds both.
+        let all = remote().collections(&home).await.unwrap();
+        let kinds: Vec<(&str, bool, bool)> = all
+            .iter()
+            .map(|c| (c.title.as_str(), c.events, c.tasks))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("Persönlich & Co", true, true),
+                ("Tasks", false, true),
+                ("Team", true, false)
+            ]
+        );
     }
 
     #[tokio::test]

@@ -350,12 +350,20 @@ pub async fn contacts_duplicates(data: State<'_, Data>) -> UiResult<Vec<Duplicat
         .read(|library| library.contacts(None))
         .await
         .map_err(|e| e.to_string())?;
+    // Merging is iCloud's: another account's cards are on another server.
+    let book: Vec<_> = book
+        .into_iter()
+        .filter(|c| !quince_core::dav::is_dav(&c.guid))
+        .collect();
     Ok(core_merge::find_duplicates(&book))
 }
 
 /// Merge these cards into one. Shown at once, sent behind; answers the kept card's id.
 #[tauri::command]
 pub async fn contacts_merge(guids: Vec<String>, data: State<'_, Data>) -> UiResult<String> {
+    if guids.iter().any(|g| quince_core::dav::is_dav(g)) {
+        return Err("Only iCloud cards can be merged.".into());
+    }
     let kept = {
         let mut library = data.0.lock().await;
         record(&mut library, &guids)?

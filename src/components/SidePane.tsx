@@ -28,15 +28,26 @@ const SIDEBAR_ASKED = "skykeep:sidebar";
 export const askForSidebar = (returnTo: HTMLElement | null) =>
   window.dispatchEvent(new CustomEvent(SIDEBAR_ASKED, { detail: { returnTo } }));
 
+/** Whether the app's sidebar was last put away with its button. */
+function wasHidden(app: string | null): boolean {
+  try {
+    return app !== null && localStorage.getItem(remembered(app)) === "hidden";
+  } catch {
+    return false;
+  }
+}
+
+function rememberHidden(app: string, hidden: boolean) {
+  try {
+    localStorage.setItem(remembered(app), hidden ? "hidden" : "shown");
+  } catch {
+    /* A window without storage keeps it for this window only. */
+  }
+}
+
 export function useSidePane(app: string | null) {
   const { t } = useI18n();
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return app !== null && localStorage.getItem(remembered(app)) === "hidden";
-    } catch {
-      return false;
-    }
-  });
+  const [hidden, setHidden] = useState(() => wasHidden(app));
   const [peek, setPeek] = useState(false);
   // Folded away by the window's width rather than by the button, read from the stylesheet's
   // own answer so the two never disagree on where the line is.
@@ -86,14 +97,10 @@ export function useSidePane(app: string | null) {
     }
     setHidden((was) => {
       const now = !was;
-      try {
-        localStorage.setItem(remembered(app), now ? "hidden" : "shown");
-      } catch {
-        /* A window without storage keeps it for this window only. */
-      }
+      rememberHidden(app, now);
       return now;
     });
-  }, [app, hidden, peek]);
+  }, [app, peek]);
 
   // Asked by the app itself.
   useEffect(() => {

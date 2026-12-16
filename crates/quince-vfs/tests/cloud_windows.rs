@@ -5,6 +5,8 @@
 //! can't hold must be there under its look-alike (#9524).
 #![cfg(windows)]
 
+mod patterns;
+
 use quince_core::drive::DriveItem;
 use quince_vfs::cloud::{self, Provider, Shown};
 use quince_vfs::{Arriving, Fut, Landing, Remote, Store, ROOT};
@@ -1215,100 +1217,149 @@ fn a_folder_off_a_local_ntfs_drive_is_refused_plainly() {
     );
 }
 
+/// Each folder's items, by the folder's id.
+type Folders = HashMap<String, Vec<DriveItem>>;
+
+/// Apple as it is: what was sent shows in the next listing, a replacement is a new version,
+/// and an upload takes long enough for the app to save again meanwhile.
+struct Live(
+    std::sync::Mutex<HashMap<String, Vec<DriveItem>>>,
+    Arc<std::sync::Mutex<Vec<String>>>,
+    /// How far behind its writes the listing is, as Apple's can be (#593): `None`, at once.
+    Option<std::time::Duration>,
+    /// Each state the folders were in, and when: what a listing behind its writes shows.
+    std::sync::Mutex<Vec<(std::time::Instant, Folders)>>,
+);
+impl Live {
+    fn new(log: Arc<std::sync::Mutex<Vec<String>>>, behind: Option<std::time::Duration>) -> Self {
+        let empty: HashMap<String, Vec<DriveItem>> = [(ROOT.to_string(), Vec::new())].into();
+        Live(
+            std::sync::Mutex::new(empty.clone()),
+            log,
+            behind,
+            std::sync::Mutex::new(vec![(std::time::Instant::now(), empty)]),
+        )
+    }
+    /// The folders as they now are, kept for a listing behind them.
+    fn remember(&self) {
+        let now = self.0.lock().unwrap().clone();
+        self.3
+            .lock()
+            .unwrap()
+            .push((std::time::Instant::now(), now));
+    }
+}
+impl Remote for Live {
+    fn mkdir(&self, _: &DriveItem, _: &str) -> Fut<DriveItem> {
+        Box::pin(async { Err("no folders here".to_string()) })
+    }
+    fn upload(&self, folder: &DriveItem, path: &Path) -> quince_vfs::Sends<DriveItem> {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+        self.1.lock().unwrap().push(format!("upload {name} {len}"));
+        let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
+        let mut sent = file(&format!("up-{name}"), stem, ext, len);
+        sent.parent_id = Some(folder.drivewsid.clone());
+        self.0
+            .lock()
+            .unwrap()
+            .entry(folder.drivewsid.clone())
+            .or_default()
+            .push(sent.clone());
+        self.remember();
+        quince_vfs::sends(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            Ok(sent)
+        })
+    }
+    fn replace(&self, item: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
+        let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+        self.1
+            .lock()
+            .unwrap()
+            .push(format!("replace {} {len}", item.display_name()));
+        let mut now = item.clone();
+        now.size = Some(len);
+        now.etag = Some(format!("{}+", item.etag.clone().unwrap_or_default()));
+        // As Apple does: written over only at the version it holds, refused at any other.
+        let held = self
+            .0
+            .lock()
+            .unwrap()
+            .values()
+            .flatten()
+            .find(|i| i.drivewsid == item.drivewsid)
+            .map(|i| i.etag.clone());
+        if held != Some(item.etag.clone()) {
+            self.1
+                .lock()
+                .unwrap()
+                .push(format!("refused {}", item.display_name()));
+            return quince_vfs::sends(async { Ok(None) });
+        }
+        for items in self.0.lock().unwrap().values_mut() {
+            for i in items.iter_mut().filter(|i| i.drivewsid == now.drivewsid) {
+                *i = now.clone();
+            }
+        }
+        self.remember();
+        // As long as a real one takes: a save lands while it goes.
+        quince_vfs::sends(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            Ok(Some(now))
+        })
+    }
+    fn rename(&self, _: &DriveItem, _: &str) -> Fut<()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn move_to(&self, _: &DriveItem, _: &DriveItem) -> Fut<()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn delete(&self, _: &DriveItem) -> Fut<()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn list(&self, folder: &str) -> Fut<Vec<DriveItem>> {
+        let items = match self.2 {
+            None => self.0.lock().unwrap().get(folder).cloned(),
+            // The newest state at least `behind` old (none yet: the folders as they began).
+            Some(behind) => {
+                let history = self.3.lock().unwrap();
+                history
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| at.elapsed() >= behind)
+                    .or(history.first())
+                    .and_then(|(_, folders)| folders.get(folder).cloned())
+            }
+        }
+        .unwrap_or_default();
+        Box::pin(async move { Ok(items) })
+    }
+    fn read(&self, item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
+        let end = (offset + len).min(item.size.unwrap_or(0) as u64);
+        Box::pin(async move { Ok((offset..end).map(byte).collect()) })
+    }
+}
+struct Known(HashMap<String, Vec<DriveItem>>);
+impl Store for Known {
+    fn children(&self, folder: &str) -> Option<Vec<DriveItem>> {
+        self.0.get(folder).cloned()
+    }
+}
+
 /// A file saved again while its last save was still going to Apple goes over that version, which
 /// is ours: never beside it as a conflicted copy. Obsidian saves a note every few seconds while
 /// it is typed in, and each save that landed during an upload made a new "(conflicted copy …)"
 /// beside it (#169): the second send named the version before the first as the one it replaced.
 #[test]
 fn a_save_during_an_upload_makes_no_conflicted_copy() {
-    /// Apple as it is: what was sent shows in the next listing, a replacement is a new version,
-    /// and an upload takes long enough for the app to save again meanwhile.
-    struct Live(
-        std::sync::Mutex<HashMap<String, Vec<DriveItem>>>,
-        Arc<std::sync::Mutex<Vec<String>>>,
-    );
-    impl Remote for Live {
-        fn mkdir(&self, _: &DriveItem, _: &str) -> Fut<DriveItem> {
-            Box::pin(async { Err("no folders here".to_string()) })
-        }
-        fn upload(&self, folder: &DriveItem, path: &Path) -> quince_vfs::Sends<DriveItem> {
-            let name = path.file_name().unwrap().to_string_lossy().to_string();
-            let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-            self.1.lock().unwrap().push(format!("upload {name} {len}"));
-            let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
-            let mut sent = file(&format!("up-{name}"), stem, ext, len);
-            sent.parent_id = Some(folder.drivewsid.clone());
-            self.0
-                .lock()
-                .unwrap()
-                .entry(folder.drivewsid.clone())
-                .or_default()
-                .push(sent.clone());
-            quince_vfs::sends(async move {
-                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                Ok(sent)
-            })
-        }
-        fn replace(&self, item: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
-            let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-            self.1
-                .lock()
-                .unwrap()
-                .push(format!("replace {} {len}", item.display_name()));
-            let mut now = item.clone();
-            now.size = Some(len);
-            now.etag = Some(format!("{}+", item.etag.clone().unwrap_or_default()));
-            for items in self.0.lock().unwrap().values_mut() {
-                for i in items.iter_mut().filter(|i| i.drivewsid == now.drivewsid) {
-                    *i = now.clone();
-                }
-            }
-            // As long as a real one takes: a save lands while it goes.
-            quince_vfs::sends(async move {
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                Ok(Some(now))
-            })
-        }
-        fn rename(&self, _: &DriveItem, _: &str) -> Fut<()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn move_to(&self, _: &DriveItem, _: &DriveItem) -> Fut<()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn delete(&self, _: &DriveItem) -> Fut<()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn list(&self, folder: &str) -> Fut<Vec<DriveItem>> {
-            let items = self
-                .0
-                .lock()
-                .unwrap()
-                .get(folder)
-                .cloned()
-                .unwrap_or_default();
-            Box::pin(async move { Ok(items) })
-        }
-        fn read(&self, item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
-            let end = (offset + len).min(item.size.unwrap_or(0) as u64);
-            Box::pin(async move { Ok((offset..end).map(byte).collect()) })
-        }
-    }
-    struct Known(HashMap<String, Vec<DriveItem>>);
-    impl Store for Known {
-        fn children(&self, folder: &str) -> Option<Vec<DriveItem>> {
-            self.0.get(folder).cloned()
-        }
-    }
     let rt = tokio::runtime::Runtime::new().unwrap();
     let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
     let place = base.join(format!("Skykeep saves {}", std::process::id()));
     let out = std::env::temp_dir().join(format!("skykeep-saves-out-{}", std::process::id()));
     std::fs::create_dir_all(&out).unwrap();
     let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let apple = Arc::new(Live(
-        std::sync::Mutex::new([(ROOT.to_string(), Vec::new())].into()),
-        Arc::clone(&log),
-    ));
+    let apple = Arc::new(Live::new(Arc::clone(&log), None));
     let id = cloud::sync_root_id(&format!("saves{}", std::process::id())).unwrap();
     let shown = Shown {
         id: &id,
@@ -1377,6 +1428,110 @@ fn a_save_during_an_upload_makes_no_conflicted_copy() {
         .unwrap_or_default();
     assert_eq!(at_apple.len(), 1, "one file at Apple: {at_apple:?}");
     assert_eq!(at_apple[0].size, Some(6), "Apple has the latest save");
+
+    drop(folder);
+    cloud::unregister(&place, &id);
+    let _ = std::fs::remove_dir_all(&place);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// A note saved every 700 ms while it is typed in through an atomic-write helper (#593; tools and
+/// plugins writing into a vault do this, Obsidian itself writes in place): every save written to
+/// `note.md.tmp.<pid>.<hex>` and renamed over the note, as uploads take seconds. Each save is a
+/// new file replacing the old one, never written in place; the scratch file is never a file of
+/// its own at Apple, and no save is taken for a change made on another device.
+#[test]
+fn atomic_saves_every_moment_make_no_conflicted_copy() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+    let place = base.join(format!("Skykeep atomic {}", std::process::id()));
+    let out = std::env::temp_dir().join(format!("skykeep-atomic-out-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    // Apple's listing three seconds behind its writes, as a busy account's can be (#593).
+    let apple = Arc::new(Live::new(
+        Arc::clone(&log),
+        Some(std::time::Duration::from_secs(3)),
+    ));
+    let id = cloud::sync_root_id(&format!("atomic{}", std::process::id())).unwrap();
+    let shown = Shown {
+        id: &id,
+        name: "Skykeep atomic",
+        icon: "%SystemRoot%\\system32\\imageres.dll,-1043",
+    };
+    let folder = cloud::start(
+        &place,
+        &shown,
+        Provider::new(
+            Arc::clone(&apple) as Arc<dyn Remote>,
+            Arc::new(Known([(ROOT.to_string(), Vec::new())].into())),
+            rt.handle().clone(),
+            out.join("sending"),
+        ),
+    )
+    .expect("the cloud folder registers and connects");
+    let at_apple = || {
+        apple
+            .0
+            .lock()
+            .unwrap()
+            .get(ROOT)
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    let note = place.join("note.md");
+    std::fs::write(&note, "x".repeat(10)).unwrap();
+    for _ in 0..150 {
+        if log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|l| l.starts_with("upload note.md"))
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    // Twenty-five saves, each one byte longer, so Apple's size says which save it holds.
+    let saves = 25;
+    for n in 1..=saves {
+        let scratch = place.join(format!(
+            "note.md.tmp.{}.{:06x}",
+            std::process::id(),
+            n * 7919
+        ));
+        std::fs::write(&scratch, "x".repeat(10 + n)).unwrap();
+        std::fs::rename(&scratch, &note).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+    }
+    let last = (10 + saves) as i64;
+    let typed = std::time::Instant::now();
+    while typed.elapsed() < std::time::Duration::from_secs(40)
+        && !at_apple().iter().any(|i| i.size == Some(last))
+    {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(3));
+
+    let said = log.lock().unwrap().clone();
+    println!("Apple heard: {said:?}");
+    assert!(
+        !said.iter().any(|l| l.contains("conflicted copy")),
+        "an editor's saves made a conflicted copy: {said:?}"
+    );
+    assert!(
+        !said.iter().any(|l| l.contains(".tmp.")),
+        "an editor's scratch file went to Apple: {said:?}"
+    );
+    assert_eq!(
+        dir(&place),
+        ["note.md"],
+        "only the note, no copies beside it"
+    );
+    let held = at_apple();
+    assert_eq!(held.len(), 1, "one file at Apple: {held:?}");
+    assert_eq!(held[0].size, Some(last), "Apple has the last save");
 
     drop(folder);
     cloud::unregister(&place, &id);
@@ -1870,10 +2025,13 @@ fn room_is_made_from_files_not_kept_or_open() {
 
 /// Apple for the saves below (#265), as it is: what is sent, renamed or deleted shows in the
 /// next listing, a write over a version that is no longer the file's is refused (Apple's
-/// OP_LOCK_FAILURE), and every call is written down. It starts with one file, Report.docx.
+/// OP_LOCK_FAILURE), and every call that changes something is written down; a refused write
+/// changes nothing, so it is written down apart. It starts with one file, Report.docx.
 struct Drive {
     files: std::sync::Mutex<Vec<DriveItem>>,
     log: std::sync::Mutex<Vec<String>>,
+    /// Writes Apple refused, the file being at another version: nothing written (#593).
+    refused: std::sync::Mutex<Vec<String>>,
     /// How long an upload or a replacement takes, in milliseconds: long enough, when set, for
     /// the app to write again while one is on its way.
     slow: std::sync::atomic::AtomicU64,
@@ -1909,7 +2067,6 @@ impl Remote for Drive {
     }
     fn replace(&self, item: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
         let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-        self.said(format!("replace {} {len}", item.display_name()));
         let slow = self.slow();
         let mut files = self.files.lock().unwrap();
         let now = match files.iter_mut().find(|f| f.drivewsid == item.drivewsid) {
@@ -1920,6 +2077,12 @@ impl Remote for Drive {
             }
             _ => None,
         };
+        let line = format!("replace {} {len}", item.display_name());
+        if now.is_some() {
+            self.said(line);
+        } else {
+            self.refused.lock().unwrap().push(line);
+        }
         quince_vfs::sends(async move {
             tokio::time::sleep(slow).await;
             Ok(now)
@@ -1999,6 +2162,7 @@ impl Saves {
         let apple = Arc::new(Drive {
             files: std::sync::Mutex::new(vec![file("rep", "Report", "docx", 5)]),
             log: std::sync::Mutex::default(),
+            refused: std::sync::Mutex::default(),
             slow: std::sync::atomic::AtomicU64::new(0),
         });
         let id = cloud::sync_root_id(&format!("{tag}{}", std::process::id())).unwrap();
@@ -2201,6 +2365,10 @@ fn a_replacing_save_over_a_file_changed_elsewhere_is_one_conflicted_copy() {
         (Some("e2"), Some(7)),
         "theirs untouched"
     );
+    // Ours was offered over the version it was opened at and Apple refused it: that refusal,
+    // not Apple's listing, is what says the file changed elsewhere (a listing can lag, #593).
+    let refused = s.apple.refused.lock().unwrap().clone();
+    assert_eq!(refused.len(), 1, "one write refused: {refused:?}");
 }
 
 /// A file written into in place (still its placeholder) while another device changed it at
@@ -2421,4 +2589,451 @@ fn a_file_deleted_here_is_deleted_at_apple() {
     assert_eq!(said, ["delete Report.docx"], "{said:?}");
     assert!(s.at_apple().is_empty());
     assert!(dir(&s.place).is_empty());
+}
+
+/// The program in the save tests (tests/patterns): this test binary run again, making one part
+/// of a session — its opening, one save, its closing — in the folder it is given, call by call,
+/// as the program itself makes it. From another process, as every app's calls reach Windows:
+/// Skykeep's own never mark a file out of sync. Does nothing when not run as that program.
+#[test]
+fn a_program_saving() {
+    let Ok(job) = std::env::var("SKYKEEP_SAVE") else {
+        return;
+    };
+    let job: Vec<&str> = job.split('\n').collect();
+    let [dir, name, saves, part] = job[..] else {
+        panic!("SKYKEEP_SAVE: {job:?}");
+    };
+    let s = patterns::session(name, saves.parse().unwrap());
+    let steps = match part {
+        "open" => s.open,
+        "close" => s.close,
+        n => s.saves[n.parse::<usize>().unwrap()].clone(),
+    };
+    patterns::replay(Path::new(dir), &steps);
+}
+
+/// One part of session `name` (`a_program_saving`) made by another program in `dir`.
+fn as_the_program(dir: &Path, name: &str, saves: usize, part: &str) {
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "a_program_saving",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(
+            "SKYKEEP_SAVE",
+            format!("{}\n{name}\n{saves}\n{part}", dir.display()),
+        )
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{name}, {part}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A Drive folder over the save tests' Apple (patterns::apple), taken down when dropped.
+struct Saving {
+    folder: Option<cloud::CloudFolder>,
+    place: PathBuf,
+    out: PathBuf,
+    id: String,
+    cloud: Arc<patterns::apple::Cloud>,
+    rt: tokio::runtime::Runtime,
+}
+
+impl Saving {
+    fn start(tag: &str, cloud: &Arc<patterns::apple::Cloud>) -> Saving {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+        let place = base.join(format!("Skykeep {tag} {}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("skykeep-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&out).unwrap();
+        let id = cloud::sync_root_id(&format!("{tag}{}", std::process::id())).unwrap();
+        let mut me = Saving {
+            folder: None,
+            place,
+            out,
+            id,
+            cloud: Arc::clone(cloud),
+            rt,
+        };
+        me.connect();
+        me
+    }
+
+    fn connect(&mut self) {
+        let shown = Shown {
+            id: &self.id,
+            name: "Skykeep saves",
+            icon: "%SystemRoot%\\system32\\imageres.dll,-1043",
+        };
+        let folder = cloud::start(
+            &self.place,
+            &shown,
+            Provider::new(
+                Arc::new(patterns::apple::Apple(Arc::clone(&self.cloud))) as Arc<dyn Remote>,
+                Arc::new(patterns::apple::Library(Arc::clone(&self.cloud))),
+                self.rt.handle().clone(),
+                self.out.join("sending"),
+            ),
+        )
+        .expect("the cloud folder registers and connects");
+        self.folder = Some(folder);
+    }
+
+    /// Skykeep quit and started again: the folder as Windows kept it, nothing of the last run
+    /// remembered.
+    fn restart(&mut self) {
+        drop(self.folder.take());
+        self.connect();
+        // The start's walk of the folder done.
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+
+    /// The app's library brought up to Apple and the folder brought up to the library, as a sync
+    /// pass does.
+    fn synced(&self) {
+        self.cloud.sync();
+        self.folder.as_ref().unwrap().refresh(ROOT);
+    }
+
+    /// Every change Apple made, once nothing more has come for longer than any save settles.
+    fn said_once_quiet(&self) -> Vec<String> {
+        let mut said = self.cloud.log();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(8));
+            let now = self.cloud.log();
+            if now == said {
+                return said;
+            }
+            said = now;
+        }
+    }
+}
+
+impl Drop for Saving {
+    fn drop(&mut self) {
+        drop(self.folder.take());
+        cloud::unregister(&self.place, &self.id);
+        let _ = std::fs::remove_dir_all(&self.place);
+        let _ = std::fs::remove_dir_all(&self.out);
+    }
+}
+
+/// How a session is played on Windows.
+#[derive(Clone, Copy, Default)]
+struct Played {
+    /// Skykeep restarted after the document was opened here (its bytes here from before).
+    restarted: bool,
+    /// Another device saves the document after the program opened it, brought down here before
+    /// the program saves (a sync pass renews the file).
+    saved_elsewhere: bool,
+}
+
+/// Session `name` played in a folder holding its document at Apple: the document's bytes
+/// brought here by a program reading it, the program's opening, its saves 700 ms apart while
+/// each write to Apple takes 1.5 s, and its closing, each by another program; then left until
+/// nothing more reaches Apple.
+fn played(name: &str, saves: usize, how: Played) -> (Saving, patterns::Session, Vec<String>) {
+    let s = patterns::session(name, saves);
+    let cloud = patterns::apple::Cloud::with(Some(s.doc));
+    *cloud.slow.lock().unwrap() = std::time::Duration::from_millis(1500);
+    let tag: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
+    let mut f = Saving::start(&format!("save{tag}"), &cloud);
+    assert_eq!(listed(&f.place), sorted(&[s.doc, patterns::apple::OTHER]));
+    copy_out(&f.place.join(s.doc), &f.out.join("read"));
+    // Every mark Windows sets after the read settled.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    if how.restarted {
+        f.restart();
+    }
+    as_the_program(&f.place, name, saves, "open");
+    // Open a while: a lock or owner file made at the opening would have been sent by now.
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    if how.saved_elsewhere {
+        cloud.saved_elsewhere();
+        f.synced();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    for n in 0..saves {
+        if n > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        as_the_program(&f.place, name, saves, &n.to_string());
+    }
+    as_the_program(&f.place, name, saves, "close");
+    let said = f.said_once_quiet();
+    (f, s, said)
+}
+
+fn sorted(names: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    v.sort();
+    v
+}
+
+/// What another program lists in `place` (`dir`), sorted as `sorted` sorts: cmd lists in the
+/// file system's own order, which ignores case.
+fn listed(place: &Path) -> Vec<String> {
+    let mut here = dir(place);
+    here.sort();
+    here
+}
+
+/// The document is still one file at Apple, its own id, written over in place with the last
+/// save; nothing else went to Apple; and the file here is Apple's file again.
+fn kept_as_one_file(f: &Saving, s: &patterns::Session, said: &[String]) {
+    let cloud = &f.cloud;
+    let what = format!(
+        "{}: Apple heard {said:?}, refused {:?}; Apple has {:?}; here {:?}",
+        s.app,
+        cloud.refused.lock().unwrap(),
+        cloud.names(),
+        listed(&f.place)
+    );
+    println!("{what}");
+    assert!(!said.is_empty(), "nothing reached Apple: {what}");
+    assert!(
+        said.iter().all(|l| *l == format!("replace {}", s.doc)),
+        "only writes into the document itself, never an upload, rename or delete: {what}"
+    );
+    assert!(
+        cloud.refused.lock().unwrap().is_empty(),
+        "no write over a version that was not Apple's: {what}"
+    );
+    let at_apple = sorted(&[s.doc, patterns::apple::OTHER]);
+    assert_eq!(
+        cloud.names(),
+        at_apple,
+        "one file, nothing beside it: {what}"
+    );
+    assert_eq!(
+        cloud.file(s.doc).map(|i| i.drivewsid),
+        Some(patterns::apple::DOC.to_string()),
+        "the same file at Apple: {what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(s.doc).as_ref(),
+        s.saved.last(),
+        "Apple has the last save: {what}"
+    );
+    let mut here = at_apple;
+    here.extend(s.kept_here.iter().cloned());
+    here.sort();
+    assert_eq!(listed(&f.place), here, "here as at Apple: {what}");
+    assert_eq!(
+        cloud::identity_of(&f.place.join(s.doc)).map(|i| i.drivewsid),
+        Some(patterns::apple::DOC.to_string()),
+        "the file here is Apple's file again: {what}"
+    );
+}
+
+/// A save over another device's: exactly one conflicted copy, holding this computer's save, the
+/// other device's document left as it saved it, nothing deleted or renamed at Apple.
+fn kept_beside_as_one_copy(f: &Saving, s: &patterns::Session, said: &[String]) {
+    let cloud = &f.cloud;
+    let what = format!(
+        "{}: Apple heard {said:?}, refused {:?}; Apple has {:?}; here {:?}",
+        s.app,
+        cloud.refused.lock().unwrap(),
+        cloud.names(),
+        listed(&f.place)
+    );
+    println!("{what}");
+    let (stem, ext) = s.doc.rsplit_once('.').unwrap();
+    let copies: Vec<String> = cloud
+        .names()
+        .into_iter()
+        .filter(|n| n.starts_with(&format!("{stem} (conflicted copy ")) && n.ends_with(ext))
+        .collect();
+    assert_eq!(copies.len(), 1, "exactly one conflicted copy: {what}");
+    assert!(
+        said.iter()
+            .all(|l| l.starts_with("upload ") || l.starts_with("replace ")),
+        "nothing deleted or renamed at Apple: {what}"
+    );
+    assert_eq!(
+        said.iter().filter(|l| l.starts_with("upload ")).count(),
+        1,
+        "the copy uploaded once: {what}"
+    );
+    assert!(
+        !said.iter().any(|l| *l == format!("replace {}", s.doc)),
+        "the other device's document never written over: {what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(s.doc).as_deref(),
+        Some(patterns::apple::THEIRS),
+        "{what}"
+    );
+    assert_eq!(
+        cloud.bytes_of(&copies[0]).as_ref(),
+        s.saved.last(),
+        "the copy holds this computer's save: {what}"
+    );
+}
+
+/// `name`'s session saved three times over a document nobody else changed.
+fn saves_keep_one_file(name: &str) {
+    let (f, s, said) = played(name, 3, Played::default());
+    kept_as_one_file(&f, &s, &said);
+}
+
+#[test]
+fn obsidian_saves() {
+    saves_keep_one_file("obsidian");
+}
+
+#[test]
+fn vs_code_saves() {
+    saves_keep_one_file("vscode");
+}
+
+#[test]
+fn keepassxc_saves() {
+    saves_keep_one_file("keepassxc");
+}
+
+#[test]
+fn keepassxc_saves_with_safe_saves_off() {
+    saves_keep_one_file("keepassxc-unsafe");
+}
+
+#[test]
+fn keepass_2_saves() {
+    saves_keep_one_file("keepass2");
+}
+
+#[test]
+fn keepass_2_saves_through_transactional_ntfs() {
+    saves_keep_one_file("keepass2-txf");
+}
+
+#[test]
+fn libreoffice_saves() {
+    saves_keep_one_file("libreoffice");
+}
+
+#[test]
+fn jetbrains_ides_save() {
+    saves_keep_one_file("jetbrains");
+}
+
+#[test]
+fn microsoft_word_saves() {
+    saves_keep_one_file("word");
+}
+
+#[test]
+fn microsoft_excel_saves() {
+    saves_keep_one_file("excel");
+}
+
+#[test]
+fn dotnet_file_replace_saves() {
+    saves_keep_one_file("dotnet-replace");
+}
+
+/// File.Replace with a backup: the document keeps its file at Apple; the backup it asks for is a
+/// file of its own beside it (the program's, as it made it), never the document renamed. One
+/// save: a second onto the same backup name replaces that backup with no notice from Windows,
+/// which these tests do not cover yet.
+#[test]
+fn dotnet_file_replace_saves_with_a_backup() {
+    let (f, s, said) = played("dotnet-replace-backup", 1, Played::default());
+    let cloud = &f.cloud;
+    let what = format!("Apple heard {said:?}; Apple has {:?}", cloud.names());
+    println!("{what}");
+    assert_eq!(
+        cloud.file(s.doc).map(|i| i.drivewsid),
+        Some(patterns::apple::DOC.to_string()),
+        "the same file at Apple: {what}"
+    );
+    assert_eq!(cloud.bytes_of(s.doc).as_ref(), s.saved.last(), "{what}");
+    assert_eq!(
+        said,
+        [
+            format!("replace {}", s.doc),
+            "upload settings.json.bak".to_string()
+        ],
+        "the document written over in place, the backup its own file: {what}"
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|l| l.starts_with("delete ") || l.starts_with("rename ")),
+        "{what}"
+    );
+    assert_eq!(
+        cloud.names(),
+        sorted(&[s.doc, patterns::apple::OTHER, "settings.json.bak"]),
+        "{what}"
+    );
+}
+
+/// Saves that put a new file in the document's place (renamed over it, moved in, ReplaceFileW,
+/// written whole) of a document opened before Skykeep last started — after every reboot, every
+/// update — go into the same file. Windows tells of none of these, and the last run's memory of
+/// what the file was is gone: each made a conflicted copy (#265).
+#[test]
+fn saves_after_a_restart_keep_one_file() {
+    for name in [
+        "libreoffice",
+        "keepassxc",
+        "keepass2-txf",
+        "dotnet-replace",
+        "obsidian",
+    ] {
+        let (f, s, said) = played(
+            name,
+            2,
+            Played {
+                restarted: true,
+                ..Played::default()
+            },
+        );
+        kept_as_one_file(&f, &s, &said);
+    }
+}
+
+/// Another device saved the document after the program opened it here, and that save was
+/// brought down before the program saved (a sync pass renews the file): the program's save is
+/// kept beside it as exactly one conflicted copy, never written over it. For a save that puts a
+/// new file in the document's place, renames it away or deletes it first.
+///
+/// Not for one that writes the file over in place: run 48968329705 saw Obsidian's save (opened
+/// to be written whole) go over the other device's version with no refusal. Windows, it seems,
+/// fetches a renewed file's bytes for any open that writes, and a fetch is all Skykeep hears of a
+/// program reading a file: such a save is then taken as one made after reading that version. On
+/// Linux the same save is a conflict (saves.rs), as FUSE hears only real reads.
+fn saved_over_a_change_made_elsewhere(name: &str) {
+    let (f, s, said) = played(
+        name,
+        1,
+        Played {
+            saved_elsewhere: true,
+            ..Played::default()
+        },
+    );
+    kept_beside_as_one_copy(&f, &s, &said);
+}
+
+#[test]
+fn libreoffice_saves_over_a_change_made_elsewhere() {
+    saved_over_a_change_made_elsewhere("libreoffice");
+}
+
+#[test]
+fn microsoft_word_saves_over_a_change_made_elsewhere() {
+    saved_over_a_change_made_elsewhere("word");
+}
+
+#[test]
+fn keepass_2_saves_over_a_change_made_elsewhere() {
+    saved_over_a_change_made_elsewhere("keepass2");
 }

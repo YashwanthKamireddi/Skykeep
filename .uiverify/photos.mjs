@@ -281,18 +281,19 @@ ok(JSON.stringify(await page.evaluate(() => window.__photoUploads?.at(-1))) === 
 const panel = page.locator(".px-up");
 ok((await panel.count()) === 1 && (await page.locator(".px-up-title").innerText()) === "Uploading 3 Items to iCloud",
   `the panel slides in: ${await page.locator(".px-up-title").innerText()}`);
+// The panel draws its events once a frame (UploadStore), and a frame comes late on a loaded
+// machine: each step is waited for, not timed.
+const shown = (loc) => loc.waitFor({ timeout: 5000 }).then(() => true, () => false);
 await say({ id: "B1:0", name: "beach.jpg", state: "sending", sent: 500 });
-await page.waitForTimeout(100);
-ok(/500 B of 1000 B/.test(await panel.locator(".px-up-row", { hasText: "beach.jpg" }).innerText()), "a file on its way shows how much has gone");
+ok(await shown(panel.locator(".px-up-row", { hasText: "beach.jpg" }).filter({ hasText: /500 B of 1000 B/ })), "a file on its way shows how much has gone");
 ok(/Pending/.test(await panel.locator(".px-up-row", { hasText: "dog.heic" }).innerText()), "one waiting reads Pending");
 await panel.getByRole("button", { name: "Stop dog.heic" }).click();
 await page.waitForTimeout(100);
 ok(JSON.stringify(await page.evaluate(() => window.__photoCancels?.at(-1))) === JSON.stringify({ ids: ["B1:2"], batch: null }), "its own ✕ stops just that one");
 await say({ id: "B1:0", name: "beach.jpg", state: "verifying", sent: 1000 });
-await page.waitForTimeout(100);
-ok((await page.locator(".px-up-title").innerText()) === "Finalizing Uploads", "while Apple makes the photo: Finalizing Uploads");
+ok(await shown(page.locator(".px-up-title", { hasText: /^Finalizing Uploads$/ })), "while Apple makes the photo: Finalizing Uploads");
 await say({ id: "B1:0", name: "beach.jpg", state: "done", sent: 1000 });
-await page.waitForTimeout(150);
+await shown(page.locator(".px-up-title", { hasText: /Not Uploaded/ }));
 ok((await page.locator(".px-up-title").innerText()) === "2 of 3 Items Not Uploaded" || (await page.locator(".px-up-title").innerText()) === "1 of 3 Items Not Uploaded",
   `at the end, what did not go: ${await page.locator(".px-up-title").innerText()}`);
 ok(/can’t add this kind/.test(await panel.innerText()), "and why");

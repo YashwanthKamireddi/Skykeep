@@ -9,6 +9,7 @@ import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -163,6 +164,15 @@ abstract class ScreenShots(private val scheme: String) {
   @Test fun noteOpen() {
     show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine()) } }
     tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("14-note")
+  }
+
+  @Test fun noteLocked() {
+    show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine()) } }
+    tap(text(R.string.notes_all_icloud)); tap("Gift ideas"); waitFor(text(R.string.notes_locked_title)); shot("14b-note-locked")
+    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("guess")
+    tap(text(R.string.notes_unlock)); waitFor("the dog"); shot("14c-note-wrong-password")
+    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("demo")
+    tap(text(R.string.notes_unlock)); waitFor("bread knife"); shot("14d-note-unlocked")
   }
 
   @Test fun notesEmpty() {

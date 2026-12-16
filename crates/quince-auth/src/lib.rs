@@ -10,18 +10,17 @@
 //!    A webview never asks for one, so it has nothing to persist and signs you out. We store
 //!    it in the OS keyring.
 
-/// What went wrong, said on the terminal in a development build only, and never with anything
-/// of the person's in it — no names, record ids, addresses or Apple's answers. A release build
-/// says nothing at all: Quince keeps no diagnostics and sends none anywhere.
+/// What went wrong in the background, never with anything of the person's in it — no names,
+/// record ids, addresses or Apple's answers: on the terminal in a development build, and in the
+/// diagnostics log while the person has it on (`diag::quiet`), so a report shows it.
 macro_rules! quiet {
     ($($t:tt)*) => {
-        if cfg!(debug_assertions) {
-            eprintln!($($t)*);
-        }
+        $crate::diag::quiet(concat!(file!(), ":", line!()), format_args!($($t)*))
     };
 }
 
 pub mod diag;
+pub mod fido;
 pub mod keep;
 pub mod pcs;
 pub mod releases;
@@ -167,8 +166,12 @@ pub enum Error {
     /// [`Error::Moved`] met after a code: signed in again there, and Apple sent a new code.
     #[error("Apple keeps this Apple Account on your region's iCloud servers, and has sent a new code for them. Enter the new code.")]
     CodeAgain,
-    // Apple's 429 and its 503 on sign-in both mean "not now", whether from too many tries or
-    // its own load: say what to do, not which of the two it was.
+    // A bare 503 can also mean Apple changed its sign-in requirements (#631).
+    #[error(
+        "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.\n\n\
+         HTTP 503 · {stage} · Skykeep {}", env!("CARGO_PKG_VERSION")
+    )]
+    SignInUnavailable { stage: &'static str },
     #[error(
         "Apple asked to wait before signing in again. Try again in a few minutes: trying \
              again right away can make Apple lock the account for a while."
@@ -211,6 +214,7 @@ impl Error {
             // this computer failing (its keyring, its disk): tried again later.
             Error::Network(_)
             | Error::Unavailable(_)
+            | Error::SignInUnavailable { .. }
             | Error::RateLimited
             | Error::CoolingDown { .. }
             | Error::Protocol(_)
@@ -255,10 +259,28 @@ fn transient(status: reqwest::StatusCode) -> Option<Error> {
         .then(|| Error::Unavailable(status.as_u16()))
 }
 
+/// Apple's refusal of a first `/signin/init` that one sent again straight after gets past:
+/// 400, with service error -900007 among its errors.
+fn init_refused_once(status: StatusCode, body: &str) -> bool {
+    status == StatusCode::BAD_REQUEST
+        && serde_json::from_str::<Value>(body).is_ok_and(|v| {
+            v.get("serviceErrors")
+                .and_then(Value::as_array)
+                .is_some_and(|errors| {
+                    errors
+                        .iter()
+                        .any(|e| e.get("code").and_then(Value::as_str) == Some("-900007"))
+                })
+        })
+}
+
 /// Apple returns `{"serviceErrors":[{"code":"-21669","message":"..."}]}` on failures.
 /// Surface its own words; a bare status code explains nothing.
-fn apple_error(context: &str, status: StatusCode, body: &str) -> Error {
-    if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::SERVICE_UNAVAILABLE {
+fn apple_error(context: &'static str, status: StatusCode, body: &str) -> Error {
+    if status == StatusCode::SERVICE_UNAVAILABLE {
+        return Error::SignInUnavailable { stage: context };
+    }
+    if status == StatusCode::TOO_MANY_REQUESTS {
         return Error::RateLimited;
     }
     // 450 is Apple's "re-authenticate for this service": a resumed session is not enough.
@@ -336,7 +358,7 @@ fn answered_without_services(data: &Value) -> bool {
 /// icloud_photos_downloader#1010). Read as a wrong password, a lapsed session signing itself
 /// back in threw away the password it keeps, so the account was locked *and* signed out, and
 /// the person was told to check a password that was right.
-fn refused_password(context: &str, status: StatusCode, body: &str) -> Error {
+fn refused_password(context: &'static str, status: StatusCode, body: &str) -> Error {
     match apple_error(context, status, body) {
         e @ (Error::AccountLocked | Error::RateLimited) => e,
         _ => Error::BadCredentials,
@@ -462,20 +484,30 @@ pub struct TwoFactorOptions {
     /// Apple refuses further sends for a while.
     pub too_many_codes_sent: bool,
     /// The account signs in with security keys (FIDO): Apple offers a WebAuthn challenge
-    /// (`fsaChallenge`) in place of a code (icloudpd#583, #1423). Skykeep cannot answer one yet,
-    /// so the code screen says so rather than waiting for a code that will not come.
+    /// (`fsaChallenge`) in place of a code (icloudpd#583, #1423), answered by
+    /// [`Client::submit_security_key`].
     pub security_key: bool,
+    /// This build can ask a security key (see [`fido`]). Where it can't, the code screen says
+    /// so rather than waiting for a code that will not come.
+    pub security_key_supported: bool,
 }
 
-/// Whether Apple's two-factor answer offers a security-key challenge: `fsaChallenge` with its
-/// `challenge`, `keyHandles` and `rpId`, as icloudpd reads it.
-fn offers_security_key(v: &Value) -> bool {
+/// Apple's security-key challenge, when its two-factor answer offers one: `fsaChallenge` with
+/// its `challenge`, `keyHandles` and `rpId`, as icloudpd reads it.
+fn security_key_request(v: &Value) -> Option<fido::Request> {
     let c = &v["fsaChallenge"];
-    c.is_object()
-        && ["challenge", "keyHandles", "rpId"].iter().all(|k| {
-            let x = &c[*k];
-            !x.is_null() && x.as_str() != Some("") && x.as_array().is_none_or(|a| !a.is_empty())
-        })
+    let text = |k: &str| c[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let key_handles: Vec<String> = c["keyHandles"]
+        .as_array()?
+        .iter()
+        .filter_map(|h| h.as_str().map(str::to_string))
+        .collect();
+    (!key_handles.is_empty()).then_some(())?;
+    Some(fido::Request {
+        challenge: text("challenge")?,
+        rp_id: text("rpId")?,
+        key_handles,
+    })
 }
 
 /// Where an app goes when it opens with what it kept ([`Client::reopen`]).
@@ -595,6 +627,10 @@ fn base_oauth_headers(
     put("x-apple-oauth-response-mode", "web_message");
     put("x-apple-oauth-response-type", "code");
     put("x-apple-oauth-state", client_id);
+    // Since 11 Dec 2026 idmsa answers /signin/init with a bare 503 unless the frame id is
+    // sent, and names the same value as the state, as icloud.com's sign-in frame does
+    // (icloud-photos-downloader#1557, Skykeep #627 #628 #630).
+    put("x-apple-frame-id", client_id);
     put("x-apple-widget-key", WIDGET_KEY);
     if let Some(v) = scnt {
         put("scnt", v);
@@ -646,6 +682,8 @@ pub struct Client {
     /// The trusted phones Apple last listed, so a code is sent to and checked for each number
     /// the way that number takes one.
     phones: Vec<TrustedPhone>,
+    /// The security-key challenge Apple last offered, for [`Client::submit_security_key`].
+    key_request: Option<fido::Request>,
     /// What this run knows of Advanced Data Protection approvals (see [`pcs`]).
     pcs: pcs::Pcs,
     /// What the passes' session checks remember between them (see [`keep`]).
@@ -908,6 +946,7 @@ impl Client {
             persisted: std::sync::Mutex::new(Persisted::default()),
             cookies,
             phones: Vec::new(),
+            key_request: None,
             pcs: pcs::Pcs::default(),
             keeping: keep::Keeping::default(),
             ended_because: None,
@@ -1428,8 +1467,8 @@ impl Client {
             Err(e) => {
                 self.session.consecutive_failures =
                     self.session.consecutive_failures.saturating_add(1);
-                // Apple saying "slow down" outranks our own schedule.
-                let wait = if matches!(e, Error::RateLimited) {
+                // Keep the same protective wait for a 503, which can also reflect throttling.
+                let wait = if matches!(e, Error::RateLimited | Error::SignInUnavailable { .. }) {
                     backoff_seconds(u32::MAX)
                 } else {
                     backoff_seconds(self.session.consecutive_failures)
@@ -1468,27 +1507,39 @@ impl Client {
         // A new web session: its encrypted services' keys are its own to ask for.
         self.data_access_forget();
 
-        let client = srp::Client::new(apple_id);
-
         // --- /signin/init: send A, receive salt, B, protocol, iteration count ---
-        let headers = self.srp_init_headers();
-        let r = self
-            .http
-            .post(format!("{}/signin/init", self.endpoints.auth))
-            .headers(headers)
-            .body(
-                json!({
-                    "a": B64.encode(client.a_public_bytes()),
-                    "accountName": apple_id,
-                    "protocols": ["s2k", "s2k_fo"],
-                })
-                .to_string(),
-            )
-            .send()
-            .await?;
-        self.capture(&r);
-        let status = r.status();
-        let text = r.text().await.unwrap_or_default();
+        // For some accounts Apple refuses the first one with 400 and service error -900007, and
+        // takes one sent straight after with a new key and the scnt from the refusal, as
+        // icloud.com's own sign-in does (icloud-photos-downloader#1499, Skykeep #666).
+        let mut client = srp::Client::new(apple_id);
+        let mut headers = self.srp_init_headers();
+        let mut again = true;
+        let (status, text) = loop {
+            let r = self
+                .http
+                .post(format!("{}/signin/init", self.endpoints.auth))
+                .headers(headers)
+                .body(
+                    json!({
+                        "a": B64.encode(client.a_public_bytes()),
+                        "accountName": apple_id,
+                        "protocols": ["s2k", "s2k_fo"],
+                    })
+                    .to_string(),
+                )
+                .send()
+                .await?;
+            self.capture(&r);
+            let status = r.status();
+            let text = r.text().await.unwrap_or_default();
+            if again && init_refused_once(status, &text) {
+                again = false;
+                client = srp::Client::new(apple_id);
+                headers = self.srp_headers();
+                continue;
+            }
+            break (status, text);
+        };
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(refused_password("starting sign-in", status, &text));
         }
@@ -1642,7 +1693,8 @@ impl Client {
         // A security-key account names no devices and no numbers: its answer is the key
         // challenge. Said as such, so the screen can tell the person, rather than refused as an
         // answer that says nothing.
-        let security_key = places.iter().any(|p| offers_security_key(p));
+        self.key_request = places.iter().find_map(|p| security_key_request(p));
+        let security_key = self.key_request.is_some();
         if !says_where && !security_key {
             return Err(Error::Protocol(
                 "Apple didn't say where it can send a code".into(),
@@ -1670,6 +1722,7 @@ impl Client {
             phones,
             too_many_codes_sent: too_many,
             security_key,
+            security_key_supported: fido::SUPPORTED,
         })
     }
 
@@ -1819,6 +1872,41 @@ impl Client {
             return Err(err);
         }
 
+        self.escrow_if_asked(escrow).await?;
+        self.trust().await?;
+        self.open_after_code().await
+    }
+
+    /// The security-key challenge Apple offered, read by [`Self::two_factor_options`]: for
+    /// [`fido::assert`], run without this client so a wait for a touch holds no lock.
+    pub fn security_key_challenge(&self) -> Option<fido::Request> {
+        self.key_request.clone()
+    }
+
+    /// Send the security key's answer to Apple's challenge, then ask Apple to trust this
+    /// install, as a code does.
+    pub async fn submit_security_key(
+        &mut self,
+        req: &fido::Request,
+        answer: &fido::Assertion,
+    ) -> Result<()> {
+        let mut headers = self.auth_headers();
+        headers.insert("accept", HeaderValue::from_static("application/json"));
+        let r = self
+            .http
+            .post(format!("{}/verify/security/key", self.endpoints.auth))
+            .headers(headers)
+            .body(answer.payload(req).to_string())
+            .send()
+            .await?;
+        self.capture(&r);
+        let status = r.status();
+        let escrow = wants_escrow(&r);
+        let body = r.text().await.unwrap_or_default();
+        if !status.is_success() && status != StatusCode::NO_CONTENT {
+            return Err(apple_error("checking the security key", status, &body));
+        }
+        self.key_request = None;
         self.escrow_if_asked(escrow).await?;
         self.trust().await?;
         self.open_after_code().await
@@ -2131,9 +2219,12 @@ impl Client {
                 return match Box::pin(self.account_login()).await {
                     Ok(data) => Ok(data),
                     // Not there to ask: said as it is, and asked again later.
-                    Err(e @ (Error::Network(_) | Error::Unavailable(_) | Error::RateLimited)) => {
-                        Err(e)
-                    }
+                    Err(
+                        e @ (Error::Network(_)
+                        | Error::Unavailable(_)
+                        | Error::RateLimited
+                        | Error::SignInUnavailable { .. }),
+                    ) => Err(e),
                     // A sign-in made at iCloud.com that Apple won't take there: made again.
                     Err(_) => Err(Error::Moved),
                 };
@@ -2882,6 +2973,11 @@ mod tests {
             "/signin/init must not send a session id"
         );
         assert_eq!(init.get("origin").unwrap(), ROOT_T);
+        // Without it Apple refuses every sign-in with 503 (11 Dec 2026, #630).
+        assert_eq!(
+            init.get("x-apple-frame-id").unwrap(),
+            init.get("x-apple-oauth-state").unwrap()
+        );
     }
 
     /// The first retry should be nearly free; repeated failures must back off hard, because
@@ -3295,7 +3391,7 @@ mod sealed_jar_tests {
 
 #[cfg(test)]
 mod security_key_tests {
-    use super::{offers_security_key, two_factor_places};
+    use super::{security_key_request, two_factor_places};
 
     /// Both layouts Apple uses for a security-key account are found: the challenge at the top
     /// and under `fsaVerification`. Neither names a device or a number.
@@ -3309,13 +3405,13 @@ mod security_key_tests {
             assert!(
                 two_factor_places(answer)
                     .iter()
-                    .any(|p| offers_security_key(p)),
+                    .any(|p| security_key_request(p).is_some()),
                 "{answer}"
             );
         }
         let codes = serde_json::json!({ "trustedDeviceCount": 1 });
         assert!(!two_factor_places(&codes)
             .iter()
-            .any(|p| offers_security_key(p)));
+            .any(|p| security_key_request(p).is_some()));
     }
 }

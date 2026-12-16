@@ -8,15 +8,17 @@ pub mod pass;
 pub mod photos;
 pub mod queue;
 pub mod reminders;
+pub mod shared_albums;
 
-/// What went wrong, said on the terminal in a development build only, and never with anything
-/// of the person's in it — no names, record ids, addresses or Apple's answers. A release build
-/// says nothing at all: Skykeep keeps no diagnostics and sends none anywhere.
+/// What went wrong in the background, never with anything of the person's in it — no names,
+/// record ids, addresses or Apple's answers: on the terminal in a development build, and in the
+/// diagnostics log while the person has it on (`quince_icloud::quiet`).
 #[macro_export]
 macro_rules! quiet {
     ($($t:tt)*) => {
-        if cfg!(debug_assertions) {
-            eprintln!($($t)*);
-        }
+        $crate::__quiet(concat!(file!(), ":", line!()), format_args!($($t)*))
     };
 }
+
+#[doc(hidden)]
+pub use quince_icloud::quiet as __quiet;

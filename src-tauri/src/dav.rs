@@ -2,7 +2,8 @@
 //!
 //! Signing in, keeping the library in step with the server, and sending what was changed here.
 //! The calendars and events themselves are ordinary rows of the library (quince_core::dav), so
-//! every screen, search and the outbox treat them as they do iCloud's.
+//! every screen, search and the outbox treat them as they do iCloud's. The account's lists of
+//! tasks are read in the same pass and shown in Reminders (dav_tasks.rs).
 
 use crate::library_lock::LibraryLock;
 use crate::outbox::{self, EventDelete, EventSave};
@@ -36,6 +37,10 @@ static LOOKED: AtomicI64 = AtomicI64::new(0);
 
 /// How often the accounts are looked at while a window that draws Calendar is in front.
 const FOCUSED_EVERY: i64 = 30;
+
+/// The windows that draw what the accounts hold: Calendar (events, and reminders due),
+/// Reminders (the lists of tasks), Contacts (the address books), and the whole-library one.
+const WINDOWS: &[&str] = &["app-calendar", "app-reminders", "app-contacts", "main"];
 
 /// Passwords already read this run. Read from the keyring on every poll, a locked keyring
 /// would ask the person over and over.
@@ -78,7 +83,7 @@ pub fn focused(label: &str) {
 }
 
 fn wakes_for(label: &str, now: i64, looked: i64) -> bool {
-    crate::push::CALENDAR_WINDOWS.contains(&label) && now - looked >= FOCUSED_EVERY
+    WINDOWS.contains(&label) && now - looked >= FOCUSED_EVERY
 }
 
 fn unix_now() -> i64 {
@@ -217,7 +222,7 @@ struct Found {
 }
 
 /// `#rrggbb` for a calendar the server names no colour for: a steady one, by its address.
-fn colour_for(guid: &str) -> String {
+pub(crate) fn colour_for(guid: &str) -> String {
     const COLOURS: [&str; 7] = [
         "#ff9500", "#34aadc", "#65db39", "#cc73e1", "#ffcc00", "#a2845e", "#ff2d55",
     ];
@@ -242,29 +247,70 @@ fn as_stored(account: &str, c: &RemoteCalendar, rank: i64) -> DavCalendar {
     }
 }
 
-/// Bring the library in step with the server. Answers whether anything on screen moved.
-async fn pass(app: &AppHandle, a: &DavAccount) -> Result<bool, Error> {
+/// What a pass moved on screen: Calendar's, Reminders', both or neither.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Moved {
+    pub(crate) calendar: bool,
+    pub(crate) reminders: bool,
+    pub(crate) contacts: bool,
+}
+
+impl Moved {
+    fn any(self) -> bool {
+        self.calendar || self.reminders || self.contacts
+    }
+
+    /// The apps whose screens read again.
+    fn apps(self) -> Vec<&'static str> {
+        let mut apps = Vec::new();
+        if self.calendar {
+            apps.push("calendar");
+        }
+        if self.reminders {
+            apps.push("reminders");
+        }
+        if self.contacts {
+            apps.push("contacts");
+        }
+        apps
+    }
+}
+
+/// Bring the library in step with the server. Answers what on screen moved.
+async fn pass(app: &AppHandle, a: &DavAccount) -> Result<Moved, Error> {
     let remote = remote_of(app, a)?;
     pass_with(&app.state::<Data>().0, &remote, a).await
 }
 
-async fn pass_with(library: &LibraryLock, remote: &Remote, a: &DavAccount) -> Result<bool, Error> {
+async fn pass_with(library: &LibraryLock, remote: &Remote, a: &DavAccount) -> Result<Moved, Error> {
     let _one = PASS.lock().await;
-    let mut listed = remote.calendars(&a.home).await?;
-    listed.sort_by(|x, y| x.order.cmp(&y.order).then_with(|| x.title.cmp(&y.title)));
+    // An account added in Contacts alone has no calendars to list.
+    let mut all = if a.home.is_empty() {
+        Vec::new()
+    } else {
+        remote.collections(&a.home).await?
+    };
+    all.sort_by(|x, y| x.order.cmp(&y.order).then_with(|| x.title.cmp(&y.title)));
     let held: HashMap<String, DavCalendar> = library
         .read(|l| l.dav_calendars(&a.id))
         .await?
         .into_iter()
         .map(|c| (c.calendar.guid.clone(), c))
         .collect();
-    // An account always has a calendar. An answer with none is a broken answer: stored, it
-    // would delete every calendar here and every event with them.
-    if listed.is_empty() && !held.is_empty() {
+    let held_lists = library
+        .read({
+            let id = a.id.clone();
+            move |l| l.dav_lists(&id)
+        })
+        .await?;
+    // An account always has a calendar or a list. An answer with none is a broken answer:
+    // stored, it would delete every calendar and list here, and everything in them.
+    if all.is_empty() && (!held.is_empty() || !held_lists.is_empty()) {
         return Err(Error::Protocol(
             "the server listed no calendars, so nothing was changed".into(),
         ));
     }
+    let listed: Vec<&RemoteCalendar> = all.iter().filter(|c| c.events).collect();
     let mut found = Vec::new();
     for (rank, c) in listed.iter().enumerate() {
         let calendar = as_stored(&a.id, c, i64::try_from(rank).unwrap_or(0));
@@ -296,15 +342,27 @@ async fn pass_with(library: &LibraryLock, remote: &Remote, a: &DavAccount) -> Re
             looked: true,
         });
     }
+    let tasks = crate::dav_tasks::look(library, remote, &a.id, &all).await?;
+    let cards = match a.card_home.as_deref() {
+        Some(home) => Some(crate::dav_cards::look(library, remote, &a.id, home).await?),
+        None => None,
+    };
     let queue = outbox::account_queue(&a.id);
     let mut library = library.lock_for_pass().await;
     tokio::task::block_in_place(|| {
         library.atomically(|l| {
             // Removed while the pass was out, or another iCloud account's library by now.
             if l.dav_account(&a.id)?.is_none() {
-                return Ok::<bool, quince_core::Error>(false);
+                return Ok::<Moved, quince_core::Error>(Moved::default());
             }
-            store_found(l, &a.id, found, &queue)
+            Ok(Moved {
+                calendar: store_found(l, &a.id, found, &queue)?,
+                reminders: crate::dav_tasks::store(l, &a.id, tasks)?,
+                contacts: match cards {
+                    Some(found) => crate::dav_cards::store(l, &a.id, found)?,
+                    None => false,
+                },
+            })
         })
     })
     .map_err(Error::from)
@@ -395,12 +453,18 @@ async fn pass_and_record(app: &AppHandle, a: &DavAccount) -> Result<(), String> 
         .set_dav_account_state(&a.id, state.0, state.1.as_deref(), state.2);
     // The sidebar's "!" goes up or comes down with the problem, whether or not events moved.
     let problem_changed = was.is_some_and(|w| w != (state.1.clone(), state.2));
-    if matches!(result, Ok(true)) || problem_changed {
-        app.emit(
-            SYNCED,
-            refresh::status_changed(&data.0, &["calendar"]).await,
-        )
-        .ok();
+    let moved = result.as_ref().ok().copied().unwrap_or_default();
+    if moved.reminders {
+        crate::alerts::changed();
+    }
+    if moved.any() || problem_changed {
+        let apps = if problem_changed {
+            vec!["calendar", "reminders", "contacts"]
+        } else {
+            moved.apps()
+        };
+        app.emit(SYNCED, refresh::status_changed(&data.0, &apps).await)
+            .ok();
     }
     result.map(|_| ())
 }
@@ -422,7 +486,7 @@ pub fn spawn(app: AppHandle) {
                     let _ = pass_and_record(&app, a).await;
                 }
             }
-            let wait = match crate::push::presence_for(&app, crate::push::CALENDAR_WINDOWS) {
+            let wait = match crate::push::presence_for(&app, WINDOWS) {
                 crate::push::Presence::Focused => Duration::from_secs(FOCUSED_EVERY.unsigned_abs()),
                 crate::push::Presence::Open => Duration::from_secs(60),
                 crate::push::Presence::Hidden => Duration::from_secs(300),
@@ -489,7 +553,13 @@ pub async fn send(
     account: &DavAccount,
     p: Pending,
 ) -> Result<(), Error> {
-    let sent = send_change(library, remote, account, &p).await;
+    let sent = if p.service.starts_with(quince_sync::reminders::TASK_QUEUE) {
+        crate::dav_tasks::send_change(library, remote, account, &p).await
+    } else if p.service.starts_with(quince_sync::contacts::CARD_QUEUE) {
+        crate::dav_cards::send_change(library, remote, account, &p).await
+    } else {
+        send_change(library, remote, account, &p).await
+    };
     if matches!(sent, Err(Error::ReauthRequired)) {
         let _ = library.lock().await.set_dav_account_state(
             &account.id,
@@ -499,7 +569,7 @@ pub async fn send(
         );
         app.emit(
             SYNCED,
-            refresh::status_changed(library, &["calendar"]).await,
+            refresh::status_changed(library, &["calendar", "reminders", "contacts"]).await,
         )
         .ok();
     }
@@ -827,10 +897,11 @@ async fn keep_account(
     username: &str,
     password: &str,
     starts: &[Url],
+    wanted_home: caldav::Home,
 ) -> UiResult<DavAccount> {
     let host = host_of(server);
     let finder: caldav::ClientFor<'_> = &client_for;
-    let found = caldav::discover(finder, starts, username, password)
+    let found = caldav::discover_home(finder, starts, username, password, wanted_home)
         .await
         .map_err(|e| words(&e, &host))?;
     let data = app.state::<Data>();
@@ -866,17 +937,35 @@ async fn keep_account(
         })
     })?;
     remember(&id, password);
+    // Signed in from Calendar it shows calendars, from Contacts contacts; signed in to again
+    // from the other, it keeps what it showed and shows that too.
+    let mut hosts = same.as_ref().map(|a| a.hosts.clone()).unwrap_or_default();
+    for h in found.hosts {
+        if !hosts.contains(&h) {
+            hosts.push(h);
+        }
+    }
+    let (home, card_home) = match wanted_home {
+        caldav::Home::Calendars => (found.home, same.as_ref().and_then(|a| a.card_home.clone())),
+        caldav::Home::Contacts => (
+            same.as_ref().map(|a| a.home.clone()).unwrap_or_default(),
+            Some(found.home),
+        ),
+    };
     let account = DavAccount {
         id,
-        kind: kind.to_string(),
+        kind: same
+            .as_ref()
+            .map_or_else(|| kind.to_string(), |a| a.kind.clone()),
         title,
         server: server_text,
         username: username.to_string(),
-        home: found.home,
-        hosts: found.hosts,
+        home,
+        hosts,
         synced_at: same.as_ref().and_then(|a| a.synced_at),
         problem: None,
         needs_sign_in: false,
+        card_home,
     };
     data.0
         .lock()
@@ -887,7 +976,7 @@ async fn keep_account(
     let _ = pass_and_record(app, &account).await;
     app.emit(
         SYNCED,
-        refresh::status_changed(&data.0, &["calendar"]).await,
+        refresh::status_changed(&data.0, &["calendar", "reminders", "contacts"]).await,
     )
     .ok();
     outbox::kick();
@@ -958,9 +1047,10 @@ pub async fn nextcloud_reopen(app: AppHandle) -> UiResult<()> {
     open_in_browser(&app, &login)
 }
 
-/// Wait for the person to approve Skykeep, then keep the account and read its calendars.
+/// Wait for the person to approve Skykeep, then keep the account and read its calendars, or
+/// its contacts when signing in from Contacts (`contacts`).
 #[tauri::command]
-pub async fn nextcloud_finish(app: AppHandle) -> UiResult<DavAccount> {
+pub async fn nextcloud_finish(contacts: Option<bool>, app: AppHandle) -> UiResult<DavAccount> {
     let signing = SIGNING
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -997,6 +1087,11 @@ pub async fn nextcloud_finish(app: AppHandle) -> UiResult<DavAccount> {
         &granted.login_name,
         &granted.app_password,
         &[root],
+        if contacts == Some(true) {
+            caldav::Home::Contacts
+        } else {
+            caldav::Home::Calendars
+        },
     )
     .await
 }
@@ -1046,8 +1141,147 @@ pub async fn caldav_add(
         username,
         &password,
         &caldav_starts(&url),
+        caldav::Home::Calendars,
     )
     .await
+}
+
+/// Where a CardDAV server's address books may be found from the address given: that address,
+/// then the well-known place (RFC 6764), then the server's root and Nextcloud's own place.
+fn carddav_starts(server: &Url) -> Vec<Url> {
+    let mut starts = Vec::new();
+    if server.path() != "/" {
+        starts.push(server.clone());
+    }
+    for tail in ["/.well-known/carddav", "/", "/remote.php/dav/"] {
+        let mut url = server.clone();
+        url.set_path(tail);
+        starts.push(url);
+    }
+    starts
+}
+
+/// Add a CardDAV account by address, username and password, from Contacts.
+#[tauri::command]
+pub async fn carddav_add(
+    server: String,
+    username: String,
+    password: String,
+    app: AppHandle,
+) -> UiResult<DavAccount> {
+    let url = nextcloud::normalise_address(&server).map_err(|e| e.to_string())?;
+    let username = username.trim();
+    if username.is_empty() || password.is_empty() {
+        return Err("Enter a username and password.".into());
+    }
+    keep_account(
+        &app,
+        "caldav",
+        &url,
+        username,
+        &password,
+        &carddav_starts(&url),
+        caldav::Home::Contacts,
+    )
+    .await
+}
+
+/// An account already added (in Calendar) shows its contacts too, found with the password it
+/// already has.
+#[tauri::command]
+pub async fn dav_show_contacts(
+    id: String,
+    app: AppHandle,
+    data: State<'_, Data>,
+) -> UiResult<DavAccount> {
+    let wanted = id.clone();
+    let mut account = data
+        .0
+        .read(move |l| l.dav_account(&wanted))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("That account is no longer here.")?;
+    if account.needs_sign_in {
+        return Err(SIGN_IN_AGAIN.to_string());
+    }
+    let host = host_named(&account.server);
+    let secret = secret_of(&app, &id).map_err(|e| words(&e, &host))?;
+    let server = Url::parse(&account.server).map_err(|e| e.to_string())?;
+    let finder: caldav::ClientFor<'_> = &client_for;
+    let found = caldav::discover_home(
+        finder,
+        &carddav_starts(&server),
+        &account.username,
+        &secret,
+        caldav::Home::Contacts,
+    )
+    .await
+    .map_err(|e| words(&e, &host))?;
+    for h in found.hosts {
+        if !account.hosts.contains(&h) {
+            account.hosts.push(h);
+        }
+    }
+    account.card_home = Some(found.home);
+    data.0
+        .lock()
+        .await
+        .put_dav_account(&account)
+        .map_err(|e| e.to_string())?;
+    let _ = pass_and_record(&app, &account).await;
+    app.emit(
+        SYNCED,
+        refresh::status_changed(&data.0, &["contacts"]).await,
+    )
+    .ok();
+    outbox::kick();
+    let id = account.id.clone();
+    Ok(data
+        .0
+        .read(move |l| l.dav_account(&id))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(account))
+}
+
+/// An account stops showing contacts: its cards leave this computer, nothing is deleted on the
+/// server. One that showed nothing else is let go whole.
+#[tauri::command]
+pub async fn dav_hide_contacts(id: String, app: AppHandle, data: State<'_, Data>) -> UiResult<()> {
+    let wanted = id.clone();
+    let account = data
+        .0
+        .read(move |l| l.dav_account(&wanted))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("That account is no longer here.")?;
+    if account.home.is_empty() {
+        return dav_remove(id, app, data).await;
+    }
+    {
+        let _one = PASS.lock().await;
+        data.0
+            .lock()
+            .await
+            .stop_dav_contacts(&id, &crate::dav_cards::card_queue(&id))
+            .map_err(|e| e.to_string())?;
+    }
+    app.emit(
+        SYNCED,
+        refresh::status_changed(&data.0, &["contacts"]).await,
+    )
+    .ok();
+    Ok(())
+}
+
+/// Every address book of every account, for Contacts' sidebar.
+#[tauri::command]
+pub async fn dav_books(data: State<'_, Data>) -> UiResult<Vec<quince_core::dav_cards::DavBook>> {
+    data.0
+        .read(|l| l.dav_books(None))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Refresh one account now, including one that needs no longer wait for a sign-in.
@@ -1087,19 +1321,52 @@ pub async fn dav_remove(id: String, app: AppHandle, data: State<'_, Data>) -> Ui
         data.0
             .lock()
             .await
-            .forget_dav_account(&id, &outbox::account_queue(&id))
+            .forget_dav_account(
+                &id,
+                &[
+                    &outbox::account_queue(&id),
+                    &crate::dav_tasks::task_queue(&id),
+                    &crate::dav_cards::card_queue(&id),
+                ],
+            )
             .map_err(|e| e.to_string())?;
     }
     forget_remembered(&id);
     tokio::task::block_in_place(|| {
         store(&app).and_then(|s| s.forget_account_secret(&id).map_err(|e| e.to_string()))
     })?;
+    crate::alerts::changed();
     app.emit(
         SYNCED,
-        refresh::status_changed(&data.0, &["calendar"]).await,
+        refresh::status_changed(&data.0, &["calendar", "reminders", "contacts"]).await,
     )
     .ok();
     Ok(())
+}
+
+/// A list of an account's renamed or recoloured on its server, then read back.
+pub async fn update_list(
+    app: &AppHandle,
+    data: &Data,
+    guid: &str,
+    title: Option<&str>,
+    colour: Option<&str>,
+) -> UiResult<()> {
+    let id = quince_core::dav::account_of(guid)
+        .ok_or("That list is no longer here.")?
+        .to_string();
+    let account = data
+        .0
+        .read(move |l| l.dav_account(&id))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("That list is no longer here.")?;
+    let host = host_named(&account.server);
+    let remote = remote_of(app, &account).map_err(|e| words(&e, &host))?;
+    crate::dav_tasks::update_list(&remote, &data.0, guid, title, colour)
+        .await
+        .map_err(|e| words(&e, &host))?;
+    pass_and_record(app, &account).await
 }
 
 #[cfg(test)]
@@ -1124,6 +1391,9 @@ mod tests {
 
     const HOME: &str = "/remote.php/dav/calendars/felix/";
     const CAL: &str = "/remote.php/dav/calendars/felix/personal/";
+    const TASKS: &str = "/remote.php/dav/calendars/felix/tasks/";
+    const CARD_HOME: &str = "/remote.php/dav/addressbooks/users/felix/";
+    const BOOK: &str = "/remote.php/dav/addressbooks/users/felix/contacts/";
 
     #[derive(Default)]
     struct Files {
@@ -1176,9 +1446,41 @@ mod tests {
                 "PROPFIND" if path == "/empty/" => ResponseTemplate::new(207)
                     .set_body_string(r#"<d:multistatus xmlns:d="DAV:"/>"#),
                 "PROPFIND" if path == HOME => ResponseTemplate::new(207).set_body_string(format!(
-                    r#"<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/"><d:response><d:href>{CAL}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Personal</d:displayname><cs:getctag>c{}</cs:getctag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
+                    r#"<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/"><d:response><d:href>{CAL}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Personal</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>{TASKS}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Tasks</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
+                    s.tag, s.tag
+                )),
+                "PROPFIND" if path == CARD_HOME => ResponseTemplate::new(207).set_body_string(format!(
+                    r#"<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav" xmlns:cs="http://calendarserver.org/ns/"><d:response><d:href>{CARD_HOME}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>{BOOK}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>Contacts</d:displayname><cs:getctag>b{}</cs:getctag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
                     s.tag
                 )),
+                "PROPFIND" if path == BOOK => {
+                    let mut out = format!(
+                        r#"<d:response><d:href>{BOOK}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"#
+                    );
+                    for (p, (v, _)) in s.files.iter().filter(|(p, _)| p.starts_with(BOOK)) {
+                        out.push_str(&format!(
+                            r#"<d:response><d:href>{p}</d:href><d:propstat><d:prop><d:resourcetype/><d:getetag>{}</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"#,
+                            tag_of(*v)
+                        ));
+                    }
+                    ResponseTemplate::new(207)
+                        .set_body_string(format!(r#"<d:multistatus xmlns:d="DAV:">{out}</d:multistatus>"#))
+                }
+                "REPORT" if body.contains("addressbook-multiget") => {
+                    let mut out = String::new();
+                    for (p, (v, vcf)) in &s.files {
+                        if body.contains(p.as_str()) {
+                            out.push_str(&format!(
+                                r#"<d:response><d:href>{p}</d:href><d:propstat><d:prop><d:getetag>{}</d:getetag><card:address-data>{}</card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"#,
+                                tag_of(*v),
+                                escape(vcf)
+                            ));
+                        }
+                    }
+                    ResponseTemplate::new(207).set_body_string(format!(
+                        r#"<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav">{out}</d:multistatus>"#
+                    ))
+                }
                 "REPORT" if body.contains("calendar-multiget") => {
                     let mut out = String::new();
                     for (p, (v, ics)) in &s.files {
@@ -1195,8 +1497,13 @@ mod tests {
                     ))
                 }
                 "REPORT" => {
+                    // A calendar-query: this collection's files of the kind asked for.
+                    let kind = if body.contains("VTODO") { "BEGIN:VTODO" } else { "BEGIN:VEVENT" };
                     let mut out = String::new();
-                    for (p, (v, _)) in &s.files {
+                    for (p, (v, ics)) in &s.files {
+                        if !p.starts_with(&path) || !ics.contains(kind) {
+                            continue;
+                        }
                         out.push_str(&format!(
                             r#"<d:response><d:href>{p}</d:href><d:propstat><d:prop><d:getetag>{}</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"#,
                             tag_of(*v)
@@ -1266,6 +1573,7 @@ mod tests {
             server: uri.clone(),
             username: "felix".into(),
             home: format!("{uri}{HOME}"),
+            card_home: Some(format!("{uri}{CARD_HOME}")),
             hosts: vec!["127.0.0.1".into()],
             ..Default::default()
         };
@@ -1322,7 +1630,10 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_first_pass_brings_the_calendars_and_lays_out_repeats() {
         let w = world().await;
-        assert!(pass_with(&w.library, &w.remote, &w.account).await.unwrap());
+        assert!(pass_with(&w.library, &w.remote, &w.account)
+            .await
+            .unwrap()
+            .any());
         let l = w.library.lock().await;
         let calendars = l.calendars().unwrap();
         assert_eq!(calendars.len(), 1);
@@ -1336,7 +1647,10 @@ mod tests {
         assert_eq!(all.iter().filter(|e| e.guid.contains("__")).count(), 3);
         drop(l);
         assert!(
-            !pass_with(&w.library, &w.remote, &w.account).await.unwrap(),
+            !pass_with(&w.library, &w.remote, &w.account)
+                .await
+                .unwrap()
+                .any(),
             "nothing moved, nothing to redraw"
         );
     }
@@ -1354,7 +1668,10 @@ mod tests {
             files.files.remove(&format!("{CAL}standup.ics"));
             files.tag += 1;
         }
-        assert!(pass_with(&w.library, &w.remote, &w.account).await.unwrap());
+        assert!(pass_with(&w.library, &w.remote, &w.account)
+            .await
+            .unwrap()
+            .any());
         let l = w.library.lock().await;
         assert_eq!(
             l.event(&lunch_guid(&w.uri)).unwrap().unwrap().title,
@@ -1554,6 +1871,295 @@ mod tests {
         let said = pass_with(&w.library, &w.remote, &elsewhere).await;
         assert!(matches!(said, Err(Error::Protocol(_))));
         assert_eq!(w.library.lock().await.calendars().unwrap().len(), 1);
+    }
+
+    // --- The account's lists of tasks, in Reminders (dav_tasks.rs).
+
+    const PARENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:groceries\r\nSUMMARY:Groceries\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+    const MILK: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:milk\r\nSUMMARY:Milk\r\nDUE;VALUE=DATE:20300105\r\nRELATED-TO;RELTYPE=PARENT:groceries\r\nX-KEEP:yes\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+    async fn with_tasks() -> World {
+        let w = world().await;
+        w.server.put(&format!("{TASKS}groceries.ics"), PARENT);
+        w.server.put(&format!("{TASKS}milk.ics"), MILK);
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        w
+    }
+
+    fn list_of(uri: &str) -> String {
+        caldav::calendar_guid("a1", &format!("{uri}{TASKS}"))
+    }
+
+    fn milk_guid(uri: &str) -> String {
+        format!("{}:milk", list_of(uri))
+    }
+
+    async fn send_tasks(w: &World) {
+        let queue = crate::dav_tasks::task_queue("a1");
+        loop {
+            let next = w.library.lock().await.outbox_take(&queue).unwrap();
+            let Some(p) = next else { break };
+            let id = p.id;
+            crate::dav_tasks::send_change(&w.library, &w.remote, &w.account, &p)
+                .await
+                .unwrap();
+            w.library.lock().await.outbox_done(id).unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pass_brings_the_lists_of_tasks_into_reminders_and_events_into_calendar() {
+        let w = with_tasks().await;
+        let l = w.library.lock().await;
+        let lists = l.reminder_lists().unwrap();
+        assert_eq!(lists.len(), 1, "{lists:?}");
+        assert_eq!(lists[0].title, "Tasks");
+        let calendars = l.calendars().unwrap();
+        assert_eq!(calendars.len(), 1, "a list of tasks alone is no calendar");
+        let milk = l.reminder(&milk_guid(&w.uri)).unwrap().unwrap();
+        assert_eq!(milk.title, "Milk");
+        assert!(milk.all_day);
+        assert_eq!(
+            milk.parent_guid,
+            Some(format!("{}:groceries", list_of(&w.uri))),
+            "a subtask of its parent"
+        );
+        assert_eq!(
+            l.events_between(1_800_000_000, 2_000_000_000)
+                .unwrap()
+                .len(),
+            4
+        );
+    }
+
+    /// A tick and an edit made here reach the server, made to its text: another device's
+    /// change since stands beside them, and what Skykeep has no field for stays.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_tick_and_an_edit_reach_the_server_over_a_change_made_elsewhere() {
+        let w = with_tasks().await;
+        let guid = milk_guid(&w.uri);
+        let milk = w.library.lock().await.reminder(&guid).unwrap().unwrap();
+        // Another device adds a note, unseen here.
+        w.server.put(
+            &format!("{TASKS}milk.ics"),
+            &MILK.replace("X-KEEP:yes", "X-KEEP:yes\r\nDESCRIPTION:Oat"),
+        );
+        {
+            let mut l = w.library.lock().await;
+            outbox::record_reminder_tick(&mut l, &milk, true, 1_900_000_000).unwrap();
+            let edit = quince_icloud::reminders::ReminderEdit {
+                title: Some("Milk, two litres".into()),
+                ..Default::default()
+            };
+            outbox::record_reminder_edit(&mut l, &milk, &edit).unwrap();
+            assert_eq!(
+                l.reminder(&guid).unwrap().unwrap().title,
+                "Milk, two litres",
+                "shown at once"
+            );
+        }
+        // A pass before the send keeps what waits as made.
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        assert!(w
+            .library
+            .lock()
+            .await
+            .reminder(&guid)
+            .unwrap()
+            .unwrap()
+            .completed_at
+            .is_some());
+        send_tasks(&w).await;
+        let text = w.server.text(&format!("{TASKS}milk.ics")).unwrap();
+        assert!(text.contains("STATUS:COMPLETED"), "{text}");
+        assert!(text.contains("SUMMARY:Milk\\, two litres"), "{text}");
+        assert!(text.contains("DESCRIPTION:Oat"), "theirs stands: {text}");
+        assert!(text.contains("X-KEEP:yes"), "{text}");
+        assert!(
+            text.contains("RELATED-TO;RELTYPE=PARENT:groceries"),
+            "{text}"
+        );
+        let l = w.library.lock().await;
+        let now = l.reminder(&guid).unwrap().unwrap();
+        assert_eq!(now.notes.as_deref(), Some("Oat"));
+        assert!(now.completed_at.is_some());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_new_task_reaches_the_server_under_its_guid_and_a_delete_takes_it_and_its_subtasks() {
+        let w = with_tasks().await;
+        let list = list_of(&w.uri);
+        let made = {
+            let mut l = w.library.lock().await;
+            outbox::record_reminder_create(
+                &mut l,
+                &outbox::Create {
+                    list_guid: list.clone(),
+                    title: "Bread".into(),
+                    due_at: None,
+                    all_day: None,
+                    flagged: Some(true),
+                },
+            )
+            .unwrap()
+        };
+        assert!(made.starts_with(&format!("{list}:")));
+        send_tasks(&w).await;
+        let file = format!("{TASKS}{}.ics", made.rsplit(':').next().unwrap());
+        let text = w.server.text(&file).expect("on the server");
+        assert!(text.contains("SUMMARY:Bread"), "{text}");
+        assert!(text.contains("X-SKYKEEP-FLAGGED:TRUE"), "{text}");
+        // The next pass finds the same reminder, not a copy.
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        {
+            let l = w.library.lock().await;
+            let all = l.reminders_in(&list, true).unwrap();
+            assert_eq!(all.iter().filter(|r| r.title == "Bread").count(), 1);
+            assert!(l.reminder(&made).unwrap().unwrap().flagged);
+        }
+        // The parent deleted, its subtask goes with it, here and on the server.
+        let parent = format!("{list}:groceries");
+        {
+            let mut l = w.library.lock().await;
+            let r = l.reminder(&parent).unwrap().unwrap();
+            outbox::record_reminder_delete_kept(&mut l, &r).unwrap();
+            assert!(l.reminder(&milk_guid(&w.uri)).unwrap().is_none());
+        }
+        send_tasks(&w).await;
+        assert!(w.server.text(&format!("{TASKS}groceries.ics")).is_none());
+        assert!(w.server.text(&format!("{TASKS}milk.ics")).is_none());
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        let l = w.library.lock().await;
+        assert_eq!(l.reminders_in(&list, true).unwrap().len(), 1, "Bread alone");
+    }
+
+    // --- The account's address books, in Contacts (dav_cards.rs).
+
+    const KIM: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:kim\r\nN:Lee;Kim;;;\r\nFN:Kim Lee\r\nTEL;TYPE=CELL:+44 20 7946 0000\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ\r\nEND:VCARD\r\n";
+
+    async fn with_cards() -> World {
+        let w = world().await;
+        w.server.put(&format!("{BOOK}kim.vcf"), KIM);
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        w
+    }
+
+    fn kim_guid(uri: &str) -> String {
+        format!(
+            "{}:kim",
+            caldav::calendar_guid("a1", &format!("{uri}{BOOK}"))
+        )
+    }
+
+    async fn send_cards(w: &World) {
+        let queue = crate::dav_cards::card_queue("a1");
+        loop {
+            let next = w.library.lock().await.outbox_take(&queue).unwrap();
+            let Some(p) = next else { break };
+            let id = p.id;
+            crate::dav_cards::send_change(&w.library, &w.remote, &w.account, &p)
+                .await
+                .unwrap();
+            w.library.lock().await.outbox_done(id).unwrap();
+        }
+    }
+
+    /// A card arrives in Contacts; an edit made here reaches the server over a change made on
+    /// another device, both standing, and the photo Skykeep has no field for stays.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_card_arrives_and_an_edit_reaches_the_server_over_a_change_made_elsewhere() {
+        let w = with_cards().await;
+        let guid = kim_guid(&w.uri);
+        let card = {
+            let l = w.library.lock().await;
+            l.cards_by_guid(std::slice::from_ref(&guid))
+                .unwrap()
+                .pop()
+                .expect("in Contacts")
+        };
+        assert_eq!(card.contact.first_name.as_deref(), Some("Kim"));
+        let mut mine = card.clone();
+        mine.contact.methods[0].value = "+44 20 7946 0111".into();
+        // Another device adds a note, unseen here.
+        w.server.put(
+            &format!("{BOOK}kim.vcf"),
+            &KIM.replace("FN:Kim Lee", "FN:Kim Lee\r\nNOTE:Met at the lab"),
+        );
+        {
+            let mut l = w.library.lock().await;
+            outbox::record_card_save(&mut l, &mine, Some(card)).unwrap();
+        }
+        // A pass before the send keeps what waits as made.
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        send_cards(&w).await;
+        let text = w.server.text(&format!("{BOOK}kim.vcf")).unwrap();
+        assert!(text.contains("TEL;TYPE=CELL:+44 20 7946 0111"), "{text}");
+        assert!(
+            text.contains("NOTE:Met at the lab"),
+            "theirs stands: {text}"
+        );
+        assert!(
+            text.contains("PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ"),
+            "{text}"
+        );
+        let l = w.library.lock().await;
+        let now = l.cards_by_guid(&[guid]).unwrap().pop().unwrap();
+        assert_eq!(now.contact.notes.as_deref(), Some("Met at the lab"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_new_card_reaches_its_book_under_its_guid_and_a_delete_takes_it_away() {
+        let w = with_cards().await;
+        let book = caldav::calendar_guid("a1", &format!("{}{BOOK}", w.uri));
+        let mut card = w
+            .library
+            .lock()
+            .await
+            .cards_by_guid(&[kim_guid(&w.uri)])
+            .unwrap()
+            .pop()
+            .unwrap();
+        card.contact.guid = String::new();
+        card.contact.first_name = Some("Sam".into());
+        let made = {
+            let mut l = w.library.lock().await;
+            quince_sync::contacts::record_card_create_in(&mut l, &card, &book).unwrap()
+        };
+        assert!(made.starts_with(&format!("{book}:")));
+        send_cards(&w).await;
+        let file = format!("{BOOK}{}.vcf", made.rsplit(':').next().unwrap());
+        let text = w.server.text(&file).expect("on the server");
+        assert!(text.contains("N:Lee;Sam;;;"), "{text}");
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        {
+            let l = w.library.lock().await;
+            let all = l.cards(None).unwrap();
+            assert_eq!(
+                all.iter()
+                    .filter(|c| c.contact.first_name.as_deref() == Some("Sam"))
+                    .count(),
+                1
+            );
+        }
+        {
+            let mut l = w.library.lock().await;
+            let sam = l
+                .cards_by_guid(std::slice::from_ref(&made))
+                .unwrap()
+                .pop()
+                .unwrap();
+            outbox::record_contact_delete(&mut l, &sam.contact).unwrap();
+        }
+        send_cards(&w).await;
+        assert!(w.server.text(&file).is_none());
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        assert!(w
+            .library
+            .lock()
+            .await
+            .cards_by_guid(&[made])
+            .unwrap()
+            .is_empty());
     }
 
     /// A pass over iCloud (`put_calendars` with Apple's list) never touches these, and a server

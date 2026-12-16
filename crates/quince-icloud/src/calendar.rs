@@ -6,6 +6,7 @@
 use crate::{zones, Error, Result};
 use jiff::{civil, tz::TimeZone};
 use quince_core::calendar::{Calendar, Event};
+use quince_core::sharing::Sharing;
 use serde_json::Value;
 
 /// Apple encodes an instant as `[YYYYMMDD, year, month, day, hour, minute, minsSinceMidnight]`
@@ -115,6 +116,81 @@ fn collection_from(v: &Value) -> Option<Calendar> {
         // mistake that put every new reminder in whichever list happened to sort first.
         is_default: v.get("isDefault").and_then(Value::as_bool).unwrap_or(false),
     })
+}
+
+/// Whom a calendar reaches besides this account, from what its `Collection` entry says (the
+/// same answer that lists it, so nothing more is asked); `None` where the entry doesn't say
+/// plainly.
+///
+/// Published is open to anyone with its link. Shared privately, a family's, someone else's
+/// shared with this account (`objectType` "shared", as icloud.com tells "subscribed" from its
+/// own), another's opened by delegation (any `delegator` at all), or one with people on it
+/// reaches people — counted only from those Apple described beside it (`Participant`, leaving
+/// out this account): the calendar's own list of participants names them by id alone and may
+/// hold its owner.
+///
+/// The person's alone only when every sign says so outright — not shared, not published, its
+/// own kind of calendar, no one on it, no delegator, not a family's — and nothing else about
+/// sharing is there to misread: a key Apple added or renamed leaves it not known, never
+/// private.
+fn collection_sharing(v: &Value, participants: &[Value]) -> Option<Sharing> {
+    let flag = |key: &str| v.get(key).and_then(Value::as_bool);
+    let guid = v.get("guid").and_then(Value::as_str);
+    let described: Vec<&Value> = participants
+        .iter()
+        .filter(|p| p.get("pGuid").and_then(Value::as_str) == guid)
+        .collect();
+    let others = described
+        .iter()
+        .filter(|p| p.get("isMe").and_then(Value::as_bool) != Some(true))
+        .count();
+    let listed = v.get("participants").and_then(Value::as_array);
+    let delegated = v.get("delegator").is_some_and(|d| !d.is_null());
+    let object_type = v.get("objectType").and_then(Value::as_str);
+    if flag("isPublished") == Some(true) {
+        return Some(Sharing::Public);
+    }
+    if flag("isPrivatelyShared") == Some(true)
+        || object_type == Some("shared")
+        || flag("isFamily") == Some(true)
+        || delegated
+        || listed.is_some_and(|p| !p.is_empty())
+        || others > 0
+    {
+        return Some(Sharing::people(u32::try_from(others).ok()));
+    }
+    // No one on it: an empty list, or only this account described beside it — or, as Apple sends
+    // a calendar nobody shares (seen on a live account, 12 Dec), no list and no one described at
+    // all, which counts only beside an explicit "not shared" below.
+    let no_one = listed.is_some_and(Vec::is_empty)
+        || (!described.is_empty() && others == 0)
+        || (listed.is_none() && described.is_empty() && v.get("participants").is_none());
+    let alone = flag("isPrivatelyShared") == Some(false)
+        && flag("isPublished") == Some(false)
+        && object_type.is_some_and(|t| OWN_CALENDAR_KINDS.contains(&t))
+        && no_one
+        && !v
+            .as_object()
+            .is_some_and(|o| o.iter().any(unread_sharing_key));
+    alone.then_some(Sharing::Private)
+}
+
+/// The kinds of calendar this account keeps itself (`objectType`), as icloud.com makes one.
+const OWN_CALENDAR_KINDS: &[&str] = &["personal"];
+
+/// A key about sharing that [`collection_sharing`] doesn't read: one Apple added or renamed.
+fn unread_sharing_key((key, value): (&String, &Value)) -> bool {
+    let k = key.to_ascii_lowercase();
+    let about = ["shar", "deleg", "particip", "invit"]
+        .iter()
+        .any(|w| k.contains(w));
+    let read = match key.as_str() {
+        "isPrivatelyShared" | "participants" | "delegator" | "shareTitle" => true,
+        // A link others open by: none is nothing to read.
+        "sharedUrl" => value.is_null() || value.as_str() == Some(""),
+        _ => false,
+    };
+    about && !read
 }
 
 /// The zone an event's dates are read and written in.
@@ -340,6 +416,8 @@ pub struct Snapshot {
     /// starting inside it that Apple did not return is gone from iCloud. `None` for a reply
     /// that covers only what was written.
     pub covers: Option<(i64, i64)>,
+    /// Whom each calendar reaches besides this account, by id, where the answer said.
+    pub sharing: Vec<(String, Sharing)>,
 }
 
 /// Read a `/ca/startup` or `/ca/events` body.
@@ -347,11 +425,27 @@ pub struct Snapshot {
 /// Malformed individual events are skipped rather than failing the batch: Apple's calendar is
 /// long-lived data and one unparseable row from years ago should not block today's sync.
 pub fn parse_snapshot(body: &Value) -> Snapshot {
-    let calendars = body
+    let collections = body
         .get("Collection")
         .and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(collection_from).collect())
+        .map(Vec::as_slice)
         .unwrap_or_default();
+    let participants = body
+        .get("Participant")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut calendars = Vec::new();
+    let mut sharing = Vec::new();
+    for v in collections {
+        let Some(calendar) = collection_from(v) else {
+            continue;
+        };
+        if let Some(s) = collection_sharing(v, participants) {
+            sharing.push((calendar.guid.clone(), s));
+        }
+        calendars.push(calendar);
+    }
 
     let events = body
         .get("Event")
@@ -367,6 +461,7 @@ pub fn parse_snapshot(body: &Value) -> Snapshot {
         calendars,
         events,
         covers: None,
+        sharing,
     }
 }
 
@@ -410,6 +505,122 @@ fn minutes_of(m: &Value) -> Option<i64> {
     let before = m.get("before").and_then(Value::as_bool).unwrap_or(true);
     Some(if before { total } else { -total })
 }
+
+/// A file attached to an event, as Apple lists it on the event (`attachments`, calendar main.js
+/// schema `{id, name, pGuid, size, type, url}`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    /// Bytes, where Apple said.
+    pub size: Option<u64>,
+    /// Its MIME type, where Apple said.
+    pub mime: Option<String>,
+    /// Where Apple serves it. Not for the window: the file is fetched here, signed in.
+    #[serde(skip_serializing, default)]
+    pub url: Option<String>,
+}
+
+/// The files attached to event `event_guid` (or its series) in an `eventdetail` body. One
+/// without an id or a link — still uploading on another device — is not listed.
+#[must_use]
+pub fn attachments_from(body: &Value, event_guid: &str) -> Vec<Attachment> {
+    body.get("Event")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|e| {
+            e.get("guid")
+                .and_then(Value::as_str)
+                .is_some_and(|g| g == event_guid || g == series_of(event_guid))
+        })
+        .take(1)
+        .flat_map(|e| {
+            e.get("attachments")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|a| {
+            let text = |k: &str| {
+                a.get(k)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            };
+            let id = text("id")?;
+            let url = text("url")?;
+            Some(Attachment {
+                name: text("name").unwrap_or_else(|| id.clone()),
+                id,
+                size: a.get("size").and_then(|s| match s {
+                    Value::String(s) => s.trim().parse().ok(),
+                    Value::Number(n) => n.as_u64(),
+                    _ => None,
+                }),
+                mime: text("type"),
+                url: Some(url),
+            })
+        })
+        .collect()
+}
+
+/// The save that takes attachment `id` off an event, as icloud.com takes one off: no delete
+/// endpoint, but the ordinary event save (`ca/events/<calendar>/<event>`) with the event as
+/// Apple holds it, less that file, and its alerts and repeat as Apple holds them (proven live
+/// 13 Dec 2026: answered 200, the event read back without it). Answers the path and the body.
+pub fn detach_body(
+    detail: &Value,
+    event: &Event,
+    id: &str,
+    ctag: Option<&str>,
+) -> Result<(String, Value)> {
+    if is_occurrence(&event.guid) {
+        return Err(Error::Refused(
+            "Attachments of a repeating event are changed on the event as a whole.".into(),
+        ));
+    }
+    let mut ev = event_of(detail)
+        .ok_or_else(|| Error::Refused("This event is no longer in your calendar.".into()))?;
+    let kept: Vec<Value> = ev
+        .get("attachments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|a| a.get("id").and_then(Value::as_str) != Some(id))
+        .cloned()
+        .collect();
+    ev["hasAttachments"] = Value::Bool(!kept.is_empty());
+    ev["attachments"] = Value::Array(kept);
+    let mut body = serde_json::json!({
+        "Event": ev,
+        "ClientState": client_state(&event.calendar_guid, ctag),
+    });
+    for key in ["Alarm", "Recurrence"] {
+        let held: Vec<Value> = detail
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|o| belongs_to(o, &event.guid))
+            .cloned()
+            .collect();
+        if !held.is_empty() {
+            body[key] = Value::Array(held);
+        }
+    }
+    Ok((
+        format!("/ca/events/{}/{}", event.calendar_guid, event.guid),
+        body,
+    ))
+}
+
+/// Most bytes one attachment may have, and most attachments one event: icloud.com's own limits
+/// (calendar main.js: 20 MB, 20 per event).
+pub const ATTACHMENT_MOST_BYTES: u64 = 20 * 1024 * 1024;
+pub const ATTACHMENTS_MOST: usize = 20;
 
 /// Which events a change to one occurrence of a repeating event is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -566,6 +777,321 @@ pub fn guests_from(body: &Value, event_guid: &str) -> Vec<Guest> {
         })
     });
     guests
+}
+
+/// An answer to an invitation, as Calendar gives one: Accept, Maybe or Decline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    Accepted,
+    Tentative,
+    Declined,
+}
+
+impl Answer {
+    /// Apple's word for it, an invitee's `inviteeStatus`.
+    #[must_use]
+    pub fn apple(self) -> &'static str {
+        match self {
+            Self::Accepted => "ACCEPTED",
+            Self::Tentative => "TENTATIVE",
+            Self::Declined => "DECLINED",
+        }
+    }
+
+    /// The word [`Guest::status`] uses for it.
+    #[must_use]
+    pub fn status(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::Tentative => "tentative",
+            Self::Declined => "declined",
+        }
+    }
+}
+
+/// What one notification in Calendar's inbox is about, as icloud.com tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InboxKind {
+    /// Invited, and not yet answered: Accept, Decline or Maybe.
+    Invitation,
+    /// An invitation already answered, changed by its organizer: answered again, or not.
+    Update,
+    /// Cancelled by its organizer.
+    Cancelled,
+    /// A guest's answer to an event this account organizes.
+    Reply,
+    /// An event someone added to, changed in or deleted from a shared calendar.
+    Added,
+    Changed,
+    Deleted,
+}
+
+impl InboxKind {
+    /// Whether it is answered (Accept, Decline, Maybe) rather than only seen (OK).
+    #[must_use]
+    pub fn answered(self) -> bool {
+        matches!(self, Self::Invitation | Self::Update)
+    }
+}
+
+/// One notification in Calendar's inbox (`ca/notifications`), about an event.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxItem {
+    /// The notification's own id, which dismissing it names.
+    pub guid: String,
+    pub kind: InboxKind,
+    /// The event it is about (an inbox item's `pGuid`).
+    pub event_guid: String,
+    pub calendar_guid: Option<String>,
+    pub title: String,
+    pub starts_at: Option<i64>,
+    pub ends_at: Option<i64>,
+    pub all_day: bool,
+    pub timezone: Option<String>,
+    /// Who it is from: the organizer who invited, changed or cancelled, the guest who answered,
+    /// the person who changed a shared calendar.
+    pub from: Option<String>,
+    pub from_email: Option<String>,
+    /// A guest's answer, for a [`InboxKind::Reply`]: `accepted`, `declined` or `tentative`.
+    pub answer: Option<String>,
+    /// When it came, unix seconds.
+    pub at: i64,
+}
+
+/// The inbox in a `ca/notifications` body (schema: icloud.com's calendar main.js, `InboxItem`
+/// beside the `Invitee` objects its items name), newest first. Only notifications about events:
+/// an invitation to join a shared calendar is not read here. An item says what it is by its
+/// `method` — REQUEST, CANCEL, REPLY, RESOURCE_CREATE/UPDATE/DELETE — and, for a request,
+/// whether this account's own invitee still needs to answer: icloud.com calls a request already
+/// answered an update.
+#[must_use]
+pub fn parse_inbox(body: &Value) -> Vec<InboxItem> {
+    let invitees: std::collections::HashMap<&str, &Value> = body
+        .get("Invitee")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|i| Some((i.get("guid")?.as_str()?, i)))
+        .collect();
+    let text = |o: &Value, k: &str| {
+        o.get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    let address = |e: String| {
+        e.strip_prefix("mailto:")
+            .or_else(|| e.strip_prefix("MAILTO:"))
+            .map_or_else(|| e.clone(), str::to_string)
+    };
+    let mut items: Vec<InboxItem> = body
+        .get("InboxItem")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|i| i.get("objectType").and_then(Value::as_str) == Some("Event"))
+        .filter_map(|i| {
+            let guid = text(i, "guid")?;
+            let event_guid = text(i, "pGuid")?;
+            let named: Vec<&Value> = i
+                .get("invitees")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|g| invitees.get(g.as_str()?).copied())
+                .collect();
+            let status = |v: &Value| {
+                v.get("inviteeStatus")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_ascii_uppercase()
+            };
+            let flag = |v: &Value, k: &str| v.get(k).and_then(Value::as_bool) == Some(true);
+            let mut answer = None;
+            let kind = match i.get("method").and_then(Value::as_str)? {
+                "REQUEST"
+                    if named
+                        .iter()
+                        .any(|v| flag(v, "isMe") && status(v) == "NEEDS-ACTION") =>
+                {
+                    InboxKind::Invitation
+                }
+                "REQUEST" => InboxKind::Update,
+                "CANCEL" => InboxKind::Cancelled,
+                "REPLY" => {
+                    // The guest who answered; no answer yet is nothing to tell.
+                    let who = named.iter().find(|v| !flag(v, "isMe"))?;
+                    answer = Some(match status(who).as_str() {
+                        "ACCEPTED" => "accepted",
+                        "DECLINED" => "declined",
+                        "TENTATIVE" => "tentative",
+                        _ => return None,
+                    });
+                    InboxKind::Reply
+                }
+                "RESOURCE_CREATE" => InboxKind::Added,
+                "RESOURCE_UPDATE" => InboxKind::Changed,
+                "RESOURCE_DELETE" => InboxKind::Deleted,
+                _ => return None,
+            };
+            // The item carries the event's own fields; read as an event under the event's id.
+            let mut as_event = i.clone();
+            as_event["guid"] = Value::from(event_guid.clone());
+            as_event["pGuid"] = Value::from(text(i, "collectionGuid").unwrap_or_default());
+            let event = event_from(&as_event).ok().flatten();
+            let organizer = named.iter().find(|v| flag(v, "isOrganizer"));
+            let person = [
+                text(i, "initiatedByFirstName"),
+                text(i, "initiatedByLastName"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ");
+            let from_email = text(i, "initiatedByEmail")
+                .or_else(|| organizer.and_then(|o| text(o, "email")))
+                .map(address);
+            let from = Some(person)
+                .filter(|p| !p.is_empty())
+                .or_else(|| text(i, "initiatedByCommonName"))
+                .or_else(|| organizer.and_then(|o| text(o, "commonName")))
+                .or_else(|| from_email.clone());
+            let title = if matches!(
+                kind,
+                InboxKind::Added | InboxKind::Changed | InboxKind::Deleted
+            ) {
+                text(i, "resourceTitle").or_else(|| text(i, "title"))
+            } else {
+                text(i, "title")
+            };
+            Some(InboxItem {
+                guid,
+                kind,
+                event_guid,
+                calendar_guid: text(i, "collectionGuid"),
+                title: title.unwrap_or_default(),
+                starts_at: event.as_ref().map(|e| e.starts_at),
+                ends_at: event.as_ref().map(|e| e.ends_at),
+                all_day: event.as_ref().is_some_and(|e| e.all_day),
+                timezone: event.and_then(|e| e.timezone),
+                from,
+                from_email,
+                answer: answer.map(str::to_string),
+                at: i
+                    .get("lastModifiedEpoch")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0),
+            })
+        })
+        .collect();
+    items.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.guid.cmp(&b.guid)));
+    items
+}
+
+/// The save that answers an invitation, as icloud.com sends one: no reply endpoint, but the
+/// ordinary event save (`ca/events/<calendar>/<event>`) with the event as Apple holds it and
+/// every guest beside it, this account's own `inviteeStatus` set to the answer (calendar
+/// main.js `eventResponseSelectedAndSaved`). Its alerts and repeat go back as Apple holds them,
+/// as with any edit. For one occurrence of a repeating event, Calendar asks "this event or all
+/// events?": `this` marks it an exception of the series, `all` answers for the series and
+/// carries the series' own dates. Answers the path and the body; refused where this account is
+/// not among the guests, or organizes the event.
+pub fn reply_body(
+    detail: &Value,
+    event: &Event,
+    answer: Answer,
+    scope: Option<Scope>,
+    ctag: Option<&str>,
+) -> Result<(String, Value)> {
+    let not_invited = || {
+        Error::Refused(
+            "You aren\u{2019}t invited to this event, so there\u{2019}s nothing to answer.".into(),
+        )
+    };
+    let mut ev = event_of(detail).ok_or_else(not_invited)?;
+    let occurrence = is_occurrence(&event.guid);
+    if occurrence && scope.is_none() {
+        return Err(Error::Refused(
+            "This is one occurrence of a repeating event. Say whether the answer is for this event alone.".into(),
+        ));
+    }
+    let named: Vec<String> = ev
+        .get("invitees")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|g| g.as_str().map(str::to_string))
+        .collect();
+    let mut guests: Vec<Value> = detail
+        .get("Invitee")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|i| {
+            belongs_to(i, &event.guid)
+                || i.get("guid")
+                    .and_then(Value::as_str)
+                    .is_some_and(|g| named.iter().any(|n| n == g))
+        })
+        .cloned()
+        .collect();
+    let flag = |v: &Value, k: &str| v.get(k).and_then(Value::as_bool) == Some(true);
+    let me = guests
+        .iter_mut()
+        .find(|i| flag(i, "isMe") && !flag(i, "isOrganizer"))
+        .ok_or_else(not_invited)?;
+    me["inviteeStatus"] = Value::from(answer.apple());
+    let held = |key: &str| -> Vec<Value> {
+        detail
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|o| belongs_to(o, &event.guid))
+            .cloned()
+            .collect()
+    };
+    let mut path = format!("/ca/events/{}/{}", event.calendar_guid, event.guid);
+    match scope {
+        Some(Scope::This) if occurrence => {
+            ev["recurrenceException"] = Value::Bool(true);
+            ev["hadRecurrence"] = Value::Bool(true);
+            ev["changeRecurring"] = Value::from("this");
+            path.push_str("/this");
+        }
+        Some(_) if occurrence => {
+            ev["changeRecurring"] = Value::from("all");
+            // As icloud.com answers for every event of a series from one of them: with the
+            // series' own start and end, not this day's.
+            if !flag(&ev, "recurrenceMaster") {
+                if let (Some(start), Some(end)) = (
+                    ev.get("masterStartDate").cloned(),
+                    ev.get("masterEndDate").cloned(),
+                ) {
+                    ev["startDate"] = start;
+                    ev["endDate"] = end;
+                }
+            }
+            path.push_str("/all");
+        }
+        _ => {}
+    }
+    let mut body = serde_json::json!({
+        "Event": ev,
+        "Invitee": guests,
+        "ClientState": client_state(&event.calendar_guid, ctag),
+    });
+    for key in ["Alarm", "Recurrence"] {
+        let objects = held(key);
+        if !objects.is_empty() {
+            body[key] = Value::Array(objects);
+        }
+    }
+    Ok((path, body))
 }
 
 /// How an event repeats, in icloud.com's words: `freq` is `daily`, `weekly`, `monthly` or
@@ -1141,6 +1667,122 @@ impl<'a> CalendarClient<'a> {
             .collect())
     }
 
+    /// The files attached to an event, as Apple holds them now. Read only.
+    pub async fn attachments(&self, event: &Event) -> Result<Vec<Attachment>> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let Some(body) = self.event_detail_body(event, &day).await? else {
+            return Ok(Vec::new());
+        };
+        Ok(attachments_from(&body, &event.guid))
+    }
+
+    /// Attach a file to an event, as icloud.com does: the file's bytes posted whole to
+    /// `ca/attachment/<calendar>/<event>`, named by `X-name` and typed by `X-type` in the query,
+    /// against the event's tag (`ifMatch`) read just before (proven live 13 Dec 2026). Apple
+    /// answers with the event as it now is, the file among its attachments.
+    pub async fn attach(
+        &self,
+        event: &Event,
+        ctag: Option<&str>,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Snapshot> {
+        if is_occurrence(&event.guid) {
+            return Err(Error::Refused(
+                "Attachments of a repeating event are changed on the event as a whole.".into(),
+            ));
+        }
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let zone = event_zone(event);
+        let mut tries = 0;
+        loop {
+            let etag = self
+                .event_detail_body(event, &day)
+                .await?
+                .as_ref()
+                .and_then(event_of)
+                .and_then(|e| e.get("etag").and_then(Value::as_str).map(str::to_string))
+                .ok_or_else(|| {
+                    Error::Refused(
+                        "iCloud doesn\u{2019}t have this event yet, or no longer has it, so the file wasn\u{2019}t attached."
+                            .into(),
+                    )
+                })?;
+            let ctag = if tries == 0 {
+                ctag.map(str::to_string)
+            } else {
+                self.current_ctag(&event.calendar_guid).await.ok().flatten()
+            };
+            let mut query = self.params.clone();
+            query.push(("X-name".into(), name.into()));
+            query.push(("X-type".into(), crate::drive::content_type(name).into()));
+            if let Some(ctag) = &ctag {
+                query.push(("ctag".into(), ctag.clone()));
+            }
+            query.push(("ifMatch".into(), etag));
+            query.push(("clientVersion".into(), "5.1".into()));
+            query.push(("requestID".into(), "4".into()));
+            query.push(("startDate".into(), day.clone()));
+            query.push(("endDate".into(), day.clone()));
+            query.push(("lang".into(), "en-us".into()));
+            query.push(("usertz".into(), apple_tz(zone.as_deref()).into()));
+            let path = format!("/ca/attachment/{}/{}", event.calendar_guid, event.guid);
+            let response = self
+                .http
+                .post(format!("{}{path}", self.root))
+                .query(&query)
+                // icloud.com's own header for the raw file.
+                .header(reqwest::header::CONTENT_TYPE, "text/plain")
+                .body(bytes.clone())
+                .send()
+                .await?;
+            let status = response.status();
+            let text = crate::bounded::reply(response).await?;
+            if crate::session_lapsed(status) {
+                return Err(Error::ReauthRequired);
+            }
+            if !status.is_success() {
+                match refusal(&path, status, &text) {
+                    Error::Conflict if tries == 0 => {
+                        tries += 1;
+                        continue;
+                    }
+                    e => return Err(e),
+                }
+            }
+            let answer: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            return Ok(parse_snapshot(
+                answer.pointer("/ChangeSet/updates").unwrap_or(&answer),
+            ));
+        }
+    }
+
+    /// Take attachment `id` off an event ([`detach_body`]), against Apple's record read just
+    /// before, and once more if Apple says it changed in between. Gone already is done.
+    pub async fn detach(&self, event: &Event, ctag: Option<&str>, id: &str) -> Result<Snapshot> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let zone = event_zone(event);
+        let mut tries = 0;
+        loop {
+            let Some(detail) = self.event_detail_body(event, &day).await? else {
+                return Ok(Snapshot::default());
+            };
+            let ctag = if tries == 0 {
+                ctag.map(str::to_string)
+            } else {
+                self.current_ctag(&event.calendar_guid).await.ok().flatten()
+            };
+            let (path, body) = detach_body(&detail, event, id, ctag.as_deref())?;
+            match self
+                .post(&path, &body, &day, &day, zone.as_deref(), None)
+                .await
+            {
+                Err(Error::Conflict) if tries == 0 => tries += 1,
+                other => return other.map(|answer| parse_snapshot(&answer)),
+            }
+        }
+    }
+
     /// Whether an event shows as free (Apple's `transparent`) rather than busy. Apple leaves the
     /// field off an event that is busy, which is every event's default.
     pub async fn free_of(&self, event: &Event) -> Result<bool> {
@@ -1181,6 +1823,70 @@ impl<'a> CalendarClient<'a> {
         let body: Value = serde_json::from_str(&crate::bounded::reply(response).await?)
             .map_err(|e| Error::Protocol(format!("event detail: {e}")))?;
         Ok(event_of(&body).map(|_| body))
+    }
+
+    /// Calendar's inbox, as icloud.com reads it at startup: invitations, updates and
+    /// cancellations, guests' answers and changes to shared calendars, newest first.
+    pub async fn inbox(&self, from: &str, to: &str, tz: &str) -> Result<Vec<InboxItem>> {
+        Ok(parse_inbox(
+            &self.get("/ca/notifications", from, to, tz).await?,
+        ))
+    }
+
+    /// Take a notification out of the inbox, on every device: icloud.com's
+    /// `ca/inboxitem/<guid>` with `methodOverride=DELETE` and an empty body. One already gone
+    /// is done.
+    pub async fn dismiss(&self, guid: &str, day: &str) -> Result<()> {
+        let path = format!("/ca/inboxitem/{guid}");
+        match self
+            .post(
+                &path,
+                &serde_json::json!({}),
+                day,
+                day,
+                None,
+                Some("DELETE"),
+            )
+            .await
+        {
+            Ok(_) | Err(Error::NotFound) => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Answer an invitation ([`reply_body`]), against Apple's record as it is now: read just
+    /// before, and once more if Apple says it changed in between. Answers what Apple holds.
+    pub async fn reply(
+        &self,
+        event: &Event,
+        ctag: Option<&str>,
+        answer: Answer,
+        scope: Option<Scope>,
+    ) -> Result<Snapshot> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let zone = event_zone(event);
+        let mut tries = 0;
+        loop {
+            let Some(detail) = self.event_detail_body(event, &day).await? else {
+                return Err(Error::Refused(
+                    "This invitation is no longer in your calendar, so it wasn\u{2019}t answered."
+                        .into(),
+                ));
+            };
+            let ctag = if tries == 0 {
+                ctag.map(str::to_string)
+            } else {
+                self.current_ctag(&event.calendar_guid).await.ok().flatten()
+            };
+            let (path, body) = reply_body(&detail, event, answer, scope, ctag.as_deref())?;
+            match self
+                .post(&path, &body, &day, &day, zone.as_deref(), None)
+                .await
+            {
+                Err(Error::Conflict) if tries == 0 => tries += 1,
+                other => return other.map(|answer| parse_snapshot(&answer)),
+            }
+        }
     }
 
     /// The event as Apple holds it now, read from the calendar and day it was last known in,
@@ -1715,6 +2421,86 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Whom each calendar reaches, from what its entry says: published is anyone with the
+    /// link; shared privately, a family's, someone else's or a delegator's reaches people,
+    /// counted from the people Apple described beside it, leaving out this account. The
+    /// person's alone only when every sign says so outright; a sign missing, an unknown kind,
+    /// or a sharing key it doesn't read leaves it not known.
+    #[test]
+    fn whom_a_calendar_reaches() {
+        let cal = |guid: &str, extra: Value| {
+            let mut c = json!({ "guid": guid, "title": guid, "isPrivatelyShared": false,
+                                "isPublished": false, "isFamily": false, "objectType": "personal",
+                                "participants": [], "shareTitle": "" });
+            for (k, v) in extra.as_object().unwrap() {
+                if v.is_null() && k.starts_with('-') {
+                    c.as_object_mut().unwrap().remove(&k[1..]);
+                } else {
+                    c[k] = v.clone();
+                }
+            }
+            c
+        };
+        let body = json!({
+            "Collection": [
+                cal("home", json!({})),
+                cal("public", json!({ "isPublished": true })),
+                cal("team", json!({ "isPrivatelyShared": true, "participants": ["p1", "p2", "p3"] })),
+                cal("family", json!({ "isFamily": true })),
+                cal("theirs", json!({ "objectType": "shared" })),
+                cal("boss", json!({ "delegator": 42 })),
+                cal("nulled", json!({ "delegator": null })),
+                cal("described", json!({ "-participants": null })),
+                cal("unlisted", json!({ "-participants": null })),
+                cal("no-kind", json!({ "-objectType": null })),
+                cal("odd-kind", json!({ "objectType": "subscription" })),
+                cal("no-flag", json!({ "-isPrivatelyShared": null })),
+                cal("renamed", json!({ "sharingStatus": "shared" })),
+                cal("linked", json!({ "sharedUrl": "webcal://example" })),
+                json!({ "guid": "old", "title": "Old" }),
+            ],
+            "Participant": [
+                { "guid": "p1", "pGuid": "team", "isMe": true, "isOwner": true },
+                { "guid": "p2", "pGuid": "team", "isMe": false, "isOwner": false },
+                { "guid": "p3", "pGuid": "team", "isMe": false, "isOwner": false },
+                { "guid": "p4", "pGuid": "described", "isMe": true, "isOwner": true },
+            ],
+        });
+        let snap = parse_snapshot(&body);
+        let of = |guid: &str| {
+            snap.sharing
+                .iter()
+                .find(|(g, _)| g == guid)
+                .map(|(_, s)| *s)
+        };
+        let people = |count| Some(Sharing::People { count });
+        assert_eq!(of("home"), Some(Sharing::Private));
+        assert_eq!(
+            of("nulled"),
+            Some(Sharing::Private),
+            "a null delegator is none"
+        );
+        assert_eq!(
+            of("described"),
+            Some(Sharing::Private),
+            "only this account on it"
+        );
+        assert_eq!(
+            of("unlisted"),
+            Some(Sharing::Private),
+            "no participants at all beside an explicit not-shared: how Apple sends one nobody shares"
+        );
+        assert_eq!(of("public"), Some(Sharing::Public));
+        assert_eq!(of("team"), people(Some(2)), "this account left out");
+        assert_eq!(of("family"), people(None));
+        assert_eq!(of("theirs"), people(None));
+        assert_eq!(of("boss"), people(None), "any delegator is delegated");
+        for unknown in ["no-kind", "odd-kind", "no-flag", "renamed", "linked", "old"] {
+            assert_eq!(of(unknown), None, "{unknown}: not said plainly, not known");
+        }
+        assert_eq!(snap.calendars.len(), 15);
+    }
+
     /// Guests as an eventdetail answer holds them: named by the event, or naming it; the
     /// organizer first; answers read whatever their case; anything unknown "pending".
     #[test]
@@ -1794,6 +2580,246 @@ mod tests {
         );
         assert!(guests_from(&json!({}), "E1").is_empty());
         assert!(guests_from(&json!({ "Invitee": "nope", "Event": 3 }), "E1").is_empty());
+    }
+
+    /// An event's attachments as Apple lists them on it: name, size (a string of bytes) and
+    /// type; one with no id or link yet — still uploading elsewhere — left out; another event's
+    /// not read.
+    #[test]
+    fn attachments_are_read_from_the_event() {
+        let body = json!({ "Event": [
+            { "guid": "OTHER", "attachments": [{ "id": "X", "url": "https://gateway.icloud.com/x" }] },
+            { "guid": "E1", "hasAttachments": true, "attachments": [
+                { "id": "A1", "name": "Agenda.pdf", "pGuid": "E1", "size": "2048", "type": "application/pdf", "url": "https://gateway.icloud.com/a" },
+                { "id": "A2", "pGuid": "E1", "url": "https://gateway.icloud.com/b" },
+                { "name": "uploading.mov", "pGuid": "E1" },
+            ] },
+        ] });
+        let found = attachments_from(&body, "E1");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].name, "Agenda.pdf");
+        assert_eq!(found[0].size, Some(2048));
+        assert_eq!(found[0].mime.as_deref(), Some("application/pdf"));
+        assert_eq!(
+            found[1].name, "A2",
+            "named by its id where Apple gives no name"
+        );
+        assert_eq!(
+            attachments_from(&body, "E1__20261215T040000Z").len(),
+            2,
+            "an occurrence shows its series'"
+        );
+        assert!(
+            serde_json::to_value(&found[0])
+                .unwrap()
+                .get("url")
+                .is_none(),
+            "the link stays here"
+        );
+        assert!(attachments_from(&json!({}), "E1").is_empty());
+    }
+
+    /// Taking one file off is the event saved as Apple holds it less that file: the others, its
+    /// alerts and its tag go back; with the last one gone it says it has none.
+    #[test]
+    fn a_file_is_taken_off_by_saving_the_event_without_it() {
+        let mut ev = meeting();
+        ev.guid = "E1".into();
+        let detail = json!({
+            "Event": [{ "guid": "E1", "pGuid": "work", "etag": "e4", "hasAttachments": true, "attachments": [
+                { "id": "A1", "name": "a.pdf", "pGuid": "E1", "url": "u1" },
+                { "id": "A2", "name": "b.pdf", "pGuid": "E1", "url": "u2" },
+            ] }],
+            "Alarm": [{ "guid": "E1:AL", "pGuid": "E1" }],
+        });
+        let (path, body) = detach_body(&detail, &ev, "A1", Some("c1")).unwrap();
+        assert_eq!(path, "/ca/events/work/E1");
+        assert_eq!(
+            body["Event"]["attachments"],
+            json!([{ "id": "A2", "name": "b.pdf", "pGuid": "E1", "url": "u2" }])
+        );
+        assert_eq!(body["Event"]["hasAttachments"], true);
+        assert_eq!(body["Event"]["etag"], "e4");
+        assert_eq!(body["Alarm"][0]["guid"], "E1:AL");
+        let mut one = detail.clone();
+        one["Event"][0]["attachments"] = json!([{ "id": "A1" }]);
+        let (_, body) = detach_body(&one, &ev, "A1", None).unwrap();
+        assert_eq!(body["Event"]["attachments"], json!([]));
+        assert_eq!(body["Event"]["hasAttachments"], false);
+        ev.guid = "E1__20261215T040000Z".into();
+        assert!(detach_body(&detail, &ev, "A1", None).is_err());
+    }
+
+    /// The inbox as icloud.com reads it: a request this account has still to answer is an
+    /// invitation, one it has answered an update; a guest's answer says what they answered; a
+    /// shared calendar's change names the event; an invitation to a calendar, or a reply with no
+    /// answer yet, is left out. Newest first, each with the event's own dates and who it is from.
+    #[test]
+    fn the_inbox_is_read_as_icloud_tells_its_items_apart() {
+        let tuple = json!([20_261_215, 2026, 12, 15, 10, 0, 600]);
+        let item = |guid: &str, method: &str, at: i64, invitees: Value| {
+            json!({ "guid": guid, "method": method, "objectType": "Event", "pGuid": format!("EV-{guid}"),
+                "collectionGuid": "work", "lastModifiedEpoch": at, "invitees": invitees,
+                "title": format!("Title {guid}"), "startDate": tuple, "endDate": [20_261_215, 2026, 12, 15, 11, 0, 660],
+                "tz": "Asia/Kolkata", "allDay": false, "shouldShowJunkUIWhenAppropriate": true })
+        };
+        let mut from_named = item("A", "REQUEST", 300, json!(["A:org", "A:me"]));
+        from_named["initiatedByFirstName"] = json!("Ana");
+        from_named["initiatedByLastName"] = json!("Diaz");
+        from_named["initiatedByEmail"] = json!("ana@example.com");
+        let mut shared = item("E", "RESOURCE_UPDATE", 100, json!([]));
+        shared["resourceTitle"] = json!("Standup");
+        shared["initiatedByCommonName"] = json!("Ravi");
+        let body = json!({
+            "InboxItem": [
+                from_named,
+                item("B", "REQUEST", 500, json!(["B:org", "B:me"])),
+                item("C", "REPLY", 200, json!(["C:guest"])),
+                item("D", "CANCEL", 400, json!([])),
+                shared,
+                item("F", "REPLY", 50, json!(["F:guest"])),
+                { "guid": "G", "method": "REQUEST", "objectType": "Collection", "pGuid": "cal", "lastModifiedEpoch": 900 },
+            ],
+            "Invitee": [
+                { "guid": "A:org", "email": "mailto:ana@example.com", "isOrganizer": true, "isMe": false, "inviteeStatus": "ACCEPTED" },
+                { "guid": "A:me", "email": "me@example.com", "isMe": true, "isOrganizer": false, "inviteeStatus": "NEEDS-ACTION" },
+                { "guid": "B:org", "commonName": "Bo", "email": "bo@example.com", "isOrganizer": true, "isMe": false, "inviteeStatus": "ACCEPTED" },
+                { "guid": "B:me", "isMe": true, "isOrganizer": false, "inviteeStatus": "ACCEPTED" },
+                { "guid": "C:guest", "commonName": "Cy", "isMe": false, "inviteeStatus": "tentative" },
+                { "guid": "F:guest", "isMe": false, "inviteeStatus": "NEEDS-ACTION" },
+            ],
+        });
+        let items = parse_inbox(&body);
+        let kinds: Vec<(&str, InboxKind)> =
+            items.iter().map(|i| (i.guid.as_str(), i.kind)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("B", InboxKind::Update),
+                ("D", InboxKind::Cancelled),
+                ("A", InboxKind::Invitation),
+                ("C", InboxKind::Reply),
+                ("E", InboxKind::Changed),
+            ]
+        );
+        let a = &items[2];
+        assert_eq!(a.event_guid, "EV-A");
+        assert_eq!(a.calendar_guid.as_deref(), Some("work"));
+        assert_eq!(a.from.as_deref(), Some("Ana Diaz"));
+        assert_eq!(a.from_email.as_deref(), Some("ana@example.com"));
+        assert_eq!(a.title, "Title A");
+        // 15 Dec 2026, 10:00 in Kolkata.
+        assert_eq!(a.starts_at, Some(1_797_309_000));
+        assert_eq!(a.ends_at, a.starts_at.map(|s| s + 3600));
+        assert_eq!(
+            items[0].from.as_deref(),
+            Some("Bo"),
+            "the organizer, where the item names no one"
+        );
+        assert_eq!(items[3].answer.as_deref(), Some("tentative"));
+        assert_eq!(items[4].title, "Standup");
+        assert_eq!(items[4].from.as_deref(), Some("Ravi"));
+        assert!(parse_inbox(&json!({})).is_empty());
+        assert!(parse_inbox(&json!({ "InboxItem": "nope" })).is_empty());
+    }
+
+    /// An event as `eventdetail` answers for an invitation: the organizer and this account
+    /// among its guests, an alert, and a guest of another event beside it.
+    fn invitation_detail(guid: &str) -> Value {
+        json!({
+            "Event": [{ "guid": guid, "pGuid": "work", "etag": "e7", "title": "Planning",
+                "invitees": [format!("{guid}:org@example.com"), format!("{guid}:me@example.com"), format!("{guid}:sam@example.com")],
+                "alarms": [format!("{guid}:A1")], "recurrence": null,
+                "startDate": [20_261_215, 2026, 12, 15, 10, 0, 600], "endDate": [20_261_215, 2026, 12, 15, 11, 0, 660],
+                "masterStartDate": [20_261_201, 2026, 12, 1, 9, 0, 540], "masterEndDate": [20_261_201, 2026, 12, 1, 10, 0, 600] }],
+            "Invitee": [
+                { "guid": format!("{guid}:org@example.com"), "pGuid": guid, "email": "org@example.com", "isOrganizer": true, "isMe": false, "inviteeStatus": "ACCEPTED" },
+                { "guid": format!("{guid}:me@example.com"), "pGuid": guid, "email": "me@example.com", "isOrganizer": false, "isMe": true, "inviteeStatus": "NEEDS-ACTION" },
+                { "guid": format!("{guid}:sam@example.com"), "pGuid": guid, "email": "sam@example.com", "isOrganizer": false, "isMe": false, "inviteeStatus": "DECLINED", "role": "REQ-PARTICIPANT" },
+                { "guid": "OTHER:x@example.com", "pGuid": "OTHER", "isMe": true, "inviteeStatus": "NEEDS-ACTION" },
+            ],
+            "Alarm": [{ "guid": format!("{guid}:A1"), "pGuid": guid, "measurement": { "minutes": 15, "before": true } }],
+        })
+    }
+
+    /// An answer is the event saved as Apple holds it, with every guest beside it and only this
+    /// account's own answer changed: the organizer's and the other guests' stay as Apple has
+    /// them, the alert goes back, a guest of another event stays out.
+    #[test]
+    fn an_answer_changes_only_this_accounts_own_status() {
+        let mut ev = meeting();
+        ev.guid = "E1".into();
+        let (path, body) = reply_body(
+            &invitation_detail("E1"),
+            &ev,
+            Answer::Tentative,
+            None,
+            Some("c9"),
+        )
+        .unwrap();
+        assert_eq!(path, "/ca/events/work/E1");
+        let guests = body["Invitee"].as_array().unwrap();
+        assert_eq!(guests.len(), 3, "{guests:?}");
+        let status = |email: &str| {
+            guests
+                .iter()
+                .find(|g| g["email"] == email)
+                .map(|g| g["inviteeStatus"].clone())
+        };
+        assert_eq!(status("me@example.com"), Some(json!("TENTATIVE")));
+        assert_eq!(status("org@example.com"), Some(json!("ACCEPTED")));
+        assert_eq!(status("sam@example.com"), Some(json!("DECLINED")));
+        assert_eq!(
+            guests[2]["role"], "REQ-PARTICIPANT",
+            "a guest goes back whole"
+        );
+        assert_eq!(body["Event"]["etag"], "e7");
+        assert_eq!(body["Event"]["invitees"].as_array().unwrap().len(), 3);
+        assert_eq!(body["Event"]["startDate"][4], 10, "this day's own dates");
+        assert_eq!(body["Alarm"][0]["guid"], "E1:A1");
+        assert_eq!(body["ClientState"]["Collection"][0]["ctag"], "c9");
+        assert!(body["Event"].get("changeRecurring").is_none());
+    }
+
+    /// One occurrence of a repeating invitation is answered for itself (an exception of the
+    /// series, at its `this` path) or for the whole series (its `all` path, with the series' own
+    /// dates), as icloud.com asks; never without saying which.
+    #[test]
+    fn an_occurrence_is_answered_for_itself_or_for_its_series() {
+        let guid = "S1__20261215T043000Z";
+        let mut ev = meeting();
+        ev.guid = guid.into();
+        let detail = invitation_detail(guid);
+        let (path, body) =
+            reply_body(&detail, &ev, Answer::Declined, Some(Scope::This), None).unwrap();
+        assert_eq!(path, format!("/ca/events/work/{guid}/this"));
+        assert_eq!(body["Event"]["recurrenceException"], true);
+        assert_eq!(body["Event"]["changeRecurring"], "this");
+        assert_eq!(body["Event"]["startDate"][4], 10);
+        let (path, body) =
+            reply_body(&detail, &ev, Answer::Accepted, Some(Scope::All), None).unwrap();
+        assert_eq!(path, format!("/ca/events/work/{guid}/all"));
+        assert_eq!(body["Event"]["changeRecurring"], "all");
+        assert_eq!(body["Event"]["startDate"][3], 1, "the series' own start");
+        assert_eq!(body["Event"]["endDate"][4], 10);
+        assert!(reply_body(&detail, &ev, Answer::Accepted, None, None).is_err());
+    }
+
+    /// Nothing is answered for an event this account organizes or is not invited to.
+    #[test]
+    fn an_event_not_an_invitation_is_not_answered() {
+        let mut ev = meeting();
+        ev.guid = "E1".into();
+        let mut organized = invitation_detail("E1");
+        organized["Invitee"][1]["isOrganizer"] = json!(true);
+        assert!(matches!(
+            reply_body(&organized, &ev, Answer::Accepted, None, None),
+            Err(Error::Refused(_))
+        ));
+        let mut not_me = invitation_detail("E1");
+        not_me["Invitee"][1]["isMe"] = json!(false);
+        assert!(reply_body(&not_me, &ev, Answer::Accepted, None, None).is_err());
+        assert!(reply_body(&json!({}), &ev, Answer::Accepted, None, None).is_err());
     }
 
     fn meeting() -> Event {
@@ -2230,6 +3256,57 @@ mod write_tests {
             .into_iter()
             .find(|r| r.method == reqwest::Method::POST)
             .expect("a write was sent")
+    }
+
+    /// A file is attached as icloud.com attaches one (proven live 13 Dec 2026): its bytes
+    /// posted whole to `ca/attachment/<calendar>/<event>`, named and typed in the query,
+    /// against the tag Apple holds for the event now and the calendar's tag; what Apple
+    /// answers is read as the event it now is.
+    #[tokio::test]
+    async fn a_file_is_attached_as_icloud_attaches_one() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/work/E-1$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "Event": [{ "guid": "E-1", "pGuid": "work", "etag": "held-7",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570], "endDate": [20260914, 2026, 9, 14, 10, 30, 630] }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/attachment/work/E-1$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "ChangeSet": { "updates": { "Event": [{
+                    "guid": "E-1", "pGuid": "work", "title": "Dentist", "tz": "Asia/Kolkata", "etag": "held-8",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570], "endDate": [20260914, 2026, 9, 14, 10, 30, 630],
+                    "hasAttachments": true, "attachments": [{ "id": "A1", "name": "form.pdf", "pGuid": "E-1", "size": "5", "type": "application/pdf", "url": "https://gateway.icloud.com/a/b/c/d/e/f" }]
+                }] } }
+            })))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let client = CalendarClient::new(&http, &server.uri(), vec![("dsid".into(), "1".into())]);
+        let kept = client
+            .attach(&event(), Some("c-3"), "form.pdf", b"%PDF-".to_vec())
+            .await
+            .unwrap();
+        assert_eq!(kept.events.len(), 1);
+        assert_eq!(kept.events[0].etag.as_deref(), Some("held-8"));
+        let sent = request(&server).await;
+        let query: std::collections::HashMap<_, _> = sent.url.query_pairs().collect();
+        assert_eq!(query["X-name"], "form.pdf");
+        assert_eq!(query["X-type"], "application/pdf");
+        assert_eq!(query["ifMatch"], "held-7");
+        assert_eq!(query["ctag"], "c-3");
+        assert_eq!(query["startDate"], "2026-09-14");
+        assert_eq!(sent.headers.get("content-type").unwrap(), "text/plain");
+        assert_eq!(sent.body, b"%PDF-");
+        let mut series = event();
+        series.guid = "S__20260914T040000Z".into();
+        assert!(client
+            .attach(&series, None, "a.txt", vec![1])
+            .await
+            .is_err());
     }
 
     #[tokio::test]

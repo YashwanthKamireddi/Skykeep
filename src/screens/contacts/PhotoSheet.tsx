@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { ImagePlus } from "lucide-react";
 import { Portal } from "../../components/Portal";
 import { useModalFocus } from "../../lib/focus";
@@ -68,6 +68,7 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
   onRemove: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const sheet = useRef<HTMLDivElement | null>(null);
   useModalFocus(sheet);
   const input = useRef<HTMLInputElement | null>(null);

@@ -9,14 +9,14 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 /**
- * Skykeep speaks the desktop's six languages on Android too. A word added in English but missing
+ * Skykeep speaks the desktop's seven languages on Android too. A word added in English but missing
  * in German would show English in the middle of a German screen, and a translation that lost its
  * %1$d would crash or show the wrong number. Every key in values/strings.xml must be in each
  * language, with the same placeholders, and no language may keep a key English no longer has.
  */
 class StringsParityTest {
   private val res = File("src/main/res")
-  private val locales = listOf("de", "fr", "in", "zh-rCN", "zh-rTW")
+  private val locales = listOf("de", "es", "fr", "in", "zh-rCN", "zh-rTW")
 
   /** One file's strings and plurals: key to the placeholders of each text it can show. */
   private class Table(val strings: Map<String, String>, val plurals: Map<String, Map<String, String>>)

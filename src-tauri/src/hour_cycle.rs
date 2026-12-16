@@ -136,7 +136,7 @@ async fn system() -> Option<HourCycle> {
 }
 
 /// What can be read without waiting: everything but GNOME's portal. Put in every window before
-/// its first line runs (main.rs, "time-locale"), so Calendar's first frame is in the right
+/// its first line runs (lib.rs, "time-locale"), so Calendar's first frame is in the right
 /// clock; GNOME's answer follows a moment later, before any event is drawn.
 pub fn system_now() -> Option<HourCycle> {
     #[cfg(windows)]

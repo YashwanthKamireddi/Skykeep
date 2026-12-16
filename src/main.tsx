@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from "react";
+import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles/tokens.css";
 import "./styles/kit.css";
@@ -40,7 +40,7 @@ followThemeFiles();
 followFrost();
 applyLanguage(activeLanguage());
 followLanguage();
-// The alerts and the tray menu are the backend's to show (src-tauri/src/words.rs): it is told
+// The alerts and the tray menu are the backend's to show (crates/quince-desktop/src/words.rs): it is told
 // this window's language now and whenever it changes, so they speak it too.
 const tellLanguage = () => void api.languageSet(activeLanguage()).catch(() => {});
 tellLanguage();
@@ -61,7 +61,7 @@ answerFlushes();
  * Every link goes the one way out: through `followClick` (lib/follow.ts), which checks what
  * kind of address it is before anything happens — the engine never follows a link by itself.
  * A permitted one leaves as a navigation, which the window refuses and hands to the app this
- * computer uses for it (see the "links" plugin in main.rs). Capturing, so a link whose own
+ * computer uses for it (see the "links" plugin in lib.rs). Capturing, so a link whose own
  * handler stops the click from spreading is covered too; a middle click, which would ask for
  * a new window, is refused the same way.
  */
@@ -97,24 +97,23 @@ document.addEventListener("contextmenu", (e) => {
 // imported here outright, App brought Library with it, which fetched Settings and listened for
 // reveals in a window that only ever shows one field (desktop audit H9).
 const capture = new URLSearchParams(window.location.search).get("capture");
-const QuickCapture = lazy(() => import("./components/QuickCapture").then((m) => ({ default: m.QuickCapture })));
-const App = lazy(() => import("./App"));
-
-// Drawn once the window's language is in: English is part of the page, another is one small
-// file, read while the window's own code is fetched alongside it.
+// Drawn once the window's language and its code are both in: English is part of the page,
+// another is one small file, read while the window's own code is fetched alongside it. Drawn
+// whole, not under Suspense: a fallback shown at the root held the window's first screen back
+// 300 ms (lib/later.tsx).
 const quick = capture === "reminder" || capture === "note";
-void (quick ? import("./components/QuickCapture") : import("./App"));
-void loadLanguage(activeLanguage()).then(() => ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    {quick ? (
-      <Suspense fallback={null}>
-        <QuickCapture initial={capture} />
-      </Suspense>
-    ) : (
-      <Suspense fallback={null}>
-        <App />
-      </Suspense>
-    )}
-  </React.StrictMode>
-));
-
+const root = () => ReactDOM.createRoot(document.getElementById("root")!);
+const language = loadLanguage(activeLanguage());
+if (quick) {
+  void Promise.all([import("./components/QuickCapture"), language]).then(([{ QuickCapture }]) => root().render(
+    <React.StrictMode>
+      <QuickCapture initial={capture} />
+    </React.StrictMode>
+  ));
+} else {
+  void Promise.all([import("./App"), language]).then(([{ default: App }]) => root().render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  ));
+}

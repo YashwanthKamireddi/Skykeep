@@ -135,7 +135,11 @@ impl Client {
                     Kept::Away
                 }
                 // Busy or asking to wait: Apple answered, and is given its gap. The doubt stands.
-                Err(crate::Error::Unavailable(_) | crate::Error::RateLimited) => Kept::Away,
+                Err(
+                    crate::Error::Unavailable(_)
+                    | crate::Error::RateLimited
+                    | crate::Error::SignInUnavailable { .. },
+                ) => Kept::Away,
                 // Any other answer: the look every pass makes decides, now, as it always has
                 // (`/validate`, and when that fails the resume with the kept password).
                 // The doubt goes with it: that look has had its say, and Apple is not asked to

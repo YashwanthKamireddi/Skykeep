@@ -1,8 +1,14 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 
 export default defineConfig({
-  plugins: [react()],
+  // React Compiler memoizes every component and hook, so a screen redraws only what changed.
+  // Through Babel, the compiler's stable 1.0 build: the plugin's Rust port is still marked
+  // experimental. Every component compiles: one the compiler would skip (a ref read while
+  // drawing, a mutated prop, syntax it can't lower yet) fails the build instead of quietly
+  // drawing unmemoized.
+  plugins: [react(), babel({ presets: [reactCompilerPreset({ panicThreshold: "all_errors" })] })],
   clearScreen: false,
   server: {
     port: 5273,

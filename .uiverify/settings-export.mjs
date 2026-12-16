@@ -9,7 +9,7 @@ const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failu
 const open = async (init) => {
   const ctx = await b.newContext({ viewport: { width: 1180, height: 820 } });
   if (init) await ctx.addInitScript(init);
-  // The event plugin's own half, which the shared stub leaves out (as crash.mjs does).
+  // The event plugin's own half, which the shared stub leaves out.
   await ctx.addInitScript(() => { window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }; });
   await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
   const page = await ctx.newPage();
@@ -26,7 +26,12 @@ const open = async (init) => {
   const { ctx, page, row } = await open(() => { window.__pick = "/home/test/Backups"; window.__exportStepMs = 60; });
   ok(!(await row.getByRole("switch").count()), "no photos switch: photos are Back Up Photos' own");
   await row.getByRole("button", { name: "Export" }).click();
-  await page.waitForTimeout(250);
+  // Until the bar has moved, however busy the machine: waiting for a service's line read it at
+  // "Notes · 0 of 10", the first line now, where 0% is right.
+  await page.waitForFunction(() => {
+    const v = Number(document.querySelector('[role="progressbar"][aria-label="Export progress"]')?.getAttribute("aria-valuenow"));
+    return v > 0 && v < 100;
+  }, null, { timeout: 8000 }).catch(() => {});
   const bar = row.getByRole("progressbar", { name: "Export progress" });
   ok(await bar.isVisible(), "a bar shows while it runs");
   const mid = await row.innerText();
@@ -45,14 +50,14 @@ const open = async (init) => {
 
   // An export under way stays shown while an app is opened from the launcher: the app opens in
   // its own window, and Skykeep's window keeps the export.
-  await page.evaluate(() => { window.__exportStepMs = 120; });
+  await page.evaluate(() => { window.__exportStepMs = 300; });
   await row.getByRole("button", { name: "Export" }).click();
-  await page.waitForTimeout(200);
+  await row.getByRole("progressbar").waitFor({ timeout: 5000 }).catch(() => {});
   await page.locator('[data-pane="home"]').click();
   await page.locator(".launch-tile", { hasText: "Reminders" }).click();
-  await page.waitForTimeout(200);
   await openPane(page, "Backup");
   const back = page.getByRole("group", { name: "Export a Copy" });
+  await back.getByRole("progressbar").waitFor({ timeout: 5000 }).catch(() => {});
   ok(await back.getByRole("progressbar").isVisible(), "an export under way is still shown after opening an app");
   await page.waitForFunction(() => document.body.innerText.includes("Exported to"), null, { timeout: 8000 });
   await ctx.close();
@@ -60,9 +65,8 @@ const open = async (init) => {
 {
   const { ctx, page, row } = await open(() => { window.__pick = "/home/test/Backups"; window.__exportStepMs = 200; });
   await row.getByRole("button", { name: "Export" }).click();
-  await page.waitForTimeout(300);
   await row.getByRole("button", { name: "Cancel" }).click();
-  await page.waitForTimeout(500);
+  await page.locator(".toast", { hasText: "Export cancelled." }).waitFor({ timeout: 5000 }).catch(() => {});
   ok(await page.locator(".toast", { hasText: "Export cancelled. Nothing was left behind." }).isVisible(), "a cancel says nothing was left");
   ok(!(await page.locator(".toast.is-error").isVisible()), "and is not shown as a failure");
   ok(await row.getByRole("button", { name: "Export" }).isVisible() && !(await row.getByRole("progressbar").isVisible()), "the row is ready again");

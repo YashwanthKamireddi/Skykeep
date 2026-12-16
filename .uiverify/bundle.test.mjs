@@ -37,8 +37,14 @@ const SCREENS = ["NotesView", "RemindersView", "CalendarView", "ContactsView", "
 // then 286 once each window read only its own language (#415) and Settings stopped loading Photos (#410);
 // each screen with what it alone imports: Notes 374, Photos 219, Reminders 195, Calendar 175,
 // Drive 146, Settings 137 (294 while it pulled in Photos), Contacts 127.
-const ENTRY_CEILING = 320;
-const SCREEN_CEILING = { NotesView: 420, PhotosView: 245, RemindersView: 220, CalendarView: 200, DriveView: 165, SettingsView: 155, ContactsView: 145 };
+// 13 Dec 2026, React 19 and the React Compiler: the entry 385 (React 19's own code is larger),
+// and each screen larger by the compiler's memo caches, which are what let a screen redraw only
+// what changed: Notes 439, Photos 288, Reminders 266, Calendar 257, Settings 220, Drive 205,
+// Contacts 199 (each with the 73 kB they all share outside the entry).
+// 13 Dec 2026, English read as every other language is (a file of its own, not in the page): the
+// entry 307, React 19 included.
+const ENTRY_CEILING = 330;
+const SCREEN_CEILING = { NotesView: 480, PhotosView: 320, RemindersView: 295, CalendarView: 285, DriveView: 230, SettingsView: 245, ContactsView: 220 };
 
 test("the bundle is built", { skip: !built && "no dist/: run npm run build first" }, () => {
   assert.ok(readdirSync(assets).some((f) => f.endsWith(".js")));

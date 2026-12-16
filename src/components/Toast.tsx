@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
 import { fadeIn, fadeOut } from "../lib/fade";
 import { api, messageOf } from "../lib/ipc";
-import { t as translate } from "../lib/i18n";
+import { t as translate, useI18n } from "../lib/i18n";
 
 /**
  * Everything the window says in passing — a file saved, a change undone, a change Apple turned
@@ -57,7 +57,7 @@ export function dismissToast(id: number) {
 const clearances = new Map<symbol, number>();
 const clearance = () => Math.max(0, ...clearances.values());
 export function useToastClearance(px: number) {
-  const key = useRef(Symbol("clearance")).current;
+  const [key] = useState(() => Symbol("clearance"));
   useEffect(() => {
     if (px > 0) clearances.set(key, px);
     else clearances.delete(key);
@@ -74,8 +74,7 @@ export function useToastClearance(px: number) {
  * the screen's state once put away.
  */
 export function useErrorToast(error: string | null, clear: () => void) {
-  const clearRef = useRef(clear);
-  clearRef.current = clear;
+  const cleared = useEffectEvent(clear);
   const id = useRef<number | null>(null);
   useEffect(() => {
     if (!error) return undefined;
@@ -85,7 +84,7 @@ export function useErrorToast(error: string | null, clear: () => void) {
     const stop = subscribe(() => {
       if (id.current === mine && !shown.some((t) => t.id === mine)) {
         id.current = null;
-        clearRef.current();
+        cleared();
       }
     });
     return () => {
@@ -135,6 +134,7 @@ export function ToastHost({ children }: { children?: React.ReactNode }) {
 }
 
 function ToastCard({ toast: t }: { toast: Toast }) {
+  const words = useI18n();
   const card = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
   useLayoutEffect(() => fadeIn(card.current, { duration: 140 }), []);
@@ -148,6 +148,7 @@ function ToastCard({ toast: t }: { toast: Toast }) {
   // Gone by itself after a moment — longer when there is something to do — but never while
   // the pointer or the keys are on it.
   const held = useRef(false);
+  const expire = useEffectEvent(() => dismiss());
   const duration = t.duration === undefined ? (t.tone === "error" ? null : readingTime(t.message, !!t.action)) : t.duration;
   useEffect(() => {
     if (duration === null) return undefined;
@@ -159,10 +160,9 @@ function ToastCard({ toast: t }: { toast: Toast }) {
       const now = performance.now();
       if (!held.current && document.visibilityState === "visible") left -= now - last;
       last = now;
-      if (left <= 0) dismiss();
+      if (left <= 0) expire();
     }, 250);
     return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duration]);
   const hold = (on: boolean) => () => {
     held.current = on;
@@ -172,7 +172,7 @@ function ToastCard({ toast: t }: { toast: Toast }) {
       ref={card}
       className={`toast is-${t.tone ?? "info"}`}
       role={t.tone === "error" ? "alert" : "group"}
-      aria-label={t.tone === "error" ? undefined : translate("common.notice")}
+      aria-label={t.tone === "error" ? undefined : words.t("common.notice")}
       onPointerEnter={hold(true)}
       onPointerLeave={hold(false)}
       onFocus={hold(true)}
@@ -201,7 +201,7 @@ function ToastCard({ toast: t }: { toast: Toast }) {
           {t.action.label}
         </button>
       )}
-      <button className="icon-button small toast-close" aria-label={translate("ui.dismiss")} title={translate("ui.dismiss")} onClick={dismiss}>
+      <button className="icon-button small toast-close" aria-label={words.t("ui.dismiss")} title={words.t("ui.dismiss")} onClick={dismiss}>
         <X size={13} strokeWidth={2.25} aria-hidden="true" />
       </button>
     </div>

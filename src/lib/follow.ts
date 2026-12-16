@@ -1,5 +1,6 @@
 import { toast } from "../components/Toast";
 import { OPEN_NOTE_EVENT, refusedLink, linkedNote, outsideHref } from "./links";
+import { wordsNow } from "./i18n";
 
 /**
  * The one way a link is followed, from anywhere in the window. The engine never follows one
@@ -7,7 +8,7 @@ import { OPEN_NOTE_EVENT, refusedLink, linkedNote, outsideHref } from "./links";
  * always checked before it goes anywhere:
  *   - a link to another note opens that note, as it does in Notes;
  *   - a web page, an email, a call or a place goes to the app this computer uses for it (as a
- *     navigation, which the window refuses and hands on; main.rs, `links`);
+ *     navigation, which the window refuses and hands on; lib.rs, `links`);
  *   - anything else is not opened, and says so.
  */
 export function follow(href: string): boolean {
@@ -18,7 +19,7 @@ export function follow(href: string): boolean {
   }
   const out = outsideHref(href);
   if (!out) {
-    toast(refusedLink());
+    toast(refusedLink(wordsNow()));
     return false;
   }
   window.location.assign(out);

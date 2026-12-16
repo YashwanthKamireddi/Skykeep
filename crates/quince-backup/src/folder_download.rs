@@ -42,7 +42,7 @@
 //! The window hears how far it has got (`DOWNLOAD`): a count while the tree is read, then each
 //! file as it lands — and, for a file of a megabyte or more, its bytes as they arrive.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -179,6 +179,74 @@ pub struct Backup<'a> {
     /// Every file this pass found current or copied, to be recorded by the caller (kept even
     /// when the pass stops short).
     pub copied: &'a Mutex<Vec<Copied>>,
+    /// What of the tree this pass goes through: all of it, or only what changed.
+    pub scope: Option<&'a Scope>,
+    /// Where this pass placed each folder, and how many it could not read or make.
+    pub walked: &'a Mutex<Walked>,
+}
+
+/// Where a folder of Drive's went in a backup: the folder it is in, and its path inside the
+/// backup's folder, `/` between names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub parent: Option<String>,
+    pub path: String,
+}
+
+/// What a backup pass placed: every folder it read, by Drive id, and how many it could not
+/// read or make (any, and what it placed is not the whole tree).
+#[derive(Default, Debug)]
+pub struct Walked {
+    pub folders: Vec<(String, Spot)>,
+    pub missed: usize,
+}
+
+/// The part of iCloud Drive a backup pass goes through when Drive's change feed named the
+/// folders that changed: their own files, any folder in them that is new to the backup (made,
+/// moved in, renamed) whole, and the folders above them, listed only for the names of what is
+/// below. Everything else is as the last pass left it. Walked whole after every change, a
+/// Drive of 10,000 folders cost 20,000 listings per change, and an editor saving every few
+/// seconds kept that going all day (health audit #4).
+#[derive(Debug)]
+pub struct Scope {
+    /// Folders whose listing changed.
+    pub changed: HashSet<String>,
+    /// The folders above them, from the top down.
+    pub through: HashSet<String>,
+    /// Where each folder went, as this run's passes placed them.
+    pub placed: HashMap<String, Spot>,
+}
+
+impl Scope {
+    /// The walk for the folders `changed`, by where the passes so far placed every folder.
+    /// `None` when only a whole walk will do: a folder's way up to the top is not known.
+    /// A folder named that was never placed is new (found through the changed folder it is
+    /// in) or out of the tree (Recently Deleted): nothing to walk to.
+    #[must_use]
+    pub fn plan(changed: HashSet<String>, placed: HashMap<String, Spot>) -> Option<Scope> {
+        let mut through = HashSet::new();
+        for folder in &changed {
+            let mut at = placed.get(folder);
+            while let Some(parent) = at.and_then(|s| s.parent.as_ref()) {
+                if !through.insert(parent.clone()) {
+                    break;
+                }
+                at = Some(placed.get(parent)?);
+            }
+        }
+        Some(Scope {
+            changed,
+            through,
+            placed,
+        })
+    }
+
+    /// Whether any folder named is in the tree at all: if none is, nothing in the backup
+    /// changed (a file moved into Recently Deleted, say), and nothing is asked of Apple.
+    #[must_use]
+    pub fn reaches_anything(&self) -> bool {
+        self.changed.iter().any(|f| self.placed.contains_key(f))
+    }
 }
 
 /// `backup_files.source` for iCloud Drive's files, and the one part of each.
@@ -224,7 +292,7 @@ impl Stop {
     /// `work`, unless Cancel is pressed first or while it runs (`None` then). Registered under
     /// the lock `stop` takes, after the flag is read: work that starts as Cancel is pressed is
     /// either stopped by it or never starts.
-    async fn guard<F: std::future::Future>(&self, work: F) -> Option<F::Output> {
+    pub(crate) async fn guard<F: std::future::Future>(&self, work: F) -> Option<F::Output> {
         let (handle, registration) = AbortHandle::new_pair();
         let id = self.0.next.fetch_add(1, Ordering::Relaxed);
         {
@@ -429,10 +497,9 @@ pub fn make_folder(taken: &mut Taken, dir: &Path, given: &str) -> std::io::Resul
     }
 }
 
-/// The folder for `given` inside one the download made: made, or — resumed — the one made for
-/// it before. Whether it was made now.
-fn ensure_folder(taken: &mut Taken, dir: &Path, given: &str) -> std::io::Result<(PathBuf, bool)> {
-    let path = taken.ours(dir, given, true)?;
+/// The folder named `path` inside one the download made (`Taken::ours`): made, or — resumed —
+/// the one made for it before. Whether it was made now.
+fn make_folder_at(path: PathBuf) -> std::io::Result<(PathBuf, bool)> {
     match std::fs::create_dir(&path) {
         Ok(()) => Ok((path, true)),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -612,6 +679,11 @@ fn size_of(item: &DriveItem) -> Option<u64> {
 /// A folder of Drive's to read, and where it is saved.
 struct Folder {
     item: DriveItem,
+    /// The folder it is in, by Drive id (`None` for what was chosen).
+    parent: Option<String>,
+    /// Everything below it is gone through: a whole pass, a download, or a folder new to a
+    /// backup (`Scope`).
+    whole: bool,
     dir: PathBuf,
     /// Where it is inside Downloads, as saved: `Photos/Trip`.
     within: String,
@@ -663,6 +735,8 @@ struct Run<'a> {
     /// A backup's record: what it copied before, and what it copies now (`Backup`).
     known: Option<&'a std::collections::HashMap<String, Copied>>,
     copied: Option<&'a Mutex<Vec<Copied>>>,
+    scope: Option<&'a Scope>,
+    walked: Option<&'a Mutex<Walked>>,
     emit: Emit,
     stop: &'a Stop,
     tops: Vec<Top>,
@@ -788,6 +862,9 @@ impl Run<'_> {
 
     fn fail_folder(&self, name: &str, within: &str, error: String) {
         let n = self.folders_failed.fetch_add(1, Ordering::Relaxed);
+        if let Some(walked) = self.walked {
+            walked.lock().unwrap_or_else(PoisonError::into_inner).missed += 1;
+        }
         let mut e = self.event(format!("{}:x:{n}", self.batch), name, within, "failed");
         e.folder = true;
         e.error = Some(error.clone());
@@ -920,6 +997,27 @@ impl Run<'_> {
                         continue;
                     }
                 };
+                if let (Pass::Save(_), Some(walked), Some(path)) =
+                    (pass, self.walked, self.rel(&folder.dir))
+                {
+                    walked
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .folders
+                        .push((
+                            folder.item.drivewsid.clone(),
+                            Spot {
+                                parent: folder.parent.clone(),
+                                path,
+                            },
+                        ));
+                }
+                // Only what changed, when the pass is not a whole one: this folder's own files
+                // when its listing changed.
+                let files_here = folder.whole
+                    || self
+                        .scope
+                        .is_some_and(|s| s.changed.contains(&folder.item.drivewsid));
                 // In name order, as Finder lists them: which of two clashing names is numbered
                 // is then the same every time.
                 children.sort_by_cached_key(|c| {
@@ -948,12 +1046,36 @@ impl Run<'_> {
                             }
                             continue;
                         }
+                        // Named whether or not it is gone into, so every name below is numbered
+                        // as a whole walk numbers it.
+                        let named = here.ours(&folder.dir, &name, true);
+                        let whole = if folder.whole {
+                            true
+                        } else if let Some(s) = self.scope {
+                            let id = &child.drivewsid;
+                            if s.changed.contains(id) || s.through.contains(id) {
+                                false
+                            } else if !files_here {
+                                continue;
+                            } else {
+                                // In a folder that changed: as it was unless it is new here.
+                                let was = s.placed.get(id).map(|spot| spot.path.as_str());
+                                let now = named.as_ref().ok().and_then(|dir| self.rel(dir));
+                                if was.is_some() && was == now.as_deref() {
+                                    continue;
+                                }
+                                true
+                            }
+                        } else {
+                            true
+                        };
                         let placed = match pass {
-                            Pass::Count => here.ours(&folder.dir, &name, true).map(|dir| {
+                            Pass::Count => named.map(|dir| {
                                 let on_disk = folder.on_disk && is_real_dir(&dir);
                                 (dir, on_disk, false)
                             }),
-                            Pass::Save(_) => ensure_folder(&mut here, &folder.dir, &name)
+                            Pass::Save(_) => named
+                                .and_then(make_folder_at)
                                 .map(|(dir, fresh)| (dir, !fresh, fresh)),
                         };
                         match placed {
@@ -963,11 +1085,13 @@ impl Run<'_> {
                                 }
                                 frontier.push_back(Folder {
                                     within: below(&folder.within, &shown(&dir)),
+                                    parent: Some(folder.item.drivewsid.clone()),
                                     item: child,
                                     dir,
                                     top: folder.top,
                                     depth: folder.depth + 1,
                                     on_disk,
+                                    whole,
                                 });
                             }
                             Err(_) if matches!(pass, Pass::Count) => {}
@@ -979,7 +1103,7 @@ impl Run<'_> {
                     } else {
                         let path = match here.ours(&folder.dir, &name, false) {
                             Ok(path) => path,
-                            Err(_) if matches!(pass, Pass::Count) => continue,
+                            Err(_) if matches!(pass, Pass::Count) || !files_here => continue,
                             Err(e) => {
                                 self.note_failure(format!(
                                     "{}: {}",
@@ -989,6 +1113,9 @@ impl Run<'_> {
                                 continue;
                             }
                         };
+                        if !files_here {
+                            continue;
+                        }
                         if !self.found_file(&child, &path, folder.on_disk, pass) {
                             return made;
                         }
@@ -1361,6 +1488,8 @@ pub async fn run(
         earlier: backup.as_ref().map(|b| b.earlier.to_path_buf()),
         known: backup.as_ref().map(|b| b.known),
         copied: backup.as_ref().map(|b| b.copied),
+        scope: backup.as_ref().and_then(|b| b.scope),
+        walked: backup.as_ref().map(|b| b.walked),
         emit: emit.clone(),
         stop,
         tops,
@@ -1412,6 +1541,8 @@ pub async fn run(
         if t.item.is_container() {
             frontier.push_back(Folder {
                 item: t.item.clone(),
+                parent: None,
+                whole: run.scope.is_none(),
                 dir: t.path.clone().unwrap_or_default(),
                 within: String::new(),
                 top,
@@ -1519,6 +1650,8 @@ pub async fn run(
             if t.item.is_container() {
                 frontier.push_back(Folder {
                     item: t.item.clone(),
+                    parent: None,
+                    whole: run.scope.is_none(),
                     within: shown(&path),
                     dir: path,
                     top,

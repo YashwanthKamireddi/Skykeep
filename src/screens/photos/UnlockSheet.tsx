@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { t } from "../../lib/i18n";
+import { useI18n } from "../../lib/i18n";
 import { api, messageOf } from "../../lib/ipc";
 import { Portal } from "../../components/Portal";
 import { useModalFocus } from "../../lib/focus";
@@ -11,6 +11,7 @@ import { composing } from "../../lib/keys";
  * the field is cleared for another try.
  */
 export function UnlockSheet({ onCancel, onUnlocked }: { onCancel: () => void; onUnlocked: () => void }) {
+  const { t } = useI18n();
   const sheetRef = useRef<HTMLFormElement | null>(null);
   useModalFocus(sheetRef);
   const field = useRef<HTMLInputElement | null>(null);

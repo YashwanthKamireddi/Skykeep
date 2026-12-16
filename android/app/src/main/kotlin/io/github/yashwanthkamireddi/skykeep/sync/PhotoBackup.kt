@@ -209,7 +209,10 @@ object PhotoBackup {
       } else {
         "${MediaStore.MediaColumns.DATE_ADDED} >= ?" to arrayOf(maxOf(since, p.getLong("added", since) - 1).toString())
       }
-      context.contentResolver.query(collection, columns.toTypedArray(), where, args, null)?.use { c ->
+      // Never what Skykeep wrote itself: the copies it keeps of iCloud's photos (KeepCopies) came
+      // from iCloud, and sent back they would go round and round.
+      val mine = "(${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} IS NULL OR ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} != ?)"
+      context.contentResolver.query(collection, columns.toTypedArray(), "$where AND $mine", args + context.packageName, null)?.use { c ->
         while (c.moveToNext()) {
           val id = c.getLong(0)
           out += Taken(

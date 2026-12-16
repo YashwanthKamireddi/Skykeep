@@ -228,6 +228,23 @@
   pointer-events: none;
 }
 .cx-day.is-out .cx-daynum { color: var(--text-3); }
+/* The alternate calendar's date (Settings › Alternate Calendar), at the corner the date is not
+   in, quieter than it; a lunar month's first day in red, as Calendar marks it. */
+.cx-altday {
+  position: absolute;
+  top: 4px;
+  inset-inline-start: 7px;
+  z-index: 1;
+  max-width: calc(100% - 46px);
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--t-11);
+  line-height: 22px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.cx-altday.is-month, .cx-col-alt.is-month { color: var(--danger); }
 .cx-daynum.is-today { background: var(--accent-deep); color: var(--on-accent-fill); font-weight: 700; }
 
 .cx-items { position: relative; z-index: 1; margin: 0; padding: 0; list-style: none; pointer-events: none; }
@@ -337,8 +354,13 @@
 /* ---- week and day ------------------------------------------------------------------ */
 
 .cal-hours { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-/* Wide enough for "10:18 PM" in the red of now, which was cut to "0:18 PM" at 56px. */
-.cx-gutter { width: 66px; flex: none; }
+/* As wide as its unseen times of now (CalendarView), and never under 66px. */
+.cx-gutter { min-width: 66px; flex: none; }
+.cx-gutter-size { display: block; height: 0; overflow: hidden; visibility: hidden; }
+.cx-gutter-size > div { padding: 0 10px 0 2px; font-size: var(--t-11); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The now label's own room: 2px either side and 8px from the grid, less the padding of a gutter
+   that already keeps that 8px. */
+.cx-head-week > .cx-gutter-size, .cx-allday-label > .cx-gutter-size { margin-right: -8px; }
 .cx-grid-head,
 .cx-allday { display: flex; border-bottom: var(--hairline) solid var(--separator); }
 .cx-grid-head > .cal-col-head { flex: 1; }
@@ -366,9 +388,21 @@
   font-weight: 600;
 }
 .cal-col-head.is-today .cx-col-weekday { color: var(--danger); font-weight: 600; }
+.cx-col-alt {
+  min-width: 0;
+  padding-inline-start: 6px;
+  border-inline-start: var(--hairline) solid var(--separator);
+  overflow: hidden;
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .cal-col-head:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
 .cx-allday { position: relative; min-height: 28px; }
+/* Its name wraps within the gutter rather than widening it, which would part it from the
+   gutters above and below. */
+.cx-allday-label > span:last-child { display: block; width: 0; min-width: 100%; }
 .cx-allday-label {
   padding: 5px 8px 0 0;
   color: var(--text-3);
@@ -663,17 +697,21 @@
 .cx-popover .cx-pop-title { padding: 0; font-size: var(--t-17); font-weight: 700; }
 .cx-pop-title::placeholder, .cx-pop-line::placeholder, .cx-pop-notes::placeholder { color: var(--text-3); }
 .cx-popover .cx-pop-line { padding: 0; font-size: var(--t-13); }
-.cx-pop-rows { --cx-label: 64px; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: var(--hairline) solid var(--separator); border-bottom: var(--hairline) solid var(--separator); }
-.cx-pop-row { display: grid; grid-template-columns: var(--cx-label) minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--t-13); }
-.cx-pop-row > span:first-child { color: var(--text-2); text-align: right; }
-/* German names its rows in single long words that cannot wrap ("Wiederholen", "Häufigkeit"):
-   in 64 px they ran into the value beside them. */
-.cx-pop-rows:lang(de) { --cx-label: 84px; }
+/* The rows' names share one column, as wide as the longest single word among them in the
+   language and font shown, and never under 64 px: names of several words wrap ("toute la
+   journée"), as Calendar's inspector sets them, and a long word ("calendrier", "Wiederholen")
+   is never cut or run into its value. A fixed 64 px was, in French on Ubuntu's fonts, and needed
+   a guess per language; sized to whole names it left the dates no room. Each row, and the custom
+   repeat's rows under it, is a subgrid of that column. */
+.cx-pop-rows { display: grid; grid-template-columns: minmax(64px, min-content) minmax(0, 1fr); column-gap: 8px; row-gap: 6px; padding: 8px 0; border-top: var(--hairline) solid var(--separator); border-bottom: var(--hairline) solid var(--separator); }
+.cx-pop-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--t-13); }
+.cx-pop-row > span:first-child { color: var(--text-2); text-align: right; min-width: 64px; line-height: 1.25; }
+.cx-pop-rows .cx-pop-row, .cx-pop-rows .cx-repeat-custom { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
 /* A row's value said in full under it, aligned with the values (the label column and its gap). */
-.cx-pop-row-note { margin: -2px 0 0 calc(var(--cx-label) + 8px); font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+.cx-pop-row-note { grid-column: 2; margin: -2px 0 0; font-size: var(--t-12); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
 /* Custom repeat, set under the Repeat row as Calendar's editor opens it: its rows share the
    popover's label column, and its day toggles are Reminders' own (reminders.css .rx-day). */
-.cx-repeat-custom { display: flex; flex-direction: column; gap: 6px; }
+.cx-repeat-custom { row-gap: 6px; }
 .cx-repeat-custom .rx-days { margin-left: 0; grid-template-columns: repeat(7, 28px); }
 .cx-repeat-custom .rx-days.is-year { grid-template-columns: repeat(4, 52px); }
 .cx-repeat-pair, .cx-repeat-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -915,7 +953,7 @@
 }
 .cx-minimonth-grid.has-weeks { grid-template-columns: 16px repeat(7, 1fr); }
 .cx-minimonth-wk { align-self: center; color: var(--text-3); font-size: 0.5625rem; font-variant-numeric: tabular-nums; text-align: left; }
-.cx-head-week { display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 8px 6px 0; color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
+.cx-head-week { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; padding: 0 8px 6px 0; color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 .cx-pane-week { margin-left: 8px; color: var(--text-3); }
 
 /* ---- the picked event, and one being carried to another day ---------------------------- */
@@ -980,3 +1018,94 @@
 .cx-guest-mark.is-tentative { background: #a35b00; box-shadow: none; }
 @media (forced-colors: active) { .cx-guest-mark { border: 1px solid CanvasText; } }
 .cx-maps:hover { text-decoration: underline; }
+
+/* ---- invitations: the answer in an event's popover, and the inbox (Inbox.tsx) ----------- */
+
+/* Accept, Maybe, Decline under the guests, as wide as the popover: the answer given is the
+   pressed segment. */
+.cx-answer { display: flex; width: 100%; margin-top: 8px; }
+.cx-answer > .segment { flex: 1; min-width: 0; }
+
+.cx-inbox-button { position: relative; }
+/* How many invitations wait for an answer, as Calendar badges its inbox: red, over the glyph's
+   corner, in the toolbar's own small type. */
+.cx-inbox-badge {
+  position: absolute;
+  top: 1px;
+  inset-inline-end: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger-deep);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+.cx-inbox {
+  background: var(--sheet, var(--veil-thick));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  position: absolute; top: calc(100% + 6px); inset-inline-end: -8px; z-index: 35;
+  width: min(320px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
+  padding: 6px;
+  overflow-y: auto;
+  outline: none;
+}
+.cx-inbox-none { margin: 0; padding: 18px 10px; color: var(--text-3); font-size: var(--t-13); text-align: center; }
+.cx-inbox-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+/* Each notification reads as its event would: a rule in its calendar's colour down the side. */
+.cx-inbox-item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px 9px 12px;
+  border-inline-start: 3px solid var(--cal);
+  border-radius: 4px 8px 8px 4px;
+  background: color-mix(in srgb, var(--cal) 8%, transparent);
+}
+.cx-inbox-item + .cx-inbox-item { margin-top: 4px; }
+.cx-inbox-item p { margin: 0; }
+.cx-inbox-title {
+  margin: 0; padding: 0; border: 0; background: none; color: var(--text);
+  font: inherit; font-size: var(--t-13); font-weight: 650; text-align: start; overflow-wrap: anywhere;
+}
+.cx-inbox-title.is-link { cursor: pointer; }
+.cx-inbox-title.is-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.cx-inbox-title:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 3px; }
+.cx-inbox-when { color: var(--text-2); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
+.cx-inbox-said { color: var(--text-3); font-size: var(--t-12); overflow-wrap: anywhere; }
+.cx-inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.cx-inbox-actions > button { flex: 1; min-width: 72px; }
+
+/* ---- an event's attachments (Attachments.tsx) ------------------------------------------ */
+
+.cx-attachments { margin: 6px 0 4px; }
+.cx-attachment-list { display: grid; gap: 2px; margin: 0 0 2px; padding: 0; list-style: none; max-height: 168px; overflow-y: auto; }
+.cx-attachment { display: flex; align-items: center; gap: 2px; }
+/* A row is the file: pressed, it opens. */
+.cx-attachment-open {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  flex: 1; min-width: 0; min-height: 24px; padding: 2px 6px 2px 2px;
+  border: 0; border-radius: 6px; background: none; color: var(--text);
+  font: inherit; font-size: var(--t-12); text-align: start; cursor: default;
+}
+button.cx-attachment-open:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.cx-attachment-open:focus-visible, .cx-attachment-remove:focus-visible, .cx-attachment-add:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.cx-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-attachment-size { color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cx-attachment.is-adding .cx-attachment-name { color: var(--text-2); }
+.cx-attachment-remove {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: default;
+}
+.cx-attachment-remove:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+/* As the popover's other empty lines read ("Add URL", "Add Notes"): quiet until pressed. */
+.cx-attachment-add {
+  padding: 3px 0; border: 0; background: none; color: var(--text-3);
+  font: inherit; font-size: var(--t-13); text-align: start; cursor: default;
+}
+.cx-attachment-add:hover { color: var(--text-2); }

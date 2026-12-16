@@ -85,62 +85,9 @@ build() {
 
 package() {
   cd "$srcdir/$_dir"
-  # Cargo names the binary after its crate; `tauri build` renames it and this does not go
-  # through that, so the rename happens here.
-  install -Dm755 "$srcdir/target/release/quince-app" "$pkgdir/usr/bin/skykeep"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  # The metainfo names the .deb's launcher (Skykeep.desktop, Tauri's name for it); here the
-  # launcher is installed under the app ID, so the metainfo is pointed at that one.
-  sed 's|<launchable type="desktop-id">Skykeep.desktop</launchable>|<launchable type="desktop-id">io.github.yashwanthkamireddi.Skykeep.desktop</launchable>|' \
-      packaging/io.github.yashwanthkamireddi.Skykeep.metainfo.xml \
-    > "$srcdir/io.github.yashwanthkamireddi.Skykeep.metainfo.xml"
-  install -Dm644 "$srcdir/io.github.yashwanthkamireddi.Skykeep.metainfo.xml" \
-    "$pkgdir/usr/share/metainfo/io.github.yashwanthkamireddi.Skykeep.metainfo.xml"
-  # The same entry the .deb and .rpm get, with the names this package uses filled in.
-  sed -e 's/{{name}}/Skykeep/' \
-      -e 's/{{comment}}/Your iCloud, on this computer/' \
-      -e 's/{{exec}}/skykeep/g' \
-      -e 's/{{icon}}/io.github.yashwanthkamireddi.Skykeep/' \
-      -e 's/{{categories}}/Office;Calendar;ContactManagement;/' \
-      packaging/io.github.yashwanthkamireddi.Skykeep.desktop.in \
-    > "$srcdir/io.github.yashwanthkamireddi.Skykeep.desktop"
-  install -Dm644 "$srcdir/io.github.yashwanthkamireddi.Skykeep.desktop" \
-    "$pkgdir/usr/share/applications/io.github.yashwanthkamireddi.Skykeep.desktop"
-  # The icon at every size the launchers and panels ask for, under the name they ask for.
-  local size src
-  for size in 16x16:16x16 24x24:24x24 32x32:32x32 48x48:48x48 64x64:64x64 128x128:128x128 \
-              256x256:128x128@2x 512x512:icon; do
-    src=${size#*:}
-    install -Dm644 "src-tauri/icons/$src.png" \
-      "$pkgdir/usr/share/icons/hicolor/${size%%:*}/apps/io.github.yashwanthkamireddi.Skykeep.png"
-  done
-  # The six apps, each its own launcher entry (skykeep --app notes, …).
-  for entry in packaging/apps/*.desktop; do
-    install -Dm644 "$entry" "$pkgdir/usr/share/applications/$(basename "$entry")"
-  done
-  # Each app's own icon (packaging/icons/apps) and Send to iPhone's, as PNG at every size,
-  # named for its launcher (make.py, #18).
-  find packaging/icons/apps/hicolor -name '*.png' -printf '%P\n' | while read -r png; do
-    install -Dm644 "packaging/icons/apps/hicolor/$png" "$pkgdir/usr/share/icons/hicolor/$png"
-  done
-  # In the desktop's own search: GNOME Shell's provider, KRunner's D-Bus plugin, and the bus
-  # entry that starts Skykeep hidden when either searches and it is not running.
-  # The provider names the .deb's launcher (Skykeep.desktop); here it is the app ID's.
-  sed 's|^DesktopId=Skykeep.desktop$|DesktopId=io.github.yashwanthkamireddi.Skykeep.desktop|' \
-      packaging/io.github.yashwanthkamireddi.Skykeep.search-provider.ini \
-    > "$srcdir/io.github.yashwanthkamireddi.Skykeep.search-provider.ini"
-  install -Dm644 "$srcdir/io.github.yashwanthkamireddi.Skykeep.search-provider.ini" \
-    "$pkgdir/usr/share/gnome-shell/search-providers/io.github.yashwanthkamireddi.Skykeep.search-provider.ini"
-  install -Dm644 packaging/io.github.yashwanthkamireddi.Skykeep.SearchProvider.service \
-    "$pkgdir/usr/share/dbus-1/services/io.github.yashwanthkamireddi.Skykeep.SearchProvider.service"
-  install -Dm644 packaging/io.github.yashwanthkamireddi.Skykeep.krunner.desktop \
-    "$pkgdir/usr/share/krunner/dbusplugins/io.github.yashwanthkamireddi.Skykeep.krunner.desktop"
-  # Send to iPhone at the top of the file manager's right-click menu: Dolphin, Nemo, and
-  # GNOME Files with its Python extensions (packaging/file-managers).
-  install -Dm644 packaging/file-managers/skykeep-send-to-iphone.desktop \
-    "$pkgdir/usr/share/kio/servicemenus/skykeep-send-to-iphone.desktop"
-  install -Dm644 packaging/file-managers/skykeep-send-to-iphone.nemo_action \
-    "$pkgdir/usr/share/nemo/actions/skykeep-send-to-iphone.nemo_action"
-  install -Dm644 packaging/file-managers/skykeep_send_to_iphone.py \
-    "$pkgdir/usr/share/nautilus-python/extensions/skykeep_send_to_iphone.py"
+  # Every file Skykeep installs, from the one list each source package uses
+  # (packaging/linux/Makefile): the program, launchers, icons, metainfo, search and menus.
+  make -C packaging/linux install DESTDIR="$pkgdir" PREFIX=/usr BIN="$srcdir/target/release/quince-app"
 }
+

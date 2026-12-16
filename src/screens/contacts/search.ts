@@ -15,7 +15,9 @@ import type { Contact } from "../../lib/ipc";
 function fold(text: string): string {
   return text
     .normalize("NFD")
-    .replace(/[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯]/g, "")
+    // The class is the combining marks on purpose: they're what folding takes away.
+    // oxlint-disable-next-line no-misleading-character-class
+    .replace(/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g, "")
     .toLowerCase();
 }
 
@@ -26,7 +28,7 @@ function words(query: string): string[] {
 
 const digits = (text: string) => text.replace(/[^0-9]/g, "");
 /** A query word that reads as (part of) a phone number rather than a name. */
-const looksLikeNumber = (w: string) => /[0-9]/.test(w) && /^[0-9+\-().\/]+$/.test(w);
+const looksLikeNumber = (w: string) => /[0-9]/.test(w) && /^[0-9+\-()./]+$/.test(w);
 
 type Haystack = { text: string; numbers: string[] };
 const haystacks = new WeakMap<Contact, Haystack>();
@@ -73,14 +75,20 @@ export function search(list: Contact[], query: string): Contact[] {
 export type SortBy = "last" | "first";
 const SORT_KEY = "contacts.sortBy";
 const SORT_CHANGED = "quince:contacts-sort";
+/** Read from storage once and kept until it changes: the order asks for it for every card, and
+ *  fifty thousand cards read it from localStorage some 150,000 times on each open. */
+let chosen: SortBy | null = null;
 export function sortBy(): SortBy {
+  if (chosen) return chosen;
   try {
-    return window.localStorage.getItem(SORT_KEY) === "first" ? "first" : "last";
+    chosen = window.localStorage.getItem(SORT_KEY) === "first" ? "first" : "last";
   } catch {
-    return "last";
+    chosen = "last";
   }
+  return chosen;
 }
 export function setSortBy(by: SortBy) {
+  chosen = by;
   try {
     if (by === "last") window.localStorage.removeItem(SORT_KEY);
     else window.localStorage.setItem(SORT_KEY, by);
@@ -92,7 +100,9 @@ export function setSortBy(by: SortBy) {
 // Chosen in Settings, in Skykeep's own window, it reaches Contacts' window too.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === SORT_KEY || e.key === null) window.dispatchEvent(new Event(SORT_CHANGED));
+    if (e.key !== SORT_KEY && e.key !== null) return;
+    chosen = null;
+    window.dispatchEvent(new Event(SORT_CHANGED));
   });
 }
 /** Calls `run` whenever Sort By changes; answers the way to stop. */
@@ -109,8 +119,7 @@ export function onSortByChange(run: () => void): () => void {
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 type Order = { key: string; letter: string };
 const orders = { last: new WeakMap<Contact, Order>(), first: new WeakMap<Contact, Order>() };
-function order(c: Contact): Order {
-  const by = sortBy();
+function order(c: Contact, by: SortBy): Order {
   let o = orders[by].get(c);
   if (!o) {
     const parts = by === "first" ? [c.firstName, c.middleName, c.lastName] : [c.lastName, c.firstName, c.middleName];
@@ -121,10 +130,11 @@ function order(c: Contact): Order {
   }
   return o;
 }
-export const letterOf = (c: Contact) => order(c).letter;
-export function sortedContacts(list: Contact[]): Contact[] {
+/** The order is passed in, not read here: a list drawn with it is redrawn when it changes. */
+export const letterOf = (c: Contact, by: SortBy) => order(c, by).letter;
+export function sortedContacts(list: Contact[], by: SortBy): Contact[] {
   return list
-    .map((c) => ({ c, o: order(c) }))
+    .map((c) => ({ c, o: order(c, by) }))
     .sort((a, b) => {
       const la = a.o.letter === "#", lb = b.o.letter === "#";
       if (la !== lb) return la ? 1 : -1;
@@ -133,10 +143,10 @@ export function sortedContacts(list: Contact[]): Contact[] {
     .map((x) => x.c);
 }
 /** Who comes first in that order, without sorting everyone. */
-export function firstContact(list: Contact[]): Contact | undefined {
+export function firstContact(list: Contact[], by: SortBy): Contact | undefined {
   let best: { c: Contact; o: Order } | undefined;
   for (const c of list) {
-    const o = order(c);
+    const o = order(c, by);
     if (!best) { best = { c, o }; continue; }
     const la = o.letter === "#", lb = best.o.letter === "#";
     if (la !== lb ? !la : collator.compare(o.key, best.o.key) < 0) best = { c, o };

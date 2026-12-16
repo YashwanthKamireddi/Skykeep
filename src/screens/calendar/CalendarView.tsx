@@ -1,6 +1,5 @@
 import { toast, dismissToast, useErrorToast } from "../../components/Toast";
-import { t, activeLanguage, useI18n, type Key, plural } from "../../lib/i18n";
-import { useHourCycle } from "../../lib/hourCycle";
+import { useI18n, type Key, type Words } from "../../lib/i18n";
 import { AppFoot } from "../../components/AppFoot";
 import { mapsHref, refusedLink, outsideHref } from "../../lib/links";
 import { follow } from "../../lib/follow";
@@ -11,11 +10,13 @@ import { usePending } from "../../lib/pending";
 import { inMenu, Portal } from "../../components/Portal";
 import { useReturnFocus } from "../../lib/focus";
 import { TimeField } from "../../components/TimeField";
-import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, MapPin, Plus, Repeat, Video } from "lucide-react";
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Inbox as InboxGlyph, MapPin, Plus, Repeat, Video } from "lucide-react";
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  type Answer,
   type EventRepeat,
   type Guest,
+  type InboxItem,
   api,
   defaultCalendar,
   messageOf,
@@ -30,12 +31,16 @@ import {
   DAV_PREFIX,
   SUBSCRIPTION_PREFIX } from "../../lib/ipc";
 import { parseQuick } from "./quick";
+import { Attachments } from "./Attachments";
+import { alternateDay } from "./alternate";
+import { ANSWERS, Inbox } from "./Inbox";
 import { useRevision } from "../../lib/sync";
 import { useOutbox } from "../../lib/outbox";
 import { Unsent, Waiting } from "../../components/Unsent";
 import { Picker } from "../../components/Picker";
 import { RowMenu } from "../../components/RowMenu";
 import { askForSidebar } from "../../components/SidePane";
+import { DavServerForm, NextcloudForm } from "../../components/DavForms";
 import {
   addDays,
   addDaysIn,
@@ -61,16 +66,20 @@ import {
   wallIn,
   weekNumber,
   weekShown,
+  weekSettings,
   weekSpans,
-  workingDay,
   zoneName,
   meetingOf,
 } from "./model";
-import { dateLocale, dateText, midnight, pad2, timeText } from "../../lib/when";
+import { midnight, pad2 } from "../../lib/when";
 import { reveal, useReveal } from "../../lib/reveal";
 import { composing } from "../../lib/keys";
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** The week as Settings and the locale have it (model.ts `weekSettings`): a view that reads it
+ *  here is drawn again when it changes. */
+const useWeekRules = () => useSyncExternalStore(onWeekChange, weekSettings, weekSettings);
 
 const REPEATS = [
   { value: "never", label: "calendar.repeatSimple.never" as Key },
@@ -88,59 +97,60 @@ function repeatKey(r: EventRepeat | null): string {
 }
 /** A weekday code's name in the person's language: 5 Jan 2026 was a Monday. */
 const DAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-const dayName = (code: string, width: "long" | "short") =>
+const dayName = ({ dateText }: Words, code: string, width: "long" | "short") =>
   dateText(new Date(2026, 0, 5 + Math.max(0, DAY_CODES.indexOf(code))), { weekday: width });
-const monthName = (m: number) => dateText(new Date(2026, m - 1, 1), { month: "long" });
+const monthName = ({ dateText }: Words, m: number) => dateText(new Date(2026, m - 1, 1), { month: "long" });
 const english = (n: number) =>
   `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 /** "2nd", "2.", "le 2", "2 日", "2": a day of the month as the reader's language counts it
  *  (Indonesian puts its "ke-" in the locale string, so the number stands alone). French says
  *  "le 1er", then "le 2": a "日" was all French ever got, which is Chinese. */
-const ordinal = (n: number) => {
-  const lang = activeLanguage();
+const ordinal = ({ lang }: Words, n: number) => {
   if (lang === "en") return english(n);
   if (lang === "de") return `${n}.`;
   if (lang === "fr") return n === 1 ? "1er" : `${n}`;
   if (lang === "zh-CN" || lang === "zh-TW") return `${n} 日`;
   return `${n}`;
 };
-/** A week's place in the month before a weekday ("2nd Tuesday", "2e mardi"): Chinese puts its
- *  "第 … 个" in the locale string, so the number stands alone, never a day's "日". */
-const weekPlace = (n: number) => {
-  const lang = activeLanguage();
+/** A week's place in the month before a weekday ("2nd Tuesday", "2e mardi", "2.º martes"):
+ *  Chinese puts its "第 … 个" in the locale string, so the number stands alone, never a day's "日". */
+const weekPlace = ({ lang }: Words, n: number) => {
   if (lang === "en") return english(n);
   if (lang === "de") return `${n}.`;
   if (lang === "fr") return n === 1 ? "1er" : `${n}e`;
+  if (lang === "es") return `${n}.º`;
   return `${n}`;
 };
 /** "Tue and Thu", "周二和周四": a list as the language joins one. */
-const listed = (items: string[]) => new Intl.ListFormat(activeLanguage(), { style: "long", type: "conjunction" }).format(items);
+const listed = ({ lang }: Words, items: string[]) => new Intl.ListFormat(lang, { style: "long", type: "conjunction" }).format(items);
 /** Apple's position ("2nd", "-1", "last") as the reader's language says it before a weekday. */
-function which(position: string, weekday: string): string {
+function which(words: Words, position: string, weekday: string): string {
+  const { t } = words;
   const n = Number.parseInt(position, 10);
   if (position.toLowerCase().startsWith("last") || n < 0) return t("calendar.positionLast", { weekday });
-  return t("calendar.positionN", { n: Number.isNaN(n) ? position : weekPlace(n), weekday });
+  return t("calendar.positionN", { n: Number.isNaN(n) ? position : weekPlace(words, n), weekday });
 }
 /** The repeat in words, as Apple's own Calendar says it: "Every 2 weeks on Tue and Thu",
  *  "Every month on the 2nd Tuesday", "Every year on the 4th Thursday of November" — whole
  *  phrases from the locale files, so each language orders them its own way. */
-function repeatText(r: EventRepeat | null, withEnd = true): string {
+function repeatText(words: Words, r: EventRepeat | null, withEnd = true): string {
+  const { t, plural, dateText } = words;
   if (!r) return t("calendar.repeatNever");
   const unit = ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[r.freq];
   const every = t(`calendar.every.${unit}${r.interval === 1 ? "One" : "Many"}`, { count: r.interval });
   const days = r.weekDays ?? [];
   let text = every;
   if (r.position && days.length) {
-    const w = which(r.position, dayName(days[0], "long"));
+    const w = which(words, r.position, dayName(words, days[0], "long"));
     text = r.freq === "yearly" && r.months?.length
-      ? t("calendar.repeatOnPositionOf", { every, which: w, month: listed(r.months.map(monthName)) })
+      ? t("calendar.repeatOnPositionOf", { every, which: w, month: listed(words, r.months.map((m) => monthName(words, m))) })
       : t("calendar.repeatOnPosition", { every, which: w });
   } else if (r.freq === "weekly" && days.length) {
-    text = t("calendar.repeatOnDays", { every, days: listed(days.map((d) => dayName(d, "short"))) });
+    text = t("calendar.repeatOnDays", { every, days: listed(words, days.map((d) => dayName(words, d, "short"))) });
   } else if (r.freq === "monthly" && r.monthDays?.length) {
-    text = t("calendar.repeatOnDates", { every, dates: listed(r.monthDays.map(ordinal)) });
+    text = t("calendar.repeatOnDates", { every, dates: listed(words, r.monthDays.map((n) => ordinal(words, n))) });
   } else if (r.freq === "yearly" && r.months?.length) {
-    text = t("calendar.repeatInMonths", { every, months: listed(r.months.map(monthName)) });
+    text = t("calendar.repeatInMonths", { every, months: listed(words, r.months.map((m) => monthName(words, m))) });
   }
   if (!withEnd) return text;
   if (r.until) {
@@ -173,7 +183,7 @@ const ALL_DAY_ALERTS = [
 /** The midnight presets kept before, read as the 9 AM ones they meant. */
 const ALL_DAY_WAS: Record<number, number> = { 0: -540, 1440: 900, 2880: 2340, 10080: 9540 };
 /** An alert Apple holds that no preset names — set on a phone, say. */
-function alertLabel(m: number): string {
+function alertLabel({ t }: Words, m: number): string {
   if (m === 0) return t("calendar.alerts.atTime");
   const side = m < 0 ? "After" : "Before"; // i18n: key part (calendar.alerts.*After / *Before)
   const a = Math.abs(m);
@@ -193,6 +203,31 @@ type View = (typeof VIEWS)[number]["key"];
 
 /** A day with nothing in it, the same empty list every time. */
 const NOTHING: never[] = [];
+
+/** What Calendar reads from the library: from and to, in seconds, and whether it is a year's. */
+type ReadRange = { from: number; to: number; year: boolean };
+/** The range to read for what is on screen: the one held, while it still covers the view and a
+ *  step either way, else a new one with room around it (see CalendarView's `range`). */
+function rangeToRead(held: ReadRange | null, view: View, selected: Date, week: Date[], month: Date[], firstDay: number): ReadRange {
+  if (view === "year") {
+    const year = {
+      from: seconds(new Date(selected.getFullYear(), 0, 1)),
+      to: seconds(new Date(selected.getFullYear() + 1, 0, 1)),
+      year: true,
+    };
+    return held && held.year && held.from === year.from ? held : year;
+  }
+  // On screen, and a step on either side: a week in Day and Week, a month's grid in Month.
+  const need = view === "month"
+    ? { from: seconds(monthDays(addDays(month[0], -1), firstDay)[0]), to: seconds(addDays(monthDays(addDays(month[41], 1), firstDay)[41], 1)) }
+    : { from: seconds(addDays(week[0], -7)), to: seconds(addDays(week[6], 8)) };
+  if (held && !held.year && held.from <= need.from && held.to >= need.to) return held;
+  return {
+    from: Math.min(need.from, seconds(addDays(month[0] < week[0] ? month[0] : week[0], -35))),
+    to: Math.max(need.to, seconds(addDays(month[41] > week[6] ? month[41] : week[6], 36))),
+    year: false,
+  };
+}
 
 /** One hour of the Day and Week grids. */
 const HOUR = 48;
@@ -244,6 +279,29 @@ const writeJson = (key: string, value: unknown) => {
     // A preference of this computer; kept for now if it cannot be written.
   }
 };
+/** The view last chosen, Month the first time. */
+function storedView(): View {
+  try {
+    const saved = window.localStorage.getItem(VIEW_KEY) as View | null;
+    return saved && VIEWS.some((v) => v.key === saved) ? saved : "month";
+  } catch {
+    return "month";
+  }
+}
+function saveView(v: View) {
+  try {
+    window.localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    // Remembering the view is a convenience.
+  }
+}
+function storedWeekNumbers(): boolean {
+  try {
+    return window.localStorage.getItem(WEEK_NUMBERS_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 /** How often a subscription can be fetched again, as Calendar offers it. */
 const REFRESHES = [
@@ -256,7 +314,13 @@ const REFRESHES = [
 
 /** An event's guests and their answers, as Calendar lists them: read from Apple when the event
  *  opens; nothing shown for an event with none, or before the answer comes. */
-function Guests({ guid }: { guid: string | null | undefined }) {
+function Guests({ guid, onAnswer }: {
+  guid: string | null | undefined;
+  /** For an invitation to this account: answer it (Accept, Maybe, Decline), as Calendar's
+   *  popover does. Answers whether the answer was given; not given, the one before shows again. */
+  onAnswer?: (answer: Answer) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
   const [guests, setGuests] = useState<Guest[]>([]);
   useEffect(() => {
     setGuests([]);
@@ -270,6 +334,15 @@ function Guests({ guid }: { guid: string | null | undefined }) {
   if (guests.length === 0) return null;
   const answer = { accepted: t("calendar.guests.accepted"), declined: t("calendar.guests.declined"), tentative: t("calendar.guests.tentative"), pending: t("calendar.guests.pending") };
   const glyph = { accepted: "✓", declined: "✕", tentative: "?", pending: "" } as const;
+  // Invited, not organizing: this account answers here. Shown answered at once; put back if the
+  // answer could not be given.
+  const me = onAnswer ? guests.find((g) => g.isMe && !g.isOrganizer) : undefined;
+  const give = async (a: Answer) => {
+    if (!me || !onAnswer || me.status === a) return;
+    const was = guests;
+    setGuests((gs) => gs.map((g) => (g === me ? { ...g, status: a } : g)));
+    if (!(await onAnswer(a))) setGuests(was);
+  };
   return (
     <section className="cx-guests" aria-label={t("calendar.guests.title")}>
       <h4 className="cx-guests-head">
@@ -291,13 +364,24 @@ function Guests({ guid }: { guid: string | null | undefined }) {
           );
         })}
       </ul>
+      {me && (
+        <div className="segmented cx-answer" role="group" aria-label={t("calendar.invite.yourAnswer")}>
+          {ANSWERS.map((a) => (
+            <button key={a.answer} type="button" className="segment" aria-pressed={me.status === a.answer} onClick={() => void give(a.answer)}>
+              {t(a.label)}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 /** Join, for an event with a video call: the call's own link, opened in its app or browser. */
 function JoinButton({ event }: { event: { url?: string | null; location?: string | null; notes?: string | null } }) {
-  const meeting = useMemo(() => meetingOf(event), [event.url, event.location, event.notes]);
+  const { t } = useI18n();
+  const { url, location, notes } = event;
+  const meeting = useMemo(() => meetingOf({ url, location, notes }), [url, location, notes]);
   if (!meeting) return null;
   return (
     <a className="cx-join" href={meeting.href} target="_blank" rel="noreferrer" title={meeting.href}>
@@ -400,7 +484,8 @@ const useShowReminder = () => {
   });
 };
 
-function Ring({ reminder, quiet = false }: { reminder: Reminder; quiet?: boolean }) {
+function Ring({ reminder, quiet }: { reminder: Reminder; quiet?: boolean }) {
+  const { t } = useI18n();
   const ctx = useContext(TickContext);
   const done = ctx?.ticked.has(reminder.guid) ?? false;
   const press = {
@@ -477,9 +562,9 @@ const toLocalInput = (s: number, dateOnly: boolean) => {
   return dateOnly ? day : `${day}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-const weekdayShort = (d: Date) => dateText(d, { weekday: "short" });
+const weekdayShort = ({ dateText }: Words, d: Date) => dateText(d, { weekday: "short" });
 /** A weekday's narrowest name, as the language writes it: "M", "一", "M". */
-const weekdayNarrow = (d: Date) => dateText(d, { weekday: "narrow" });
+const weekdayNarrow = ({ dateText }: Words, d: Date) => dateText(d, { weekday: "narrow" });
 
 /** The colour a calendar is drawn in, or Apple's blue when it has none. */
 const tint = (c: Calendar | undefined) =>
@@ -491,45 +576,27 @@ type Anchor = { x: number; y: number; left?: number };
 
 export function CalendarView() {
   // Through the hook, so the screen draws again in a language chosen while it is open.
-  useI18n();
-  const today = useMemo(() => new Date(), []);
+  const words = useI18n();
+  const { dateLocale, dateText, t } = words;
+  const [today] = useState(() => new Date());
   const [now, setNow] = useState(() => new Date());
   // Today, as the views that show days (the months, the year) read it: a string, so it is
   // the same value all day and their memo holds. Handed the minute's Date instead, each of
   // them was drawn again every minute, every day of every month in sight.
   const todayKey = dayKey(now);
-  const [view, setViewState] = useState<View>(() => {
-    try {
-      const saved = window.localStorage.getItem(VIEW_KEY) as View | null;
-      return saved && VIEWS.some((v) => v.key === saved) ? saved : "month";
-    } catch {
-      return "month";
-    }
-  });
+  const [view, setViewState] = useState<View>(storedView);
   const setView = useCallback((v: View) => {
     setViewState(v);
-    try {
-      window.localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // Remembering the view is a convenience.
-    }
+    saveView(v);
   }, []);
-  /** A found event: its day, in Day view, and the search put away. */
-  const openFound = (e: CalendarEvent) => {
-    setSelected(midnight(dateOf(e.startsAt)));
-    setView("day");
-    setQuery("");
-    // Its calendar shown if it was hidden, and the event itself opened, once it is drawn.
-    if (hidden.has(e.calendarGuid)) toggleCalendar(e.calendarGuid);
-    setPicked(e.guid);
-    setFinding(e.guid);
-  };
 
   /** The day everything is anchored on: the one selected, and what the views are built around. */
   const [selected, setSelected] = useState<Date>(() => midnight(today));
   // Search, as Calendar's toolbar field: every word, any calendar, soonest first.
   const [query, setQuery] = useState("");
   const [found, setFoundRaw] = useState<CalendarEvent[]>([]);
+  /** How many of them are still to come: where "Earlier" goes, by the clock they were sorted by. */
+  const [foundAhead, setFoundAhead] = useState(0);
   /** The row lit in the results, which Return opens and the arrows move. */
   const [lit, setLit] = useState(0);
   // Coming up first, soonest first; then what has been, latest first — what is looked for is
@@ -539,6 +606,7 @@ export function CalendarView() {
     const ahead = rows.filter((e) => e.endsAt >= now).sort((a, b) => a.startsAt - b.startsAt);
     const past = rows.filter((e) => e.endsAt < now).sort((a, b) => b.startsAt - a.startsAt);
     setFoundRaw([...ahead, ...past]);
+    setFoundAhead(ahead.length);
     setLit(0);
   };
   const searchField = useRef<HTMLInputElement | null>(null);
@@ -555,6 +623,9 @@ export function CalendarView() {
     };
   }, [query]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  // Calendar's inbox (Inbox.tsx), read with the events; open beside its toolbar button.
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [inboxOpen, setInboxOpen] = useState(false);
   const [due, setDue] = useState<Reminder[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   /** Each Reminders list's colour, by list. */
@@ -563,6 +634,10 @@ export function CalendarView() {
   const [listNames, setListNames] = useState<Map<string, string>>(() => new Map());
   /** The reminder whose card is open, and where it was clicked. */
   const [card, setCard] = useState<{ reminder: Reminder; at: Anchor } | null>(null);
+  // Declared before anything that sets it: a function written above the state it sets is one
+  // the React Compiler cannot keep the same from draw to draw.
+  const [error, setError] = useState<string | null>(null);
+  useErrorToast(error, () => setError(null));
   const tickValue = useMemo(() => ({
     ticked,
     colour: (r: Reminder) => listColours.get(r.listGuid) || "var(--sk-blue)",
@@ -582,6 +657,15 @@ export function CalendarView() {
   const [naming, setNaming] = useState<string | null>(null);
   const [calMenu, setCalMenu] = useState<{ cal: Calendar; at: { x: number; y: number; alignRight: boolean } } | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(() => readSet(HIDDEN_KEY));
+  const toggleCalendar = (guid: string) =>
+    setHidden((was) => {
+      const next = new Set(was);
+      if (next.has(guid)) next.delete(guid);
+      else next.add(guid);
+      // Still hidden for now if it cannot be kept; forgotten on restart.
+      writeJson(HIDDEN_KEY, [...next]);
+      return next;
+    });
   /** Calendars subscribed to by address, as kept on this computer. */
   const [subs, setSubs] = useState<CalendarSubscription[]>([]);
   /** Sidebar groups folded away. */
@@ -596,13 +680,7 @@ export function CalendarView() {
     });
   // Read as the one value it is: through readJson, a stored `false` was spread into an object,
   // `{}`, which is truthy, so week numbers came back on at every start once turned off.
-  const [weekNumbers, setWeekNumbersState] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem(WEEK_NUMBERS_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
+  const [weekNumbers, setWeekNumbersState] = useState<boolean>(storedWeekNumbers);
   const setWeekNumbers = (on: boolean) => {
     setWeekNumbersState(on);
     writeJson(WEEK_NUMBERS_KEY, on);
@@ -640,6 +718,16 @@ export function CalendarView() {
   // was hidden (and kept shown, as its tick in the list says) — never a found event that
   // cannot be seen — and the event itself opened, as Calendar opens one found.
   const [finding, setFinding] = useState<string | null>(null);
+  /** A found event: its day, in Day view, and the search put away. */
+  const openFound = (e: CalendarEvent) => {
+    setSelected(midnight(dateOf(e.startsAt)));
+    setView("day");
+    setQuery("");
+    // Its calendar shown if it was hidden, and the event itself opened, once it is drawn.
+    if (hidden.has(e.calendarGuid)) toggleCalendar(e.calendarGuid);
+    setPicked(e.guid);
+    setFinding(e.guid);
+  };
   // "New Event" from the taskbar's jump list (`skykeep --new event`, Library.tsx).
   const [newAsked, setNewAsked] = useState(false);
   useReveal("calendar", (r) => {
@@ -654,12 +742,12 @@ export function CalendarView() {
     setFinding(r.id);
   });
   const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useErrorToast(error, () => setError(null));
   const [confirm, confirmSheet] = useConfirm();
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
-  draftRef.current = draft;
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  });
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   /** The last event deleted, with its alerts (read from Apple as it goes), held so the deletion
    *  can be taken back. */
@@ -696,17 +784,16 @@ export function CalendarView() {
 
   // The first day of the week, changed in Settings or read late from the system's LC_TIME:
   // every view is drawn again from it.
-  const [weekStart, setWeekStartTick] = useState(0);
-  useEffect(() => onWeekChange(() => setWeekStartTick((n) => n + 1)), []);
+  const rules = useWeekRules();
   const week = useMemo(() => {
-    const start = startOfWeek(selected);
+    const start = startOfWeek(selected, rules.firstDay);
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  }, [selected, weekStart]);
-  const month = useMemo(() => monthDays(selected), [selected, weekStart]);
+  }, [selected, rules.firstDay]);
+  const month = useMemo(() => monthDays(selected, rules.firstDay), [selected, rules.firstDay]);
   // Days per week, from Settings: seven, or Monday to Friday, as Calendar on the Mac shows.
-  const workWeek = useMemo(() => weekShown(week), [week, weekStart]);
+  const workWeek = useMemo(() => weekShown(week, rules.days), [week, rules.days]);
   // The working day, from Settings: Week and Day open on it and shade the hours outside it.
-  const workday = useMemo(() => workingDay(), [weekStart]);
+  const workday = rules.workday;
 
   // What each view reads from the library. Day and Week read the month around them and a
   // month either side: asked for one day at a time, stepping to the next day showed the last
@@ -717,29 +804,14 @@ export function CalendarView() {
   //
   // And the range read is kept while what is on screen, and a step either way, is inside it:
   // a day stepped into the next month, or a week across one, asks for nothing again.
-  const heldRange = useRef<{ from: number; to: number; year: boolean } | null>(null);
-  const range = useMemo(() => {
-    if (view === "year") {
-      const year = {
-        from: seconds(new Date(selected.getFullYear(), 0, 1)),
-        to: seconds(new Date(selected.getFullYear() + 1, 0, 1)),
-        year: true,
-      };
-      const h = heldRange.current;
-      return (heldRange.current = h && h.year && h.from === year.from ? h : year);
-    }
-    // On screen, and a step on either side: a week in Day and Week, a month's grid in Month.
-    const need = view === "month"
-      ? { from: seconds(monthDays(addDays(month[0], -1))[0]), to: seconds(addDays(monthDays(addDays(month[41], 1))[41], 1)) }
-      : { from: seconds(addDays(week[0], -7)), to: seconds(addDays(week[6], 8)) };
-    const h = heldRange.current;
-    if (h && !h.year && h.from <= need.from && h.to >= need.to) return h;
-    return (heldRange.current = {
-      from: Math.min(need.from, seconds(addDays(month[0] < week[0] ? month[0] : week[0], -35))),
-      to: Math.max(need.to, seconds(addDays(month[41] > week[6] ? month[41] : week[6], 36))),
-      year: false,
-    });
-  }, [view, selected, week, month]);
+  // The range last read, kept as state: a new one is set while drawing, and React draws again
+  // with it before anything shows, so the read below follows only a range that changed.
+  const [heldRange, setHeldRange] = useState<ReadRange | null>(null);
+  const range = useMemo(
+    () => rangeToRead(heldRange, view, selected, week, month, rules.firstDay),
+    [heldRange, view, selected, week, month, rules.firstDay],
+  );
+  if (range !== heldRange) setHeldRange(range);
 
   const { hold, over } = usePending<CalendarEvent>();
   // Reads in the order they were asked: one answered after a later one — a month stepped
@@ -748,7 +820,7 @@ export function CalendarView() {
   const shownRead = useRef(0);
   const read = useCallback(async () => {
     const turn = ++asked.current;
-    const [found, cals, reminders, lists, feeds, davAccounts] = await Promise.all([
+    const [found, cals, reminders, lists, feeds, davAccounts, notes] = await Promise.all([
       api.calendarEvents(range.from, range.to),
       api.calendarList(),
       // A day either side: an all-day reminder is kept as its day's midnight in UTC, which west
@@ -758,8 +830,10 @@ export function CalendarView() {
       api.reminderLists().catch(() => []),
       calendarFeedsApi.list().catch(() => [] as CalendarSubscription[]),
       davApi.list().catch(() => [] as DavAccount[]),
+      api.calendarInbox().catch(() => [] as InboxItem[]),
     ]);
     if (turn < shownRead.current) return;
+    setInbox((was) => same(was, Array.isArray(notes) ? notes : []));
     shownRead.current = turn;
     // What reads the same as before is kept as it was, so a read that found nothing new —
     // after every save, every sync, every month stepped into — draws nothing again.
@@ -784,7 +858,9 @@ export function CalendarView() {
   // one from when the write began, and a month stepped into meanwhile was drawn over with the
   // old month's events, numbered newest (desktop audit H3).
   const readNow = useRef(read);
-  readNow.current = read;
+  useLayoutEffect(() => {
+    readNow.current = read;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -848,18 +924,6 @@ export function CalendarView() {
       writeJson(HIDDEN_KEY, [...next]);
       return next;
     });
-  const toggleCalendar = (guid: string) =>
-    setHidden((was) => {
-      const next = new Set(was);
-      if (next.has(guid)) next.delete(guid);
-      else next.add(guid);
-      try {
-        window.localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
-      } catch {
-        // Still hidden for now; forgotten on restart.
-      }
-      return next;
-    });
 
   /**
    * Every write shows at once — an event moved, resized, retitled or deleted is drawn that
@@ -872,17 +936,18 @@ export function CalendarView() {
       if (predict) setEvents((rows) => predict(rows));
       // Kept over any refresh until Apple has it; let go before the read that confirms it.
       const release = predict ? hold(predict) : () => {};
-      try {
-        await run();
-        release();
-        await readNow.current();
-        return true;
-      } catch (e) {
-        release();
-        setError(messageOf(e));
-        readNow.current().catch(() => {});
-        return false;
-      }
+      return run()
+        .then(async () => {
+          release();
+          await readNow.current();
+          return true;
+        })
+        .catch((e: unknown) => {
+          release();
+          setError(messageOf(e));
+          readNow.current().catch(() => {});
+          return false;
+        });
     },
     [hold]
   );
@@ -918,7 +983,7 @@ export function CalendarView() {
    * that occurrence alone, as Calendar asks — sent as though it were an event, Apple took it
    * as the whole series.
    */
-  const [asking, setAsking] = useState<{ verb: "change" | "delete"; answer: (scope: EventScope | null) => void } | null>(null);
+  const [asking, setAsking] = useState<{ verb: "change" | "delete" | "reply"; answer: (scope: EventScope | null) => void } | null>(null);
   useEffect(() => {
     if (!asking) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -930,8 +995,38 @@ export function CalendarView() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [asking]);
-  const whichEvents = (verb: "change" | "delete") =>
+  const whichEvents = (verb: "change" | "delete" | "reply") =>
     new Promise<EventScope | null>((answer) => setAsking({ verb, answer: (scope) => { setAsking(null); answer(scope); } }));
+
+  /**
+   * An invitation answered — from its popover or the inbox — as Calendar answers one: for one
+   * occurrence of a repeating invitation, it asks "this event or all events?" first. Gone from
+   * the inbox at once; sent behind. Answers whether it was given.
+   */
+  const answerInvitation = async (guid: string, answer: Answer): Promise<boolean> => {
+    const scope = guid.includes("__") ? await whichEvents("reply") : null;
+    if (guid.includes("__") && !scope) return false;
+    const series = guid.split("__")[0];
+    setInbox((items) => items.filter((i) => i.eventGuid !== guid && !(scope === "all" && i.eventGuid.split("__")[0] === series)));
+    return write(async () => {
+      await api.eventReply(guid, answer, scope === "this" ? "this" : scope ? "all" : undefined);
+    });
+  };
+  const dismissNote = (item: InboxItem) => {
+    setInbox((items) => items.filter((i) => i.guid !== item.guid));
+    void write(async () => { await api.inboxDismiss(item.guid); });
+  };
+  /** An inbox item's event, opened where it falls, as icloud.com jumps to it. */
+  const openNote = (item: InboxItem) => {
+    setInboxOpen(false);
+    if (item.startsAt === null) return;
+    setSelected(midnight(dateOf(item.startsAt)));
+    if (view === "year" || view === "month") setView("day");
+    if (item.calendarGuid && hidden.has(item.calendarGuid)) toggleCalendar(item.calendarGuid);
+    setPicked(item.eventGuid);
+    setFinding(item.eventGuid);
+  };
+  const toAnswer = inbox.filter((i) => i.kind === "invitation").length;
 
   /**
    * What ⌘Z (Ctrl+Z here) takes back, as Edit ▸ Undo does in Calendar: the last event deleted,
@@ -1013,7 +1108,7 @@ export function CalendarView() {
       if (!saved && step && lastAct.current === step) lastAct.current = null;
       return saved;
     },
-    [write, events]
+    [write, events, t]
   );
 
   /**
@@ -1075,8 +1170,8 @@ export function CalendarView() {
   const moveEvent = useCallback(
     // `allDay` when it was carried between the all-day row and the hours: Undo puts it back as
     // it was, all-day or not, as for any change.
-    (e: CalendarEvent, startsAt: number, endsAt: number, allDay = e.allDay) =>
-      void save({ ...draftOf(e), startsAt, endsAt, allDay }),
+    (e: CalendarEvent, startsAt: number, endsAt: number, allDay?: boolean) =>
+      void save({ ...draftOf(e), startsAt, endsAt, allDay: allDay ?? e.allDay }),
     [save]
   );
   /** Dragged to another day in Month: the same clock time, that many days on. */
@@ -1085,6 +1180,60 @@ export function CalendarView() {
     const zone = zoneOf(e);
     void save({ ...draftOf(e), startsAt: addDaysIn(zone, e.startsAt, days), endsAt: addDaysIn(zone, e.endsAt, days) });
   }, [save]);
+
+  // Above the functions that read them (as for `error`), so the compiler keeps those the same.
+  const targetGuid = target?.guid ?? null;
+  const [followDraft, setFollowDraft] = useState(false);
+  /** The draft as it was opened, to tell whether anything in it has been changed since. */
+  const openedAs = useRef<Draft | null>(null);
+  /** A calendar's default alert for a new event, kept on this computer (Apple's web service
+   *  has no field for one): minutes before, as the alert pickers count. */
+  const defaultsRef = useRef(defaultAlerts);
+  useLayoutEffect(() => {
+    defaultsRef.current = defaultAlerts;
+  });
+  const alertsFor = useCallback((calendarGuid: string, allDay: boolean): number[] => {
+    const m = defaultsRef.current[allDay ? "allDay" : "timed"][calendarGuid];
+    return m === undefined ? [] : [m];
+  }, []);
+  /** The popover's changes, a new event's default alerts kept in step with its calendar. */
+  const changeDraft = useCallback((next: Draft) => {
+    setDraft(next.alertsDefault && !next.guid ? { ...next, alerts: alertsFor(next.calendarGuid, next.allDay) } : next);
+  }, [alertsFor]);
+
+  const openDraft = useCallback((d: Draft, at: Anchor) => {
+    // The event already open stays as it is: a second click — a double-click — closed it and
+    // opened it again, and the popover flickered.
+    if (d.guid && draftRef.current?.guid === d.guid) return;
+    const opened = d.guid ? d : {
+      ...d,
+      alerts: d.alerts ?? alertsFor(d.calendarGuid, d.allDay),
+      alertsChanged: true,
+      alertsDefault: d.alerts === undefined,
+      repeat: d.repeat ?? null,
+      repeatChanged: Boolean(d.repeat),
+      // Busy, as Calendar makes every new event; nothing is sent unless it is changed.
+      free: d.free ?? false,
+    };
+    openedAs.current = opened;
+    setDraft(opened);
+    setAnchor(at);
+    const guid = d.guid;
+    if (guid && !guid.startsWith("quince:")) {
+      api.eventAlerts(guid).then(
+        (alerts) => setDraft((cur) => (cur && cur.guid === guid && !cur.alertsChanged ? { ...cur, alerts } : cur)),
+        () => {},
+      );
+      api.eventRepeat(guid).then(
+        (repeat) => setDraft((cur) => (cur && cur.guid === guid && !cur.repeatChanged ? { ...cur, repeat } : cur)),
+        () => {},
+      );
+      api.eventFree(guid).then(
+        (free) => setDraft((cur) => (cur && cur.guid === guid && !cur.freeChanged ? { ...cur, free } : cur)),
+        () => {},
+      );
+    }
+  }, []);
 
   /** Where a copy of `e` can go: its own calendar, or the default when that one is read-only. */
   const homeFor = (e: CalendarEvent) => (byGuid.get(e.calendarGuid)?.writable ? e.calendarGuid : targetGuid);
@@ -1257,54 +1406,6 @@ export function CalendarView() {
     };
   }, [undo, takeBack]);
 
-  /** A calendar's default alert for a new event, kept on this computer (Apple's web service
-   *  has no field for one): minutes before, as the alert pickers count. */
-  const defaultsRef = useRef(defaultAlerts);
-  defaultsRef.current = defaultAlerts;
-  const alertsFor = useCallback((calendarGuid: string, allDay: boolean): number[] => {
-    const m = defaultsRef.current[allDay ? "allDay" : "timed"][calendarGuid];
-    return m === undefined ? [] : [m];
-  }, []);
-  /** The popover's changes, a new event's default alerts kept in step with its calendar. */
-  const changeDraft = useCallback((next: Draft) => {
-    setDraft(next.alertsDefault && !next.guid ? { ...next, alerts: alertsFor(next.calendarGuid, next.allDay) } : next);
-  }, [alertsFor]);
-
-  /** The draft as it was opened, to tell whether anything in it has been changed since. */
-  const openedAs = useRef<Draft | null>(null);
-  const openDraft = useCallback((d: Draft, at: Anchor) => {
-    // The event already open stays as it is: a second click — a double-click — closed it and
-    // opened it again, and the popover flickered.
-    if (d.guid && draftRef.current?.guid === d.guid) return;
-    const opened = d.guid ? d : {
-      ...d,
-      alerts: d.alerts ?? alertsFor(d.calendarGuid, d.allDay),
-      alertsChanged: true,
-      alertsDefault: d.alerts === undefined,
-      repeat: d.repeat ?? null,
-      repeatChanged: Boolean(d.repeat),
-      // Busy, as Calendar makes every new event; nothing is sent unless it is changed.
-      free: d.free ?? false,
-    };
-    openedAs.current = opened;
-    setDraft(opened);
-    setAnchor(at);
-    const guid = d.guid;
-    if (guid && !guid.startsWith("quince:")) {
-      api.eventAlerts(guid).then(
-        (alerts) => setDraft((cur) => (cur && cur.guid === guid && !cur.alertsChanged ? { ...cur, alerts } : cur)),
-        () => {},
-      );
-      api.eventRepeat(guid).then(
-        (repeat) => setDraft((cur) => (cur && cur.guid === guid && !cur.repeatChanged ? { ...cur, repeat } : cur)),
-        () => {},
-      );
-      api.eventFree(guid).then(
-        (free) => setDraft((cur) => (cur && cur.guid === guid && !cur.freeChanged ? { ...cur, free } : cur)),
-        () => {},
-      );
-    }
-  }, []);
   // Opened once it is drawn: its day and calendar may take a render or two to come up. One
   // that never shows (gone since it was found) is let go of rather than opened later.
   useLayoutEffect(() => {
@@ -1322,7 +1423,6 @@ export function CalendarView() {
     const t = window.setTimeout(() => setFinding(null), 3000);
     return () => window.clearTimeout(t);
   }, [finding]);
-  const targetGuid = target?.guid ?? null;
   const newAt = useCallback((startsAt: number, endsAt: number, allDay: boolean, at: Anchor) => {
     if (!targetGuid) return;
     openDraft(
@@ -1378,7 +1478,6 @@ export function CalendarView() {
     newAt(seconds(at), seconds(at) + 3600, false, { x: button.right, y: button.bottom + 32 });
     setFollowDraft(true);
   };
-  const [followDraft, setFollowDraft] = useState(false);
   // "New Event" asked from outside the window (useReveal above), held until there is a
   // calendar to put it in, so a window still loading starts it once it can.
   useEffect(() => {
@@ -1549,7 +1648,7 @@ export function CalendarView() {
       brief = dateText(base, { month: "short", year: "numeric" });
     }
     return { parts, brief, label: parts.map((p) => p.text).join("") };
-  }, [view, selected, workWeek]);
+  }, [view, selected, workWeek, dateLocale, dateText]);
 
   /**
    * Every day's items, worked out once for what is shown: a month cell's reminders and timed
@@ -1573,7 +1672,9 @@ export function CalendarView() {
       const [first, last] = daysOf(event);
       const timed = !spansDays(event);
       // A year at most: a feed's "forever" event is not walked day by day.
-      for (let d = first, n = 0; d <= last && n < 366; d = addDays(d, 1), n++) {
+      for (let n = 0; n < 366; n++) {
+        const d = addDays(first, n);
+        if (d > last) break;
         put(d, timed ? { kind: "event", at: Math.max(event.startsAt, seconds(d)), event } : null);
       }
     }
@@ -1593,7 +1694,8 @@ export function CalendarView() {
         <div className="cx-cals">
           {[
             { key: "icloud", heading: "iCloud", list: calendars.filter((c) => c.writable && !c.guid.startsWith(DAV_PREFIX)) } as SideGroup,
-            ...accounts.map((a): SideGroup => ({ key: `account:${a.id}`, heading: a.title, account: a, list: calendars.filter((c) => davAccountOf(c.guid) === a.id) })),
+            // An account that shows only contacts (added in Contacts) has no calendars here.
+            ...accounts.filter((a) => a.home).map((a): SideGroup => ({ key: `account:${a.id}`, heading: a.title, account: a, list: calendars.filter((c) => davAccountOf(c.guid) === a.id) })),
             { key: "subs", heading: t("calendar.subscriptions"), list: calendars.filter((c) => c.guid.startsWith(SUBSCRIPTION_PREFIX)) } as SideGroup,
             { key: "other", heading: t("calendar.other"), list: calendars.filter((c) => !c.writable && !c.guid.startsWith(SUBSCRIPTION_PREFIX) && !c.guid.startsWith(DAV_PREFIX)) } as SideGroup,
           ]
@@ -1694,7 +1796,7 @@ export function CalendarView() {
             />
           )}
           {adding?.kind === "caldav" && (
-            <CalDavForm
+            <DavServerForm
               onNextcloud={() => setAdding({ kind: "nextcloud" })}
               onDone={(a) => {
                 setAdding(null);
@@ -1768,6 +1870,32 @@ export function CalendarView() {
                 )}
               </span>
             )}
+            <span className="toolbar-group cx-quick-anchor">
+              <button
+                className="tool cx-icon cx-inbox-button"
+                aria-label={toAnswer > 0 ? t(`calendar.inbox.showCount${words.plural(toAnswer)}`, { count: toAnswer }) : t("calendar.inbox.show")}
+                title={t("calendar.inbox.title")}
+                aria-expanded={inboxOpen}
+                aria-haspopup="dialog"
+                // Its own press closes it: not reopened by the blur that put it away.
+                onPointerDown={(e) => inboxOpen && e.preventDefault()}
+                onClick={() => setInboxOpen((o) => !o)}
+              >
+                <InboxGlyph size={17} strokeWidth={2} aria-hidden="true" />
+                {toAnswer > 0 && <span className="cx-inbox-badge" aria-hidden="true">{toAnswer}</span>}
+              </button>
+              {inboxOpen && (
+                <Inbox
+                  items={inbox}
+                  colourOf={(guid) => tint(guid ? byGuid.get(guid) : undefined)}
+                  calendarTitleOf={(guid) => (guid ? byGuid.get(guid)?.title : undefined) ?? ""}
+                  onAnswer={(item, answer) => void answerInvitation(item.eventGuid, answer)}
+                  onDismiss={dismissNote}
+                  onOpen={openNote}
+                  onClose={() => setInboxOpen(false)}
+                />
+              )}
+            </span>
             <span className="toolbar-group">
               <button
                 ref={moreButton}
@@ -1853,7 +1981,7 @@ export function CalendarView() {
               <p className="cx-found-none">{t("calendar.noEventsMatch", { query: query.trim() })}</p>
             ) : (
               found.map((e, i) => {
-                const pastStarts = i > 0 && found[i - 1].endsAt >= Date.now() / 1000 && e.endsAt < Date.now() / 1000;
+                const pastStarts = i > 0 && i === foundAhead;
                 return (
                   <Fragment key={e.guid}>
                     {pastStarts && <p className="cx-found-section">{t("ui.earlier")}</p>}
@@ -1873,7 +2001,7 @@ export function CalendarView() {
                       </span>
                       <span className="cx-found-when">
                         {dateText(dateOf(e.startsAt), { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
-                        {e.allDay ? "" : `, ${clock(e.startsAt)}`}
+                        {e.allDay ? "" : `, ${clock(words, e.startsAt)}`}
                       </span>
                     </button>
                   </Fragment>
@@ -2052,7 +2180,7 @@ export function CalendarView() {
               calendars={byGuid}
               onOpen={openEvent}
               onMenu={menuFor}
-              week={weekNumbers ? weekNumber(startOfWeek(selected)) : null}
+              week={weekNumbers ? weekNumber(startOfWeek(selected, rules.firstDay), rules.firstDay) : null}
             >
               {/* As macOS 27's Day view sets it: the month above the day, to step across it. */}
               <MiniMonth
@@ -2082,6 +2210,11 @@ export function CalendarView() {
           draft={draft}
           at={anchor}
           calendars={calendars}
+          // An invitation in iCloud is answered from here; one in another account's calendar
+          // is answered where it came.
+          onAnswer={draft.guid && !draft.guid.startsWith("quince:") && !draft.calendarGuid.startsWith(DAV_PREFIX)
+            ? (a) => answerInvitation(draft.guid as string, a)
+            : undefined}
           onChange={changeDraft}
           onClose={() => setDraft(null)}
           onDeleteKey={draft.guid ? () => {
@@ -2106,11 +2239,18 @@ export function CalendarView() {
 
       {asking && (
         <ConfirmSheet<EventScope>
-          title={t("calendar.repeating")}
+          title={asking.verb === "reply" ? t("calendar.invite.seriesTitle") : t("calendar.repeating")}
           body={asking.verb === "delete"
             ? t("calendar.seriesDeleteBody")
-            : t("calendar.seriesChangeBody")}
-          choices={asking.verb === "delete"
+            : asking.verb === "reply"
+              ? t("calendar.invite.seriesBody")
+              : t("calendar.seriesChangeBody")}
+          choices={asking.verb === "reply"
+            ? [
+                { label: t("calendar.onlyThis"), value: "this", primary: true, focus: true },
+                { label: t("calendar.allEvents"), value: "all" },
+              ]
+            : asking.verb === "delete"
             ? [
                 { label: t("calendar.deleteOnlyThis"), value: "this", primary: true, danger: true, focus: true },
                 { label: t("calendar.deleteFuture"), value: "future", danger: true },
@@ -2147,7 +2287,7 @@ const MiniMonth = memo(function MiniMonth({
   todayKey,
   busy,
   onPick,
-  weekNumbers = false,
+  weekNumbers,
 }: {
   selected: Date;
   /** Today, as `dayKey` names it. */
@@ -2156,12 +2296,15 @@ const MiniMonth = memo(function MiniMonth({
   onPick: (d: Date) => void;
   weekNumbers?: boolean;
 }) {
+  const words = useI18n();
+  const rules = useWeekRules();
+  const { dateText, t } = words;
   const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   const [shown, setShown] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1));
   useEffect(() => {
     setShown(new Date(selected.getFullYear(), selected.getMonth(), 1));
   }, [selected]);
-  const days = monthDays(shown);
+  const days = monthDays(shown, rules.firstDay);
   // One stop for the Tab key, as a date picker has: the arrows move a day or a week, across
   // into the next month as they go, and Return or Space picks. Forty-two stops had made the
   // calendar beside it a long way off.
@@ -2182,7 +2325,7 @@ const MiniMonth = memo(function MiniMonth({
     if (by === undefined) return;
     e.preventDefault();
     const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + by);
-    if (!monthDays(shown).some((x) => sameDay(x, next)) || next.getMonth() !== shown.getMonth()) {
+    if (!monthDays(shown, rules.firstDay).some((x) => sameDay(x, next)) || next.getMonth() !== shown.getMonth()) {
       setShown(new Date(next.getFullYear(), next.getMonth(), 1));
     }
     follow.current = true;
@@ -2217,13 +2360,13 @@ const MiniMonth = memo(function MiniMonth({
         {weekNumbers && <span className="cx-minimonth-wd" aria-hidden="true" />}
         {days.slice(0, 7).map((d) => (
           <span className="cx-minimonth-wd" key={`wd${d.getDay()}`} aria-hidden="true">
-            {weekdayNarrow(d)}
+            {weekdayNarrow(words, d)}
           </span>
         ))}
         {days.map((d, i) => (
           <Fragment key={i}>
           {weekNumbers && i % 7 === 0 && (
-            <span className="cx-minimonth-wk" aria-label={t("calendar.weekNumber", { n: weekNumber(d) })}>{weekNumber(d)}</span>
+            <span className="cx-minimonth-wk" aria-label={t("calendar.weekNumber", { n: weekNumber(d, rules.firstDay) })}>{weekNumber(d, rules.firstDay)}</span>
           )}
           <button
             key={i}
@@ -2289,7 +2432,9 @@ const MonthView = memo(function MonthView({
 }) {
   const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const words = useI18n();
+  const rules = useWeekRules();
+  const { dateText, plural, t } = words;
   const listColour = useListColour();
   const showReminder = useShowReminder();
 
@@ -2377,10 +2522,10 @@ const MonthView = memo(function MonthView({
       onSelect(addDays(day, by));
     } else if (e.key === "Home") {
       e.preventDefault();
-      onSelect(startOfWeek(day));
+      onSelect(startOfWeek(day, rules.firstDay));
     } else if (e.key === "End") {
       e.preventDefault();
-      onSelect(addDays(startOfWeek(day), 6));
+      onSelect(addDays(startOfWeek(day, rules.firstDay), 6));
     }
   };
 
@@ -2423,7 +2568,7 @@ const MonthView = memo(function MonthView({
     <div className="cx-month">
       <div className="cx-weekdays" aria-hidden="true">
         {days.slice(0, 7).map((d) => (
-          <span key={d.getDay()}>{weekdayShort(d)}</span>
+          <span key={d.getDay()}>{weekdayShort(words, d)}</span>
         ))}
       </div>
       <div className={`cal-grid${carry ? " is-carrying" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
@@ -2454,10 +2599,11 @@ const MonthView = memo(function MonthView({
                 const more = list.length - visible.length + cut;
                 const isSelected = sameDay(day, selected);
                 const cellIndex = w * 7 + i;
+                const alt = rules.alternate ? alternateDay(day, rules.alternate) : null;
                 return (
                   <div
                     className={`cx-day${day.getMonth() !== inMonth ? " is-out" : ""}${
-                      isWeekend(day) ? " is-weekend" : ""
+                      isWeekend(day, rules.weekend) ? " is-weekend" : ""
                     }${isSelected ? " is-selected" : ""}${carry?.over === cellIndex ? " is-drop" : ""}`}
                     role="gridcell"
                     aria-selected={isSelected}
@@ -2465,27 +2611,33 @@ const MonthView = memo(function MonthView({
                     key={i}
                   >
                     {weekNumbers && i === 0 && (
-                      <span className="cx-weeknum" aria-label={t("calendar.weekNumber", { n: weekNumber(day) })}>{weekNumber(day)}</span>
+                      <span className="cx-weeknum" aria-label={t("calendar.weekNumber", { n: weekNumber(day, rules.firstDay) })}>{weekNumber(day, rules.firstDay)}</span>
                     )}
                     <button
                       ref={isSelected ? cell : undefined}
                       className="cx-day-hit"
                       tabIndex={isSelected ? 0 : -1}
                       aria-current={sameDay(day, today) ? "date" : undefined}
-                      aria-label={list.length
-                        ? t(`calendar.dayItems${plural(list.length)}`, { date: dateText(day, { dateStyle: "full" }), count: list.length })
-                        : dateText(day, { dateStyle: "full" })}
+                      aria-label={(() => {
+                        const date = dateText(day, { dateStyle: "full" }) + (alt ? `, ${alt.full}` : "");
+                        return list.length ? t(`calendar.dayItems${plural(list.length)}`, { date, count: list.length }) : date;
+                      })()}
                       onClick={() => onSelect(day)}
                       onDoubleClick={(e) => onCreate(day, { x: e.clientX, y: e.clientY })}
                       onKeyDown={(e) => onKey(e, day)}
                       onBlur={() => (focused.current = false)}
                     />
+                    {/* The alternate date at the cell's other corner, as Calendar has it; not in a
+                        cell too narrow for both. */}
+                    {alt && !dots && (
+                      <span className={`cx-altday${alt.monthStarts ? " is-month" : ""}`} aria-hidden="true">{alt.text}</span>
+                    )}
                     <span className={`cx-daynum${sameDay(day, today) ? " is-today" : ""}`}>
                       {day.getDate() === 1 && day.getMonth() !== inMonth
                         ? dateText(day, { month: "short", day: "numeric" })
                         : day.getDate()}
                     </span>
-                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} {...(tiny ? { inert: "" } : {})} style={{ marginTop: `${lanesHere * LANE}px` }}>
+                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} inert={tiny} style={{ marginTop: `${lanesHere * LANE}px` }}>
                       {visible.map((item) =>
                         item.kind === "event" ? (
                           <li key={item.event.guid}>
@@ -2495,13 +2647,13 @@ const MonthView = memo(function MonthView({
                               {...eventHandlers(item.event)}
                               style={{ "--cal": tint(calendars.get(item.event.calendarGuid)) } as React.CSSProperties}
                               // Named in full, for the dot that is all a narrow cell shows.
-                              aria-label={`${item.event.title}, ${clock(item.event.startsAt)}`}
-                              title={dots ? `${item.event.title} · ${clock(item.event.startsAt)}` : undefined}
+                              aria-label={`${item.event.title}, ${clock(words, item.event.startsAt)}`}
+                              title={dots ? `${item.event.title} · ${clock(words, item.event.startsAt)}` : undefined}
                               onClick={(e) => !swallowClick.current && onOpen(item.event, { x: e.clientX, y: e.clientY })}
                             >
                               <span className="cx-dot" aria-hidden="true" />
                               <span className="cx-item-title">{item.event.title}</span>
-                              <span className="cx-item-time">{clock(item.event.startsAt)}</span>
+                              <span className="cx-item-time">{clock(words, item.event.startsAt)}</span>
                             </button>
                           </li>
                         ) : (
@@ -2510,12 +2662,12 @@ const MonthView = memo(function MonthView({
                               className={`cx-item is-reminder${item.reminder.completedAt ? " is-done" : ""}`}
                               style={listColour(item.reminder)}
                               {...showReminder(item.reminder)}
-                              title={dots && !item.reminder.allDay ? `${item.reminder.title} · ${clock(item.at)}` : item.reminder.title}
+                              title={dots && !item.reminder.allDay ? `${item.reminder.title} · ${clock(words, item.at)}` : item.reminder.title}
                             >
                               <Ring reminder={item.reminder} quiet />
                               <span className="cx-item-title">{item.reminder.title}</span>
                               {/* A day's reminder has no time: "12 AM" beside it said it had one. */}
-                              {!item.reminder.allDay && <span className="cx-item-time">{clock(item.at)}</span>}
+                              {!item.reminder.allDay && <span className="cx-item-time">{clock(words, item.at)}</span>}
                             </span>
                           </li>
                         )
@@ -2625,13 +2777,18 @@ const TimeGrid = memo(function TimeGrid({
   workday: { starts: number; ends: number };
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const words = useI18n();
+  const rules = useWeekRules();
+  const { dateText, t } = words;
   const listColour = useListColour();
   const showReminder = useShowReminder();
   const scroller = useRef<HTMLDivElement | null>(null);
   const columnsEl = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const daysKey = days.map((d) => dayKey(d)).join();
+  // The days by which days they are, not by the array they came in: a new array naming the
+  // same days lays nothing out again.
+  const keptDays = useMemo(() => daysKey.split(",").map(dayOfKey), [daysKey]);
   // A bar that runs past the last day shown carries on to the right — in Day, past the one
   // day, not only past the week the layout counts from.
   // A new all-day event being named takes its place among them, so it is seen where it is
@@ -2644,20 +2801,18 @@ const TimeGrid = memo(function TimeGrid({
         guid: PENDING, calendarGuid: "", title: "", location: null, startsAt: draftFrom, endsAt: draftTo,
         allDay: true, timezone: null, url: null, notes: null, etag: null,
       }],
-      days[0],
+      keptDays[0],
     )
-      .filter((s) => s.from < days.length)
-      .map((s) => (s.to >= days.length ? { ...s, to: days.length - 1, continuesRight: true } : s)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [events, daysKey, draftFrom, draftTo]
+      .filter((s) => s.from < keptDays.length)
+      .map((s) => (s.to >= keptDays.length ? { ...s, to: keptDays.length - 1, continuesRight: true } : s)),
+    [events, keptDays, draftFrom, draftTo]
   );
   const eventLanes = Math.max(0, ...spans.map((s) => s.lane + 1));
   // A reminder for a day has no time: it sits in the all-day row under the day's bars, as in
   // Calendar. On the hour grid it was drawn on the midnight line, scrolled out of sight.
   const dayReminders = useMemo(
-    () => days.map((d) => reminders.filter((r) => r.allDay && r.dueAt !== null && sameDay(dateOf(r.dueAt), d))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [reminders, daysKey]
+    () => keptDays.map((d) => reminders.filter((r) => r.allDay && r.dueAt !== null && sameDay(dateOf(r.dueAt), d))),
+    [reminders, keptDays]
   );
   const reminderLanes = Math.max(0, ...dayReminders.map((l) => l.length));
   // A timed event held over the all-day row is drawn there, in a lane of its own below the
@@ -2672,15 +2827,15 @@ const TimeGrid = memo(function TimeGrid({
   // before the day starts (Settings › Day Starts At). Only when it
   // opens: stepping to the next week or day keeps the hours scrolled to, as Calendar keeps
   // them — set again on every step, an evening being looked at jumped back to the morning.
-  useLayoutEffect(() => {
+  const openAtTheDay = useEffectEvent(() => {
     const el = scroller.current;
     if (!el) return;
     const showsToday = days.some((d) => sameDay(d, new Date()));
     const hour = showsToday ? Math.max(0, new Date().getHours() - 2) : Math.max(0, workday.starts - 1);
     // A little above the hour, so its label — centred on the line — shows whole.
     el.scrollTop = Math.max(0, hour * HOUR - 12);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useLayoutEffect(() => openAtTheDay(), []);
 
   const scrolled = () => scroller.current?.scrollTop ?? 0;
 
@@ -2823,7 +2978,9 @@ const TimeGrid = memo(function TimeGrid({
 
   // The newest handlers, for listeners attached once per drag.
   const handlers = useRef({ follow, finish });
-  handlers.current = { follow, finish };
+  useLayoutEffect(() => {
+    handlers.current = { follow, finish };
+  });
   const dragging = drag !== null;
   useEffect(() => {
     if (!dragging) return undefined;
@@ -2857,7 +3014,7 @@ const TimeGrid = memo(function TimeGrid({
       // Only once held there a moment, as Calendar waits: an edge dragged to the last hour
       // in view, and let go, had already scrolled the hours and stretched it far past it.
       const now = performance.now();
-      inZoneSince ||= now;
+      if (!inZoneSince) inZoneSince = now;
       if (now - inZoneSince < 300) {
         frame = requestAnimationFrame(edge);
         return;
@@ -2871,8 +3028,8 @@ const TimeGrid = memo(function TimeGrid({
     const move = (e: PointerEvent) => {
       if (e.buttons === 0) return handlers.current.finish(e.clientX, e.clientY);
       last = { x: e.clientX, y: e.clientY };
-      first ??= last;
-      travelled ||= Math.hypot(last.x - first.x, last.y - first.y) > 6;
+      if (first === null) first = last;
+      if (!travelled) travelled = Math.hypot(last.x - first.x, last.y - first.y) > 6;
       handlers.current.follow(e.clientX, e.clientY);
       if (travelled && !frame) frame = requestAnimationFrame(edge);
     };
@@ -2922,7 +3079,7 @@ const TimeGrid = memo(function TimeGrid({
   // popover; the title of the event being named changes nothing here.
   const pendingFrom = pending && !pending.allDay ? pending.startsAt : null;
   const pendingTo = pending && !pending.allDay ? pending.endsAt : null;
-  const layouts = useMemo(() => days.map((d) => {
+  const layouts = useMemo(() => keptDays.map((d) => {
     const pending = pendingFrom === null || pendingTo === null ? null : { startsAt: pendingFrom, endsAt: pendingTo };
     const due = stackReminders(reminders.filter((r) => r.dueAt !== null && !r.allDay && sameDay(dateOf(r.dueAt), d)));
     const marks = due.map(({ reminder, top }) => ({
@@ -2946,33 +3103,47 @@ const TimeGrid = memo(function TimeGrid({
       pending: laid.marks.find((m) => m.id === PENDING) ?? null,
       reminders: new Map(due.map((x) => [x.reminder.guid, x.reminder])),
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [daysKey, events, reminders, pendingFrom, pendingTo]);
+  }), [keptDays, events, reminders, pendingFrom, pendingTo]);
 
   const nowMinutes = today.getHours() * 60 + today.getMinutes();
   const todayColumn = days.findIndex((d) => sameDay(d, today));
+  // The gutter is as wide as the widest time of now can be, in this language's clock and the
+  // font on screen: a fixed width cut "10:18 PM" in fonts wider than ours (DejaVu Sans, the
+  // fallback on many Linux systems). Each of the three gutters holds the same unseen times, so
+  // they stay one column.
+  const gutterSize = (
+    <div className="cx-gutter-size" aria-hidden="true">
+      <div>{clock(words, seconds(new Date(2000, 0, 1, 10, 58)))}</div>
+      <div>{clock(words, seconds(new Date(2000, 0, 1, 22, 58)))}</div>
+    </div>
+  );
 
   return (
     <div className={`cal-hours${days.length === 1 ? " is-day" : ""}`}>
       <div className="cx-grid-head" style={{ "--cols": days.length } as React.CSSProperties}>
-        <span className="cx-gutter cx-head-week" aria-hidden={!weekNumbers}>
-          {weekNumbers ? `W${weekNumber(startOfWeek(days[0]))}` : ""}
-        </span>
+        <div className="cx-gutter cx-head-week" aria-hidden={!weekNumbers}>
+          {gutterSize}
+          {weekNumbers ? `W${weekNumber(startOfWeek(days[0], rules.firstDay), rules.firstDay)}` : ""}
+        </div>
         {days.map((d, i) => (
           <button
             className={`cal-col-head${sameDay(d, today) ? " is-today" : ""}`}
             key={i}
             onClick={() => onPickDay(d)}
-            aria-label={dateText(d, { dateStyle: "full" })}
+            aria-label={dateText(d, { dateStyle: "full" }) + (rules.alternate ? `, ${alternateDay(d, rules.alternate).full}` : "")}
           >
-            <span className="cx-col-weekday">{weekdayShort(d)}</span>
+            <span className="cx-col-weekday">{weekdayShort(words, d)}</span>
             <span className="cx-col-num">{d.getDate()}</span>
+            {rules.alternate && (() => {
+              const alt = alternateDay(d, rules.alternate);
+              return <span className={`cx-col-alt${alt.monthStarts ? " is-month" : ""}`} aria-hidden="true">{alt.text}</span>;
+            })()}
           </button>
         ))}
       </div>
 
       <div className="cx-allday" style={{ "--cols": days.length, height: `${lanes * LANE + 8}px` } as React.CSSProperties}>
-        <span className="cx-gutter cx-allday-label">{t("calendar.allDayLower")}</span>
+        <div className="cx-gutter cx-allday-label">{gutterSize}<span>{t("calendar.allDayLower")}</span></div>
         <div
           className="cx-allday-lanes"
           ref={alldayEl}
@@ -3088,6 +3259,7 @@ const TimeGrid = memo(function TimeGrid({
       <div className="cx-scroll" ref={scroller}>
         <div className="cx-hours-body" style={{ height: `${24 * HOUR}px` }}>
           <div className="cx-gutter cx-hour-labels" aria-hidden="true">
+            {gutterSize}
             {Array.from({ length: 24 }, (_, h) =>
               // An hour the red "now" label sits over is left out, as Calendar does, rather
               // than drawn underneath it.
@@ -3095,13 +3267,13 @@ const TimeGrid = memo(function TimeGrid({
               // touch until they are 18px apart, whatever an hour is drawn as.
               h === 0 || (todayColumn >= 0 && (Math.abs(h * 60 - nowMinutes) / 60) * HOUR < 18) ? null : (
                 <span key={h} style={{ top: `${h * HOUR}px` }}>
-                  {hourLabel(h)}
+                  {hourLabel(words, h)}
                 </span>
               )
             )}
             {todayColumn >= 0 && (
               <span className="cx-now-label" style={{ top: `${Math.round((nowMinutes / 60) * HOUR)}px` }}>
-                {clock(seconds(today))}
+                {clock(words, seconds(today))}
               </span>
             )}
           </div>
@@ -3129,7 +3301,7 @@ const TimeGrid = memo(function TimeGrid({
             }}
           >
             {days.map((d, column) => (
-              <div className={`cx-column${isWeekend(d) ? " is-weekend" : ""}`} key={column}>
+              <div className={`cx-column${isWeekend(d, rules.weekend) ? " is-weekend" : ""}`} key={column}>
                 {layouts[column].events.map((p) => {
                   const moving = drag?.kind === "move" && drag.event.guid === p.event.guid ? drag : null;
                   const sizing = drag?.kind === "resize" && drag.event.guid === p.event.guid ? drag : null;
@@ -3170,7 +3342,7 @@ const TimeGrid = memo(function TimeGrid({
                       }}
                     >
                       <span className="cx-block-title">{p.event.title}</span>
-                      <span className="cx-block-time">{clock(p.event.startsAt)}</span>
+                      <span className="cx-block-time">{clock(words, p.event.startsAt)}</span>
                       {p.event.location && <span className="cx-block-where">{p.event.location}</span>}
                       {canWrite(p.event.calendarGuid) && p.length >= 30 && (
                         <span
@@ -3235,7 +3407,7 @@ const TimeGrid = memo(function TimeGrid({
                     }}
                   >
                     <span className="cx-block-title">{pending.title.trim() || "New Event"}</span>
-                    <span className="cx-block-time">{clock(pending.startsAt)}</span>
+                    <span className="cx-block-time">{clock(words, pending.startsAt)}</span>
                   </span>
                 )}
                 {/* An all-day bar held over the hours: the hour it would become. */}
@@ -3251,7 +3423,7 @@ const TimeGrid = memo(function TimeGrid({
                     }
                   >
                     <span className="cx-block-title">{carriedDown.event.title}</span>
-                    <span className="cx-block-time">{clock(onClockOf(d, carriedDown.into.minutes))}</span>
+                    <span className="cx-block-time">{clock(words, onClockOf(d, carriedDown.into.minutes))}</span>
                   </span>
                 )}
                 {/* Drawn once the drag is one, never for a press held still: a
@@ -3331,6 +3503,9 @@ const YearView = memo(function YearView({
   busy: (d: Date) => boolean;
   onPick: (d: Date) => void;
 }) {
+  const words = useI18n();
+  const rules = useWeekRules();
+  const { dateText } = words;
   const today = useMemo(() => dayOfKey(todayKey), [todayKey]);
   // One Tab stop for the year's 365 days, the arrows moving a day or a week through it.
   const [at, setAt] = useState<Date>(() => (today.getFullYear() === year ? today : new Date(year, 0, 1)));
@@ -3354,7 +3529,7 @@ const YearView = memo(function YearView({
     <div className="cal-year" role="group" aria-label={`${year}`} ref={box}>
       {Array.from({ length: 12 }, (_, m) => {
         const first = new Date(year, m, 1);
-        const days = monthDays(first);
+        const days = monthDays(first, rules.firstDay);
         const current = today.getFullYear() === year && today.getMonth() === m;
         return (
           <section className="cal-mini" key={m} aria-label={dateText(first, { month: "long" })}>
@@ -3364,7 +3539,7 @@ const YearView = memo(function YearView({
             <div className="cx-minimonth-grid">
               {days.slice(0, 7).map((d) => (
                 <span className="cx-minimonth-wd" key={`wd${d.getDay()}`} aria-hidden="true">
-                  {weekdayNarrow(d)}
+                  {weekdayNarrow(words, d)}
                 </span>
               ))}
               {days.map((d, i) =>
@@ -3448,6 +3623,7 @@ function When({
   zone: string;
   onChange: (s: number) => void;
 }) {
+  const { t } = useI18n();
   const w = wallIn(zone, at);
   const day = `${w.y}-${pad2(w.m)}-${pad2(w.d)}`;
   const at_ = (date: string, h: number, min: number) => {
@@ -3482,6 +3658,7 @@ function When({
  * (9:00 stays 9:00, now in that zone), as Calendar does.
  */
 function ZoneField({ zone, at, editable, onChange }: { zone: string; at: number; editable: boolean; onChange: (z: string) => void }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState<string | null>(null);
   const [lit, setLit] = useState(0);
   const named = zoneName(zone, at);
@@ -3581,6 +3758,7 @@ function ReminderCard({ reminder, at, list, onClose }: {
   list: string | null;
   onClose: () => void;
 }) {
+  const { dateText, t, timeText } = useI18n();
   const box = useRef<HTMLDivElement | null>(null);
   const ctx = useContext(TickContext);
   const listColour = useListColour();
@@ -3716,6 +3894,9 @@ function RepeatRows({ draft, editable, onChange }: {
   editable: boolean;
   onChange: (patch: Partial<Draft>) => void;
 }) {
+  const words = useI18n();
+  const rules = useWeekRules();
+  const { dateText, plural, t } = words;
   const [customOpen, setCustomOpen] = useState(false);
   useEffect(() => setCustomOpen(false), [draft.guid]);
   const rule = draft.repeat;
@@ -3737,7 +3918,7 @@ function RepeatRows({ draft, editable, onChange }: {
   useEffect(() => setTypedCount(String(rule?.count ?? "")), [rule?.count, draft.guid]);
 
   // The week as the calendar lays it out, from its first day.
-  const firstDay = startOfWeek(new Date()).getDay();
+  const firstDay = rules.firstDay;
   const week = Array.from({ length: 7 }, (_, i) => codeOf((firstDay + i) % 7));
   const startIso = `${start.y}-${pad2(start.m)}-${pad2(start.d)}`;
   const unit = rule ? ({ daily: "day", weekly: "week", monthly: "month", yearly: "year" } as const)[rule.freq] : "day";
@@ -3757,7 +3938,7 @@ function RepeatRows({ draft, editable, onChange }: {
         value={r.weekDays?.[0] ?? start.code}
         disabled={!editable}
         onChange={(code) => put({ ...r, weekDays: [code] })}
-        options={week.map((code) => ({ value: code, label: dayName(code, "long") }))}
+        options={week.map((code) => ({ value: code, label: dayName(words, code, "long") }))}
       />
     </span>
   );
@@ -3838,12 +4019,12 @@ function RepeatRows({ draft, editable, onChange }: {
                       key={code}
                       type="button"
                       className={`rx-day is-pick${chosen.includes(code) ? " is-on" : ""}`}
-                      aria-label={dayName(code, "long")}
+                      aria-label={dayName(words, code, "long")}
                       aria-pressed={chosen.includes(code)}
                       aria-disabled={own || !editable || undefined}
                       onClick={() => editable && put({ ...rule, weekDays: toggle(chosen, code, start.code) })}
                     >
-                      {weekdayNarrow(new Date(2026, 0, 5 + DAY_CODES.indexOf(code)))}
+                      {weekdayNarrow(words, new Date(2026, 0, 5 + DAY_CODES.indexOf(code)))}
                     </button>
                   );
                 })}
@@ -3879,7 +4060,7 @@ function RepeatRows({ draft, editable, onChange }: {
                           key={n}
                           type="button"
                           className={`rx-day is-pick${chosen.includes(n) ? " is-on" : ""}`}
-                          aria-label={ordinal(n)}
+                          aria-label={ordinal(words, n)}
                           aria-pressed={chosen.includes(n)}
                           aria-disabled={n === start.d || !editable || undefined}
                           onClick={() => editable && put({ ...rule, monthDays: toggle(chosen, n, start.d) })}
@@ -3905,7 +4086,7 @@ function RepeatRows({ draft, editable, onChange }: {
                         key={m}
                         type="button"
                         className={`rx-day is-pick${chosen.includes(m) ? " is-on" : ""}`}
-                        aria-label={monthName(m)}
+                        aria-label={monthName(words, m)}
                         aria-pressed={chosen.includes(m)}
                         aria-disabled={m === start.m || !editable || undefined}
                         onClick={() => editable && put({ ...rule, months: toggle(chosen, m, start.m) })}
@@ -3935,7 +4116,7 @@ function RepeatRows({ draft, editable, onChange }: {
               )}
             </>
           )}
-          <p className="cx-pop-row-note">{repeatText(rule, false)}</p>
+          <p className="cx-pop-row-note">{repeatText(words, rule, false)}</p>
         </div>
       )}
       {rule && (
@@ -4001,6 +4182,10 @@ function RepeatRows({ draft, editable, onChange }: {
   );
 }
 
+/** Each alert row's name, as Calendar numbers them: up to five. */
+const ALERT_NAMES = ["calendar.alert", "calendar.secondAlert", "calendar.thirdAlert", "calendar.fourthAlert", "calendar.fifthAlert"] as const;
+const ALERT_ROWS = ["calendar.rowAlert", "calendar.rowSecondAlert", "calendar.rowThirdAlert", "calendar.rowFourthAlert", "calendar.rowFifthAlert"] as const;
+
 function EventPopover({
   draft,
   at,
@@ -4013,7 +4198,8 @@ function EventPopover({
   onDeleteKey,
   onNudge,
   view,
-  waiting = false,
+  waiting,
+  onAnswer,
 }: {
   draft: Draft;
   at: Anchor;
@@ -4030,7 +4216,11 @@ function EventPopover({
   view?: string;
   /** Saved here and not yet at Apple. */
   waiting?: boolean;
+  /** An invitation to this account answered from the popover. */
+  onAnswer?: (answer: Answer) => Promise<boolean>;
 }) {
+  const words = useI18n();
+  const { dateText, t, timeText } = words;
   const box = useRef<HTMLFormElement | null>(null);
   // Put away, the focus goes back to the event it was open for, or the day it was made on.
   useReturnFocus(() =>
@@ -4129,10 +4319,11 @@ function EventPopover({
         {draft.url && (outsideHref(draft.url) ? (
           <a className="cx-info-url" href={outsideHref(draft.url)!} target="_blank" rel="noreferrer">{draft.url}</a>
         ) : (
-          <p className="cx-info-url" title={refusedLink()}>{draft.url}</p>
+          <p className="cx-info-url" title={refusedLink(words)}>{draft.url}</p>
         ))}
-        <Guests guid={draft.guid} />
+        <Guests guid={draft.guid} onAnswer={onAnswer} />
         {draft.notes && <p className="cx-info-notes">{draft.notes}</p>}
+        <Attachments guid={draft.guid} editable={false} />
       </form>
       </Portal>
     );
@@ -4249,24 +4440,28 @@ function EventPopover({
             options={choices.map((c) => ({ value: c.guid, label: c.title }))}
           />
         </div>
-        {/* Alert, and a second once there is a first — icloud.com's own pair and presets. */}
-        {[0, 1].map((n) => {
+        {/* Alerts, as many as Calendar on a phone or a Mac keeps (up to five): one row each, and
+            one more empty row to add another; each with Apple's presets and any time Apple
+            already holds. */}
+        {Array.from({ length: Math.min((draft.alerts?.length ?? 0) + 1, 5) }, (_, n) => n).map((n) => {
           const alerts = draft.alerts;
-          if (n === 1 && !(alerts && alerts.length >= 1)) return null;
           const presets = draft.allDay ? ALL_DAY_ALERTS : ALERTS;
           const current = alerts?.[n];
+          // The phone's presets beyond icloud.com's pair: 10 minutes and a week before.
+          const more = draft.allDay ? [] : [10, 10080].filter((m) => !presets.some((p) => p.minutes === m));
           const options = [
             { value: "none", label: t("calendar.none") },
             ...presets.map((p) => ({ value: String(p.minutes), label: t(p.label) })),
-            ...(current !== undefined && !presets.some((p) => p.minutes === current)
-              ? [{ value: String(current), label: alertLabel(current) }]
+            ...more.map((m) => ({ value: String(m), label: alertLabel(words, m) })),
+            ...(current !== undefined && !presets.some((p) => p.minutes === current) && !more.includes(current)
+              ? [{ value: String(current), label: alertLabel(words, current) }]
               : []),
-          ];
+          ].sort((a, b) => (a.value === "none" ? -1 : b.value === "none" ? 1 : Number(a.value) - Number(b.value)));
           return (
             <div className="cx-pop-row cal-field" key={`alert${n}`}>
-              <span>{t(n === 0 ? "calendar.rowAlert" : "calendar.rowSecondAlert")}</span>
+              <span>{t(ALERT_ROWS[n])}</span>
               <Picker
-                label={n === 0 ? t("calendar.alert") : t("calendar.secondAlert")}
+                label={t(ALERT_NAMES[n])}
                 value={alerts === undefined ? "loading" : current === undefined ? "none" : String(current)}
                 disabled={!editable || alerts === undefined}
                 onChange={(v) => {
@@ -4313,7 +4508,7 @@ function EventPopover({
           <a className="cx-pop-link is-text" href={outsideHref(draft.url)!} target="_blank" rel="noreferrer">{t("ui.open")}</a>
         )}
       </span>
-      <Guests guid={draft.guid} />
+      <Guests guid={draft.guid} onAnswer={onAnswer} />
       <textarea
         className="cx-pop-notes"
         value={draft.notes}
@@ -4323,6 +4518,11 @@ function EventPopover({
         readOnly={!editable}
         onChange={(e) => set({ notes: e.target.value })}
       />
+      {/* An iCloud event's files; one day of a repeating event shows its series' but changes none. */}
+      <Attachments
+        guid={draft.guid}
+        editable={editable && !draft.calendarGuid.startsWith(DAV_PREFIX) && !(draft.guid ?? "").includes("__")}
+      />
       <div className="cx-pop-actions">
         <span>
           {onDelete && editable && (
@@ -4330,7 +4530,7 @@ function EventPopover({
               {t("calendar.delete")}
             </button>
           )}
-          <Waiting shown={waiting} />
+          <Waiting shown={waiting ?? false} />
         </span>
         <span>
           <button type="button" className="quiet" onClick={onClose}>
@@ -4374,7 +4574,8 @@ const DayPane = memo(function DayPane({
   children?: React.ReactNode;
 }) {
   // Its times in the clock chosen, or this computer's, redrawn when that changes (hourCycle.ts).
-  useHourCycle();
+  const words = useI18n();
+  const { dateText, t } = words;
   const listColour = useListColour();
   const showReminder = useShowReminder();
   const from = seconds(day);
@@ -4417,13 +4618,13 @@ const DayPane = memo(function DayPane({
       ) : (
         <ul className="cx-pane-list">
           {allDay.map((e) => row(e, t("calendar.allDayLower")))}
-          {timed.map((e) => row(e, `${clock(e.startsAt)} – ${clock(e.endsAt)}`))}
+          {timed.map((e) => row(e, `${clock(words, e.startsAt)} – ${clock(words, e.endsAt)}`))}
           {due.map((r) => (
             <li key={r.guid}>
               <div className="cx-pane-reminder" style={listColour(r)} {...showReminder(r)}>
                 <Ring reminder={r} quiet />
                 <span className="cx-pane-title">{r.title}</span>
-                <span className="cx-pane-when">{r.allDay ? t("calendar.allDayLower") : clock(r.dueAt ?? 0)}</span>
+                <span className="cx-pane-when">{r.allDay ? t("calendar.allDayLower") : clock(words, r.dueAt ?? 0)}</span>
               </div>
             </li>
           ))}
@@ -4493,6 +4694,8 @@ function QuickEvent({ calendar, onAdd, onClose }: {
   onAdd: (text: string, details: boolean, at: Anchor) => void;
   onClose: () => void;
 }) {
+  const words = useI18n();
+  const { dateText, t } = words;
   const [text, setText] = useState("");
   const box = useRef<HTMLFormElement | null>(null);
   const q = useMemo(() => (text.trim() ? parseQuick(text) : null), [text]);
@@ -4548,13 +4751,13 @@ function QuickEvent({ calendar, onAdd, onClose }: {
             <span className="cx-quick-time">
               {q.allDay
                 ? sameDayEnd ? t("calendar.allDay") : t("calendar.allDayUntil", { day: day(lastDay) })
-                : `${clock(q.startsAt)} – ${clock(q.endsAt)}${sameDayEnd ? "" : `, ${day(lastDay)}`}`}
+                : `${clock(words, q.startsAt)} – ${clock(words, q.endsAt)}${sameDayEnd ? "" : `, ${day(lastDay)}`}`}
             </span>
           </p>
           {(q.repeat || q.location) && (
             <p className="cx-quick-more">
               {q.repeat && (
-                <span className="cx-quick-chip"><Repeat size={12} strokeWidth={2.2} aria-hidden="true" />{repeatText(q.repeat)}</span>
+                <span className="cx-quick-chip"><Repeat size={12} strokeWidth={2.2} aria-hidden="true" />{repeatText(words, q.repeat)}</span>
               )}
               {q.location && (
                 <span className="cx-quick-chip"><MapPin size={12} strokeWidth={2.2} aria-hidden="true" />{q.location}</span>
@@ -4573,170 +4776,6 @@ function QuickEvent({ calendar, onAdd, onClose }: {
 }
 
 /**
- * Set Up Nextcloud Server, the preset under Add CalDAV Account: only the server's address.
- * Nextcloud's own page opens in the browser,
- * where the person approves Skykeep behind whatever sign-in they have set up; the rest is found
- * by asking the server. Skykeep never sees their password, only an app password for itself.
- */
-function NextcloudForm({ initial, leaving, onDone, onCancel }: {
-  initial?: string;
-  /** What the button that leaves this panel says. */
-  leaving: string;
-  onDone: (account: DavAccount) => void;
-  onCancel: () => void;
-}) {
-  const [server, setServer] = useState(initial ?? "");
-  const [busy, setBusy] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => { here.current = false; };
-  }, []);
-  const begin = () => {
-    if (!server.trim() || busy || waiting) return;
-    setBusy(true);
-    setProblem(null);
-    davApi.nextcloudBegin(server.trim()).then(
-      () => {
-        if (!here.current) return;
-        setBusy(false);
-        setWaiting(true);
-        davApi.nextcloudFinish().then(
-          (account) => { if (here.current) onDone(account); },
-          (err) => {
-            if (!here.current || messageOf(err) === "cancelled") return;
-            setWaiting(false);
-            setProblem(messageOf(err));
-          },
-        );
-      },
-      (err) => {
-        if (!here.current) return;
-        setBusy(false);
-        setProblem(messageOf(err));
-      },
-    );
-  };
-  const cancel = () => {
-    void davApi.nextcloudCancel();
-    onCancel();
-  };
-  return (
-    <form
-      className="cx-subscribe"
-      aria-label={t("calendar.setUpNextcloud")}
-      onSubmit={(e) => { e.preventDefault(); begin(); }}
-      onKeyDown={(e) => {
-        if (composing(e)) return;
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          cancel();
-        }
-      }}
-    >
-      <label className="cx-subscribe-label" htmlFor="cx-nextcloud-server">{t("ui.setUpANextcloudServer")}</label>
-      {waiting ? (
-        <p className="cx-subscribe-note" role="status">
-          {t("calendar.approveInBrowser")}
-        </p>
-      ) : (
-        <>
-          <input
-            id="cx-nextcloud-server"
-            className="field"
-            type="text"
-            inputMode="url"
-            placeholder="cloud.example.org"
-            autoFocus
-            spellCheck={false}
-            autoCapitalize="off"
-            value={server}
-            disabled={busy}
-            onChange={(e) => { setServer(e.target.value); setProblem(null); }}
-          />
-          {problem ? (
-            <p className="cx-subscribe-note is-problem" role="alert">{problem}</p>
-          ) : (
-            <p className="cx-subscribe-note">{t("ui.youLlSignInOnYourNextcloudSOwnPageSkykeepFindsYo")}</p>
-          )}
-        </>
-      )}
-      <div className={waiting ? "cx-subscribe-actions is-full" : "cx-subscribe-actions"}>
-        <button type="button" className="quiet" onClick={cancel}>{waiting ? t("common.cancel") : leaving}</button>
-        {waiting ? (
-          <button type="button" className="quiet" onClick={() => { void davApi.nextcloudReopen().catch((err) => setProblem(messageOf(err))); }}>{t("ui.openPageAgain")}</button>
-        ) : (
-          <button type="submit" className="primary" disabled={!server.trim() || busy} aria-busy={busy}>{t("ui.continue")}</button>
-        )}
-      </div>
-    </form>
-  );
-}
-
-/**
- * Add CalDAV Account: a calendar server by its address, username and password. Under it, the
- * servers Skykeep can set up by itself, from less than that.
- */
-function CalDavForm({ onNextcloud, onDone, onCancel }: {
-  onNextcloud: () => void;
-  onDone: (account: DavAccount) => void;
-  onCancel: () => void;
-}) {
-  const [server, setServer] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const ready = Boolean(server.trim() && username.trim() && password) && !busy;
-  return (
-    <form
-      className="cx-subscribe"
-      aria-label={t("calendar.addCalDav")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!ready) return;
-        setBusy(true);
-        setProblem(null);
-        davApi.caldavAdd(server.trim(), username.trim(), password).then(
-          (account) => onDone(account),
-          (err) => {
-            setBusy(false);
-            setProblem(messageOf(err));
-          },
-        );
-      }}
-      onKeyDown={(e) => {
-        if (composing(e)) return;
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onCancel();
-        }
-      }}
-    >
-      <label className="cx-subscribe-label" htmlFor="cx-caldav-server">{t("ui.addACalDAVAccount")}</label>
-      <input id="cx-caldav-server" className="field" type="text" inputMode="url" placeholder="calendar.example.org" aria-label={t("ui.server")} autoFocus spellCheck={false} autoCapitalize="off" value={server} disabled={busy} onChange={(e) => { setServer(e.target.value); setProblem(null); }} />
-      <input className="field" type="text" placeholder={t("ui.username")} aria-label={t("ui.username")} spellCheck={false} autoCapitalize="off" autoComplete="off" value={username} disabled={busy} onChange={(e) => { setUsername(e.target.value); setProblem(null); }} />
-      <input className="field" type="password" placeholder={t("ui.password")} aria-label={t("ui.password")} autoComplete="off" value={password} disabled={busy} onChange={(e) => { setPassword(e.target.value); setProblem(null); }} />
-      {problem ? (
-        <p className="cx-subscribe-note is-problem" role="alert">{problem}</p>
-      ) : (
-        <p className="cx-subscribe-note">{t("ui.thePasswordIsKeptInYourSystemSKeyringAndOnlyEver")}</p>
-      )}
-      <div className="cx-subscribe-actions">
-        <button type="button" className="quiet" onClick={onCancel}>{t("ui.cancel")}</button>
-        <button type="submit" className="primary" disabled={!ready} aria-busy={busy}>{t("ui.add")}</button>
-      </div>
-      <div className="cx-subscribe-presets" role="group" aria-label={t("ui.preconfiguredServers")}>
-        <span className="cx-subscribe-note">{t("ui.preconfigured")}</span>
-        <button type="button" className="quiet" disabled={busy} onClick={onNextcloud}>{t("ui.nextcloudServer")}</button>
-      </div>
-    </form>
-  );
-}
-
-/**
  * New Calendar Subscription: an address, fetched once now so a wrong one is said here, then
  * kept and refreshed on this computer. Read-only, as a subscription is.
  */
@@ -4744,6 +4783,7 @@ function SubscribeForm({ onDone, onCancel }: {
   onDone: (sub: CalendarSubscription) => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

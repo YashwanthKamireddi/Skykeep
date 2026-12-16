@@ -1,11 +1,12 @@
 import { listenHere } from "../lib/listenHere";
-import { t } from "../lib/i18n";
+import { useI18n } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { api, intakeApi, CAPTURE } from "../lib/ipc";
 import { Picker, type PickerOption } from "./Picker";
 import "../styles/intake.css";
 import { composing } from "../lib/keys";
+import { windowLabel } from "../lib/platform";
 
 type Kind = "reminder" | "note";
 
@@ -14,6 +15,42 @@ const DEFAULT_LIST = "quince.reminders.defaultList";
 /** The Notes folder a note made without one goes to, at Apple. */
 const DEFAULT_FOLDER = "DefaultFolder-CloudKit";
 const TRASH_FOLDER = "TrashFolder-CloudKit";
+
+/** Where a capture of `kind` can go, and where it goes unless another is chosen. */
+async function targetsFor(kind: Kind, notesLabel: string): Promise<{ where: PickerOption[]; target: string }> {
+  if (kind === "reminder") {
+    const lists = (await api.reminderLists()).filter((l) => l.enabled);
+    const kept = stored(DEFAULT_LIST);
+    return {
+      where: lists.map((l) => ({ value: l.guid, label: l.title })),
+      target: lists.some((l) => l.guid === kept) ? (kept as string) : (lists[0]?.guid ?? ""),
+    };
+  }
+  const folders = (await api.noteFolders()).filter((f) => f.guid !== TRASH_FOLDER && f.guid !== DEFAULT_FOLDER);
+  return { where: [{ value: DEFAULT_FOLDER, label: notesLabel }, ...folders.map((f) => ({ value: f.guid, label: f.title }))], target: DEFAULT_FOLDER };
+}
+
+/** Make the reminder or note; "signin" when Skykeep is signed out and nothing was made. */
+async function capture(kind: Kind, target: string, title: string): Promise<"saved" | "signin"> {
+  // Started from the launcher, Skykeep may still be signing back in: done here first, so
+  // the write does not race it.
+  const status = await api.status();
+  if (!status.signedIn) {
+    const next = status.hasStoredSession ? await api.resume() : "signin";
+    if (next !== "library") return "signin";
+  }
+  if (kind === "reminder") {
+    await api.reminderCreate(target, title);
+    try {
+      window.localStorage.setItem(DEFAULT_LIST, target);
+    } catch {
+      /* forgets the choice; nothing else */
+    }
+  } else {
+    await api.noteCreate(target === DEFAULT_FOLDER ? null : target, title);
+  }
+  return "saved";
+}
 
 const stored = (key: string) => {
   try {
@@ -29,6 +66,7 @@ const stored = (key: string) => {
  * Escape leaves without making anything.
  */
 export function QuickCapture({ initial }: { initial: Kind }) {
+  const { t } = useI18n();
   const [kind, setKind] = useState<Kind>(initial);
   const [text, setText] = useState("");
   const [where, setWhere] = useState<PickerOption[] | null>(null);
@@ -43,13 +81,9 @@ export function QuickCapture({ initial }: { initial: Kind }) {
     // backend before the page could say it (intake.rs), it was always English.
     const title = kind === "note" ? t("quick.newNote") : t("quick.newReminder");
     document.title = title;
-    try {
-      const label = (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
-      if (label) void invoke("plugin:window|set_title", { label, value: title }).catch(() => {});
-    } catch {
-      // Not in a Tauri window.
-    }
-  }, [kind]);
+    const label = windowLabel();
+    if (label) void invoke("plugin:window|set_title", { label, value: title }).catch(() => {});
+  }, [kind, t]);
 
   // Asked for again from the launcher, perhaps for the other kind.
   useEffect(() => {
@@ -69,30 +103,22 @@ export function QuickCapture({ initial }: { initial: Kind }) {
     let live = true;
     setWhere(null);
     setError(null);
-    (async () => {
-      try {
-        if (kind === "reminder") {
-          const lists = (await api.reminderLists()).filter((l) => l.enabled);
-          if (!live) return;
-          const kept = stored(DEFAULT_LIST);
-          setWhere(lists.map((l) => ({ value: l.guid, label: l.title })));
-          setTarget(lists.some((l) => l.guid === kept) ? (kept as string) : (lists[0]?.guid ?? ""));
-        } else {
-          const folders = (await api.noteFolders()).filter((f) => f.guid !== TRASH_FOLDER && f.guid !== DEFAULT_FOLDER);
-          if (!live) return;
-          setWhere([{ value: DEFAULT_FOLDER, label: t("quick.notes") }, ...folders.map((f) => ({ value: f.guid, label: f.title }))]);
-          setTarget(DEFAULT_FOLDER);
-        }
-      } catch {
+    targetsFor(kind, t("quick.notes")).then(
+      (found) => {
+        if (!live) return;
+        setWhere(found.where);
+        setTarget(found.target);
+      },
+      () => {
         if (live) setWhere([]);
-      }
-    })();
+      },
+    );
     return () => {
       live = false;
     };
-  }, [kind]);
+  }, [kind, t]);
 
-  // Shown once in the page (window_ready, main.rs) — not after an animation frame, which a
+  // Shown once in the page (window_ready, lib.rs) — not after an animation frame, which a
   // hidden window never draws, so the capture waited out the three-second fallback.
   useEffect(() => {
     invoke("window_ready", { needsYou: true }).catch(() => {});
@@ -107,32 +133,13 @@ export function QuickCapture({ initial }: { initial: Kind }) {
     if (kind === "reminder" && !target) return;
     setState("saving");
     setError(null);
-    try {
-      // Started from the launcher, Skykeep may still be signing back in: done here first, so
-      // the write does not race it.
-      const status = await api.status();
-      if (!status.signedIn) {
-        const next = status.hasStoredSession ? await api.resume() : "signin";
-        if (next !== "library") {
-          setState("signin");
-          return;
-        }
-      }
-      if (kind === "reminder") {
-        await api.reminderCreate(target, title);
-        try {
-          window.localStorage.setItem(DEFAULT_LIST, target);
-        } catch {
-          /* forgets the choice; nothing else */
-        }
-      } else {
-        await api.noteCreate(target === DEFAULT_FOLDER ? null : target, title);
-      }
-      close();
-    } catch (err) {
-      setState("idle");
-      setError(String(err));
-    }
+    await capture(kind, target, title).then(
+      (done) => (done === "signin" ? setState("signin") : close()),
+      (err: unknown) => {
+        setState("idle");
+        setError(String(err));
+      },
+    );
   }
 
   return (

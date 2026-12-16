@@ -4,7 +4,7 @@
  * yet (screens are built the first time they are opened), so a request waits until its
  * screen takes it: at once if it is listening, or when it first comes up.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 /** `within`: where it lives, when the screen needs it to get there — a reminder's list, a
  * file's folder. `startNew`: not a thing to show but a new one to start there, with no `id` —
@@ -46,14 +46,13 @@ export function revealInAddress(asked: string): Reveal | null {
 
 /** A screen's part: `show` is called with each request meant for it, now or waiting. */
 export function useReveal(screen: string, show: (r: Reveal) => void) {
-  const latest = useRef(show);
-  latest.current = show;
+  const shown = useEffectEvent(show);
   useEffect(() => {
     const take = () => {
       const r = waiting.get(screen);
       if (!r) return;
       waiting.delete(screen);
-      latest.current(r);
+      shown(r);
     };
     take();
     const on = (e: Event) => {
