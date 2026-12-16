@@ -48,6 +48,10 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   # The tray icon (a StatusNotifierItem, spoken by the app over D-Bus).
   - --talk-name=org.kde.StatusNotifierWatcher
+  # The iPhone's notifications over Bluetooth LE (phone.rs, crates/quince-phone): BlueZ's adapter,
+  # devices, advertisement, pairing agent and GATT, as Tether's Flatpak has it.
+  - --system-talk-name=org.bluez
+  - --allow=bluetooth
   # Files saved from Drive and Photos land in ~/Downloads: the app writes there directly
   # (lib.rs, photos.rs: download_dir()), not through the file-chooser portal, so without this
   # every "save" fails inside the sandbox. Narrow and routinely accepted on Flathub; remove it

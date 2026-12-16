@@ -45,7 +45,7 @@ apps:
     command: usr/bin/skykeep
     desktop: usr/share/applications/Skykeep.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
     common-id: io.github.yashwanthkamireddi.Skykeep
@@ -59,42 +59,42 @@ apps:
     command: usr/bin/skykeep --app notes
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.Notes.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
   reminders:
     command: usr/bin/skykeep --app reminders
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.Reminders.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
   calendar:
     command: usr/bin/skykeep --app calendar
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.Calendar.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
   contacts:
     command: usr/bin/skykeep --app contacts
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.Contacts.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
   drive:
     command: usr/bin/skykeep --app drive
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.Drive.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
   photos:
     command: usr/bin/skykeep --app photos
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.Photos.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
   # Send to iPhone from the file manager's Open With (src-tauri/src/send.rs).
@@ -102,7 +102,7 @@ apps:
     command: usr/bin/skykeep --send-to-iphone
     desktop: usr/share/applications/io.github.yashwanthkamireddi.Skykeep.SendToiPhone.desktop
     extensions: [gnome]
-    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback]
+    plugs: [network, network-status, home, removable-media, password-manager-service, audio-playback, bluez]
     environment:
       WEBKIT_GST_USE_PLAYBIN3: "1"
 
