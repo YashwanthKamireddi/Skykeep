@@ -194,8 +194,8 @@ export function IPhonePane() {
               </div>
             )}
             {/* Replies go over a second permission on the iPhone (Message Access): said once here,
-                where the person looks, not only when a reply is refused. Linux only for now. */}
-            {paired && !onWindows && (
+                where the person looks, not only when a reply is refused. */}
+            {paired && (
               <p className="settings-hint phone-note">{t("phone.replyHint")}</p>
             )}
             {status === "noBluetooth" && view.snap && (

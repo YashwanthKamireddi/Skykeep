@@ -29,8 +29,11 @@ windows = { version = "0.62", features = [
     "Foundation_Collections",
     "Devices_Bluetooth",
     "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Bluetooth_Rfcomm",
     "Devices_Enumeration",
     "Devices_Radios",
+    "Networking",
+    "Networking_Sockets",
     "Storage_Streams",
     "System",
 ] }

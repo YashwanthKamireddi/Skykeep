@@ -73,6 +73,14 @@ impl Gatt {
     }
 }
 
+/// A reply waiting to be sent (Command::Reply).
+struct Reply {
+    from: String,
+    said: String,
+    text: String,
+    done: tokio::sync::oneshot::Sender<Result<(), String>>,
+}
+
 struct Supervisor {
     events: mpsc::UnboundedSender<Event>,
     signals: mpsc::UnboundedSender<Signal>,
@@ -118,6 +126,12 @@ pub async fn run(
     // Play, pause, next… for the iPhone's player, one at a time, in the order pressed.
     let mut remotes: std::collections::VecDeque<crate::ams::Remote> = Default::default();
     let mut remote: Pending<Result<(), WriteError>> = None;
+    // A reply on its way (windows_map.rs), one at a time; a second waits for the first.
+    let mut replies: std::collections::VecDeque<Reply> = Default::default();
+    let mut replying: Pending<()> = None;
+    // This computer's Message Notification Server, offered for as long as this runs: what makes
+    // the iPhone offer its messages here.
+    let _offered = crate::windows_map::offer_notifications().await;
     let mut setup: Pending<Result<(Gatt, Option<GattCharacteristic>), String>> = None;
     loop {
         if write.is_none() {
@@ -135,6 +149,24 @@ pub async fn run(
                 }
             } else {
                 remotes.clear();
+            }
+        }
+        if replying.is_none() {
+            if let Some(r) = replies.pop_front() {
+                let name = s
+                    .device
+                    .as_ref()
+                    .and_then(|d| d.Name().ok())
+                    .map(|n| n.to_string());
+                replying = Some(Box::pin(async move {
+                    let sent = match name {
+                        Some(name) => {
+                            crate::windows_map::reply(&name, &r.from, &r.said, &r.text).await
+                        }
+                        None => Err("notPaired".into()),
+                    };
+                    let _ = r.done.send(sent);
+                }));
             }
         }
         if setup.is_none() && s.connected && s.gatt.is_none() && Instant::now() >= s.setup_at {
@@ -167,8 +199,8 @@ pub async fn run(
                     s.find_at = Instant::now();
                 }
                 // Messages over Bluetooth's Message Access Profile are Linux's for now.
-                Some(Command::Reply { done, .. }) => {
-                    let _ = done.send(Err("unsupported".into()));
+                Some(Command::Reply { from, said, text, done }) => {
+                    replies.push_back(Reply { from, said, text, done });
                 }
                 Some(Command::CancelPair) => {
                     s.pairing = false;
@@ -184,6 +216,7 @@ pub async fn run(
                 s.publish();
             }
             _ = run_pending(&mut remote) => remote = None,
+            () = run_pending(&mut replying) => replying = None,
             result = run_pending(&mut setup) => {
                 setup = None;
                 match result {

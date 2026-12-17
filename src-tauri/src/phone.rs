@@ -66,7 +66,7 @@ pub fn asked(args: &[String]) -> Option<Asked> {
         for pair in query.split('&') {
             match pair.split_once('=') {
                 Some(("k", v)) => key = u64::from_str_radix(v, 16).ok(),
-                Some(("a", v)) if matches!(v, "pos" | "neg" | "copy") => {
+                Some(("a", v)) if matches!(v, "pos" | "neg" | "copy" | "reply") => {
                     action = Some(v.to_string())
                 }
                 Some(("x", v)) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
@@ -433,8 +433,7 @@ mod imp {
                 },
             ));
         }
-        // A message, answered from here as a Mac answers it (Message Access Profile, Linux).
-        #[cfg(target_os = "linux")]
+        // A message, answered from here as a Mac answers it (Message Access Profile).
         if n.app_id == "com.apple.MobileSMS" && has_sender(n) && !n.is_call() {
             buttons.push(("reply", words::REPLY.get().to_string()));
         }

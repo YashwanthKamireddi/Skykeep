@@ -19,6 +19,8 @@ pub mod map;
 pub mod session;
 #[cfg(windows)]
 pub mod windows;
+#[cfg(windows)]
+pub mod windows_map;
 
 pub use ancs::{Action, Category};
 pub use code::one_time_code;
