@@ -277,6 +277,8 @@
     "whatSkykeepTalksTo": "Con qué se conecta Skykeep",
     "apple": "Apple",
     "appleReachDesc": "y todas las direcciones que dependen de ellos, para tu iCloud. Estas conexiones no pueden llegar a nada más.",
+    "iphoneIcons": "Iconos de apps del iPhone",
+    "iphoneIconsReachDesc": "El App Store de Apple, para el icono de cada app del iPhone cuyas notificaciones llegan aquí. Solo se envía el identificador de la app, nada sobre ti.",
     "calendarAccounts": "Cuentas de calendario",
     "noCalendarAccounts": "Ninguna. Cada cuenta de Nextcloud o CalDAV que añadas suma aquí su propio servidor.",
     "calendarSubscriptions": "Suscripciones a calendarios",

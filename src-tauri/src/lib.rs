@@ -55,6 +55,8 @@ mod mount_photos;
 mod notes_cmds;
 mod outbox;
 mod phone;
+#[cfg(any(target_os = "linux", windows))]
+mod phone_icons;
 #[cfg(target_os = "linux")]
 mod phone_media;
 mod photo_cache;
@@ -3384,13 +3386,24 @@ fn save_subscriptions(
 /// only for an account kept there), the host of each calendar
 /// subscribed to, which only its own client can reach, and GitHub's release servers, which
 /// only the updater's client can reach (`quince_auth::releases::RELEASE_HOSTS`) — listed only
-/// for a copy that updates itself, since no other ever contacts them.
+/// for a copy that updates itself, since no other ever contacts them. And while the iPhone is
+/// on, the App Store's lookup and Apple's image servers, for its apps' icons (phone_icons.rs).
 #[derive(serde::Serialize)]
 struct Reach {
     accounts: Vec<String>,
     apple: Vec<&'static str>,
     subscribed: Vec<String>,
     updates: Vec<&'static str>,
+    iphone: Vec<&'static str>,
+}
+
+/// The hosts reached for the iPhone's apps' icons, while the iPhone is on.
+fn iphone_reach() -> Vec<&'static str> {
+    #[cfg(any(target_os = "linux", windows))]
+    if phone::phone_view().enabled {
+        return phone_icons::HOSTS.to_vec();
+    }
+    Vec::new()
 }
 
 #[tauri::command]
@@ -3422,6 +3435,7 @@ async fn network_reach(
         } else {
             Vec::new()
         },
+        iphone: iphone_reach(),
     })
 }
 

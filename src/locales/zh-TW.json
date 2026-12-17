@@ -277,6 +277,8 @@
     "whatSkykeepTalksTo": "Skykeep 的連線對象",
     "apple": "Apple",
     "appleReachDesc": "及其下的所有網址，用於你的 iCloud。這些連線無法連到其他任何地方。",
+    "iphoneIcons": "iPhone App 圖像",
+    "iphoneIconsReachDesc": "Apple 的 App Store，用於取得通知會傳到這裡的每個 iPhone App 的圖像。只會傳送 App 的識別碼，不會傳送任何關於你的資訊。",
     "calendarAccounts": "行事曆帳號",
     "noCalendarAccounts": "無。你新增 Nextcloud 或 CalDAV 帳號後，其伺服器會列在這裡。",
     "calendarSubscriptions": "行事曆訂閱",

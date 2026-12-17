@@ -1622,7 +1622,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "frost_choose":     (window.__frostChosen ??= []).push(args.frosted); window.__frost = { ...window.__frost, chosen: args.frosted }; return { now: false, possible: true, ...window.__frost };
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],
-          updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [] };
+          updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [],
+          iphone: window.__reachIphone ?? [] };
         // Skykeep's own updates (updates.rs). A test sets `window.__update` (an offer, an install
         // kind); Update and Restart plays the download, then the wait (`__updateHold`: "changes"
         // or "typing", lifted by setting it null), then installing. `__updateFail` fails the download.

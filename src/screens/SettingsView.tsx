@@ -1664,7 +1664,7 @@ function AlternateCalendarRow() {
   );
 }
 
-type Reach = { accounts: string[]; apple: string[]; subscribed: string[]; updates: string[] };
+type Reach = { accounts: string[]; apple: string[]; subscribed: string[]; updates: string[]; iphone: string[] };
 
 /** What Skykeep can reach, as its network locks hold it (`network_reach`). */
 function useReach(): Reach | null {
@@ -1734,6 +1734,14 @@ function ReachGroup({ onConnections }: { onConnections: () => void }) {
             )}
           </span>
         </div>
+        {reach.iphone.length > 0 && (
+          <div className="settings-row is-stacked">
+            <span className="settings-label">{t("settings.iphoneIcons")}</span>
+            <span className="settings-hint settings-hint-wrap">
+              <Hosts hosts={reach.iphone} />, {t("settings.iphoneIconsReachDesc")}
+            </span>
+          </div>
+        )}
         <AppsReachRow onOpen={onConnections} />
       </section>
     </>

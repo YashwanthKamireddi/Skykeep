@@ -221,7 +221,7 @@ export const api = {
   /** What waits to reach Apple, and what Apple turned down. */
   outboxStatus: () => invoke<OutboxStatus>("outbox_status"),
   /** What the network lock lets Skykeep reach: Apple's domains, and each subscribed calendar's host. */
-  networkReach: () => invoke<{ accounts: string[]; apple: string[]; subscribed: string[]; updates: string[] }>("network_reach"),
+  networkReach: () => invoke<{ accounts: string[]; apple: string[]; subscribed: string[]; updates: string[]; iphone: string[] }>("network_reach"),
   /** Skykeep's own updates, as this window shows them (updates.rs). */
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   /** Check for Updates, from Settings: a failure is said. */
