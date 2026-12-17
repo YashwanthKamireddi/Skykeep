@@ -1807,6 +1807,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           window.__phone = { ...(window.__phone ?? {}), previews: Boolean(args.on) };
           return window.__phone;
         case "phone_forget": return null;
+        case "phone_bluetooth_on": return null;
         case "phone_reply_info": return window.__replyView ?? { from: "Asha Rao", said: "Are we still on for dinner tonight?", face: null };
         case "phone_reply_send": if (window.__replyFail) throw window.__replyFail; return null;
         case "phone_reply_close": return null;

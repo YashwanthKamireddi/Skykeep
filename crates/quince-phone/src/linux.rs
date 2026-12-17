@@ -260,6 +260,7 @@ impl Supervisor {
                     Some(Command::Pair) => self.pair().await,
                     Some(Command::CancelPair) => self.end_pairing(),
                     Some(Command::Forget) => self.forget().await,
+                    Some(Command::PowerOn) => self.power_on().await,
                     Some(Command::Reply { from, said, text, done }) => {
                         let address = self.target.as_deref().and_then(address_of);
                         let (session, adapter) = (self.session_bt.clone(), self.adapter.clone());
@@ -620,6 +621,18 @@ impl Supervisor {
         }
     }
 
+    /// The adapter powered, as the desktop's Bluetooth switch does; a soft block (the desktop's
+    /// own off switch, or airplane mode) lifted first, as that switch lifts it. A hardware switch
+    /// can't be, and stays off.
+    async fn power_on(&mut self) {
+        if self.adapter.set_powered(true).await.is_err() {
+            unblock_bluetooth();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let _ = self.adapter.set_powered(true).await;
+        }
+        self.refresh().await;
+    }
+
     /// The iPhone's pairing removed from this computer: its link closed, and BlueZ told to
     /// forget it (keys and all), so pairing again starts afresh.
     async fn forget(&mut self) {
@@ -866,6 +879,17 @@ async fn run_pending<T>(slot: &mut Pending<T>) -> T {
     match slot {
         Some(f) => f.as_mut().await,
         None => std::future::pending().await,
+    }
+}
+
+/// Bluetooth's soft block lifted for every adapter (`rfkill unblock bluetooth`): one event
+/// written to /dev/rfkill, which the session's user may write (logind grants it).
+fn unblock_bluetooth() {
+    use std::io::Write as _;
+    // struct rfkill_event: idx (u32), type (2 = Bluetooth), op (3 = change all), soft, hard.
+    let event = [0u8, 0, 0, 0, 2, 3, 0, 0];
+    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open("/dev/rfkill") {
+        let _ = f.write_all(&event);
     }
 }
 

@@ -2542,7 +2542,9 @@
     "forget": "忽略此 iPhone",
     "forgetTitle": "要忽略“{name}”吗？",
     "forgetBody": "它的通知将不再出现在这里。要再次使用，请重新配对。另外请在 iPhone 的“设置 › 蓝牙”中轻点这台电脑旁的 ⓘ，然后轻点“忽略此设备”。",
-    "forgetAction": "忽略设备"
+    "forgetAction": "忽略设备",
+    "bluetoothOn": "打开蓝牙",
+    "replyHint": "直接在通知中回复信息。首次使用时，请在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“显示通知”。"
   },
   "reply": {
     "to": "回复 {name}",

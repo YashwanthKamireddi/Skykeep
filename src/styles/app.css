@@ -2261,6 +2261,7 @@
 .phone-apps > .settings-hint { margin: 0 14px; }
 .phone-app { gap: 10px; }
 .phone-forget { justify-content: flex-start; }
+.phone-note { margin: 2px 14px 0; line-height: 1.45; }
 .phone-forget > .quiet.is-danger { color: var(--danger); }
 .phone-app-icon { width: 22px; height: 22px; flex: none; border-radius: 5px; background: var(--fill); }
 .phone-app-icon.is-blank { display: grid; place-items: center; color: var(--text-2); }

@@ -48,6 +48,9 @@
   <Capabilities>
     <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
+    <!-- The iPhone over Bluetooth (quince-phone): its radio turned on from Settings › iPhone. -->
+    <DeviceCapability Name="bluetooth" />
+    <DeviceCapability Name="radios" />
   </Capabilities>
 
   <Applications>

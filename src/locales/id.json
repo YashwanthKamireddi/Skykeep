@@ -2542,7 +2542,9 @@
     "forget": "Lupakan iPhone Ini",
     "forgetTitle": "Lupakan “{name}”?",
     "forgetBody": "Pemberitahuannya tidak akan masuk ke sini lagi. Untuk memakainya lagi, pasangkan lagi. Di iPhone, ketuk juga ⓘ di samping komputer ini di Pengaturan › Bluetooth, lalu Lupakan Perangkat Ini.",
-    "forgetAction": "Lupakan Perangkat"
+    "forgetAction": "Lupakan Perangkat",
+    "bluetoothOn": "Nyalakan Bluetooth",
+    "replyHint": "Balas pesan langsung dari pemberitahuannya. Pertama kali, di iPhone buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan."
   },
   "reply": {
     "to": "Balas {name}",

@@ -1014,6 +1014,13 @@ pub async fn phone_set_previews(
     Ok(phone_view())
 }
 
+/// This computer's Bluetooth turned on (Settings › iPhone, while it is off).
+#[tauri::command]
+pub fn phone_bluetooth_on() {
+    #[cfg(any(target_os = "linux", windows))]
+    imp::send(quince_phone::Command::PowerOn);
+}
+
 /// Forget the paired iPhone: its pairing removed from this computer.
 #[tauri::command]
 pub fn phone_forget() {

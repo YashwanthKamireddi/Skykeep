@@ -1901,6 +1901,7 @@ export const phoneApi = {
   apps: () => invoke<PhoneApp[]>("phone_apps"),
   setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
   forget: () => invoke<void>("phone_forget"),
+  bluetoothOn: () => invoke<void>("phone_bluetooth_on"),
   replyInfo: (key: string) => invoke<ReplyView>("phone_reply_info", { key }),
   replySend: (key: string, text: string) => invoke<void>("phone_reply_send", { key, text }),
   replyClose: () => invoke<void>("phone_reply_close"),

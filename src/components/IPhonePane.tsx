@@ -186,6 +186,18 @@ export function IPhonePane() {
                 </div>
               )}
             </div>
+            {status === "noBluetooth" && !view.snap && (
+              <div className="connect-actions">
+                <button className="quiet" onClick={() => void phoneApi.bluetoothOn().catch(() => {})}>
+                  {t("phone.bluetoothOn")}
+                </button>
+              </div>
+            )}
+            {/* Replies go over a second permission on the iPhone (Message Access): said once here,
+                where the person looks, not only when a reply is refused. Linux only for now. */}
+            {paired && !onWindows && (
+              <p className="settings-hint phone-note">{t("phone.replyHint")}</p>
+            )}
             {status === "noBluetooth" && view.snap && (
             <div className="phone-snap">
               <span className="settings-hint">{t("phone.snapConnect")}</span>

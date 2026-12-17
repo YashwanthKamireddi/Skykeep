@@ -51,6 +51,8 @@ pub enum Command {
         text: String,
         done: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
+    /// This computer's Bluetooth turned on, as the system's own switch does.
+    PowerOn,
     /// Stop altogether.
     Stop,
 }

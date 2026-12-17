@@ -2542,7 +2542,9 @@
     "forget": "Omitir este iPhone",
     "forgetTitle": "¿Omitir “{name}”?",
     "forgetBody": "Sus notificaciones dejarán de llegar aquí. Para volver a usarlo, enlázalo de nuevo. En el iPhone, toca también ⓘ junto a este ordenador en Ajustes › Bluetooth y luego Omitir dispositivo.",
-    "forgetAction": "Omitir dispositivo"
+    "forgetAction": "Omitir dispositivo",
+    "bluetoothOn": "Activar Bluetooth",
+    "replyHint": "Responde a un mensaje desde su notificación. La primera vez, en el iPhone abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones."
   },
   "reply": {
     "to": "Responder a {name}",

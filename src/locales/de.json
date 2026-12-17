@@ -2542,7 +2542,9 @@
     "forget": "Dieses iPhone ignorieren",
     "forgetTitle": "„{name}“ ignorieren?",
     "forgetBody": "Seine Mitteilungen kommen hier nicht mehr an. Um es wieder zu nutzen, kopple es erneut. Tippe auf dem iPhone außerdem unter Einstellungen › Bluetooth auf ⓘ neben diesem Computer und dann auf „Dieses Gerät ignorieren“.",
-    "forgetAction": "Gerät ignorieren"
+    "forgetAction": "Gerät ignorieren",
+    "bluetoothOn": "Bluetooth einschalten",
+    "replyHint": "Antworte auf eine Nachricht direkt aus ihrer Mitteilung. Beim ersten Mal: Öffne auf dem iPhone Einstellungen › Bluetooth, tippe auf ⓘ neben diesem Computer und aktiviere „Mitteilungen anzeigen“."
   },
   "reply": {
     "to": "{name} antworten",

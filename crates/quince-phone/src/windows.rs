@@ -162,6 +162,10 @@ pub async fn run(
                 Some(Command::Pair) => s.pair(),
                 Some(Command::Media(r)) => remotes.push_back(r),
                 Some(Command::Forget) => s.forget().await,
+                Some(Command::PowerOn) => {
+                    power_on().await;
+                    s.find_at = Instant::now();
+                }
                 // Messages over Bluetooth's Message Access Profile are Linux's for now.
                 Some(Command::Reply { done, .. }) => {
                     let _ = done.send(Err("unsupported".into()));
@@ -254,6 +258,12 @@ impl Supervisor {
             } else {
                 FIND_EVERY
             };
+        // Bluetooth turned off (Settings, Action Center, airplane mode) or absent: said as that,
+        // not as "no iPhone paired".
+        if !radio_on().await {
+            self.set_status(Status::NoBluetooth);
+            return;
+        }
         match paired_iphone().await {
             Some(device) => {
                 self.pairing = false;
@@ -371,6 +381,31 @@ impl Supervisor {
                 self.media_gone();
                 self.set_status(Status::Away);
             }
+        }
+    }
+}
+
+/// The Bluetooth radio, when this computer has one.
+async fn bluetooth_radio() -> Option<windows::Devices::Radios::Radio> {
+    let adapter = windows::Devices::Bluetooth::BluetoothAdapter::GetDefaultAsync()
+        .ok()?
+        .await
+        .ok()?;
+    adapter.GetRadioAsync().ok()?.await.ok()
+}
+
+async fn radio_on() -> bool {
+    bluetooth_radio()
+        .await
+        .and_then(|r| r.State().ok())
+        .is_some_and(|s| s == windows::Devices::Radios::RadioState::On)
+}
+
+/// Bluetooth turned on, as the quick setting does.
+async fn power_on() {
+    if let Some(radio) = bluetooth_radio().await {
+        if let Ok(op) = radio.SetStateAsync(windows::Devices::Radios::RadioState::On) {
+            let _ = op.await;
         }
     }
 }

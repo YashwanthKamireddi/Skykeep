@@ -8693,6 +8693,7 @@ macro_rules! with_commands {
                 phone::phone_reply_send,
                 phone::phone_reply_close,
                 phone::phone_forget,
+                phone::phone_bluetooth_on,
                 phone::phone_app_set_allowed,
                 phone::phone_pair,
                 phone::phone_cancel_pair,

@@ -2542,7 +2542,9 @@
     "forget": "Forget This iPhone",
     "forgetTitle": "Forget “{name}”?",
     "forgetBody": "Its notifications stop coming here. To use it again, pair it again. On the iPhone, also tap ⓘ next to this computer in Settings › Bluetooth, then Forget This Device.",
-    "forgetAction": "Forget Device"
+    "forgetAction": "Forget Device",
+    "bluetoothOn": "Turn On Bluetooth",
+    "replyHint": "Reply to a message from its notification. The first time, on your iPhone open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications."
   },
   "reply": {
     "to": "Reply to {name}",

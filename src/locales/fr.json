@@ -2542,7 +2542,9 @@
     "forget": "Oublier cet iPhone",
     "forgetTitle": "Oublier « {name} » ?",
     "forgetBody": "Ses notifications n’arriveront plus ici. Pour l’utiliser à nouveau, jumelez-le de nouveau. Sur l’iPhone, touchez aussi ⓘ à côté de cet ordinateur dans Réglages › Bluetooth, puis Oublier cet appareil.",
-    "forgetAction": "Oublier l’appareil"
+    "forgetAction": "Oublier l’appareil",
+    "bluetoothOn": "Activer le Bluetooth",
+    "replyHint": "Répondez à un message depuis sa notification. La première fois, sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications."
   },
   "reply": {
     "to": "Répondre à {name}",
