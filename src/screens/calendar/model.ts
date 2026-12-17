@@ -254,8 +254,11 @@ export function daysOf(event: CalendarEvent): [Date, Date] {
  * All-day events, and timed ones of a day or more. An overnight event — eleven to one — is
  * a block on each of the two days it touches, which is how Calendar draws it.
  */
-export const spansDays = (event: CalendarEvent) =>
+export const spansDays = (event: Pick<CalendarEvent, "allDay" | "startsAt" | "endsAt">) =>
   event.allDay || event.endsAt - event.startsAt >= 24 * 3600;
+
+/** The layout's name for the event being made, which has no guid yet. */
+export const PENDING = "\u0000pending";
 
 /** One bar in a week row: the columns it covers and the lane it sits in. */
 type Span = {
@@ -272,6 +275,9 @@ type Span = {
 /**
  * The bars of one week: each all-day or multi-day event, cut to the week, stacked into the
  * lowest lane where it collides with nothing — so a three-day trip is one bar, not three.
+ *
+ * The event being made keeps the top lane: dragged out over more days it would otherwise
+ * change lanes under the pointer, and in a full week of Month go under "N more" unseen.
  */
 export function weekSpans(events: CalendarEvent[], weekStart: Date): Span[] {
   const weekEnd = addDays(weekStart, 6);
@@ -285,6 +291,7 @@ export function weekSpans(events: CalendarEvent[], weekStart: Date): Span[] {
     // Longest first, then earliest: how Apple stacks them.
     .sort(
       (a, b) =>
+        Number(b.event.guid === PENDING) - Number(a.event.guid === PENDING) ||
         b.last.getTime() - b.first.getTime() - (a.last.getTime() - a.first.getTime()) ||
         a.first.getTime() - b.first.getTime() ||
         a.event.title.localeCompare(b.event.title)
@@ -325,6 +332,23 @@ type Placed = {
 type Mark = { id: string; top: number; length: number };
 type PlacedMark = Mark & { column: number; columns: number };
 
+/** The part of a timed event that falls on `day`, in minutes from its midnight; none, null. */
+export function partOn(event: { startsAt: number; endsAt: number }, day: Date): { top: number; length: number } | null {
+  const start = seconds(midnight(day));
+  const end = seconds(addDays(day, 1));
+  if (event.endsAt <= start || event.startsAt >= end) return null;
+  // Minutes on the clock, as the hour labels count them — the day's end its 24:00. Counted
+  // as time gone since midnight, every block after the clock moved sat an hour off its label
+  // on the two days a year it does.
+  const onClock = (s: number) => {
+    if (s >= end) return 24 * 60;
+    const d = dateOf(s);
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  };
+  const top = onClock(Math.max(event.startsAt, start));
+  return { top, length: onClock(Math.min(Math.max(event.endsAt, event.startsAt), end)) - top };
+}
+
 /**
  * The timed events of one day, placed and set side by side where they overlap.
  *
@@ -349,29 +373,15 @@ export function placeDayWith(
    *  quarter-hour call and the one after it were set one above the other and drawn overlapping. */
   minLength = 15,
 ): { events: Placed[]; marks: PlacedMark[] } {
-  const start = seconds(midnight(day));
-  const end = seconds(addDays(day, 1));
-  // Minutes on the clock, as the hour labels count them — the day's end its 24:00. Counted
-  // as time gone since midnight, every block after the clock moved sat an hour off its label
-  // on the two days a year it does.
-  const onClock = (s: number) => {
-    if (s >= end) return 24 * 60;
-    const d = dateOf(s);
-    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
-  };
   type Item = { top: number; length: number; column: number; columns: number } & (
     | { kind: "event"; event: CalendarEvent }
     | { kind: "mark"; mark: Mark }
   );
   const items: Item[] = [
-    ...events
-      .filter((e) => !spansDays(e) && e.endsAt > start && e.startsAt < end)
-      .map((event): Item => {
-        const from = Math.max(event.startsAt, start);
-        const to = Math.min(Math.max(event.endsAt, event.startsAt), end);
-        const top = onClock(from);
-        return { kind: "event", event, top, length: Math.max(onClock(to) - top, minLength), column: 0, columns: 1 };
-      }),
+    ...events.flatMap((event): Item[] => {
+      const on = spansDays(event) ? null : partOn(event, day);
+      return on ? [{ kind: "event", event, top: on.top, length: Math.max(on.length, minLength), column: 0, columns: 1 }] : [];
+    }),
     ...marks.map((mark): Item => ({ kind: "mark", mark, top: mark.top, length: mark.length, column: 0, columns: 1 })),
   ].sort((a, b) => a.top - b.top || b.length - a.length);
 
@@ -405,6 +415,25 @@ export function placeDayWith(
 
 /** Snap a number of minutes to the nearest quarter hour, as dragging in Calendar does. */
 export const snap = (minutes: number, step = 15) => Math.round(minutes / step) * step;
+
+/** The days dragged over from `a` to `b`, whichever comes first, as an all-day event holds
+ *  them: from the first one's midnight to the midnight after the last. */
+export function allDayOver(a: Date, b: Date): { startsAt: number; endsAt: number } {
+  const [first, last] = a <= b ? [a, b] : [b, a];
+  return { startsAt: seconds(midnight(first)), endsAt: seconds(addDays(last, 1)) };
+}
+
+/** A place on Week's hours: the column of a day shown, and the minutes into that day. */
+export type HourPoint = { column: number; minutes: number };
+
+/**
+ * The time dragged out from the quarter hour pressed to the one the pointer is at: down or up
+ * a day, or across to another, as in Calendar. The quarter hour pressed always stays in it.
+ */
+export function timeOver(pressed: HourPoint, to: HourPoint): { start: HourPoint; end: HourPoint } {
+  const on = to.column - pressed.column || to.minutes - pressed.minutes;
+  return on > 0 ? { start: pressed, end: to } : { start: to, end: { ...pressed, minutes: pressed.minutes + 15 } };
+}
 
 /** "9 AM", "Noon", "3 PM" — the hour labels in the viewer's own clock. */
 export function hourLabel({ t, timeText, twelveHourClock }: Words, hour: number, twelve = twelveHourClock()): string {

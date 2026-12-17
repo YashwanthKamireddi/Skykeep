@@ -962,7 +962,7 @@
 .cx-item.is-picked { background: color-mix(in srgb, var(--cal, var(--text)) 18%, transparent); }
 .cx-item.is-carried, .cx-bar-event.is-carried { opacity: 0.45; }
 .cal-grid.is-carrying { cursor: grabbing; }
-.cal-grid.is-carrying .cx-item, .cal-grid.is-carrying .cx-bar-event { pointer-events: none; }
+.cal-grid:is(.is-carrying, .is-making) :is(.cx-item, .cx-bar-event) { pointer-events: none; }
 .cx-day.is-drop { background: color-mix(in srgb, var(--sk-blue) 12%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sk-blue) 55%, transparent); }
 .cx-block-grip.is-top { top: 0; bottom: auto; height: 4px; }
 

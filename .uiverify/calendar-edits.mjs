@@ -74,6 +74,45 @@ ok(s.length === 3 && s[2].guid === "e3" && s[2].startsAt === sprintAt + 2 * 8640
   `dragged two days on  ${JSON.stringify(s[2] && { g: s[2].guid, d: (s[2].startsAt - sprintAt) / 3600 })}`);
 ok(await page.getByRole("dialog").count() === 0, "a drag does not open the event");
 
+// Month: dragged from a free part of one day to another, a new event across them, all day.
+// In the weeks of the page today's events are not in, whatever today is, so each press is on a free part.
+const cellOf = (i) => page.locator(`[data-cell="${i}"]`);
+const todayCell = Number(await page.locator("[data-cell]", { has: page.locator(".cx-daynum.is-today") }).getAttribute("data-cell"));
+const free = todayCell < 21 ? 28 : 0;
+const dayAt = (i) => page.evaluate((i) => {
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(1);
+  const first = document.querySelector('[data-cell="0"] .cx-day-hit').getAttribute("aria-label");
+  const named = new Intl.DateTimeFormat("en-US", { dateStyle: "full" });
+  while (!first.startsWith(named.format(d))) d.setDate(d.getDate() - 1);
+  d.setDate(d.getDate() + i);
+  return d.getTime() / 1000;
+}, i);
+const acrossDays = async (from, to, end) => {
+  const [a, b] = [await cellOf(from).boundingBox(), await cellOf(to).boundingBox()];
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height - 6);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height - 6, { steps: 8 });
+  await end();
+  await page.waitForTimeout(300);
+};
+const newBar = page.locator(".cal-grid .cx-bar-event.is-draft");
+await acrossDays(free + 1, free + 4, async () => {
+  ok(await newBar.count() === 1, "the new event's bar is drawn as it is dragged out");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+ok(await newBar.count() === 0 && await page.getByRole("dialog").count() === 0, "Escape calls it off");
+// Backwards, and over a week's end: the first day is the earlier one.
+await acrossDays(free + 8, free + 5, () => page.mouse.up());
+ok(await newBar.count() === 2, "let go, its bar stays in both weeks while it is named");
+await page.keyboard.type("Trip");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(300);
+s = await saves();
+const trip = [await dayAt(free + 5), await dayAt(free + 9)];
+ok(s.length === 4 && s[3].guid === null && s[3].title === "Trip" && s[3].allDay && s[3].startsAt === trip[0] && s[3].endsAt === trip[1],
+  `dragged over four days it is one all-day event  ${JSON.stringify(s[3])}`);
+
 // Its menu moves it to another calendar.
 await page.locator(".cx-item", { hasText: "Design review" }).click({ button: "right" });
 await page.getByRole("menuitem", { name: "Calendar" }).hover();

@@ -44,6 +44,7 @@ import { DavServerForm, NextcloudForm } from "../../components/DavForms";
 import {
   addDays,
   addDaysIn,
+  allDayOver,
   endAfter,
   allZones,
   clock,
@@ -56,6 +57,8 @@ import {
   isWeekend,
   monthDays,
   onWeekChange,
+  partOn,
+  PENDING,
   placeDayWith,
   sameClockIn,
   sameDay,
@@ -63,6 +66,8 @@ import {
   snap,
   spansDays,
   startOfWeek,
+  timeOver,
+  type HourPoint,
   wallIn,
   weekNumber,
   weekShown,
@@ -2144,6 +2149,8 @@ export function CalendarView() {
             onSelect={setSelected}
             onOpen={openEvent}
             onCreate={createInMonth}
+            onCreateOver={newAt}
+            pending={pending}
             onMore={showDay}
             canWrite={canWrite}
             onMoveDays={moveDays}
@@ -2391,6 +2398,14 @@ const MiniMonth = memo(function MiniMonth({
 
 /* ---- month ------------------------------------------------------------------------ */
 
+/** A new event being named in the popover, held in the view where it was made. */
+type Pending = { startsAt: number; endsAt: number; title: string; allDay: boolean };
+/** Its bar, laid out among the events'. */
+const pendingBar = (startsAt: number, endsAt: number): CalendarEvent => ({
+  guid: PENDING, calendarGuid: "", title: "", location: null, startsAt, endsAt,
+  allDay: true, timezone: null, url: null, notes: null, etag: null,
+});
+
 type Item =
   | { kind: "event"; at: number; event: CalendarEvent }
   | { kind: "reminder"; at: number; reminder: Reminder };
@@ -2405,6 +2420,8 @@ const MonthView = memo(function MonthView({
   onSelect,
   onOpen,
   onCreate,
+  onCreateOver,
+  pending,
   onMore,
   canWrite,
   onMoveDays,
@@ -2422,6 +2439,10 @@ const MonthView = memo(function MonthView({
   onSelect: (d: Date) => void;
   onOpen: (e: CalendarEvent, at: Anchor) => void;
   onCreate: (d: Date, at: Anchor) => void;
+  /** The days dragged over: one event across all of them. */
+  onCreateOver: (startsAt: number, endsAt: number, allDay: boolean, at: Anchor) => void;
+  /** A new event being named in the popover: across days, its bar stays where it was made. */
+  pending: Pending | null;
   onMore: (d: Date) => void;
   canWrite: (calendarGuid: string) => boolean;
   /** An event dragged to another day: moved that many days, its clock time kept. */
@@ -2438,67 +2459,112 @@ const MonthView = memo(function MonthView({
   const listColour = useListColour();
   const showReminder = useShowReminder();
 
-  /*
-   * Dragging an event to another day, as in Calendar's Month: pressed and moved a few pixels
-   * it is carried, the day under the pointer is marked, and let go there it moves by that
-   * many days. Followed from the window, and ended by a move with no button held — WebKitGTK
-   * did not always deliver the release (see TimeGrid).
-   */
-  const [carry, setCarry] = useState<{ guid: string; over: number } | null>(null);
-  const carried = useRef<{ event: CalendarEvent; from: number; x: number; y: number; over: number; moved: boolean } | null>(null);
   const swallowClick = useRef(false);
+  /** The click that ends a drag is not a click on what it ended over. */
+  const notAClick = () => {
+    swallowClick.current = true;
+    window.setTimeout(() => (swallowClick.current = false), 0);
+  };
   const cellAt = (x: number, y: number) => {
     // Under whatever is drawn over the day — a bar, the event being carried.
     const el = document.elementsFromPoint(x, y).find((n) => n.hasAttribute("data-cell"));
     return el ? Number(el.getAttribute("data-cell")) : null;
   };
-  const startCarry = (e: React.PointerEvent, event: CalendarEvent) => {
-    if (e.button !== 0 || !canWrite(event.calendarGuid)) return;
+  /*
+   * A press followed from day to day: `reached` each day the pointer comes to once it has moved
+   * a few pixels, then `ended` with the day it was let go on, or null when it was called off.
+   * Followed from the window, and ended by a move with no button held — WebKitGTK did not
+   * always deliver the release (see TimeGrid).
+   */
+  const followDays = (
+    e: React.PointerEvent,
+    reached: (over: number, from: number) => void,
+    ended: (over: number | null, from: number) => void,
+  ) => {
     const from = cellAt(e.clientX, e.clientY);
-    if (from === null) return;
-    carried.current = { event, from, x: e.clientX, y: e.clientY, over: from, moved: false };
-    const stop = () => {
+    if (e.button !== 0 || from === null) return;
+    const { clientX, clientY } = e;
+    let over: number | null = null;
+    const finish = (commit: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", cancel);
       window.removeEventListener("keydown", key, true);
-    };
-    const finish = (commit: boolean) => {
-      const c = carried.current;
-      carried.current = null;
-      stop();
-      setCarry(null);
-      if (!c?.moved) return;
-      // The click that ends a drag is not a click on the event.
-      swallowClick.current = true;
-      window.setTimeout(() => (swallowClick.current = false), 0);
-      if (commit && c.over !== c.from) onMoveDays(c.event, c.over - c.from);
+      if (over !== null) ended(commit ? over : null, from);
     };
     const move = (ev: PointerEvent) => {
-      const c = carried.current;
-      if (!c) return;
       if (ev.buttons === 0) return finish(true);
-      if (!c.moved && Math.hypot(ev.clientX - c.x, ev.clientY - c.y) < 5) return;
-      const first = !c.moved;
-      c.moved = true;
-      const over = cellAt(ev.clientX, ev.clientY) ?? c.over;
-      if (over !== c.over || first) {
-        c.over = over;
-        setCarry({ guid: c.event.guid, over });
-      }
+      if (over === null && Math.hypot(ev.clientX - clientX, ev.clientY - clientY) < 5) return;
+      const now = cellAt(ev.clientX, ev.clientY) ?? over ?? from;
+      if (now === over) return;
+      over = now;
+      reached(now, from);
     };
     const up = () => finish(true);
     const cancel = () => finish(false);
     const key = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape" && carried.current?.moved) {
+      if (ev.key === "Escape" && over !== null) {
         ev.stopPropagation();
         finish(false);
       }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
     window.addEventListener("blur", cancel);
     window.addEventListener("keydown", key, true);
+  };
+
+  /*
+   * Dragging an event to another day, as in Calendar's Month: the day under the pointer is
+   * marked, and let go there the event moves by that many days.
+   */
+  const [carry, setCarry] = useState<{ guid: string; over: number } | null>(null);
+  const startCarry = (e: React.PointerEvent, event: CalendarEvent) => {
+    if (!canWrite(event.calendarGuid)) return;
+    followDays(
+      e,
+      (over) => setCarry({ guid: event.guid, over }),
+      (over, from) => {
+        setCarry(null);
+        notAClick();
+        if (over !== null && over !== from) onMoveDays(event, over - from);
+      },
+    );
+  };
+
+  /*
+   * Dragging from a free part of one day to another makes an event across them, as in
+   * Calendar's Month: its bar grows day by day under the pointer, over as many weeks as it
+   * takes, and let go there it is named. Only once another day is reached: a click that slips
+   * a little is still a click on its day.
+   */
+  const [making, setMaking] = useState<{ from: number; to: number } | null>(null);
+  const startMaking = (e: React.PointerEvent) => {
+    let begun = false;
+    followDays(
+      e,
+      (over, from) => {
+        if (over !== from) begun = true;
+        if (begun) setMaking({ from: Math.min(from, over), to: Math.max(from, over) });
+      },
+      (over, from) => {
+        if (!begun) return;
+        setMaking(null);
+        notAClick();
+        if (over === null) return;
+        const { startsAt, endsAt } = allDayOver(days[from], days[over]);
+        onCreateOver(startsAt, endsAt, true, besideDays(Math.min(from, over), Math.max(from, over), over));
+      },
+    );
+  };
+  /** Beside the bar over `from` to `to`, in the week `over` is in: the popover must not cover it. */
+  const besideDays = (from: number, to: number, over: number): Anchor => {
+    const week = over - (over % 7);
+    const box = (n: number) => grid.current?.querySelector(`[data-cell="${n}"]`)?.getBoundingClientRect() ?? new DOMRect();
+    const last = box(Math.min(to, week + 6));
+    return { x: last.right, y: last.top + 26, left: box(Math.max(from, week)).left };
   };
   const eventHandlers = (event: CalendarEvent) => ({
     onPointerDown: (e: React.PointerEvent) => startCarry(e, event),
@@ -2564,6 +2630,9 @@ const MonthView = memo(function MonthView({
   }, []);
 
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));
+  // The event being made, dragged out or named, has its bar among the others'.
+  const draft = making ? allDayOver(days[making.from], days[making.to]) : pending && spansDays(pending) ? pending : null;
+  const barred = draft ? [...events, pendingBar(draft.startsAt, draft.endsAt)] : events;
   return (
     <div className="cx-month">
       <div className="cx-weekdays" aria-hidden="true">
@@ -2571,13 +2640,14 @@ const MonthView = memo(function MonthView({
           <span key={d.getDay()}>{weekdayShort(words, d)}</span>
         ))}
       </div>
-      <div className={`cal-grid${carry ? " is-carrying" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
+      <div className={`cal-grid${carry ? " is-carrying" : ""}${making ? " is-making" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
         {weeks.map((row, w) => {
-          const all = weekSpans(events, row[0]);
+          const all = weekSpans(barred, row[0]);
           // Only the lanes that fit under the dates are drawn: in a short week the rest ran on
           // over the weeks below. With any left over, one line stays free for "N more" — the
-          // day opens with every bar in its all-day row.
-          const fit = all.some((s) => s.lane >= rows) ? rows - 1 : rows;
+          // day opens with every bar in its all-day row. The event being made, in the top lane, is
+          // drawn even where there is room for nothing else.
+          const fit = Math.max(all.some((s) => s.lane >= rows) ? rows - 1 : rows, all.some((s) => s.event.guid === PENDING) ? 1 : 0);
           const spans = all.filter((s) => s.lane < fit);
           return (
             <div className="cx-week" role="row" key={w}>
@@ -2622,7 +2692,8 @@ const MonthView = memo(function MonthView({
                         const date = dateText(day, { dateStyle: "full" }) + (alt ? `, ${alt.full}` : "");
                         return list.length ? t(`calendar.dayItems${plural(list.length)}`, { date, count: list.length }) : date;
                       })()}
-                      onClick={() => onSelect(day)}
+                      onPointerDown={startMaking}
+                      onClick={() => !swallowClick.current && onSelect(day)}
                       onDoubleClick={(e) => onCreate(day, { x: e.clientX, y: e.clientY })}
                       onKeyDown={(e) => onKey(e, day)}
                       onBlur={() => (focused.current = false)}
@@ -2687,7 +2758,19 @@ const MonthView = memo(function MonthView({
                   lays out as if it were not there, so they keep the week as their frame. */}
               {spans.length > 0 && (
               <div className="cx-week-bars" role="gridcell" aria-label={t("ui.acrossDays")}>
-              {spans.map((s) => (
+              {spans.map((s) => s.event.guid === PENDING ? (
+                <span
+                  key={PENDING}
+                  className={`cx-bar-event is-draft${s.continuesLeft ? " from-before" : ""}${s.continuesRight ? " to-after" : ""}`}
+                  style={{
+                    left: `calc(${(s.from / 7) * 100}% + 3px)`,
+                    width: `calc(${((s.to - s.from + 1) / 7) * 100}% - 6px)`,
+                    top: `${26 + s.lane * LANE}px`,
+                  }}
+                >
+                  {(!making && pending?.title.trim()) || t("calendar.newEvent")}
+                </span>
+              ) : (
                 <button
                   key={`${s.event.guid}-${dayKey(row[0])}`}
                   data-event={s.event.guid}
@@ -2721,8 +2804,12 @@ const MonthView = memo(function MonthView({
 /* ---- week and day ------------------------------------------------------------------- */
 
 type Drag =
-  /** `anchor` is the quarter hour pressed: the drag runs from it up or down, as in Calendar. */
-  | { kind: "create"; day: Date; column: number; anchor: number; from: number; to: number }
+  /** `pressed` is the quarter hour pressed: the drag runs from it up or down, or across to
+   *  another day, as in Calendar. */
+  | { kind: "create"; pressed: HourPoint; start: HourPoint; end: HourPoint }
+  /** A new event dragged out along the all-day row, from the column pressed to the one it has
+   *  reached. `begun` once that was another: a click there makes nothing. */
+  | { kind: "span"; pressed: number; over: number; begun: boolean }
   /** `column` is the day the event was taken from, so it can be carried only to days shown. */
   /** `startY` is where it was pressed in the grid's own height (the pointer plus the scroll),
    *  so the hours scrolled past while it is held count as hours moved. */
@@ -2769,7 +2856,7 @@ const TimeGrid = memo(function TimeGrid({
   onPickDay: (d: Date) => void;
   /** A new event being named in the popover, held on the grid where it was made — in the
    *  all-day row when it is all-day. */
-  pending?: { startsAt: number; endsAt: number; title: string; allDay: boolean } | null;
+  pending?: Pending | null;
   onMenu: (e: CalendarEvent, at: { x: number; y: number }) => void;
   picked: string | null;
   weekNumbers: boolean;
@@ -2791,16 +2878,14 @@ const TimeGrid = memo(function TimeGrid({
   const keptDays = useMemo(() => daysKey.split(",").map(dayOfKey), [daysKey]);
   // A bar that runs past the last day shown carries on to the right — in Day, past the one
   // day, not only past the week the layout counts from.
-  // A new all-day event being named takes its place among them, so it is seen where it is
-  // being made rather than nowhere until it is saved.
-  const draftFrom = pending?.allDay ? pending.startsAt : null;
-  const draftTo = pending?.allDay ? pending.endsAt : null;
+  // A new event across days, dragged out or being named, takes its place among them, so it is
+  // seen where it is being made rather than nowhere until it is saved.
+  const draftBar = drag?.kind === "span" && drag.begun ? allDayOver(days[drag.pressed], days[drag.over]) : pending && spansDays(pending) ? pending : null;
+  const draftFrom = draftBar ? draftBar.startsAt : null;
+  const draftTo = draftBar ? draftBar.endsAt : null;
   const spans = useMemo(
     () => weekSpans(
-      draftFrom === null || draftTo === null ? events : [...events, {
-        guid: PENDING, calendarGuid: "", title: "", location: null, startsAt: draftFrom, endsAt: draftTo,
-        allDay: true, timezone: null, url: null, notes: null, etag: null,
-      }],
+      draftFrom === null || draftTo === null ? events : [...events, pendingBar(draftFrom, draftTo)],
       keptDays[0],
     )
       .filter((s) => s.from < keptDays.length)
@@ -2849,12 +2934,13 @@ const TimeGrid = memo(function TimeGrid({
     return { column, minutes };
   };
 
-  /** Beside the day column, not under the pointer: the popover must not cover the event. */
-  const besideColumn = (column: number, y: number): Anchor => {
+  /** Beside the day column — or the columns up to `last` — not under the pointer: the popover
+   *  must not cover the event. */
+  const besideColumn = (column: number, y: number, last = column): Anchor => {
     const r = columnsEl.current?.getBoundingClientRect();
     if (!r) return { x: 0, y };
     const width = r.width / days.length;
-    return { x: r.left + (column + 1) * width, y, left: r.left + column * width } as Anchor;
+    return { x: r.left + (last + 1) * width, y, left: r.left + column * width } as Anchor;
   };
 
   /*
@@ -2881,9 +2967,11 @@ const TimeGrid = memo(function TimeGrid({
     if (!current || !at) return;
     let next: Drag;
     if (current.kind === "create") {
-      const to = snap(at.minutes);
-      next = { ...current, from: Math.min(current.anchor, to), to: Math.max(current.anchor + 15, to) };
-      if (next.from === current.from && next.to === current.to) return;
+      next = { ...current, ...timeOver(current.pressed, { column: at.column, minutes: snap(at.minutes) }) };
+      if (samePoint(next.start, current.start) && samePoint(next.end, current.end)) return;
+    } else if (current.kind === "span") {
+      if (at.column === current.over) return;
+      next = { ...current, over: at.column, begun: true };
     } else if (current.kind === "resize") {
       // Never shorter than a quarter hour, as Calendar holds it.
       const length = (current.event.endsAt - current.event.startsAt) / 60;
@@ -2930,9 +3018,14 @@ const TimeGrid = memo(function TimeGrid({
     if (done.kind === "create") {
       // A click on empty time does nothing, as in Calendar — only a drag or a double-click
       // makes an event, so looking around the week never opens a form by accident.
-      if (done.to - done.from > 15) {
-        onCreate(onClockOf(done.day, done.from), onClockOf(done.day, done.to), false, besideColumn(done.column, clientY));
+      const { start, end } = done;
+      if (start.column !== end.column || end.minutes - start.minutes > 15) {
+        onCreate(onClockOf(days[start.column], start.minutes), onClockOf(days[end.column], end.minutes), false, besideColumn(start.column, clientY, end.column));
       }
+    } else if (done.kind === "span") {
+      if (!done.begun) return;
+      const { startsAt, endsAt } = allDayOver(days[done.pressed], days[done.over]);
+      onCreate(startsAt, endsAt, true, besideColumn(Math.min(done.pressed, done.over), clientY, Math.max(done.pressed, done.over)));
     } else if (done.kind === "days" && done.into) {
       // Let go over the hours: an hour from the quarter hour it was let go at, on that day.
       swallowClick.current = true;
@@ -2999,7 +3092,7 @@ const TimeGrid = memo(function TimeGrid({
       const el = scroller.current;
       // Held over the all-day row, it is going there, not to an earlier hour.
       const held = dragRef.current;
-      if (!el || !last || !held || held.kind === "days" || (held.kind === "move" && held.allDay)) return;
+      if (!el || !last || !held || held.kind === "days" || held.kind === "span" || (held.kind === "move" && held.allDay)) return;
       const r = el.getBoundingClientRect();
       const ZONE_PX = 28;
       // Toward the edge it was carried to, never the other way: an event taken near the top
@@ -3070,32 +3163,26 @@ const TimeGrid = memo(function TimeGrid({
     if (!at) return;
     // No text selection or native drag while making an event.
     e.preventDefault();
-    const from = snap(at.minutes) - (snap(at.minutes) === 24 * 60 ? 15 : 0);
-    setDragNow({ kind: "create", day: days[at.column], column: at.column, anchor: from, from, to: from + 15 });
+    const pressed = { column: at.column, minutes: Math.min(snap(at.minutes), 24 * 60 - 15) };
+    setDragNow({ kind: "create", pressed, ...timeOver(pressed, pressed) });
   };
 
   // Each day's events and timed reminders, laid out together so neither is drawn over the other.
   // Worked out once for what is shown, not again for every move of a drag or key typed in the
   // popover; the title of the event being named changes nothing here.
-  const pendingFrom = pending && !pending.allDay ? pending.startsAt : null;
-  const pendingTo = pending && !pending.allDay ? pending.endsAt : null;
+  const pendingFrom = pending && !spansDays(pending) ? pending.startsAt : null;
+  const pendingTo = pending && !spansDays(pending) ? pending.endsAt : null;
   const layouts = useMemo(() => keptDays.map((d) => {
-    const pending = pendingFrom === null || pendingTo === null ? null : { startsAt: pendingFrom, endsAt: pendingTo };
+    const pending = pendingFrom === null || pendingTo === null ? null : partOn({ startsAt: pendingFrom, endsAt: pendingTo }, d);
     const due = stackReminders(reminders.filter((r) => r.dueAt !== null && !r.allDay && sameDay(dateOf(r.dueAt), d)));
     const marks = due.map(({ reminder, top }) => ({
       id: reminder.guid,
       top: (top / HOUR) * 60,
       length: (REMINDER_LINE / HOUR) * 60,
     }));
-    // The event being named takes its own column too, beside what it overlaps, not over it.
-    if (pending && sameDay(dateOf(pending.startsAt), d)) {
-      const from = dateOf(pending.startsAt);
-      marks.push({
-        id: PENDING,
-        top: from.getHours() * 60 + from.getMinutes(),
-        length: Math.max((pending.endsAt - pending.startsAt) / 60, MIN_BLOCK),
-      });
-    }
+    // The event being named takes its own column too, beside what it overlaps, not over it — on
+    // each day it touches, when it runs past midnight.
+    if (pending) marks.push({ id: PENDING, top: pending.top, length: Math.max(pending.length, MIN_BLOCK) });
     const laid = placeDayWith(events, d, marks, MIN_BLOCK);
     return {
       events: laid.events,
@@ -3147,8 +3234,16 @@ const TimeGrid = memo(function TimeGrid({
         <div
           className="cx-allday-lanes"
           ref={alldayEl}
-          // A double-click on a day's free part of the row makes an all-day event on it, as in
-          // Calendar.
+          // Dragged along from a free part of the row, an all-day event over those days; a
+          // double-click makes one on its day. Both as in Calendar.
+          onPointerDown={(e) => {
+            if (e.button !== 0 || (e.target as HTMLElement).closest(".cx-bar-event, .cx-reminder")) return;
+            const at = where(e.clientX, e.clientY);
+            if (!at) return;
+            // No text selection or native drag while making an event.
+            e.preventDefault();
+            setDragNow({ kind: "span", pressed: at.column, over: at.column, begun: false });
+          }}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest(".cx-bar-event, .cx-reminder")) return;
             const r = e.currentTarget.getBoundingClientRect();
@@ -3162,7 +3257,7 @@ const TimeGrid = memo(function TimeGrid({
               return (
                 <span
                   key={PENDING}
-                  className="cx-bar-event is-draft"
+                  className={`cx-bar-event is-draft${s.continuesLeft ? " from-before" : ""}${s.continuesRight ? " to-after" : ""}`}
                   style={{
                     left: `calc(${(s.from / days.length) * 100}% + 2px)`,
                     width: `calc(${((s.to - s.from + 1) / days.length) * 100}% - 4px)`,
@@ -3406,7 +3501,7 @@ const TimeGrid = memo(function TimeGrid({
                       width: `calc(${100 / layouts[column].pending!.columns}% - 3px)`,
                     }}
                   >
-                    <span className="cx-block-title">{pending.title.trim() || "New Event"}</span>
+                    <span className="cx-block-title">{pending.title.trim() || t("calendar.newEvent")}</span>
                     <span className="cx-block-time">{clock(words, pending.startsAt)}</span>
                   </span>
                 )}
@@ -3428,14 +3523,21 @@ const TimeGrid = memo(function TimeGrid({
                 )}
                 {/* Drawn once the drag is one, never for a press held still: a
                     quarter-hour sliver that release then discards reads as a bug. */}
-                {drag?.kind === "create" && drag.column === column && drag.to - drag.from > 15 && (
-                  <span
-                    className="cx-block is-draft"
-                    style={{ top: `${(drag.from / 60) * HOUR}px`, height: `${((drag.to - drag.from) / 60) * HOUR}px` }}
-                  >
-                    <span className="cx-block-title">{t("ui.newEvent")}</span>
-                  </span>
-                )}
+                {drag?.kind === "create" && (() => {
+                  const { start, end } = drag;
+                  if (column < start.column || column > end.column) return null;
+                  const from = column === start.column ? start.minutes : 0;
+                  const to = column === end.column ? end.minutes : 24 * 60;
+                  if (to === from || (start.column === end.column && to - from <= 15)) return null;
+                  return (
+                    <span
+                      className="cx-block is-draft"
+                      style={{ top: `${(from / 60) * HOUR}px`, height: `${((to - from) / 60) * HOUR}px` }}
+                    >
+                      <span className="cx-block-title">{t("ui.newEvent")}</span>
+                    </span>
+                  );
+                })()}
               </div>
             ))}
             {todayColumn >= 0 && (
@@ -3464,8 +3566,6 @@ const TimeGrid = memo(function TimeGrid({
 const REMINDER_LINE = 18;
 /** The shortest a block is drawn — 20px, room for one line — in minutes, and so laid out. */
 const MIN_BLOCK = ((20 + 2) / HOUR) * 60;
-/** The layout's name for the event being named, which has no guid yet. */
-const PENDING = "\u0000pending";
 function stackReminders(list: Reminder[]): { reminder: Reminder; top: number }[] {
   const LINE = REMINDER_LINE;
   const sorted = [...list].sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0) || a.title.localeCompare(b.title));
@@ -3478,6 +3578,8 @@ function stackReminders(list: Reminder[]): { reminder: Reminder; top: number }[]
     return { reminder, top };
   });
 }
+
+const samePoint = (a: HourPoint, b: HourPoint) => a.column === b.column && a.minutes === b.minutes;
 
 /** The moment `minutes` on the clock into `day` — the grid's own measure. Added to midnight as
  *  seconds, an event made after the clock moved landed an hour off where it was drawn. */

@@ -1,7 +1,7 @@
 // The arithmetic Calendar's views are drawn from, checked directly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeDay, placeDayWith, weekSpans, monthDays, daysOf, snap, clock, startOfWeek, weekInfoOf, hourLabel, endAfter } from "../src/screens/calendar/model.ts";
+import { PENDING, allDayOver, partOn, placeDay, placeDayWith, timeOver, weekSpans, monthDays, daysOf, snap, clock, startOfWeek, weekInfoOf, hourLabel, endAfter } from "../src/screens/calendar/model.ts";
 import { loadLanguage, wordsNow } from "../src/lib/i18n.ts";
 
 // Read first, as a window reads its language before it draws (main.tsx).
@@ -60,6 +60,39 @@ test("overlapping bars take separate lanes, and a free lane is reused", () => {
   assert.equal(lane.long, 0);
   assert.equal(lane.mid, 1);
   assert.equal(lane.late, 0);
+});
+
+test("days dragged over are one all-day event, whichever end was pressed", () => {
+  const tue = new Date(2026, 8, 29), fri = new Date(2026, 9, 2);
+  const over = { startsAt: at(2026, 8, 29), endsAt: at(2026, 9, 3) };
+  assert.deepEqual(allDayOver(tue, fri), over);
+  assert.deepEqual(allDayOver(fri, tue), over);
+  assert.deepEqual(allDayOver(tue, tue), { startsAt: at(2026, 8, 29), endsAt: at(2026, 8, 30) });
+});
+
+test("time dragged to another day runs from the earlier point to the later", () => {
+  const pressed = { column: 2, minutes: 600 };
+  assert.deepEqual(timeOver(pressed, { column: 2, minutes: 690 }), { start: pressed, end: { column: 2, minutes: 690 } });
+  // Onto a later day, at an earlier hour than it began.
+  assert.deepEqual(timeOver(pressed, { column: 4, minutes: 540 }), { start: pressed, end: { column: 4, minutes: 540 } });
+  // Back over the pressed quarter hour, which stays in it.
+  assert.deepEqual(timeOver(pressed, { column: 1, minutes: 720 }), { start: { column: 1, minutes: 720 }, end: { column: 2, minutes: 615 } });
+  assert.deepEqual(timeOver(pressed, pressed), { start: pressed, end: { column: 2, minutes: 615 } });
+});
+
+test("an event past midnight has its part on each day it touches", () => {
+  const night = { startsAt: at(2026, 8, 29, 22), endsAt: at(2026, 8, 30, 9) };
+  assert.deepEqual(partOn(night, new Date(2026, 8, 29)), { top: 22 * 60, length: 2 * 60 });
+  assert.deepEqual(partOn(night, new Date(2026, 8, 30)), { top: 0, length: 9 * 60 });
+  assert.equal(partOn(night, new Date(2026, 9, 1)), null);
+});
+
+test("the event being made keeps the top lane, however long the others", () => {
+  const spans = weekSpans([
+    ev("long", at(2026, 8, 27), at(2026, 9, 4), true),
+    ev(PENDING, at(2026, 8, 29), at(2026, 8, 31), true),
+  ], new Date(2026, 8, 27));
+  assert.deepEqual(spans.map((s) => [s.event.guid, s.lane]), [[PENDING, 0], ["long", 1]]);
 });
 
 test("overlapping meetings sit side by side; a later one gets the width back", () => {
