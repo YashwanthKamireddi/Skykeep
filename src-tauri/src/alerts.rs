@@ -615,6 +615,7 @@ pub fn ask(
         sound: crate::notices::Sound::Default,
         resident: true,
         hears_dismissal: false,
+        image: None,
     };
     let id = crate::notices::show(&notice, answer)?;
     Some((id, crate::notices::server()?))
@@ -662,6 +663,7 @@ fn plain_notice<'a>(
         sound: crate::notices::Sound::Default,
         resident: false,
         hears_dismissal: false,
+        image: None,
     }
 }
 
@@ -1077,6 +1079,7 @@ fn reminder_notice<'a>(
         sound: chime(),
         resident: true,
         hears_dismissal: false,
+        image: None,
     }
 }
 
@@ -1100,6 +1103,7 @@ fn event_notice<'a>(
         sound: chime(),
         resident: true,
         hears_dismissal: false,
+        image: None,
     }
 }
 

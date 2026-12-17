@@ -44,6 +44,8 @@ pub struct Notice<'a> {
     /// Its answer is told [`DISMISSED`] when the person dismisses it: an iPhone's notification,
     /// dismissed here, is dismissed there.
     pub hears_dismissal: bool,
+    /// A picture beside the words, as a file (the spec's `image-path`): the sender's face.
+    pub image: Option<&'a str>,
 }
 
 /// What an alert sounds like, and who plays it.
@@ -293,6 +295,9 @@ pub fn show(notice: &Notice<'_>, answer: impl FnOnce(&str) + Send + 'static) -> 
     let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
     if let Some(category) = notice.category {
         hints.insert("category", Value::from(category));
+    }
+    if let Some(image) = notice.image {
+        hints.insert("image-path", Value::from(image));
     }
     if let Some(entry) = &notice.desktop_entry {
         hints.insert("desktop-entry", Value::from(entry.as_str()));

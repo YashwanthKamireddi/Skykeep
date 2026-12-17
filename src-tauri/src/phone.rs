@@ -182,8 +182,15 @@ mod imp {
                     // it is here at once. One that takes longer is shown without, and the
                     // fetch carries on for the next.
                     let (icon_app, app_id) = (events_app.clone(), n.app_id.clone());
+                    let sender = has_sender(n).then(|| n.title.clone());
                     let fetch = tauri::async_runtime::spawn(async move {
-                        crate::phone_icons::ensure(&icon_app, &app_id).await;
+                        let icon = crate::phone_icons::ensure(&icon_app, &app_id);
+                        let face = async {
+                            if let Some(name) = sender {
+                                ensure_face(&icon_app, &name).await;
+                            }
+                        };
+                        tokio::join!(icon, face);
                     });
                     let _ = tokio::time::timeout(ICON_WAIT, fetch).await;
                 }
@@ -288,6 +295,69 @@ mod imp {
         pub silent: bool,
         /// The app's own icon, from the App Store (phone_icons.rs), once fetched.
         pub icon: Option<std::path::PathBuf>,
+        /// The sender's or caller's face, from iCloud Contacts.
+        pub face: Option<std::path::PathBuf>,
+    }
+
+    /// A message or a call: its title is the person it is from, as the iPhone names them.
+    fn has_sender(n: &Notification) -> bool {
+        // Incoming call, missed call, voicemail, social (ANCS's CategoryID).
+        matches!(n.category.0, 1..=4) && !n.title.is_empty()
+    }
+
+    /// How long a face found for a name is used before it is looked for again: a new picture,
+    /// or a contact renamed, shows within a day.
+    const FACE_FRESH: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+    fn face_path(app: &AppHandle, name: &str) -> Option<std::path::PathBuf> {
+        use std::hash::{Hash, Hasher};
+        let folded = name
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        folded.hash(&mut h);
+        let dir = app.path().app_cache_dir().ok()?.join("iphone-faces");
+        Some(dir.join(format!("{:016x}", h.finish())))
+    }
+
+    /// The face of the one contact with this exact name, kept where `face_path` says; none
+    /// kept when no one (or more than one person) has it.
+    async fn ensure_face(app: &AppHandle, name: &str) {
+        let Some(path) = face_path(app, name) else {
+            return;
+        };
+        let fresh = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age < FACE_FRESH);
+        if fresh {
+            return;
+        }
+        let owned = name.to_string();
+        let guid = app
+            .state::<Data>()
+            .0
+            .read(move |l| l.contact_named(&owned))
+            .await
+            .ok()
+            .flatten();
+        let Some(guid) = guid else {
+            let _ = tokio::fs::remove_file(&path).await;
+            return;
+        };
+        let Ok(photo) = crate::contact_photo(app, &guid).await else {
+            return;
+        };
+        if let Some(dir) = path.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        let part = path.with_extension("part");
+        if tokio::fs::write(&part, &photo.bytes).await.is_ok() {
+            let _ = tokio::fs::rename(&part, &path).await;
+        }
     }
 
     fn look(app_handle: &AppHandle, n: &Notification) -> Look {
@@ -324,6 +394,10 @@ mod imp {
             call: n.is_call(),
             silent: n.silent,
             icon: crate::phone_icons::cached(app_handle, &n.app_id),
+            face: has_sender(n)
+                .then(|| face_path(app_handle, &n.title))
+                .flatten()
+                .filter(|p| p.is_file()),
         }
     }
 
@@ -428,6 +502,7 @@ mod desk {
             // Dismissed here, it is dismissed on the iPhone too — a call's excepted, as closing
             // its notice must never decline the call.
             hears_dismissal: !look.call && look.buttons.iter().any(|(k, _)| *k == "neg"),
+            image: look.face.as_deref().and_then(std::path::Path::to_str),
         };
         let (key, code, app) = (look.key, look.code.clone(), app.clone());
         // Dismissing is the iPhone's own Clear: only for a notification that has one.
@@ -502,11 +577,14 @@ mod desk {
             attr(&look.body),
             attr(&look.app),
             // The app's own icon in the toast's corner, where an app's logo goes.
-            look.icon
+            // A person's face, round as Windows draws people; else the app's own icon.
+            look.face
                 .as_deref()
-                .and_then(std::path::Path::to_str)
-                .map(|p| format!(
-                    r#"<image placement="appLogoOverride" src="file:///{}"/>"#,
+                .map(|p| (p, r#" hint-crop="circle""#))
+                .or_else(|| look.icon.as_deref().map(|p| (p, "")))
+                .and_then(|(p, crop)| p.to_str().map(|p| (p, crop)))
+                .map(|(p, crop)| format!(
+                    r#"<image placement="appLogoOverride" src="file:///{}"{crop}/>"#,
                     attr(&p.replace('\\', "/"))
                 ))
                 .unwrap_or_default(),

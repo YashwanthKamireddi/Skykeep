@@ -750,6 +750,61 @@ impl Library {
         }))
     }
 
+    /// The one contact with a picture whose name is exactly `name`, as an iPhone writes a
+    /// sender or caller on a notification ("Priya Sharma"): its name in either order, with or
+    /// without the middle one, or a company's. Letter case and spacing aside, nothing looser —
+    /// and none when two people share the name, since a wrong face is worse than none.
+    pub fn contact_named(&self, name: &str) -> Result<Option<String>> {
+        let fold = |s: &str| {
+            s.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+        };
+        let want = fold(name);
+        if want.is_empty() {
+            return Ok(None);
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT guid, first_name, middle_name, last_name, company, is_company FROM contacts
+             WHERE photo_url IS NOT NULL",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut found = None;
+        while let Some(row) = rows.next()? {
+            let part = |i: usize| -> rusqlite::Result<String> {
+                Ok(row.get::<_, Option<String>>(i)?.unwrap_or_default())
+            };
+            let (first, middle, last, company) = (part(1)?, part(2)?, part(3)?, part(4)?);
+            let is_company: bool = row.get(5)?;
+            let joined = |parts: &[&str]| {
+                fold(
+                    &parts
+                        .iter()
+                        .filter(|p| !p.trim().is_empty())
+                        .copied()
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                )
+            };
+            let mut names = vec![
+                joined(&[&first, &last]),
+                joined(&[&first, &middle, &last]),
+                joined(&[&last, &first]),
+            ];
+            if is_company || (first.trim().is_empty() && last.trim().is_empty()) {
+                names.push(fold(&company));
+            }
+            if names.contains(&want) {
+                if found.is_some() {
+                    return Ok(None);
+                }
+                found = Some(row.get::<_, String>(0)?);
+            }
+        }
+        Ok(found)
+    }
+
     /// How many contacts there are, counted rather than read: the Skykeep window's launcher
     /// puts the number under Contacts.
     pub fn contact_count(&self) -> Result<i64> {
