@@ -276,18 +276,35 @@ async fn take_from_iphone(app: &AppHandle) {
     if !ON.load(Ordering::SeqCst) {
         return;
     }
-    let taken = delete(app, |r| r.title != FROM_PC).await;
+    let waiting: Vec<quince_core::reminders::Reminder> = {
+        let data = app.state::<Data>();
+        let l = data.0.lock().await;
+        l.reminder_lists()
+            .ok()
+            .and_then(|ls| ls.into_iter().find(|x| x.title == LIST))
+            .and_then(|list| l.reminders_in(&list.guid, true).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| r.title != FROM_PC)
+            .collect()
+    };
     // The newest last; a reminder's notes are its text when it has any, else its title (a
     // Shortcut's "Add New Reminder" puts what it is given in the title).
-    let Some(text) = taken.into_iter().rev().find_map(|r| {
+    let Some(text) = waiting.iter().rev().find_map(|r| {
         r.notes
+            .clone()
             .filter(|n| !n.trim().is_empty())
-            .or_else(|| Some(r.title).filter(|t| !t.trim().is_empty()))
+            .or_else(|| Some(r.title.clone()).filter(|t| !t.trim().is_empty()))
     }) else {
         return;
     };
     remember(&text);
     crate::phone::copy_text(app, text);
+    // Only once it is on this clipboard do the copies leave iCloud: the older ones too, as
+    // Universal Clipboard keeps only the latest; and only those read here, never one that
+    // arrived since.
+    let read: std::collections::HashSet<String> = waiting.into_iter().map(|r| r.guid).collect();
+    delete(app, |r| read.contains(&r.guid)).await;
 }
 
 /// Windows: a message-only window told of each change to the clipboard

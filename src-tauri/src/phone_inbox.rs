@@ -72,8 +72,10 @@ pub fn start(app: &AppHandle) {
             let Ok(folders) = serde_json::from_str::<Vec<String>>(event.payload()) else {
                 return;
             };
+            // The folder not found yet (offline or signed out until now): any change may be
+            // the one that lets it be found.
             let ours = FOLDER.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            if ours.is_some_and(|f| folders.contains(&f)) {
+            if is_on() && ours.is_none_or(|f| folders.contains(&f)) {
                 let app = listening.clone();
                 take_soon(&app);
             }
@@ -152,64 +154,100 @@ async fn folder(app: &AppHandle, remote: &dyn Remote) -> Option<String> {
     Some(id)
 }
 
-/// The folder taken now, and what could not be saved tried again [`RETRY`] later, [`TRIES`] times
-/// in all, then said by name.
+/// How a look at the folder ended.
+enum Taken {
+    /// Everything there is saved and gone from iCloud (or nothing was there).
+    Done,
+    /// Not now: offline, signed out, the folder not reachable, or a saved file not yet cleared.
+    Again,
+    /// A file that could not be saved, by name, with why.
+    Failed(String, String),
+}
+
+/// The folder taken now, and tried again [`RETRY`] later while it can't be, [`TRIES`] times in
+/// all; a file that still can't be saved is then said by name. Any later change in Drive
+/// tries again too.
 fn take_soon(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for tried in 1..=TRIES {
-            let Some((name, why)) = take(&app).await else {
-                return;
-            };
-            if tried == TRIES {
-                crate::alerts::tell(
-                    &app,
-                    crate::alerts::Sender::Drive,
-                    &format!("Couldn't save \u{201c}{name}\u{201d}"),
-                    &format!("{why} It's still in iCloud Drive, in {}.", folder_name()),
-                );
-                return;
+            match take(&app).await {
+                Taken::Done => return,
+                Taken::Failed(name, why) if tried == TRIES => {
+                    crate::alerts::tell(
+                        &app,
+                        crate::alerts::Sender::Drive,
+                        &format!("Couldn't save \u{201c}{name}\u{201d}"),
+                        &format!("{why} It's still in iCloud Drive, in {}.", folder_name()),
+                    );
+                    return;
+                }
+                Taken::Failed(..) | Taken::Again => {}
             }
             tokio::time::sleep(RETRY).await;
         }
     });
 }
 
+/// Files saved here whose deletion from iCloud failed, by id: only deleted again, never
+/// downloaded a second time.
+static SAVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 /// Everything in the folder saved into Downloads and taken out of iCloud; a file that could
 /// not be saved is left there, and named with why.
-async fn take(app: &AppHandle) -> Option<(String, String)> {
+async fn take(app: &AppHandle) -> Taken {
     let _one = TAKING.lock().await;
     if !is_on() {
-        return None;
+        return Taken::Done;
     }
     let remote = crate::mount::drive_remote(app);
-    let id = folder(app, remote.as_ref()).await?;
+    let Some(id) = folder(app, remote.as_ref()).await else {
+        return Taken::Again;
+    };
     let Ok(items) = remote.list(&id).await else {
-        // Deleted or renamed on another device: found (or made) again next time.
+        // Deleted or renamed on another device, or offline: found (or made) again next time.
         *FOLDER.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        return None;
+        return Taken::Again;
     };
     let mut saved = Vec::new();
-    let mut failed = None;
+    let mut outcome = Taken::Done;
     for item in items.iter().filter(|i| !i.is_container()) {
-        match save(app, item).await {
-            Ok(path) => {
-                // Only once it is whole on this computer does it leave iCloud.
-                if let Err(e) = remote.delete(item).await {
-                    quiet!(
-                        "phone inbox: saved {} but couldn't clear it: {e}",
-                        item.display_name()
-                    );
+        let already = SAVED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&item.drivewsid);
+        if !already {
+            match save(app, item).await {
+                Ok(path) => saved.push(path),
+                Err(why) => {
+                    outcome = Taken::Failed(item.display_name(), why);
+                    continue;
                 }
-                saved.push(path);
             }
-            Err(why) => failed = Some((item.display_name(), why)),
+        }
+        // Only once it is whole on this computer does it leave iCloud.
+        SAVED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|k| *k != item.drivewsid);
+        if let Err(e) = remote.delete(item).await {
+            quiet!(
+                "phone inbox: saved {} but couldn't clear it: {e}",
+                item.display_name()
+            );
+            SAVED
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(item.drivewsid.clone());
+            if matches!(outcome, Taken::Done) {
+                outcome = Taken::Again;
+            }
         }
     }
     if !saved.is_empty() {
         tell(app, saved);
     }
-    failed
+    outcome
 }
 
 /// One file downloaded whole into Downloads, under its own name (numbered when taken).
@@ -239,7 +277,14 @@ async fn save(app: &AppHandle, item: &DriveItem) -> Result<PathBuf, String> {
 /// A click opens it; Show in Folder shows it.
 fn tell(app: &AppHandle, saved: Vec<PathBuf>) {
     use crate::words;
-    let key = KEYS.fetch_add(1, Ordering::SeqCst);
+    // Unique across runs too: a toast left from an earlier run must not open this run's file.
+    static RUN: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let run = *RUN.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos() ^ (d.as_secs() as u32))
+    });
+    let key = KEYS.fetch_add(1, Ordering::SeqCst).wrapping_add(run);
     let title = match saved.as_slice() {
         [one] => one
             .file_name()

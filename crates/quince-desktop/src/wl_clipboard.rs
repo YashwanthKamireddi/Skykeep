@@ -37,8 +37,10 @@ pub fn watch(on_text: impl Fn(String) + Send + Sync + 'static) -> bool {
     std::thread::Builder::new()
         .name("clipboard watch".into())
         .spawn(move || {
-            if !ext::watch(&on_text) {
-                wlr::watch(&on_text);
+            // Watched again when the compositor ends the watch (restarted, or the seat gone and
+            // back); given up only once neither version can be opened at all.
+            while ext::watch(&on_text) || wlr::watch(&on_text) {
+                std::thread::sleep(std::time::Duration::from_secs(2));
             }
         })
         .is_ok()
@@ -293,9 +295,16 @@ macro_rules! data_control {
                     _: &QueueHandle<Self>,
                 ) {
                     match event {
+                        // Written off this thread: an app that never reads would otherwise hold it,
+                        // and with it the news that the copy was replaced.
                         $src::Event::Send { fd, .. } => {
                             use std::io::Write as _;
-                            let _ = std::fs::File::from(fd).write_all(&state.text);
+                            let text = state.text.clone();
+                            let _ = std::thread::Builder::new()
+                                .name("clipboard send".into())
+                                .spawn(move || {
+                                    let _ = std::fs::File::from(fd).write_all(&text);
+                                });
                         }
                         $src::Event::Cancelled => state.replaced = true,
                         _ => {}
@@ -305,7 +314,7 @@ macro_rules! data_control {
 
             impl Dispatch<$Dev, ()> for Serve {
                 fn event(
-                    _: &mut Self,
+                    state: &mut Self,
                     _: &$Dev,
                     event: $dev::Event,
                     _: &(),
@@ -316,6 +325,7 @@ macro_rules! data_control {
                     match event {
                         $dev::Event::Selection { id: Some(o) }
                         | $dev::Event::PrimarySelection { id: Some(o) } => o.destroy(),
+                        $dev::Event::Finished => state.replaced = true,
                         _ => {}
                     }
                 }
