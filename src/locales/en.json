@@ -2512,6 +2512,7 @@
       "needsSharing": "On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Share System Notifications.",
       "live": "Notifications arriving",
       "recovering": "Resetting Bluetooth…"
-    }
+    },
+    "snapConnect": "Skykeep from the Snap Store needs permission to use Bluetooth. Run this once in a terminal, then turn this on again:"
   }
 }

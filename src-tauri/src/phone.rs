@@ -27,6 +27,9 @@ pub struct PhoneView {
     pub battery: Option<u8>,
     /// While pairing: the code to compare with the iPhone's.
     pub code: Option<String>,
+    /// Installed as a Snap: Bluetooth is a permission connected once by hand
+    /// (`snap connect skykeep:bluez`), and the window says so where it would say "off".
+    pub snap: bool,
 }
 
 #[cfg(target_os = "linux")]
@@ -56,13 +59,15 @@ mod imp {
 
     pub fn view() -> PhoneView {
         let r = running().lock().unwrap_or_else(|e| e.into_inner());
-        r.as_ref().map_or_else(
+        let mut v = r.as_ref().map_or_else(
             || PhoneView {
                 supported: true,
                 ..PhoneView::default()
             },
             |r| r.view.clone(),
-        )
+        );
+        v.snap = std::env::var_os("SNAP_NAME").is_some();
+        v
     }
 
     fn tell(app: &AppHandle) {

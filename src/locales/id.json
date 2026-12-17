@@ -2512,6 +2512,7 @@
       "needsSharing": "Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Bagikan Notifikasi Sistem.",
       "live": "Notifikasi masuk",
       "recovering": "Mengatur ulang Bluetooth…"
-    }
+    },
+    "snapConnect": "Skykeep dari Snap Store memerlukan izin untuk memakai Bluetooth. Jalankan ini sekali di terminal, lalu nyalakan lagi:"
   }
 }

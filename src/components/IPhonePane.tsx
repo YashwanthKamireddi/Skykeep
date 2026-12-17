@@ -11,6 +11,7 @@ import { BatteryMedium, Smartphone } from "lucide-react";
 import { messageOf, phoneApi, type PhoneView } from "../lib/ipc";
 import { useI18n, type Key } from "../lib/i18n";
 import { toast } from "./Toast";
+import { copyText } from "../lib/clipboard";
 
 export function IPhonePane() {
   const { t } = useI18n();
@@ -118,7 +119,19 @@ export function IPhonePane() {
                 </div>
               )}
             </div>
-            {(status === "notPaired" || status === "pairing") && (
+            {status === "noBluetooth" && view.snap && (
+            <div className="phone-snap">
+              <span className="settings-hint">{t("phone.snapConnect")}</span>
+              <code className="phone-command">snap connect skykeep:bluez</code>
+              <button
+                className="quiet"
+                onClick={() => void copyText("snap connect skykeep:bluez").then((done) => done && toast({ message: t("connections.addSheet.copied"), tone: "done" }))}
+              >
+                {t("connections.addSheet.copy")}
+              </button>
+            </div>
+          )}
+          {(status === "notPaired" || status === "pairing") && (
               <div className="connect-actions">
                 {status === "notPaired" ? (
                   <button

@@ -2512,6 +2512,7 @@
       "needsSharing": "在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後開啟「分享系統通知」。",
       "live": "正在接收通知",
       "recovering": "正在重置藍牙…"
-    }
+    },
+    "snapConnect": "來自 Snap Store 的 Skykeep 需要使用藍牙的權限。請在終端機中執行一次以下指令，然後重新開啟此選項："
   }
 }

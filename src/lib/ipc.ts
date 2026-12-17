@@ -1874,6 +1874,8 @@ export type PhoneView = {
   battery: number | null;
   /** While pairing: the code to compare with the iPhone's. */
   code: string | null;
+  /** Installed as a Snap: Bluetooth needs `snap connect skykeep:bluez` once. */
+  snap: boolean;
 };
 export const phoneApi = {
   view: () => invoke<PhoneView>("phone_view"),
