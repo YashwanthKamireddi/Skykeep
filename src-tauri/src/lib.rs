@@ -8064,7 +8064,21 @@ mod linux_tray {
             };
             // In the window's language (words.rs); `refresh` lays it out again when that changes.
             use crate::words;
-            vec![
+            let mut menu = Vec::new();
+            if let Some(line) = crate::phone::tray_line() {
+                menu.push(
+                    StandardItem {
+                        label: line,
+                        activate: Box::new(|tray: &mut Self| {
+                            tray.on_main(crate::apps::open_skykeep)
+                        }),
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+                menu.push(MenuItem::Separator);
+            }
+            menu.extend([
                 item(words::NOTES.get(), |app| crate::apps::open(app, "notes")),
                 item(words::REMINDERS.get(), |app| {
                     crate::apps::open(app, "reminders");
@@ -8080,7 +8094,8 @@ mod linux_tray {
                 MenuItem::Separator,
                 item(words::OPEN_SKYKEEP.get(), crate::apps::open_skykeep),
                 item(words::QUIT_SKYKEEP.get(), |app| shutdown(app, 0)),
-            ]
+            ]);
+            menu
         }
         // A panel restarting, or not there yet: the icon comes back when it does. Either way
         // whether a host is there is asked again, so closing the window knows (TRAY_HOST).
@@ -8289,7 +8304,15 @@ fn tray_menu<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<tauri::menu::Menu
     )?;
     let quit = MenuItem::with_id(app, "quit", words::QUIT_SKYKEEP.get(), true, None::<&str>)?;
     let line = PredefinedMenuItem::separator(app)?;
+    let phone_line = PredefinedMenuItem::separator(app)?;
+    // The iPhone, as a Mac's Batteries widget shows it (phone.rs), opening Skykeep.
+    let phone = phone::tray_line()
+        .map(|said| MenuItem::with_id(app, "skykeep", said, true, None::<&str>))
+        .transpose()?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = Vec::new();
+    if let Some(phone) = &phone {
+        items.extend([phone as &dyn tauri::menu::IsMenuItem<_>, &phone_line]);
+    }
     items.extend(
         apps_items
             .iter()
@@ -8299,7 +8322,7 @@ fn tray_menu<M: Manager<tauri::Wry>>(app: &M) -> tauri::Result<tauri::menu::Menu
     Menu::with_items(app, &items)
 }
 
-/// The tray's menu again, in a new language.
+/// The tray's menu again: in a new language, or with the iPhone's line changed.
 async fn refresh_tray(app: &tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     {

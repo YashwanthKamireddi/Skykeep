@@ -151,6 +151,15 @@ mod imp {
 
     fn tell(app: &AppHandle) {
         let _ = app.emit("quince://phone", view());
+        // The tray's iPhone line, laid out again only when what it says changed.
+        static SAID: Mutex<Option<String>> = Mutex::new(None);
+        let line = super::tray_line();
+        let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+        if *said != line {
+            *said = line;
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { crate::refresh_tray(&app).await });
+        }
     }
 
     pub fn send(c: Command) {
@@ -734,6 +743,21 @@ pub fn resume(app: &AppHandle) {
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     let _ = app;
+}
+
+/// The iPhone in the tray's menu, as a Mac's Batteries widget shows it: its name and battery,
+/// or that it is away. None while iPhone notifications are off.
+pub fn tray_line() -> Option<String> {
+    let view = phone_view();
+    if !view.enabled || view.status == "notPaired" || view.status == "pairing" {
+        return None;
+    }
+    let name = view.name.unwrap_or_else(|| "iPhone".into());
+    Some(match (view.status.as_str(), view.battery) {
+        ("live", Some(level)) => format!("{name} \u{2014} {level}%"),
+        ("live" | "connecting" | "needsSharing", _) => name,
+        _ => format!("{name} \u{2014} {}", crate::words::NOT_CONNECTED.get()),
+    })
 }
 
 #[tauri::command]
