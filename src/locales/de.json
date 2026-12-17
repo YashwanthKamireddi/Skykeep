@@ -2531,6 +2531,10 @@
       "hint": "Sende Dateien von deinem iPhone über iCloud an diesen Computer, von überall. Nichts zu installieren.",
       "stepSave": "Tippe auf dem iPhone auf „Teilen“, dann auf „In Dateien sichern“, und wähle iCloud Drive › {folder}.",
       "stepArrive": "Nach Sekunden ist sie hier in „Downloads“ und verlässt iCloud Drive. Fotos aus iCloud-Fotos kommen von selbst in „Fotos“."
+    },
+    "apps": {
+      "title": "Mitteilungen erlauben von",
+      "none": "Apps auf deinem iPhone erscheinen hier, sobald sie eine Mitteilung gesendet haben."
     }
   }
 }

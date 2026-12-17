@@ -2531,6 +2531,10 @@
       "hint": "Send files from your iPhone to this computer through iCloud, from anywhere. Nothing to install.",
       "stepSave": "On your iPhone, tap Share, then Save to Files, and choose iCloud Drive › {folder}.",
       "stepArrive": "Within seconds it's in Downloads here, and it leaves iCloud Drive. Photos in iCloud Photos come to Photos by themselves."
+    },
+    "apps": {
+      "title": "Allow notifications from",
+      "none": "Apps on your iPhone show here once they've sent a notification."
     }
   }
 }

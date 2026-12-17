@@ -1885,6 +1885,8 @@ export type PhoneView = {
   /** The iCloud Drive folder they are saved into on the iPhone: "To <this computer>". */
   inboxFolder: string;
 };
+/** An iPhone app that has notified here, and whether it may (Settings › iPhone). */
+export type PhoneApp = { id: string; name: string; allowed: boolean; icon: string | null };
 export const phoneApi = {
   view: () => invoke<PhoneView>("phone_view"),
   setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
@@ -1892,4 +1894,6 @@ export const phoneApi = {
   cancelPair: () => invoke<void>("phone_cancel_pair"),
   setClipboard: (on: boolean) => invoke<PhoneView>("phone_clipboard_set_enabled", { on }),
   setInbox: (on: boolean) => invoke<PhoneView>("phone_inbox_set_enabled", { on }),
+  apps: () => invoke<PhoneApp[]>("phone_apps"),
+  setAppAllowed: (id: string, allowed: boolean) => invoke<PhoneApp[]>("phone_app_set_allowed", { id, allowed }),
 };

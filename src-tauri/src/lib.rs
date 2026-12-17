@@ -8662,6 +8662,8 @@ macro_rules! with_commands {
                 phone::phone_set_enabled,
                 phone::phone_clipboard_set_enabled,
                 phone::phone_inbox_set_enabled,
+                phone::phone_apps,
+                phone::phone_app_set_allowed,
                 phone::phone_pair,
                 phone::phone_cancel_pair,
                 reminders_cmds::reminder_section_move,

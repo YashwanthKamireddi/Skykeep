@@ -1802,6 +1802,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "phone_set_enabled":
           window.__phone = { ...(window.__phone ?? { supported: true, status: "notPaired", name: null, battery: null, code: null }), enabled: Boolean(args.on) };
           return window.__phone;
+        case "phone_apps": return window.__phoneApps ?? [];
+        case "phone_app_set_allowed":
+          window.__phoneApps = (window.__phoneApps ?? []).map((a) => a.id === args.id ? { ...a, allowed: Boolean(args.allowed) } : a);
+          return window.__phoneApps;
         case "phone_inbox_set_enabled":
           window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, clipboard: false, clipboardSends: true, inboxFolder: "To this computer" }), inbox: Boolean(args.on) };
           return window.__phone;

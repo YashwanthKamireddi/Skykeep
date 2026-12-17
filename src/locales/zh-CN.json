@@ -2531,6 +2531,10 @@
       "hint": "通过 iCloud 将 iPhone 上的文件发送到这台电脑，随时随地。无需安装任何东西。",
       "stepSave": "在 iPhone 上轻点“共享”，然后轻点“存储到文件”，选择 iCloud 云盘 › {folder}。",
       "stepArrive": "几秒钟内它就会出现在这里的“下载”中，并离开 iCloud 云盘。iCloud 照片中的照片会自动来到“照片”。"
+    },
+    "apps": {
+      "title": "允许以下 App 发送通知",
+      "none": "iPhone 上的 App 发送通知后会显示在这里。"
     }
   }
 }

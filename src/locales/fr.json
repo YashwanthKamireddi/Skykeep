@@ -2531,6 +2531,10 @@
       "hint": "Envoyez des fichiers de votre iPhone à cet ordinateur via iCloud, où que vous soyez. Rien à installer.",
       "stepSave": "Sur l’iPhone, touchez Partager, puis Enregistrer dans Fichiers, et choisissez iCloud Drive › {folder}.",
       "stepArrive": "En quelques secondes il est ici dans Téléchargements, et quitte iCloud Drive. Les photos de Photos iCloud arrivent seules dans Photos."
+    },
+    "apps": {
+      "title": "Autoriser les notifications de",
+      "none": "Les apps de votre iPhone apparaissent ici dès qu’elles ont envoyé une notification."
     }
   }
 }

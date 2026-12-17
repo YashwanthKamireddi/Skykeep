@@ -2531,6 +2531,10 @@
       "hint": "Kirim file dari iPhone ke komputer ini lewat iCloud, dari mana saja. Tidak perlu memasang apa pun.",
       "stepSave": "Di iPhone, ketuk Bagikan, lalu Simpan ke File, dan pilih iCloud Drive › {folder}.",
       "stepArrive": "Dalam hitungan detik file ada di Unduhan di sini, dan keluar dari iCloud Drive. Foto di Foto iCloud masuk ke Foto dengan sendirinya."
+    },
+    "apps": {
+      "title": "Izinkan pemberitahuan dari",
+      "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan."
     }
   }
 }

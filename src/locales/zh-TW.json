@@ -2531,6 +2531,10 @@
       "hint": "透過 iCloud 將 iPhone 上的檔案傳到這台電腦，隨時隨地。無需安裝任何東西。",
       "stepSave": "在 iPhone 上點一下「分享」，然後點一下「儲存到檔案」，選擇 iCloud 雲碟 › {folder}。",
       "stepArrive": "幾秒內它就會出現在這裡的「下載項目」中，並離開 iCloud 雲碟。iCloud 照片中的照片會自動來到「照片」。"
+    },
+    "apps": {
+      "title": "允許以下 App 傳送通知",
+      "none": "iPhone 上的 App 傳送通知後會顯示在這裡。"
     }
   }
 }
