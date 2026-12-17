@@ -15,12 +15,14 @@ import { useI18n, type Key } from "../lib/i18n";
 import { toast } from "./Toast";
 import { copyText } from "../lib/clipboard";
 import { onWindows } from "../lib/platform";
+import { useConfirm } from "./Confirm";
 
 export function IPhonePane() {
   const { t } = useI18n();
   const [view, setView] = useState<PhoneView | null>(null);
   const [busy, setBusy] = useState(false);
   const [apps, setApps] = useState<PhoneApp[]>([]);
+  const [confirm, confirmSheet] = useConfirm();
 
   useEffect(() => {
     let live = true;
@@ -87,6 +89,25 @@ export function IPhonePane() {
     }
     setBusy(false);
   };
+  const togglePreviews = async () => {
+    try {
+      setView(await phoneApi.setPreviews(!view.previews));
+    } catch (e) {
+      toast({ message: messageOf(e), tone: "error" });
+    }
+  };
+  // As Bluetooth settings forget a device: asked first, since pairing again takes the iPhone in hand.
+  const forget = async () => {
+    const name = view.name ?? "iPhone";
+    const yes = await confirm({
+      title: t("phone.forgetTitle", { name }),
+      body: t("phone.forgetBody"),
+      action: t("phone.forgetAction"),
+      danger: true,
+    });
+    if (yes) await phoneApi.forget().catch((e) => toast({ message: messageOf(e), tone: "error" }));
+  };
+  const paired = ["away", "connecting", "needsSharing", "live", "recovering"].includes(view.status);
   const allowApp = async (a: PhoneApp) => {
     try {
       setApps(await phoneApi.setAppAllowed(a.id, !a.allowed));
@@ -157,6 +178,13 @@ export function IPhonePane() {
                   </span>
                 </div>
               )}
+              {paired && (
+                <div className="settings-row phone-forget">
+                  <button className="quiet is-danger" onClick={() => void forget()}>
+                    {t("phone.forget")}
+                  </button>
+                </div>
+              )}
             </div>
             {status === "noBluetooth" && view.snap && (
             <div className="phone-snap">
@@ -225,6 +253,25 @@ export function IPhonePane() {
             </div>
           </section>
         )}
+        {view.enabled && (
+          <div className="settings-group">
+            <div className="settings-row">
+              <span className="settings-label settings-stack">
+                {t("phone.previews")}
+                <span className="settings-hint">{t("phone.previewsHint")}</span>
+              </span>
+              <button
+                className="switch"
+                role="switch"
+                aria-checked={view.previews}
+                aria-label={t("phone.previews")}
+                onClick={() => void togglePreviews()}
+              >
+                <span className="switch-knob" />
+              </button>
+            </div>
+          </div>
+        )}
         <div className="settings-group">
           <div className="settings-row">
             <span className="settings-label settings-stack">
@@ -283,6 +330,7 @@ export function IPhonePane() {
           </section>
         )}
       </div>
+      {confirmSheet}
     </>
   );
 }

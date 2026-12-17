@@ -2535,6 +2535,12 @@
     "apps": {
       "title": "Allow notifications from",
       "none": "Apps on your iPhone show here once they've sent a notification."
-    }
+    },
+    "previews": "Show Previews",
+    "previewsHint": "Off: only the app's name shows, so what messages say stays private, as when you share your screen.",
+    "forget": "Forget This iPhone",
+    "forgetTitle": "Forget “{name}”?",
+    "forgetBody": "Its notifications stop coming here. To use it again, pair it again. On the iPhone, also tap ⓘ next to this computer in Settings › Bluetooth, then Forget This Device.",
+    "forgetAction": "Forget Device"
   }
 }

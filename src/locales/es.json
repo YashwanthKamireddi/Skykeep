@@ -2535,6 +2535,12 @@
     "apps": {
       "title": "Permitir notificaciones de",
       "none": "Las apps del iPhone aparecen aquí cuando envían una notificación."
-    }
+    },
+    "previews": "Mostrar previsualizaciones",
+    "previewsHint": "Desactivado: solo se ve el nombre de la app, así lo que dicen los mensajes queda privado, como al compartir la pantalla.",
+    "forget": "Omitir este iPhone",
+    "forgetTitle": "¿Omitir “{name}”?",
+    "forgetBody": "Sus notificaciones dejarán de llegar aquí. Para volver a usarlo, enlázalo de nuevo. En el iPhone, toca también ⓘ junto a este ordenador en Ajustes › Bluetooth y luego Omitir dispositivo.",
+    "forgetAction": "Omitir dispositivo"
   }
 }

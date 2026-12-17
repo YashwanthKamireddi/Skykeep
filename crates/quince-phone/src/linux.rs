@@ -243,6 +243,7 @@ impl Supervisor {
                     }
                     Some(Command::Pair) => self.pair().await,
                     Some(Command::CancelPair) => self.end_pairing(),
+                    Some(Command::Forget) => self.forget().await,
                     Some(Command::Media(remote)) => {
                         if let Some(rc) = self.gatt.as_ref().and_then(|g| g.rc.clone()) {
                             let conn = self.conn.clone();
@@ -585,6 +586,24 @@ impl Supervisor {
         if let Ok(mut w) = PAIRING_WITH.lock() {
             *w = None;
         }
+    }
+
+    /// The iPhone's pairing removed from this computer: its link closed, and BlueZ told to
+    /// forget it (keys and all), so pairing again starts afresh.
+    async fn forget(&mut self) {
+        self.end_pairing();
+        self.link_down();
+        if let Some(path) = self.target.take() {
+            if let (Ok(adapter), Ok(device)) = (
+                proxy(&self.conn, &adapter_path(&self.adapter)),
+                Path::new(path),
+            ) {
+                let _: Result<(), _> = adapter
+                    .method_call(ADAPTER, "RemoveDevice", (device,))
+                    .await;
+            }
+        }
+        self.set_status(Status::NotPaired);
     }
 
     /// Paired: trusted, LE preferred (as Tether learnt), and watched from now on.

@@ -161,6 +161,7 @@ pub async fn run(
                 }
                 Some(Command::Pair) => s.pair(),
                 Some(Command::Media(r)) => remotes.push_back(r),
+                Some(Command::Forget) => s.forget().await,
                 Some(Command::CancelPair) => {
                     s.pairing = false;
                     if s.device.is_none() {
@@ -305,6 +306,23 @@ impl Supervisor {
         }
         self.session.end();
         self.media_gone();
+    }
+
+    /// The iPhone unpaired from Windows, as Settings' Remove device does: watched no more,
+    /// and found again only once it is paired again.
+    async fn forget(&mut self) {
+        self.pairing = false;
+        let device = self.device.clone();
+        self.detach();
+        if let Some(op) = device
+            .and_then(|d| d.DeviceInformation().ok())
+            .and_then(|i| i.Pairing().ok())
+            .and_then(|p| p.UnpairAsync().ok())
+        {
+            let _ = op.await;
+        }
+        self.find_at = Instant::now() + FIND_EVERY;
+        self.set_status(Status::NotPaired);
     }
 
     /// Nothing is known to be playing once the link is gone.

@@ -2535,6 +2535,12 @@
     "apps": {
       "title": "Autoriser les notifications de",
       "none": "Les apps de votre iPhone apparaissent ici dès qu’elles ont envoyé une notification."
-    }
+    },
+    "previews": "Afficher les aperçus",
+    "previewsHint": "Désactivé : seul le nom de l’app s’affiche, pour garder vos messages privés, par exemple en partageant votre écran.",
+    "forget": "Oublier cet iPhone",
+    "forgetTitle": "Oublier « {name} » ?",
+    "forgetBody": "Ses notifications n’arriveront plus ici. Pour l’utiliser à nouveau, jumelez-le de nouveau. Sur l’iPhone, touchez aussi ⓘ à côté de cet ordinateur dans Réglages › Bluetooth, puis Oublier cet appareil.",
+    "forgetAction": "Oublier l’appareil"
   }
 }

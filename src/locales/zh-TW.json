@@ -2535,6 +2535,12 @@
     "apps": {
       "title": "允許以下 App 傳送通知",
       "none": "iPhone 上的 App 傳送通知後會顯示在這裡。"
-    }
+    },
+    "previews": "顯示預覽",
+    "previewsHint": "關閉後只顯示 App 名稱，訊息內容保持私密，例如在分享螢幕時。",
+    "forget": "忘記這支 iPhone",
+    "forgetTitle": "要忘記「{name}」嗎？",
+    "forgetBody": "它的通知將不再出現在這裡。若要再次使用，請重新配對。另外請在 iPhone 的「設定 › 藍牙」中點一下這台電腦旁的 ⓘ，然後點一下「忘記此裝置」。",
+    "forgetAction": "忘記裝置"
   }
 }

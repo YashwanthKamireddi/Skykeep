@@ -1880,6 +1880,8 @@ export type PhoneView = {
   clipboard: boolean;
   /** This computer's copies can go to the iPhone (not on GNOME, which offers no way to watch them). */
   clipboardSends: boolean;
+  /** What notifications say is shown (Show Previews); off, only the app's name. */
+  previews: boolean;
   /** Files from the iPhone through iCloud Drive are saved into Downloads. */
   inbox: boolean;
   /** The iCloud Drive folder they are saved into on the iPhone: "To <this computer>". */
@@ -1895,5 +1897,7 @@ export const phoneApi = {
   setClipboard: (on: boolean) => invoke<PhoneView>("phone_clipboard_set_enabled", { on }),
   setInbox: (on: boolean) => invoke<PhoneView>("phone_inbox_set_enabled", { on }),
   apps: () => invoke<PhoneApp[]>("phone_apps"),
+  setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
+  forget: () => invoke<void>("phone_forget"),
   setAppAllowed: (id: string, allowed: boolean) => invoke<PhoneApp[]>("phone_app_set_allowed", { id, allowed }),
 };

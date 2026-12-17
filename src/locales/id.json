@@ -2535,6 +2535,12 @@
     "apps": {
       "title": "Izinkan pemberitahuan dari",
       "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan."
-    }
+    },
+    "previews": "Tampilkan Pratinjau",
+    "previewsHint": "Mati: hanya nama app yang tampil, agar isi pesan tetap pribadi, misalnya saat berbagi layar.",
+    "forget": "Lupakan iPhone Ini",
+    "forgetTitle": "Lupakan “{name}”?",
+    "forgetBody": "Pemberitahuannya tidak akan masuk ke sini lagi. Untuk memakainya lagi, pasangkan lagi. Di iPhone, ketuk juga ⓘ di samping komputer ini di Pengaturan › Bluetooth, lalu Lupakan Perangkat Ini.",
+    "forgetAction": "Lupakan Perangkat"
   }
 }

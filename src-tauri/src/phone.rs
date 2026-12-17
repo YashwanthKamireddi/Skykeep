@@ -36,6 +36,8 @@ pub struct PhoneView {
     /// This computer can see what is copied on it with no window focused: copies go to the
     /// iPhone. Without it (GNOME), only the iPhone's copies come here.
     pub clipboard_sends: bool,
+    /// What notifications say is shown (Show Previews); off, only the app's name.
+    pub previews: bool,
     /// Files from the iPhone through iCloud Drive (phone_inbox.rs) are taken.
     pub inbox: bool,
     /// The folder in iCloud Drive they are saved into on the iPhone: "To <this computer>".
@@ -142,6 +144,7 @@ mod imp {
         v.clipboard = crate::phone_clipboard::is_on();
         v.clipboard_sends = crate::phone_clipboard::watchable();
         v.inbox = crate::phone_inbox::is_on();
+        v.previews = super::previews();
         v.inbox_folder = crate::phone_inbox::folder_name();
         v
     }
@@ -402,9 +405,24 @@ mod imp {
             n.title.clone()
         };
         let code = quince_phone::one_time_code(&body);
+        // Show Previews off: the app's name and "Notification", as an iPhone's locked screen
+        // shows it; a code is still one press away, without its digits on the button.
+        let shown = super::previews();
+        let (summary, body) = if shown {
+            (summary, body)
+        } else {
+            (app.clone(), words::NOTIFICATION.get().to_string())
+        };
         let mut buttons = Vec::new();
         if let Some(c) = code.as_deref() {
-            buttons.push(("copy", words::COPY_CODE.get().replace("{code}", c)));
+            buttons.push((
+                "copy",
+                if shown {
+                    words::COPY_CODE.get().replace("{code}", c)
+                } else {
+                    words::COPY_CODE_HIDDEN.get().to_string()
+                },
+            ));
         }
         if let Some(label) = n.positive.clone() {
             buttons.push(("pos", label));
@@ -422,7 +440,7 @@ mod imp {
             call: n.is_call(),
             silent: n.silent,
             icon: crate::phone_icons::cached(app_handle, &n.app_id),
-            face: has_sender(n)
+            face: (shown && has_sender(n))
                 .then(|| face_path(app_handle, &n.title))
                 .flatten()
                 .filter(|p| p.is_file()),
@@ -704,7 +722,15 @@ pub fn resume(app: &AppHandle) {
     #[cfg(any(target_os = "linux", windows))]
     {
         let app = app.clone();
-        tauri::async_runtime::spawn(async move { imp::resume(&app).await });
+        tauri::async_runtime::spawn(async move {
+            let hidden = {
+                let data = tauri::Manager::state::<Data>(&app);
+                let l = data.0.lock().await;
+                l.state(PREVIEWS).ok().flatten().as_deref() == Some("0")
+            };
+            HIDE_PREVIEWS.store(hidden, std::sync::atomic::Ordering::Relaxed);
+            imp::resume(&app).await
+        });
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     let _ = app;
@@ -798,6 +824,41 @@ pub async fn phone_inbox_set_enabled(
     }
     let _ = app.emit("quince://phone", phone_view());
     Ok(phone_view())
+}
+
+/// Show Previews, kept in the library's app state: on unless turned off.
+const PREVIEWS: &str = "settings.phone.previews";
+static HIDE_PREVIEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether what notifications say is shown, or only the app's name (Settings › iPhone).
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+fn previews() -> bool {
+    !HIDE_PREVIEWS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Show Previews on or off, kept across restarts: off, a notification says only which app it is
+/// from ("Notification"), with no sender, face or code in it — what a shared screen shows.
+#[tauri::command]
+pub async fn phone_set_previews(
+    on: bool,
+    app: AppHandle,
+    data: State<'_, Data>,
+) -> Result<PhoneView, String> {
+    data.0
+        .lock()
+        .await
+        .set_state(PREVIEWS, if on { "1" } else { "0" })
+        .map_err(|e| e.to_string())?;
+    HIDE_PREVIEWS.store(!on, std::sync::atomic::Ordering::Relaxed);
+    let _ = app.emit("quince://phone", phone_view());
+    Ok(phone_view())
+}
+
+/// Forget the paired iPhone: its pairing removed from this computer.
+#[tauri::command]
+pub fn phone_forget() {
+    #[cfg(any(target_os = "linux", windows))]
+    imp::send(quince_phone::Command::Forget);
 }
 
 /// Each iPhone app that has notified here, by its bundle ID: its name, and whether it may

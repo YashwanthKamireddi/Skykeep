@@ -2535,6 +2535,12 @@
     "apps": {
       "title": "允许以下 App 发送通知",
       "none": "iPhone 上的 App 发送通知后会显示在这里。"
-    }
+    },
+    "previews": "显示预览",
+    "previewsHint": "关闭后只显示 App 名称，信息内容保持私密，例如在共享屏幕时。",
+    "forget": "忽略此 iPhone",
+    "forgetTitle": "要忽略“{name}”吗？",
+    "forgetBody": "它的通知将不再出现在这里。要再次使用，请重新配对。另外请在 iPhone 的“设置 › 蓝牙”中轻点这台电脑旁的 ⓘ，然后轻点“忽略此设备”。",
+    "forgetAction": "忽略设备"
   }
 }

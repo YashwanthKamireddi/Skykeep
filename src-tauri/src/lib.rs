@@ -8663,6 +8663,8 @@ macro_rules! with_commands {
                 phone::phone_clipboard_set_enabled,
                 phone::phone_inbox_set_enabled,
                 phone::phone_apps,
+                phone::phone_set_previews,
+                phone::phone_forget,
                 phone::phone_app_set_allowed,
                 phone::phone_pair,
                 phone::phone_cancel_pair,

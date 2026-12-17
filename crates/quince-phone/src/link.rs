@@ -38,6 +38,9 @@ pub enum Command {
     CancelPair,
     /// Play, pause, next… on the iPhone's player (Apple Media Service).
     Media(Remote),
+    /// The paired iPhone forgotten: its pairing removed from this computer, as Bluetooth
+    /// settings' Forget This Device does.
+    Forget,
     /// Stop altogether.
     Stop,
 }
