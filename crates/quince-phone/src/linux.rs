@@ -96,6 +96,9 @@ struct Gatt {
     ns: String,
     cp: String,
     ds: String,
+    /// Apple Media Service's Entity Update and Remote Command, when the iPhone offers it.
+    eu: Option<String>,
+    rc: Option<String>,
 }
 
 struct Supervisor {
@@ -110,6 +113,8 @@ struct Supervisor {
     linked: bool,
     gatt: Option<Gatt>,
     session: Session,
+    /// What the iPhone is playing (Apple Media Service).
+    media: crate::ams::NowPlaying,
     advert: Option<AdvertisementHandle>,
     advert_at: Option<Instant>,
     scan: Option<tokio::task::JoinHandle<()>>,
@@ -186,6 +191,7 @@ impl Supervisor {
             linked: false,
             gatt: None,
             session: Session::new(),
+            media: crate::ams::NowPlaying::default(),
             advert: None,
             advert_at: None,
             scan: None,
@@ -235,6 +241,14 @@ impl Supervisor {
                     }
                     Some(Command::Pair) => self.pair().await,
                     Some(Command::CancelPair) => self.end_pairing(),
+                    Some(Command::Media(remote)) => {
+                        if let Some(rc) = self.gatt.as_ref().and_then(|g| g.rc.clone()) {
+                            let conn = self.conn.clone();
+                            tokio::spawn(async move {
+                                let _ = write_value(conn, rc, vec![remote.byte()]).await;
+                            });
+                        }
+                    }
                 },
                 Some(signal) = signals.recv() => {
                     if let Signal::Owner(false) = signal {
@@ -374,6 +388,10 @@ impl Supervisor {
     fn link_down(&mut self) {
         self.linked = false;
         self.gatt = None;
+        if self.media.has_track() {
+            self.media = crate::ams::NowPlaying::default();
+            self.send(Event::Media(self.media.clone()));
+        }
         if self.session.live() {
             self.session.end();
         }
@@ -400,6 +418,12 @@ impl Supervisor {
                             self.session.on_event(&value, now);
                         } else if path == g.ds {
                             self.session.on_data(&value, now);
+                        } else if Some(&path) == g.eu.as_ref() {
+                            if self.media.update(&value, now).0 {
+                                self.send(Event::Media(self.media.clone()));
+                            }
+                        } else if Some(&path) == g.rc.as_ref() && self.media.commands(&value) {
+                            self.send(Event::Media(self.media.clone()));
                         }
                         self.publish();
                     }
@@ -654,6 +678,8 @@ async fn open_ancs(conn: Arc<SyncConnection>, device: String) -> Result<Gatt, St
     let objects = objects(&conn).await.map_err(|e| e.to_string())?;
     let prefix = format!("{device}/");
     let mut ancs_service = None;
+    let mut ams_service: Option<String> = None;
+    let mut ams_chars: HashMap<u128, String> = HashMap::new();
     let mut chars: HashMap<u128, String> = HashMap::new();
     let mut paths: Vec<_> = objects
         .iter()
@@ -668,15 +694,20 @@ async fn open_ancs(conn: Arc<SyncConnection>, device: String) -> Result<Gatt, St
                 .and_then(|u| uuid::Uuid::parse_str(&u).ok())
                 .map(|u| u.as_u128())
         };
-        if uuid(GATT_SERVICE) == Some(ancs::SERVICE) {
-            ancs_service = Some(path.to_string());
+        match uuid(GATT_SERVICE) {
+            Some(u) if u == ancs::SERVICE => ancs_service = Some(path.to_string()),
+            Some(u) if u == crate::ams::SERVICE => ams_service = Some(path.to_string()),
+            _ => {}
         }
         if let Some(u) = uuid(CHARACTERISTIC) {
-            let inside = ancs_service
-                .as_ref()
-                .is_some_and(|s| path.starts_with(&format!("{s}/")));
-            if inside {
+            let within = |s: &Option<String>| {
+                s.as_ref()
+                    .is_some_and(|s| path.starts_with(&format!("{s}/")))
+            };
+            if within(&ancs_service) {
                 chars.entry(u).or_insert_with(|| path.to_string());
+            } else if within(&ams_service) {
+                ams_chars.entry(u).or_insert_with(|| path.to_string());
             }
         }
     }
@@ -702,7 +733,34 @@ async fn open_ancs(conn: Arc<SyncConnection>, device: String) -> Result<Gatt, St
             }
         }
     }
-    Ok(Gatt { ns, cp, ds })
+    // What is playing, from the same link: its two characteristics subscribed, then everything
+    // shown asked for. Notifications work without it, so a refusal here leaves it out.
+    let eu = ams_chars.get(&crate::ams::ENTITY_UPDATE).cloned();
+    let rc = ams_chars.get(&crate::ams::REMOTE_COMMAND).cloned();
+    let (mut eu_ok, mut rc_ok) = (None, None);
+    if let (Some(eu), Some(rc)) = (eu, rc) {
+        let mut subscribed = true;
+        for path in [&eu, &rc] {
+            let done: Result<(), dbus::Error> = match proxy(&conn, path) {
+                Ok(p) => p.method_call(CHARACTERISTIC, "StartNotify", ()).await,
+                Err(e) => Err(e),
+            };
+            subscribed &= done.is_ok();
+        }
+        if subscribed {
+            for ask in crate::ams::subscriptions() {
+                let _ = write_value(conn.clone(), eu.clone(), ask).await;
+            }
+            (eu_ok, rc_ok) = (Some(eu), Some(rc));
+        }
+    }
+    Ok(Gatt {
+        ns,
+        cp,
+        ds,
+        eu: eu_ok,
+        rc: rc_ok,
+    })
 }
 
 /// A Control Point write, with response, as ANCS requires.

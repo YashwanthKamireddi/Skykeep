@@ -55,6 +55,8 @@ mod mount_photos;
 mod notes_cmds;
 mod outbox;
 mod phone;
+#[cfg(target_os = "linux")]
+mod phone_media;
 mod photo_cache;
 mod photos;
 #[cfg(windows)]

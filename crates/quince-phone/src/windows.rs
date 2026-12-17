@@ -138,6 +138,9 @@ pub async fn run(
                     s.session.act(key, action);
                 }
                 Some(Command::Pair) => s.pair(),
+                // The iPhone's player isn't driven from Windows yet: its media controls (System
+                // Media Transport Controls) come with a later change.
+                Some(Command::Media(_)) => {}
                 Some(Command::CancelPair) => {
                     s.pairing = false;
                     if s.device.is_none() {

@@ -7,6 +7,7 @@
 //! (iOS 27.3) and Linux (BlueZ 5.88) on 16 Dec 2026: pairing, the iPhone reconnecting by itself,
 //! and a notification arriving within a tenth of a second of the phone posting it.
 
+pub mod ams;
 pub mod ancs;
 pub mod code;
 pub mod link;

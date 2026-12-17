@@ -72,6 +72,16 @@ pub fn asked(args: &[String]) -> Option<Asked> {
     })
 }
 
+/// Play, pause, next… sent to the iPhone's player (the desktop's media keys and widgets, through
+/// phone_media.rs).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn media(remote: quince_phone::ams::Remote) {
+    #[cfg(any(target_os = "linux", windows))]
+    imp::send(quince_phone::Command::Media(remote));
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let _ = remote;
+}
+
 /// A press handed over: acted on, as the same press on Linux would be.
 pub fn on_asked(app: &AppHandle, asked: Asked) {
     #[cfg(any(target_os = "linux", windows))]
@@ -179,6 +189,8 @@ mod imp {
             for shown in r.shown.values() {
                 super::desk::close(app, shown);
             }
+            #[cfg(target_os = "linux")]
+            tauri::async_runtime::spawn(crate::phone_media::show(Default::default()));
         }
         tell(app);
     }
@@ -206,7 +218,7 @@ mod imp {
                 Event::Named(name) => r.view.name = Some(name.clone()),
                 Event::Battery(level) => r.view.battery = Some(*level),
                 Event::PairingCode(code) => r.view.code = Some(code.clone()),
-                Event::Update(_) => changed = false,
+                Event::Media(_) | Event::Update(_) => changed = false,
             }
         }
         match e {
@@ -221,6 +233,11 @@ mod imp {
                 if let Some(old) = take_shown(key) {
                     super::desk::close(app, &old);
                 }
+            }
+            // What the iPhone plays, on the desktop's own media controls.
+            #[cfg(target_os = "linux")]
+            Event::Media(playing) => {
+                tauri::async_runtime::spawn(crate::phone_media::show(playing));
             }
             _ => {}
         }

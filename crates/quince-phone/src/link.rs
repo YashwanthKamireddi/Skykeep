@@ -1,6 +1,7 @@
 //! What every system's Bluetooth side says and is told, the same everywhere: the app drives
 //! Linux, Windows and Android through these alone.
 
+use crate::ams::{NowPlaying, Remote};
 use crate::ancs::Action;
 use crate::session::Update;
 
@@ -35,6 +36,8 @@ pub enum Command {
     Pair,
     /// Stop looking for one to pair.
     CancelPair,
+    /// Play, pause, next… on the iPhone's player (Apple Media Service).
+    Media(Remote),
     /// Stop altogether.
     Stop,
 }
@@ -50,4 +53,6 @@ pub enum Event {
     Battery(u8),
     /// The iPhone's name.
     Named(String),
+    /// What the iPhone is playing, changed (Apple Media Service).
+    Media(NowPlaying),
 }
