@@ -2559,6 +2559,7 @@
     "gone": "Diese Nachricht ist nicht mehr hier.",
     "timeout": "Dein iPhone hat nicht geantwortet. Ist es in der Nähe und Bluetooth an?",
     "unsupported": "Antworten ist auf diesem System noch nicht möglich.",
-    "failed": "Senden fehlgeschlagen: {why}"
+    "failed": "Senden fehlgeschlagen: {why}",
+    "maybeSent": "Dein iPhone hat es nicht bestätigt, es könnte aber gesendet worden sein. Prüfe Nachrichten auf dem iPhone, bevor du es erneut sendest."
   }
 }

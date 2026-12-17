@@ -24,6 +24,8 @@ use windows::Storage::Streams::{DataReader, DataWriter};
 const MNS: u128 = 0x00001133_0000_1000_8000_00805f9b34fb;
 /// How long the iPhone may take to answer.
 const WAIT: Duration = Duration::from_secs(15);
+/// How long the iPhone may take to answer a message pushed to it: it answers once sent.
+const SENDING: Duration = Duration::from_secs(60);
 
 fn io(e: windows::core::Error) -> std::io::Error {
     std::io::Error::other(e.message())
@@ -31,6 +33,7 @@ fn io(e: windows::core::Error) -> std::io::Error {
 
 /// OBEX packets over a WinRT stream socket: each one's length is in its first three bytes.
 pub struct Rfcomm {
+    wait: Duration,
     _socket: StreamSocket,
     reader: DataReader,
     writer: DataWriter,
@@ -62,9 +65,13 @@ impl Link for Rfcomm {
             out.extend(self.read(len - 3).await?);
             Ok(out)
         };
-        tokio::time::timeout(WAIT, io_)
+        tokio::time::timeout(self.wait, io_)
             .await
             .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+    }
+
+    fn patient(&mut self, long: bool) {
+        self.wait = if long { SENDING } else { WAIT };
     }
 }
 
@@ -117,6 +124,7 @@ pub async fn open(name: &str) -> crate::map::Result<Client<Rfcomm>> {
         .await
         .map_err(fail)?;
     let link = Rfcomm {
+        wait: WAIT,
         reader: DataReader::CreateDataReader(&socket.InputStream().map_err(fail)?).map_err(fail)?,
         writer: DataWriter::CreateDataWriter(&socket.OutputStream().map_err(fail)?)
             .map_err(fail)?,
@@ -138,7 +146,13 @@ pub async fn reply(name: &str, from: &str, said: &str, text: &str) -> Result<(),
         let _ = client.disconnect().await;
         return Err("unknownSender".into());
     };
-    let sent = client.send(&to, from, text).await.map_err(why);
+    // No answer while sending is not a failure: the iPhone may have sent it (linux_map.rs).
+    let sent = client.send(&to, from, text).await.map_err(|e| match e {
+        crate::map::Error::Io(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+            "maybeSent".to_string()
+        }
+        e => why(e),
+    });
     let _ = client.disconnect().await;
     sent.map(|_| ())
 }

@@ -21,6 +21,7 @@ const REASONS: Record<string, Key> = {
   off: "reply.off",
   gone: "reply.gone",
   timeout: "reply.timeout",
+  maybeSent: "reply.maybeSent",
   unsupported: "reply.unsupported",
 };
 

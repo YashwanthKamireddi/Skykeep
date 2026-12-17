@@ -2559,6 +2559,7 @@
     "gone": "這則訊息已不在這裡。",
     "timeout": "你的 iPhone 沒有回應。請確認它在附近且藍牙已打開。",
     "unsupported": "此系統尚不支援回覆。",
-    "failed": "無法傳送：{why}"
+    "failed": "無法傳送：{why}",
+    "maybeSent": "你的 iPhone 沒有確認，但可能已經傳送。再次傳送前，請先在 iPhone 上查看「訊息」。"
   }
 }

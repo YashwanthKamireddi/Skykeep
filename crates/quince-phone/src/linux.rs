@@ -222,7 +222,7 @@ impl Supervisor {
                 self.notifications_served = Some(tokio::spawn(async move {
                     while let Some(request) = futures_util::StreamExt::next(&mut offered).await {
                         if let Ok(stream) = request.accept() {
-                            tokio::spawn(crate::linux_map::serve_notifications(stream));
+                            tokio::spawn(crate::linux_map::serve_notifications(stream, |_| {}));
                         }
                     }
                 }));

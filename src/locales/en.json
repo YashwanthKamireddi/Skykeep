@@ -2559,6 +2559,7 @@
     "gone": "This message is no longer here.",
     "timeout": "Your iPhone didn't answer. Check it's nearby with Bluetooth on.",
     "unsupported": "Replying isn't available on this system yet.",
-    "failed": "Couldn't send: {why}"
+    "failed": "Couldn't send: {why}",
+    "maybeSent": "Your iPhone didn't confirm it, but it may have sent it. Check Messages on your iPhone before sending it again."
   }
 }

@@ -2559,6 +2559,7 @@
     "gone": "Pesan ini sudah tidak ada.",
     "timeout": "iPhone Anda tidak menjawab. Pastikan ada di dekat Anda dengan Bluetooth menyala.",
     "unsupported": "Membalas belum tersedia di sistem ini.",
-    "failed": "Tidak bisa mengirim: {why}"
+    "failed": "Tidak bisa mengirim: {why}",
+    "maybeSent": "iPhone Anda tidak mengonfirmasinya, tapi mungkin sudah mengirimnya. Periksa Pesan di iPhone sebelum mengirim lagi."
   }
 }

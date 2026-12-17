@@ -11,8 +11,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 /// How long the iPhone may take to open the channel and answer.
 const WAIT: Duration = Duration::from_secs(15);
 
+/// How long the iPhone may take to answer a message pushed to it: it answers once sent.
+const SENDING: Duration = Duration::from_secs(60);
+
 /// OBEX packets over an RFCOMM stream: each one's length is in its first three bytes.
-pub struct Rfcomm(Stream);
+pub struct Rfcomm(Stream, Duration);
 
 impl Link for Rfcomm {
     async fn exchange(&mut self, packet: Vec<u8>) -> std::io::Result<Vec<u8>> {
@@ -26,9 +29,13 @@ impl Link for Rfcomm {
             self.0.read_exact(&mut out[3..]).await?;
             Ok(out)
         };
-        tokio::time::timeout(WAIT, io)
+        tokio::time::timeout(self.1, io)
             .await
             .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+    }
+
+    fn patient(&mut self, long: bool) {
+        self.1 = if long { SENDING } else { WAIT };
     }
 }
 
@@ -67,7 +74,7 @@ pub async fn open(
     let stream = stream.ok_or(crate::map::Error::Garbled("no channel handed over"))?;
     // The profile stays registered only while the handle lives; the channel is ours already.
     drop(handle);
-    Client::connect(Rfcomm(stream)).await
+    Client::connect(Rfcomm(stream, WAIT)).await
 }
 
 /// This computer's Message Notification Server (0x1133), as a car kit offers one: BlueZ writes its
@@ -90,18 +97,28 @@ pub async fn offer_notifications(session: &bluer::Session) -> Option<bluer::rfco
 pub const MNS: u128 = 0x00001133_0000_1000_8000_00805f9b34fb;
 
 /// One connection to the Message Notification Server, served until it closes: OBEX's connect
-/// answered with a connection id, each event report taken, anything else said yes to.
-pub async fn serve_notifications(mut stream: Stream) {
-    let mut buf = Vec::new();
+/// answered with a connection id, each event report read and handed to `told`, anything else
+/// said yes to.
+pub async fn serve_notifications(mut stream: Stream, told: impl Fn(Vec<crate::map::Change>)) {
+    let mut report = Vec::new();
     loop {
         let mut head = [0u8; 3];
         if stream.read_exact(&mut head).await.is_err() {
             return;
         }
         let len = usize::from(u16::from_be_bytes([head[1], head[2]])).max(3);
-        buf.resize(len - 3, 0);
-        if stream.read_exact(&mut buf).await.is_err() {
+        let mut packet = head.to_vec();
+        packet.resize(len, 0);
+        if stream.read_exact(&mut packet[3..]).await.is_err() {
             return;
+        }
+        // A report may come over several PUTs: gathered until the last.
+        if head[0] & 0x7F == 0x02 {
+            report.extend(crate::map::body_of(&packet));
+            if head[0] == 0x82 {
+                told(crate::map::changes(&String::from_utf8_lossy(&report)));
+                report.clear();
+            }
         }
         let answer: Vec<u8> = match head[0] {
             // CONNECT: success, OBEX 1.0, no flags, our largest packet, a connection id.
@@ -137,7 +154,14 @@ pub async fn reply(
         let _ = client.disconnect().await;
         return Err("unknownSender".into());
     };
-    let sent = client.send(&to, from, text).await.map_err(why);
+    // No answer while sending is not a failure: the iPhone may have sent it. Said as that, so
+    // it is never sent twice by a second try.
+    let sent = client.send(&to, from, text).await.map_err(|e| match e {
+        crate::map::Error::Io(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+            "maybeSent".to_string()
+        }
+        e => why(e),
+    });
     let _ = client.disconnect().await;
     sent.map(|_| ())
 }

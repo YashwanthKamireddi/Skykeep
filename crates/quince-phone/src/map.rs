@@ -40,6 +40,7 @@ const ATTACHMENT: u8 = 0x0A;
 const SUBJECT_LENGTH: u8 = 0x13;
 const CHARSET: u8 = 0x14;
 const UTF8: u8 = 1;
+const NOTIFICATION_STATUS: u8 = 0x0E;
 
 /// The largest packet this side takes; the iPhone says its own at connect.
 const OUR_MOST: u16 = 0x2000;
@@ -49,6 +50,9 @@ const OUR_MOST: u16 = 0x2000;
 pub trait Link {
     /// Send one request; receive the one packet that answers it.
     async fn exchange(&mut self, packet: Vec<u8>) -> std::io::Result<Vec<u8>>;
+    /// Wait longer for the answers that follow (`true`), or as usual again: the iPhone answers
+    /// a message pushed to it only once it has sent it, which can take half a minute.
+    fn patient(&mut self, _long: bool) {}
 }
 
 /// What went wrong, in words a person can act on.
@@ -390,8 +394,15 @@ impl<L: Link> Client<L> {
         if chunks.is_empty() {
             chunks.push(&[]);
         }
-        let last = chunks.len() - 1;
         let mut first = Some(start);
+        self.link.patient(true);
+        let sent = self.push(chunks, &mut first).await;
+        self.link.patient(false);
+        sent
+    }
+
+    async fn push(&mut self, chunks: Vec<&[u8]>, first: &mut Option<Packet>) -> Result<String> {
+        let last = chunks.len() - 1;
         for (i, chunk) in chunks.into_iter().enumerate() {
             let opcode = if i == last { PUT | FINAL } else { PUT };
             let packet = match first.take() {
@@ -414,6 +425,31 @@ impl<L: Link> Client<L> {
             }
         }
         Err(Error::Garbled("no answer to the last part"))
+    }
+
+    /// The iPhone told to report each new message (and other changes) to this computer's
+    /// Message Notification Server while this session lasts (`on`), or to stop.
+    pub async fn notify(&mut self, on: bool) -> Result<()> {
+        let request = self
+            .request(PUT | FINAL)
+            .kind("x-bt/MAP-NotificationRegistration")
+            .seq(
+                APP_PARAMETERS,
+                &params(&[(NOTIFICATION_STATUS, &[u8::from(on)])]),
+            )
+            // MAP's filler: a PUT must carry a body, and this one has nothing else to say.
+            .seq(END_OF_BODY, b"0")
+            .done();
+        // The iPhone may first open this computer's server before it answers.
+        self.link.patient(true);
+        let answer = self.link.exchange(request).await;
+        self.link.patient(false);
+        let r = parse(&answer?, false)?;
+        if r.code == SUCCESS {
+            Ok(())
+        } else {
+            Err(Error::Refused(r.code))
+        }
     }
 
     /// Said goodbye; the link can close.
@@ -467,6 +503,43 @@ pub fn reply_address(listed: &[Listed], from: &str, said: &str) -> Option<String
         [one] => Some((*one).to_string()),
         _ => None,
     }
+}
+
+/// One change the iPhone reported (MAP event report).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    /// NewMessage, DeliverySuccess, SendingSuccess, MessageDeleted, ReadStatusChanged…
+    pub kind: String,
+    pub handle: String,
+    /// Where, as the iPhone names it: `TELECOM/MSG/INBOX`.
+    pub folder: String,
+}
+
+/// The `<event …/>` entries of an event report.
+pub fn changes(xml: &str) -> Vec<Change> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(at) = rest.find("<event") {
+        rest = &rest[at + 6..];
+        let end = rest.find('>').unwrap_or(rest.len());
+        let tag = &rest[..end];
+        rest = &rest[end..];
+        let get = |key: &str| attribute(tag, key).unwrap_or_default();
+        out.push(Change {
+            kind: get("type"),
+            handle: get("handle"),
+            folder: get("folder"),
+        });
+    }
+    out
+}
+
+/// What a request carries as its body (Body and End of Body headers, in order): an event report
+/// put to this computer's Message Notification Server.
+pub fn body_of(packet: &[u8]) -> Vec<u8> {
+    parse(packet, false)
+        .map(|r| r.body().copied().collect())
+        .unwrap_or_default()
 }
 
 /// The `<msg …/>` entries of a messages listing.
@@ -673,6 +746,26 @@ mod tests {
         // A group, or someone not listed: no one.
         assert_eq!(reply_address(&listed, "Asha & Ravi", "hi"), None);
         assert_eq!(reply_address(&listed, "Priya", "hey"), None);
+    }
+
+    /// An event report as MAP servers send it, its body split over two PUTs as a server may:
+    /// each change with its kind, handle and folder.
+    #[test]
+    fn an_event_report_is_read_from_its_puts() {
+        let xml = r#"<MAP-event-report version="1.0"><event type="NewMessage" handle="0400000000000123" folder="TELECOM/MSG/INBOX" msg_type="SMS_GSM"/></MAP-event-report>"#;
+        let (a, b) = xml.as_bytes().split_at(40);
+        let put = |op: u8, id: u8, part: &[u8]| Packet::new(op).seq(id, part).done();
+        let mut body = body_of(&put(PUT, BODY, a));
+        body.extend(body_of(&put(PUT | FINAL, END_OF_BODY, b)));
+        let got = changes(&String::from_utf8_lossy(&body));
+        assert_eq!(
+            got,
+            [Change {
+                kind: "NewMessage".into(),
+                handle: "0400000000000123".into(),
+                folder: "TELECOM/MSG/INBOX".into(),
+            }]
+        );
     }
 
     /// The bMessage sent: CRLF throughout, and a LENGTH that counts the message's own block

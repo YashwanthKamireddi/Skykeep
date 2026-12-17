@@ -501,7 +501,8 @@ mod imp {
             text,
             done,
         });
-        let sent = tokio::time::timeout(std::time::Duration::from_secs(45), answer)
+        // Past the iPhone's own minute to answer a message it is sending (quince-phone).
+        let sent = tokio::time::timeout(std::time::Duration::from_secs(120), answer)
             .await
             .map_err(|_| "timeout".to_string())?
             .map_err(|_| "off".to_string())?;
