@@ -2534,7 +2534,8 @@
     },
     "apps": {
       "title": "Izinkan pemberitahuan dari",
-      "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan."
+      "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan.",
+      "try": "Coba: minta Siri di iPhone menyetel timer 5 detik. Setiap app muncul di sini setelah mengirim pemberitahuan."
     },
     "previews": "Tampilkan Pratinjau",
     "previewsHint": "Mati: hanya nama app yang tampil, agar isi pesan tetap pribadi, misalnya saat berbagi layar.",

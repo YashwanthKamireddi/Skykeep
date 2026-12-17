@@ -2534,7 +2534,8 @@
     },
     "apps": {
       "title": "允許以下 App 傳送通知",
-      "none": "iPhone 上的 App 傳送通知後會顯示在這裡。"
+      "none": "iPhone 上的 App 傳送通知後會顯示在這裡。",
+      "try": "試試看：請 iPhone 上的 Siri 設定一個 5 秒的計時器。每個 App 傳送通知後都會顯示在這裡。"
     },
     "previews": "顯示預覽",
     "previewsHint": "關閉後只顯示 App 名稱，訊息內容保持私密，例如在分享螢幕時。",

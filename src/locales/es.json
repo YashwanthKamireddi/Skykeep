@@ -2534,7 +2534,8 @@
     },
     "apps": {
       "title": "Permitir notificaciones de",
-      "none": "Las apps del iPhone aparecen aquí cuando envían una notificación."
+      "none": "Las apps del iPhone aparecen aquí cuando envían una notificación.",
+      "try": "Pruébalo: pide a Siri en el iPhone un temporizador de 5 segundos. Cada app aparece aquí cuando envía una notificación."
     },
     "previews": "Mostrar previsualizaciones",
     "previewsHint": "Desactivado: solo se ve el nombre de la app, así lo que dicen los mensajes queda privado, como al compartir la pantalla.",

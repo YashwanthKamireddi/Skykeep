@@ -2534,7 +2534,8 @@
     },
     "apps": {
       "title": "Allow notifications from",
-      "none": "Apps on your iPhone show here once they've sent a notification."
+      "none": "Apps on your iPhone show here once they've sent a notification.",
+      "try": "Try it: ask Siri on your iPhone to set a timer for 5 seconds. Each app shows here once it has sent a notification."
     },
     "previews": "Show Previews",
     "previewsHint": "Off: only the app's name shows, so what messages say stays private, as when you share your screen.",

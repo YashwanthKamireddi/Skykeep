@@ -2534,7 +2534,8 @@
     },
     "apps": {
       "title": "Mitteilungen erlauben von",
-      "none": "Apps auf deinem iPhone erscheinen hier, sobald sie eine Mitteilung gesendet haben."
+      "none": "Apps auf deinem iPhone erscheinen hier, sobald sie eine Mitteilung gesendet haben.",
+      "try": "Probier es aus: Bitte Siri auf dem iPhone, einen Timer für 5 Sekunden zu stellen. Jede App erscheint hier, sobald sie eine Mitteilung gesendet hat."
     },
     "previews": "Vorschauen zeigen",
     "previewsHint": "Aus: Nur der Name der App erscheint, damit Nachrichten privat bleiben, etwa wenn du deinen Bildschirm teilst.",

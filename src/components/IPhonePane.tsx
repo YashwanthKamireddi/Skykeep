@@ -225,7 +225,9 @@ export function IPhonePane() {
             <div className="settings-group">
               {apps.length === 0 ? (
                 <div className="settings-row">
-                  <span className="settings-label settings-hint">{t("phone.apps.none")}</span>
+                  <span className="settings-label settings-hint">
+                    {status === "live" ? t("phone.apps.try") : t("phone.apps.none")}
+                  </span>
                 </div>
               ) : (
                 apps.map((a) => (
