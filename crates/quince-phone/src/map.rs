@@ -309,12 +309,13 @@ impl<L: Link> Client<L> {
 
     /// Into `name` below the current folder; `""` is the root.
     async fn set_path(&mut self, name: &str) -> Result<()> {
-        // Flags: don't create. Constants: none.
-        let request = self
-            .request(SETPATH)
-            .bytes(&[0x02, 0x00])
-            .text(NAME, name)
-            .done();
+        // Flags (don't create) and constants come straight after the length, before any header,
+        // the connection id included: the iPhone answers Bad Request otherwise.
+        let mut request = Packet::new(SETPATH).bytes(&[0x02, 0x00]);
+        if let Some(id) = self.connection {
+            request = request.u32(CONNECTION_ID, id);
+        }
+        let request = request.text(NAME, name).done();
         let r = parse(&self.link.exchange(request).await?, false)?;
         if r.code == SUCCESS {
             Ok(())
@@ -575,17 +576,23 @@ pub fn bmessage(to: &str, name: &str, text: &str) -> String {
 pub fn read_bmessage(b: &str) -> Message {
     let mut m = Message::default();
     let card_end = b.find("BEGIN:BENV").unwrap_or(b.len());
+    // A vCard property, with or without parameters: `TEL:…`, `TEL;TYPE=CELL:…`, `EMAIL;…:…`.
+    let value = |line: &str, names: &[&str]| -> Option<String> {
+        let (key, v) = line.split_once(':')?;
+        let name = key.split(';').next()?.trim();
+        names
+            .iter()
+            .any(|n| name.eq_ignore_ascii_case(n))
+            .then(|| v.trim().to_string())
+    };
     for line in b[..card_end].lines() {
-        if let Some(v) = line
-            .strip_prefix("TEL:")
-            .or_else(|| line.strip_prefix("EMAIL:"))
-        {
+        if let Some(v) = value(line, &["TEL", "EMAIL"]) {
             if m.from.is_empty() {
-                m.from = v.trim().to_string();
+                m.from = v;
             }
-        } else if let Some(v) = line.strip_prefix("FN:").or_else(|| line.strip_prefix("N:")) {
+        } else if let Some(v) = value(line, &["FN", "N"]) {
             if m.from_name.is_empty() {
-                m.from_name = v.trim().replace(';', " ").trim().to_string();
+                m.from_name = v.replace(';', " ").trim().to_string();
             }
         }
     }
@@ -683,6 +690,42 @@ mod tests {
         assert_eq!(got.from, "+15551234567");
         assert_eq!(got.from_name, "Asha");
         assert_eq!(got.text, "hi\nthere");
+        // As an iPhone writes its originator: properties with parameters.
+        let iphone = read_bmessage(
+            "BEGIN:BMSG\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN;CHARSET=UTF-8:Asha Rao\r\nEMAIL;TYPE=INTERNET:asha@icloud.com\r\nEND:VCARD\r\nBEGIN:BENV\r\nBEGIN:BBODY\r\nBEGIN:MSG\r\nok\r\nEND:MSG\r\n",
+        );
+        assert_eq!(iphone.from, "asha@icloud.com");
+        assert_eq!(iphone.from_name, "Asha Rao");
+    }
+
+    /// Requests after connect carry the connection id where OBEX puts headers: for SETPATH,
+    /// after its flags and constants. Ahead of them, the iPhone answered Bad Request (17 Dec,
+    /// proven on a real iPhone 13).
+    #[cfg(any(target_os = "linux", windows))]
+    #[test]
+    fn setpath_keeps_its_flags_before_the_connection_id() {
+        struct Fake(Vec<Vec<u8>>);
+        impl Link for Fake {
+            async fn exchange(&mut self, packet: Vec<u8>) -> std::io::Result<Vec<u8>> {
+                let first = self.0.is_empty();
+                self.0.push(packet);
+                Ok(if first {
+                    vec![0xA0, 0, 12, 0x10, 0, 0x0f, 0xa0, 0xCB, 1, 2, 3, 4]
+                } else {
+                    vec![0xA0, 0, 3]
+                })
+            }
+        }
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let c = rt.block_on(Client::connect(Fake(Vec::new()))).unwrap();
+        let sent = &c.link.0;
+        assert_eq!(sent.len(), 4);
+        for p in &sent[1..] {
+            assert_eq!(&p[..10], &[0x85, p[1], p[2], 0x02, 0x00, 0xCB, 1, 2, 3, 4]);
+        }
+        assert_eq!(c.most, 0x0fa0);
     }
 
     /// Headers as OBEX packs them: text in UTF-16BE with its null, and a response's headers
