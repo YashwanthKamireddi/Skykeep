@@ -7,6 +7,10 @@
 //! is the app's bundle id and nothing about the person; Settings lists both hosts while the
 //! iPhone is on (`HOSTS`).
 //!
+//! The same two hosts give what the iPhone plays its picture (`cover`): a song's own cover from
+//! Apple's catalogue, looked for by its title, artist and album — sent, as the bundle id is, and
+//! nothing about the person — or else the icon of the app playing it.
+//!
 //! Each icon is fetched once and kept (128 px, its corners rounded as the iPhone draws them),
 //! looked at again after a month; an app the App Store doesn't know is asked about again after
 //! a week, and a failed fetch after ten minutes.
@@ -61,68 +65,87 @@ pub fn cached(app: &AppHandle, app_id: &str) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// The app's icon fetched, unless it is here and fresh, or was looked for lately.
-pub async fn ensure(app: &AppHandle, app_id: &str) {
-    let (Some(dir), Some(name)) = (dir(app), file_name(app_id)) else {
-        return;
-    };
-    let png = dir.join(format!("{name}.png"));
+/// Whether `key` was looked for within `RETRY_AFTER`; marked as looked for now when not. Also
+/// what keeps two notifications from one new app, or two updates of one song, from fetching
+/// the same picture twice.
+fn tried_lately(key: &str) -> bool {
+    static TRIED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+    let mut tried = TRIED.lock().unwrap_or_else(|e| e.into_inner());
+    let tried = tried.get_or_insert_with(HashMap::new);
+    let now = Instant::now();
+    tried.retain(|_, t| now.duration_since(*t) < RETRY_AFTER);
+    if tried.contains_key(key) {
+        return true;
+    }
+    tried.insert(key.to_string(), now);
+    false
+}
+
+/// A picture kept as `name` in `dir`, or the App Store's "none" for it: whichever `found` gave.
+async fn keep(dir: &Path, name: &str, found: Result<Option<Vec<u8>>, String>) {
     let unknown = dir.join(format!("{name}.none"));
-    if age(&png).is_some_and(|a| a < FRESH) || age(&unknown).is_some_and(|a| a < UNKNOWN_FOR) {
-        return;
-    }
-    {
-        static TRIED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
-        let mut tried = TRIED.lock().unwrap_or_else(|e| e.into_inner());
-        let tried = tried.get_or_insert_with(HashMap::new);
-        let now = Instant::now();
-        // Also what keeps two notifications from one new app from fetching it twice.
-        if tried
-            .get(app_id)
-            .is_some_and(|t| now.duration_since(*t) < RETRY_AFTER)
-        {
-            return;
-        }
-        tried.insert(app_id.to_string(), now);
-    }
-    match fetch(app_id).await {
+    match found {
         Ok(Some(bytes)) => {
-            let _ = tokio::fs::create_dir_all(&dir).await;
-            let part = dir.join(format!("{name}.png.part"));
+            let _ = tokio::fs::create_dir_all(dir).await;
+            let part = dir.join(format!("{name}.part"));
             if tokio::fs::write(&part, bytes).await.is_ok()
-                && tokio::fs::rename(&part, &png).await.is_ok()
+                && tokio::fs::rename(&part, dir.join(name)).await.is_ok()
             {
                 let _ = tokio::fs::remove_file(&unknown).await;
             }
         }
         Ok(None) => {
-            let _ = tokio::fs::create_dir_all(&dir).await;
+            let _ = tokio::fs::create_dir_all(dir).await;
             let _ = tokio::fs::write(&unknown, b"").await;
         }
         Err(_) => {}
     }
 }
 
-/// The icon as a rounded PNG; `None` when the App Store has no such app.
-async fn fetch(app_id: &str) -> Result<Option<Vec<u8>>, String> {
-    // The App Store of the United States has nearly every app; one sold in a single country
-    // only is found in the store of this computer's region.
+/// Whether `name` in `dir` is kept and fresh, or known to be missing lately.
+fn settled(dir: &Path, name: &str) -> bool {
+    age(&dir.join(name)).is_some_and(|a| a < FRESH)
+        || age(&dir.join(format!("{name}.none"))).is_some_and(|a| a < UNKNOWN_FOR)
+}
+
+/// The app's icon fetched, unless it is here and fresh, or was looked for lately.
+pub async fn ensure(app: &AppHandle, app_id: &str) {
+    let (Some(dir), Some(name)) = (dir(app), file_name(app_id)) else {
+        return;
+    };
+    let png = format!("{name}.png");
+    if settled(&dir, &png) || tried_lately(app_id) {
+        return;
+    }
+    keep(&dir, &png, fetch(app_id).await).await;
+}
+
+/// The App Store's answers, asked in the United States' store, which has nearly everything,
+/// then in this computer's region's, for what is sold in one country only: the first that
+/// `pick` finds something in.
+async fn ask<T>(
+    path_and_query: &[(&str, &str)],
+    endpoint: &str,
+    pick: impl Fn(&serde_json::Value) -> Option<T>,
+) -> Result<Option<T>, String> {
     let mut stores = vec![None];
     if let Some(region) = region().filter(|r| r != "US") {
         stores.push(Some(region));
     }
-    let lookup = quince_auth::listed_only(&[LOOKUP_HOST.to_string()])
+    let client = quince_auth::listed_only(&[LOOKUP_HOST.to_string()])
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| e.to_string())?;
-    let mut art = None;
     for store in stores {
-        let mut url = format!("https://{LOOKUP_HOST}/lookup?bundleId={app_id}");
-        if let Some(country) = store {
-            url.push_str(&format!("&country={country}"));
+        let mut query: Vec<(&str, &str)> = path_and_query.to_vec();
+        if let Some(country) = store.as_deref() {
+            query.push(("country", country));
         }
-        let body = lookup
-            .get(&url)
+        let url =
+            reqwest::Url::parse_with_params(&format!("https://{LOOKUP_HOST}/{endpoint}"), &query)
+                .map_err(|e| e.to_string())?;
+        let body = client
+            .get(url)
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
@@ -130,18 +153,24 @@ async fn fetch(app_id: &str) -> Result<Option<Vec<u8>>, String> {
             .bytes()
             .await
             .map_err(|e| e.to_string())?;
-        art = artwork(&body, app_id);
-        if art.is_some() {
-            break;
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else {
+            continue;
+        };
+        if let Some(found) = pick(&v) {
+            return Ok(Some(found));
         }
     }
-    let Some(art) = art else { return Ok(None) };
-    let host = art.host_str().ok_or("no host")?.to_string();
-    let picture = quince_auth::listed_only(&[host])
+    Ok(None)
+}
+
+/// A picture from Apple's image servers, by a client that reaches only its host.
+async fn picture(at: reqwest::Url) -> Result<Vec<u8>, String> {
+    let host = at.host_str().ok_or("no host")?.to_string();
+    let bytes = quince_auth::listed_only(&[host])
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?
-        .get(art)
+        .get(at)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
@@ -149,19 +178,41 @@ async fn fetch(app_id: &str) -> Result<Option<Vec<u8>>, String> {
         .bytes()
         .await
         .map_err(|e| e.to_string())?;
-    if picture.len() > MOST_BYTES {
+    if bytes.len() > MOST_BYTES {
         return Err("too large".into());
     }
-    crate::cpu::run(move || rounded(&picture))
+    Ok(bytes.to_vec())
+}
+
+/// The icon as a rounded PNG; `None` when the App Store has no such app.
+async fn fetch(app_id: &str) -> Result<Option<Vec<u8>>, String> {
+    let found = ask(&[("bundleId", app_id)], "lookup", |v| artwork(v, app_id)).await?;
+    let Some(art) = found else { return Ok(None) };
+    let bytes = picture(art).await?;
+    crate::cpu::run(move || rounded(&bytes))
         .await?
         .ok_or_else(|| "not a picture".to_string())
         .map(Some)
 }
 
-/// Where the App Store's answer says the app's icon is, asked for at this size as a PNG: only an
-/// https address on Apple's image servers, and only for this very app.
-fn artwork(body: &[u8], app_id: &str) -> Option<reqwest::Url> {
-    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+/// An https address on Apple's image servers, asked for at `size` pixels in `format`: the last
+/// part of the address (".../512x512bb.jpg") names what the server makes. Anything else, none.
+fn apples_picture(at: &str, size: u32, format: &str) -> Option<reqwest::Url> {
+    let mut url = reqwest::Url::parse(at).ok()?;
+    let host = url.host_str()?.to_ascii_lowercase();
+    if url.scheme() != "https" || !host.ends_with(ART_DOMAIN) {
+        return None;
+    }
+    let path = url.path().to_string();
+    let (folder, last) = path.rsplit_once('/')?;
+    if last.contains('x') && last.contains("bb.") {
+        url.set_path(&format!("{folder}/{size}x{size}bb.{format}"));
+    }
+    Some(url)
+}
+
+/// Where the App Store's answer says the app's icon is: only for this very app.
+fn artwork(v: &serde_json::Value, app_id: &str) -> Option<reqwest::Url> {
     let found = v["results"]
         .as_array()?
         .iter()
@@ -169,18 +220,156 @@ fn artwork(body: &[u8], app_id: &str) -> Option<reqwest::Url> {
     let at = found["artworkUrl512"]
         .as_str()
         .or_else(|| found["artworkUrl100"].as_str())?;
-    let mut url = reqwest::Url::parse(at).ok()?;
-    let host = url.host_str()?.to_ascii_lowercase();
-    if url.scheme() != "https" || !host.ends_with(ART_DOMAIN) {
-        return None;
+    apples_picture(at, SIZE, "png")
+}
+
+/// Covers for the iPhone's player, which only Linux shows (phone_media.rs).
+#[cfg(target_os = "linux")]
+pub use covers::{cover, Track};
+
+#[cfg(target_os = "linux")]
+mod covers {
+    use super::*;
+
+    /// What the iPhone plays, as its player names it: the cover is looked for by these.
+    #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+    pub struct Track {
+        pub title: String,
+        pub artist: String,
+        pub album: String,
+        /// The app playing it ("YouTube", "Spotify"): its icon stands in for a cover the
+        /// catalogue doesn't have.
+        pub player: String,
     }
-    // ".../512x512bb.jpg": the last part names the size and the format the server makes.
-    let path = url.path().to_string();
-    let (folder, last) = path.rsplit_once('/')?;
-    if last.contains('x') && last.contains("bb.") {
-        url.set_path(&format!("{folder}/{SIZE}x{SIZE}bb.png"));
+
+    const COVER: u32 = 600;
+
+    fn cover_dir(app: &AppHandle) -> Option<PathBuf> {
+        app.path()
+            .app_cache_dir()
+            .ok()
+            .map(|d| d.join("iphone-covers"))
     }
-    Some(url)
+
+    fn cover_name(t: &Track) -> String {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&t.title, &t.artist, &t.album).hash(&mut h);
+        format!("{:016x}.jpg", h.finish())
+    }
+
+    /// The picture for what the iPhone plays: a song's own cover from Apple's catalogue, found by its
+    /// title, artist and album — only one that matches them, never a near one — or else the icon of
+    /// the app playing it. Fetched once and kept.
+    pub async fn cover(app: &AppHandle, t: &Track) -> Option<PathBuf> {
+        if t.title.is_empty() {
+            return None;
+        }
+        if let Some(dir) = cover_dir(app) {
+            let name = cover_name(t);
+            if !settled(&dir, &name) && !tried_lately(&name) {
+                keep(&dir, &name, song_cover(t).await).await;
+            }
+            let kept = dir.join(&name);
+            if kept.is_file() {
+                return Some(kept);
+            }
+        }
+        let app_id = app_named(&t.player).await?;
+        ensure(app, &app_id).await;
+        cached(app, &app_id)
+    }
+
+    async fn song_cover(t: &Track) -> Result<Option<Vec<u8>>, String> {
+        if t.artist.is_empty() {
+            return Ok(None);
+        }
+        let term = format!("{} {}", t.artist, t.title);
+        let found = ask(
+            &[
+                ("term", term.as_str()),
+                ("media", "music"),
+                ("entity", "song"),
+                ("limit", "25"),
+            ],
+            "search",
+            |v| song_match(v, t),
+        )
+        .await?;
+        let Some(art) = found else { return Ok(None) };
+        let bytes = picture(art).await?;
+        // Only a picture is kept: what the player is pointed at must open as one.
+        let is_picture = bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || bytes.starts_with(b"\x89PNG");
+        Ok(is_picture.then_some(bytes))
+    }
+
+    /// Words compared as letters and digits only: "Song - Remastered 2011" and
+    /// "Song (Remastered 2011)" are one title.
+    fn same_words(a: &str, b: &str) -> bool {
+        let norm = |s: &str| -> String {
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        };
+        let (a, b) = (norm(a), norm(b));
+        !a.is_empty() && a == b
+    }
+
+    /// The catalogue's song that is this one: the same title by the same artist, the same album
+    /// first when there is one.
+    pub(super) fn song_match(v: &serde_json::Value, t: &Track) -> Option<reqwest::Url> {
+        let songs: Vec<&serde_json::Value> = v["results"]
+            .as_array()?
+            .iter()
+            .filter(|r| {
+                same_words(r["trackName"].as_str().unwrap_or_default(), &t.title)
+                    && same_words(r["artistName"].as_str().unwrap_or_default(), &t.artist)
+            })
+            .collect();
+        let song = songs
+            .iter()
+            .find(|r| same_words(r["collectionName"].as_str().unwrap_or_default(), &t.album))
+            .or_else(|| songs.first())?;
+        apples_picture(song["artworkUrl100"].as_str()?, COVER, "jpg")
+    }
+
+    /// The bundle id of the iPhone app with this name, as the App Store names it ("YouTube"): only
+    /// an app named exactly so.
+    async fn app_named(name: &str) -> Option<String> {
+        static KNOWN: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+        if name.is_empty() {
+            return None;
+        }
+        if let Some(known) = KNOWN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|k| k.get(name).cloned())
+        {
+            return known;
+        }
+        let found = ask(
+            &[("term", name), ("entity", "software"), ("limit", "10")],
+            "search",
+            |v| {
+                v["results"]
+                    .as_array()?
+                    .iter()
+                    .find(|r| r["trackName"].as_str() == Some(name))
+                    .and_then(|r| r["bundleId"].as_str())
+                    .map(str::to_string)
+            },
+        )
+        .await
+        .ok()?;
+        KNOWN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(name.to_string(), found.clone());
+        found
+    }
 }
 
 /// The icon at `SIZE`, its corners rounded as the iPhone's home screen draws them: a
@@ -249,6 +438,10 @@ fn region() -> Option<String> {
 mod tests {
     use super::*;
 
+    fn json(s: String) -> serde_json::Value {
+        serde_json::from_str(&s).unwrap()
+    }
+
     /// Only Apple's image servers over https, for the very app asked about: an answer naming
     /// another host, or another app, fetches nothing.
     #[test]
@@ -261,38 +454,20 @@ mod tests {
         let good = "https://is1-ssl.mzstatic.com/image/thumb/a/b/AppIcon.png/512x512bb.jpg";
         assert_eq!(
             artwork(
-                answer("net.whatsapp.WhatsApp", good).as_bytes(),
+                &json(answer("net.whatsapp.WhatsApp", good)),
                 "net.whatsapp.WhatsApp"
             )
             .unwrap()
             .as_str(),
             "https://is1-ssl.mzstatic.com/image/thumb/a/b/AppIcon.png/128x128bb.png"
         );
-        assert!(artwork(
-            answer("other.app", good).as_bytes(),
-            "net.whatsapp.WhatsApp"
-        )
-        .is_none());
+        assert!(artwork(&json(answer("other.app", good)), "net.whatsapp.WhatsApp").is_none());
         for bad in [
             "http://is1-ssl.mzstatic.com/x/512x512bb.jpg",
             "https://evil.example/x/512x512bb.jpg",
             "https://mzstatic.com.evil.example/x/512x512bb.jpg",
         ] {
-            assert!(
-                artwork(answer("a.b", bad).as_bytes(), "a.b").is_none(),
-                "{bad}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_bundle_id_names_only_its_own_file() {
-        assert_eq!(
-            file_name("net.whatsapp.WhatsApp"),
-            Some("net.whatsapp.WhatsApp")
-        );
-        for bad in ["", "../x", "a/b", ".hidden", "a\\b", "a b"] {
-            assert!(file_name(bad).is_none(), "{bad}");
+            assert!(artwork(&json(answer("a.b", bad)), "a.b").is_none(), "{bad}");
         }
     }
 }

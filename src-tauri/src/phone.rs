@@ -201,7 +201,7 @@ mod imp {
                 super::desk::close(app, shown);
             }
             #[cfg(target_os = "linux")]
-            crate::phone_media::show(Default::default());
+            crate::phone_media::show(app, Default::default());
         }
         tell(app);
     }
@@ -252,7 +252,7 @@ mod imp {
             // What the iPhone plays, on the desktop's own media controls.
             #[cfg(target_os = "linux")]
             Event::Media(playing) => {
-                crate::phone_media::show(playing);
+                crate::phone_media::show(app, playing);
             }
             _ => {}
         }
