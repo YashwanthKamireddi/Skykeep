@@ -2543,5 +2543,20 @@
     "forgetTitle": "Forget “{name}”?",
     "forgetBody": "Its notifications stop coming here. To use it again, pair it again. On the iPhone, also tap ⓘ next to this computer in Settings › Bluetooth, then Forget This Device.",
     "forgetAction": "Forget Device"
+  },
+  "reply": {
+    "to": "Reply to {name}",
+    "placeholder": "Message",
+    "send": "Send",
+    "sending": "Sending from your iPhone…",
+    "hint": "Sent from your iPhone. Enter to send, Shift-Enter for a new line.",
+    "notAllowed": "Your iPhone hasn't allowed this computer to send messages. On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications.",
+    "unknownSender": "Couldn't tell for sure who this is from, so nothing was sent. Reply on your iPhone.",
+    "notPaired": "Your iPhone isn't paired with this computer.",
+    "off": "iPhone notifications are off in Skykeep.",
+    "gone": "This message is no longer here.",
+    "timeout": "Your iPhone didn't answer. Check it's nearby with Bluetooth on.",
+    "unsupported": "Replying isn't available on this system yet.",
+    "failed": "Couldn't send: {why}"
   }
 }

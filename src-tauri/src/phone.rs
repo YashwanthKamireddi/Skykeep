@@ -433,6 +433,11 @@ mod imp {
                 },
             ));
         }
+        // A message, answered from here as a Mac answers it (Message Access Profile, Linux).
+        #[cfg(target_os = "linux")]
+        if n.app_id == "com.apple.MobileSMS" && has_sender(n) && !n.is_call() {
+            buttons.push(("reply", words::REPLY.get().to_string()));
+        }
         if let Some(label) = n.positive.clone() {
             buttons.push(("pos", label));
         }
@@ -456,8 +461,76 @@ mod imp {
         }
     }
 
+    /// A message a reply can be written to: who it is from and what it said, as the iPhone
+    /// showed it, kept by its notification's key for the Reply window.
+    #[derive(Clone)]
+    pub struct Replyable {
+        pub from: String,
+        pub said: String,
+        pub face: Option<std::path::PathBuf>,
+    }
+
+    fn replyable() -> &'static Mutex<Vec<(u64, Replyable)>> {
+        static R: OnceLock<Mutex<Vec<(u64, Replyable)>>> = OnceLock::new();
+        R.get_or_init(|| Mutex::new(Vec::new()))
+    }
+
+    pub fn reply_to(key: u64) -> Option<Replyable> {
+        replyable()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, r)| r.clone())
+    }
+
+    /// `text` sent from the iPhone in reply to the message shown under `key`; once sent, the
+    /// notification is cleared there and here, as answering it on a Mac does.
+    pub async fn send_reply(key: u64, text: String) -> Result<(), String> {
+        let to = reply_to(key).ok_or("gone")?;
+        let (done, answer) = tokio::sync::oneshot::channel();
+        if running()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_none()
+        {
+            return Err("off".into());
+        }
+        send(Command::Reply {
+            from: to.from,
+            said: to.said,
+            text,
+            done,
+        });
+        let sent = tokio::time::timeout(std::time::Duration::from_secs(45), answer)
+            .await
+            .map_err(|_| "timeout".to_string())?
+            .map_err(|_| "off".to_string())?;
+        if sent.is_ok() {
+            send(Command::Act {
+                key,
+                action: Action::Negative,
+            });
+        }
+        sent
+    }
+
     fn show(app: &AppHandle, n: &Notification) {
         let look = look(app, n);
+        if look.buttons.iter().any(|(k, _)| *k == "reply") {
+            let mut r = replyable().lock().unwrap_or_else(|e| e.into_inner());
+            r.retain(|(k, _)| *k != look.key);
+            r.push((
+                look.key,
+                Replyable {
+                    from: n.title.clone(),
+                    said: n.message.clone(),
+                    face: look.face.clone(),
+                },
+            ));
+            let over = r.len().saturating_sub(32);
+            r.drain(..over);
+        }
         if let Some(shown) = super::desk::show(app, &look) {
             if let Some(r) = running().lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 r.shown.insert(look.key, shown);
@@ -477,6 +550,7 @@ mod imp {
                 key,
                 action: Action::Negative,
             }),
+            "reply" => crate::phone_reply::open(app, key),
             "copy" => {
                 if let Some(code) = code {
                     super::desk::copy(app, code);
@@ -848,6 +922,68 @@ pub async fn phone_inbox_set_enabled(
     }
     let _ = app.emit("quince://phone", phone_view());
     Ok(phone_view())
+}
+
+/// The message a Reply window answers: who from, what it said, their face as a picture.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyView {
+    from: String,
+    said: String,
+    face: Option<String>,
+}
+
+/// What the Reply window for notification `key` (hex) answers.
+#[tauri::command]
+pub fn phone_reply_info(key: String) -> Result<ReplyView, String> {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let key = u64::from_str_radix(&key, 16).map_err(|_| "gone")?;
+        let r = imp::reply_to(key).ok_or("gone")?;
+        let face = r
+            .face
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|b| format!("data:image/png;base64,{}", STANDARD.encode(b)));
+        Ok(ReplyView {
+            from: r.from,
+            said: r.said,
+            face,
+        })
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = key;
+        Err("gone".into())
+    }
+}
+
+/// The reply sent from the iPhone. Errors are words the window says: notAllowed, unknownSender,
+/// notPaired, off, gone, timeout, unsupported; anything else is the iPhone's own why.
+#[tauri::command]
+pub async fn phone_reply_send(key: String, text: String) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("empty".into());
+    }
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        let key = u64::from_str_radix(&key, 16).map_err(|_| "gone")?;
+        imp::send_reply(key, text).await
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = key;
+        Err("unsupported".into())
+    }
+}
+
+/// The Reply window, done with: closed.
+#[tauri::command]
+pub fn phone_reply_close(app: AppHandle) {
+    if let Some(w) = tauri::Manager::get_webview_window(&app, "reply") {
+        w.close().ok();
+    }
 }
 
 /// Show Previews, kept in the library's app state: on unless turned off.

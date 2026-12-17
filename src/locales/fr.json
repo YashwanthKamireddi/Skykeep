@@ -2543,5 +2543,20 @@
     "forgetTitle": "Oublier « {name} » ?",
     "forgetBody": "Ses notifications n’arriveront plus ici. Pour l’utiliser à nouveau, jumelez-le de nouveau. Sur l’iPhone, touchez aussi ⓘ à côté de cet ordinateur dans Réglages › Bluetooth, puis Oublier cet appareil.",
     "forgetAction": "Oublier l’appareil"
+  },
+  "reply": {
+    "to": "Répondre à {name}",
+    "placeholder": "Message",
+    "send": "Envoyer",
+    "sending": "Envoi depuis votre iPhone…",
+    "hint": "Envoyé depuis votre iPhone. Entrée pour envoyer, Maj-Entrée pour une nouvelle ligne.",
+    "notAllowed": "Votre iPhone n’autorise pas encore cet ordinateur à envoyer des messages. Sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications.",
+    "unknownSender": "Impossible de savoir avec certitude de qui il vient : rien n’a été envoyé. Répondez sur l’iPhone.",
+    "notPaired": "Votre iPhone n’est pas jumelé à cet ordinateur.",
+    "off": "Les notifications de l’iPhone sont désactivées dans Skykeep.",
+    "gone": "Ce message n’est plus là.",
+    "timeout": "Votre iPhone n’a pas répondu. Vérifiez qu’il est à proximité, Bluetooth activé.",
+    "unsupported": "Répondre n’est pas encore disponible sur ce système.",
+    "failed": "Envoi impossible : {why}"
   }
 }

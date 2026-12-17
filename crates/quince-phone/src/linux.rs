@@ -123,6 +123,9 @@ struct Supervisor {
     sighting_checked_at: Option<Instant>,
     recovered_at: Option<Instant>,
     pairing: Option<(AgentHandle, tokio::task::JoinHandle<()>)>,
+    /// This computer's Message Notification Server, offered while running (linux_map.rs): what
+    /// lets the iPhone offer its messages here.
+    notifications_served: Option<tokio::task::JoinHandle<()>>,
 }
 
 /// The iPhone being paired: its code is confirmed here on its own (the person compares it with
@@ -200,6 +203,7 @@ impl Supervisor {
             sighting_checked_at: None,
             recovered_at: None,
             pairing: None,
+            notifications_served: None,
         };
         Ok((s, rx))
     }
@@ -212,6 +216,18 @@ impl Supervisor {
     ) -> bool {
         self.find_target().await;
         self.refresh().await;
+        if self.notifications_served.is_none() {
+            if let Some(mut offered) = crate::linux_map::offer_notifications(&self.session_bt).await
+            {
+                self.notifications_served = Some(tokio::spawn(async move {
+                    while let Some(request) = futures_util::StreamExt::next(&mut offered).await {
+                        if let Ok(stream) = request.accept() {
+                            tokio::spawn(crate::linux_map::serve_notifications(stream));
+                        }
+                    }
+                }));
+            }
+        }
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         let mut write: Pending<Result<(), WriteError>> = None;
         let mut setup: Pending<Result<Gatt, String>> = None;
@@ -244,6 +260,19 @@ impl Supervisor {
                     Some(Command::Pair) => self.pair().await,
                     Some(Command::CancelPair) => self.end_pairing(),
                     Some(Command::Forget) => self.forget().await,
+                    Some(Command::Reply { from, said, text, done }) => {
+                        let address = self.target.as_deref().and_then(address_of);
+                        let (session, adapter) = (self.session_bt.clone(), self.adapter.clone());
+                        tokio::spawn(async move {
+                            let sent = match address {
+                                Some(a) => {
+                                    crate::linux_map::reply(&session, &adapter, a, &from, &said, &text).await
+                                }
+                                None => Err("notPaired".into()),
+                            };
+                            let _ = done.send(sent);
+                        });
+                    }
                     Some(Command::Media(remote)) => {
                         if let Some(rc) = self.gatt.as_ref().and_then(|g| g.rc.clone()) {
                             let conn = self.conn.clone();
@@ -290,6 +319,9 @@ impl Supervisor {
     }
 
     fn stop(&mut self) {
+        if let Some(served) = self.notifications_served.take() {
+            served.abort();
+        }
         self.end_pairing();
         self.stop_scan();
         self.advert = None;
@@ -835,6 +867,16 @@ async fn run_pending<T>(slot: &mut Pending<T>) -> T {
         Some(f) => f.as_mut().await,
         None => std::future::pending().await,
     }
+}
+
+/// A device's address, from its object path (`…/dev_84_B1_E4_54_72_0E`).
+fn address_of(path: &str) -> Option<bluer::Address> {
+    path.rsplit('/')
+        .next()?
+        .strip_prefix("dev_")?
+        .replace('_', ":")
+        .parse()
+        .ok()
 }
 
 fn adapter_path(adapter: &bluer::Adapter) -> String {

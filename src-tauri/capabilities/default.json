@@ -6,7 +6,8 @@
     "main",
     "app-*",
     "capture",
-    "note-*"
+    "note-*",
+    "reply"
   ],
   "permissions": [
     "core:event:allow-listen",

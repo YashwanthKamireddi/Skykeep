@@ -1807,6 +1807,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           window.__phone = { ...(window.__phone ?? {}), previews: Boolean(args.on) };
           return window.__phone;
         case "phone_forget": return null;
+        case "phone_reply_info": return window.__replyView ?? { from: "Asha Rao", said: "Are we still on for dinner tonight?", face: null };
+        case "phone_reply_send": if (window.__replyFail) throw window.__replyFail; return null;
+        case "phone_reply_close": return null;
         case "phone_app_set_allowed":
           window.__phoneApps = (window.__phoneApps ?? []).map((a) => a.id === args.id ? { ...a, allowed: Boolean(args.allowed) } : a);
           return window.__phoneApps;

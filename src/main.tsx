@@ -104,9 +104,17 @@ const capture = new URLSearchParams(window.location.search).get("capture");
 // whole, not under Suspense: a fallback shown at the root held the window's first screen back
 // 300 ms (lib/later.tsx).
 const quick = capture === "reminder" || capture === "note";
+// The Reply window (phone_reply.rs): one message from the iPhone, answered.
+const replying = new URLSearchParams(window.location.search).get("reply");
 const root = () => ReactDOM.createRoot(document.getElementById("root")!);
 const language = loadLanguage(activeLanguage());
-if (quick) {
+if (replying) {
+  void Promise.all([import("./components/QuickReply"), language]).then(([{ QuickReply }]) => root().render(
+    <React.StrictMode>
+      <QuickReply initial={replying} />
+    </React.StrictMode>
+  ));
+} else if (quick) {
   void Promise.all([import("./components/QuickCapture"), language]).then(([{ QuickCapture }]) => root().render(
     <React.StrictMode>
       <QuickCapture initial={capture} />

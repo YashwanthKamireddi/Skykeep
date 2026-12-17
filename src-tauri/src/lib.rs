@@ -65,6 +65,8 @@ mod phone_inbox;
 mod phone_media;
 #[cfg(windows)]
 mod phone_media_win;
+#[cfg(any(target_os = "linux", windows))]
+mod phone_reply;
 mod photo_cache;
 mod photos;
 #[cfg(windows)]
@@ -8687,6 +8689,9 @@ macro_rules! with_commands {
                 phone::phone_inbox_set_enabled,
                 phone::phone_apps,
                 phone::phone_set_previews,
+                phone::phone_reply_info,
+                phone::phone_reply_send,
+                phone::phone_reply_close,
                 phone::phone_forget,
                 phone::phone_app_set_allowed,
                 phone::phone_pair,
@@ -8850,7 +8855,8 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
                 })
                 .skip_initial_state(apps::NOTE_WINDOW)
                 .skip_initial_state("main")
-                .skip_initial_state(intake::CAPTURE_WINDOW);
+                .skip_initial_state(intake::CAPTURE_WINDOW)
+                .skip_initial_state("reply");
             for (key, _) in apps::APPS {
                 kept = kept.skip_initial_state(&apps::label(key));
             }

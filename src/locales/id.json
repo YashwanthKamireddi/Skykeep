@@ -2543,5 +2543,20 @@
     "forgetTitle": "Lupakan “{name}”?",
     "forgetBody": "Pemberitahuannya tidak akan masuk ke sini lagi. Untuk memakainya lagi, pasangkan lagi. Di iPhone, ketuk juga ⓘ di samping komputer ini di Pengaturan › Bluetooth, lalu Lupakan Perangkat Ini.",
     "forgetAction": "Lupakan Perangkat"
+  },
+  "reply": {
+    "to": "Balas {name}",
+    "placeholder": "Pesan",
+    "send": "Kirim",
+    "sending": "Mengirim dari iPhone Anda…",
+    "hint": "Dikirim dari iPhone Anda. Enter untuk mengirim, Shift-Enter untuk baris baru.",
+    "notAllowed": "iPhone Anda belum mengizinkan komputer ini mengirim pesan. Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan.",
+    "unknownSender": "Tidak bisa dipastikan pesan ini dari siapa, jadi tidak ada yang dikirim. Balas di iPhone.",
+    "notPaired": "iPhone Anda tidak dipasangkan dengan komputer ini.",
+    "off": "Pemberitahuan iPhone mati di Skykeep.",
+    "gone": "Pesan ini sudah tidak ada.",
+    "timeout": "iPhone Anda tidak menjawab. Pastikan ada di dekat Anda dengan Bluetooth menyala.",
+    "unsupported": "Membalas belum tersedia di sistem ini.",
+    "failed": "Tidak bisa mengirim: {why}"
   }
 }

@@ -9,16 +9,17 @@ description = "The iPhone's own notifications on this computer, over Bluetooth L
 
 [dependencies]
 jiff = "0.2.37"
+tokio = { workspace = true, features = ["sync"] }
 
 # BlueZ: its own bindings for the adapter, the advertisement, the scan and the pairing agent, and
 # plain D-Bus for what bluer doesn't model (the LE bearer, GATT writes with response, the signals
 # kept in one ordered stream). The same builds the probe proved on 16 Dec 2026.
 [target.'cfg(target_os = "linux")'.dependencies]
-bluer = { version = "0.17.4", features = ["bluetoothd"] }
+bluer = { version = "0.17.4", features = ["bluetoothd", "rfcomm"] }
 dbus = { version = "0.9", features = ["futures"] }
 dbus-tokio = "0.7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt", "io-util"] }
 uuid = "1"
 
 # Windows: WinRT's Bluetooth LE GATT client, device enumeration and the Settings launcher.

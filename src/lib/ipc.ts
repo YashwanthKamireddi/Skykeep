@@ -1889,6 +1889,8 @@ export type PhoneView = {
 };
 /** An iPhone app that has notified here, and whether it may (Settings › iPhone). */
 export type PhoneApp = { id: string; name: string; allowed: boolean; icon: string | null };
+/** The message a Reply window answers (phone.rs `phone_reply_info`). */
+export type ReplyView = { from: string; said: string; face: string | null };
 export const phoneApi = {
   view: () => invoke<PhoneView>("phone_view"),
   setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
@@ -1899,5 +1901,8 @@ export const phoneApi = {
   apps: () => invoke<PhoneApp[]>("phone_apps"),
   setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
   forget: () => invoke<void>("phone_forget"),
+  replyInfo: (key: string) => invoke<ReplyView>("phone_reply_info", { key }),
+  replySend: (key: string, text: string) => invoke<void>("phone_reply_send", { key, text }),
+  replyClose: () => invoke<void>("phone_reply_close"),
   setAppAllowed: (id: string, allowed: boolean) => invoke<PhoneApp[]>("phone_app_set_allowed", { id, allowed }),
 };

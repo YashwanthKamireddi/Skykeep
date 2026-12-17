@@ -182,6 +182,8 @@ words! {
     // An iPhone notification with Show Previews off (Settings › iPhone): Apple's own words.
     // The iPhone's line in the tray's menu, when it is away.
     NOT_CONNECTED = ["Not Connected", "Nicht verbunden", "未连接", "Tidak Terhubung", "Non connecté", "未連線", "No conectado"];
+    // A message's notification: answered from here (phone_reply.rs).
+    REPLY = ["Reply", "Antworten", "回复", "Balas", "Répondre", "回覆", "Responder"];
     NOTIFICATION = ["Notification", "Mitteilung", "通知", "Pemberitahuan", "Notification", "通知", "Notificación"];
     COPY_CODE_HIDDEN = ["Copy Code", "Code kopieren", "复制验证码", "Salin Kode", "Copier le code", "拷貝驗證碼", "Copiar código"];
     MARK_COMPLETED = ["Mark as Completed", "Als erledigt markieren", "标记为已完成", "Tandai sebagai Selesai", "Marquer comme terminé", "標示為已完成", "Marcar como completado"];

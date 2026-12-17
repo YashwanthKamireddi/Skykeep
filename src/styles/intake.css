@@ -80,3 +80,62 @@ html:has(.qc), html:has(.qc) body, html:has(.qc) #root { height: 100%; margin: 0
 .qc-note { font-size: var(--t-12); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qc-error { color: var(--danger); }
 .qc-link { padding: 0; font-size: inherit; }
+
+/* ── Reply: a message from the iPhone, answered (components/QuickReply.tsx) ──────────────── */
+
+html:has(.qr), html:has(.qr) body, html:has(.qr) #root { height: 100%; margin: 0; overflow: hidden; }
+.qr {
+  height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  background: var(--sheet);
+  color: var(--text);
+}
+.qr-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.qr-face {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover;
+  display: grid; place-items: center;
+  background: linear-gradient(180deg, #a5abb8, #858994); color: #fff;
+  font-size: var(--t-12); font-weight: 600; letter-spacing: 0.02em;
+}
+.qr-name { font-size: var(--t-15); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What they said, as Messages draws a received bubble. */
+.qr-said {
+  justify-self: start;
+  max-width: 88%;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 18px;
+  background: var(--fill);
+  font-size: var(--t-13);
+  line-height: 1.35;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  align-self: start;
+}
+.qr-row {
+  display: flex; align-items: flex-end; gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border: var(--hairline) solid var(--separator);
+  border-radius: 18px;
+}
+.qr-field {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent;
+  color: inherit; font: inherit; font-size: var(--t-13); line-height: 1.4; padding: 4px 0;
+  max-height: 60px;
+}
+.qr-field::placeholder { color: var(--text-3); }
+.qr-send {
+  flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent); color: #fff;
+}
+.qr-send:disabled { background: var(--fill); color: var(--text-3); }
+.qr-note { margin: 0; font-size: var(--t-11); color: var(--text-3); line-height: 1.35; }
+.qr-note.is-error { color: var(--danger); }

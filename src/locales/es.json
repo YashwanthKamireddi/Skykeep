@@ -2543,5 +2543,20 @@
     "forgetTitle": "¿Omitir “{name}”?",
     "forgetBody": "Sus notificaciones dejarán de llegar aquí. Para volver a usarlo, enlázalo de nuevo. En el iPhone, toca también ⓘ junto a este ordenador en Ajustes › Bluetooth y luego Omitir dispositivo.",
     "forgetAction": "Omitir dispositivo"
+  },
+  "reply": {
+    "to": "Responder a {name}",
+    "placeholder": "Mensaje",
+    "send": "Enviar",
+    "sending": "Enviando desde tu iPhone…",
+    "hint": "Se envía desde tu iPhone. Intro para enviar, Mayús-Intro para una línea nueva.",
+    "notAllowed": "Tu iPhone aún no permite que este ordenador envíe mensajes. En el iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones.",
+    "unknownSender": "No se pudo saber con seguridad de quién es, así que no se envió nada. Responde en el iPhone.",
+    "notPaired": "Tu iPhone no está enlazado con este ordenador.",
+    "off": "Las notificaciones del iPhone están desactivadas en Skykeep.",
+    "gone": "Este mensaje ya no está aquí.",
+    "timeout": "Tu iPhone no respondió. Comprueba que esté cerca con el Bluetooth activado.",
+    "unsupported": "Responder aún no está disponible en este sistema.",
+    "failed": "No se pudo enviar: {why}"
   }
 }

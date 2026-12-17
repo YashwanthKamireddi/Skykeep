@@ -41,6 +41,16 @@ pub enum Command {
     /// The paired iPhone forgotten: its pairing removed from this computer, as Bluetooth
     /// settings' Forget This Device does.
     Forget,
+    /// A reply to a message the iPhone showed (Message Access Profile): `text` sent to whoever
+    /// `from` is, found by what they `said`. Answered on `done`: Err "notAllowed" when the
+    /// iPhone keeps its messages to itself, "unknownSender" when the sender can't be told, else
+    /// why it failed.
+    Reply {
+        from: String,
+        said: String,
+        text: String,
+        done: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
     /// Stop altogether.
     Stop,
 }

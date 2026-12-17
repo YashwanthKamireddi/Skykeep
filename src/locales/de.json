@@ -2543,5 +2543,20 @@
     "forgetTitle": "„{name}“ ignorieren?",
     "forgetBody": "Seine Mitteilungen kommen hier nicht mehr an. Um es wieder zu nutzen, kopple es erneut. Tippe auf dem iPhone außerdem unter Einstellungen › Bluetooth auf ⓘ neben diesem Computer und dann auf „Dieses Gerät ignorieren“.",
     "forgetAction": "Gerät ignorieren"
+  },
+  "reply": {
+    "to": "{name} antworten",
+    "placeholder": "Nachricht",
+    "send": "Senden",
+    "sending": "Wird vom iPhone gesendet …",
+    "hint": "Wird von deinem iPhone gesendet. Eingabetaste zum Senden, Umschalt-Eingabe für eine neue Zeile.",
+    "notAllowed": "Dein iPhone erlaubt diesem Computer noch nicht, Nachrichten zu senden. Öffne auf dem iPhone Einstellungen › Bluetooth, tippe auf ⓘ neben diesem Computer und aktiviere „Mitteilungen anzeigen“.",
+    "unknownSender": "Es ließ sich nicht sicher sagen, von wem das ist, daher wurde nichts gesendet. Antworte auf dem iPhone.",
+    "notPaired": "Dein iPhone ist nicht mit diesem Computer gekoppelt.",
+    "off": "iPhone-Mitteilungen sind in Skykeep aus.",
+    "gone": "Diese Nachricht ist nicht mehr hier.",
+    "timeout": "Dein iPhone hat nicht geantwortet. Ist es in der Nähe und Bluetooth an?",
+    "unsupported": "Antworten ist auf diesem System noch nicht möglich.",
+    "failed": "Senden fehlgeschlagen: {why}"
   }
 }

@@ -162,6 +162,10 @@ pub async fn run(
                 Some(Command::Pair) => s.pair(),
                 Some(Command::Media(r)) => remotes.push_back(r),
                 Some(Command::Forget) => s.forget().await,
+                // Messages over Bluetooth's Message Access Profile are Linux's for now.
+                Some(Command::Reply { done, .. }) => {
+                    let _ = done.send(Err("unsupported".into()));
+                }
                 Some(Command::CancelPair) => {
                     s.pairing = false;
                     if s.device.is_none() {

@@ -2543,5 +2543,20 @@
     "forgetTitle": "要忘記「{name}」嗎？",
     "forgetBody": "它的通知將不再出現在這裡。若要再次使用，請重新配對。另外請在 iPhone 的「設定 › 藍牙」中點一下這台電腦旁的 ⓘ，然後點一下「忘記此裝置」。",
     "forgetAction": "忘記裝置"
+  },
+  "reply": {
+    "to": "回覆 {name}",
+    "placeholder": "訊息",
+    "send": "傳送",
+    "sending": "正在從 iPhone 傳送⋯",
+    "hint": "從你的 iPhone 傳送。按 Enter 傳送，Shift-Enter 換行。",
+    "notAllowed": "你的 iPhone 尚未允許這台電腦傳送訊息。請在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後打開「顯示通知」。",
+    "unknownSender": "無法確定寄件人，因此未傳送任何內容。請在 iPhone 上回覆。",
+    "notPaired": "你的 iPhone 未與這台電腦配對。",
+    "off": "Skykeep 中的 iPhone 通知已關閉。",
+    "gone": "這則訊息已不在這裡。",
+    "timeout": "你的 iPhone 沒有回應。請確認它在附近且藍牙已打開。",
+    "unsupported": "此系統尚不支援回覆。",
+    "failed": "無法傳送：{why}"
   }
 }

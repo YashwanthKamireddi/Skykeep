@@ -2543,5 +2543,20 @@
     "forgetTitle": "要忽略“{name}”吗？",
     "forgetBody": "它的通知将不再出现在这里。要再次使用，请重新配对。另外请在 iPhone 的“设置 › 蓝牙”中轻点这台电脑旁的 ⓘ，然后轻点“忽略此设备”。",
     "forgetAction": "忽略设备"
+  },
+  "reply": {
+    "to": "回复 {name}",
+    "placeholder": "信息",
+    "send": "发送",
+    "sending": "正在从 iPhone 发送…",
+    "hint": "从你的 iPhone 发送。按 Enter 发送，Shift-Enter 换行。",
+    "notAllowed": "你的 iPhone 尚未允许这台电脑发送信息。请在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“显示通知”。",
+    "unknownSender": "无法确定发件人，因此未发送任何内容。请在 iPhone 上回复。",
+    "notPaired": "你的 iPhone 未与这台电脑配对。",
+    "off": "Skykeep 中的 iPhone 通知已关闭。",
+    "gone": "这条信息已不在这里。",
+    "timeout": "你的 iPhone 没有响应。请确认它在附近且蓝牙已打开。",
+    "unsupported": "此系统暂不支持回复。",
+    "failed": "无法发送：{why}"
   }
 }

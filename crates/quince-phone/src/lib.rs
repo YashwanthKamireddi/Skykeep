@@ -13,6 +13,9 @@ pub mod code;
 pub mod link;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "linux")]
+pub mod linux_map;
+pub mod map;
 pub mod session;
 #[cfg(windows)]
 pub mod windows;
