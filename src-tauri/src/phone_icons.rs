@@ -227,8 +227,7 @@ fn region() -> Option<String> {
         let n = unsafe { GetUserDefaultGeoName(&mut buf) };
         let n = usize::try_from(n).ok()?.checked_sub(1)?;
         let r = String::from_utf16(buf.get(..n)?).ok()?;
-        (r.len() == 2 && r.bytes().all(|b| b.is_ascii_alphabetic()))
-            .then(|| r.to_ascii_uppercase())
+        (r.len() == 2 && r.bytes().all(|b| b.is_ascii_alphabetic())).then(|| r.to_ascii_uppercase())
     }
     #[cfg(not(windows))]
     {

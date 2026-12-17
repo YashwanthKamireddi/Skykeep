@@ -614,6 +614,7 @@ pub fn ask(
         desktop_entry: Some(Sender::Skykeep.desktop_entry(&app.config().identifier)),
         sound: crate::notices::Sound::Default,
         resident: true,
+        hears_dismissal: false,
     };
     let id = crate::notices::show(&notice, answer)?;
     Some((id, crate::notices::server()?))
@@ -660,6 +661,7 @@ fn plain_notice<'a>(
         desktop_entry: Some(from.desktop_entry(identifier)),
         sound: crate::notices::Sound::Default,
         resident: false,
+        hears_dismissal: false,
     }
 }
 
@@ -1074,6 +1076,7 @@ fn reminder_notice<'a>(
         desktop_entry: Some(Sender::Reminders.desktop_entry(identifier)),
         sound: chime(),
         resident: true,
+        hears_dismissal: false,
     }
 }
 
@@ -1096,6 +1099,7 @@ fn event_notice<'a>(
         desktop_entry: Some(Sender::Calendar.desktop_entry(identifier)),
         sound: chime(),
         resident: true,
+        hears_dismissal: false,
     }
 }
 

@@ -425,9 +425,19 @@ mod desk {
             },
             // A call stays until it is answered or declined, here or on the iPhone.
             resident: look.call,
+            // Dismissed here, it is dismissed on the iPhone too — a call's excepted, as closing
+            // its notice must never decline the call.
+            hears_dismissal: !look.call && look.buttons.iter().any(|(k, _)| *k == "neg"),
         };
         let (key, code, app) = (look.key, look.code.clone(), app.clone());
+        // Dismissing is the iPhone's own Clear: only for a notification that has one.
+        let clears = look.buttons.iter().any(|(k, _)| *k == "neg");
         let id = notices::show(&notice, move |action| {
+            let action = match action {
+                notices::DISMISSED if clears => "neg",
+                notices::DISMISSED => return,
+                other => other,
+            };
             super::imp::answer(&app, key, action, code);
         })?;
         Some((id, notices::server()?))
