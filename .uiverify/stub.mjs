@@ -1798,7 +1798,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // Connections, as connections.rs answers (see `connRows` above).
         // The iPhone (phone.rs): its view as a suite sets it in window.__phone.
         case "phone_view":
-          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, clipboard: false, clipboardSends: true, inbox: false, inboxFolder: "To this computer", previews: true };
+          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, inbox: false, inboxFolder: "To this computer", previews: true };
         case "phone_set_enabled":
           window.__phone = { ...(window.__phone ?? { supported: true, status: "notPaired", name: null, battery: null, code: null }), enabled: Boolean(args.on) };
           return window.__phone;
@@ -1815,10 +1815,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           window.__phoneApps = (window.__phoneApps ?? []).map((a) => a.id === args.id ? { ...a, allowed: Boolean(args.allowed) } : a);
           return window.__phoneApps;
         case "phone_inbox_set_enabled":
-          window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, clipboard: false, clipboardSends: true, inboxFolder: "To this computer" }), inbox: Boolean(args.on) };
-          return window.__phone;
-        case "phone_clipboard_set_enabled":
-          window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, clipboardSends: true }), clipboard: Boolean(args.on) };
+          window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, inboxFolder: "To this computer" }), inbox: Boolean(args.on) };
           return window.__phone;
         case "phone_pair":
         case "phone_cancel_pair":
