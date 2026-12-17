@@ -233,7 +233,7 @@ export function IPhonePane() {
         )}
         {view.enabled && (
           <section className="phone-apps" aria-label={t("phone.apps.title")}>
-            <span className="settings-hint">{t("phone.apps.title")}</span>
+            <h3 className="settings-heading">{t("phone.apps.title")}</h3>
             <div className="settings-group">
               {apps.length === 0 ? (
                 <div className="settings-row">

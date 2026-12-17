@@ -2242,7 +2242,7 @@
 /* ---- Settings › iPhone (components/IPhonePane): the iPhone as System Settings' Bluetooth pane
    shows a device. Its line is green only while notifications arrive; every other state is the
    quiet secondary colour, with what to do in its words. */
-.phone-intro { grid-column: 1 / -1; margin: -6px 0 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
+.phone-intro { grid-column: 1 / -1; margin: -14px 0 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
 .phone-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .phone-device { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .phone-row { align-items: center; }
@@ -2258,7 +2258,7 @@
 .phone-code { font-size: var(--t-24, 24px); font-weight: 650; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
 /* A Snap's one command to let Skykeep use Bluetooth, to copy. */
 .phone-apps { display: flex; flex-direction: column; gap: 6px; }
-.phone-apps > .settings-hint { margin: 0 14px; }
+.phone-apps > .settings-heading { margin: 0; }
 .phone-app { gap: 10px; }
 .phone-forget { justify-content: flex-start; }
 .phone-note { margin: 2px 14px 0; line-height: 1.45; }
