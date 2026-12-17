@@ -5,17 +5,23 @@ import type { EditorStatus } from "./NoteEditor";
 import { STYLE } from "./rich";
 import { useI18n, type Key } from "../../lib/i18n";
 
-/** The styles, in icloud.com's order, each drawn the way it sets a line. */
-const STYLES: { style: number | null; label: Key; className: string; mark?: string }[] = [
-  { style: STYLE.title, label: "notes.styleTitle", className: "fp-title" },
-  { style: STYLE.heading, label: "notes.styleHeading", className: "fp-heading" },
-  { style: STYLE.subheading, label: "notes.styleSubheading", className: "fp-subheading" },
-  { style: null, label: "notes.styleBody", className: "fp-body" },
-  { style: STYLE.mono, label: "notes.styleMono", className: "fp-mono" },
-  { style: STYLE.bulleted, label: "notes.styleBulleted", className: "fp-list", mark: "•" },
-  { style: STYLE.dashed, label: "notes.styleDashed", className: "fp-list", mark: "-" },
-  { style: STYLE.numbered, label: "notes.styleNumbered", className: "fp-list", mark: "1." },
+/** The styles, in icloud.com's order, each drawn the way it sets a line, with the keys that set
+ *  it (NoteEditor's keymap, the Mac's Format menu). */
+const STYLES: { style: number | null; label: Key; className: string; mark?: string; keys: string }[] = [
+  { style: STYLE.title, label: "notes.styleTitle", className: "fp-title", keys: "Ctrl+Shift+T" },
+  { style: STYLE.heading, label: "notes.styleHeading", className: "fp-heading", keys: "Ctrl+Shift+H" },
+  { style: STYLE.subheading, label: "notes.styleSubheading", className: "fp-subheading", keys: "Ctrl+Shift+J" },
+  { style: null, label: "notes.styleBody", className: "fp-body", keys: "Ctrl+Shift+B" },
+  { style: STYLE.mono, label: "notes.styleMono", className: "fp-mono", keys: "Ctrl+Shift+M" },
+  { style: STYLE.bulleted, label: "notes.styleBulleted", className: "fp-list", mark: "•", keys: "Ctrl+Shift+7" },
+  { style: STYLE.dashed, label: "notes.styleDashed", className: "fp-list", mark: "-", keys: "Ctrl+Shift+8" },
+  { style: STYLE.numbered, label: "notes.styleNumbered", className: "fp-list", mark: "1.", keys: "Ctrl+Shift+9" },
 ];
+
+/** A control's name with its keys, as a tooltip says it: "Bold (Ctrl+B)". */
+const withKeys = (label: string, keys: string) => `${label} (${keys})`;
+/** The same keys as `aria-keyshortcuts` names them: "Control", not "Ctrl". */
+const ariaKeys = (keys: string) => keys.replace("Ctrl", "Control");
 
 /** The phone's line tools, drawn as Notes draws them: lines of text with a triangle for
  * indenting, an arrow to a bar for moving, a bar beside a block for quoting, dotted lines for
@@ -46,10 +52,10 @@ const COLOURS = [
 ] as const;
 
 const MARKS = [
-  { mark: "bold", label: "notes.bold", glyph: <b>B</b> },
-  { mark: "italic", label: "notes.italic", glyph: <i>I</i> },
-  { mark: "underline", label: "notes.underline", glyph: <u>U</u> },
-  { mark: "strike", label: "notes.strikethrough", glyph: <s>S</s> },
+  { mark: "bold", label: "notes.bold", glyph: <b>B</b>, keys: "Ctrl+B" },
+  { mark: "italic", label: "notes.italic", glyph: <i>I</i>, keys: "Ctrl+I" },
+  { mark: "underline", label: "notes.underline", glyph: <u>U</u>, keys: "Ctrl+U" },
+  { mark: "strike", label: "notes.strikethrough", glyph: <s>S</s>, keys: "Ctrl+Shift+X" },
 ] as const;
 
 /**
@@ -125,14 +131,15 @@ export function FormatPanel({
         onMouseDown={(e) => e.preventDefault()}
       >
         <div className="fp-marks" role="group" aria-label={t("notes.textStyle")}>
-          {MARKS.map(({ mark, label, glyph }) => (
+          {MARKS.map(({ mark, label, glyph, keys }) => (
             <button
               key={mark}
               type="button"
               className="fp-mark"
               aria-label={t(label)}
+              aria-keyshortcuts={ariaKeys(keys)}
               aria-pressed={Boolean(status?.[mark])}
-              title={t(label)}
+              title={withKeys(t(label), keys)}
               onClick={() => onMark(mark)}
             >
               {glyph}
@@ -143,7 +150,8 @@ export function FormatPanel({
             className="fp-mark fp-link"
             aria-label={status?.link ? t("notes.editLink") : t("notes.addLink")}
             aria-pressed={Boolean(status?.link)}
-            title={`${status?.link ? t("notes.editLink") : t("notes.addLink")} (Ctrl+K)`}
+            aria-keyshortcuts="Control+K"
+            title={withKeys(status?.link ? t("notes.editLink") : t("notes.addLink"), "Ctrl+K")}
             onClick={() => {
               onClose();
               onLink();
@@ -154,14 +162,14 @@ export function FormatPanel({
         </div>
         <div className="fp-marks fp-lines" role="group" aria-label={t("notes.line")}>
           {[
-            { label: t("notes.decreaseIndent"), glyph: GLYPHS.outdent, run: () => onIndent(-1) },
-            { label: t("notes.increaseIndent"), glyph: GLYPHS.indent, run: () => onIndent(1) },
-            { label: t("notes.moveLineUp"), glyph: GLYPHS.up, run: () => onMove(-1) },
-            { label: t("notes.moveLineDown"), glyph: GLYPHS.down, run: () => onMove(1) },
-            { label: t("notes.blockQuote"), glyph: GLYPHS.quote, run: onQuote, on: Boolean(status?.quote) },
-            { label: t("notes.styleBulleted"), glyph: GLYPHS.list, run: () => onStyle(status?.style === STYLE.bulleted ? null : STYLE.bulleted), on: status?.style === STYLE.bulleted },
-          ].map(({ label, glyph, run, on }) => (
-            <button key={label} type="button" className="fp-mark" aria-label={label} title={label} aria-pressed={on} onClick={run}>
+            { label: t("notes.decreaseIndent"), keys: "Ctrl+[", glyph: GLYPHS.outdent, run: () => onIndent(-1) },
+            { label: t("notes.increaseIndent"), keys: "Ctrl+]", glyph: GLYPHS.indent, run: () => onIndent(1) },
+            { label: t("notes.moveLineUp"), keys: "Ctrl+Alt+↑", glyph: GLYPHS.up, run: () => onMove(-1) },
+            { label: t("notes.moveLineDown"), keys: "Ctrl+Alt+↓", glyph: GLYPHS.down, run: () => onMove(1) },
+            { label: t("notes.blockQuote"), keys: "Ctrl+'", glyph: GLYPHS.quote, run: onQuote, on: Boolean(status?.quote) },
+            { label: t("notes.styleBulleted"), keys: "Ctrl+Shift+7", glyph: GLYPHS.list, run: () => onStyle(status?.style === STYLE.bulleted ? null : STYLE.bulleted), on: status?.style === STYLE.bulleted },
+          ].map(({ label, keys, glyph, run, on }) => (
+            <button key={label} type="button" className="fp-mark" aria-label={label} title={withKeys(label, keys)} aria-pressed={on} onClick={run}>
               {glyph}
             </button>
           ))}
@@ -191,12 +199,13 @@ export function FormatPanel({
           ))}
         </div>
         <div className="fp-styles" role="menu" aria-label={t("notes.paragraphStyle")}>
-          {STYLES.map(({ style, label, className, mark }) => (
+          {STYLES.map(({ style, label, className, mark, keys }) => (
             <button
               key={label}
               type="button"
               role="menuitemradio"
               aria-checked={isCurrent(style)}
+              aria-keyshortcuts={ariaKeys(keys)}
               className={`fp-style ${className}`}
               onClick={() => {
                 onStyle(style);
@@ -205,7 +214,8 @@ export function FormatPanel({
             >
               <span className="fp-check" aria-hidden="true">{isCurrent(style) && <Check size={15} strokeWidth={2} />}</span>
               {mark && <span className="fp-list-mark" aria-hidden="true">{mark}</span>}
-              <span>{t(label)}</span>
+              <span className="fp-style-label">{t(label)}</span>
+              <kbd className="fp-keys" aria-hidden="true">{keys}</kbd>
             </button>
           ))}
         </div>

@@ -415,13 +415,20 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .fp-colour.is-none[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--text-3), 0 0 0 2px var(--veil-thick, var(--bg)), 0 0 0 4px var(--text-3); }
 .fp-styles { display: flex; flex-direction: column; }
 .fp-style {
-  display: grid; grid-template-columns: 22px auto 1fr; align-items: center; column-gap: 2px;
+  display: grid; grid-template-columns: 22px auto 1fr auto; align-items: center; column-gap: 2px;
   min-height: 34px; padding: 4px 10px 4px 4px; border: 0; border-radius: 8px;
   background: none; box-shadow: none; color: var(--text); font: inherit; font-size: var(--t-15); text-align: start; cursor: default;
 }
 .fp-style:hover, .fp-style:focus-visible { background: color-mix(in srgb, var(--text) 7%, transparent); outline: none; }
 .fp-style:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.fp-style:not(:has(.fp-list-mark)) > span:last-child { grid-column: 2 / 4; }
+.fp-style:not(:has(.fp-list-mark)) > .fp-style-label { grid-column: 2 / 4; }
+/* Each style's keys at the row's end, as a menu shows them: small, quiet, in the panel's own
+   type whatever the row's style is (Title is large and bold, Monospaced is mono). */
+.fp-keys {
+  grid-column: 4; padding-inline-start: 16px; background: none; border: 0;
+  color: var(--text-3); font-family: var(--font-ui); font-size: var(--t-12); font-weight: 400;
+  letter-spacing: normal; white-space: nowrap;
+}
 .fp-check { display: grid; place-items: center; color: var(--text); }
 .fp-title { font-size: var(--t-22); font-weight: 700; letter-spacing: -0.01em; }
 .fp-heading { font-size: 1.125rem; font-weight: 700; }

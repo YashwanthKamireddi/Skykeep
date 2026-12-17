@@ -1052,6 +1052,8 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
           "Mod-b": toggleMark(schema.marks.bold),
           "Mod-i": toggleMark(schema.marks.italic),
           "Mod-u": toggleMark(schema.marks.underline),
+          // Strikethrough had a button and no key; Ctrl+Shift+X, as Slack and Discord have it.
+          "Mod-Shift-x": toggleMark(schema.marks.strike),
           "Mod-'": toggleQuote,
           // Move Line Up and Down, as Notes on a Mac has them (Control-Command-Up and Down).
           "Mod-Alt-ArrowUp": moveLines(-1),
