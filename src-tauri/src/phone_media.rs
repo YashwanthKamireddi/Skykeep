@@ -6,9 +6,9 @@
 
 use quince_phone::ams::{NowPlaying, Playback, Remote};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, Once};
 use std::time::Instant;
-use tokio::sync::OnceCell;
+use tokio::sync::{Notify, OnceCell};
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
 const NAME: &str = "org.mpris.MediaPlayer2.skykeep_iphone";
@@ -18,7 +18,8 @@ const TRACK: &str = "/io/github/yashwanthkamireddi/Skykeep/iPhone/Track";
 
 static NOW: Mutex<Option<NowPlaying>> = Mutex::new(None);
 static BUS: OnceCell<Option<zbus::Connection>> = OnceCell::const_new();
-static NAMED: Mutex<bool> = Mutex::new(false);
+/// Something new to tell the desktop: wakes the one task that does (`publish`).
+static CHANGED: Notify = Notify::const_new();
 
 fn now() -> Option<NowPlaying> {
     NOW.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -196,28 +197,46 @@ async fn bus() -> Option<&'static zbus::Connection> {
 }
 
 /// What the iPhone is playing now: shown, or the player taken away when nothing is loaded.
-pub async fn show(playing: NowPlaying) {
-    let has = playing.has_track();
+///
+/// Kept here in the order the iPhone sent it, at once: its artist, title and length come
+/// milliseconds apart, and each update published by a task of its own let an older one land
+/// last — a player with an artist and no title, which a desktop's widget skips. One task then
+/// tells the desktop, as often as it can keep up, what is here now.
+pub fn show(playing: NowPlaying) {
     *NOW.lock().unwrap_or_else(|e| e.into_inner()) = Some(playing);
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        tauri::async_runtime::spawn(publish());
+    });
+    CHANGED.notify_one();
+}
+
+async fn publish() {
     let Some(conn) = bus().await else { return };
-    let named = *NAMED.lock().unwrap_or_else(|e| e.into_inner());
-    if has && !named {
-        if conn.request_name(NAME).await.is_ok() {
-            *NAMED.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    let mut named = false;
+    loop {
+        CHANGED.notified().await;
+        let has = now().is_some_and(|n| n.has_track());
+        if has != named {
+            named = if has {
+                conn.request_name(NAME).await.is_ok()
+            } else {
+                let _ = conn.release_name(NAME).await;
+                false
+            };
         }
-    } else if !has && named {
-        let _ = conn.release_name(NAME).await;
-        *NAMED.lock().unwrap_or_else(|e| e.into_inner()) = false;
-        return;
-    }
-    if let Ok(iface) = conn.object_server().interface::<_, Player>(PATH).await {
-        let emitter = iface.signal_emitter();
-        let player = iface.get().await;
-        let _ = player.playback_status_changed(emitter).await;
-        let _ = player.metadata_changed(emitter).await;
-        let _ = player.can_go_next_changed(emitter).await;
-        let _ = player.can_go_previous_changed(emitter).await;
-        let _ = player.can_play_changed(emitter).await;
-        let _ = player.can_pause_changed(emitter).await;
+        if !named {
+            continue;
+        }
+        if let Ok(iface) = conn.object_server().interface::<_, Player>(PATH).await {
+            let emitter = iface.signal_emitter();
+            let player = iface.get().await;
+            let _ = player.playback_status_changed(emitter).await;
+            let _ = player.metadata_changed(emitter).await;
+            let _ = player.can_go_next_changed(emitter).await;
+            let _ = player.can_go_previous_changed(emitter).await;
+            let _ = player.can_play_changed(emitter).await;
+            let _ = player.can_pause_changed(emitter).await;
+        }
     }
 }

@@ -135,7 +135,9 @@ pub async fn run(
                     return;
                 }
                 Some(Command::Act { key, action }) => {
-                    s.session.act(key, action);
+                    if !s.session.act(key, action) {
+                        eprintln!("iPhone: {action:?} for a notification it no longer has");
+                    }
                 }
                 Some(Command::Pair) => s.pair(),
                 // The iPhone's player isn't driven from Windows yet: its media controls (System

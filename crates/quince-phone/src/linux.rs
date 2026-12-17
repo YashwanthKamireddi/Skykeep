@@ -237,7 +237,9 @@ impl Supervisor {
                         return true;
                     }
                     Some(Command::Act { key, action }) => {
-                        self.session.act(key, action);
+                        if !self.session.act(key, action) {
+                            eprintln!("iPhone: {action:?} for a notification it no longer has");
+                        }
                     }
                     Some(Command::Pair) => self.pair().await,
                     Some(Command::CancelPair) => self.end_pairing(),
@@ -266,6 +268,12 @@ impl Supervisor {
                     setup = None;
                     match result {
                         Ok(gatt) => {
+                            // The iPhone answers a subscription at once with what it plays now:
+                            // asked only once the link is known here, or that answer is dropped
+                            // and the track stays unknown until the next one starts.
+                            if let Some(eu) = gatt.eu.clone() {
+                                tokio::spawn(ask_media(self.conn.clone(), eu));
+                            }
                             self.gatt = Some(gatt);
                             self.session.start(Instant::now());
                             self.set_status(Status::NeedsSharing);
@@ -388,7 +396,7 @@ impl Supervisor {
     fn link_down(&mut self) {
         self.linked = false;
         self.gatt = None;
-        if self.media.has_track() {
+        if self.media != crate::ams::NowPlaying::default() {
             self.media = crate::ams::NowPlaying::default();
             self.send(Event::Media(self.media.clone()));
         }
@@ -733,8 +741,9 @@ async fn open_ancs(conn: Arc<SyncConnection>, device: String) -> Result<Gatt, St
             }
         }
     }
-    // What is playing, from the same link: its two characteristics subscribed, then everything
-    // shown asked for. Notifications work without it, so a refusal here leaves it out.
+    // What is playing, from the same link: its two characteristics subscribed here; what is
+    // shown is asked for once this link is the supervisor's (`ask_media`). Notifications work
+    // without it, so a refusal here leaves it out.
     let eu = ams_chars.get(&crate::ams::ENTITY_UPDATE).cloned();
     let rc = ams_chars.get(&crate::ams::REMOTE_COMMAND).cloned();
     let (mut eu_ok, mut rc_ok) = (None, None);
@@ -748,9 +757,6 @@ async fn open_ancs(conn: Arc<SyncConnection>, device: String) -> Result<Gatt, St
             subscribed &= done.is_ok();
         }
         if subscribed {
-            for ask in crate::ams::subscriptions() {
-                let _ = write_value(conn.clone(), eu.clone(), ask).await;
-            }
             (eu_ok, rc_ok) = (Some(eu), Some(rc));
         }
     }
@@ -761,6 +767,14 @@ async fn open_ancs(conn: Arc<SyncConnection>, device: String) -> Result<Gatt, St
         eu: eu_ok,
         rc: rc_ok,
     })
+}
+
+/// Everything the iPhone's player shows, asked for: its answers arrive as Entity Update
+/// notifications, now and at every change.
+async fn ask_media(conn: Arc<SyncConnection>, eu: String) {
+    for ask in crate::ams::subscriptions() {
+        let _ = write_value(conn.clone(), eu.clone(), ask).await;
+    }
 }
 
 /// A Control Point write, with response, as ANCS requires.

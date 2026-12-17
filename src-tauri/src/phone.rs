@@ -190,7 +190,7 @@ mod imp {
                 super::desk::close(app, shown);
             }
             #[cfg(target_os = "linux")]
-            tauri::async_runtime::spawn(crate::phone_media::show(Default::default()));
+            crate::phone_media::show(Default::default());
         }
         tell(app);
     }
@@ -234,10 +234,14 @@ mod imp {
                     super::desk::close(app, &old);
                 }
             }
+            // Said nowhere else: a button that did nothing on the iPhone has to show up somewhere.
+            Event::Update(Update::ActionRefused { why, .. }) => {
+                eprintln!("iPhone: refused a notification's action: {why}");
+            }
             // What the iPhone plays, on the desktop's own media controls.
             #[cfg(target_os = "linux")]
             Event::Media(playing) => {
-                tauri::async_runtime::spawn(crate::phone_media::show(playing));
+                crate::phone_media::show(playing);
             }
             _ => {}
         }

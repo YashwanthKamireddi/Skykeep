@@ -115,7 +115,9 @@ impl NowPlaying {
 
     /// Something is loaded to play.
     pub fn has_track(&self) -> bool {
-        !self.title.is_empty() || !self.player.is_empty()
+        // An app's name alone is an app with nothing loaded (YouTube, paused a while, says only
+        // "YouTube"): a player with no title is an empty one, and a desktop's widget skips it.
+        !self.title.is_empty()
     }
 
     /// An Entity Update notification taken in. Answers whether anything changed, and — for a value
