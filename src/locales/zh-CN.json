@@ -2511,7 +2511,8 @@
       "connecting": "正在连接…",
       "needsSharing": "在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“共享系统通知”。",
       "live": "正在接收通知",
-      "recovering": "正在重置蓝牙…"
+      "recovering": "正在重置蓝牙…",
+      "pairingWindows": "在打开的蓝牙设置中选择“添加设备 › 蓝牙”，然后在 iPhone 上打开“设置 › 蓝牙”的同时选择你的 iPhone。在两台设备上确认代码。"
     },
     "snapConnect": "来自 Snap Store 的 Skykeep 需要使用蓝牙的权限。请在终端中运行一次以下命令，然后重新打开此选项："
   }

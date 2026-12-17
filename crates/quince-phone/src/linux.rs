@@ -18,7 +18,8 @@
 //!   is turned off and on again, at most once an hour.
 //! - Sharing has to be allowed on the iPhone: until it is, the status says so.
 
-use crate::ancs::{self, Action};
+use crate::ancs;
+pub use crate::link::{Command, Event, Status};
 use crate::session::{Session, Update, WriteError};
 use bluer::adv::{Advertisement, AdvertisementHandle, Type};
 use bluer::agent::{Agent, AgentHandle, ReqError, RequestConfirmation};
@@ -54,54 +55,6 @@ const RECOVER_EVERY: Duration = Duration::from_secs(3600);
 
 type Objects = HashMap<Path<'static>, HashMap<String, PropMap>>;
 type Pending<T> = Option<Pin<Box<dyn Future<Output = T> + Send>>>;
-
-/// Where the iPhone stands, for the status a person sees. Only [`Status::Live`] means
-/// notifications are arriving: a link alone is never shown as working.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Status {
-    /// No Bluetooth adapter, or it is off.
-    NoBluetooth,
-    /// No iPhone paired with this computer.
-    NotPaired,
-    /// Looking for an iPhone to pair: its Settings › Bluetooth should be open.
-    Pairing,
-    /// Paired; the iPhone is out of reach or its Bluetooth is off.
-    Away,
-    /// Linked; reading the iPhone's services.
-    Connecting,
-    /// Linked, but the iPhone doesn't share its notifications with this computer yet.
-    NeedsSharing,
-    /// Notifications are arriving.
-    Live,
-    /// The Bluetooth service stopped answering properly; it is being reset.
-    Recovering,
-}
-
-/// What the person asks for.
-#[derive(Debug)]
-pub enum Command {
-    /// The notification shown under `key` acted on (Answer, Decline, Clear).
-    Act { key: u64, action: Action },
-    /// Find an iPhone and pair it.
-    Pair,
-    /// Stop looking for one to pair.
-    CancelPair,
-    /// Stop altogether.
-    Stop,
-}
-
-/// What happened, for the app.
-#[derive(Clone, Debug)]
-pub enum Event {
-    Status(Status),
-    Update(Update),
-    /// The pairing code to compare with the one on the iPhone.
-    PairingCode(String),
-    /// The iPhone's battery, in percent.
-    Battery(u8),
-    /// The iPhone's name.
-    Named(String),
-}
 
 /// Runs until [`Command::Stop`] or the command channel closes. Never fails: a missing adapter, a
 /// stopped bluetoothd or no iPhone are statuses, and it waits for them to change.

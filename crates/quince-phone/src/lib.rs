@@ -9,10 +9,20 @@
 
 pub mod ancs;
 pub mod code;
+pub mod link;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod session;
+#[cfg(windows)]
+pub mod windows;
 
 pub use ancs::{Action, Category};
 pub use code::one_time_code;
+pub use link::{Command, Event, Status};
 pub use session::{Notification, Session, Update, WriteError};
+
+/// This system's Bluetooth side: runs until [`Command::Stop`] or the command channel closes.
+#[cfg(target_os = "linux")]
+pub use linux::run;
+#[cfg(windows)]
+pub use windows::run;

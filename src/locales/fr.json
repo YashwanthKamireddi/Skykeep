@@ -2511,7 +2511,8 @@
       "connecting": "Connexion…",
       "needsSharing": "Sur votre iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Partager les notifications système.",
       "live": "Notifications reçues",
-      "recovering": "Réinitialisation du Bluetooth…"
+      "recovering": "Réinitialisation du Bluetooth…",
+      "pairingWindows": "Dans les paramètres Bluetooth ouverts, choisissez Ajouter un appareil › Bluetooth, puis votre iPhone, avec Réglages › Bluetooth ouvert sur celui-ci. Confirmez le code sur les deux."
     },
     "snapConnect": "Skykeep installé depuis le Snap Store a besoin de l’autorisation d’utiliser le Bluetooth. Exécutez ceci une fois dans un terminal, puis réactivez cette option :"
   }

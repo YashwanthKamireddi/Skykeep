@@ -21,5 +21,18 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
 uuid = "1"
 
+# Windows: WinRT's Bluetooth LE GATT client, device enumeration and the Settings launcher.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Devices_Bluetooth",
+    "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Enumeration",
+    "Storage_Streams",
+    "System",
+] }
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+
 [dev-dependencies]
 uuid = "1"

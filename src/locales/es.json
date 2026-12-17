@@ -2511,7 +2511,8 @@
       "connecting": "Conectando…",
       "needsSharing": "En tu iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Compartir notificaciones del sistema.",
       "live": "Llegan notificaciones",
-      "recovering": "Restableciendo el Bluetooth…"
+      "recovering": "Restableciendo el Bluetooth…",
+      "pairingWindows": "En los ajustes de Bluetooth que se han abierto, elige Agregar dispositivo › Bluetooth y luego tu iPhone, con Ajustes › Bluetooth abierto en él. Confirma el código en los dos."
     },
     "snapConnect": "Skykeep de la Snap Store necesita permiso para usar el Bluetooth. Ejecuta esto una vez en un terminal y vuelve a activarlo:"
   }

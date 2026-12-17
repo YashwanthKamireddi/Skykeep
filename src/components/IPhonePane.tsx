@@ -12,6 +12,7 @@ import { messageOf, phoneApi, type PhoneView } from "../lib/ipc";
 import { useI18n, type Key } from "../lib/i18n";
 import { toast } from "./Toast";
 import { copyText } from "../lib/clipboard";
+import { onWindows } from "../lib/platform";
 
 export function IPhonePane() {
   const { t } = useI18n();
@@ -57,7 +58,8 @@ export function IPhonePane() {
     setBusy(false);
   };
   const status = view.status;
-  const line = status ? t(`phone.status.${status}` as Key) : "";
+  // Windows pairs in its own Bluetooth settings (opened by Pair), not by this computer finding the iPhone.
+  const line = status === "pairing" && onWindows ? t("phone.status.pairingWindows") : status ? t(`phone.status.${status}` as Key) : "";
 
   return (
     <>
