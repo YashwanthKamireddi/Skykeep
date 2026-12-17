@@ -4,7 +4,7 @@
 //! Service, crates/quince-phone ams.rs). There as a player named "iPhone" only while the iPhone
 //! has something to play: never an empty player.
 
-use crate::phone_icons::Track;
+use crate::phone_icons::{track_of, Track};
 use quince_phone::ams::{NowPlaying, Playback, Remote};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -23,17 +23,6 @@ static NOW: Mutex<Option<NowPlaying>> = Mutex::new(None);
 static BUS: OnceCell<Option<zbus::Connection>> = OnceCell::const_new();
 /// The picture of what plays now (phone_icons.rs `cover`), for the track it was found for.
 static ART: Mutex<Option<(Track, PathBuf)>> = Mutex::new(None);
-/// The track whose picture was last looked for.
-static LOOKED: Mutex<Option<Track>> = Mutex::new(None);
-
-fn track_of(n: &NowPlaying) -> Track {
-    Track {
-        title: n.title.clone(),
-        artist: n.artist.clone(),
-        album: n.album.clone(),
-        player: n.player.clone(),
-    }
-}
 
 /// Something new to tell the desktop: wakes the one task that does (`publish`).
 static CHANGED: Notify = Notify::const_new();
@@ -233,23 +222,10 @@ pub fn show(app: &AppHandle, playing: NowPlaying) {
     let track = track_of(&playing);
     *NOW.lock().unwrap_or_else(|e| e.into_inner()) = Some(playing);
     // A new track: its picture looked for, and shown when found if it still plays then.
-    let new = {
-        let mut looked = LOOKED.lock().unwrap_or_else(|e| e.into_inner());
-        let new = looked.as_ref() != Some(&track);
-        if new {
-            *looked = Some(track.clone());
-        }
-        new
-    };
-    if new && !track.title.is_empty() {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Some(path) = crate::phone_icons::cover(&app, &track).await {
-                *ART.lock().unwrap_or_else(|e| e.into_inner()) = Some((track, path));
-                CHANGED.notify_one();
-            }
-        });
-    }
+    crate::phone_icons::look_for_cover(app, &track, |track, path| {
+        *ART.lock().unwrap_or_else(|e| e.into_inner()) = Some((track, path));
+        CHANGED.notify_one();
+    });
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
         tauri::async_runtime::spawn(publish());

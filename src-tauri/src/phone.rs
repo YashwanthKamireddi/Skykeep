@@ -73,8 +73,7 @@ pub fn asked(args: &[String]) -> Option<Asked> {
 }
 
 /// Play, pause, next… sent to the iPhone's player (the desktop's media keys and widgets, through
-/// phone_media.rs).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// phone_media.rs, phone_media_win.rs).
 pub fn media(remote: quince_phone::ams::Remote) {
     #[cfg(any(target_os = "linux", windows))]
     imp::send(quince_phone::Command::Media(remote));
@@ -209,6 +208,8 @@ mod imp {
             }
             #[cfg(target_os = "linux")]
             crate::phone_media::show(app, Default::default());
+            #[cfg(windows)]
+            crate::phone_media_win::show(app, Default::default());
         }
         tell(app);
     }
@@ -260,6 +261,10 @@ mod imp {
             #[cfg(target_os = "linux")]
             Event::Media(playing) => {
                 crate::phone_media::show(app, playing);
+            }
+            #[cfg(windows)]
+            Event::Media(playing) => {
+                crate::phone_media_win::show(app, playing);
             }
             _ => {}
         }

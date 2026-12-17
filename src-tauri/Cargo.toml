@@ -124,6 +124,11 @@ windows = { version = "0.62", features = [
     "UI_Notifications",
     # WinRT's own base types, which those calls are made with.
     "Foundation",
+    # The iPhone's player in Windows' own media controls (phone_media_win.rs).
+    "Media",
+    "Media_Playback",
+    "Storage",
+    "Storage_Streams",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

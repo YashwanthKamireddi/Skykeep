@@ -223,11 +223,10 @@ fn artwork(v: &serde_json::Value, app_id: &str) -> Option<reqwest::Url> {
     apples_picture(at, SIZE, "png")
 }
 
-/// Covers for the iPhone's player, which only Linux shows (phone_media.rs).
-#[cfg(target_os = "linux")]
-pub use covers::{cover, Track};
+/// Covers for the iPhone's player on the desktop's media controls (phone_media.rs on Linux,
+/// phone_media_win.rs on Windows).
+pub use covers::{look_for_cover, track_of, Track};
 
-#[cfg(target_os = "linux")]
 mod covers {
     use super::*;
 
@@ -240,6 +239,42 @@ mod covers {
         /// The app playing it ("YouTube", "Spotify"): its icon stands in for a cover the
         /// catalogue doesn't have.
         pub player: String,
+    }
+
+    /// The track the iPhone's player is on, as its cover is looked for.
+    pub fn track_of(n: &quince_phone::ams::NowPlaying) -> Track {
+        Track {
+            title: n.title.clone(),
+            artist: n.artist.clone(),
+            album: n.album.clone(),
+            player: n.player.clone(),
+        }
+    }
+
+    /// A new track's cover looked for, once per track however often the iPhone updates it;
+    /// `found` is handed it when it comes, to show if that track still plays.
+    pub fn look_for_cover(
+        app: &AppHandle,
+        track: &Track,
+        found: impl FnOnce(Track, PathBuf) + Send + 'static,
+    ) {
+        static LOOKED: Mutex<Option<Track>> = Mutex::new(None);
+        {
+            let mut looked = LOOKED.lock().unwrap_or_else(|e| e.into_inner());
+            if looked.as_ref() == Some(track) {
+                return;
+            }
+            *looked = Some(track.clone());
+        }
+        if track.title.is_empty() {
+            return;
+        }
+        let (app, track) = (app.clone(), track.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Some(path) = cover(&app, &track).await {
+                found(track, path);
+            }
+        });
     }
 
     const COVER: u32 = 600;

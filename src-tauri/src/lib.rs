@@ -59,6 +59,8 @@ mod phone;
 mod phone_icons;
 #[cfg(target_os = "linux")]
 mod phone_media;
+#[cfg(windows)]
+mod phone_media_win;
 mod photo_cache;
 mod photos;
 #[cfg(windows)]
