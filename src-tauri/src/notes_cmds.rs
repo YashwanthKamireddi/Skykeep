@@ -138,6 +138,87 @@ pub async fn note_attach_preview(path: String) -> UiResult<tauri::ipc::Response>
     .map_err(|e| e.to_string())
 }
 
+/// What a pasted picture is, by its first bytes, as the extension its file is given: PNG, JPEG,
+/// GIF, WebP or HEIC, the kinds a clipboard carries. Anything else is no picture.
+fn pasted_picture_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("webp")
+    } else if quince_media::is_heif(bytes) {
+        Some("heic")
+    } else {
+        None
+    }
+}
+
+/// A picture pasted into a note (a screenshot, or an image copied from a page or another app),
+/// kept as a file of its own so it goes in exactly as a dropped one does (`note_attach_file`).
+///
+/// The window hands over the picture's bytes, never a path: the file made for them here is the
+/// one granted for reading, so the window still names no file of its own choosing (grants.rs).
+/// Only a picture is taken, by its first bytes. Each paste has a folder of its own in the cache,
+/// its file named "Pasted Image", and folders older than a grant lasts are
+/// cleared at the next paste: by then the picture is in the note, or was never going to be.
+#[tauri::command]
+pub async fn note_paste_picture(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> UiResult<String> {
+    use tauri::Manager;
+    const NOT_A_PICTURE: &str = "Only a picture can be pasted into a note as a picture.";
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(NOT_A_PICTURE.into());
+    };
+    let ext = pasted_picture_kind(bytes).ok_or(NOT_A_PICTURE)?;
+    if bytes.len() as u64 > quince_icloud::notes::attach::MOST_BYTES {
+        return Err(format!(
+            "That picture is too large: a note takes files up to {} MB.",
+            quince_icloud::notes::attach::MOST_BYTES / 1_048_576
+        ));
+    }
+    let root = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("pasted");
+    clear_old_pastes(&root).await;
+    let dir = root.join(uuid::Uuid::new_v4().simple().to_string());
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| format!("Couldn’t keep the pasted picture: {e}"))?;
+    let path = dir.join(format!("Pasted Image.{ext}"));
+    tokio::fs::write(&path, bytes)
+        .await
+        .map_err(|e| format!("Couldn’t keep the pasted picture: {e}"))?;
+    crate::grants::grant_read(&path);
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Pasted pictures' folders older than a grant lasts, removed. A folder that will not go now
+/// (a file still open) is tried again at the next paste.
+async fn clear_old_pastes(root: &std::path::Path) {
+    let Ok(mut entries) = tokio::fs::read_dir(root).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let old = entry
+            .metadata()
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > crate::grants::LASTS);
+        if old {
+            let _ = tokio::fs::remove_dir_all(entry.path()).await;
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn note_attach_file(
     guid: String,
@@ -221,6 +302,36 @@ fn lay_attached(
         l.touch_note(guid, now)?;
         crate::outbox::replay(l, crate::outbox::NOTES)
     })
+}
+
+#[cfg(test)]
+mod pasted {
+    use super::pasted_picture_kind;
+
+    /// A pasted picture is known by its first bytes; anything else is refused.
+    #[test]
+    fn a_picture_is_known_by_its_first_bytes() {
+        assert_eq!(
+            pasted_picture_kind(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"),
+            Some("png")
+        );
+        assert_eq!(
+            pasted_picture_kind(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]),
+            Some("jpg")
+        );
+        assert_eq!(pasted_picture_kind(b"GIF89a\x01\0\x01\0"), Some("gif"));
+        assert_eq!(pasted_picture_kind(b"RIFF\x24\0\0\0WEBPVP8 "), Some("webp"));
+        let others: [&[u8]; 5] = [
+            b"",
+            b"hello",
+            b"%PDF-1.7",
+            b"PK\x03\x04",
+            b"RIFF\0\0\0\0WAVE",
+        ];
+        for bytes in others {
+            assert_eq!(pasted_picture_kind(bytes), None, "{bytes:?}");
+        }
+    }
 }
 
 #[cfg(test)]

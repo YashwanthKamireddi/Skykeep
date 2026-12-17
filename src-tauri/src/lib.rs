@@ -8660,6 +8660,7 @@ macro_rules! with_commands {
                 apps::note_window_open,
                 notes_cmds::note_attach_file,
                 notes_cmds::note_attach_preview,
+                notes_cmds::note_paste_picture,
                 notes_cmds::note_attach_enabled,
                 reminders_cmds::reminder_detail,
                 reminders_cmds::reminder_more,

@@ -546,6 +546,9 @@ type Props = {
   onChange: (text: string, runs: Run[]) => void;
   onStatus?: (status: EditorStatus) => void;
   onBlur?: () => void;
+  /** Pictures pasted into the note (a screenshot, an image copied from a page). Answers whether
+   *  it took them: absent, or answering false, a paste goes on as it would have. */
+  onPastePictures?: (pictures: File[]) => boolean;
   /** The words of the search the note was opened from, marked where they fall (found.ts). */
   found?: string[];
   noteGuid?: string | null;
@@ -941,15 +944,15 @@ function caretIntoLink(vw: EditorView, a: HTMLAnchorElement, href: string): bool
 }
 
 export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
-  { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, found: words, noteGuid },
+  { text, runs, editable, label, placeholder, autoFocus, onChange, onStatus, onBlur, onPastePictures, found: words, noteGuid },
   ref,
 ) {
   const { t } = useI18n();
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
-  const callbacks = useRef({ onChange, onStatus, onBlur, noteGuid });
+  const callbacks = useRef({ onChange, onStatus, onBlur, onPastePictures, noteGuid });
   useLayoutEffect(() => {
-    callbacks.current = { onChange, onStatus, onBlur, noteGuid };
+    callbacks.current = { onChange, onStatus, onBlur, onPastePictures, noteGuid };
   });
   /** The toolbar's state as last told: told again only when something in it changed. Every
    *  move of the cursor told it anew, and the whole screen was drawn again for each. */
@@ -1105,6 +1108,17 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
         const foldsNow = sectionFold.getState(next)?.keys ?? [];
         if (guid && foldsWere.join("\u0000") !== foldsNow.join("\u0000")) saveFolds(guid, foldsNow);
         tell(next);
+      },
+      // A picture on the clipboard and no text beside it — a screenshot, an image copied from a
+      // page — goes into the note as a picture, the way one dropped on it does. Where there is
+      // text too it is the text that is meant: copying cells from a spreadsheet or a passage
+      // from a document puts a picture of them on the clipboard as well.
+      handlePaste(_view, event) {
+        const data = event.clipboardData;
+        if (!data || data.getData("text/plain").trim() !== "") return false;
+        const pictures = [...data.files].filter((f) => f.type.startsWith("image/"));
+        if (pictures.length === 0) return false;
+        return callbacks.current.onPastePictures?.(pictures) ?? false;
       },
       // A paste never brings an attachment's reference: Apple keeps each table or picture in
       // one place in one note, and a pasted copy referred to the same one twice, which made

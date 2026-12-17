@@ -1626,6 +1626,9 @@ export const notesLockApi = {
   /** Add the file at `path` at `atOffset` (UTF-16 units of `base`, the text on screen). */
   /** A small picture of a file about to be added (empty for one that is not a picture). */
   noteAttachPreview: (path: string) => invoke<ArrayBuffer>("note_attach_preview", { path }),
+  /** A pasted picture's bytes kept as a file of its own, ready to add as `noteAttachFile` adds
+   *  any file: answers its path, granted for reading. Refused for anything but a picture. */
+  notePastePicture: (bytes: Uint8Array) => invoke<string>("note_paste_picture", bytes),
   noteAttachFile: (guid: string, path: string, atOffset: number, base: string | null) =>
     invoke<NoteAttached>("note_attach_file", { guid, path, atOffset, base }),
   /**

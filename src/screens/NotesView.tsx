@@ -1584,6 +1584,22 @@ export function NotesView() {
   useLayoutEffect(() => {
     attachRef.current = attach;
   });
+  /** Pictures pasted into the note, each kept as a file by the backend and then added as a
+   *  dropped file is: the same "Adding" while it goes up, and the same words after. */
+  const pastePictures = useCallback(
+    (pictures: File[]) => {
+      if (!canAttachRef.current) return false;
+      void (async () => {
+        const paths: string[] = [];
+        for (const picture of pictures) {
+          paths.push(await notesLockApi.notePastePicture(new Uint8Array(await picture.arrayBuffer())));
+        }
+        await attachRef.current(paths);
+      })().catch((e) => setError(messageOf(e)));
+      return true;
+    },
+    [],
+  );
   useEffect(() => {
     if (!attachOn) return undefined;
     let stop: (() => void) | undefined;
@@ -2465,6 +2481,7 @@ export function NotesView() {
               onChange={apply}
               onStatus={setStatus}
               onBlur={leave}
+              onPastePictures={pastePictures}
               found={composing ? undefined : foundWords}
               noteGuid={composing ? null : open?.guid}
             />
