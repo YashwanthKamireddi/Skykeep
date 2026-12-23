@@ -2035,6 +2035,9 @@ struct Drive {
     /// How long an upload or a replacement takes, in milliseconds: long enough, when set, for
     /// the app to write again while one is on its way.
     slow: std::sync::atomic::AtomicU64,
+    /// How long a listing takes to come back, in milliseconds: it shows the folder as it was
+    /// when asked, as Apple's does arriving over the network (#711).
+    lag: std::sync::atomic::AtomicU64,
 }
 
 impl Drive {
@@ -2122,7 +2125,12 @@ impl Remote for Drive {
         } else {
             Vec::new()
         };
-        Box::pin(async move { Ok(items) })
+        let lag =
+            std::time::Duration::from_millis(self.lag.load(std::sync::atomic::Ordering::SeqCst));
+        Box::pin(async move {
+            tokio::time::sleep(lag).await;
+            Ok(items)
+        })
     }
     fn read(&self, item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
         let end = (offset + len).min(item.size.unwrap_or(0) as u64);
@@ -2164,6 +2172,7 @@ impl Saves {
             log: std::sync::Mutex::default(),
             refused: std::sync::Mutex::default(),
             slow: std::sync::atomic::AtomicU64::new(0),
+            lag: std::sync::atomic::AtomicU64::new(0),
         });
         let id = cloud::sync_root_id(&format!("{tag}{}", std::process::id())).unwrap();
         let shown = Shown {
@@ -2575,6 +2584,75 @@ fn a_file_only_opened_in_word_sends_nothing() {
     let said = s.said_once_quiet(std::time::Duration::from_secs(6));
     assert!(said.is_empty(), "opening sent something: {said:?}");
     assert_eq!(dir(&s.place), ["Report.docx"]);
+}
+
+impl Saves {
+    /// `from` renamed to `to` in Explorer's way, and nothing else: one rename at Apple after what
+    /// it had heard before (`before`), nothing refused, no bytes sent and no conflicted copy;
+    /// here the file under its new name, Apple's same file at the version the rename made.
+    fn renamed_only(&self, from: &str, to: &str, before: &[String]) {
+        let id = cloud::identity_of(&self.place.join(from))
+            .unwrap()
+            .drivewsid;
+        self.cmd(&format!("ren {from} {to}"));
+        let said = self.said_once_quiet(std::time::Duration::from_secs(6));
+        let refused = self.apple.refused.lock().unwrap().clone();
+        println!("Apple heard: {said:?}, refused: {refused:?}");
+        let mut want = before.to_vec();
+        want.push(format!("rename {from} {to}"));
+        assert_eq!(said, want, "a rename sends a rename and nothing else");
+        assert!(
+            refused.is_empty(),
+            "nothing sent over another version: {refused:?}"
+        );
+        let at_apple = self.at_apple();
+        let it = at_apple.iter().find(|i| i.drivewsid == id).unwrap();
+        assert_eq!(it.display_name(), to, "renamed at Apple: {at_apple:?}");
+        let here = cloud::identity_of(&self.place.join(to)).unwrap();
+        assert_eq!(
+            (here.drivewsid, here.etag),
+            (id, it.etag.clone()),
+            "the file here is Apple's, at the version the rename made"
+        );
+    }
+}
+
+/// A synced file renamed in Explorer, with Apple's listing a moment slow: renamed at Apple and
+/// nothing else (#711). Before, the watcher sent the renamed file's bytes over the version
+/// before the rename, Apple refused them (the rename had moved it on), and they went up as
+/// "Report1 (conflicted copy …).docx", which the file here then became.
+#[test]
+fn a_rename_is_only_a_rename() {
+    let s = Saves::start("rename-slow");
+    s.apple.lag.store(400, std::sync::atomic::Ordering::SeqCst);
+    s.renamed_only("Report.docx", "Report1.docx", &[]);
+    assert_eq!(s.at_apple().len(), 1, "one file at Apple");
+    assert_eq!(dir(&s.place), ["Report1.docx"]);
+}
+
+/// The same with Apple's listing quick: before, the rename sent the file's bytes into it too,
+/// and renamed it twice (#711).
+#[test]
+fn a_rename_with_a_quick_listing_is_only_a_rename() {
+    let s = Saves::start("rename-quick");
+    s.renamed_only("Report.docx", "Report1.docx", &[]);
+    assert_eq!(s.at_apple().len(), 1, "one file at Apple");
+    assert_eq!(dir(&s.place), ["Report1.docx"]);
+}
+
+/// A file made here, sent up and in sync, then renamed: one upload, one rename (#711).
+#[test]
+fn a_file_sent_from_here_then_renamed_is_only_renamed() {
+    let s = Saves::start("rename-new");
+    s.apple.lag.store(400, std::sync::atomic::Ordering::SeqCst);
+    s.cmd("echo new notes> Notes.txt");
+    s.wait("upload Notes.txt");
+    // Marked in sync once Apple has it.
+    let before = s.said_once_quiet(std::time::Duration::from_secs(4));
+    assert_eq!(before, ["upload Notes.txt 11"]);
+    s.renamed_only("Notes.txt", "Notes1.txt", &before);
+    assert_eq!(s.at_apple().len(), 2, "Report.docx and the notes");
+    assert_eq!(dir(&s.place), ["Notes1.txt", "Report.docx"]);
 }
 
 /// A file deleted here, with nothing saved in its place, is still deleted at Apple (into
