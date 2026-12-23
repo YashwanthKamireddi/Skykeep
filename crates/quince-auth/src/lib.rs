@@ -318,12 +318,32 @@ fn apple_error(context: &'static str, status: StatusCode, body: &str) -> Error {
             }
         }
     }
-    let snippet: String = body
-        .chars()
-        .take(220)
-        .collect::<String>()
-        .replace('\n', " ");
+    let snippet = without_personal(
+        &body
+            .chars()
+            .take(220)
+            .collect::<String>()
+            .replace('\n', " "),
+    );
     Error::Protocol(format!("{context}: HTTP {status} {snippet}"))
+}
+
+/// Text from Apple as it may be shown or logged: an address (the Apple ID, an email) and a long
+/// run of digits (a phone number, an account number) said only as what they are. An answer's
+/// body can carry the person's own; the error reaches the log and Report a Problem.
+fn without_personal(text: &str) -> String {
+    text.split(' ')
+        .map(|word| {
+            if word.contains('@') {
+                "[address]".to_string()
+            } else if word.chars().filter(char::is_ascii_digit).count() >= 6 {
+                "[number]".to_string()
+            } else {
+                word.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Apple's map of the account's services, with what it has just said taken in key by key.
@@ -366,6 +386,17 @@ fn refused_password(context: &'static str, status: StatusCode, body: &str) -> Er
     match apple_error(context, status, body) {
         e @ (Error::AccountLocked | Error::RateLimited) => e,
         _ => Error::BadCredentials,
+    }
+}
+
+#[cfg(test)]
+mod personal {
+    /// Apple's words about an account can name it; what is logged never does.
+    #[test]
+    fn an_answer_is_logged_without_the_persons_address_or_numbers() {
+        let said =
+            super::without_personal("no account someone@icloud.com phone +91 9876543210 code 409");
+        assert_eq!(said, "no account [address] phone +91 [number] code 409");
     }
 }
 
