@@ -124,8 +124,9 @@ windows = { version = "0.62", features = [
     "UI_Notifications",
     # WinRT's own base types, which those calls are made with.
     "Foundation",
-    # A window that only hears the clipboard change, for copying with the iPhone
-    # (phone_clipboard.rs).
+    # The computer's model, naming the iPhone's folders when its name is Windows' made-up one
+    # (send.rs, bios_value).
+    "Win32_System_Registry",
     # The iPhone's player in Windows' own media controls (phone_media_win.rs).
     "Media",
     "Media_Playback",

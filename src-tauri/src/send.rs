@@ -438,11 +438,14 @@ async fn follow(app: &AppHandle, batch: &str, ended: &mut Ended) {
 /// The folder in iCloud Drive that sent files land in: found by name, or made.
 async fn ours(remote: &dyn Remote) -> Result<DriveItem, String> {
     let name = folder_name();
+    let before = network_name().map(|n| format!("From {n}"));
     let root = remote.list(ROOT).await?;
-    if let Some(found) = root
-        .iter()
-        .find(|i| i.is_container() && i.display_name().eq_ignore_ascii_case(&name))
-    {
+    let named = |want: &str| {
+        root.iter()
+            .find(|i| i.is_container() && i.display_name().eq_ignore_ascii_case(want))
+    };
+    if let Some(found) = named(&name).or_else(|| before.as_deref().and_then(named)) {
+        *USED.lock().unwrap_or_else(|e| e.into_inner()) = Some(found.display_name());
         return Ok(found.clone());
     }
     let parent = DriveItem {
@@ -458,7 +461,9 @@ async fn ours(remote: &dyn Remote) -> Result<DriveItem, String> {
         etag: None,
         share: None,
     };
-    remote.mkdir(&parent, &name).await
+    let made = remote.mkdir(&parent, &name).await?;
+    *USED.lock().unwrap_or_else(|e| e.into_inner()) = Some(name);
+    Ok(made)
 }
 
 /// A file, or a folder and everything in it, into `into`: each file counted as sent or failed
@@ -626,21 +631,162 @@ fn make_send_to() -> windows::core::Result<()> {
     }
 }
 
+/// The folder sent files last went to, by its name in iCloud Drive: one made before 0.2.2 keeps
+/// the network name it was given.
+static USED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 /// "From <this computer's name>", as the iPhone's Files app shows it.
 fn folder_name() -> String {
-    format!("From {}", computer_name())
+    USED.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_else(|| format!("From {}", computer_name()))
 }
 
+/// The name this computer goes by, as its owner knows it (a Mac's "Computer Name"): the one they
+/// gave it (Linux's pretty hostname, which GNOME's and KDE's Device Name set), else its network
+/// name unless that is only the system's default ("arch", "localhost", Windows' DESKTOP-1A2B3C4),
+/// else its model ("Latitude 3440"), else that default.
 pub(crate) fn computer_name() -> String {
+    let network = network_name();
+    given_name()
+        .or_else(|| network.clone().filter(|n| !default_name(n)))
+        .or_else(model_name)
+        .or(network)
+        .map(|n| n.replace(['/', ':', '\\'], "-"))
+        .unwrap_or_else(|| "this computer".into())
+}
+
+/// The network name alone, as folders were named before 0.2.2: a "From arch" made then is still
+/// the one sent files go to.
+fn network_name() -> Option<String> {
     #[cfg(windows)]
     let name = std::env::var("COMPUTERNAME").ok();
     #[cfg(not(windows))]
     let name = std::fs::read_to_string("/etc/hostname")
         .ok()
         .or_else(|| std::env::var("HOSTNAME").ok());
-    name.map(|n| n.trim().to_string())
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "this computer".into())
+    name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+}
+
+/// The name its owner gave it, set in GNOME's or KDE's Settings (systemd's machine-info). Windows
+/// has only the network name.
+fn given_name() -> Option<String> {
+    #[cfg(windows)]
+    return None;
+    #[cfg(not(windows))]
+    std::fs::read_to_string("/etc/machine-info")
+        .ok()?
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("PRETTY_HOSTNAME="))
+        .map(|v| v.trim().trim_matches(['"', '\'']).trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// A name the system gave rather than its owner: a distribution's own, or Windows' made-up one.
+fn default_name(name: &str) -> bool {
+    const DISTROS: &[&str] = &[
+        "localhost",
+        "localhost.localdomain",
+        "arch",
+        "archlinux",
+        "cachyos",
+        "manjaro",
+        "endeavouros",
+        "garuda",
+        "fedora",
+        "ubuntu",
+        "debian",
+        "linuxmint",
+        "mint",
+        "pop-os",
+        "nixos",
+        "opensuse",
+        "suse",
+        "zorin",
+        "elementary",
+        "kali",
+        "linux",
+        "bazzite",
+    ];
+    let lower = name.to_ascii_lowercase();
+    DISTROS.contains(&lower.as_str())
+        || ["DESKTOP-", "LAPTOP-"].iter().any(|p| {
+            name.strip_prefix(p)
+                .is_some_and(|r| r.len() == 7 && r.bytes().all(|b| b.is_ascii_alphanumeric()))
+        })
+}
+
+/// The computer's model as its maker names it ("Latitude 3440", "ThinkPad X1 Carbon Gen 10"),
+/// unless the firmware's field is a placeholder.
+fn model_name() -> Option<String> {
+    #[cfg(windows)]
+    let (vendor, product, version) = (
+        bios_value("SystemManufacturer"),
+        bios_value("SystemProductName"),
+        bios_value("SystemVersion"),
+    );
+    #[cfg(not(windows))]
+    let (vendor, product, version) = {
+        let read = |f: &str| std::fs::read_to_string(format!("/sys/class/dmi/id/{f}")).ok();
+        (
+            read("sys_vendor"),
+            read("product_name"),
+            read("product_version"),
+        )
+    };
+    // Lenovo's product name is a part number (21CB0013US); its version is the model.
+    let lenovo = vendor.is_some_and(|v| v.trim().eq_ignore_ascii_case("lenovo"));
+    let model = if lenovo { version } else { product }?;
+    let model = model.trim();
+    const PLACEHOLDERS: &[&str] = &[
+        "o.e.m",
+        "to be filled",
+        "system product name",
+        "default string",
+        "not applicable",
+        "not specified",
+        "standard pc",
+        "virtual machine",
+        "none",
+        "unknown",
+        "type1",
+    ];
+    let lower = model.to_ascii_lowercase();
+    (model.len() > 1 && model.len() <= 60 && !PLACEHOLDERS.iter().any(|p| lower.contains(p)))
+        .then(|| model.to_string())
+}
+
+/// A value under the firmware's description in the registry, where Windows keeps the model.
+#[cfg(windows)]
+fn bios_value(name: &str) -> Option<String> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let (key, value) = (
+        HSTRING::from("HARDWARE\\DESCRIPTION\\System\\BIOS"),
+        HSTRING::from(name),
+    );
+    let mut buf = [0u16; 256];
+    let mut size = (buf.len() * 2) as u32;
+    // SAFETY: the two names live until the call returns, and the buffer and its size in bytes
+    // are handed over together; Windows writes no more than that size into it.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR::from_raw(key.as_ptr()),
+            PCWSTR::from_raw(value.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut size as *mut u32),
+        )
+    };
+    if read != ERROR_SUCCESS {
+        return None;
+    }
+    let end = buf.iter().position(|&u| u == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..end]))
 }
 
 fn name_of(path: &Path) -> String {
