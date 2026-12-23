@@ -114,6 +114,10 @@ impl Endpoints {
 }
 
 /// iCloud web's first-party OAuth widget key. Not a secret — it is public in the web client.
+/// How long a sign-in waits after Apple's side failed to answer (5xx, a page not understood):
+/// long enough that a loop never hammers it, short enough that a person retrying soon can.
+const OUTAGE_WAIT: u64 = 60;
+
 const WIDGET_KEY: &str = "d39ba9916b7251055b22c7f910e2ea796ee65e98b2ddecea8f5dde8d9d1a815d";
 /// Bounds on Apple's PBKDF2 iteration count. Apple sends each account's own: most see about
 /// 20,000, but older accounts far fewer (806 for one, issue #8), and every other client takes
@@ -363,6 +367,15 @@ fn refused_password(context: &'static str, status: StatusCode, body: &str) -> Er
         e @ (Error::AccountLocked | Error::RateLimited) => e,
         _ => Error::BadCredentials,
     }
+}
+
+/// Whether an answer carries Apple's own `serviceErrors`: its words about this account, rather
+/// than a page from something between this computer and Apple.
+fn has_service_errors(body: &str) -> bool {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("serviceErrors")?.as_array().map(|a| !a.is_empty()))
+        .unwrap_or(false)
 }
 
 /// A phone Apple will send a code to, when no trusted device responds.
@@ -1400,6 +1413,11 @@ impl Client {
                 self.keep();
                 Ok(true)
             }
+            // Offline, or Apple's side down: nothing a resume could fix, and two more requests
+            // into an outage only prolong it.
+            Err(
+                e @ (Error::Network(_) | Error::Unavailable(_) | Error::SignInUnavailable { .. }),
+            ) => Err(e),
             // Cookies lapse after an idle spell long before the session does. Giving up here
             // left a running window signed out for good — every refresh failing quietly —
             // when the stored tokens, or the kept password, would have carried on.
@@ -1464,11 +1482,18 @@ impl Client {
                 | Error::RepairNeeded
                 | Error::CodeAgain,
             ) => {}
+            // Apple's side not answering (an outage, a change on its end, a 503 like 11 Dec's)
+            // is nobody's wrong try: it never adds to the count, only a short wait so a retry
+            // loop never hammers it. Counted, it held people back ten minutes after every try,
+            // after they had installed the fix too.
+            Err(Error::SignInUnavailable { .. } | Error::Unavailable(_) | Error::Protocol(_)) => {
+                self.session.retry_after = Some(unix_now() + OUTAGE_WAIT);
+            }
             Err(e) => {
                 self.session.consecutive_failures =
                     self.session.consecutive_failures.saturating_add(1);
-                // Keep the same protective wait for a 503, which can also reflect throttling.
-                let wait = if matches!(e, Error::RateLimited | Error::SignInUnavailable { .. }) {
+                // Apple asking to slow down (a real 429, "too many") waits longest.
+                let wait = if matches!(e, Error::RateLimited) {
                     backoff_seconds(u32::MAX)
                 } else {
                     backoff_seconds(self.session.consecutive_failures)
@@ -1541,6 +1566,13 @@ impl Client {
             break (status, text);
         };
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            // No password goes in this step: a refusal is about the account only when Apple's own
+            // words say so. A 401 or 403 without them (a proxy's or captive portal's page, a
+            // firewall in between) is Apple not reached properly; read as a wrong password, a
+            // lapsed session signing itself back in threw away the password it keeps.
+            if !has_service_errors(&text) {
+                return Err(Error::Unavailable(status.as_u16()));
+            }
             return Err(refused_password("starting sign-in", status, &text));
         }
         if !status.is_success() {

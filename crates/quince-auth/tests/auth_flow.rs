@@ -451,7 +451,7 @@ async fn throttling_is_named_so_the_fix_is_to_wait() {
 }
 
 #[tokio::test]
-async fn a_sign_in_503_names_the_step_and_keeps_the_protective_wait() {
+async fn a_sign_in_503_names_the_step_and_waits_only_briefly() {
     let server = MockServer::start().await;
     mount_init(&server, 503).await;
     let dir = tempfile::tempdir().unwrap();
@@ -475,9 +475,11 @@ async fn a_sign_in_503_names_the_step_and_keeps_the_protective_wait() {
         .sign_in("someone@example.invalid", "hunter2")
         .await
         .unwrap_err();
+    // Apple's side failing is nobody's wrong try: a short wait, so a loop never hammers it, and
+    // never the long one a real "too many" earns (which held people back after 11 Dec's fix).
     assert!(matches!(
         retry,
-        quince_auth::Error::CoolingDown { seconds: 590..=600 }
+        quince_auth::Error::CoolingDown { seconds: 50..=60 }
     ));
     assert_eq!(server.received_requests().await.unwrap().len(), before);
 }
@@ -1378,9 +1380,13 @@ async fn a_locked_account_refused_at_any_step_keeps_the_password() {
     }
 }
 
-/// A plain 401 or 403 with no code of Apple's is still the wrong password.
+/// A plain 401 or 403 at the first step, with no code of Apple's, is no wrong password: no
+/// password goes in that step, and Apple answers it 200 even for an account that does not exist
+/// (checked live 23 Dec 2026). Such a refusal is something between this computer and Apple (a
+/// proxy, a captive portal): read as a wrong password, a lapsed session signing itself back in
+/// threw away the password it keeps.
 #[tokio::test]
-async fn a_bare_refusal_is_still_a_wrong_password() {
+async fn a_bare_refusal_at_the_first_step_is_no_wrong_password() {
     for status in [401, 403] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -1395,8 +1401,12 @@ async fn a_bare_refusal_is_still_a_wrong_password() {
             .await
             .unwrap_err();
         assert!(
-            matches!(err, quince_auth::Error::BadCredentials),
+            matches!(err, quince_auth::Error::Unavailable(s) if s == status),
             "{status}: {err:?}"
+        );
+        assert!(
+            !err.ends_session(),
+            "{status}: the session and password stay"
         );
     }
 }
