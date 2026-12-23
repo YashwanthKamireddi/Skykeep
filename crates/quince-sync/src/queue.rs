@@ -165,6 +165,7 @@ where
             }
         };
         let (id, faults, record) = (p.id, p.faults, p.record.clone());
+        let makes = p.kind == "create";
         // A panic while sending one change is that change refused, said with the rest — never
         // the whole queue stopped behind it, retried for ever, its edit laid back over the
         // screen each time (an empty note's formatting once did this).
@@ -180,8 +181,23 @@ where
         };
         match sent {
             Ok(()) => {
-                let _ = library.lock().await.outbox_done(id);
                 report.sent = true;
+                // Apple has it: off the queue now, or it is sent again next pass. A library
+                // that won't take the delete at once (a busy disk) is asked again briefly; if
+                // it still won't, the queue stops here rather than sending anything twice.
+                let mut done = library.lock().await.outbox_done(id);
+                for wait in [100u64, 500, 2_000] {
+                    if done.is_ok() {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                    done = library.lock().await.outbox_done(id);
+                }
+                if let Err(why) = done {
+                    crate::quiet!("outbox: a sent {service} change stayed queued ({why})");
+                    report.outcome = Outcome::Later;
+                    return report;
+                }
             }
             // Waits, and everything of the service behind it: sent in order once it goes.
             Err(e) if transient(&e, faults) => {
@@ -204,12 +220,30 @@ where
                     report.outcome = Outcome::Later;
                     return report;
                 }
+                // An item iCloud didn't take: what is queued for it after waits with it, never
+                // sent to a record that isn't there. Other refused changes stay on their own
+                // (a photo's Favorite and Hidden are separate asks).
+                if makes {
+                    if let Err(e) = library
+                        .lock()
+                        .await
+                        .outbox_hold_after(id, HELD_WITH_EARLIER)
+                    {
+                        crate::quiet!(
+                            "outbox: changes after a refused {service} item were not held ({e})"
+                        );
+                    }
+                }
                 report.refused.push((record, why));
             }
         }
     }
     report
 }
+
+/// Why a change waits with an earlier one to the same item that iCloud turned down.
+pub const HELD_WITH_EARLIER: &str =
+    "Waiting for an earlier change to this item that iCloud didn't take. Try that one again to send both.";
 
 /// A queued change's record missing from the library: gone — deleted here, or on another
 /// device, and a pass has said so — once the library has had a pass of `service`. Before its
@@ -242,9 +276,7 @@ pub fn last_word(
     kind: &str,
 ) -> quince_core::Result<Option<Pending>> {
     Ok(library
-        .outbox_pending(service)?
-        .into_iter()
-        .rfind(|p| p.record == record)
+        .outbox_last_for(service, record)?
         .filter(|p| p.kind == kind))
 }
 

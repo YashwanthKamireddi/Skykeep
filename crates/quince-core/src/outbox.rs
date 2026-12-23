@@ -230,6 +230,31 @@ impl Library {
         Ok(())
     }
 
+    /// The changes queued after `id` for the same record, held with it: sent ahead of it, they
+    /// went to a record iCloud never took (a note's edits after its refused making), each turned
+    /// down on its own, and its Try Again then went behind them. Answers how many were held.
+    pub fn outbox_hold_after(&mut self, id: i64, reason: &str) -> Result<usize> {
+        Ok(self.conn.execute(
+            "UPDATE outbox SET error = ?2, refused_at = ?3
+             WHERE refused_at IS NULL AND id > ?1
+               AND (service, record) = (SELECT service, record FROM outbox WHERE id = ?1)",
+            params![id, reason, jiff::Timestamp::now().as_second()],
+        )?)
+    }
+
+    /// The newest change still waiting for `record` in `service` (not refused), by the index:
+    /// never every waiting change of the service read to find it.
+    pub fn outbox_last_for(&self, service: &str, record: &str) -> Result<Option<Pending>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM outbox
+             WHERE service = ?1 AND record = ?2 AND refused_at IS NULL
+             ORDER BY id DESC LIMIT 1"
+        ))?;
+        Ok(stmt
+            .query_row(params![service, record], pending)
+            .optional()?)
+    }
+
     /// Every refused change, oldest first.
     pub fn outbox_refused(&self) -> Result<Vec<Refused>> {
         let mut stmt = self.conn.prepare(&format!(
@@ -260,34 +285,40 @@ impl Library {
         let tx = self.conn.savepoint()?;
         let row = tx
             .query_row(
-                "SELECT service, record, kind, payload FROM outbox
-                 WHERE id = ?1 AND refused_at IS NOT NULL",
+                "SELECT service, record FROM outbox WHERE id = ?1 AND refused_at IS NOT NULL",
                 params![id],
-                |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, String>(3)?,
-                    ))
-                },
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
             )
             .optional()?;
-        let Some((service, record, kind, payload)) = row else {
+        let Some((service, record)) = row else {
             return Ok(false);
         };
-        tx.execute(
-            "INSERT INTO outbox (service, record, kind, payload, made_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![service, record, kind, payload, jiff::Timestamp::now().as_second()],
-        )?;
-        // A connection's write sent again is that same write, waiting again (connections.rs):
-        // its activity follows the new entry rather than staying "refused".
-        let again = tx.last_insert_rowid();
-        tx.execute(
-            "UPDATE connection_changes SET outbox_id = ?2, state = 'waiting' WHERE outbox_id = ?1",
-            params![id, again],
-        )?;
-        tx.execute("DELETE FROM outbox WHERE id = ?1", params![id])?;
+        // It, and the refused changes to the same record queued after it (held with it,
+        // `outbox_hold_after`), go to the back of the queue in their own order: its later edits
+        // never go ahead of it.
+        let ids: Vec<i64> = {
+            let mut stmt = tx.prepare(
+                "SELECT id FROM outbox WHERE refused_at IS NOT NULL AND service = ?1
+                   AND record = ?2 AND id >= ?3 ORDER BY id",
+            )?;
+            let rows = stmt.query_map(params![service, record, id], |r| r.get(0))?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        for old in ids {
+            tx.execute(
+                "INSERT INTO outbox (service, record, kind, payload, made_at)
+                 SELECT service, record, kind, payload, ?2 FROM outbox WHERE id = ?1",
+                params![old, jiff::Timestamp::now().as_second()],
+            )?;
+            // A connection's write sent again is that same write, waiting again (connections.rs):
+            // its activity follows the new entry rather than staying "refused".
+            let again = tx.last_insert_rowid();
+            tx.execute(
+                "UPDATE connection_changes SET outbox_id = ?2, state = 'waiting' WHERE outbox_id = ?1",
+                params![old, again],
+            )?;
+            tx.execute("DELETE FROM outbox WHERE id = ?1", params![old])?;
+        }
         tx.commit()?;
         Ok(true)
     }
@@ -462,6 +493,36 @@ mod tests {
         assert!(lib.outbox_refused().unwrap().is_empty());
     }
 
+    /// A change iCloud turned down holds the later changes to the same item with it (sent ahead
+    /// of it they went to a record iCloud never took), and its Try Again sends them all, in order.
+    #[test]
+    fn what_follows_a_refused_change_waits_with_it_and_goes_after_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::open(dir.path()).unwrap();
+        let make = lib.outbox_append("notes", "N1", "create", "make").unwrap();
+        lib.outbox_append("notes", "N1", "save", "words").unwrap();
+        lib.outbox_append("notes", "N2", "save", "other").unwrap();
+        lib.outbox_append("notes", "N1", "move", "folder").unwrap();
+        lib.outbox_refuse(make, "no").unwrap();
+        assert_eq!(lib.outbox_hold_after(make, "waits").unwrap(), 2);
+        let waiting: Vec<_> = lib.outbox_pending("notes").unwrap();
+        assert_eq!(
+            waiting
+                .iter()
+                .map(|p| p.payload.as_str())
+                .collect::<Vec<_>>(),
+            vec!["other"],
+            "only another item's change goes on"
+        );
+        assert!(lib.outbox_resend(make).unwrap());
+        assert!(lib.outbox_refused().unwrap().is_empty());
+        let after: Vec<_> = lib.outbox_pending("notes").unwrap();
+        assert_eq!(
+            after.iter().map(|p| p.payload.as_str()).collect::<Vec<_>>(),
+            vec!["other", "make", "words", "folder"]
+        );
+    }
+
     /// The queue against a plain model of it, under thousands of random runs of everything
     /// the app does to it — with the process dying at random between steps — after Dropbox's
     /// way of testing its sync engine. Each run comes from a seed; a failure names the seed
@@ -583,12 +644,21 @@ mod tests {
                             let sent = lib.outbox_resend(id).unwrap();
                             assert_eq!(sent, refused, "seed {seed}: {log:?}");
                             if sent {
-                                // A new id at the back; the change itself as it was.
-                                let mut row = model.remove(was);
-                                let now = lib.outbox_pending(row.1).unwrap();
-                                row.0 = now.last().unwrap().id;
-                                (row.5, row.6) = (0, false);
-                                model.push(row);
+                                // New ids at the back, in their own order: it and the refused
+                                // changes to its record queued after it; each as it was.
+                                let (svc, rec) = (model[was].1, model[was].2);
+                                let held = |r: &Row| r.1 == svc && r.2 == rec && r.6 && r.0 >= id;
+                                let mut moving: Vec<Row> =
+                                    model.iter().filter(|r| held(r)).cloned().collect();
+                                moving.sort_by_key(|r| r.0);
+                                model.retain(|r| !held(r));
+                                let now = lib.outbox_pending(svc).unwrap();
+                                let fresh = &now[now.len() - moving.len()..];
+                                for (mut row, p) in moving.into_iter().zip(fresh) {
+                                    row.0 = p.id;
+                                    (row.5, row.6) = (0, false);
+                                    model.push(row);
+                                }
                             }
                         }
                     }
