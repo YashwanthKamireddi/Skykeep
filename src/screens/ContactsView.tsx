@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type Key, type Words } from "../lib/i18n";
+import { onFlush } from "../lib/flush";
 import { familyFirst, personName as ordered } from "../lib/names";
 import { AppFoot } from "../components/AppFoot";
 import { Face } from "../components/Face";
@@ -913,6 +914,22 @@ export function ContactsView() {
     settleWrite();
     if (edits.length) sendAddresses(guid, base, edits, after);
   };
+  // An existing card being edited is kept when Skykeep quits, signs out or the window really
+  // closes (lib/flush.ts), as Contacts on a Mac keeps it: what was typed is saved as Done saves
+  // it. A new card not yet saved stays unsaved: nothing is made that wasn't asked for.
+  const saveDraftNow = useRef<(() => Promise<void>) | null>(null);
+  const editingCard = useRef(false);
+  useEffect(() => {
+    saveDraftNow.current = saveDraft;
+    editingCard.current = Boolean(draft?.guid);
+  });
+  useEffect(
+    () =>
+      onFlush(() => {
+        if (editingCard.current) return saveDraftNow.current?.();
+      }),
+    [],
+  );
 
   /**
    * Cards made here (put back by Undo) that Apple does not have yet, each with what waits on
