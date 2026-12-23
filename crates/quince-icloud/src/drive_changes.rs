@@ -70,8 +70,19 @@ pub fn parse_page(zone_name: &str, body: &Value) -> Result<Page> {
         .get(0)
         .ok_or_else(|| Error::Protocol("changes/zone answered no zone".into()))?;
     if let Some(code) = zone["serverErrorCode"].as_str() {
+        let about_cursor = zone["reason"]
+            .as_str()
+            .is_some_and(|r| r.to_lowercase().contains("continuation"));
         return Err(match code {
-            "CHANGE_TOKEN_EXPIRED" | "ZONE_NOT_FOUND" | "BAD_REQUEST" => Error::StaleCursor,
+            "CHANGE_TOKEN_EXPIRED" | "ZONE_NOT_FOUND" => Error::StaleCursor,
+            // A cursor Apple won't read says so in the reason; any other BAD_REQUEST is a
+            // request it didn't take, never a reason to read the whole zone again.
+            "BAD_REQUEST" if about_cursor => Error::StaleCursor,
+            "THROTTLED" | "TRY_AGAIN_LATER" | "ZONE_BUSY" => Error::Busy(
+                zone["retryAfter"]
+                    .as_u64()
+                    .map(std::time::Duration::from_secs),
+            ),
             "AUTHENTICATION_REQUIRED" => Error::ReauthRequired,
             other => Error::Protocol(format!("changes/zone answered {other}")),
         });
@@ -143,10 +154,14 @@ pub async fn page(
     if matches!(status.as_u16(), 401 | 421 | 450) {
         return Err(Error::ReauthRequired);
     }
+    let header = retry_header(&response);
     let text = crate::bounded::reply(response).await?;
     if !status.is_success() {
         crate::approval_needed(status, &text)?;
-        if text.contains("CHANGE_TOKEN_EXPIRED") || status.as_u16() == 400 && token.is_some() {
+        if let Some(busy) = busy(status, &text, header.as_deref()) {
+            return Err(busy);
+        }
+        if stale(status, &text, token.is_some()) {
             return Err(Error::StaleCursor);
         }
         return Err(Error::Protocol(format!("changes/zone answered {status}")));
@@ -154,6 +169,34 @@ pub async fn page(
     let body: Value = serde_json::from_str(&text)
         .map_err(|e| Error::Protocol(format!("changes/zone sent invalid JSON: {e}")))?;
     parse_page(zone_name, &body)
+}
+
+/// Apple asking to wait (a 429, or a 503 as a throttled CloudKit answers), with the wait it
+/// asked for: read as anything else, the watch asked again at once, which keeps an account
+/// throttled (cloudkit.rs).
+fn busy(status: reqwest::StatusCode, text: &str, header: Option<&str>) -> Option<Error> {
+    matches!(status.as_u16(), 429 | 503).then(|| {
+        Error::Busy(
+            crate::cloudkit::asked_wait(text, header, std::time::SystemTime::now())
+                .map(std::time::Duration::from_secs),
+        )
+    })
+}
+
+/// A position Apple will no longer read: its own words, or a 400 naming the continuation. Any
+/// other 400 is a request it didn't take, never a reason to read every zone again from the
+/// start on each check.
+fn stale(status: reqwest::StatusCode, text: &str, had_token: bool) -> bool {
+    text.contains("CHANGE_TOKEN_EXPIRED")
+        || (status.as_u16() == 400 && had_token && text.to_lowercase().contains("continuation"))
+}
+
+fn retry_header(response: &reqwest::Response) -> Option<String> {
+    response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
 }
 
 /// The zones of Drive a page of `changes/database` names — every zone there is when asked
@@ -204,10 +247,14 @@ pub async fn zones_moved(
         if matches!(status.as_u16(), 401 | 421 | 450) {
             return Err(Error::ReauthRequired);
         }
+        let header = retry_header(&response);
         let text = crate::bounded::reply(response).await?;
         if !status.is_success() {
             crate::approval_needed(status, &text)?;
-            if text.contains("CHANGE_TOKEN_EXPIRED") || status.as_u16() == 400 && asked_with_token {
+            if let Some(busy) = busy(status, &text, header.as_deref()) {
+                return Err(busy);
+            }
+            if stale(status, &text, asked_with_token) {
                 return Err(Error::StaleCursor);
             }
             return Err(Error::Protocol(format!(

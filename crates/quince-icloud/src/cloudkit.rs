@@ -224,7 +224,11 @@ fn hold_off(key: &str, seconds: u64) {
 /// The wait a busy answer asked for, in seconds: CloudKit's own `retryAfter` in the body
 /// first, then the `Retry-After` header — as seconds or as an HTTP date (RFC 9110 §10.2.3
 /// allows both). A date already past asks for no wait; anything unreadable asks for none.
-fn asked_wait(body: &str, header: Option<&str>, now: std::time::SystemTime) -> Option<u64> {
+pub(crate) fn asked_wait(
+    body: &str,
+    header: Option<&str>,
+    now: std::time::SystemTime,
+) -> Option<u64> {
     let in_body = serde_json::from_str::<Value>(body)
         .ok()
         .and_then(|v| v.get("retryAfter").and_then(Value::as_u64));

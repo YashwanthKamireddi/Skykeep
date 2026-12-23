@@ -95,9 +95,16 @@ pub async fn watch(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
         backoff = match result {
             Ok(()) => None,
             Err(e) => {
-                let next = backoff.map_or(Duration::from_secs(5), |b| {
+                let doubled = backoff.map_or(Duration::from_secs(5), |b| {
                     (b * 2).min(Duration::from_secs(5 * 60))
                 });
+                // Apple asking for a wait is given at least that wait (an hour at most).
+                let next = match &e {
+                    Error::Busy(Some(asked)) => {
+                        doubled.max((*asked).min(Duration::from_secs(3600)))
+                    }
+                    _ => doubled,
+                };
                 if backoff.is_none() {
                     quiet!("drive watch: {e}; trying again in {}s", next.as_secs());
                 }
