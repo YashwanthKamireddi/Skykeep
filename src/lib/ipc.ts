@@ -1880,6 +1880,10 @@ export type PhoneView = {
   previews: boolean;
   /** Files from the iPhone through iCloud Drive are saved into Downloads. */
   inbox: boolean;
+  /** Shown only once proven on real hardware (phone.rs `proven`). */
+  filesShown: boolean;
+  forgetShown: boolean;
+  powerShown: boolean;
   /** The iCloud Drive folder they are saved into on the iPhone: "To <this computer>". */
   inboxFolder: string;
 };

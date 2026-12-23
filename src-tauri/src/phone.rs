@@ -15,6 +15,41 @@ use tauri::{AppHandle, Emitter, State};
 /// Whether it is on, kept in the library's app state.
 const ENABLED: &str = "settings.phone";
 
+/// What of the iPhone is proven on a real iPhone and a real computer. A build shows only that;
+/// the rest stays in the code, hidden and refused, until it has passed there too (his rule, 23 Dec
+/// 2026: nothing unproven in a release). `SKYKEEP_UNPROVEN=1` shows the rest, to prove it.
+pub mod proven {
+    fn testing() -> bool {
+        std::env::var_os("SKYKEEP_UNPROVEN").is_some_and(|v| v == "1")
+    }
+
+    /// The iPhone on this system at all: notifications, the player, Reply. Proven on Linux (his
+    /// iPhone 13, BlueZ 5.88, 16–18 Dec 2026); never run on a Windows PC.
+    pub fn this_system() -> bool {
+        cfg!(target_os = "linux") || testing()
+    }
+
+    /// The sender's face from iCloud Contacts: never yet seen on a real notification.
+    pub fn faces() -> bool {
+        testing()
+    }
+
+    /// Files from iPhone through iCloud Drive: the round trip never run on a real account.
+    pub fn files() -> bool {
+        testing()
+    }
+
+    /// Forget This iPhone: removing the pairing never run on a real one.
+    pub fn forget() -> bool {
+        testing()
+    }
+
+    /// Turn On Bluetooth: never run on a real adapter.
+    pub fn bluetooth_on() -> bool {
+        testing()
+    }
+}
+
 /// What the window shows of the iPhone.
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +70,10 @@ pub struct PhoneView {
     pub previews: bool,
     /// Files from the iPhone through iCloud Drive (phone_inbox.rs) are taken.
     pub inbox: bool,
+    /// Files from iPhone, Forget This iPhone and Turn On Bluetooth are shown ([`proven`]).
+    pub files_shown: bool,
+    pub forget_shown: bool,
+    pub power_shown: bool,
     /// The folder in iCloud Drive they are saved into on the iPhone: "To <this computer>".
     pub inbox_folder: String,
 }
@@ -122,13 +161,13 @@ mod imp {
 
     pub fn view() -> PhoneView {
         let r = running().lock().unwrap_or_else(|e| e.into_inner());
-        let mut v = r.as_ref().map_or_else(
-            || PhoneView {
-                supported: true,
-                ..PhoneView::default()
-            },
-            |r| r.view.clone(),
-        );
+        let mut v = r
+            .as_ref()
+            .map_or_else(PhoneView::default, |r| r.view.clone());
+        v.supported = super::proven::this_system();
+        v.files_shown = super::proven::files();
+        v.forget_shown = super::proven::forget();
+        v.power_shown = super::proven::bluetooth_on();
         v.snap = std::env::var_os("SNAP_NAME").is_some();
         v.inbox = crate::phone_inbox::is_on();
         v.previews = super::previews();
@@ -203,7 +242,7 @@ mod imp {
                     let fetch = tauri::async_runtime::spawn(async move {
                         let icon = crate::phone_icons::ensure(&icon_app, &app_id);
                         let face = async {
-                            if let Some(name) = sender {
+                            if let Some(name) = sender.filter(|_| super::proven::faces()) {
                                 ensure_face(&icon_app, &name).await;
                             }
                         };
@@ -442,6 +481,7 @@ mod imp {
             icon: crate::phone_icons::cached(app_handle, &n.app_id),
             face: (shown && has_sender(n))
                 .then(|| face_path(app_handle, &n.title))
+                .filter(|_| super::proven::faces())
                 .flatten()
                 .filter(|p| p.is_file()),
         }
@@ -789,6 +829,9 @@ mod desk {
 
 /// Turned on at start when the person had it on.
 pub fn resume(app: &AppHandle) {
+    if !proven::this_system() {
+        return;
+    }
     #[cfg(any(target_os = "linux", windows))]
     {
         let app = app.clone();
@@ -836,6 +879,9 @@ pub async fn phone_set_enabled(
     app: AppHandle,
     data: State<'_, Data>,
 ) -> Result<PhoneView, String> {
+    if on && !proven::this_system() {
+        return Err("iPhone notifications aren't available on this system yet.".into());
+    }
     {
         let mut l = data.0.lock().await;
         l.set_state(ENABLED, if on { "1" } else { "0" })
@@ -861,6 +907,9 @@ pub async fn phone_inbox_set_enabled(
     app: AppHandle,
     data: State<'_, Data>,
 ) -> Result<PhoneView, String> {
+    if on && !proven::files() {
+        return Err("Files from iPhone isn't available yet.".into());
+    }
     {
         let mut l = data.0.lock().await;
         #[cfg(any(target_os = "linux", windows))]
@@ -975,6 +1024,9 @@ pub async fn phone_set_previews(
 /// This computer's Bluetooth turned on (Settings › iPhone, while it is off).
 #[tauri::command]
 pub fn phone_bluetooth_on() {
+    if !proven::bluetooth_on() {
+        return;
+    }
     #[cfg(any(target_os = "linux", windows))]
     imp::send(quince_phone::Command::PowerOn);
 }
@@ -982,6 +1034,9 @@ pub fn phone_bluetooth_on() {
 /// Forget the paired iPhone: its pairing removed from this computer.
 #[tauri::command]
 pub fn phone_forget() {
+    if !proven::forget() {
+        return;
+    }
     #[cfg(any(target_os = "linux", windows))]
     imp::send(quince_phone::Command::Forget);
 }

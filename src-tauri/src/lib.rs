@@ -9377,7 +9377,9 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
             #[cfg(any(target_os = "linux", windows))]
             {
                 let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move { phone_inbox::resume(&handle).await });
+                if phone::proven::files() {
+                    tauri::async_runtime::spawn(async move { phone_inbox::resume(&handle).await });
+                }
             }
             backup::init(app.handle());
             #[cfg(windows)]

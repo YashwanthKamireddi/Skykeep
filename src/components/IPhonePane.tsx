@@ -167,7 +167,7 @@ export function IPhonePane() {
                   </span>
                 </div>
               )}
-              {paired && (
+              {paired && view.forgetShown && (
                 <div className="settings-row phone-forget">
                   <button className="quiet is-danger" onClick={() => void forget()}>
                     {t("phone.forget")}
@@ -175,7 +175,7 @@ export function IPhonePane() {
                 </div>
               )}
             </div>
-            {status === "noBluetooth" && !view.snap && (
+            {status === "noBluetooth" && !view.snap && view.powerShown && (
               <div className="connect-actions">
                 <button className="quiet" onClick={() => void phoneApi.bluetoothOn().catch(() => {})}>
                   {t("phone.bluetoothOn")}
@@ -275,6 +275,8 @@ export function IPhonePane() {
             </div>
           </div>
         )}
+        {view.filesShown && (
+          <>
         <div className="settings-group">
           <div className="settings-row">
             <span className="settings-label settings-stack">
@@ -300,6 +302,8 @@ export function IPhonePane() {
               <li>{t("phone.inbox.stepArrive")}</li>
             </ol>
           </section>
+        )}
+          </>
         )}
       </div>
       {confirmSheet}
