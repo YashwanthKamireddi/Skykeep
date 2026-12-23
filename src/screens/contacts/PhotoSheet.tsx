@@ -76,6 +76,7 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
   const [view, setView] = useState<View | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; from: View } | null>(null);
+  const picks = useRef(0);
 
   useEffect(() => () => {
     if (loaded?.src.startsWith("blob:")) URL.revokeObjectURL(loaded.src);
@@ -88,14 +89,23 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
       return;
     }
     const src = URL.createObjectURL(file);
+    // Only the latest pick is shown; an earlier one still loading lets go of its picture.
+    const mine = ++picks.current;
     const img = new Image();
     img.onload = () => {
+      if (mine !== picks.current) {
+        URL.revokeObjectURL(src);
+        return;
+      }
       const l = { src, img, w: img.naturalWidth, h: img.naturalHeight };
       setProblem(null);
       setLoaded(l);
       setView(within(l, { cx: l.w / 2, cy: l.h / 2, scale: minScale(l) }));
     };
-    img.onerror = () => setProblem(t("contacts.pictureUnreadable"));
+    img.onerror = () => {
+      URL.revokeObjectURL(src);
+      if (mine === picks.current) setProblem(t("contacts.pictureUnreadable"));
+    };
     img.src = src;
   };
 

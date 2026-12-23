@@ -1523,11 +1523,14 @@ export function NotesView() {
       setAdding(paths.map((p) => ({ name: fileName(p), src: null })));
       // Each file's picture, made on this computer while it uploads (a moment for a photo).
       const previews: string[] = [];
+      // A preview that arrives once the files are in (a quick upload, a slow preview) is made
+      // for no one: never turned into a picture held until the window closes.
+      let over = false;
       paths.forEach((p, i) =>
         void notesLockApi
           .noteAttachPreview(p)
           .then((buf) => {
-            if (!buf || buf.byteLength === 0) return;
+            if (over || !buf || buf.byteLength === 0) return;
             const src = URL.createObjectURL(new Blob([buf]));
             previews.push(src);
             setAdding((list) => list.map((x, j) => (j === i ? { ...x, src } : x)));
@@ -1564,6 +1567,7 @@ export function NotesView() {
       }).catch((e) => {
         setError(messageOf(e));
       });
+      over = true;
       setAttaching(false);
       setAdding([]);
       previews.forEach((u) => URL.revokeObjectURL(u));
