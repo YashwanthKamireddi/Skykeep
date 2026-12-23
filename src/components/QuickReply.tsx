@@ -25,6 +25,13 @@ const REASONS: Record<string, Key> = {
   unsupported: "reply.unsupported",
 };
 
+/** A failed reply's reason in the window's words: a known one as itself, else Apple's own. */
+function reasonWords(why: string, t: ReturnType<typeof useI18n>["t"]): string {
+  const known = REASONS[why];
+  if (known) return t(known);
+  return t("reply.failed", { why });
+}
+
 export function QuickReply({ initial }: { initial: string }) {
   const { t } = useI18n();
   const [key, setKey] = useState(initial);
@@ -85,22 +92,27 @@ export function QuickReply({ initial }: { initial: string }) {
     inFlight.current = true;
     setSending(true);
     setError(null);
-    try {
-      await phoneApi.replySend(key, body);
-      const next = waiting.current;
-      waiting.current = null;
-      if (next) answer(next);
-      else close();
-    } catch (e) {
-      const why = String(e);
-      setError(REASONS[why] ? t(REASONS[why]) : t("reply.failed", { why }));
-      // The failed reply stays, with why, to fix or send again; a message asked for meanwhile
-      // waits until this one has gone.
-      requestAnimationFrame(() => field.current?.focus());
-    } finally {
+    // A promise's two ends rather than try/finally: the React compiler takes no finally.
+    const done = () => {
       inFlight.current = false;
       setSending(false);
-    }
+    };
+    await phoneApi.replySend(key, body).then(
+      () => {
+        done();
+        const next = waiting.current;
+        waiting.current = null;
+        if (next) answer(next);
+        else close();
+      },
+      (e: unknown) => {
+        done();
+        setError(reasonWords(String(e), t));
+        // The failed reply stays, with why, to fix or send again; a message asked for meanwhile
+        // waits until this one has gone.
+        requestAnimationFrame(() => field.current?.focus());
+      },
+    );
   }
 
   const initials = (view?.from ?? "")
