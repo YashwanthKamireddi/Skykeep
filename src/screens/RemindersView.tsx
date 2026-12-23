@@ -46,6 +46,7 @@ import {
 } from "../lib/ipc";
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useRevision } from "../lib/sync";
+import { onFlush } from "../lib/flush";
 import { Picker } from "../components/Picker";
 import { RowMenu, type MenuEntry } from "../components/RowMenu";
 import { Glyph, ListEmblem, type GlyphName, EMBLEM_PICKER } from "../components/Glyph";
@@ -416,6 +417,20 @@ export function RemindersView() {
    *  was a thousand walks of it per draw. */
   const listById = useMemo(() => new Map(lists.map((l) => [l.guid, l])), [lists]);
   const focusedBeforePress = useRef<Element | null>(null);
+  // A field being typed in is saved as it is left (its blur). Quit, sign-out and a real close
+  // leave no field (lib/flush.ts): before the window goes, the field is left, so what was typed
+  // is written down as a click away would have, and given a moment to reach the library.
+  useEffect(
+    () =>
+      onFlush(async () => {
+        const typing = document.activeElement as HTMLElement | null;
+        if (typing && (typing.matches("input, textarea") || typing.isContentEditable)) {
+          typing.blur();
+          await new Promise((done) => setTimeout(done, 300));
+        }
+      }),
+    [],
+  );
   /** A reminder's menu, from a right-click on its row. */
   const [rowMenu, setRowMenu] = useState<{ reminder: Reminder; at: { x: number; y: number; alignRight: boolean } } | null>(null);
   /** A list's menu, from its ⋯ or a right-click. */
