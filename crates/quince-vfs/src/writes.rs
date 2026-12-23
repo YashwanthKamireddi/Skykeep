@@ -1144,6 +1144,20 @@ pub async fn send(
             conflicted: false,
         });
     }
+    // A new file, and one of its name already there with none of our versions to judge it by:
+    // this very file, when Apple took an earlier send whose answer never came back (the
+    // connection cut, Skykeep stopped before it heard). Byte for byte the same, it is ours,
+    // already sent: never a conflicted copy of itself beside it. Anything else is kept apart.
+    if base.is_none() && ours.is_none() {
+        if let Some(there) = &listed {
+            if same_bytes(remote, there, staged).await {
+                return Ok(Sent {
+                    item: there.clone(),
+                    conflicted: false,
+                });
+            }
+        }
+    }
     // Both kept: this computer's beside the other device's, never over it.
     let copy = staged.with_file_name(conflicted(&name, SystemTime::now()));
     std::fs::copy(staged, &copy).map_err(|e| e.to_string())?;
@@ -1153,6 +1167,24 @@ pub async fn send(
         item: sent?,
         conflicted: true,
     })
+}
+
+/// The most a file can be to be compared byte for byte with Apple's ([`same_bytes`]).
+const COMPARED_UP_TO: u64 = 64 << 20;
+
+/// Whether Apple's `item` holds exactly the bytes at `staged`. Only for a file small enough to
+/// read back; a larger one, or any read that fails, is "not known the same".
+async fn same_bytes(remote: &dyn Remote, item: &DriveItem, staged: &Path) -> bool {
+    let Ok(len) = std::fs::metadata(staged).map(|m| m.len()) else {
+        return false;
+    };
+    if item.size.and_then(|s| u64::try_from(s).ok()) != Some(len) || len > COMPARED_UP_TO {
+        return false;
+    }
+    let (Ok(ours), Ok(theirs)) = (std::fs::read(staged), remote.read(item, 0, len).await) else {
+        return false;
+    };
+    ours == theirs
 }
 
 /// Whether Apple's file has `name`, a name as the folder shows it. Apple keeps a name made on a

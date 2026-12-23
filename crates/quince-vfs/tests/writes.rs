@@ -1005,3 +1005,44 @@ fn a_file_cut_off_by_a_stop_is_kept_and_not_sent() {
     );
     drop(session);
 }
+
+/// A new file Apple already took, its answer lost (the connection cut, Skykeep stopped before it
+/// heard), is sent again: found there byte for byte the same, it is that file, never a conflicted
+/// copy of itself beside it. A file of the name that differs at all is someone else's: kept apart.
+#[test]
+fn a_new_file_apple_took_without_answering_is_never_a_copy_of_itself() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = DriveItem {
+        drivewsid: ROOT.into(),
+        parent_id: None,
+        name: String::new(),
+        extension: None,
+        kind: "FOLDER".into(),
+        size: None,
+        child_count: None,
+        created_at: None,
+        modified_at: None,
+        etag: None,
+        share: None,
+    };
+    for (there, copied) in [
+        (&b"the same words"[..], false),
+        (&b"other words!!!"[..], true),
+    ] {
+        let world = Arc::new(World::default());
+        world.file(ROOT, "Report.txt", there);
+        let staged = dir.path().join("Report.txt");
+        std::fs::write(&staged, b"the same words").unwrap();
+        let apple = Apple(Arc::clone(&world));
+        let sent = rt
+            .block_on(quince_vfs::writes::send(&apple, &root, &staged, None, None))
+            .unwrap();
+        assert_eq!(sent.conflicted, copied, "{there:?}");
+        assert_eq!(
+            world.uploads.lock().unwrap().len(),
+            usize::from(copied),
+            "uploaded only when it is someone else's"
+        );
+    }
+}
