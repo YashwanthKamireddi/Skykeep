@@ -1198,10 +1198,18 @@ impl Inner {
                 // changes the file, never what is on its way.
                 let out_dir = writes.staging(ino, &p.name).with_file_name(".out");
                 let out = out_dir.join(&name);
-                let copied = std::fs::create_dir_all(&out_dir).is_ok()
-                    && std::fs::copy(writes.staging(ino, &p.name), &out).is_ok();
+                // Off the async threads: a file of gigabytes copied on one held back every other
+                // send and read meanwhile. (std's copy takes the kernel's own copy, a reflink
+                // where the disk has them.)
+                let (from, dir, to) = (writes.staging(ino, &p.name), out_dir.clone(), out.clone());
+                let copied = tokio::task::spawn_blocking(move || {
+                    std::fs::create_dir_all(&dir)?;
+                    std::fs::copy(&from, &to).map(|_| ())
+                })
+                .await
+                .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
                 me.with_pending(ino, |p| p.sending = true);
-                let result = if copied {
+                let result = if copied.is_ok() {
                     // Where only adding is, a send is an addition and nothing else: never a
                     // replacement of a file found under the same name.
                     let r = if me.add_only {
@@ -1225,7 +1233,8 @@ impl Inner {
                     let _ = std::fs::remove_dir_all(&out_dir);
                     r
                 } else {
-                    Err("the bytes could not be read".into())
+                    let _ = std::fs::remove_dir_all(&out_dir);
+                    Err(copy_failed(copied.err()).into())
                 };
                 me.with_pending(ino, |p| {
                     p.sending = false;
@@ -2799,6 +2808,19 @@ fn program(pid: u32) -> String {
     }
     names.push((pid, name.clone()));
     name
+}
+
+/// Why a file waiting to be sent couldn't be set aside to send, in words a person can act on:
+/// a full disk named as that, never "the bytes could not be read" retried for ever.
+fn copy_failed(e: Option<std::io::Error>) -> String {
+    match e {
+        Some(e) if e.raw_os_error() == Some(libc::ENOSPC) => {
+            "There isn't enough space on this computer to send it. Free up some space and it goes."
+                .into()
+        }
+        Some(e) => format!("It couldn't be set aside to send: {e}"),
+        None => "It couldn't be set aside to send.".into(),
+    }
 }
 
 #[cfg(test)]
