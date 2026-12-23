@@ -131,7 +131,11 @@ async fn a_new_reminders_date_waits_until_apple_takes_it() {
         "the date not taken keeps the change queued"
     );
 
-    assert_eq!(writes(&failing).await, ["create", "update"]);
+    // Apple's 500 asked again twice in place (cloudkit's post_json), then the change kept.
+    assert_eq!(
+        writes(&failing).await,
+        ["create", "update", "update", "update"]
+    );
 
     // Sent again, to an Apple that holds the reminder now: only the date and flag go.
     let free = apple(200, true).await;

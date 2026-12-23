@@ -3094,7 +3094,8 @@ mod zone_tests {
         Mock::given(method("POST"))
             .and(path_regex(r".*/zones/list$"))
             .respond_with(ResponseTemplate::new(500))
-            .expect(2)
+            // Each 500 asked three times in place (cloudkit's post_json), for two fetches.
+            .expect(6)
             .mount(&server)
             .await;
         Mock::given(method("POST"))

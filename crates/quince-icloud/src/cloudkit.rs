@@ -368,7 +368,26 @@ impl<'a> ZoneClient<'a> {
             // Each is a wait like 503's, not a conflict over the record.
             let zone_busy = status.as_u16() == 409
                 && (text.contains("\"ZONE_BUSY\"") || text.contains("\"TRY_AGAIN_LATER\""));
-            if !matches!(status.as_u16(), 429 | 503) && !zone_busy {
+            // A gateway in front of CloudKit down or slow (502, 504): nothing reached it, a wait
+            // like 503's. Counted as a fault instead, an outage of a minute held every change
+            // made meanwhile as refused, with the gateway's HTML page as the reason.
+            let gateway = matches!(status.as_u16(), 502 | 504);
+            // CloudKit's own 500 is asked again here a few times, a blip waited out; one that
+            // stays is returned, a fault the outbox counts (Apple answers some broken requests
+            // with a 500, an empty cursor among them), said in words when it is a page.
+            if status.as_u16() == 500 {
+                if tries < BUSY_TRIES {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    continue;
+                }
+                let text = if text.trim_start().starts_with('<') {
+                    "Apple\u{2019}s server had a problem with it.".to_string()
+                } else {
+                    text
+                };
+                return Ok((status, text));
+            }
+            if !matches!(status.as_u16(), 429 | 503) && !zone_busy && !gateway {
                 return Ok((status, text));
             }
             let asked = asked_wait(&text, header_wait.as_deref(), std::time::SystemTime::now());
@@ -3015,6 +3034,39 @@ mod trouble_tests {
                 .all_records("Reminders", Some(empty))
                 .await
                 .unwrap_or_else(|e| panic!("{empty:?} should send no cursor at all: {e}"));
+        }
+    }
+
+    /// A gateway in front of CloudKit down (502, 504) is a wait, never a refusal the outbox
+    /// counts toward holding the change; CloudKit's own 500 that stays is a fault, said in words
+    /// rather than as the error page's HTML.
+    #[tokio::test]
+    async fn a_gateway_down_is_a_wait_and_a_500_page_is_words() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"com\.apple\.notes/.*/records/modify$"))
+            .respond_with(ResponseTemplate::new(502).set_body_string("<html>Bad Gateway</html>"))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r"com\.apple\.reminders/.*/records/modify$"))
+            .respond_with(ResponseTemplate::new(500).set_body_string("<html>Oops</html>"))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let uri = server.uri();
+        let _notes = Unheld(format!("{uri}/com.apple.notes"));
+        let _reminders = Unheld(format!("{uri}/com.apple.reminders"));
+        let gateway = client(&http, &uri, "com.apple.notes")
+            .delete_record("Notes", "N1")
+            .await;
+        assert!(matches!(gateway, Err(Error::Busy(None))), "{gateway:?}");
+        let broken = client(&http, &uri, "com.apple.reminders")
+            .delete_record("Reminders", "R1")
+            .await;
+        match broken {
+            Err(Error::Protocol(why)) => assert!(!why.contains('<'), "{why}"),
+            other => panic!("{other:?}"),
         }
     }
 
