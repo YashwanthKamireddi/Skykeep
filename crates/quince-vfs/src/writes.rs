@@ -255,8 +255,16 @@ impl Items {
     }
 }
 
-/// Whether a waiting file is written down: what never leaves this computer is not.
+/// Whether a waiting file is written down. A scratch-named one never leaves this computer, but it
+/// is still a file someone made here ("clip.part", "notes~"), kept through a restart as a disk
+/// keeps it; only one set aside for an Apple file (`replaces`), a copy of what Apple still has,
+/// is let go.
 fn kept(p: &Pending) -> bool {
+    p.dirty && (!stays_local(&p.name) || p.replaces.is_none())
+}
+
+/// Whether a waiting file is one that goes to Apple: scratch-named ones never do.
+fn goes(p: &Pending) -> bool {
     p.dirty && !stays_local(&p.name)
 }
 
@@ -478,7 +486,7 @@ impl Writes {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut w = Waiting::default();
-        for p in items.values().filter(|p| kept(p)) {
+        for p in items.values().filter(|p| goes(p)) {
             w.files += 1;
             w.sending += u32::from(p.sending);
             w.settled += u32::from(p.settled);
@@ -970,7 +978,7 @@ impl Writes {
         for (key, pending) in kept {
             items.map.entry(key).or_insert(pending);
         }
-        items.values().filter(|p| p.dirty).count()
+        items.values().filter(|p| goes(p)).count()
     }
 }
 
@@ -1932,22 +1940,56 @@ mod tests {
             failure: None,
             writing: false,
         };
-        std::fs::create_dir_all(w.staging(7, "a.txt").parent().unwrap()).unwrap();
-        std::fs::write(w.staging(7, "a.txt"), b"hi").unwrap();
-        w.items.lock().unwrap().insert(7, p.clone());
-        w.items.lock().unwrap().insert(
-            8,
-            Pending {
-                name: ".a.txt.swp".into(),
-                ..p.clone()
-            },
-        );
+        // A file to send; a scratch-named file someone made here ("clip.part"), never sent; and
+        // an Apple file an editor set aside as its backup, a copy of what Apple still has.
+        let set_aside = Pending {
+            name: "b.txt~".into(),
+            replaces: Some(DriveItem {
+                drivewsid: "FILE::b".into(),
+                parent_id: Some("F".into()),
+                name: "b".into(),
+                extension: Some("txt".into()),
+                kind: "FILE".into(),
+                size: Some(2),
+                child_count: None,
+                created_at: None,
+                modified_at: None,
+                etag: Some("e".into()),
+                share: None,
+            }),
+            ..p.clone()
+        };
+        for (ino, item) in [
+            (7, p.clone()),
+            (
+                8,
+                Pending {
+                    name: "clip.part".into(),
+                    ..p.clone()
+                },
+            ),
+            (9, set_aside),
+        ] {
+            std::fs::create_dir_all(w.staging(ino, &item.name).parent().unwrap()).unwrap();
+            std::fs::write(w.staging(ino, &item.name), b"hi").unwrap();
+            w.items.lock().unwrap().insert(ino, item);
+        }
         w.save();
-        let again = Writes::new(dir.path()).unwrap().load();
-        assert_eq!(again.len(), 1, "the scratch file is not kept");
-        assert_eq!(again[0].0, 7);
-        assert_eq!(again[0].1.name, "a.txt");
-        assert_eq!(again[0].1.open, 0, "nothing is open after a restart");
+        assert_eq!(w.waiting().files, 1, "only what goes to Apple is counted");
+        let again = Writes::new(dir.path()).unwrap();
+        let back = again.load();
+        let names: Vec<_> = back.iter().map(|(i, p)| (*i, p.name.as_str())).collect();
+        assert_eq!(
+            names,
+            [(7, "a.txt"), (8, "clip.part")],
+            "the person's scratch-named file is kept; the editor's copy of Apple's is not"
+        );
+        assert_eq!(back[0].1.open, 0, "nothing is open after a restart");
+        assert_eq!(
+            again.resume(),
+            1,
+            "the scratch-named file is not counted as waiting"
+        );
     }
 
     fn waiting(name: &str) -> Pending {
