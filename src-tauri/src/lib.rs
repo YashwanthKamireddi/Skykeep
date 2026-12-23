@@ -8576,6 +8576,8 @@ macro_rules! with_commands {
                 mount::photos_folder_status,
                 mount::photos_folder_set,
                 mount::photos_folder_open,
+                mount::drive_folder_move,
+                mount::photos_folder_move,
                 photos::photo_video_turn,
                 photos::photo_video_zoom,
                 photos::photos_set_flag,

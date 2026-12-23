@@ -178,6 +178,7 @@ function FolderRow({
   line,
   onOpen,
   onSet,
+  onMove,
   unread,
 }: {
   app: string;
@@ -190,6 +191,8 @@ function FolderRow({
   line: (f: DriveFolder) => string;
   onOpen: () => Promise<unknown>;
   onSet: (on: boolean) => void;
+  /** Choose where it goes: set in advance while off, moved there (and on again) while on. */
+  onMove: () => void;
 }) {
   const { t } = useI18n();
   // Why the folder could not be opened, said on its own row until it is tried again.
@@ -201,10 +204,21 @@ function FolderRow({
       <AppMark app={app} />
       <span className="settings-label settings-stack">
         {label}
-        <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on ? folder.path : undefined}>
-          {problem ?? (folder?.on ? line(folder) : off)}
+        <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on || folder?.chosen ? folder.path : undefined}>
+          {problem ?? (folder?.on ? line(folder) : folder?.chosen ? t("settings.folderGoesIn", { path: folder.path }) : off)}
         </span>
+        {folder?.left && <span className="settings-hint">{t("settings.folderLeftAt", { path: folder.left })}</span>}
       </span>
+      <button
+        className="quiet"
+        disabled={!folder || busy}
+        onClick={() => {
+          setOpenFailed(null);
+          onMove();
+        }}
+      >
+        {folder?.on ? t("settings.changeFolder") : t("settings.chooseFolder")}
+      </button>
       {folder?.on && (
         <button
           className="quiet"
@@ -800,6 +814,26 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
       .finally(() => busy(false));
   };
 
+  // Where a folder goes: chosen in the system's dialog, then set (off) or moved to (on). A place
+  // it can't have is refused with the reason on its row, and the folder stays where it was.
+  const moveFolder = async (
+    current: DriveFolder,
+    title: string,
+    put: (f: DriveFolder) => void,
+    busy: (b: boolean) => void,
+    ask: (path: string) => Promise<DriveFolder>,
+  ) => {
+    const picked = await pickOpen({ directory: true, title }).catch((e) => {
+      put({ ...current, problem: messageOf(e) });
+      return null;
+    });
+    if (!picked) return;
+    busy(true);
+    await ask(picked[0])
+      .then(put, (e) => put({ ...current, problem: messageOf(e) }))
+      .finally(() => busy(false));
+  };
+
   const clearPictures = () => {
     if (!local) return;
     const before = local.total;
@@ -990,6 +1024,10 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                     onOpen={api.driveFolderOpen}
                     unread={folderUnread}
                     onSet={(on) => folder && setFolderOn(folder, on, setFolder, setFolderBusy, api.driveFolderSet)}
+                    onMove={() =>
+                      folder &&
+                      void moveFolder(folder, t("settings.chooseDriveFolderPlace"), setFolder, setFolderBusy, api.driveFolderMove)
+                    }
                   />
                 )}
                 {showPhotos && (
@@ -1004,6 +1042,16 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                     unread={photosFolderUnread}
                     onSet={(on) =>
                       photosFolder && setFolderOn(photosFolder, on, setPhotosFolder, setPhotosBusy, api.photosFolderSet)
+                    }
+                    onMove={() =>
+                      photosFolder &&
+                      void moveFolder(
+                        photosFolder,
+                        t("settings.choosePhotosFolderPlace"),
+                        setPhotosFolder,
+                        setPhotosBusy,
+                        api.photosFolderMove,
+                      )
                     }
                   />
                 )}

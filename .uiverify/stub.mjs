@@ -1316,6 +1316,8 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "photos_folder_status": if (window.__folderStatusFails) throw window.__folderStatusFails; return window.__photosFolder ??= { on: false, path: "/home/test/iCloud Photos", problem: null };
         case "photos_folder_set": return (window.__photosFolder = { on: args.on, path: "/home/test/iCloud Photos", problem: null });
         case "photos_folder_open": (window.__opened ??= []).push("photos"); return null;
+        case "drive_folder_move": return (window.__driveFolder = { ...(window.__driveFolder ?? { on: false, problem: null }), path: `${args.path}/iCloud Drive`, chosen: true });
+        case "photos_folder_move": return (window.__photosFolder = { ...(window.__photosFolder ?? { on: false, problem: null }), path: `${args.path}/iCloud Photos`, chosen: true });
         case "photo_video_zoom": return window.__zoom ?? 1;
         case "photo_video_turn": (window.__turnAsks ??= []).push(args); return window.__turn ?? [1, 0, 0, 1];
         case "contacts_import": (window.__imports ??= []).push(args); return window.__importAnswer ?? [2, 0, 0];

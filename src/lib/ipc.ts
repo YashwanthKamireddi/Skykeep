@@ -298,6 +298,9 @@ export const api = {
   driveFolderStatus: () => invoke<DriveFolder>("drive_folder_status"),
   driveFolderSet: (on: boolean) => invoke<DriveFolder>("drive_folder_set", { on }),
   driveFolderOpen: () => invoke<void>("drive_folder_open"),
+  /** The folder moved to (or, while off, set to go in) a folder just chosen in the dialog. */
+  driveFolderMove: (path: string) => invoke<DriveFolder>("drive_folder_move", { path }),
+  photosFolderMove: (path: string) => invoke<DriveFolder>("photos_folder_move", { path }),
   /** The iCloud Photos folder on this computer: the same, for photos (read-only for now). */
   photosFolderStatus: () => invoke<DriveFolder>("photos_folder_status"),
   /** What the iCloud Drive folder keeps on this computer; null while the folder is off. */
@@ -1318,6 +1321,10 @@ export type DriveFolder = {
   waiting?: { files: number; sending: number; failure: string | null; held?: number } | null;
   /** False where this system cannot have the folder yet (Windows): the row is not shown. */
   available: boolean;
+  /** Whether the person chose its place (not the home folder). */
+  chosen?: boolean;
+  /** Where it was before it moved, when files downloaded there were left behind. */
+  left?: string | null;
 };
 
 /** How much room the local copy takes on this computer, in bytes on disk (src-tauri/src/settings.rs). */

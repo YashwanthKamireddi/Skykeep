@@ -386,6 +386,12 @@ impl Which {
             Which::Photos => "iCloud Photos",
         }
     }
+    fn other(self) -> Which {
+        match self {
+            Which::Drive => Which::Photos,
+            Which::Photos => Which::Drive,
+        }
+    }
 }
 
 /// Where a folder goes: as moved, or its own name in the home folder.
@@ -401,6 +407,110 @@ fn place(app: &AppHandle, which: Which) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(which.folder()))
 }
 
+/// Where a folder goes when the person chose `chosen` for it (#710): a folder of its own name
+/// inside, as OneDrive and Dropbox do, so choosing a drive (D:) or a folder with things in it
+/// puts `D:\iCloud Drive` there; a folder already named for it is taken as it is.
+fn place_in(chosen: &std::path::Path, which: Which) -> PathBuf {
+    let named = chosen
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case(which.folder()));
+    if named {
+        chosen.to_path_buf()
+    } else {
+        chosen.join(which.folder())
+    }
+}
+
+/// `p` with its links and `..` resolved, as far as it exists; the rest as written. A folder not
+/// made yet is still compared by where it would be.
+fn resolved(p: &std::path::Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut at = p;
+    loop {
+        if let Ok(mut real) = std::fs::canonicalize(at) {
+            real.extend(rest.iter().rev());
+            return real;
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                at = parent;
+            }
+            _ => return p.to_path_buf(),
+        }
+    }
+}
+
+/// Why `at` can't be where a folder goes, or None when it can. `current` is where it is now
+/// (its own files never refuse it), `other` the other folder's place, `backup` the folder
+/// Back Up iCloud copies into, `data` Skykeep's own data. A folder inside a synced one would
+/// sync itself; inside the backup, the backup would copy iCloud's files a second time; over a
+/// folder with someone's files in it, a mount would hide them (Linux) and Explorer would mix
+/// them with iCloud's (Windows).
+fn refusal(
+    at: &std::path::Path,
+    current: &std::path::Path,
+    other: (&std::path::Path, &str),
+    backup: Option<&std::path::Path>,
+    data: &std::path::Path,
+) -> Option<String> {
+    if !at.is_absolute() {
+        return Some("Choose a folder on this computer.".into());
+    }
+    let real = resolved(at);
+    let here = resolved(current);
+    if real == here {
+        return None;
+    }
+    let nested = |p: &std::path::Path| {
+        let p = resolved(p);
+        real.starts_with(&p) || p.starts_with(&real)
+    };
+    if real.starts_with(&here) {
+        return Some("That’s inside the folder itself. Choose one outside it.".into());
+    }
+    if nested(other.0) {
+        return Some(format!(
+            "That’s inside the {} folder, or holds it. Choose a folder outside it.",
+            other.1
+        ));
+    }
+    if backup.is_some_and(nested) {
+        return Some(
+            "That’s inside the folder Back Up iCloud copies into, or holds it. Choose a folder outside it.".into(),
+        );
+    }
+    if nested(data) {
+        return Some("That folder holds Skykeep’s own data. Choose another one.".into());
+    }
+    if at.exists() && !at.is_dir() {
+        return Some(format!("{} is a file. Choose a folder.", at.display()));
+    }
+    if std::fs::read_dir(at).is_ok_and(|mut e| e.next().is_some()) {
+        return Some(format!(
+            "{} already has files in it that aren’t Skykeep’s. Choose an empty folder.",
+            at.display()
+        ));
+    }
+    None
+}
+
+/// Where the person chose for a folder, when they did: said on its row while it is off.
+fn chosen(app: &AppHandle, which: Which) -> bool {
+    let data = app.state::<Data>();
+    let library = data.0.blocking_lock();
+    library
+        .state(which.path_key())
+        .ok()
+        .flatten()
+        .is_some_and(|p| !p.is_empty())
+}
+
+/// Where a folder last was, when it moved and left files behind there (files Windows had
+/// downloaded): said on its row until Skykeep quits.
+static LEFT: Mutex<[Option<PathBuf>; 2]> = Mutex::new([None, None]);
+
 /// What Settings shows: whether it is up, where, and what stopped it if anything did.
 #[derive(serde::Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -414,6 +524,10 @@ pub struct FolderStatus {
     /// it through the Cloud Files API. Not offered where it cannot be, rather than offered and
     /// refused.
     pub available: bool,
+    /// Whether the person chose its place (rather than the home folder): said while it is off.
+    pub chosen: bool,
+    /// Where it was before it moved, when files downloaded there were left behind.
+    pub left: Option<String>,
 }
 
 #[cfg(target_os = "linux")]
@@ -826,6 +940,12 @@ fn status(app: &AppHandle, which: Which, problem: Option<String>) -> FolderStatu
         waiting,
         // Linux (not in the Flatpak or the Snap, which have no FUSE), and Windows.
         available: (cfg!(target_os = "linux") && sandbox().is_none()) || cfg!(windows),
+        chosen: chosen(app, which),
+        left: LEFT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)[slot(which)]
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned()),
     }
 }
 
@@ -1073,6 +1193,107 @@ async fn set(app: AppHandle, which: Which, on: bool) -> Result<FolderStatus, Str
     .map_err(|e| e.to_string())
 }
 
+/// The folder's place set to `chosen` (#710). Off, it is only remembered, and the folder comes
+/// up there when turned on. On, it is taken down where it is and brought up at the new place;
+/// one that cannot come up there goes back up where it was, with the reason. A place it can't
+/// have is refused with the reason, and nothing changes. Files downloaded at the old place stay
+/// there (on Windows; on Linux the downloads live in Skykeep's cache and follow the folder).
+fn relocate(
+    app: &AppHandle,
+    which: Which,
+    chosen: &std::path::Path,
+) -> Result<FolderStatus, String> {
+    // Windows keeps cloud folders on a local NTFS drive only (cloud::start refuses the rest too,
+    // but only after the folder already left its old place).
+    #[cfg(windows)]
+    if let Some(why) = quince_vfs::cloud::volume_refusal(chosen) {
+        return Err(why);
+    }
+    let at = place_in(chosen, which);
+    let current = mounted(which).unwrap_or_else(|| place(app, which));
+    let other = mounted(which.other()).unwrap_or_else(|| place(app, which.other()));
+    let backup = {
+        let data = app.state::<Data>();
+        let library = data.0.blocking_lock();
+        library
+            .state("backup.folder")
+            .ok()
+            .flatten()
+            .filter(|f| !f.is_empty())
+            .map(PathBuf::from)
+    };
+    let other_name = match which.other() {
+        Which::Drive => "iCloud Drive",
+        Which::Photos => "iCloud Photos",
+    };
+    if let Some(why) = refusal(
+        &at,
+        &current,
+        (&other, other_name),
+        backup.as_deref(),
+        &crate::state_dir(app),
+    ) {
+        return Err(why);
+    }
+    let keep = |path: &std::path::Path| {
+        let data = app.state::<Data>();
+        let mut library = data.0.blocking_lock();
+        library
+            .set_state(which.path_key(), &path.to_string_lossy())
+            .map_err(|e| e.to_string())
+    };
+    let on = wanted(app, which) || mounted(which).is_some();
+    if resolved(&at) == resolved(&current) {
+        return Ok(status(app, which, None));
+    }
+    // Somewhere Skykeep can make the folder: asked now, not at the next start.
+    let made = !at.exists();
+    std::fs::create_dir_all(&at)
+        .map_err(|e| format!("Skykeep can’t make a folder in {}: {e}", chosen.display()))?;
+    if !on {
+        if made {
+            let _ = std::fs::remove_dir(&at);
+        }
+        keep(&at)?;
+        return Ok(status(app, which, None));
+    }
+    take_down(app, which);
+    keep(&at)?;
+    let problem = match bring_up(app, which, &at) {
+        Ok(()) => {
+            let left = std::fs::read_dir(&current)
+                .is_ok_and(|mut e| e.next().is_some())
+                .then_some(current);
+            LEFT.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)[slot(which)] = left;
+            None
+        }
+        Err(e) => {
+            // Back where it was, and said why.
+            if made {
+                let _ = std::fs::remove_dir(&at);
+            }
+            keep(&current)?;
+            if let Err(back) = bring_up(app, which, &current) {
+                crate::diagnostics::note(&format!("folder {which:?} could not come back: {back}"));
+                let data = app.state::<Data>();
+                let mut library = data.0.blocking_lock();
+                let _ = library.set_state(which.on_key(), "0");
+            }
+            Some(e)
+        }
+    };
+    Ok(status(app, which, problem))
+}
+
+/// `relocate` for a folder the person just chose in the dialog (its grant spent here).
+async fn moved(app: AppHandle, which: Which, path: String) -> Result<FolderStatus, String> {
+    crate::grants::take_write(&path)?;
+    tauri::async_runtime::spawn_blocking(move || relocate(&app, which, std::path::Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn open(app: &AppHandle, which: Which) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let at = mounted(which).ok_or("That folder is off.")?;
@@ -1117,6 +1338,18 @@ pub async fn photos_folder_set(on: bool, app: AppHandle) -> Result<FolderStatus,
 #[tauri::command]
 pub async fn photos_folder_open(app: AppHandle) -> Result<(), String> {
     open(&app, Which::Photos)
+}
+
+/// Where the iCloud Drive folder goes: a folder chosen in the dialog (#710).
+#[tauri::command]
+pub async fn drive_folder_move(path: String, app: AppHandle) -> Result<FolderStatus, String> {
+    moved(app, Which::Drive, path).await
+}
+
+/// Where the iCloud Photos folder goes: a folder chosen in the dialog (#710).
+#[tauri::command]
+pub async fn photos_folder_move(path: String, app: AppHandle) -> Result<FolderStatus, String> {
+    moved(app, Which::Photos, path).await
 }
 
 /// What the iCloud Drive folder keeps on this computer (Keep on This Computer): the files and
@@ -1228,5 +1461,85 @@ mod sandbox_tests {
             in_system
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    /// A chosen folder gets the folder's own name inside it, unless it is already named so.
+    #[test]
+    fn a_chosen_folder_holds_one_of_its_own_name() {
+        let d = std::path::Path::new("/mnt/big");
+        assert_eq!(place_in(d, Which::Drive), d.join("iCloud Drive"));
+        assert_eq!(place_in(d, Which::Photos), d.join("iCloud Photos"));
+        let named = d.join("icloud drive");
+        assert_eq!(place_in(&named, Which::Drive), named);
+    }
+
+    /// Where a folder may go (#710): never inside the other synced folder, the backup, Skykeep's
+    /// data or itself, nor over someone's files; an empty folder, a new one, or where it already
+    /// is, may.
+    #[test]
+    fn a_folder_goes_only_where_nothing_is_hidden_or_synced_twice() {
+        let root = tempfile::tempdir().unwrap();
+        let r = root.path();
+        let current = r.join("home/iCloud Drive");
+        let photos = r.join("home/iCloud Photos");
+        let backup = r.join("backup");
+        let data = r.join("data");
+        for d in [&current, &photos, &backup, &data, &r.join("empty")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::create_dir_all(r.join("full")).unwrap();
+        std::fs::write(r.join("full/note.txt"), b"theirs").unwrap();
+        std::fs::write(r.join("plain"), b"a file").unwrap();
+        let check = |at: &std::path::Path| {
+            refusal(
+                at,
+                &current,
+                (&photos, "iCloud Photos"),
+                Some(&backup),
+                &data,
+            )
+        };
+        // Allowed: an empty folder, one not made yet, where it is now (with its own files).
+        assert_eq!(check(&r.join("empty")), None);
+        assert_eq!(check(&r.join("disk/iCloud Drive")), None);
+        std::fs::write(current.join("mine.txt"), b"ours").unwrap();
+        assert_eq!(check(&current), None);
+        assert_eq!(check(&r.join("home/../home/iCloud Drive")), None);
+        // Refused.
+        for at in [
+            photos.join("iCloud Drive"),
+            r.join("home/iCloud Photos"),
+            backup.join("iCloud Drive"),
+            r.to_path_buf(),
+            data.join("iCloud Drive"),
+            current.join("inner"),
+            r.join("full"),
+            r.join("plain"),
+            std::path::PathBuf::from("relative/iCloud Drive"),
+        ] {
+            assert!(check(&at).is_some(), "{} was allowed", at.display());
+        }
+        // A link to the other folder is the other folder.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&photos, r.join("link")).unwrap();
+            assert!(check(&r.join("link/iCloud Drive")).is_some());
+        }
+        // No backup set: only the rest is checked.
+        assert_eq!(
+            refusal(
+                &r.join("empty"),
+                &current,
+                (&photos, "iCloud Photos"),
+                None,
+                &data
+            ),
+            None
+        );
     }
 }
