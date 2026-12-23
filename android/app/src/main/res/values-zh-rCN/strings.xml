@@ -624,6 +624,8 @@
     <string name="launcher_reminders">Skykeep提醒事项</string>
     <string name="launcher_photos">Skykeep照片</string>
     <string name="launcher_drive">Skykeep云盘</string>
+    <string name="launcher_each">在应用抽屉中显示每个应用</string>
+    <string name="launcher_each_detail">关闭时：只保留 Skykeep 图标，所有应用都在其中。</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">报告问题</string>

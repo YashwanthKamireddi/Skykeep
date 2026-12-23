@@ -702,6 +702,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
     }
     value = null to false
   }
+  var eachApp by remember { mutableStateOf(LauncherEntries.shown(context)) }
   var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
   var charging by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.whileCharging(context)) }
   var every by remember { mutableLongStateOf(syncEvery(context)) }
@@ -793,6 +794,14 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         }
       }
       GroupFooter(stringResource(R.string.keep_footer))
+    }
+    item(key = "drawer") {
+      Spacer(Modifier.height(Space.group))
+      Group {
+        SwitchRow(stringResource(R.string.launcher_each), stringResource(R.string.launcher_each_detail), eachApp) {
+          eachApp = it; LauncherEntries.show(context, it)
+        }
+      }
     }
     item(key = "sync") {
       GroupLabel(stringResource(R.string.main_section_sync))

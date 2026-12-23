@@ -78,7 +78,8 @@
 
         <!-- Each app in the launcher with its own name and icon, as on the desktop, opening
              Skykeep straight at that app: the meta-data names it (MainActivity.launchedApp,
-             ui/Launchers.kt). Contacts and Calendar are the phone's own apps. -->
+             ui/Launchers.kt). Contacts and Calendar are the phone's own apps. Settings › Show each
+             app in the app drawer turns these four off (LauncherEntries); MainActivity, never. -->
         <activity-alias
             android:name=".Reminders"
             android:targetActivity=".MainActivity"

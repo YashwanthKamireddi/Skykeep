@@ -667,6 +667,8 @@
     <string name="launcher_reminders">Skykeep Erinnerungen</string>
     <string name="launcher_photos">Skykeep Fotos</string>
     <string name="launcher_drive">Skykeep Drive</string>
+    <string name="launcher_each">Jede App in der App-Übersicht zeigen</string>
+    <string name="launcher_each_detail">Aus: Nur das Skykeep-Symbol bleibt, mit jeder App darin.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Problem melden</string>

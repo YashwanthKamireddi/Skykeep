@@ -1,5 +1,9 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+
 /**
  * Each app's own launcher entry (the activity-aliases in AndroidManifest.xml) names its app in
  * this meta-data; MainActivity reads it from the entry that opened it.
@@ -36,4 +40,30 @@ internal fun tabFor(app: String?): Tab? = when (app) {
   "photos" -> Tab.Photos
   "drive" -> Tab.Drive
   else -> null
+}
+
+/**
+ * Settings › Show each app in the app drawer (Discussion #709): on, the drawer has Skykeep and
+ * each app's own entry; off, only Skykeep, every app still inside it as a tab. The entries'
+ * enabled state is Android's own and the only record of the choice, so nothing else is kept.
+ * MainActivity is never touched, and the long-press shortcuts and widgets open it by name, so
+ * they work either way. A home-screen icon of an entry goes with it, as the launcher removes it.
+ */
+internal object LauncherEntries {
+  private val names = listOf("Reminders", "Notes", "Photos", "Drive")
+
+  /** The activity-aliases in AndroidManifest.xml: the package is the build's (".verify" too), the classes the namespace's. */
+  private fun components(context: Context) =
+    names.map { ComponentName(context.packageName, "io.github.yashwanthkamireddi.skykeep.$it") }
+
+  /** On unless turned off: an entry Android was never told about is as the manifest has it, shown. */
+  fun shown(context: Context): Boolean = components(context).any {
+    context.packageManager.getComponentEnabledSetting(it) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+  }
+
+  /** DEFAULT rather than ENABLED when shown: back to the manifest's own, as if never changed. Skykeep keeps running. */
+  fun show(context: Context, on: Boolean) {
+    val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+    for (c in components(context)) context.packageManager.setComponentEnabledSetting(c, state, PackageManager.DONT_KILL_APP)
+  }
 }

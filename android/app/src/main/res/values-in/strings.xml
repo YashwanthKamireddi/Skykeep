@@ -624,6 +624,8 @@
     <string name="launcher_reminders">Skykeep Pengingat</string>
     <string name="launcher_photos">Skykeep Foto</string>
     <string name="launcher_drive">Skykeep Drive</string>
+    <string name="launcher_each">Tampilkan setiap aplikasi di laci aplikasi</string>
+    <string name="launcher_each_detail">Nonaktif: hanya ikon Skykeep yang tersisa, dengan setiap aplikasi di dalamnya.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Laporkan Masalah</string>

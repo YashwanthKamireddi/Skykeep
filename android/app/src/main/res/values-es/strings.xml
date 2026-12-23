@@ -710,6 +710,8 @@
     <string name="launcher_reminders">Skykeep Recordatorios</string>
     <string name="launcher_photos">Skykeep Fotos</string>
     <string name="launcher_drive">Skykeep Drive</string>
+    <string name="launcher_each">Mostrar cada app en el cajón de apps</string>
+    <string name="launcher_each_detail">Desactivado: solo queda el icono de Skykeep, con todas las apps dentro.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Informar de un problema</string>
