@@ -872,6 +872,11 @@ async fn resumed_a_wrong_sized_copy_is_replaced_and_leftovers_cleared() {
     std::fs::write(top.join("b.txt"), b"also right").unwrap();
     std::fs::write(top.join("a.txt.part"), b"crash").unwrap();
     std::fs::write(top.join("a.txt.part.1"), b"crash").unwrap();
+    std::fs::write(
+        quince_icloud::drive::partial_path(&top.join("a.txt"), 0),
+        b"crash",
+    )
+    .unwrap();
     journal
         .save(&Record {
             key: Journal::key(&[item(&tree)]),
@@ -1742,6 +1747,63 @@ async fn a_backup_keeps_the_version_it_had_and_its_own_folder() {
         !names.iter().any(|n| n.starts_with("iCloud Drive ")),
         "no second folder: {names:?}"
     );
+}
+
+/// Drive can hold a real `movie.mkv.part` beside `movie.mkv`. Clearing what a crash left before
+/// fetching `movie.mkv` took that for a leftover of its own and deleted it from the backup; the
+/// next pass fetched it again, the one after deleted it again. Now it stays, and neither is
+/// fetched twice; a partial file of Skykeep's own a crash left is still cleared.
+#[tokio::test]
+async fn a_backup_never_deletes_a_drive_file_named_like_a_partial_one() {
+    let tree = folder(
+        "r",
+        "R",
+        vec![
+            file("m", "movie", Some("mkv"), b"the film"),
+            file("p", "movie.mkv", Some("part"), b"a file of its own"),
+        ],
+    );
+    let backup = tempfile::tempdir().unwrap();
+    let top = backup.path().join("iCloud Drive");
+    let earlier = backup.path().join("Earlier versions");
+    std::fs::create_dir_all(&top).unwrap();
+    // Backed up already; the film itself still to come.
+    std::fs::write(top.join("movie.mkv.part"), b"a file of its own").unwrap();
+    let crashed = quince_icloud::drive::partial_path(&top.join("movie.mkv"), 0);
+    std::fs::write(&crashed, b"the fi").unwrap();
+    let (_server, drive, hits) = drive_of(std::slice::from_ref(&tree), Setup::default()).await;
+    let (_heard, emit) = hearing();
+    for _ in 0..2 {
+        let request = Request {
+            batch: "b",
+            title: "iCloud Drive",
+            items: vec![item(&tree)],
+            into: backup.path(),
+            journal: None,
+            backup: Some(Backup {
+                top: &top,
+                earlier: &earlier,
+                known: &HashMap::new(),
+                copied: &Mutex::new(Vec::new()),
+                scope: None,
+                walked: &Mutex::new(Walked::default()),
+            }),
+        };
+        let report = run(&drive, request, emit.clone(), &Stop::default())
+            .await
+            .unwrap();
+        assert!(report.failed.is_empty(), "{report:?}");
+        assert_eq!(
+            std::fs::read(top.join("movie.mkv.part")).unwrap(),
+            b"a file of its own",
+            "Drive's own file kept"
+        );
+    }
+    assert_eq!(std::fs::read(top.join("movie.mkv")).unwrap(), b"the film");
+    assert!(!crashed.exists(), "the crash's leftover cleared");
+    let hits = hits.lock().unwrap();
+    assert_eq!(hits.get("m").copied(), Some(1), "the film fetched once");
+    assert_eq!(hits.get("p"), None, "its neighbour never fetched again");
 }
 
 /// iCloud hands a package (an app, a playground, an epub kept as a folder) down as a zip, while

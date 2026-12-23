@@ -453,6 +453,11 @@ fn scope_for(due: Due) -> Option<fd::Scope> {
     fd::Scope::plan(changed, placed)
 }
 
+/// How many files a Drive pass copies before it writes down that it did, at most…
+const RECORD_EVERY_FILES: usize = 200;
+/// …and how long it goes, at most, with any copied and not yet written down.
+const RECORD_EVERY: Duration = Duration::from_secs(30);
+
 /// iCloud Drive's tree into `folder/iCloud Drive` — whole, or only what changed (`due`) —
 /// carried on in place every time by the same engine as a Drive folder's download
 /// (folder_download.rs): any size, safe names, whole files only, unchanged files left alone. A
@@ -562,18 +567,50 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path, due: Due) -> Result<(), St
             walked: &walked,
         }),
     };
-    let report = fd::run(&drive, request, counting, &stop).await;
+    // Recorded as the pass goes, not only once it ends: a crash or a power cut half way through
+    // a tree of a hundred thousand files lost the record of every one copied, and on a disk that
+    // keeps no dates (a NAS, FAT) the next pass fetched them all again.
+    let mut recorded: Vec<Copied> = Vec::new();
+    let report = {
+        let mut run = std::pin::pin!(fd::run(&drive, request, counting, &stop));
+        let mut last = std::time::Instant::now();
+        loop {
+            let tick = std::pin::pin!(tokio::time::sleep(Duration::from_secs(5)));
+            match futures_util::future::select(run.as_mut(), tick).await {
+                futures_util::future::Either::Left((report, _)) => break report,
+                futures_util::future::Either::Right(_) => {
+                    let mut c = copied.lock().unwrap_or_else(PoisonError::into_inner);
+                    let due = c.len() >= RECORD_EVERY_FILES
+                        || (!c.is_empty() && last.elapsed() >= RECORD_EVERY);
+                    // Only when the library is free: waiting for it here would hold up every
+                    // download under way. Busy, it is tried again at the next tick.
+                    let Some(mut library) = due.then(|| host.library().try_lock().ok()).flatten()
+                    else {
+                        continue;
+                    };
+                    // One transaction: all of the batch is written down, or none of it and it
+                    // is kept to be written with the rest.
+                    if library.backup_copied(&c).is_ok() {
+                        recorded.append(&mut c);
+                        last = std::time::Instant::now();
+                    }
+                }
+            }
+        }
+    };
     DRIVE_RUNNING.store(false, Ordering::SeqCst);
     ticker.abort();
     if let Ok(mut s) = DRIVE_STOP.lock() {
         *s = None;
     }
     // Recorded however the pass ended: what is whole in the backup is never fetched again.
-    let copied = copied.into_inner().unwrap_or_else(|e| e.into_inner());
-    if !copied.is_empty() {
+    let rest = copied.into_inner().unwrap_or_else(|e| e.into_inner());
+    if !rest.is_empty() {
         let mut library = host.library().lock().await;
-        library.backup_copied(&copied).map_err(|e| e.to_string())?;
+        library.backup_copied(&rest).map_err(|e| e.to_string())?;
     }
+    recorded.extend(rest);
+    let copied = recorded;
     let walked = walked.into_inner().unwrap_or_else(|e| e.into_inner());
     let whole_tree = report
         .as_ref()

@@ -372,6 +372,69 @@ pub enum Placing {
     Replace,
 }
 
+/// How many partial files one destination may have beside it at once: a download cut off by a
+/// crash leaves its own, and the next takes the next free name.
+pub const PARTIAL_TRIES: u32 = 100;
+
+/// The file a download of `destination` is written into until it is whole: hidden beside it,
+/// under a suffix of Skykeep's own — `.Film.mov.skykeep-part`, then `.Film.mov.skykeep-part.1` …
+/// for `n` past 0. Never `Film.mov.part`: Drive may hold a real file of that name, and clearing
+/// a crash's leftovers before a download deleted it from the backup. A name too long to take the
+/// suffix and stay within a disk's 255 bytes goes by a hash of it instead
+/// (`.skykeep-part-<hash>`).
+#[must_use]
+pub fn partial_path(destination: &std::path::Path, n: u32) -> std::path::PathBuf {
+    let name = destination.file_name().unwrap_or_default();
+    let mut own = std::ffi::OsString::from(".");
+    if name.len() + PARTIAL_SUFFIX.len() + 6 <= 255 {
+        own.push(name);
+        own.push(PARTIAL_SUFFIX);
+    } else {
+        // FNV-1a: the same name gives the same hash on every computer and every build.
+        let hash = name
+            .as_encoded_bytes()
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+            });
+        own.push(format!("{}-{hash:016x}", &PARTIAL_SUFFIX[1..]));
+    }
+    if n > 0 {
+        own.push(format!(".{n}"));
+    }
+    destination.with_file_name(own)
+}
+
+/// What every partial file's name ends in (before any `.n`).
+const PARTIAL_SUFFIX: &str = ".skykeep-part";
+
+/// Every name [`partial_path`] may give a download of `destination`.
+pub fn partial_paths(destination: &std::path::Path) -> impl Iterator<Item = std::path::PathBuf> {
+    let destination = destination.to_path_buf();
+    (0..PARTIAL_TRIES).map(move |n| partial_path(&destination, n))
+}
+
+/// The names partial files had before [`partial_path`] (`Film.mov.part`, `Film.mov.part.1` …),
+/// which a crash in an older version may have left. A real file of Drive's can carry such a
+/// name, so whoever clears them must first know it is not one.
+pub fn old_partial_paths(
+    destination: &std::path::Path,
+) -> impl Iterator<Item = std::path::PathBuf> {
+    let base = destination.with_extension(match destination.extension() {
+        Some(ext) => format!("{}.part", ext.to_string_lossy()),
+        None => "part".into(),
+    });
+    (0..=PARTIAL_TRIES).map(move |n| {
+        if n == 0 {
+            base.clone()
+        } else {
+            let mut name = base.as_os_str().to_owned();
+            name.push(format!(".{n}"));
+            std::path::PathBuf::from(name)
+        }
+    })
+}
+
 /// A partial download's own file, removed when the download stops short for any reason — an
 /// error, or the download itself being dropped (cancelled) part-way, which no `?` sees.
 struct Partial(Option<std::path::PathBuf>);
@@ -450,15 +513,10 @@ pub async fn download_with_progress(
     // Into a file of its own beside the destination, moved into place only once it is all
     // there and only if nothing has taken the name meanwhile. Written straight to the name,
     // a download that broke off left a truncated file under the real one.
-    let base = destination.with_extension(match destination.extension() {
-        Some(ext) => format!("{}.part", ext.to_string_lossy()),
-        None => "part".into(),
-    });
     // A partial file left by a download cut off (a crash, a power cut) keeps its name: this one
     // takes the next free one beside it, rather than failing on "File exists" for good.
-    let mut partial = base.clone();
     let mut opened = None;
-    for n in 1..=100 {
+    for partial in partial_paths(destination) {
         match tokio::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -466,18 +524,14 @@ pub async fn download_with_progress(
             .await
         {
             Ok(file) => {
-                opened = Some(file);
+                opened = Some((file, partial));
                 break;
             }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                let mut name = base.as_os_str().to_owned();
-                name.push(format!(".{n}"));
-                partial = std::path::PathBuf::from(name);
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.into()),
         }
     }
-    let Some(mut file) = opened else {
+    let Some((mut file, partial)) = opened else {
         return Err(Error::Protocol(
             "too many unfinished downloads of this file are in the way".into(),
         ));
@@ -3121,8 +3175,8 @@ mod write_tests {
             .await;
 
         let dir = tempdir();
-        std::fs::write(dir.join("Film.mov.part"), b"half a fi").unwrap();
         let destination = dir.join("Film.mov");
+        std::fs::write(partial_path(&destination, 0), b"half a fi").unwrap();
         download_to(
             &reqwest::Client::new(),
             &server.uri(),
@@ -3139,6 +3193,32 @@ mod write_tests {
             .collect();
         assert_eq!(left.len(), 2, "only the film and the old partial: {left:?}");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A partial file is named so no file of Drive's could be taken for one: hidden, under
+    /// Skykeep's own suffix, never `name.part` (Drive may hold a real `Film.mov.part`); a name
+    /// too long for the suffix still gives one a disk takes.
+    #[test]
+    fn a_partial_files_name_is_one_drive_would_not_give() {
+        let dir = std::path::Path::new("/backup/Films");
+        assert_eq!(
+            partial_path(&dir.join("Film.mov"), 0),
+            dir.join(".Film.mov.skykeep-part")
+        );
+        assert_eq!(
+            partial_path(&dir.join("Film.mov"), 3),
+            dir.join(".Film.mov.skykeep-part.3")
+        );
+        assert!(!partial_paths(&dir.join("Film.mov")).any(|p| p == dir.join("Film.mov.part")));
+        let long = dir.join(format!("{}.mov", "a".repeat(250)));
+        let named = partial_path(&long, 99);
+        let own = named.file_name().unwrap().to_str().unwrap();
+        assert!(
+            own.len() <= 255 && own.starts_with(".skykeep-part-"),
+            "{own}"
+        );
+        assert_eq!(named, partial_path(&long, 99), "the same every time");
+        assert_eq!(named.parent(), Some(dir));
     }
 
     #[tokio::test]
@@ -3277,7 +3357,7 @@ mod write_tests {
         let left: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains(".part"))
+            .filter(|n| n.contains("part"))
             .collect();
         assert!(left.is_empty(), "{left:?}");
         std::fs::remove_dir_all(&dir).ok();
@@ -3318,7 +3398,7 @@ mod write_tests {
                 download_to(&reqwest::Client::new(), &uri, vec![], &file(), &destination).await
             })
         };
-        let partial = dir.join("film.mov.part");
+        let partial = partial_path(&destination, 0);
         for _ in 0..200 {
             if std::fs::metadata(&partial).is_ok_and(|m| m.len() > 0) {
                 break;

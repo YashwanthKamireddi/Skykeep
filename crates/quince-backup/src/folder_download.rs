@@ -541,22 +541,33 @@ pub fn real_folders(top: &Path, dir: &Path) -> bool {
     true
 }
 
-/// The partial files a download of `path` may have left — `name.part`, `name.part.1` … — as
-/// `quince_icloud::drive` names them.
-fn partials(path: &Path) -> impl Iterator<Item = PathBuf> {
-    let base = path.with_extension(match path.extension() {
-        Some(ext) => format!("{}.part", ext.to_string_lossy()),
-        None => "part".into(),
-    });
-    (0..=100).map(move |n| {
-        if n == 0 {
-            base.clone()
-        } else {
-            let mut name = base.as_os_str().to_owned();
-            name.push(format!(".{n}"));
-            PathBuf::from(name)
-        }
-    })
+/// The partial files a crash may have left for a download of `path`, cleared before it is
+/// fetched again. Skykeep's own ([`quince_icloud::drive::partial_path`]: hidden, under a suffix
+/// of its own) always — but for a name of `listed`, the folder's own items in iCloud. Those an
+/// older version named `name.part`, `name.part.1` … only where the folder's listing is known
+/// and holds no item of that name: Drive can hold a real `Film.mov.part`, and cleared as a
+/// leftover of `Film.mov` the backup lost it, fetched it again, and lost it on every pass.
+fn leftovers<'a>(
+    path: &Path,
+    listed: Option<&'a HashSet<String>>,
+) -> impl Iterator<Item = PathBuf> + 'a {
+    let old = listed
+        .map(|_| quince_icloud::drive::old_partial_paths(path))
+        .into_iter()
+        .flatten();
+    quince_icloud::drive::partial_paths(path)
+        .chain(old)
+        .filter(move |p| {
+            !p.file_name().is_some_and(|n| {
+                listed.is_some_and(|l| l.contains(&listed_key(&n.to_string_lossy())))
+            })
+        })
+}
+
+/// How a name is looked for among a folder's items: as a disk that ignores case, and how an
+/// accent is encoded, would take it.
+fn listed_key(name: &str) -> String {
+    composed(&name.to_lowercase())
 }
 
 // ── The disk ────────────────────────────────────────────────────────────────────────────────
@@ -705,6 +716,9 @@ struct Fetch {
     top: usize,
     placing: Placing,
     id: u64,
+    /// Every name the file's folder holds in iCloud ([`listed_key`]), as given and as saved;
+    /// `None` where the folder's listing isn't known (a file chosen on its own).
+    listed: Option<Arc<HashSet<String>>>,
 }
 
 /// One thing chosen, and where in Downloads it goes.
@@ -1026,6 +1040,25 @@ impl Run<'_> {
                         c.drivewsid.clone(),
                     )
                 });
+                // What the folder holds, for telling a partial file a crash left from one of
+                // Drive's own (leftovers).
+                let listed = (matches!(pass, Pass::Save(_)) && files_here).then(|| {
+                    Arc::new(
+                        children
+                            .iter()
+                            .flat_map(|c| {
+                                let name = c.display_name();
+                                let kind = if c.is_container() {
+                                    "Folder"
+                                } else {
+                                    "Download"
+                                };
+                                let saved = crate::names::file_name(&composed(&name), kind);
+                                [listed_key(&name), listed_key(&saved)]
+                            })
+                            .collect::<HashSet<_>>(),
+                    )
+                });
                 let mut here = Taken::default();
                 for child in children {
                     if self.stop.stopped() {
@@ -1128,6 +1161,7 @@ impl Run<'_> {
                                 top: folder.top,
                                 placing: Placing::Replace,
                                 id: self.next_id.fetch_add(1, Ordering::Relaxed),
+                                listed: listed.clone(),
                             };
                             if !self.hand_on(files, job).await {
                                 return made;
@@ -1208,7 +1242,7 @@ impl Run<'_> {
                 }
             }
             // Partial files a crash left behind are cleared, so they cannot pile up.
-            for partial in partials(&job.path) {
+            for partial in leftovers(&job.path, job.listed.as_deref()) {
                 if std::fs::symlink_metadata(&partial).is_ok_and(|m| m.is_file()) {
                     let _ = std::fs::remove_file(&partial);
                 }
@@ -1672,6 +1706,7 @@ pub async fn run(
                         Placing::New
                     },
                     id: run.next_id.fetch_add(1, Ordering::Relaxed),
+                    listed: None,
                 };
                 if !run.hand_on(&files, job).await {
                     return Vec::new();
