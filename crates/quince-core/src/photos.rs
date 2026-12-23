@@ -653,7 +653,7 @@ impl Library {
     pub fn photo(&self, id: &str) -> Result<Option<Photo>> {
         let mut stmt = self
             .conn
-            .prepare(&format!("SELECT {COLUMNS} FROM photos WHERE id = ?1"))?;
+            .prepare_cached(&format!("SELECT {COLUMNS} FROM photos WHERE id = ?1"))?;
         let mut rows = stmt.query_map(params![id], row_to_photo)?;
         let one: Option<Photo> = rows.next().transpose()?;
         Ok(match one {
@@ -1597,6 +1597,25 @@ impl Library {
             .prepare("SELECT id FROM photos WHERE kind = 'video' ORDER BY taken_at DESC, id")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The library's own photos among `ids` (not a shared album's), in no set order, those gone
+    /// left out: a few hundred to a query, their bursts read once for all. A queued change
+    /// naming twenty thousand photos was laid over them one read at a time, two queries each,
+    /// in every round of a pass.
+    pub fn photos_here(&self, ids: &[String]) -> Result<Vec<Photo>> {
+        let mut out = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(500) {
+            let marks = vec!["?"; chunk.len()].join(", ");
+            let mut stmt = self.conn.prepare(&format!(
+                "SELECT {COLUMNS} FROM photos WHERE id IN ({marks})"
+            ))?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(chunk), row_to_photo)?;
+            for row in rows {
+                out.push(row?);
+            }
+        }
+        self.with_bursts(out)
     }
 
     /// Photos by asset id, in the order asked; those gone are left out.

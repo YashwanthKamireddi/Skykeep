@@ -327,12 +327,10 @@ pub fn lay(l: &mut Library, p: &Pending) -> quince_core::Result<()> {
         let ids: Vec<String> = change.photos.iter().map(|f| f.id.clone()).collect();
         return l.set_photos_aside(&ids);
     }
-    let mut changed = Vec::with_capacity(change.photos.len());
-    for f in &change.photos {
-        if let Some(mut photo) = l.photo(&f.id)? {
-            set(flag, change.on, change.at, &mut photo);
-            changed.push(photo);
-        }
+    let ids: Vec<String> = change.photos.iter().map(|f| f.id.clone()).collect();
+    let mut changed = l.photos_here(&ids)?;
+    for photo in &mut changed {
+        set(flag, change.on, change.at, photo);
     }
     // A photo stored just as it was is not written again: laying a change already shown costs
     // a read per photo, and nothing redraws.
