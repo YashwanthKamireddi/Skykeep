@@ -125,6 +125,10 @@ impl Remote for AppRemote {
         })
     }
 
+    fn renamable(&self, name: &str) -> Result<(), String> {
+        quince_icloud::drive::typed_name(name.trim()).map_err(|e| e.to_string())
+    }
+
     fn rename(&self, item: &DriveItem, name: &str) -> Fut<()> {
         let (app, item, name) = (self.app.clone(), item.clone(), name.to_string());
         Box::pin(async move {

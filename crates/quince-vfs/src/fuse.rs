@@ -1685,6 +1685,22 @@ impl Inner {
         if target.is_some() && flags.contains(RenameFlags::RENAME_NOREPLACE) {
             return Err(Errno::EEXIST);
         }
+        // An editor's backup of Apple's file, kept on this computer only (see `set_aside`).
+        let aside = me.writes.is_some()
+            && !me.add_only
+            && !item.is_container()
+            && from.drivewsid == to.drivewsid
+            && writes::stays_local(newname);
+        let pending = me.pending(ino);
+        // Apple's file to be renamed at Apple: a name Apple's rename refuses (one starting with
+        // a ".") is refused here before anything is done. Found out only after the file already
+        // at that name went to Recently Deleted, `mv .config.new .config` lost `.config`.
+        if pending.is_none() && !aside && name != OsStr::new(newname) {
+            if let Err(why) = me.remote.renamable(newname) {
+                quiet_note(&why);
+                return Err(Errno::EPERM);
+            }
+        }
         // A name a delete is settling on (`vacate`), taken by anything but a new file's save
         // (an Apple file renamed there, one being written): Apple's file goes first, as a rename
         // over it would take it; Apple refuses the name while its file has it.
@@ -1699,13 +1715,6 @@ impl Inner {
                 return Err(Errno::EEXIST);
             }
         }
-        // An editor's backup of Apple's file, kept on this computer only (see `set_aside`).
-        let aside = me.writes.is_some()
-            && !me.add_only
-            && !item.is_container()
-            && from.drivewsid == to.drivewsid
-            && writes::stays_local(newname);
-        let pending = me.pending(ino);
         // Added and not yet sent, under another name or among other new files — a copy's
         // temporary name made its own — is all that can be renamed where only adding is.
         if me.add_only
@@ -3279,6 +3288,81 @@ mod listing_tests {
         assert_eq!(
             *remote.0.lock().unwrap(),
             vec!["rename FILE::1".to_string()]
+        );
+    }
+
+    /// An Apple file renamed over another to a name Apple's rename refuses (`mv .config.new
+    /// .config`) is refused before anything is asked of Apple. Found refused only after, the
+    /// file at that name was already in Recently Deleted and the rename never followed.
+    #[test]
+    fn a_rename_apple_would_refuse_deletes_nothing_first() {
+        struct Log(Mutex<Vec<String>>);
+        impl Remote for Log {
+            fn list(&self, _folder: &str) -> Fut<Vec<DriveItem>> {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            fn read(&self, _item: &DriveItem, _offset: u64, _len: u64) -> Fut<Vec<u8>> {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            fn renamable(&self, name: &str) -> Result<(), String> {
+                if name.starts_with('.') {
+                    Err("A name shouldn't begin with a dot.".into())
+                } else {
+                    Ok(())
+                }
+            }
+            fn rename(&self, item: &DriveItem, _name: &str) -> Fut<()> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(format!("rename {}", item.drivewsid));
+                Box::pin(async { Ok(()) })
+            }
+            fn delete(&self, item: &DriveItem) -> Fut<()> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(format!("delete {}", item.drivewsid));
+                Box::pin(async { Ok(()) })
+            }
+        }
+        struct Two(Vec<DriveItem>);
+        impl Store for Two {
+            fn children(&self, _folder: &str) -> Option<Vec<DriveItem>> {
+                Some(self.0.clone())
+            }
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let remote = Arc::new(Log(Mutex::new(Vec::new())));
+        let fresh = DriveItem {
+            name: ".config".into(),
+            extension: Some("new".into()),
+            ..file(1)
+        };
+        let config = DriveItem {
+            name: ".config".into(),
+            extension: None,
+            ..file(2)
+        };
+        let fs = DriveFs::new(
+            Arc::clone(&remote) as Arc<dyn Remote>,
+            Arc::new(Two(vec![fresh, config])),
+            Arc::new(Cache::new(cache.path()).unwrap()),
+            rt.handle().clone(),
+        );
+        let over = Inner::rename(
+            &fs.0,
+            1,
+            OsStr::new(".config.new"),
+            1,
+            OsStr::new(".config"),
+            RenameFlags::empty(),
+        );
+        assert!(matches!(over, Err(Errno::EPERM)));
+        assert!(
+            remote.0.lock().unwrap().is_empty(),
+            "nothing deleted, nothing renamed"
         );
     }
 

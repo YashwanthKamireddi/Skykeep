@@ -241,6 +241,15 @@ pub trait Remote: Send + Sync + 'static {
     fn mkdir(&self, _parent: &DriveItem, _name: &str) -> Fut<DriveItem> {
         Box::pin(async { Err("read-only".to_string()) })
     }
+    /// Why Apple would refuse to rename an item to `name`, asked before anything is done: a
+    /// rename over another file deletes that file first, and must not when the rename can't
+    /// follow.
+    ///
+    /// # Errors
+    /// The reason, as Apple would give it.
+    fn renamable(&self, _name: &str) -> Result<(), String> {
+        Ok(())
+    }
     /// An item given a new name in its folder.
     fn rename(&self, _item: &DriveItem, _name: &str) -> Fut<()> {
         Box::pin(async { Err("read-only".to_string()) })
