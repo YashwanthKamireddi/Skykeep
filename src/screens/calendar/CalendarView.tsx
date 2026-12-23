@@ -1,5 +1,6 @@
 import { toast, dismissToast, useErrorToast } from "../../components/Toast";
 import { useI18n, type Key, type Words } from "../../lib/i18n";
+import { onFlush } from "../../lib/flush";
 import { AppFoot } from "../../components/AppFoot";
 import { mapsHref, refusedLink, outsideHref } from "../../lib/links";
 import { follow } from "../../lib/follow";
@@ -1400,6 +1401,19 @@ export function CalendarView() {
     if (d && changed) void save(d, true);
     else setDraft(null);
   }, [save]);
+  // Quit, sign-out or a real close put the details away as a click outside them does (lib/flush.ts):
+  // what was changed is saved, as Calendar on a Mac keeps it, rather than lost with the window.
+  const dismissNow = useRef(dismiss);
+  useEffect(() => {
+    dismissNow.current = dismiss;
+  });
+  useEffect(
+    () =>
+      onFlush(() => {
+        if (draftRef.current) dismissNow.current();
+      }),
+    [],
+  );
   // Deleted, said in a toast with Undo for as long as Undo can put it back.
   useEffect(() => {
     if (!undo) return undefined;
