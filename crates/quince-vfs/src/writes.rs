@@ -56,6 +56,26 @@ pub struct Pending {
     /// Why the last try did not go, said once it has failed (cleared when it goes).
     #[serde(skip)]
     pub failure: Option<String>,
+    /// A program has it open to write: set as it is opened for writing (or made), cleared once
+    /// the last one closes it. Kept across restarts, unlike `open`: still set at a start, the
+    /// app was stopped part way through it (killed during a copy of a large file, or a second
+    /// save rewriting it), and its bytes are only part of what was being written. Sent as
+    /// finished, the half was put at Apple as the file. Such a file stays here, shown, and goes
+    /// only once it is written again and closed (`Writes::take_back`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub writing: bool,
+}
+
+/// Said of a file the app was stopped while writing: its bytes are not all there.
+pub const CUT_OFF: &str = "Skykeep stopped while this file was being written, so it was not sent. Save or copy it again to send it.";
+
+impl Pending {
+    /// Cut off part way when the app stopped, and not opened to write since (`writing`,
+    /// `Writes::take_back`): only part of a file, never sent as it is.
+    #[must_use]
+    pub fn cut_off(&self) -> bool {
+        self.writing && self.failure.as_deref() == Some(CUT_OFF)
+    }
 }
 
 /// What is waiting to go, as a person is told it: how many files, how many on their way now,
@@ -735,14 +755,26 @@ impl Writes {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             for (ino, pending) in &placed {
+                // Cut off while it was being written: kept, shown and told, never sent as if it
+                // were finished (`Pending::writing`). Refused for good until written again
+                // (`settled`), so no restart waits for it, and the person is told why.
+                let cut_off = pending.writing;
                 items.insert(
                     *ino,
                     Pending {
                         dirty: true,
+                        settled: cut_off,
+                        failure: cut_off.then(|| CUT_OFF.to_string()),
                         ..pending.clone()
                     },
                 );
             }
+        }
+        for (_, pending) in placed.iter().filter(|(_, p)| p.writing) {
+            crate::note_about(
+                "a file was still being written when Skykeep stopped; it was kept, not sent",
+                &pending.name,
+            );
         }
         self.try_save_all()?;
         // The journal names the new numbers, on the disk: the copies set aside are let go of.
@@ -1076,7 +1108,7 @@ pub async fn send(
     let now = remote.list(&folder.drivewsid).await?;
     let listed = base
         .and_then(|b| now.iter().find(|i| i.drivewsid == b.drivewsid))
-        .or_else(|| now.iter().find(|i| i.display_name() == name))
+        .or_else(|| now.iter().find(|i| same_name(i, &name)))
         .cloned();
     // The versions this computer knows to be its own: the one it last sent, and the one it
     // started from. Apple writes over a file only at the version it names and refuses any
@@ -1123,6 +1155,15 @@ pub async fn send(
     })
 }
 
+/// Whether Apple's file has `name`, a name as the folder shows it. Apple keeps a name made on a
+/// Mac decomposed ("e" and an accent) and the folder shows it composed (`shown_name`): compared
+/// byte for byte, a save in place renamed the file to the very name it had, which moved its
+/// version, and the next save, naming the old one, went beside it as a conflicted copy. Case
+/// still counts: "notes.txt" renamed "Notes.txt" is a rename.
+fn same_name(item: &DriveItem, name: &str) -> bool {
+    crate::shown_name(&item.display_name(), crate::Names::HERE) == name
+}
+
 /// `staged` written over `known`, the version this computer holds of the file; `None` when
 /// Apple refuses it because the file is at another version now (another device saved it).
 async fn write_over(
@@ -1135,7 +1176,7 @@ async fn write_over(
     let Some(item) = remote.replace(known, staged).await? else {
         return Ok(None);
     };
-    if item.display_name() == name {
+    if same_name(&item, name) {
         return Ok(Some(Sent {
             item,
             conflicted: false,
@@ -1546,6 +1587,7 @@ mod send_tests {
             sending: false,
             settled: false,
             failure: None,
+            writing: false,
         });
         let at = writes.staging(key, "Passwords.kdbx");
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
@@ -1856,6 +1898,7 @@ mod tests {
             sending: false,
             settled: false,
             failure: None,
+            writing: false,
         };
         std::fs::create_dir_all(w.staging(7, "a.txt").parent().unwrap()).unwrap();
         std::fs::write(w.staging(7, "a.txt"), b"hi").unwrap();
@@ -1889,6 +1932,7 @@ mod tests {
             sending: false,
             settled: false,
             failure: None,
+            writing: false,
         }
     }
 
@@ -1964,6 +2008,42 @@ mod tests {
             };
             assert_eq!(bytes, want, "{} at {ino}", p.name);
         }
+    }
+
+    /// The app stopped while a file was being written (killed during a copy): at the next start
+    /// its bytes are kept and it is shown, told as not sent and why, and not on its way — never
+    /// taken back as a finished file to send. One written and closed goes as ever.
+    #[test]
+    fn a_file_cut_off_by_a_stop_is_kept_not_sent() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Writes::new(dir.path()).unwrap();
+        stage(&w, 2, "half.iso", b"the first ha");
+        stage(&w, 3, "whole.txt", b"all of it");
+        w.items.lock().unwrap().get_mut(&2).unwrap().writing = true;
+        w.save();
+        let again = Writes::new(dir.path()).unwrap();
+        let placed = again
+            .take_back(|p| if p.name == "half.iso" { 5 } else { 6 })
+            .unwrap();
+        assert_eq!(placed.len(), 2, "both kept");
+        assert_eq!(
+            std::fs::read(again.staging(5, "half.iso")).unwrap(),
+            b"the first ha",
+            "its bytes as they were"
+        );
+        let half = again.get(5).unwrap();
+        assert!(half.cut_off() && half.settled, "not on its way");
+        assert_eq!(half.failure.as_deref(), Some(CUT_OFF), "and told why");
+        let whole = again.get(6).unwrap();
+        assert!(!whole.cut_off() && !whole.settled && whole.failure.is_none());
+        assert_eq!(again.waiting().settled, 1);
+        // Still cut off at the start after that: the mark is written down, not only held.
+        drop(again);
+        let third = Writes::new(dir.path()).unwrap();
+        third
+            .take_back(|p| if p.name == "half.iso" { 2 } else { 3 })
+            .unwrap();
+        assert!(third.get(2).unwrap().cut_off());
     }
 
     /// Stopped while placing, one file already at its new number (the old number of

@@ -88,6 +88,10 @@ struct Inner {
     /// id: the version the program had, and the copy its saves go into from then on
     /// (`copy_for`).
     diverged: Mutex<std::collections::HashMap<String, Diverged>>,
+    /// One lock per file being made writable (`begin_writing`), by inode: a second open for
+    /// writing waits for the first to finish copying Apple's bytes in, never truncating or
+    /// writing over its copy, nor what the first program wrote into it since.
+    opening: Mutex<std::collections::HashMap<u64, Arc<Mutex<()>>>>,
 }
 
 /// A file's save that went beside another device's as a conflicted copy (`Inner::diverged`).
@@ -233,6 +237,7 @@ impl DriveFs {
             served: Mutex::new(Served::default()),
             written: writes::WrittenPast::default(),
             diverged: Mutex::new(std::collections::HashMap::new()),
+            opening: Mutex::new(std::collections::HashMap::new()),
         }))
     }
 
@@ -310,7 +315,8 @@ impl Inner {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .filter(|(_, p)| p.dirty)
+            // Not one the app was stopped while writing: only part of it is there.
+            .filter(|(_, p)| p.dirty && !p.writing)
             .map(|(ino, _)| *ino)
             .collect();
         for ino in waiting {
@@ -957,8 +963,20 @@ impl Inner {
     }
 
     /// A file of Apple's made writable: its bytes copied here (unless they are about to be
-    /// thrown away), to be sent back in its place.
-    fn begin_writing(&self, ino: u64, item: &DriveItem, keep: bool) -> Result<(), Errno> {
+    /// thrown away), to be sent back in its place. `opening`: a program is opening it to write
+    /// (`Pending::writing`).
+    ///
+    /// One at a time for each file (`opening`): the folder answers on several threads, and two
+    /// programs opening the same file at once both found nothing pending, so the second
+    /// truncated the copy the first was still filling, or laid Apple's bytes over what the first
+    /// had written since.
+    fn begin_writing(
+        &self,
+        ino: u64,
+        item: &DriveItem,
+        keep: bool,
+        opening: bool,
+    ) -> Result<(), Errno> {
         if self.add_only {
             return Err(Errno::EROFS);
         }
@@ -966,6 +984,39 @@ impl Inner {
             return Err(Errno::EACCES);
         }
         let writes = self.writes.as_ref().ok_or(Errno::EROFS)?;
+        let lock = Arc::clone(
+            self.opening
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .entry(ino)
+                .or_default(),
+        );
+        let made = {
+            let _one = lock
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            self.begin_writing_now(writes, ino, item, keep, opening)
+        };
+        // The lock let go of once no other open waits on it.
+        let mut locks = self
+            .opening
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if Arc::strong_count(&lock) == 2 {
+            locks.remove(&ino);
+        }
+        made
+    }
+
+    /// `begin_writing`, under its file's lock.
+    fn begin_writing_now(
+        &self,
+        writes: &Writes,
+        ino: u64,
+        item: &DriveItem,
+        keep: bool,
+        opening: bool,
+    ) -> Result<(), Errno> {
         if self.pending(ino).is_some() {
             return Ok(());
         }
@@ -1036,6 +1087,7 @@ impl Inner {
                     sending: false,
                     settled: false,
                     failure: None,
+                    writing: opening,
                 },
             );
         Ok(())
@@ -1049,7 +1101,9 @@ impl Inner {
         let claimed = me
             .with_pending(ino, |p| {
                 p.quiet_since = Some(std::time::Instant::now());
-                if p.sender {
+                // Only part of a file (the app stopped while it was written): not sent, and
+                // still told as refused until it is written again.
+                if p.sender || p.cut_off() {
                     false
                 } else {
                     p.sender = true;
@@ -1072,7 +1126,7 @@ impl Inner {
                 // down, and the next close claims it again.
                 loop {
                     let state = me.with_pending(ino, |p| {
-                        if p.open > 0 || !p.dirty || writes::stays_local(&p.name) {
+                        if p.open > 0 || p.writing || !p.dirty || writes::stays_local(&p.name) {
                             p.sender = false;
                             Some(false)
                         } else if p.quiet_since.is_some_and(|q| q.elapsed() < writes::SETTLE) {
@@ -1589,13 +1643,21 @@ impl Inner {
         self.child(parent, OsStr::new(name))
     }
 
+    /// `flags` as renameat2(2) has them: `RENAME_NOREPLACE` refuses a name that is taken
+    /// (EEXIST); swapping two files (`RENAME_EXCHANGE`) and whiteouts are not done (EINVAL).
+    /// Taken as plain renames, both deleted the file at the new name at Apple — the very file a
+    /// program asking for either had said must stay.
     fn rename(
         me: &Arc<Self>,
         parent: u64,
         name: &OsStr,
         newparent: u64,
         newname: &OsStr,
+        flags: RenameFlags,
     ) -> Result<(), Errno> {
+        if !(flags - RenameFlags::RENAME_NOREPLACE).is_empty() {
+            return Err(Errno::EINVAL);
+        }
         let (from, to) = (
             me.item(parent).ok_or(Errno::ENOENT)?,
             me.item(newparent).ok_or(Errno::ENOENT)?,
@@ -1611,6 +1673,9 @@ impl Inner {
             return Err(Errno::EACCES);
         }
         let target = me.child(newparent, OsStr::new(newname)).ok();
+        if target.is_some() && flags.contains(RenameFlags::RENAME_NOREPLACE) {
+            return Err(Errno::EEXIST);
+        }
         // A name a delete is settling on (`vacate`), taken by anything but a new file's save
         // (an Apple file renamed there, one being written): Apple's file goes first, as a rename
         // over it would take it; Apple refuses the name while its file has it.
@@ -1790,7 +1855,7 @@ impl Inner {
     /// scratch name, until a new file takes its name and its place at Apple (`take_over`).
     fn set_aside(&self, ino: u64, item: &DriveItem, newname: &str) -> Result<(), Errno> {
         if self.pending(ino).is_none() {
-            self.begin_writing(ino, item, true)?;
+            self.begin_writing(ino, item, true, false)?;
             // Its bytes are the file's as it stands; what takes its name is the program's next
             // version of what it had (`served_or`).
             let had = self.served_or(item);
@@ -1974,7 +2039,7 @@ impl Filesystem for DriveFs {
                 return reply.error(Errno::EROFS);
             }
             if let (Some(size), false) = (size, item.is_container()) {
-                if let Err(e) = inner.begin_writing(ino.0, &item, size > 0) {
+                if let Err(e) = inner.begin_writing(ino.0, &item, size > 0, false) {
                     return reply.error(e);
                 }
                 let (Some(w), Some(p)) = (&inner.writes, inner.pending(ino.0)) else {
@@ -2004,6 +2069,7 @@ impl Filesystem for DriveFs {
                     // Cut by path with no program holding it (truncate(2)): no close will come
                     // to flush the bytes and write the change down, so it is done here, as a
                     // close does, before the reply.
+                    inner.with_pending(ino.0, |p| p.writing = false);
                     w.flush_bytes(ino.0);
                     w.save();
                     Inner::schedule(inner, ino.0, writes::SETTLE);
@@ -2082,7 +2148,7 @@ impl Filesystem for DriveFs {
             }
             if inner.pending(ino.0).is_none() {
                 if writing {
-                    if let Err(e) = inner.begin_writing(ino.0, &item, !truncate) {
+                    if let Err(e) = inner.begin_writing(ino.0, &item, !truncate, true) {
                         return reply.error(e);
                     }
                 } else {
@@ -2116,6 +2182,26 @@ impl Filesystem for DriveFs {
                     return reply.opened(FileHandle(0), FopenFlags::empty());
                 }
             }
+            let marked = inner.with_pending(ino.0, |p| {
+                if writing && p.cut_off() {
+                    // Cut off at a stop and being written again: sent once this program is done.
+                    p.settled = false;
+                    p.failure = None;
+                }
+                p.open += 1;
+                if truncate {
+                    p.dirty = true;
+                    p.generation += 1;
+                    p.modified = SystemTime::now();
+                }
+                writing && !std::mem::replace(&mut p.writing, true)
+            });
+            // Written down as being written before a byte of it changes: a file waiting to go,
+            // opened again to write, is not sent half rewritten after a crash.
+            if let (Some(true), Some(w)) = (marked, &inner.writes) {
+                w.save();
+            }
+            // Cut only once the journal says it is being written.
             if truncate {
                 if let (Some(w), Some(p)) = (&inner.writes, inner.pending(ino.0)) {
                     let _ = std::fs::OpenOptions::new()
@@ -2124,14 +2210,6 @@ impl Filesystem for DriveFs {
                         .and_then(|f| f.set_len(0));
                 }
             }
-            inner.with_pending(ino.0, |p| {
-                p.open += 1;
-                if truncate {
-                    p.dirty = true;
-                    p.generation += 1;
-                    p.modified = SystemTime::now();
-                }
-            });
             // The kernel's page cache is not kept for a file being written: every read is ours.
             reply.opened(FileHandle(ino.0), FopenFlags::FOPEN_DIRECT_IO);
         })
@@ -2176,9 +2254,24 @@ impl Filesystem for DriveFs {
                 }
                 let truncate = flags & libc::O_TRUNC != 0;
                 if inner.pending(ino).is_none() {
-                    if let Err(e) = inner.begin_writing(ino, &item, !truncate) {
+                    if let Err(e) = inner.begin_writing(ino, &item, !truncate, true) {
                         return reply.error(e);
                     }
+                }
+                let marked = inner.with_pending(ino, |p| {
+                    if p.cut_off() {
+                        p.settled = false;
+                        p.failure = None;
+                    }
+                    p.open += 1;
+                    if truncate {
+                        p.dirty = true;
+                        p.generation += 1;
+                    }
+                    !std::mem::replace(&mut p.writing, true)
+                });
+                if marked == Some(true) {
+                    writes.save();
                 }
                 if truncate {
                     if let Some(p) = inner.pending(ino) {
@@ -2188,13 +2281,6 @@ impl Filesystem for DriveFs {
                             .and_then(|f| f.set_len(0));
                     }
                 }
-                inner.with_pending(ino, |p| {
-                    p.open += 1;
-                    if truncate {
-                        p.dirty = true;
-                        p.generation += 1;
-                    }
-                });
                 let _ = req;
                 return reply.created(
                     &TTL,
@@ -2238,6 +2324,7 @@ impl Filesystem for DriveFs {
                         sending: false,
                         settled: false,
                         failure: None,
+                        writing: true,
                     },
                 );
             inner
@@ -2413,7 +2500,14 @@ impl Filesystem for DriveFs {
             // being served from that copy and changes made on the phone stayed unseen.
             let last = inner.with_pending(ino.0, |p| {
                 p.open = p.open.saturating_sub(1);
-                (p.open == 0).then_some(p.dirty || p.sending || p.sender)
+                // Cut off at a stop and only read since: still only part of a file, kept as it
+                // is and not sent.
+                if p.open > 0 || p.cut_off() {
+                    return None;
+                }
+                // The last program let go: all it wrote is there (`Pending::writing`).
+                p.writing = false;
+                Some(p.dirty || p.sending || p.sender)
             });
             match last {
                 Some(Some(true)) => {
@@ -2491,14 +2585,14 @@ impl Filesystem for DriveFs {
         name: &OsStr,
         newparent: INodeNo,
         newname: &OsStr,
-        _flags: RenameFlags,
+        flags: RenameFlags,
         reply: ReplyEmpty,
     ) {
         guarded(|| {
             if self.0.read_only {
                 return reply.error(Errno::EROFS);
             }
-            match Inner::rename(&self.0, parent.0, name, newparent.0, newname) {
+            match Inner::rename(&self.0, parent.0, name, newparent.0, newname, flags) {
                 Ok(()) => reply.ok(),
                 Err(e) => reply.error(e),
             }
@@ -3046,6 +3140,7 @@ mod listing_tests {
             OsStr::new("pic"),
             trip,
             OsStr::new("p2"),
+            RenameFlags::empty(),
         ));
         denied(Inner::rename(
             &fs.0,
@@ -3053,6 +3148,7 @@ mod listing_tests {
             OsStr::new("pic"),
             1,
             OsStr::new("pic"),
+            RenameFlags::empty(),
         ));
         denied(Inner::rename(
             &fs.0,
@@ -3060,6 +3156,7 @@ mod listing_tests {
             OsStr::new("Trip"),
             1,
             OsStr::new("Trip 2"),
+            RenameFlags::empty(),
         ));
         denied(Inner::rename(
             &fs.0,
@@ -3067,6 +3164,7 @@ mod listing_tests {
             OsStr::new("own"),
             trip,
             OsStr::new("own"),
+            RenameFlags::empty(),
         ));
         denied(fs.0.mkdir(trip, OsStr::new("New")).map(|_| ()));
         assert_eq!(fs.0.attr(trip, &folder).perm, 0o555);
@@ -3076,8 +3174,148 @@ mod listing_tests {
             "nothing asked of Apple"
         );
         // The account's own file is renamed as ever.
-        assert!(Inner::rename(&fs.0, 1, OsStr::new("own"), 1, OsStr::new("mine")).is_ok());
+        assert!(Inner::rename(
+            &fs.0,
+            1,
+            OsStr::new("own"),
+            1,
+            OsStr::new("mine"),
+            RenameFlags::empty()
+        )
+        .is_ok());
         assert_eq!(remote.0.lock().unwrap().len(), 1);
+    }
+
+    /// renameat2's RENAME_NOREPLACE onto a name that is taken is refused, and RENAME_EXCHANGE is
+    /// not done: neither deletes the file at the new name at Apple, nor renames anything. Taken
+    /// as plain renames, the other file was put in Recently Deleted.
+    #[test]
+    fn a_rename_that_must_not_replace_never_deletes() {
+        struct Log(Mutex<Vec<String>>);
+        impl Remote for Log {
+            fn list(&self, _folder: &str) -> Fut<Vec<DriveItem>> {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            fn read(&self, _item: &DriveItem, _offset: u64, _len: u64) -> Fut<Vec<u8>> {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            fn rename(&self, item: &DriveItem, _name: &str) -> Fut<()> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(format!("rename {}", item.drivewsid));
+                Box::pin(async { Ok(()) })
+            }
+            fn delete(&self, item: &DriveItem) -> Fut<()> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(format!("delete {}", item.drivewsid));
+                Box::pin(async { Ok(()) })
+            }
+        }
+        struct Two(Vec<DriveItem>);
+        impl Store for Two {
+            fn children(&self, _folder: &str) -> Option<Vec<DriveItem>> {
+                Some(self.0.clone())
+            }
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let remote = Arc::new(Log(Mutex::new(Vec::new())));
+        let (a, b) = (file(1), file(2));
+        let (an, bn) = (a.display_name(), b.display_name());
+        let fs = DriveFs::new(
+            Arc::clone(&remote) as Arc<dyn Remote>,
+            Arc::new(Two(vec![a, b])),
+            Arc::new(Cache::new(cache.path()).unwrap()),
+            rt.handle().clone(),
+        );
+        let rename = |flags| Inner::rename(&fs.0, 1, OsStr::new(&an), 1, OsStr::new(&bn), flags);
+        assert!(matches!(
+            rename(RenameFlags::RENAME_NOREPLACE),
+            Err(Errno::EEXIST)
+        ));
+        assert!(matches!(
+            rename(RenameFlags::RENAME_EXCHANGE),
+            Err(Errno::EINVAL)
+        ));
+        assert!(
+            remote.0.lock().unwrap().is_empty(),
+            "nothing asked of Apple"
+        );
+        // To a free name, RENAME_NOREPLACE renames as ever.
+        assert!(Inner::rename(
+            &fs.0,
+            1,
+            OsStr::new(&an),
+            1,
+            OsStr::new("Free.pdf"),
+            RenameFlags::RENAME_NOREPLACE
+        )
+        .is_ok());
+        assert_eq!(
+            *remote.0.lock().unwrap(),
+            vec!["rename FILE::1".to_string()]
+        );
+    }
+
+    /// Two programs opening the same file to write at once: the second waits for the first's
+    /// copy of Apple's bytes, and never lays them again over what the first wrote since. Before
+    /// the lock both found nothing pending; the second truncated the copy and, its own download
+    /// landing after, wrote Apple's bytes over the first program's.
+    #[test]
+    fn two_opens_to_write_at_once_never_overwrite_each_other() {
+        struct Slow;
+        impl Remote for Slow {
+            fn list(&self, _folder: &str) -> Fut<Vec<DriveItem>> {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            fn read(&self, _item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
+                Box::pin(async move {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    Ok(b"from apple"[offset as usize..(offset + len) as usize].to_vec())
+                })
+            }
+        }
+        struct One(DriveItem);
+        impl Store for One {
+            fn children(&self, _folder: &str) -> Option<Vec<DriveItem>> {
+                Some(vec![self.0.clone()])
+            }
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (cache, staging) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let item = file(1);
+        let fs = DriveFs::new(
+            Arc::new(Slow),
+            Arc::new(One(item.clone())),
+            Arc::new(Cache::new(cache.path()).unwrap()),
+            rt.handle().clone(),
+        )
+        .with_writes(staging.path())
+        .unwrap();
+        let (ino, item) = fs.0.child(1, OsStr::new(&item.display_name())).unwrap();
+        let writes = fs.0.writes.clone().unwrap();
+        std::thread::scope(|s| {
+            let first = s.spawn(|| {
+                fs.0.begin_writing(ino, &item, true, true).unwrap();
+                // The first program writes as soon as its open returns.
+                let p = fs.0.pending(ino).unwrap();
+                std::fs::write(writes.staging(ino, &p.name), b"our change").unwrap();
+                fs.0.with_pending(ino, |p| p.dirty = true);
+            });
+            std::thread::sleep(Duration::from_millis(100));
+            let second = s.spawn(|| fs.0.begin_writing(ino, &item, true, true).unwrap());
+            first.join().unwrap();
+            second.join().unwrap();
+        });
+        let p = fs.0.pending(ino).unwrap();
+        assert!(p.dirty, "the first program's change still waits to go");
+        assert_eq!(
+            std::fs::read(writes.staging(ino, &p.name)).unwrap(),
+            b"our change"
+        );
     }
 
     /// Without a version to go by, every look reads the library, as it always did.

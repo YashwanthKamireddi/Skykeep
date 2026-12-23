@@ -1100,6 +1100,7 @@ mod tests {
             sending: false,
             settled: false,
             failure: None,
+            writing: false,
         };
         fs::write(
             old.join("drive-writes/pending.json"),
