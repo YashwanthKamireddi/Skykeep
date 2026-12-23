@@ -208,9 +208,14 @@ fn unread_sharing_key((key, value): (&String, &Value)) -> bool {
 /// A computer whose zone has no IANA name (TZ set to a POSIX rule, a copied `/etc/localtime`)
 /// is still in a zone: its own, named [`SYSTEM_ZONE`] here. Read as UTC instead, every
 /// all-day event west of Greenwich fell a day early, for good.
+///
+/// A zone Calendar names "Floating", or one no zone database knows, is this machine's clock too,
+/// as icloud.com draws it (its `Sb`, docs/icloud-web/calendar.md §5). Read as UTC, a floating
+/// 9:00 meeting showed at 14:30 in India and an edit wrote that instant back (#672).
 fn dates_zone(all_day: bool, timezone: Option<&str>) -> Option<String> {
+    let known = |zone: &str| zone == SYSTEM_ZONE || zones::named(zone).is_some();
     match timezone {
-        Some(zone) if !all_day => Some(zone.to_string()),
+        Some(zone) if !all_day && known(zone) => Some(zone.to_string()),
         _ => Some(
             TimeZone::system()
                 .iana_name()
@@ -2966,14 +2971,20 @@ mod tests {
             format_apple_date(event.starts_at, Some("W. Europe Standard Time")),
             raw
         );
-        // A name no zone database knows stays as Apple sent it.
-        let odd = event_from(&json!({
-            "guid": "O", "pGuid": "work", "tz": "Nowhere Time",
-            "startDate": [20260715, 2026, 7, 15, 10, 0, 600],
-        }))
-        .unwrap()
-        .unwrap();
-        assert_eq!(odd.timezone.as_deref(), Some("Nowhere Time"));
+        // A name no zone database knows stays as Apple sent it, and its 10:00 is this
+        // computer's 10:00, as icloud.com draws it, not UTC's; "Floating" the same.
+        let here = parse_apple_date(&raw, dates_zone(false, None).as_deref()).unwrap();
+        for tz in ["Nowhere Time", "Floating"] {
+            let odd = event_from(&json!({
+                "guid": "O", "pGuid": "work", "tz": tz,
+                "startDate": [20260715, 2026, 7, 15, 10, 0, 600],
+            }))
+            .unwrap()
+            .unwrap();
+            assert_eq!(odd.timezone.as_deref(), Some(tz));
+            assert_eq!(odd.starts_at, here, "{tz}");
+            assert_eq!(event_zone(&odd), dates_zone(false, None), "{tz}");
+        }
     }
 
     #[test]
