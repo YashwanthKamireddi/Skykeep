@@ -20,14 +20,14 @@
 
 use crate::cloud::{folder_item, identity_of, placeholder_state, renew_unless_changed};
 use crate::failing::Failing;
-use crate::vacated::{same_place, Left, Vacated};
+use crate::vacated::{same_place, stamp, Left, Rename, Stamp, Vacated};
 use crate::writes::{send, stays_local, SETTLE};
 use crate::Remote;
 use quince_core::drive::DriveItem;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 use windows::Win32::Storage::CloudFilters::*;
 
 /// The files Explorer and Windows keep for themselves in every folder, never sent: left "syncing"
@@ -308,8 +308,9 @@ enum Went {
     /// Sent as a conflicted copy, and open in a program that lets no one change the file (Word):
     /// it becomes that copy once the program lets go of it (`become_copy`).
     Held,
-    /// Renamed away by a save that is still going into its Apple file (`Vacated::awaits_save`):
-    /// looked at again once that has settled.
+    /// Renamed away by a save that is still going into its Apple file (`Vacated::awaits_save`),
+    /// or renamed in sync with its rename still on its way to Apple (`renamed_only`): looked at
+    /// again once that has settled.
     AwaitsSave,
 }
 
@@ -433,6 +434,11 @@ async fn sync_path(
             return Ok(Went::AwaitsSave);
         }
     }
+    if let Some((s, _)) = &state {
+        if let Some(went) = renamed_only(path, *s == CF_IN_SYNC_STATE_IN_SYNC, vacated) {
+            return Ok(went);
+        }
+    }
     let base = match &state {
         Some((s, _)) if *s == CF_IN_SYNC_STATE_IN_SYNC => {
             // In sync: only "Free up space" or "Always keep on this device" can have changed.
@@ -526,6 +532,39 @@ async fn sync_path(
         vacated.read(path, &sent.item);
     }
     Ok(Went::Done)
+}
+
+/// A placeholder renamed here while in sync, its bytes untouched since (`Vacated::renaming`):
+/// the rename goes to Apple as a rename (`cloud::renamed`), and never its bytes. Windows marks
+/// a renamed placeholder out of sync; sent, its bytes went over the version before the rename,
+/// which the rename had moved on, and Apple refusing them made a conflicted copy of a file only
+/// renamed (#711). It waits for the rename to land, then stands for Apple's file as the rename
+/// left it, in sync again, and the version a program here read is that one: the bytes are the
+/// same. `None` for any other file, and for one changed since it was renamed: that goes as any
+/// change does. One still in sync (`in_sync`) has nothing to wait for.
+fn renamed_only(path: &Path, in_sync: bool, vacated: &Vacated) -> Option<Went> {
+    let item = identity_of(path)?;
+    let now = stamp(path)?;
+    match vacated.rename_of(&item.drivewsid, now, Instant::now())? {
+        Rename::Going if in_sync => None,
+        Rename::Going => Some(Went::AwaitsSave),
+        Rename::Landed(landed) => {
+            match crate::cloud::settle_rename(path, &landed, || stamp(path) == Some(now)) {
+                Ok(true) => {
+                    vacated.rename_settled(&item.drivewsid, Instant::now());
+                    vacated.read(path, &landed);
+                    Some(Went::Done)
+                }
+                // Changed this moment: its bytes go, as any change.
+                Ok(false) => {
+                    vacated.rename_settled(&item.drivewsid, Instant::now());
+                    None
+                }
+                // Not to be opened just now: looked at again shortly.
+                Err(_) => Some(Went::AwaitsSave),
+            }
+        }
+    }
 }
 
 /// A conflicted copy sent from a file here, which that file has still to become: Apple's id and
@@ -755,21 +794,6 @@ fn key_of(path: &Path) -> u64 {
         .fold(0xcbf2_9ce4_8422_2325, |h, b| {
             (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
         })
-}
-
-/// When and how long: what tells a file changed under us.
-#[derive(PartialEq, Eq, Clone, Copy, serde::Serialize, serde::Deserialize)]
-struct Stamp(u64, u128);
-
-fn stamp(path: &Path) -> Option<Stamp> {
-    let m = std::fs::metadata(path).ok()?;
-    let at = m
-        .modified()
-        .ok()?
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()?
-        .as_nanos();
-    Some(Stamp(m.len(), at))
 }
 
 fn stamp_key(s: &Stamp) -> String {

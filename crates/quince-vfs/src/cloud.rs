@@ -18,7 +18,7 @@
 //! - Population is FULL (never PARTIAL, which Microsoft says is not supported), and a folder
 //!   already listed is brought up to date when the library changes, never left stale (#10871).
 
-use crate::vacated::{same_place, Left, Vacated};
+use crate::vacated::{same_place, stamp, Left, Vacated};
 use crate::{
     named_on, served_size_differs, transfer, Arriving, Landing, Names, Remote, Store, CHUNK, ROOT,
 };
@@ -1511,6 +1511,21 @@ unsafe extern "system" fn on_rename(
             } else {
                 STATUS_SUCCESS
             };
+            // Whether it is in sync, read while it still is: Windows marks a renamed placeholder
+            // out of sync, and a file renamed in sync has nothing to send but the rename (#711).
+            let file = req.item.as_ref().filter(|i| !i.is_container());
+            if let Some(item) = file.filter(|_| status == STATUS_SUCCESS) {
+                if let Some(stamp) = stamp(&req.path) {
+                    let in_sync = placeholder_state(&req.path)
+                        .is_some_and(|(s, _)| s == CF_IN_SYNC_STATE_IN_SYNC);
+                    provider.vacated.renaming(
+                        &item.drivewsid,
+                        in_sync,
+                        stamp,
+                        std::time::Instant::now(),
+                    );
+                }
+            }
             ack(&req, CF_OPERATION_TYPE_ACK_RENAME, status);
         }
     });
@@ -1651,6 +1666,9 @@ unsafe extern "system" fn on_renamed(
 /// such a rename is a save under way, never the file's new name at Apple. Otherwise done once
 /// the save it may be part of has settled, and not at all if a new file took the old name: that
 /// file is the Apple file now, and this one goes up as a file of its own (cloud_local).
+///
+/// What came of it is said to `vacated`, for a file renamed in sync: the watcher sends no bytes
+/// for that file, and marks it in sync as the file Apple now has once the rename landed (#711).
 async fn renamed(
     remote: &dyn Remote,
     vacated: &Vacated,
@@ -1658,22 +1676,30 @@ async fn renamed(
     from: Option<&Path>,
     now: &Path,
 ) {
-    let Some(name) = now.file_name().and_then(|n| n.to_str()) else {
-        return;
-    };
-    let Some(parent) = now.parent().and_then(folder_item) else {
-        // Moved out of the folder Skykeep keeps: nothing at Apple changes until it is deleted.
-        return;
-    };
+    let landed = rename_at_apple(remote, vacated, &item, from, now).await;
+    vacated.renamed(&item.drivewsid, landed, std::time::Instant::now());
+}
+
+/// `renamed`'s work: the file as Apple has it once renamed, `None` if it was not.
+async fn rename_at_apple(
+    remote: &dyn Remote,
+    vacated: &Vacated,
+    item: &DriveItem,
+    from: Option<&Path>,
+    now: &Path,
+) -> Option<DriveItem> {
+    let name = now.file_name().and_then(|n| n.to_str())?;
+    // Moved out of the folder Skykeep keeps: nothing at Apple changes until it is deleted.
+    let parent = now.parent().and_then(folder_item)?;
     if let Some(from) = from {
         if named_scratch(now) {
-            return;
+            return None;
         }
         tokio::time::sleep(crate::writes::SETTLE).await;
         if !vacated.settle(&item.drivewsid, std::time::Instant::now(), Path::exists)
-            || held_elsewhere(&item, &[from, now])
+            || held_elsewhere(item, &[from, now])
         {
-            return;
+            return None;
         }
     }
     let moved = item.parent_id.as_deref() != Some(parent.drivewsid.as_str());
@@ -1681,24 +1707,109 @@ async fn renamed(
     // declined before it was done where Windows asks (on_rename); not sent if it got here.
     if item.shared_with_me() || (moved && parent.shared_with_me()) {
         crate::note_about(quince_core::drive::SHARED_READ_ONLY, &item.drivewsid);
-        return;
+        return None;
     }
     for wait in [0u64, 2, 8, 30] {
         tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
         let step = async {
             if moved {
-                remote.move_to(&item, &parent).await?;
+                remote.move_to(item, &parent).await?;
             }
             if item.display_name() != name {
-                remote.rename(&item, name).await?;
+                remote.rename(item, name).await?;
             }
             Ok::<(), String>(())
         };
         match step.await {
-            Ok(()) => return,
+            Ok(()) => return Some(after_rename(remote, vacated, item, &parent, name).await),
             Err(e) => crate::note_about(&format!("renaming at Apple: {e}"), &item.drivewsid),
         }
     }
+    None
+}
+
+/// `item` as Apple has it after its rename to `name` in `parent`: read back for the version the
+/// rename gave it, taken only once the listing shows the rename, and only as that rename's alone
+/// (the same size and date; Apple renames over whatever version the file is at). Otherwise
+/// `item` as it was, whose bytes the file here still holds: a refresh brings Apple's version.
+/// Taken, it is this computer's own, so a listing still behind the rename never renames the
+/// file back here (#593).
+async fn after_rename(
+    remote: &dyn Remote,
+    vacated: &Vacated,
+    item: &DriveItem,
+    parent: &DriveItem,
+    name: &str,
+) -> DriveItem {
+    let wanted = quince_core::fold::composed(name);
+    for wait in [0u64, 1, 2] {
+        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        let Ok(listed) = remote.list(&parent.drivewsid).await else {
+            continue;
+        };
+        let Some(now) = listed.into_iter().find(|i| {
+            i.drivewsid == item.drivewsid
+                && quince_core::fold::composed(&i.display_name()) == wanted
+        }) else {
+            continue;
+        };
+        if now.size != item.size || now.modified_at != item.modified_at {
+            break;
+        }
+        vacated.written.sent(&now, &[Some(item)]);
+        return now;
+    }
+    item.clone()
+}
+
+/// The placeholder at `path`, renamed here with its bytes untouched, made to stand for `item`
+/// (Apple's file as the rename left it) and marked in sync, only if `still()` holds once it is
+/// held (#711). Held alone where it can be, so no write slips in between the look and the mark;
+/// open in a program (a viewer reading it), held beside it, looked at as near the mark as can be.
+/// `Ok(false)`: it changed, nothing was done.
+pub(crate) fn settle_rename(
+    path: &Path,
+    item: &DriveItem,
+    still: impl FnOnce() -> bool,
+) -> windows::core::Result<bool> {
+    use windows::Win32::Foundation::GENERIC_ACCESS_RIGHTS;
+    use windows::Win32::Storage::FileSystem::*;
+    let open = |share| {
+        // SAFETY: a path string alive for the call.
+        unsafe {
+            CreateFileW(
+                &long_path(path),
+                (FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES).0
+                    | GENERIC_ACCESS_RIGHTS(0x4000_0000).0,
+                share,
+                None,
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                None,
+            )
+        }
+        .map(Handle)
+    };
+    let handle = open(FILE_SHARE_NONE)
+        .or_else(|_| open(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE))?;
+    if !still() {
+        return Ok(false);
+    }
+    let identity = serde_json::to_vec(item).unwrap_or_default();
+    // SAFETY: the identity is alive for the call; the handle is ours.
+    unsafe {
+        CfUpdatePlaceholder(
+            handle.0,
+            None,
+            Some(identity.as_ptr().cast()),
+            identity.len() as u32,
+            None,
+            CF_UPDATE_FLAG_MARK_IN_SYNC,
+            None,
+            None,
+        )
+    }
+    .map(|_| true)
 }
 
 /// Whether a path's name is one programs keep for their own scratch (never sent, cloud_local).

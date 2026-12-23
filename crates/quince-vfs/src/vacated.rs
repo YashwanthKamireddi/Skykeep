@@ -64,6 +64,7 @@ pub const READ_MOST: usize = 32_768;
 pub struct Vacated {
     entries: Mutex<HashMap<String, Entry>>,
     read: Mutex<ReadRecord>,
+    renames: Mutex<HashMap<String, Renaming>>,
     /// What this computer's own sends made, so a refresh from a listing a moment behind them
     /// never undoes them (#593).
     pub written: crate::writes::WrittenPast,
@@ -99,6 +100,47 @@ impl Version {
             item.clone()
         }
     }
+}
+
+/// When and how long: what tells a file changed under us.
+#[derive(PartialEq, Eq, Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Stamp(pub u64, pub u128);
+
+/// `path`'s stamp now: its size and last write. A rename changes neither.
+pub fn stamp(path: &Path) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok()?;
+    let at = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some(Stamp(m.len(), at))
+}
+
+/// How long a rename of a file in sync is waited on (`Vacated::renaming`): far past its settle
+/// and every try at Apple (`cloud::renamed`). Run out, the file is looked at as any other.
+pub const RENAME_KEPT: Duration = Duration::from_secs(180);
+
+/// A file renamed here while in sync with Apple, by Apple's id (#711): its bytes are Apple's, so
+/// the rename is all there is to send, for as long as they stay as they were.
+struct Renaming {
+    /// The file's stamp when it was renamed.
+    stamp: Stamp,
+    /// Renames of it still on their way to Apple.
+    going: u32,
+    /// The file as Apple has it since the last of them landed.
+    landed: Option<DriveItem>,
+    at: Instant,
+}
+
+/// Where a rename of a file in sync stands (`Vacated::rename_of`).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Rename {
+    /// Still on its way to Apple.
+    Going,
+    /// Done at Apple: the file there now, which the one here, unchanged, stands for.
+    Landed(Box<DriveItem>),
 }
 
 /// What was read, by path (`path_key`), and in which order, to let go of the oldest first.
@@ -286,6 +328,83 @@ impl Vacated {
                 r.put(path_key(to), was);
             }
         }
+    }
+
+    fn renames(&self, now: Instant) -> std::sync::MutexGuard<'_, HashMap<String, Renaming>> {
+        let mut renames = self
+            .renames
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        renames.retain(|_, r| now.saturating_duration_since(r.at) < RENAME_KEPT);
+        renames
+    }
+
+    /// Apple's file `id`, at `stamp`, is about to be renamed here (Windows asks first); `in_sync`:
+    /// its placeholder is in sync with Apple, so the rename is all that changed. Windows marks a
+    /// renamed placeholder out of sync, and the watcher would send its bytes over the version
+    /// before the rename, which the rename at Apple has moved on: refused, they went up as a
+    /// conflicted copy (#711). Renamed again before the last rename landed, unchanged since, it
+    /// is still only renamed; changed here first, its bytes are to go, and nothing is kept.
+    pub fn renaming(&self, id: &str, in_sync: bool, stamp: Stamp, now: Instant) {
+        let mut renames = self.renames(now);
+        match renames.get_mut(id) {
+            Some(r) if r.stamp == stamp => {
+                r.going += 1;
+                r.at = now;
+            }
+            _ if in_sync => {
+                renames.insert(
+                    id.to_string(),
+                    Renaming {
+                        stamp,
+                        going: 1,
+                        landed: None,
+                        at: now,
+                    },
+                );
+            }
+            _ => {
+                renames.remove(id);
+            }
+        }
+    }
+
+    /// A rename of `id` Windows told of is done with: landed at Apple as `landed`, or (`None`)
+    /// not sent there — part of a save, moved out of the folder, refused — when the file is
+    /// looked at as any other.
+    pub fn renamed(&self, id: &str, landed: Option<DriveItem>, now: Instant) {
+        let mut renames = self.renames(now);
+        let Some(r) = renames.get_mut(id) else { return };
+        match landed {
+            Some(item) => {
+                r.going = r.going.saturating_sub(1);
+                r.landed = Some(item);
+                r.at = now;
+            }
+            None => {
+                renames.remove(id);
+            }
+        }
+    }
+
+    /// Where the rename of `id` stands for its file, now at `stamp`: `None` if it was renamed
+    /// out of sync, or its bytes have changed since (they are to go, as any change).
+    pub fn rename_of(&self, id: &str, stamp: Stamp, now: Instant) -> Option<Rename> {
+        let mut renames = self.renames(now);
+        let r = renames.get(id)?;
+        if r.stamp != stamp {
+            renames.remove(id);
+            return None;
+        }
+        if r.going > 0 {
+            return Some(Rename::Going);
+        }
+        r.landed.clone().map(|i| Rename::Landed(Box::new(i)))
+    }
+
+    /// The file here stands for `id` as its rename left it, in sync again: nothing waits.
+    pub fn rename_settled(&self, id: &str, now: Instant) {
+        self.renames(now).remove(id);
     }
 
     /// `id`'s placeholder is back at `path` (a save undone part way): nothing waits there.
@@ -517,6 +636,69 @@ mod tests {
         );
         assert!(
             !v.awaits_save("FILE::doc", bak, now + KEPT, |_| true),
+            "and not for ever"
+        );
+    }
+
+    /// A file renamed in sync sends only its rename (#711): it waits while the rename goes, then
+    /// stands for Apple's file as the rename left it. Renamed twice before the first landed, it
+    /// waits for both; changed since, or renamed out of sync, or a rename not sent, it is looked
+    /// at as any other file.
+    #[test]
+    fn a_rename_in_sync_is_only_a_rename_while_the_bytes_stay() {
+        let v = Vacated::default();
+        let now = Instant::now();
+        let (at, later) = (Stamp(5, 1), Stamp(7, 2));
+        let renamed = |etag: &str| DriveItem {
+            name: "Report1".into(),
+            etag: Some(etag.into()),
+            ..item("rep")
+        };
+        assert_eq!(v.rename_of("FILE::rep", at, now), None, "never renamed");
+        v.renaming("FILE::rep", true, at, now);
+        assert_eq!(v.rename_of("FILE::rep", at, now), Some(Rename::Going));
+        v.renaming("FILE::rep", false, at, now);
+        v.renamed("FILE::rep", Some(renamed("e2")), now);
+        assert_eq!(
+            v.rename_of("FILE::rep", at, now),
+            Some(Rename::Going),
+            "renamed again, unchanged: waits for that one too"
+        );
+        v.renamed("FILE::rep", Some(renamed("e3")), now);
+        assert_eq!(
+            v.rename_of("FILE::rep", at, now),
+            Some(Rename::Landed(Box::new(renamed("e3"))))
+        );
+        v.rename_settled("FILE::rep", now);
+        assert_eq!(v.rename_of("FILE::rep", at, now), None, "settled");
+
+        v.renaming("FILE::rep", true, at, now);
+        assert_eq!(v.rename_of("FILE::rep", later, now), None, "changed: sent");
+        assert_eq!(v.rename_of("FILE::rep", at, now), None, "and for good");
+
+        v.renaming("FILE::rep", false, at, now);
+        assert_eq!(v.rename_of("FILE::rep", at, now), None, "out of sync: sent");
+
+        v.renaming("FILE::rep", true, at, now);
+        v.renaming("FILE::rep", false, later, now);
+        assert_eq!(
+            v.rename_of("FILE::rep", later, now),
+            None,
+            "changed, then renamed"
+        );
+
+        v.renaming("FILE::rep", true, at, now);
+        v.renamed("FILE::rep", None, now);
+        assert_eq!(
+            v.rename_of("FILE::rep", at, now),
+            None,
+            "not sent: as any file"
+        );
+
+        v.renaming("FILE::rep", true, at, now);
+        assert_eq!(
+            v.rename_of("FILE::rep", at, now + RENAME_KEPT),
+            None,
             "and not for ever"
         );
     }
