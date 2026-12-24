@@ -3823,14 +3823,6 @@ export function PhotosView() {
       key={v.key}
       className="source-row px-source"
       aria-current={!album && !albumsPage && !sharedPage && view === v.key}
-      onContextMenu={
-        v.key === "library"
-          ? (e) => {
-              e.preventDefault();
-              setMenu({ at: { x: e.clientX, y: e.clientY, alignRight: false }, entries: [{ label: t("photos.downloadLibrary"), run: () => void downloadTo(null) }] });
-            }
-          : undefined
-      }
       onClick={() => {
         setView(v.key);
         setAlbum(null);
