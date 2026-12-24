@@ -1,10 +1,9 @@
 //! What `skykeep mcp` and the running app say to each other over the private channel
 //! ([`crate::channel`]): length-prefixed JSON frames, each request answered by the same id.
 //!
-//! Versioned as the session bus's `Today1` is: the version is in every frame, and an app that
-//! speaks another refuses with words a person can act on, rather than misreading a field. A
-//! request may be answered with `Waiting` first (a change waiting for the person to allow it),
-//! then with its one final answer.
+//! Versioned: the version is in every frame, and an app that speaks another refuses with words a
+//! person can act on, rather than misreading a field. A request may be answered with `Waiting`
+//! first (a change waiting for the person to allow it), then with its one final answer.
 
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
