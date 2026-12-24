@@ -11,6 +11,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { PaneTitle } from "../../components/PaneTitle";
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
+import { icon } from "../../components/icon";
 import { api, pictureSrc, type SharedAlbum } from "../../lib/ipc";
 import { useRevision } from "../../lib/sync";
 
@@ -24,7 +25,7 @@ function expiry({ t, dateLocale }: Words, at: number | null): string | null {
  *  lapse) — the album's plain glyph, never a broken image. */
 function Cover({ id }: { id: string | null }) {
   const [failed, setFailed] = useState(false);
-  if (!id || failed) return <Users size={34} strokeWidth={1.6} aria-hidden="true" />;
+  if (!id || failed) return <Users {...icon("xl")} aria-hidden="true" />;
   // A few covers, asked for at once: lazily, each came a frame or two after its card (grey first).
   return <img src={pictureSrc(id, "thumb")} alt="" loading="eager" decoding="async" draggable={false} onError={() => setFailed(true)} />;
 }
@@ -52,7 +53,7 @@ export function SharedAlbums({ onError, onOpen }: { onError: (message: string) =
         </PaneTitle>
       </header>
       {albums !== null && n === 0 ? (
-        <EmptyState className="px-empty px-shared-empty" icon={<Users size={28} strokeWidth={1.6} />} title={t("empty.noSharedAlbums")}>
+        <EmptyState className="px-empty px-shared-empty" icon={<Users {...icon("xl")} />} title={t("empty.noSharedAlbums")}>
           {t("photos.sharedAlbumsEmpty")}
         </EmptyState>
       ) : (

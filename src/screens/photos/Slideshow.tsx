@@ -19,6 +19,7 @@
 import { useI18n } from "../../lib/i18n";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
+import { icon } from "../../components/icon";
 import { api, fitSrc, turnStyle, type Photo, type Turn } from "../../lib/ipc";
 
 /** How long a photo stays. */
@@ -384,19 +385,19 @@ export function Slideshow({
       {slide("b")}
       <div className="px-show-bar toolbar-group" role="toolbar" aria-label={t("ui.slideshowControls")}>
         <button className="tool px-cap" aria-label={t("ui.previous")} onClick={() => void go(-1)}>
-          <ChevronLeft size={18} />
+          <ChevronLeft {...icon("lg")} />
         </button>
         <button className="tool px-cap" aria-label={playing ? t("ui.pause") : t("ui.play")} onClick={toggle}>
-          {playing ? <Pause size={17} fill="currentColor" strokeWidth={0} /> : <Play size={17} fill="currentColor" strokeWidth={0} />}
+          {playing ? <Pause {...icon("md", true)} fill="currentColor" /> : <Play {...icon("md", true)} fill="currentColor" />}
         </button>
         <button className="tool px-cap" aria-label={t("ui.next")} onClick={() => void go(1)}>
-          <ChevronRight size={18} />
+          <ChevronRight {...icon("lg")} />
         </button>
         <span className="px-show-count" aria-live="polite">
           {t("photos.placeOf", { n: at + 1, count: ids.length })}
         </span>
         <button className="tool px-cap" aria-label={t("ui.endSlideshow")} title={t("ui.endSlideshowEsc")} onClick={onClose}>
-          <X size={17} />
+          <X {...icon("md")} />
         </button>
       </div>
     </div>

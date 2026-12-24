@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Link } from "lucide-react";
+import { icon } from "../../components/icon";
 import { inMenu, Portal } from "../../components/Portal";
 import type { EditorStatus } from "./NoteEditor";
 import { STYLE } from "./rich";
@@ -157,7 +158,7 @@ export function FormatPanel({
               onLink();
             }}
           >
-            <Link size={15} strokeWidth={2} aria-hidden="true" />
+            <Link {...icon("md")} aria-hidden="true" />
           </button>
         </div>
         <div className="fp-marks fp-lines" role="group" aria-label={t("notes.line")}>
@@ -212,7 +213,7 @@ export function FormatPanel({
                 onClose();
               }}
             >
-              <span className="fp-check" aria-hidden="true">{isCurrent(style) && <Check size={15} strokeWidth={2} />}</span>
+              <span className="fp-check" aria-hidden="true">{isCurrent(style) && <Check {...icon("md")} />}</span>
               {mark && <span className="fp-list-mark" aria-hidden="true">{mark}</span>}
               <span className="fp-style-label">{t(label)}</span>
               <kbd className="fp-keys" aria-hidden="true">{keys}</kbd>

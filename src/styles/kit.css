@@ -26,18 +26,18 @@
   box-shadow: none;
   font: inherit;
   font-size: var(--t-13);
-  font-weight: 510;
+  font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }
 /* The default button is the control accent in every app, as on the Mac: Notes' amber and
    Calendar's red tint their glyphs, never their buttons (a brown Done in Notes). */
-.primary { background: var(--control-accent-deep); color: var(--control-accent-on); font-weight: 550; padding-inline: 16px; }
+.primary { background: var(--control-accent-deep); color: var(--control-accent-on); font-weight: 500; padding-inline: 16px; }
 /* A Mac button keeps its colour under the pointer; pressing darkens its own colour. */
-.primary:active:not(:disabled) { background: color-mix(in srgb, var(--control-accent-deep) 84%, #000); }
+.primary:active:not(:disabled) { background: color-mix(in srgb, var(--control-accent-deep) 84%, var(--shade)); }
 .primary.danger { background: var(--danger-deep); }
-.primary.danger:active:not(:disabled) { background: color-mix(in srgb, var(--danger-deep) 84%, #000); }
+.primary.danger:active:not(:disabled) { background: color-mix(in srgb, var(--danger-deep) 84%, var(--shade)); }
 .primary:disabled { background: var(--fill-selected); color: var(--text-3); cursor: default; }
 
 /* A quiet fill, no outline. */
@@ -52,7 +52,7 @@
 .link {
   padding: 2px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: none;
   box-shadow: none;
   color: var(--accent-strong);
@@ -125,7 +125,7 @@
   color: var(--text);
   font: inherit;
   font-size: var(--t-13);
-  font-weight: 510;
+  font-weight: 500;
   white-space: nowrap;
   cursor: default;
 }
@@ -545,7 +545,7 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
   z-index: 100;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--dim);
 }
 /* One material for every sheet, question and alert: solid, a step off the window, never glass.
    Five sheets had each turned their glass solid on their own (a list of shortcuts, licences or
@@ -617,7 +617,7 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
 .shortcuts-or { color: var(--text-3); font-size: var(--t-11); }
 .shortcuts-combo {
   display: inline-flex; align-items: center; gap: 3px; min-width: 22px; height: 20px; padding: 0 6px;
-  border-radius: 5px; justify-content: center;
+  border-radius: var(--r-tiny); justify-content: center;
   font: inherit; font-size: var(--t-11); font-weight: 600; color: var(--text); white-space: nowrap;
   background: var(--fill); box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--separator);
 }
@@ -638,7 +638,7 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
 .licences-list li + li { border-top: var(--hairline) solid var(--separator); }
 .licences-row {
   display: flex; align-items: flex-start; gap: 6px; width: 100%; padding: 5px 0;
-  border: 0; border-radius: 6px; background: none; color: var(--text-2);
+  border: 0; border-radius: var(--r-field); background: none; color: var(--text-2);
   font: inherit; font-size: var(--t-13); line-height: 1.4; text-align: left; cursor: pointer;
 }
 .licences-row:hover, .licences-row[aria-expanded="true"] { color: var(--text); }
@@ -647,7 +647,7 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
 .licences-row[aria-expanded="true"] .licences-chevron { transform: rotate(90deg); }
 .licences-users { min-width: 0; overflow-wrap: anywhere; }
 .licences-text {
-  margin: 2px 0 10px 22px; padding: 10px 12px; border-radius: 8px; background: var(--fill);
+  margin: 2px 0 10px 22px; padding: 10px 12px; border-radius: var(--r-field); background: var(--fill);
   color: var(--text); font-family: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
   font-size: var(--t-11); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
   -webkit-user-select: text; user-select: text; cursor: text;
@@ -671,7 +671,7 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
   background: none;
   font: inherit;
   font-size: var(--t-13);
-  font-weight: 510;
+  font-weight: 500;
   color: var(--text-2);
   padding: 3px 12px;
   border-radius: var(--r-button);
@@ -683,7 +683,7 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
 .segment[aria-pressed="true"] {
   background: var(--seg-cap);
   color: var(--text);
-  font-weight: 590;
+  font-weight: 600;
   box-shadow: var(--seg-cap-shadow);
 }
 .segment:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
@@ -736,8 +736,8 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 0 0 var(--hairline) rgba(0, 0, 0, 0.06);
+  background: var(--switch-knob);
+  box-shadow: 0 1px 3px var(--shadow-ink-2), 0 0 0 var(--hairline) var(--shadow-ink-1);
   transition: translate var(--motion-small) var(--motion-ease-out);
 }
 /* A switch drawn for a checkbox carries its knob itself. */
@@ -767,7 +767,7 @@ span.switch::after { content: ""; }
   max-width: 260px;
   height: 28px;
   padding: 0 12px;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   background: var(--sheet);
   box-shadow: inset 0 0 0 1px var(--veil-edge);
   color: var(--text);
@@ -781,9 +781,9 @@ span.switch::after { content: ""; }
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--r-plateau);
   background: var(--sk-red-deep);
-  color: #fff;
+  color: var(--on-fill);
   font-size: var(--t-12);
   font-weight: 600;
   line-height: 20px;
@@ -809,7 +809,7 @@ span.switch::after { content: ""; }
 .report-parts { display: flex; flex-direction: column; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .report-part { font-weight: 600; color: var(--text); }
 .report-text {
-  margin: 2px 0 8px 22px; padding: 10px 12px; border-radius: 8px; background: var(--fill);
+  margin: 2px 0 8px 22px; padding: 10px 12px; border-radius: var(--r-field); background: var(--fill);
   color: var(--text); font-family: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
   font-size: var(--t-11); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
   max-height: 260px; overflow-y: auto; -webkit-user-select: text; user-select: text; cursor: text;

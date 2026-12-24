@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Type, Unlink } from "lucide-react";
+import { icon } from "../../components/icon";
 import { Portal } from "../../components/Portal";
 import { useI18n } from "../../lib/i18n";
 import { api } from "../../lib/ipc";
@@ -121,7 +122,7 @@ export function LinkBox({
         }}
       >
         <div className="search-field link-box-field">
-          <Link size={14} strokeWidth={2} aria-hidden="true" />
+          <Link {...icon("sm")} aria-hidden="true" />
           <input
             ref={field}
             autoFocus
@@ -141,13 +142,13 @@ export function LinkBox({
           />
           {ask.href && (
             <button type="button" className="icon-button small" aria-label={t("notes.removeLink")} title={t("notes.removeLink")} onClick={onRemove}>
-              <Unlink size={14} strokeWidth={2} aria-hidden="true" />
+              <Unlink {...icon("sm")} aria-hidden="true" />
             </button>
           )}
         </div>
         {ask.needsText && (
           <div className="search-field link-box-field">
-            <Type size={14} strokeWidth={2} aria-hidden="true" />
+            <Type {...icon("sm")} aria-hidden="true" />
             <input aria-label={t("notes.linkText")} value={text} placeholder={t("notes.linkTextPlaceholder")} onChange={(e) => setText(e.target.value)} />
           </div>
         )}

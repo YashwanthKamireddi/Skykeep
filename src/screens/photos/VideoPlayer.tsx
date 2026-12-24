@@ -16,6 +16,7 @@
 import { useI18n } from "../../lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { icon } from "../../components/icon";
 import { turnStyle, type Turn } from "../../lib/ipc";
 import { clock, say } from "./clock";
 
@@ -191,7 +192,7 @@ export function VideoPlayer({
       {stalled && <span className="px-player-wait" role="status" aria-label={t("ui.loadingVideo")} />}
       <div className="px-player-bar toolbar-group" role="toolbar" aria-label={t("ui.videoControls")} onClick={(e) => e.stopPropagation()}>
         <button className="tool px-cap" aria-label={playing ? t("ui.pause") : t("ui.play")} onClick={toggle}>
-          {playing ? <Pause size={17} strokeWidth={0} fill="currentColor" /> : <Play size={17} strokeWidth={0} fill="currentColor" />}
+          {playing ? <Pause {...icon("md", true)} fill="currentColor" /> : <Play {...icon("md", true)} fill="currentColor" />}
         </button>
         <span className="px-player-time" ref={said}>
           0:00
@@ -246,7 +247,7 @@ export function VideoPlayer({
             if (v) v.muted = !v.muted;
           }}
         >
-          {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          {muted ? <VolumeX {...icon("md")} /> : <Volume2 {...icon("md")} />}
         </button>
       </div>
     </div>

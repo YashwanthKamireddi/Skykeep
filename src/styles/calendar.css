@@ -40,7 +40,7 @@
   height: 14px;
   margin: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-tiny);
   /* Its edge a vector outline masked over the colour, its tick a vector stroke: the 1.5px
      border and rotated border-tick they replace drew lopsided at a fractional scale. */
   background: var(--cal);
@@ -158,7 +158,7 @@
   width: 100%;
   padding: 7px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: none;
   color: var(--text);
   font: inherit;
@@ -227,7 +227,7 @@
   min-width: 22px;
   height: 22px;
   padding: 0 5px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   font-size: var(--t-13);
   font-variant-numeric: tabular-nums;
   line-height: 22px;
@@ -267,7 +267,7 @@
   height: 24px;
   padding: 0 4px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-tiny);
   background: none;
   color: var(--text);
   font: inherit;
@@ -333,7 +333,7 @@
   height: 22px;
   padding: 0 7px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-tiny);
   background: color-mix(in srgb, var(--cal) 24%, transparent);
   color: color-mix(in srgb, var(--cal) 43%, var(--text));
   font: inherit;
@@ -385,13 +385,13 @@
   font-size: var(--t-13);
   cursor: default;
 }
-.cx-col-num { font-size: var(--t-20); font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
+.cx-col-num { font-size: var(--t-22); font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
 .cal-col-head.is-today .cx-col-num {
   min-width: 28px;
   padding: 0 6px;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   background: var(--danger-deep);
-  color: #fff;
+  color: var(--on-fill);
   font-weight: 600;
 }
 .cal-col-head.is-today .cx-col-weekday { color: var(--danger); font-weight: 600; }
@@ -475,7 +475,7 @@
   margin-left: 2px;
   padding: 3px 6px 3px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-tiny);
   /* The calendar's colour over the window's own, so it hides the hour lines under it. */
   background: color-mix(in srgb, var(--cal) 22%, var(--bg));
   /* The words in the calendar's own colour, mixed toward the text so they read — as Calendar
@@ -497,8 +497,8 @@
 }
 .cx-block:hover { background: color-mix(in srgb, var(--cal) 32%, var(--bg)); }
 .cx-block:focus-visible { outline: var(--focus-ring); outline-offset: 0; }
-.cx-block.is-moving { z-index: 3; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); opacity: 0.94; }
-.cx-bar-event.is-moving { z-index: 3; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24); cursor: grabbing; }
+.cx-block.is-moving { z-index: 3; box-shadow: 0 6px 20px var(--shadow-ink-2); opacity: 0.94; }
+.cx-bar-event.is-moving { z-index: 3; box-shadow: 0 4px 14px var(--shadow-ink-2); cursor: grabbing; }
 /* Carried between the all-day row and the hours, as in Calendar: drawn where it would land,
    and not where it was. */
 .cx-block.is-away, .cx-bar-event.is-away { visibility: hidden; }
@@ -532,7 +532,7 @@
 @container (max-width: 150px) { .cx-block.is-short .cx-block-time { display: none; } }
 .cx-block-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-11); font-weight: 600; }
 .cx-block-time,
-.cx-block-where { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-size: 0.6562rem; }
+.cx-block-where { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-size: var(--t-10); }
 
 .cx-reminder {
   position: absolute;
@@ -672,7 +672,7 @@
 }
 .cx-rcard-open:hover { text-decoration: underline; }
 .cx-item.is-reminder, .cx-reminder, .cx-pane-reminder { cursor: default; }
-.cx-pane-reminder { border-radius: 6px; }
+.cx-pane-reminder { border-radius: var(--r-field); }
 .cx-pane-reminder:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .cx-info-notes { margin: 8px 0 0; padding-top: 8px; border-top: var(--hairline) solid var(--separator); font-size: var(--t-13); white-space: pre-wrap; }
 .cx-popover input,
@@ -706,7 +706,7 @@
 .cx-repeat-custom .rx-days { margin-left: 0; grid-template-columns: repeat(7, 28px); }
 .cx-repeat-custom .rx-days.is-year { grid-template-columns: repeat(4, 52px); }
 .cx-repeat-pair, .cx-repeat-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.cx-popover .cx-repeat-count { width: 4.5ch; min-height: 24px; padding: 2px 4px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.cx-popover .cx-repeat-count { width: 4.5ch; min-height: 24px; padding: 2px 4px; border-radius: var(--r-field); background: color-mix(in srgb, var(--text) 6%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
 .cx-popover .cx-repeat-count:focus-visible { box-shadow: 0 0 0 3px var(--control-accent-ring); }
 /* The day and, beside it, the time: two segmented fields (components/DateField, TimeField). */
 .cx-when { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; margin-left: -6px; }
@@ -717,7 +717,7 @@
   height: 14px;
   margin: 0;
   border: 1px solid var(--field-edge);
-  border-radius: 4px;
+  border-radius: var(--r-tiny);
   background: var(--field) center / 10px no-repeat;
   appearance: none;
   -webkit-appearance: none;
@@ -766,7 +766,7 @@
   padding: 7px 10px 7px 12px;
   border: 0;
   border-left: 3px solid var(--cal);
-  border-radius: 7px;
+  border-radius: var(--r-field);
   background: color-mix(in srgb, var(--cal) 16%, transparent);
   color: var(--text);
   font: inherit;
@@ -829,17 +829,17 @@
 .cx-zone-offset { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .cx-zone-find { position: relative; display: block; min-width: 0; }
 .cx-popover .cx-zone-find input {
-  width: 100%; min-height: 26px; padding: 3px 8px; border-radius: 8px;
+  width: 100%; min-height: 26px; padding: 3px 8px; border-radius: var(--r-field);
   background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: 0 0 0 3px var(--control-accent-ring);
   font-size: var(--t-13);
 }
 .cx-zones {
   position: absolute; z-index: 5; inset-inline: 0; top: calc(100% + 4px); display: flex; flex-direction: column;
-  padding: 4px; border-radius: 10px; background: var(--sheet, var(--bg)); box-shadow: var(--veil-float), 0 0 0 var(--hairline) var(--separator);
+  padding: 4px; border-radius: var(--r-plateau); background: var(--sheet, var(--bg)); box-shadow: var(--veil-float), 0 0 0 var(--hairline) var(--separator);
 }
 .cx-zone-option {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 8px;
-  padding: 4px 8px; border-radius: 6px; font-size: var(--t-13); cursor: default;
+  padding: 4px 8px; border-radius: var(--r-field); font-size: var(--t-13); cursor: default;
 }
 .cx-zone-option > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-zone-region { color: var(--text-3); font-size: var(--t-11); }
@@ -852,7 +852,7 @@
 .cx-group:first-child { margin-top: 0; }
 .cx-group .cx-side-heading {
   display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 2px 8px 2px 4px; border: 0;
-  border-radius: 6px; background: none; box-shadow: none; font: inherit; font-size: var(--t-11); font-weight: 600;
+  border-radius: var(--r-field); background: none; box-shadow: none; font: inherit; font-size: var(--t-11); font-weight: 600;
   color: var(--text-3); cursor: default;
 }
 .cx-group .cx-side-heading:hover { color: var(--text-2); }
@@ -871,7 +871,7 @@
 /* New Calendar Subscription: a small panel in the sidebar, where the subscription will be. */
 .cx-subscribe {
   display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px;
-  border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: var(--r-plateau); background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 .cx-subscribe-label { font-size: var(--t-13); font-weight: 600; }
 .cx-subscribe .field { width: 100%; min-width: 0; }
@@ -902,7 +902,7 @@
    colour down the side — the one moment of colour in the panel. */
 .cx-quick-preview {
   display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 9px 12px;
-  border-left: 3px solid var(--cal); border-radius: 4px 8px 8px 4px;
+  border-left: 3px solid var(--cal); border-radius: var(--r-tiny) var(--r-field) var(--r-field) var(--r-tiny);
   background: color-mix(in srgb, var(--cal) 10%, transparent);
 }
 .cx-quick-preview p { margin: 0; }
@@ -911,7 +911,7 @@
 .cx-quick-time { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .cx-quick-more { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 3px; }
 .cx-quick-chip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 7px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 7px; border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text-2); font-size: var(--t-11);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -926,7 +926,7 @@
 .cx-found-text { display: flex; flex-direction: column; min-width: 0; }
 .cx-found-where { overflow: hidden; color: var(--text-3); font-size: var(--t-11); text-overflow: ellipsis; white-space: nowrap; }
 .cx-found-section { margin: 6px 10px 2px; color: var(--text-3); font-size: var(--t-11); font-weight: 600; }
-.cx-mark { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
+.cx-mark { border-radius: var(--r-tiny); background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
 
 /* ---- week numbers --------------------------------------------------------------------- */
 
@@ -935,7 +935,7 @@
   font-size: var(--t-11); font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .cx-minimonth-grid.has-weeks { grid-template-columns: 16px repeat(7, 1fr); }
-.cx-minimonth-wk { align-self: center; color: var(--text-3); font-size: 0.5625rem; font-variant-numeric: tabular-nums; text-align: left; }
+.cx-minimonth-wk { align-self: center; color: var(--text-3); font-size: var(--t-10); font-variant-numeric: tabular-nums; text-align: left; }
 .cx-head-week { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; padding: 0 8px 6px 0; color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 .cx-pane-week { margin-left: 8px; color: var(--text-3); }
 
@@ -955,7 +955,7 @@
 .cx-pop-place > input { flex: 1; min-width: 0; }
 .cx-pop-link {
   flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px;
-  border-radius: 6px; color: var(--sk-blue-strong); font-size: var(--t-11); text-decoration: none;
+  border-radius: var(--r-field); color: var(--sk-blue-strong); font-size: var(--t-11); text-decoration: none;
 }
 .cx-pop-link:hover { background: color-mix(in srgb, var(--sk-blue) 12%, transparent); }
 .cx-pop-link:focus-visible { outline: var(--focus-ring); }
@@ -970,10 +970,10 @@
   align-self: flex-start;
   margin: 2px 0 6px;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   /* Skykeep's green: white reads on it at 5:1. */
   background: var(--sk-green);
-  color: #fff;
+  color: var(--on-fill);
   font-size: var(--t-12);
   font-weight: 600;
   text-decoration: none;
@@ -993,12 +993,12 @@
 .cx-guest-mark {
   width: 16px; height: 16px; border-radius: 50%;
   display: grid; place-items: center;
-  font-size: var(--t-10); font-weight: 700; line-height: 1; color: #fff;
+  font-size: var(--t-10); font-weight: 700; line-height: 1; color: var(--on-fill);
   box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--text) 25%, transparent);
 }
 .cx-guest-mark.is-accepted { background: var(--sk-green); box-shadow: none; }
-.cx-guest-mark.is-declined { background: #c8323a; box-shadow: none; }
-.cx-guest-mark.is-tentative { background: #a35b00; box-shadow: none; }
+.cx-guest-mark.is-declined { background: var(--sk-red-deep); box-shadow: none; }
+.cx-guest-mark.is-tentative { background: var(--sk-orange); box-shadow: none; }
 @media (forced-colors: active) { .cx-guest-mark { border: 1px solid CanvasText; } }
 .cx-maps:hover { text-decoration: underline; }
 
@@ -1019,10 +1019,10 @@
   min-width: 15px;
   height: 15px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: var(--danger-deep);
-  color: #fff;
-  font-size: 10px;
+  color: var(--on-fill);
+  font-size: var(--t-10);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 15px;
@@ -1047,18 +1047,18 @@
   display: flex; flex-direction: column; gap: 2px;
   padding: 8px 10px 9px 12px;
   border-inline-start: 3px solid var(--cal);
-  border-radius: 4px 8px 8px 4px;
+  border-radius: var(--r-tiny) var(--r-field) var(--r-field) var(--r-tiny);
   background: color-mix(in srgb, var(--cal) 8%, transparent);
 }
 .cx-inbox-item + .cx-inbox-item { margin-top: 4px; }
 .cx-inbox-item p { margin: 0; }
 .cx-inbox-title {
   margin: 0; padding: 0; border: 0; background: none; color: var(--text);
-  font: inherit; font-size: var(--t-13); font-weight: 650; text-align: start; overflow-wrap: anywhere;
+  font: inherit; font-size: var(--t-13); font-weight: 600; text-align: start; overflow-wrap: anywhere;
 }
 .cx-inbox-title.is-link { cursor: pointer; }
 .cx-inbox-title.is-link:hover { text-decoration: underline; text-underline-offset: 2px; }
-.cx-inbox-title:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 3px; }
+.cx-inbox-title:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--r-tiny); }
 .cx-inbox-when { color: var(--text-2); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
 .cx-inbox-said { color: var(--text-3); font-size: var(--t-12); overflow-wrap: anywhere; }
 .cx-inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
@@ -1073,7 +1073,7 @@
 .cx-attachment-open {
   display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px;
   flex: 1; min-width: 0; min-height: 24px; padding: 2px 6px 2px 2px;
-  border: 0; border-radius: 6px; background: none; color: var(--text);
+  border: 0; border-radius: var(--r-field); background: none; color: var(--text);
   font: inherit; font-size: var(--t-12); text-align: start; cursor: default;
 }
 button.cx-attachment-open:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
@@ -1083,7 +1083,7 @@ button.cx-attachment-open:hover { background: color-mix(in srgb, var(--text) 7%,
 .cx-attachment.is-adding .cx-attachment-name { color: var(--text-2); }
 .cx-attachment-remove {
   display: grid; place-items: center; flex: none; width: 24px; height: 24px;
-  border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: default;
+  border: 0; border-radius: var(--r-field); background: none; color: var(--text-3); cursor: default;
 }
 .cx-attachment-remove:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
 /* As the popover's other empty lines read ("Add URL", "Add Notes"): quiet until pressed. */

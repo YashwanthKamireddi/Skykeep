@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ListFilter } from "lucide-react";
+import { icon } from "../../components/icon";
 import { Portal } from "../../components/Portal";
 import { Picker } from "../../components/Picker";
 import { DateField } from "../../components/DateField";
@@ -238,7 +239,7 @@ export function SmartListSheet({ list, lists, tags, onClose, onSave }: {
         <div ref={sheet} className="modal-sheet rx-info rx-smart-sheet" role="dialog" aria-modal="true" aria-label={heading} onClick={(e) => e.stopPropagation()}>
           <h2>{heading}</h2>
           <span className="rx-info-mark" style={{ background: shown }} aria-hidden="true">
-            {list?.emblem ? <ListEmblem emblem={list.emblem} /> : <ListFilter strokeWidth={2.25} />}
+            {list?.emblem ? <ListEmblem emblem={list.emblem} /> : <ListFilter {...icon("md")} />}
           </span>
           <input
             className="field rx-info-name"

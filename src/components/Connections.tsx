@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Lock, TriangleAlert } from "lucide-react";
+import { icon } from "./icon";
 import { listen } from "@tauri-apps/api/event";
 import { ConfirmSheet } from "./Confirm";
 import { Picker } from "./Picker";
@@ -364,7 +365,7 @@ function ListPage({
                 <span className="settings-label settings-stack">
                   <span className="connect-name">{t("connections.removedName", { name: c.name })}</span>
                   <span className="settings-hint is-trouble">
-                    <TriangleAlert size={12} strokeWidth={2.2} aria-hidden="true" className="connect-hint-glyph" />
+                    <TriangleAlert {...icon("sm")} aria-hidden="true" className="connect-hint-glyph" />
                     {t("connections.oldSetup", { when: t("connections.dayTime", { day: daySaid(words, c.oldKeyAt!, now), time: timeSaid(words, c.oldKeyAt!) }) })}
                   </span>
                 </span>
@@ -422,7 +423,7 @@ function ConnectionRow({
   if (paused) {
     state = (
       <span className={`settings-hint${c.pausedWhy === "limit" ? " is-limit" : ""}`}>
-        {c.pausedWhy === "limit" && <TriangleAlert size={12} strokeWidth={2.2} aria-hidden="true" className="connect-hint-glyph" />}
+        {c.pausedWhy === "limit" && <TriangleAlert {...icon("sm")} aria-hidden="true" className="connect-hint-glyph" />}
         {pausedSaid(c, t)}
       </span>
     );
@@ -454,7 +455,7 @@ function ConnectionRow({
           {t("connections.resume")}
         </button>
       )}
-      <ChevronRight className="connect-chevron" size={14} strokeWidth={2.2} aria-hidden="true" onClick={onOpen} />
+      <ChevronRight {...icon("sm")} className="connect-chevron" aria-hidden="true" onClick={onOpen} />
     </div>
   );
 }
@@ -507,7 +508,7 @@ function DetailPage({
     <>
       <div className="connect-head">
         <button className="connect-back" onClick={onBack}>
-          <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+          <ChevronLeft {...icon("lg")} aria-hidden="true" />
           <span>{backLabel}</span>
         </button>
         <div className="connect-title">
@@ -522,7 +523,7 @@ function DetailPage({
       </div>
       {paused && (
         <div className={`connect-paused connect-wide${c.pausedWhy === "limit" ? " is-limit" : ""}`} role="status">
-          {c.pausedWhy === "limit" && <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" className="connect-paused-glyph" />}
+          {c.pausedWhy === "limit" && <TriangleAlert {...icon("md")} aria-hidden="true" className="connect-paused-glyph" />}
           <p>{pausedWhy}</p>
           <button className="primary" onClick={() => change(c, { ...c, pausedAt: null, pausedWhy: null }, () => connectionsApi.resume(c.id))}>
             {t("connections.resume")}
@@ -569,14 +570,14 @@ function DetailPage({
             <span className="settings-label">{t("connections.deleting")}</span>
             <span className="settings-value connect-fixed">
               {t("connections.alwaysAsks")}
-              <Lock size={12} strokeWidth={2.2} aria-hidden="true" />
+              <Lock {...icon("sm")} aria-hidden="true" />
             </span>
           </div>
           <div className="settings-row">
             <span className="settings-label">{t("connections.sharing")}</span>
             <span className="settings-value connect-fixed">
               {t("connections.neverAllowed")}
-              <Lock size={12} strokeWidth={2.2} aria-hidden="true" />
+              <Lock {...icon("sm")} aria-hidden="true" />
             </span>
           </div>
         </div>
@@ -700,7 +701,7 @@ function ActivityPage({
     <>
       <div className="connect-head">
         <button className="connect-back" onClick={onBack}>
-          <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+          <ChevronLeft {...icon("lg")} aria-hidden="true" />
           <span>{backLabel}</span>
         </button>
         <h3 className="prefs-title" tabIndex={-1} data-page-title>

@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { BatteryMedium, Smartphone } from "lucide-react";
+import { icon } from "./icon";
 import { messageOf, phoneApi, type PhoneApp, type PhoneView } from "../lib/ipc";
 import { useI18n, type Key } from "../lib/i18n";
 import { toast } from "./Toast";
@@ -132,7 +133,7 @@ export function IPhonePane() {
             <div className="settings-group">
               <div className="settings-row phone-row">
                 <span className="phone-tile" aria-hidden="true">
-                  <Smartphone size={18} strokeWidth={1.75} />
+                  <Smartphone {...icon("lg")} />
                 </span>
                 <span className="settings-label settings-stack">
                   <span>{view.name ?? "iPhone"}</span>
@@ -147,9 +148,9 @@ export function IPhonePane() {
                 </span>
                 {view.battery !== null && status === "live" && (
                   <span className="phone-battery">
-                    <BatteryMedium
-                      size={15}
-                      strokeWidth={1.75}
+                    <BatteryMedium {...icon("md")} 
+                     
+                     
                       aria-hidden="true"
                     />
                     {view.battery}%
@@ -236,7 +237,7 @@ export function IPhonePane() {
                       <img className="phone-app-icon" src={a.icon} alt="" />
                     ) : (
                       <span className="phone-app-icon is-blank" aria-hidden="true">
-                        <Smartphone size={13} strokeWidth={1.75} />
+                        <Smartphone {...icon("sm")} />
                       </span>
                     )}
                     <span className="settings-label">{a.name}</span>

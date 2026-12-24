@@ -62,15 +62,17 @@
      default 16px but follow the system's text size: WebKitGTK derives its default font size
      from GTK's font DPI (Xft.dpi — what GNOME's "Large Text" and text-scaling-factor change),
      WebView2 from Windows' "Text size". Pixel sizes would ignore both. */
+  /* Eight sizes and no others, as a Mac's text styles are a short fixed set (caption 10, small
+     11, callout 12, body 13, emphasised body 15, heading 17, title 22, large title 28), with four
+     weights: Regular 400, Medium 500, Semibold 600 and Bold 700. .uiverify/design-tokens.test.mjs
+     fails on any other size or weight written in src/styles. */
   --t-10: 0.625rem;
   --t-11: 0.6875rem;
   --t-12: 0.75rem;
   --t-13: 0.8125rem;
   --t-15: 0.9375rem;
   --t-17: 1.0625rem;
-  --t-20: 1.25rem;
   --t-22: 1.375rem;
-  --t-24: 1.5rem;
   --t-28: 1.75rem;
 
   /* Where every screen's first line sits: the top of its columns, its pane title and its
@@ -202,10 +204,14 @@
 
   /* Windows have 12px corners, and radii nest concentrically: an inner radius is the outer
      radius minus the gap between them. A menu, popover, toast or sheet takes the window's;
-     a field and a row's highlight the same 7px. */
-  --r-window: 12px;
-  --r-plateau: 10px;
+     a field and a row's highlight the same 7px. Five corners and the capsule, and nothing else
+     (.uiverify/design-tokens.test.mjs): the tiny one for marks, chips and thumbnails, the
+     large one for big tiles and pictures; a circle is 50%. */
+  --r-tiny: 4px;
   --r-field: 7px;
+  --r-plateau: 10px;
+  --r-window: 12px;
+  --r-large: 18px;
   --r-pill: 999px;
   /* Buttons, chips, segments and search: capsules. --r-group is what holds them 2px round
      (a toolbar's capsule, a segmented control's track), concentric with them. */
@@ -222,7 +228,8 @@
   --seg-track: var(--fill);
   --seg-cap: var(--sheet);
   --seg-cap-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 var(--hairline) var(--veil-edge);
-  /* A switch's knob when on; the switch itself takes --control-accent-deep. */
+  /* A switch's knob, off and on; the switch itself takes --control-accent-deep when on. */
+  --switch-knob: #fff;
   --switch-knob-on: #fff;
   /* A pane's title, and the words of a row (a sidebar's, a Settings row's label). */
   --title-size: var(--t-22);
@@ -277,6 +284,40 @@
   --sk-amber: #f2b33d;
   /* The amber as a mark on its own (a Favourite's star): 4.4:1 on white, where the fill is 1.7:1. */
   --sk-amber-strong: #9a6700;
+
+  /* Colours that are the same in either appearance, each for one job. */
+  /* Text and glyphs on a coloured or dark fill (a badge, a list's tile, a selected row's disc),
+     with its quieter line, a soft white disc and a lit top edge on such a fill. */
+  --on-fill: #fff;
+  --on-fill-2: rgba(255, 255, 255, 0.82);
+  --on-fill-tint: rgba(255, 255, 255, 0.28);
+  --on-fill-rim: rgba(255, 255, 255, 0.35);
+  /* Mixed into a fill to press it (color-mix), and the white a document's picture is drawn on. */
+  --shade: #000;
+  --paper: #fff;
+  /* The window dimmed behind a sheet. */
+  --dim: rgba(0, 0, 0, 0.2);
+  /* A shadow's ink in three strengths: a hairline's lift, a card's, something carried. */
+  --shadow-ink-1: rgba(0, 0, 0, 0.12);
+  --shadow-ink-2: rgba(0, 0, 0, 0.24);
+  --shadow-ink-3: rgba(0, 0, 0, 0.35);
+  /* A disc of initials where there is no picture: neutral greys, as Contacts draws them. */
+  --monogram: linear-gradient(180deg, #8e8e93, #6e6e73);
+  /* Over a photo or a video (Photos' viewer, slideshow and player, the marks on its tiles):
+     drawn for the picture beneath, never the window, so the same in light and dark. */
+  --media-ground: #000;
+  --media-dim: #0b0b0c;
+  --media-text: #fff;
+  --media-text-2: rgba(255, 255, 255, 0.76);
+  --media-fill: rgba(255, 255, 255, 0.14);
+  --media-fill-strong: rgba(255, 255, 255, 0.26);
+  --media-chrome: rgba(30, 30, 32, 0.78);
+  --media-chrome-hover: rgba(30, 30, 32, 0.9);
+  --media-bar: #1c1c1e;
+  --media-scrim: rgba(0, 0, 0, 0.5);
+  --media-scrim-soft: rgba(0, 0, 0, 0.36);
+  --media-shade: rgba(0, 0, 0, 0.6);
+  --media-warn: #ff6961;
 
   /* A sheet's curve. Decisive out, no bounce. */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);

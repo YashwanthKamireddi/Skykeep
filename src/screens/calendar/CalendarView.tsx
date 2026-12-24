@@ -13,6 +13,7 @@ import { useReturnFocus } from "../../lib/focus";
 import { DateField } from "../../components/DateField";
 import { TimeField } from "../../components/TimeField";
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Inbox as InboxGlyph, MapPin, Plus, Repeat, Video } from "lucide-react";
+import { icon } from "../../components/icon";
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   type Answer,
@@ -392,7 +393,7 @@ function JoinButton({ event }: { event: { url?: string | null; location?: string
   if (!meeting) return null;
   return (
     <a className="cx-join" href={meeting.href} target="_blank" rel="noreferrer" title={meeting.href}>
-      <Video size={14} strokeWidth={2} aria-hidden="true" />
+      <Video {...icon("sm")} aria-hidden="true" />
       {t("calendar.joinMeeting", { service: meeting.service })}
     </a>
   );
@@ -1753,7 +1754,7 @@ export function CalendarView() {
                       setGroupMenu({ list: group.list, account: group.account, at: { x: e.clientX, y: e.clientY, alignRight: false } });
                     }}
                   >
-                    <ChevronDown size={11} strokeWidth={2.6} aria-hidden="true" className="cx-fold" />
+                    <ChevronDown {...icon("sm")} aria-hidden="true" className="cx-fold" />
                     {group.heading}
                     {group.account?.problem && <span className="cx-cal-problem cx-account-problem" aria-label={group.account.problem}>!</span>}
                   </button>
@@ -1768,7 +1769,7 @@ export function CalendarView() {
                         setAddMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
                       }}
                     >
-                      <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <Plus {...icon("sm")} aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -1880,14 +1881,14 @@ export function CalendarView() {
             </h1>
             <span className="toolbar-group cx-step">
               <button className="tool cx-icon" aria-label={t("ui.previous")} onClick={() => shift(-1)}>
-                <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+                <ChevronLeft {...icon("md")} aria-hidden="true" />
               </button>
               <button className="tool has-label cx-today" title={t("ui.todayShiftCtrlTToGoToADate")} onClick={() => setSelected(midnight(new Date()))}>
                 {t("calendar.today")}
               </button>
               {goingTo && <GoToDate from={selected} onGo={goTo} onClose={() => setGoingTo(false)} />}
               <button className="tool cx-icon" aria-label={t("ui.next")} onClick={() => shift(1)}>
-                <ChevronRight size={17} strokeWidth={2} aria-hidden="true" />
+                <ChevronRight {...icon("md")} aria-hidden="true" />
               </button>
             </span>
           </div>
@@ -1913,7 +1914,7 @@ export function CalendarView() {
                   aria-expanded={quick}
                   onClick={() => setQuick((q) => !q)}
                 >
-                  <Plus size={17} strokeWidth={2} aria-hidden="true" />
+                  <Plus {...icon("md")} aria-hidden="true" />
                 </button>
                 {quick && (
                   <QuickEvent
@@ -1935,7 +1936,7 @@ export function CalendarView() {
                 onPointerDown={(e) => inboxOpen && e.preventDefault()}
                 onClick={() => setInboxOpen((o) => !o)}
               >
-                <InboxGlyph size={17} strokeWidth={2} aria-hidden="true" />
+                <InboxGlyph {...icon("md")} aria-hidden="true" />
                 {toAnswer > 0 && <span className="cx-inbox-badge" aria-hidden="true">{toAnswer}</span>}
               </button>
               {inboxOpen && (
@@ -1962,7 +1963,7 @@ export function CalendarView() {
                   setMoreMenu({ x: r.right, y: r.bottom + 4, alignRight: true });
                 }}
               >
-                <Ellipsis size={17} strokeWidth={2} aria-hidden="true" />
+                <Ellipsis {...icon("md")} aria-hidden="true" />
               </button>
             </span>
             <SearchField
@@ -2354,14 +2355,14 @@ const MiniMonth = memo(function MiniMonth({
             aria-label={t("calendar.previousMonth")}
             onClick={() => setShown((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
           >
-            <ChevronLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+            <ChevronLeft {...icon("sm")} aria-hidden="true" />
           </button>
           <button
             className="icon-button small"
             aria-label={t("calendar.nextMonth")}
             onClick={() => setShown((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
           >
-            <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
+            <ChevronRight {...icon("sm")} aria-hidden="true" />
           </button>
         </span>
       </div>
@@ -4496,7 +4497,7 @@ function EventPopover({
         />
         {draft.location.trim() && (
           <a className="cx-pop-link" href={mapsHref(draft.location.trim())} aria-label={t("ui.openInMaps")} title={t("ui.openInMaps")}>
-            <MapPin size={14} strokeWidth={2} aria-hidden="true" />
+            <MapPin {...icon("sm")} aria-hidden="true" />
           </a>
         )}
       </span>
@@ -4908,10 +4909,10 @@ function QuickEvent({ calendar, onAdd, onClose }: {
           {(q.repeat || q.location) && (
             <p className="cx-quick-more">
               {q.repeat && (
-                <span className="cx-quick-chip"><Repeat size={12} strokeWidth={2.2} aria-hidden="true" />{repeatText(words, q.repeat)}</span>
+                <span className="cx-quick-chip"><Repeat {...icon("sm")} aria-hidden="true" />{repeatText(words, q.repeat)}</span>
               )}
               {q.location && (
-                <span className="cx-quick-chip"><MapPin size={12} strokeWidth={2.2} aria-hidden="true" />{q.location}</span>
+                <span className="cx-quick-chip"><MapPin {...icon("sm")} aria-hidden="true" />{q.location}</span>
               )}
             </p>
           )}

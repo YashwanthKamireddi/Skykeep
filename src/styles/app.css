@@ -24,7 +24,7 @@
   --accent: var(--sk-blue);
   --accent-strong: var(--sk-blue-strong);
   --go: var(--sk-blue-deep);
-  --go-text: #fff;
+  --go-text: var(--on-fill);
 }
 
 /* "Not Now", under the primary when signing in again can wait: the same capsule and height
@@ -52,7 +52,7 @@
   margin: -8px auto 6px;
   display: block;
   user-select: none;
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.22));
+  filter: drop-shadow(0 2px 5px var(--shadow-ink-2));
 }
 
 /* Type scale: 22 title, 15 fields and the button, 13 lede and messages, 12 footnotes,
@@ -80,7 +80,7 @@
    rather than floating separate inputs. */
 .field-group {
   border: 1px solid var(--field-edge);
-  border-radius: 10px;
+  border-radius: var(--r-plateau);
   background: var(--field);
   box-shadow: var(--shadow-field);
   overflow: hidden;
@@ -140,7 +140,7 @@
   font-variant-numeric: tabular-nums;
   transition: background-color 160ms var(--ease), color 160ms var(--ease);
 }
-.sheet .primary:active:not(:disabled) { background: color-mix(in srgb, var(--go) 86%, #000); }
+.sheet .primary:active:not(:disabled) { background: color-mix(in srgb, var(--go) 86%, var(--shade)); }
 /* Nothing to send yet, or Apple asked for a wait: plainly not pressable. */
 .sheet .primary:disabled {
   background: color-mix(in srgb, var(--text) 8%, transparent);
@@ -187,7 +187,7 @@
   margin: -6px auto 0;
   text-align: left;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--r-window);
   background: color-mix(in srgb, var(--text) 4.5%, transparent);
 }
 
@@ -233,13 +233,13 @@
   padding: 0;
   text-align: center;
   font: inherit;
-  font-size: var(--t-24);
+  font-size: var(--t-22);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text);
   background: var(--field);
   border: 1px solid var(--field-edge);
-  border-radius: 10px;
+  border-radius: var(--r-plateau);
   box-shadow: var(--shadow-field);
   caret-color: var(--accent);
   outline: none;
@@ -334,7 +334,7 @@
     margin-left: -6px;
     padding: 0 6px 0 0;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--r-field);
     background: none;
     color: var(--accent-strong);
     font: inherit;
@@ -485,7 +485,7 @@
 /* A selection: the accent with white text while the list has focus, grey after. */
 .contact-row[aria-selected="true"] { background: var(--fill-selected); }
 .contact-rows.is-focused .contact-row[aria-selected="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
-.contact-rows.is-focused .contact-row[aria-selected="true"] .avatar:not(:has(img)) { background: rgba(255, 255, 255, 0.28); color: #fff; }
+.contact-rows.is-focused .contact-row[aria-selected="true"] .avatar:not(:has(img)) { background: var(--on-fill-tint); color: var(--on-fill); }
 .contact-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .contact-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-row-name b { font-weight: 600; }
@@ -572,7 +572,7 @@
 .contact-copy > span.is-hidden { opacity: 0; }
 .contact-copy > span:last-child { color: var(--accent-strong); }
 .contact-copy:hover > span:first-child { color: var(--text); }
-.contact-copy:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 3px; }
+.contact-copy:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--r-tiny); }
 .contact-methods dd { margin: 0; font-size: var(--t-15); overflow-wrap: anywhere; }
 
 /* A postal address is several lines and reads as several lines. */
@@ -601,7 +601,7 @@
   font: inherit;
   font-size: var(--t-13);
   padding: 0 4px;
-  border-radius: 5px;
+  border-radius: var(--r-tiny);
   cursor: pointer;
 }
 
@@ -618,13 +618,13 @@
 .drive-peek { width: min(520px, 92vw); max-height: 88vh; align-items: center; text-align: center; gap: 6px; }
 .drive-peek-face {
   display: grid; place-items: center; width: 160px; height: 160px; margin: 6px auto 10px;
-  border-radius: 22px; background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-radius: var(--r-large); background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 .drive-peek-face > svg { transform: scale(4); }
 .drive-peek-face.has-thumb { width: auto; height: auto; max-width: 100%; background: none; }
 .drive-peek-face.has-thumb img {
   display: block; max-width: min(460px, 84vw); max-height: 52vh; min-width: 160px; object-fit: contain;
-  border-radius: 8px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3), 0 0 0 var(--hairline) rgba(0, 0, 0, 0.2);
+  border-radius: var(--r-field); background: var(--paper); box-shadow: 0 2px 10px var(--shadow-ink-3), 0 0 0 var(--hairline) var(--shadow-ink-2);
 }
 .drive-peek-name { margin: 0; font-size: var(--t-15); font-weight: 600; overflow-wrap: anywhere; }
 .drive-peek-facts { margin: 0; color: var(--text-2); font-size: var(--t-13); }
@@ -656,7 +656,7 @@
 .drive-rows.is-grid .drive-action {
   width: 22px; height: 22px; padding: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--sheet, var(--bg)) 88%, transparent);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 3px var(--shadow-ink-3);
 }
 
 /* A row is the clickable hit area plus a strip of actions that only earn their space on
@@ -820,7 +820,7 @@
     top: 50%;
     right: 4px;
     padding: 2px;
-    border-radius: 8px;
+    border-radius: var(--r-field);
     background: var(--cover);
     transform: translateY(-50%);
     pointer-events: none;
@@ -912,7 +912,7 @@
   gap: 6px;
   min-height: 24px;
   padding: 0 12px 0 4px;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   font-size: var(--t-13);
   white-space: nowrap;
   cursor: pointer;
@@ -1106,7 +1106,7 @@
   width: fit-content;
   margin: 0 auto;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   user-select: none;
 }
 
@@ -1133,7 +1133,7 @@
 .disclosure-body {
   margin-top: 8px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--r-window);
   color: var(--text-2);
   font-size: var(--t-12);
   background: color-mix(in srgb, var(--text) 4%, transparent);
@@ -1149,9 +1149,9 @@
   /* The data folder's path is one long word: broken where it must be, never wider than the
      box (unbroken, it pushed the box sideways and cut every line's first letters off). */
   overflow-wrap: anywhere;
-  font-size: 0.95em;
+  font-size: var(--t-12);
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: var(--r-tiny);
   background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
@@ -1179,7 +1179,7 @@
   padding: 6px 10px;
   border: 0;
   /* A menu's line, rounded as every menu's is (.row-menu-item). */
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: none;
   color: var(--text);
   font: inherit;
@@ -1276,7 +1276,7 @@
 .info-head { display: flex; align-items: center; justify-content: center; position: relative; padding: 14px 16px; border-bottom: var(--hairline) solid var(--separator); }
 .info-head h2 { margin: 0; font-size: var(--t-15); font-weight: 600; }
 .info-done { position: absolute; right: 10px; font-weight: 600; }
-.info-mark { display: grid; place-items: center; margin: 18px auto 10px; width: 96px; height: 96px; border-radius: 16px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.info-mark { display: grid; place-items: center; margin: 18px auto 10px; width: 96px; height: 96px; border-radius: var(--r-large); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .info-mark > * { transform: scale(2.6); }
 .info-name { margin: 0 20px 14px; text-align: center; font-weight: 600; word-break: break-word; }
 .info-rows { margin: 0 20px; }
@@ -1302,14 +1302,14 @@
 }
 .row-menu-item {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 24px; padding: 0 12px;
-  border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--text);
+  border: 0; border-radius: var(--r-field); background: none; box-shadow: none; color: var(--text);
   font: inherit; font-size: var(--t-13); text-align: left; cursor: default; white-space: nowrap;
 }
 .row-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A choice with a second line under its name (what it does), smaller and quieter. */
 .row-menu-label.row-menu-two { display: flex; flex-direction: column; padding: 3px 0; line-height: 1.25; }
 .row-menu-detail { font-size: var(--t-11); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
-.row-menu-item.is-active .row-menu-detail { color: rgba(255, 255, 255, 0.82); }
+.row-menu-item.is-active .row-menu-detail { color: var(--on-fill-2); }
 /* The check column: a Mac menu marks a choice that is on with a check before its name. */
 .row-menu-check { flex: none; width: 12px; margin: 0 -6px 0 -4px; font-size: var(--t-12); font-weight: 600; text-align: center; }
 .row-menu-chevron { flex: none; margin-right: -4px; font-size: var(--t-15); line-height: 1; color: var(--text-2); }
@@ -1317,9 +1317,9 @@
 .row-menu-item.is-active .row-menu-chevron { color: var(--control-accent-on); }
 /* The danger red that reads on a menu at 4.5:1; the system red read at 3.6:1. */
 .row-menu-item.is-danger { color: var(--danger); }
-.row-menu-item.is-danger.is-active { background: var(--danger-deep, #c1121f); color: #fff; }
+.row-menu-item.is-danger.is-active { background: var(--danger-deep); color: var(--on-fill); }
 .row-menu-sep { height: var(--hairline); margin: 4px 8px; background: var(--separator); }
-.drive-more { font-size: 0.5625rem; letter-spacing: 1px; }
+.drive-more { font-size: var(--t-10); letter-spacing: 1px; }
 .drive-row.is-menu { background: var(--fill-hover); }
 .drive-row.is-menu .drive-row-actions { opacity: 1; }
 /* Selected, as Finder marks it: the accent behind the row, its text in white. */
@@ -1330,7 +1330,7 @@
    the accent, grey too while the focus is elsewhere. Never a blue ring round the tile, which no
    Mac view draws. */
 .drive-rows.is-grid .drive-row.is-selected { background: var(--fill-selected); }
-.drive-rows.is-grid .drive-row.is-selected .drive-name { margin-inline: -5px; padding-inline: 5px; border-radius: 4px; background: var(--fill-selected); color: var(--text); }
+.drive-rows.is-grid .drive-row.is-selected .drive-name { margin-inline: -5px; padding-inline: 5px; border-radius: var(--r-tiny); background: var(--fill-selected); color: var(--text); }
 .drive-rows.is-grid.is-focused .drive-row.is-selected .drive-name { background: var(--control-accent-fill); color: var(--control-accent-on); }
 /* With focus elsewhere the selection stays, quietly — grey, the text its own colour. */
 /* "Focused" is a class the list sets as the focus comes into it and leaves, not :focus-within:
@@ -1343,12 +1343,12 @@
 .drive-rows:not(.is-grid):not(.is-focused) .drive-row.is-selected .drive-badge > svg { filter: none; }
 /* Apple's own picture of a file: small in a list, the tile's face in Grid, as icloud.com. */
 /* A picture of the file, at the icons' own size, edged as Finder edges one: no white mount. */
-.drive-thumb { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 var(--hairline) var(--separator); }
+.drive-thumb { width: 18px; height: 18px; object-fit: cover; border-radius: var(--r-tiny); box-shadow: 0 0 0 var(--hairline) var(--separator); }
 .drive-rows.is-grid .drive-badge:has(.drive-thumb) { transform: none; height: 76px; }
-.drive-rows.is-grid .drive-thumb { width: 88px; height: 72px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.35), 0 0 0 var(--hairline) rgba(0,0,0,0.2); }
+.drive-rows.is-grid .drive-thumb { width: 88px; height: 72px; border-radius: var(--r-field); box-shadow: 0 1px 4px var(--shadow-ink-3), 0 0 0 var(--hairline) var(--shadow-ink-2); }
 .info-mark.has-thumb { background: none; width: auto; height: auto; }
 .info-mark.has-thumb > * { transform: none; }
-.info-mark.has-thumb img { max-width: 160px; max-height: 140px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+.info-mark.has-thumb img { max-width: 160px; max-height: 140px; border-radius: var(--r-field); box-shadow: 0 2px 8px var(--shadow-ink-3); }
 /* On the selection's blue an icon turns white, as Finder's do; a blue folder on blue vanished. */
 .drive-rows:not(.is-grid) .drive-row.is-selected .drive-badge > svg { filter: brightness(0) invert(1); }
 .drive-rows:not(.is-grid) .drive-row.is-selected .drive-more { color: var(--control-accent-on); }
@@ -1412,11 +1412,11 @@
 /* A monogram: initials on a slate gradient disc (white on it at 4.6:1 or better). */
 .account-avatar {
   flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-  background: linear-gradient(180deg, #6b7787, #556070); color: #fff;
+  background: var(--monogram); color: var(--on-fill);
   font-size: var(--t-12); font-weight: 600; letter-spacing: 0.02em;
-  box-shadow: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 var(--hairline) 0 var(--on-fill-rim);
 }
-.account-avatar.is-large { width: 56px; height: 56px; font-size: 1.3125rem; }
+.account-avatar.is-large { width: 56px; height: 56px; font-size: var(--t-22); }
 .account-avatar { overflow: hidden; position: relative; }
 
 /* A face over its initials (components/Face): the photo fades in once decoded, or is simply
@@ -1433,7 +1433,7 @@
 .settings { max-width: 640px; margin: 0 auto; padding-bottom: 40px; }
 .settings-heading { margin: 22px 12px 6px; font-size: var(--t-13); font-weight: 600; color: var(--text-2); }
 .settings-group {
-  border-radius: 12px;
+  border-radius: var(--r-window);
   background: var(--card-fill);
   /* Edges and hairlines as borders, not inset shadows: WebKit repainted every shadow on each
      frame of a scroll, and Settings stuttered (25ms frames, 16ms without). */
@@ -1506,7 +1506,7 @@
 .settings-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .settings-stack .settings-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A line to copy into another program's startup: selected whole with one click. */
-.settings-command { display: block; margin-top: 4px; padding: 4px 8px; border-radius: 6px; font-size: var(--t-11);
+.settings-command { display: block; margin-top: 4px; padding: 4px 8px; border-radius: var(--r-field); font-size: var(--t-11);
   background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); user-select: all;
   white-space: normal; word-break: break-all; cursor: text; }
 .settings-hint.is-trouble { color: var(--danger); white-space: normal; }
@@ -1562,7 +1562,7 @@
 .contact-photo-badge {
   position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; display: grid;
   place-items: center; border-radius: var(--r-pill); background: var(--bg); color: var(--text-2);
-  box-shadow: 0 0 0 var(--hairline) var(--separator), 0 1px 2px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 0 0 var(--hairline) var(--separator), 0 1px 2px var(--shadow-ink-1);
 }
 .contact-photo-edit:hover .contact-photo-badge { color: var(--text); }
 .date-field { display: flex; gap: 6px; min-width: 0; }
@@ -1617,15 +1617,15 @@
 .photo-sheet { width: min(320px, 92vw); align-items: center; }
 .photo-sheet h2 { align-self: flex-start; }
 .photo-frame {
-  position: relative; overflow: hidden; border-radius: 12px; flex: none;
+  position: relative; overflow: hidden; border-radius: var(--r-window); flex: none;
   background: color-mix(in srgb, var(--text) 8%, transparent); touch-action: none; user-select: none;
 }
-.photo-frame.has-photo { cursor: grab; background: #000; }
+.photo-frame.has-photo { cursor: grab; background: var(--media-ground); }
 .photo-frame.has-photo:active { cursor: grabbing; }
 .photo-frame-image { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
 .photo-frame-ring {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%;
-  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.5); outline: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 999px var(--media-scrim); outline: 2px solid var(--media-text);
   pointer-events: none;
 }
 .photo-frame-pick {
@@ -1783,7 +1783,7 @@
 @media (max-width: 640px) { .launcher-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .launch-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0;
-  padding: 16px 16px 14px; border: 0; border-radius: 18px; text-align: left;
+  padding: 16px 16px 14px; border: 0; border-radius: var(--r-large); text-align: left;
   background: var(--plate);
   box-shadow: var(--plate-edge);
   color: var(--text); font: inherit; cursor: pointer;
@@ -1792,7 +1792,7 @@
 .launch-tile:active { background: color-mix(in srgb, var(--plate) 82%, var(--text) 18%); }
 .launch-tile:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .launch-icon { width: 56px; height: 56px; margin: 0 0 8px -4px; -webkit-user-drag: none; }
-.launch-name { font-size: var(--t-15); font-weight: 650; letter-spacing: -0.01em; }
+.launch-name { font-size: var(--t-15); font-weight: 600; letter-spacing: -0.01em; }
 .launch-holds, .launch-fresh {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1823,7 +1823,7 @@
 @container (max-width: 880px) { .drive-search { width: 140px; } }
 .drive.is-searching > :is(.drive-head, .drive-rows, .empty-state) { display: none; }
 .drive-results { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.drive-found { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
+.drive-found { border-radius: var(--r-tiny); background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
 
 /* Drive's own window: its sidebar (iCloud Drive, Recents, Recently Deleted, the account at its
    foot) beside the folder, as every app's is. Folded away in a narrow window, as Photos'. */
@@ -1872,7 +1872,7 @@
    capsule, as a Mac's sidebar badges an account that needs attention. */
 .prefs-badge {
   flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill);
-  background: var(--sk-red-deep); color: #fff; font-size: var(--t-11); font-weight: 600; line-height: 18px;
+  background: var(--sk-red-deep); color: var(--on-fill); font-size: var(--t-11); font-weight: 600; line-height: 18px;
   text-align: center; font-variant-numeric: tabular-nums;
 }
 /* The sidebar's foot: the line an app at work says (components/InUse), under the sections. */
@@ -1918,7 +1918,7 @@
 .prefs-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-width: 0; padding: 4px 0 8px; }
 .prefs-hero > .avatar { flex: none; }
 .prefs-hero-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; max-width: 560px; }
-.prefs-hero-text strong { font-size: var(--t-20); font-weight: 650; letter-spacing: -0.01em; }
+.prefs-hero-text strong { font-size: var(--t-22); font-weight: 600; letter-spacing: -0.01em; }
 .prefs-hero-mail { font-size: var(--t-13); color: var(--text-2); }
 .prefs-hero-text > strong, .prefs-hero-mail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .prefs-storage { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; font-size: var(--t-12); color: var(--text-2); }
@@ -1964,14 +1964,14 @@
 .home-hit.is-at + .home-hit { border-top-color: transparent; }
 .home-hit-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .home-hit-title, .home-hit-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.home-hit-title { font-weight: 510; }
+.home-hit-title { font-weight: 500; }
 .home-hit-detail { font-size: var(--t-12); color: var(--text-2); }
 .home-hit-when { flex: none; font-size: var(--t-12); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .home-hit.is-at :is(.home-hit-detail, .home-hit-when) { color: color-mix(in srgb, var(--control-accent-on) 88%, transparent); }
-.home-hit mark { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
+.home-hit mark { border-radius: var(--r-tiny); background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
 .home-hit.is-at mark { background: color-mix(in srgb, var(--control-accent-on) 24%, transparent); }
 .home-hit-face { flex: none; width: 28px; height: 28px; }
-.home-hit-picture { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--fill); }
+.home-hit-picture { flex: none; width: 32px; height: 32px; border-radius: var(--r-field); object-fit: cover; background: var(--fill); }
 .home-results-none { margin: 40px 0; text-align: center; font-size: var(--t-15); color: var(--text-2); }
 
 /* Narrow: the sections in one row along the top. Each is its symbol, the one open is its symbol
@@ -2007,7 +2007,7 @@
 .free-up-entry .quiet { flex: none; }
 .modal-sheet.free-up { width: min(720px, 94vw); max-height: min(760px, 92vh); padding: 0; gap: 0; overflow: hidden; }
 .free-up-head { padding: 20px 24px 12px; }
-.free-up-head h2 { font-size: var(--t-20); font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; white-space: normal; }
+.free-up-head h2 { font-size: var(--t-22); font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; white-space: normal; }
 .free-up-head p { margin: 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; max-width: 62ch; }
 .free-up-bar { height: 10px; margin: 16px 0 8px; }
 .storage-bar > .storage-part.is-leaving {
@@ -2024,14 +2024,14 @@
   font-size: var(--t-12); font-weight: 600; }
 .free-up-month h4 span { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .free-up-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 3px; }
-.free-up-tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 4px; overflow: hidden;
+.free-up-tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--r-tiny); overflow: hidden;
   background: var(--fill); cursor: pointer; }
 .free-up-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .free-up-tile::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 14px; height: 14px; border-radius: 50%;
-  box-shadow: 0 0 0 1.5px #fff; background: var(--control-accent-fill) center / 14px no-repeat
+  box-shadow: 0 0 0 1.5px var(--on-fill); background: var(--control-accent-fill) center / 14px no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .free-up-tile[aria-checked="false"] img { opacity: 0.45; }
-.free-up-tile[aria-checked="false"]::after { background: rgba(0, 0, 0, 0.35); }
+.free-up-tile[aria-checked="false"]::after { background: var(--media-scrim-soft); }
 .free-up-tile:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .free-up-stays { padding: 16px 18px; border-left: 1px solid var(--separator); overflow: auto; font-size: var(--t-12); color: var(--text-2); }
 .free-up-stays h3 { margin: 0 0 8px; font-size: var(--t-13); font-weight: 600; color: var(--text); }
@@ -2045,7 +2045,7 @@
 /* iCloud Drive: largest first, a row each, the name, its folder and its size. */
 .free-up-files { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 1px; }
 .free-up-file { width: 100%; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-rows: auto auto;
-  column-gap: 10px; align-items: center; padding: 7px 8px; border: 0; border-radius: 6px; background: none;
+  column-gap: 10px; align-items: center; padding: 7px 8px; border: 0; border-radius: var(--r-field); background: none;
   color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .free-up-file:hover { background: var(--fill); }
 .free-up-file:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
@@ -2079,7 +2079,7 @@
 .phone-device { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .phone-row { align-items: center; }
 .phone-tile {
-  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px;
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: var(--r-field);
   background: var(--fill-selected); color: var(--text);
 }
 .phone-status { display: inline-flex; align-items: baseline; gap: 6px; }
@@ -2087,7 +2087,7 @@
 .phone-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; transform: translateY(-1px); }
 .phone-battery { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
 .phone-code-row { flex-direction: column; align-items: flex-start; gap: 4px; }
-.phone-code { font-size: var(--t-24, 24px); font-weight: 650; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.phone-code { font-size: var(--t-22); font-weight: 600; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
 /* A Snap's one command to let Skykeep use Bluetooth, to copy. */
 .phone-apps { display: flex; flex-direction: column; gap: 6px; }
 .phone-apps > .settings-heading { margin: 0; }
@@ -2095,7 +2095,7 @@
 .phone-forget { justify-content: flex-start; }
 .phone-note { margin: 2px 14px 0; line-height: 1.45; }
 .phone-forget > .quiet.is-danger { color: var(--danger); }
-.phone-app-icon { width: 22px; height: 22px; flex: none; border-radius: 5px; background: var(--fill); }
+.phone-app-icon { width: 22px; height: 22px; flex: none; border-radius: var(--r-tiny); background: var(--fill); }
 .phone-app-icon.is-blank { display: grid; place-items: center; color: var(--text-2); }
 .phone-steps { display: flex; flex-direction: column; gap: 8px; margin: 0 14px; }
 .phone-steps ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-13); line-height: 1.45; color: var(--text); }
@@ -2103,6 +2103,6 @@
 .phone-snap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 14px; }
 .phone-snap .settings-hint { flex: 1 1 100%; }
 .phone-command {
-  padding: 4px 9px; border-radius: 7px; background: var(--fill);
+  padding: 4px 9px; border-radius: var(--r-field); background: var(--fill);
   font-family: var(--font-mono); font-size: var(--t-12); -webkit-user-select: text; user-select: text;
 }

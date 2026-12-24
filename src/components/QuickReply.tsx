@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUp } from "lucide-react";
+import { icon } from "./icon";
 import { listenHere } from "../lib/listenHere";
 import { useI18n, type Key } from "../lib/i18n";
 import { phoneApi, type ReplyView } from "../lib/ipc";
@@ -174,7 +175,7 @@ export function QuickReply({ initial }: { initial: string }) {
           aria-label={t("reply.send")}
           disabled={!text.trim() || sending || !view}
         >
-          <ArrowUp size={16} strokeWidth={2.5} />
+          <ArrowUp {...icon("md")} />
         </button>
       </form>
       <p className={`qr-note${error ? " is-error" : ""}`} role="status">

@@ -10,6 +10,7 @@
  */
 import { useCallback, useRef, useState } from "react";
 import { EyeOff, Trash2 } from "lucide-react";
+import { icon } from "./icon";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
 import { useI18n } from "../lib/i18n";
@@ -97,7 +98,7 @@ export function ConfirmSheet<T>({
         >
           {symbol && (
             <span className="confirm-symbol" aria-hidden="true">
-              {symbol === "trash" ? <Trash2 size={28} strokeWidth={1.6} /> : <EyeOff size={28} strokeWidth={1.6} />}
+              {symbol === "trash" ? <Trash2 {...icon("xl")} /> : <EyeOff {...icon("xl")} />}
             </span>
           )}
           <h2>{title}</h2>

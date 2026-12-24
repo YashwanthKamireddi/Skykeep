@@ -37,6 +37,7 @@ import { startDownload } from "../lib/downloads";
 import { listen } from "@tauri-apps/api/event";
 import { RowMenu } from "../components/RowMenu";
 import { ArrowDownWideNarrow, ChevronLeft, Clock, Cloud, LayoutGrid, List, Trash2 } from "lucide-react";
+import { icon } from "../components/icon";
 import { reveal, useReveal } from "../lib/reveal";
 import { SearchField } from "../components/SearchField";
 import { keepSame } from "../lib/same";
@@ -231,7 +232,7 @@ function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered
           {/* Back to iCloud Drive, where the folder view has its enclosing folder. */}
           <span className="toolbar-group">
             <button className="tool cx-icon" aria-label={t("ui.back")} title={t("drive.icloudDrive")} onClick={onClose}>
-              <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+              <ChevronLeft {...icon("md")} aria-hidden="true" />
             </button>
           </span>
           {rows && rows.length > 0 && (
@@ -466,7 +467,7 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
         <div className="drive-tools">
           <span className="toolbar-group">
             <button className="tool cx-icon" aria-label={t("ui.back")} title={t("drive.icloudDrive")} onClick={onClose}>
-              <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+              <ChevronLeft {...icon("md")} aria-hidden="true" />
             </button>
           </span>
         </div>
@@ -2010,15 +2011,15 @@ export function DriveView() {
     <div className="dx">
       <aside className="dx-side" aria-label={t("drive.title")}>
         <button className="source-row" aria-current={!inTrash && !inRecents} onClick={() => { setInTrash(false); setInRecents(false); }}>
-          <Cloud className="dx-glyph" size={16} strokeWidth={1.8} aria-hidden="true" />
+          <Cloud {...icon("md")} className="dx-glyph" aria-hidden="true" />
           <span className="source-name">{t("drive.icloudDrive")}</span>
         </button>
         <button className="source-row" aria-current={inRecents} onClick={() => { setInTrash(false); setInRecents(true); }}>
-          <Clock className="dx-glyph" size={16} strokeWidth={1.8} aria-hidden="true" />
+          <Clock {...icon("md")} className="dx-glyph" aria-hidden="true" />
           <span className="source-name">{t("drive.recents")}</span>
         </button>
         <button className="source-row" aria-current={inTrash} onClick={() => { setInRecents(false); setInTrash(true); }}>
-          <Trash2 className="dx-glyph" size={16} strokeWidth={1.8} aria-hidden="true" />
+          <Trash2 {...icon("md")} className="dx-glyph" aria-hidden="true" />
           <span className="source-name">{t("drive.recentlyDeleted")}</span>
         </button>
         <AppFoot />
@@ -2063,7 +2064,7 @@ export function DriveView() {
         if (moving && up) void moveAll(moving, up.id);
       }}
     >
-      <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+      <ChevronLeft {...icon("md")} aria-hidden="true" />
     </button>
   );
 
@@ -2152,10 +2153,10 @@ export function DriveView() {
           <span className="toolbar-group">{upButton}</span>
           <span className="segmented toolbar-group" role="group" aria-label={t("drive.viewAs")}>
             <button className="segment cx-icon" aria-pressed={grid} aria-label={t("drive.grid")} title={t("drive.grid")} onClick={() => chooseView(true)}>
-              <LayoutGrid size={16} strokeWidth={1.75} aria-hidden="true" />
+              <LayoutGrid {...icon("md")} aria-hidden="true" />
             </button>
             <button className="segment cx-icon" aria-pressed={!grid} aria-label={t("drive.list")} title={t("drive.list")} onClick={() => chooseView(false)}>
-              <List size={16} strokeWidth={1.75} aria-hidden="true" />
+              <List {...icon("md")} aria-hidden="true" />
             </button>
           </span>
           <span className="toolbar-group">
@@ -2169,7 +2170,7 @@ export function DriveView() {
                 setSortMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
               }}
             >
-              <ArrowDownWideNarrow size={16} strokeWidth={1.75} aria-hidden="true" />
+              <ArrowDownWideNarrow {...icon("md")} aria-hidden="true" />
             </button>
             <button
               className="tool cx-icon"

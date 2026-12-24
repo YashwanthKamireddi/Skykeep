@@ -1,4 +1,5 @@
 import { TriangleAlert } from "lucide-react";
+import { icon } from "./icon";
 import type { RefusedChange } from "../lib/ipc";
 import { changeWords } from "../lib/outbox";
 import { useI18n } from "../lib/i18n";
@@ -42,7 +43,7 @@ export function Unsent({
     // In the flow, not floating like a toast: it stays until decided, and over the list it
     // would hide the rows under it for as long.
     <div className="unsent" role="alert">
-      <TriangleAlert className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />
+      <TriangleAlert {...icon("md")} className="toast-glyph" aria-hidden="true" />
       <div className="unsent-body">
         {/* Apple's reason already says what was not saved; `what` names it for a reader. */}
         <p aria-label={t("unsent.didntTake", { what: changeWords(words, r) ?? what, reason: r.reason })}>

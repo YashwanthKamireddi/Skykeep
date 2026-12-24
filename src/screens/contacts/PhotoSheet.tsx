@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../lib/i18n";
 import { ImagePlus } from "lucide-react";
+import { icon } from "../../components/icon";
 import { Portal } from "../../components/Portal";
 import { useModalFocus } from "../../lib/focus";
 
@@ -196,7 +197,7 @@ export function PhotoSheet({ hasPhoto, onDone, onRemove, onCancel }: {
               </>
             ) : (
               <button type="button" className="photo-frame-pick" onClick={() => input.current?.click()}>
-                <ImagePlus size={30} strokeWidth={1.5} aria-hidden="true" />
+                <ImagePlus {...icon("xl")} aria-hidden="true" />
                 <span>{t("contacts.photo.choose")}</span>
               </button>
             )}

@@ -12,6 +12,7 @@ import { EmptyState } from "../components/EmptyState";
 import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Camera, ChevronLeft, Minus, Plus, UserPlus, UsersRound, UserRound } from "lucide-react";
+import { icon } from "../components/icon";
 import {
   api,
   contactsApi,
@@ -1486,7 +1487,7 @@ export function ContactsView() {
           />
         )}
         <button className="side-add" onClick={() => setNaming("new")}>
-          <Plus size={15} strokeWidth={2} aria-hidden="true" />
+          <Plus {...icon("md")} aria-hidden="true" />
           {t("contacts.newList")}
         </button>
         {accountMenu && (
@@ -1524,7 +1525,7 @@ export function ContactsView() {
           <PaneTitle count={t(`contacts.count${plural(shown.length)}`, { count: shown.length })}>{openList?.name ?? openBook?.title ?? (list === ICLOUD ? t("contacts.allICloud") : t("contacts.title"))}</PaneTitle>
           <div className="contacts-head-actions">
             <button className="icon-button" aria-label={t("contacts.newContactAria")} title={t("contacts.newContactTitle")} disabled={busy} onClick={startNew}>
-              <UserPlus size={18} strokeWidth={2} aria-hidden="true" />
+              <UserPlus {...icon("lg")} aria-hidden="true" />
             </button>
             <button
               className="icon-button"
@@ -1692,7 +1693,7 @@ export function ContactsView() {
       <article className="contact-detail" aria-label={t("ui.contact")}>
         {!draft && (
           <button className="compact-back" onClick={() => { setDetail(false); setShowDupes(false); }}>
-            <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+            <ChevronLeft {...icon("lg")} aria-hidden="true" />
             <span>{t("contacts.title")}</span>
           </button>
         )}
@@ -1718,7 +1719,7 @@ export function ContactsView() {
               >
                 <Avatar contact={draft} large preview={draftPreview} />
                 <span className="contact-photo-badge" aria-hidden="true">
-                  <Camera size={13} strokeWidth={2} />
+                  <Camera {...icon("sm")} />
                 </span>
               </button>
               {(() => {
@@ -1925,7 +1926,7 @@ export function ContactsView() {
                   }}
                 >
                   <span className="contact-add-mark" aria-hidden="true">
-                    <Plus size={11} strokeWidth={3} />
+                    <Plus {...icon("sm")} />
                   </span>
                   {t("contacts.addField")}
                 </button>
@@ -2424,7 +2425,7 @@ function ListRow({
       onDrop={onDrop}
     >
       <button className="source-row notes-folder" aria-current={current} onClick={onOpen}>
-        <Glyph className="contacts-list-glyph" size={16} strokeWidth={2} aria-hidden="true" />
+        <Glyph className="contacts-list-glyph" {...icon("md")} aria-hidden="true" />
         <span className="source-name notes-folder-name">{name}</span>
         <span className="count notes-folder-count">{count || ""}</span>
       </button>
@@ -2590,7 +2591,7 @@ const predicted = (base: PostalAddress[], draft: DraftAddress[]) =>
 function RemoveField({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
     <button type="button" className="contact-remove" aria-label={label} title={label} onClick={onRemove}>
-      <Minus size={11} strokeWidth={3} aria-hidden="true" />
+      <Minus {...icon("sm")} aria-hidden="true" />
     </button>
   );
 }
