@@ -318,10 +318,23 @@
     <string name="drive_unreadable">No se ha podido leer iCloud Drive.</string>
     <string name="drive_no_app_ext">Ninguna app de este teléfono abre archivos %1$s.</string>
     <string name="drive_no_app_kind">Ninguna app de este teléfono abre este tipo de archivo.</string>
-    <string name="drive_untitled">Sin título</string>
-    <string name="drive_upload_failed">No se ha podido subir “%1$s”.</string>
     <string name="drive_upload">Subir</string>
     <string name="drive_uploading">Subiendo</string>
+    <string name="drive_uploaded">Subido a iCloud Drive</string>
+    <string name="drive_uploading_one">Subiendo a iCloud Drive</string>
+    <string name="drive_uploading_progress">Subiendo %1$d de %2$d a iCloud Drive</string>
+    <string name="drive_not_uploaded">No se pudo subir</string>
+    <string name="drive_view_options">Opciones de visualización</string>
+    <string name="drive_view_list">Lista</string>
+    <string name="drive_view_icons">Iconos</string>
+    <string name="drive_sort_name">Nombre</string>
+    <string name="drive_sort_date">Fecha</string>
+    <string name="drive_sort_size">Tamaño</string>
+    <string name="drive_sort_kind">Clase</string>
+    <string name="drive_move">Mover</string>
+    <string name="drive_download">Descargar</string>
+    <string name="drive_move_failed">El traslado de %1$s no llegó a iCloud.</string>
+    <string name="drive_download_failed">No se pudo descargar %1$s.</string>
     <plurals name="drive_items">
     <item quantity="one">%1$d elemento</item>
     <item quantity="many">%1$d elementos</item>
@@ -333,7 +346,6 @@
     <string name="drive_rename_failed">No se ha podido renombrar “%1$s” en iCloud.</string>
     <string name="drive_make_failed">No se ha podido crear “%1$s” en iCloud.</string>
     <string name="drive_storage_used">%1$s de %2$s usados</string>
-    <string name="drive_more_for">Más opciones para “%1$s”</string>
     <string name="drive_name">Nombre</string>
 
     <!-- Photos, Send to iPhone and updates -->

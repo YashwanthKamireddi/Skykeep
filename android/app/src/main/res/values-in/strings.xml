@@ -298,10 +298,23 @@
     <string name="drive_unreadable">iCloud Drive tidak dapat dibaca.</string>
     <string name="drive_no_app_ext">Tidak ada app di ponsel ini yang dapat membuka file %1$s.</string>
     <string name="drive_no_app_kind">Tidak ada app di ponsel ini yang dapat membuka jenis file ini.</string>
-    <string name="drive_untitled">Tanpa Judul</string>
-    <string name="drive_upload_failed">“%1$s” tidak dapat diunggah.</string>
     <string name="drive_upload">Unggah</string>
     <string name="drive_uploading">Mengunggah</string>
+    <string name="drive_uploaded">Diunggah ke iCloud Drive</string>
+    <string name="drive_uploading_one">Mengunggah ke iCloud Drive</string>
+    <string name="drive_uploading_progress">Mengunggah %1$d dari %2$d ke iCloud Drive</string>
+    <string name="drive_not_uploaded">Tidak dapat diunggah</string>
+    <string name="drive_view_options">Pilihan Tampilan</string>
+    <string name="drive_view_list">Daftar</string>
+    <string name="drive_view_icons">Ikon</string>
+    <string name="drive_sort_name">Nama</string>
+    <string name="drive_sort_date">Tanggal</string>
+    <string name="drive_sort_size">Ukuran</string>
+    <string name="drive_sort_kind">Jenis</string>
+    <string name="drive_move">Pindahkan</string>
+    <string name="drive_download">Unduh</string>
+    <string name="drive_move_failed">Pemindahan %1$s tidak sampai ke iCloud.</string>
+    <string name="drive_download_failed">%1$s tidak dapat diunduh.</string>
     <plurals name="drive_items">
     <item quantity="other">%1$d item</item>
     </plurals>
@@ -311,7 +324,6 @@
     <string name="drive_rename_failed">“%1$s” tidak dapat diubah namanya di iCloud.</string>
     <string name="drive_make_failed">“%1$s” tidak dapat dibuat di iCloud.</string>
     <string name="drive_storage_used">Terpakai %1$s dari %2$s</string>
-    <string name="drive_more_for">Lainnya untuk “%1$s”</string>
     <string name="drive_name">Nama</string>
 
     <!-- Photos, Send to iPhone and updates -->

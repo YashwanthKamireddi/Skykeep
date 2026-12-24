@@ -308,10 +308,23 @@
     <string name="drive_unreadable">iCloud Drive konnte nicht gelesen werden.</string>
     <string name="drive_no_app_ext">Keine App auf diesem Telefon öffnet %1$s-Dateien.</string>
     <string name="drive_no_app_kind">Keine App auf diesem Telefon öffnet diese Art von Datei.</string>
-    <string name="drive_untitled">Ohne Titel</string>
-    <string name="drive_upload_failed">„%1$s“ konnte nicht hochgeladen werden.</string>
     <string name="drive_upload">Hochladen</string>
     <string name="drive_uploading">Wird hochgeladen</string>
+    <string name="drive_uploaded">In iCloud Drive hochgeladen</string>
+    <string name="drive_uploading_one">Wird in iCloud Drive hochgeladen</string>
+    <string name="drive_uploading_progress">%1$d von %2$d wird in iCloud Drive hochgeladen</string>
+    <string name="drive_not_uploaded">Nicht hochgeladen</string>
+    <string name="drive_view_options">Darstellungsoptionen</string>
+    <string name="drive_view_list">Liste</string>
+    <string name="drive_view_icons">Symbole</string>
+    <string name="drive_sort_name">Name</string>
+    <string name="drive_sort_date">Datum</string>
+    <string name="drive_sort_size">Größe</string>
+    <string name="drive_sort_kind">Art</string>
+    <string name="drive_move">Bewegen</string>
+    <string name="drive_download">Laden</string>
+    <string name="drive_move_failed">Das Bewegen von „%1$s“ hat iCloud nicht erreicht.</string>
+    <string name="drive_download_failed">„%1$s“ konnte nicht geladen werden.</string>
     <plurals name="drive_items">
     <item quantity="one">%1$d Objekt</item>
     <item quantity="other">%1$d Objekte</item>
@@ -322,7 +335,6 @@
     <string name="drive_rename_failed">„%1$s“ konnte in iCloud nicht umbenannt werden.</string>
     <string name="drive_make_failed">„%1$s“ konnte nicht in iCloud angelegt werden.</string>
     <string name="drive_storage_used">%1$s von %2$s belegt</string>
-    <string name="drive_more_for">Mehr für „%1$s“</string>
     <string name="drive_name">Name</string>
 
     <!-- Photos, Send to iPhone and updates -->

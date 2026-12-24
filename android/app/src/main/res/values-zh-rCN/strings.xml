@@ -298,10 +298,23 @@
     <string name="drive_unreadable">无法读取 iCloud 云盘。</string>
     <string name="drive_no_app_ext">这部手机上没有能打开 %1$s 文件的应用。</string>
     <string name="drive_no_app_kind">这部手机上没有能打开此类文件的应用。</string>
-    <string name="drive_untitled">未命名</string>
-    <string name="drive_upload_failed">无法上传“%1$s”。</string>
     <string name="drive_upload">上传</string>
     <string name="drive_uploading">正在上传</string>
+    <string name="drive_uploaded">已上传到 iCloud 云盘</string>
+    <string name="drive_uploading_one">正在上传到 iCloud 云盘</string>
+    <string name="drive_uploading_progress">正在上传第 %1$d 项（共 %2$d 项）到 iCloud 云盘</string>
+    <string name="drive_not_uploaded">无法上传</string>
+    <string name="drive_view_options">显示选项</string>
+    <string name="drive_view_list">列表</string>
+    <string name="drive_view_icons">图标</string>
+    <string name="drive_sort_name">名称</string>
+    <string name="drive_sort_date">日期</string>
+    <string name="drive_sort_size">大小</string>
+    <string name="drive_sort_kind">种类</string>
+    <string name="drive_move">移动</string>
+    <string name="drive_download">下载</string>
+    <string name="drive_move_failed">移动“%1$s”未能同步到 iCloud。</string>
+    <string name="drive_download_failed">无法下载“%1$s”。</string>
     <plurals name="drive_items">
     <item quantity="other">%1$d 个项目</item>
     </plurals>
@@ -311,7 +324,6 @@
     <string name="drive_rename_failed">无法在 iCloud 中重新命名“%1$s”。</string>
     <string name="drive_make_failed">无法在 iCloud 中创建“%1$s”。</string>
     <string name="drive_storage_used">已使用 %1$s，共 %2$s</string>
-    <string name="drive_more_for">“%1$s”的更多选项</string>
     <string name="drive_name">名称</string>
 
     <!-- Photos, Send to iPhone and updates -->
