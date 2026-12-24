@@ -501,7 +501,8 @@ export const api = {
   ) => invoke<string>("note_save", { guid, body, base, runs, baseRuns }),
   noteCreate: (folderGuid: string | null, body: string) =>
     invoke<string>("note_create", { folderGuid, body }),
-  noteDelete: (guid: string) => invoke<void>("note_delete", { guid }),
+  /** `shownIn`: the folder the note was listed or opened in (null for Notes' own); Delete Now only from Recently Deleted. */
+  noteDelete: (guid: string, shownIn: string | null) => invoke<void>("note_delete", { guid, shownIn }),
   noteMove: (guid: string, folderGuid: string | null) =>
     invoke<void>("note_move", { guid, folderGuid }),
 
