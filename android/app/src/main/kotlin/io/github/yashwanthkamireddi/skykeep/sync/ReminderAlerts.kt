@@ -18,7 +18,8 @@ import io.github.yashwanthkamireddi.skykeep.R
 /**
  * A reminder's alert at its time, as an iPhone rings one: set from the library after every sync
  * and every change made here, for the next reminder due; when it fires, every reminder due by
- * then is said once, each with Completed, and the next alert set. Reset after a restart (Android
+ * then is said once, each with Completed, Remind Me in 1 Hour and Remind Me Tomorrow (the iPhone's
+ * own), and the next alert set. Reset after a restart (Android
  * forgets alarms). An all-day reminder is said at 9 AM, as Apple's are.
  */
 object ReminderAlerts {
@@ -26,6 +27,8 @@ object ReminderAlerts {
   private const val PREFS = "reminder-alerts"
   private const val ACTION_FIRE = "io.github.yashwanthkamireddi.skykeep.REMINDER_DUE"
   private const val ACTION_DONE = "io.github.yashwanthkamireddi.skykeep.REMINDER_DONE"
+  private const val ACTION_HOUR = "io.github.yashwanthkamireddi.skykeep.REMINDER_SNOOZE_HOUR"
+  private const val ACTION_TOMORROW = "io.github.yashwanthkamireddi.skykeep.REMINDER_SNOOZE_TOMORROW"
   private const val ALL_DAY_AT_SECONDS = 9 * 3600L
 
   /** When a reminder is said: its time, or 9 AM on its day for an all-day one. */
@@ -79,10 +82,43 @@ object ReminderAlerts {
    */
   internal fun exactAllowed(sdk: Int, canExact: () -> Boolean): Boolean = sdk < Build.VERSION_CODES.S || canExact()
 
+  /** Remind Me later, as an iPhone's alert offers it. */
+  internal enum class Snooze {
+    /** Remind Me in 1 Hour. */
+    Hour,
+
+    /** Remind Me Tomorrow: this time tomorrow. */
+    Tomorrow,
+  }
+
+  /** When a reminder snoozed at [now] is due again, to the minute (Unix seconds). */
+  internal fun snoozedTo(snooze: Snooze, now: java.time.ZonedDateTime): Long {
+    val minute = now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+    return when (snooze) {
+      Snooze.Hour -> minute.plusHours(1)
+      Snooze.Tomorrow -> minute.plusDays(1)
+    }.toEpochSecond()
+  }
+
+  /**
+   * Snoozed: the reminder's own date moved to the new time (no longer all day), through the same
+   * edit its details sheet sends, so it syncs and every device has it due then, as the iPhone
+   * moves it. [edit] is the engine's reminderEdit (a test's in a test).
+   */
+  internal fun snooze(guid: String, snooze: Snooze, now: java.time.ZonedDateTime, edit: (String, uniffi.quince_mobile.REdit) -> Unit) {
+    edit(guid, io.github.yashwanthkamireddi.skykeep.ui.reminders.ReminderActions.change(dueAt = snoozedTo(snooze, now), allDay = false))
+  }
+
   /** What the receiver does with what it is sent. */
   internal enum class Handling {
     /** Completed pressed on an alert. */
     Done,
+
+    /** Remind Me in 1 Hour pressed on an alert. */
+    SnoozeHour,
+
+    /** Remind Me Tomorrow pressed on an alert. */
+    SnoozeTomorrow,
 
     /**
      * The alert's time came, or every alert is set again: after a restart or an update of
@@ -99,6 +135,8 @@ object ReminderAlerts {
   /** The receiver's actions, as AndroidManifest.xml lists them for it (and the two of its own). */
   internal fun handling(action: String?): Handling = when (action) {
     ACTION_DONE -> Handling.Done
+    ACTION_HOUR -> Handling.SnoozeHour
+    ACTION_TOMORROW -> Handling.SnoozeTomorrow
     ACTION_FIRE,
     Intent.ACTION_BOOT_COMPLETED,
     Intent.ACTION_MY_PACKAGE_REPLACED,
@@ -135,6 +173,10 @@ object ReminderAlerts {
         context, id, Intent(context, ReminderAlertReceiver::class.java).setAction(ACTION_DONE).putExtra("guid", r.guid),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
+      fun later(action: String) = PendingIntent.getBroadcast(
+        context, id, Intent(context, ReminderAlertReceiver::class.java).setAction(action).putExtra("guid", r.guid),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
       val note = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_reminders)
         .setContentTitle(r.title.ifBlank { context.getString(R.string.alert_untitled) })
@@ -144,6 +186,8 @@ object ReminderAlerts {
         .setContentIntent(open)
         .setAutoCancel(true)
         .addAction(0, context.getString(R.string.alert_completed), done)
+        .addAction(0, context.getString(R.string.alert_in_an_hour), later(ACTION_HOUR))
+        .addAction(0, context.getString(R.string.alert_tomorrow), later(ACTION_TOMORROW))
         .build()
       runCatching { manager.notify(id, note) }
       edit.putBoolean(key, true)
@@ -170,16 +214,28 @@ object ReminderAlerts {
   /** Completed from the alert: ticked in the library at once, sent with a Reminders sync. */
   internal fun onDone(context: Context, guid: String) {
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(context)
-    // A tick that can't be recorded leaves the alert up, so it can be pressed again or opened,
+    answered(context, guid, "Completed") { engine.reminderTick(guid, true) }
+  }
+
+  /** Remind Me later from the alert: the reminder due again then, in the library at once, sent with a Reminders sync. */
+  internal fun onSnooze(context: Context, guid: String, snooze: Snooze) {
+    val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(context)
+    answered(context, guid, "Remind Me later") {
+      snooze(guid, snooze, java.time.ZonedDateTime.now()) { g, e -> engine.reminderEdit(g, e) }
+    }
+  }
+
+  /** An alert's button answered: [write] recorded, the alert taken down, the change sent and the next alert set. */
+  private fun answered(context: Context, guid: String, what: String, write: () -> Unit) {
+    // A change that can't be recorded leaves the alert up, so it can be pressed again or opened,
     // and says why in the log; it is never dropped quietly.
-    val ticked = runCatching { engine.reminderTick(guid, true) }
-    ticked.exceptionOrNull()?.let {
-      android.util.Log.w("Skykeep", "Completed from an alert wasn't recorded: ${(it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it}")
+    runCatching(write).exceptionOrNull()?.let {
+      android.util.Log.w("Skykeep", "$what from an alert wasn't recorded: ${(it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it}")
       return
     }
     NotificationManagerCompat.from(context).cancel(guid.hashCode())
     val account = io.github.yashwanthkamireddi.skykeep.ui.phoneAccount(context)
-    if (account == null) android.util.Log.w("Skykeep", "Completed from an alert: no account to sync")
+    if (account == null) android.util.Log.w("Skykeep", "$what from an alert: no account to sync")
     account?.let {
       ContentResolver.requestSync(it, REMINDERS_AUTHORITY, Bundle().apply {
         putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
@@ -199,7 +255,7 @@ object ReminderAlerts {
 }
 
 /**
- * The alert's time, Completed pressed on one, or every alert set again (ReminderAlerts.Handling:
+ * The alert's time, Completed or Remind Me later pressed on one, or every alert set again (ReminderAlerts.Handling:
  * a restart, an update, the clock or time zone changed, exact alarms allowed).
  */
 class ReminderAlertReceiver : BroadcastReceiver() {
@@ -211,6 +267,8 @@ class ReminderAlertReceiver : BroadcastReceiver() {
       try {
         when (handling) {
           ReminderAlerts.Handling.Done -> intent.getStringExtra("guid")?.let { ReminderAlerts.onDone(context, it) }
+          ReminderAlerts.Handling.SnoozeHour -> intent.getStringExtra("guid")?.let { ReminderAlerts.onSnooze(context, it, ReminderAlerts.Snooze.Hour) }
+          ReminderAlerts.Handling.SnoozeTomorrow -> intent.getStringExtra("guid")?.let { ReminderAlerts.onSnooze(context, it, ReminderAlerts.Snooze.Tomorrow) }
           ReminderAlerts.Handling.Alert -> ReminderAlerts.onFire(context)
           ReminderAlerts.Handling.Ignore -> Unit
         }

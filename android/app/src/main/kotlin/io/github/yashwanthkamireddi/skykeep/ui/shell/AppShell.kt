@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -70,6 +72,9 @@ import io.github.yashwanthkamireddi.skykeep.ui.account.ServicePage
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalBottomBar
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalFullScreen
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalTopTaps
+import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalUndo
+import io.github.yashwanthkamireddi.skykeep.ui.kit.UndoCenter
+import io.github.yashwanthkamireddi.skykeep.ui.kit.UndoSnackbar
 import io.github.yashwanthkamireddi.skykeep.ui.phoneAccount
 import io.github.yashwanthkamireddi.skykeep.ui.rememberAccess
 import io.github.yashwanthkamireddi.skykeep.ui.rememberNotSent
@@ -269,7 +274,11 @@ fun MainScreens(
   val fade = fading(Motion.effectsDefault<Float>())
   val nudge = with(LocalDensity.current) { 8.dp.roundToPx() }
 
-  CompositionLocalProvider(LocalFullScreen provides full, LocalShell provides shell) {
+  // Undo for what was just removed, over the bar of whichever page is shown (a note deleted in
+  // its editor offers Undo on the folder it goes back to).
+  val undo = remember { UndoCenter(io.github.yashwanthkamireddi.skykeep.sync.Work.scope) }
+
+  CompositionLocalProvider(LocalFullScreen provides full, LocalShell provides shell, LocalUndo provides undo) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
       val wide = maxWidth >= RAIL_FROM
       Row(Modifier.fillMaxSize()) {
@@ -314,6 +323,7 @@ fun MainScreens(
             )
             SkyNavBar(tab, Modifier.align(Alignment.BottomCenter), onSelect = ::select, onSearch = ::search)
           }
+          UndoSnackbar(undo, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = barSpace))
         }
       }
     }

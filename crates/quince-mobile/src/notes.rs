@@ -401,6 +401,17 @@ impl Account {
         })
     }
 
+    /// Undo a delete made here: the note back in `folder_guid`, where it was. Not sent yet,
+    /// the delete is taken off the queue and Apple never hears of it; sent, a move back
+    /// follows it.
+    pub fn note_undelete(
+        &self,
+        guid: String,
+        folder_guid: Option<String>,
+    ) -> Result<(), EngineError> {
+        self.with_notes(|l| shared::record_note_restore(l, &guid, folder_guid))
+    }
+
     /// A new folder at the top of Notes, made at Apple and read back, as the desktop makes one.
     pub fn note_folder_create(&self, title: String) -> Result<(), EngineError> {
         let (http, root, params) = self.notes_context()?;

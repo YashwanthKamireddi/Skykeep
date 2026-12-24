@@ -607,4 +607,14 @@
         <item quantity="one">Sisa 1 menit</item>
         <item quantity="other">Sisa %1$d menit</item>
     </plurals>
+    <string name="notes_deleted">Dipindahkan ke Baru Dihapus</string>
+    <string name="notes_not_deleted">Catatan ini tidak dapat dihapus.</string>
+    <string name="notes_delete_now_body">Catatan akan dihapus dari semua perangkat Anda. Tindakan ini tidak dapat diurungkan.</string>
+    <string name="reminders_deleted">Pengingat dihapus</string>
+    <string name="reminders_unflag">Hapus Tanda</string>
+    <string name="reminders_details">Detail</string>
+    <string name="reminders_this_weekend">Akhir Pekan Ini</string>
+    <string name="reminders_next_week">Minggu Depan</string>
+    <string name="alert_in_an_hour">Ingatkan dalam 1 Jam</string>
+    <string name="alert_tomorrow">Ingatkan Besok</string>
 </resources>

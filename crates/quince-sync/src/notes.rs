@@ -312,6 +312,38 @@ pub fn record_note_delete(
     })
 }
 
+/// A note deleted here brought back with Undo, to `folder` (where it was). A delete not sent
+/// yet is taken off the queue and the note put back where it was, so Apple never hears of it;
+/// one already on its way is followed by a move back, as Recover moves one. Shown at once
+/// either way.
+pub fn record_note_restore(
+    library: &mut Library,
+    guid: &str,
+    folder: Option<String>,
+) -> quince_core::Result<()> {
+    let withdrawn = library.atomically(|l| -> quince_core::Result<bool> {
+        let Some(p) = l.outbox_waiting(NOTES, guid, "delete")?.into_iter().last() else {
+            return Ok(false);
+        };
+        let Ok(d) = serde_json::from_str::<NoteDelete>(&p.payload) else {
+            return Ok(false);
+        };
+        // Deleted for good from Recently Deleted: never undone here.
+        if d.from_folder.as_deref() == Some(quince_core::notes::TRASH_FOLDER) {
+            return Ok(true);
+        }
+        if !l.outbox_withdraw(p.id)? {
+            return Ok(false);
+        }
+        l.set_note_folder(guid, d.from_folder.as_deref())?;
+        Ok(true)
+    })?;
+    if withdrawn {
+        return Ok(());
+    }
+    record_note_move(library, guid, folder)
+}
+
 /// Delete pressed on a note shown in `shown_in` (its folder as the screen listed or opened it;
 /// none for Notes' own folder). Shown in Recently Deleted, it is Delete Now, recorded as
 /// [`record_note_delete`] records it. Shown anywhere else, it asks for Recently Deleted: a note
@@ -671,6 +703,77 @@ mod tests {
                 Some(TRASH_FOLDER.into())
             ],
             "the move, then Delete Now"
+        );
+    }
+
+    fn library_with_note_in(folder: &str) -> (Library, Note) {
+        let mut l = Library::in_memory().unwrap();
+        let folders: Vec<NoteFolder> = [folder, TRASH_FOLDER]
+            .iter()
+            .map(|g| NoteFolder {
+                guid: (*g).into(),
+                title: (*g).into(),
+                sort_order: 0,
+                parent_guid: None,
+                shared_by: None,
+            })
+            .collect();
+        l.put_note_folders(&folders).unwrap();
+        let note = Note {
+            guid: "Note/A".into(),
+            folder_guid: Some(folder.into()),
+            title: "Milk".into(),
+            snippet: None,
+            body: Some("Milk".into()),
+            locked: false,
+            pinned: false,
+            created_at: None,
+            modified_at: None,
+            editable: true,
+            etag: None,
+            runs: None,
+            shared_by: None,
+        };
+        l.put_notes(std::slice::from_ref(&note)).unwrap();
+        (l, note)
+    }
+
+    /// Undo of a delete not sent yet: the note is back in its folder at once and the delete is
+    /// taken off the queue, so Apple never hears of it.
+    #[test]
+    fn undo_before_the_delete_is_sent_takes_it_back() {
+        let (mut l, note) = library_with_note_in("Folder/work");
+        record_note_delete(&mut l, &note).unwrap();
+        assert_eq!(
+            l.note("Note/A").unwrap().unwrap().folder_guid.as_deref(),
+            Some(TRASH_FOLDER)
+        );
+        record_note_restore(&mut l, "Note/A", Some("Folder/work".into())).unwrap();
+        assert_eq!(
+            l.note("Note/A").unwrap().unwrap().folder_guid.as_deref(),
+            Some("Folder/work"),
+            "back where it was"
+        );
+        assert!(
+            l.outbox_pending(NOTES).unwrap().is_empty(),
+            "nothing left to send"
+        );
+    }
+
+    /// Undo of a delete already sent: a move back follows it to Apple.
+    #[test]
+    fn undo_after_the_delete_is_sent_moves_it_back() {
+        let (mut l, note) = library_with_note_in("Folder/work");
+        record_note_delete(&mut l, &note).unwrap();
+        let sent = l.outbox_pending(NOTES).unwrap().remove(0);
+        l.outbox_done(sent.id).unwrap();
+        record_note_restore(&mut l, "Note/A", Some("Folder/work".into())).unwrap();
+        let queued = l.outbox_pending(NOTES).unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].kind, "move");
+        assert_eq!(
+            l.note("Note/A").unwrap().unwrap().folder_guid.as_deref(),
+            Some("Folder/work")
         );
     }
 
