@@ -39,7 +39,150 @@ pub const WAKE: &str = "--connections";
 /// unused for three months).
 const TIDY_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
 
+const DAV_USERNAME: &str = "skykeep";
+
 static BROKER: OnceLock<Arc<Broker<AppHost>>> = OnceLock::new();
+
+struct DavState {
+    server: Option<quince_connect::dav_server::DavServer>,
+    configured_port: u16,
+    last_error: Option<String>,
+}
+
+static DAV: Mutex<DavState> = Mutex::new(DavState {
+    server: None,
+    configured_port: broker::DEFAULT_DAV_PORT,
+    last_error: None,
+});
+
+fn dav_url(port: u16) -> String {
+    format!(
+        "http://127.0.0.1:{port}{}",
+        quince_connect::dav_proto::DAV_ROOT
+    )
+}
+
+fn read_dav_port(l: &quince_core::Library) -> u16 {
+    l.state(broker::DAV_PORT_STATE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|s| s.parse::<u16>().ok())
+        .filter(|&p| p >= 1024)
+        .unwrap_or(broker::DEFAULT_DAV_PORT)
+}
+
+fn dav_bind_error(port: u16, e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::AddrInUse {
+        format!("Port {port} is already in use by another program. Choose another port.")
+    } else {
+        format!("Could not listen on port {port}: {e}")
+    }
+}
+
+async fn stop_dav_server() {
+    let old = {
+        let mut state = lock(&DAV);
+        state.last_error = None;
+        state.server.take()
+    };
+    if let Some(server) = old {
+        server.shutdown().await;
+    }
+}
+
+/// Bind the loopback CalDAV server iff at least one live `Kind::Dav` connection exists; stop it
+/// otherwise. Safe to call on startup, add, remove, account switch, and port change.
+async fn sync_dav_server(app: &AppHandle) -> DavStatus {
+    let (port, has_live_dav) = library(app)
+        .read(|l| {
+            let port = read_dav_port(l);
+            let live = l
+                .connections()?
+                .into_iter()
+                .any(|c| c.kind == Kind::Dav && c.removed_at.is_none());
+            Ok((port, live))
+        })
+        .await
+        .unwrap_or((broker::DEFAULT_DAV_PORT, false));
+
+    if !has_live_dav {
+        let old = {
+            let mut state = lock(&DAV);
+            state.configured_port = port;
+            state.last_error = None;
+            state.server.take()
+        };
+        if let Some(old) = old {
+            old.shutdown().await;
+        }
+        return DavStatus {
+            port,
+            running: false,
+            url: dav_url(port),
+            error: None,
+        };
+    }
+
+    let old = {
+        let mut state = lock(&DAV);
+        state.configured_port = port;
+        if state.server.as_ref().is_some_and(|s| s.port() == port) {
+            state.last_error = None;
+            return DavStatus {
+                port,
+                running: true,
+                url: dav_url(port),
+                error: None,
+            };
+        }
+        state.server.take()
+    };
+    if let Some(old) = old {
+        old.shutdown().await;
+    }
+
+    let Some(b) = BROKER.get() else {
+        let error = "Connections aren't running yet. Try again in a moment.".to_string();
+        lock(&DAV).last_error = Some(error.clone());
+        return DavStatus {
+            port,
+            running: false,
+            url: dav_url(port),
+            error: Some(error),
+        };
+    };
+
+    match quince_connect::dav_server::DavServer::bind(Arc::clone(b), port) {
+        Ok(server) => {
+            let replaced = {
+                let mut state = lock(&DAV);
+                state.configured_port = port;
+                state.last_error = None;
+                state.server.replace(server)
+            };
+            if let Some(replaced) = replaced {
+                replaced.shutdown().await;
+            }
+            DavStatus {
+                port,
+                running: true,
+                url: dav_url(port),
+                error: None,
+            }
+        }
+        Err(e) => {
+            let error = dav_bind_error(port, &e);
+            quiet!("connections: CalDAV server could not listen on port {port}: {e}");
+            lock(&DAV).last_error = Some(error.clone());
+            DavStatus {
+                port,
+                running: false,
+                url: dav_url(port),
+                error: Some(error),
+            }
+        }
+    }
+}
 
 /// The broker's view of the app.
 pub struct AppHost {
@@ -230,6 +373,7 @@ pub fn serve(app: &AppHandle, library_dir: &std::path::Path) {
         if any {
             listen();
         }
+        sync_dav_server(&app).await;
         drop(app);
         loop {
             broker.tidy().await;
@@ -257,6 +401,7 @@ fn listen() {
 /// Signing out: whatever waits for the person is denied, and every connection forgotten, so
 /// no program keeps a way in — whether or not the account's copy stays on this computer.
 pub async fn signed_out(app: &AppHandle) {
+    stop_dav_server().await;
     if let Some(b) = BROKER.get() {
         b.deny_all_waiting().await;
     }
@@ -264,11 +409,22 @@ pub async fn signed_out(app: &AppHandle) {
     app.emit(CHANGED, ()).ok();
 }
 
-/// The library is about to be set aside for another account's: whatever waits is denied.
+/// The library is about to be set aside for another account's: whatever waits is denied, and the
+/// local CalDAV listener stops so the previous account's door does not stay open.
 pub async fn account_changing() {
+    stop_dav_server().await;
     if let Some(b) = BROKER.get() {
         b.deny_all_waiting().await;
     }
+}
+
+/// Another account's library is now in place: bring the local CalDAV listener in line with it.
+pub async fn account_changed(app: &AppHandle) {
+    if BROKER.get().is_none() {
+        return;
+    }
+    let _ = sync_dav_server(app).await;
+    app.emit(CHANGED, ()).ok();
 }
 
 /// `skykeep mcp`: the stdio MCP server, until the AI app closes it. Answers the exit code.
@@ -334,14 +490,19 @@ pub struct ConnectionView {
 }
 
 fn view(client: Client) -> ConnectionView {
-    use quince_connect::policy::{decide, Verb};
+    use quince_connect::policy::{decide_for_kind, Verb};
     let can = quince_core::connections::SERVICES
         .iter()
         .map(|s| {
             let level = client.level(s);
             let verbs = Verb::ALL
                 .iter()
-                .map(|v| (v.as_str(), decide(level, *v, client.ask_changes)))
+                .map(|v| {
+                    (
+                        v.as_str(),
+                        decide_for_kind(client.kind, level, *v, client.ask_changes),
+                    )
+                })
                 .collect();
             (*s, verbs)
         })
@@ -364,7 +525,29 @@ pub async fn connections_list(app: AppHandle) -> UiResult<Vec<ConnectionView>> {
 #[serde(rename_all = "camelCase")]
 pub struct Added {
     connection: ConnectionView,
-    setup: Setup,
+    setup: Option<Setup>,
+    dav: Option<DavSetup>,
+}
+
+/// What a CalDAV app is given to connect on this computer, shown once: the password is in it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DavSetup {
+    url: String,
+    username: &'static str,
+    password: String,
+    port: u16,
+    error: Option<String>,
+}
+
+/// Status of the loopback-only CalDAV server.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DavStatus {
+    port: u16,
+    running: bool,
+    url: String,
+    error: Option<String>,
 }
 
 /// What the person copies into the AI app. Skykeep never writes another app's files.
@@ -488,31 +671,61 @@ fn setup(key: &str) -> Setup {
 }
 
 /// Add a connection named `name` (the person's own name for it, never one the program
-/// claims). Starts with every service Off. AI apps only for now: a calendar app's door
-/// (CalDAV) isn't built yet.
+/// claims). Starts with every service Off. Supports AI apps (`"mcp"`) and local CalDAV apps
+/// (`"dav"`, Reminders only).
 #[tauri::command]
 pub async fn connections_add(app: AppHandle, name: String, kind: String) -> UiResult<Added> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 60 {
         return Err("A connection needs a name of 1 to 60 characters.".into());
     }
-    if kind != "mcp" {
-        return Err("Only AI apps can be connected so far.".into());
-    }
+    let kind = match kind.as_str() {
+        "mcp" => Kind::Mcp,
+        "dav" => Kind::Dav,
+        _ => return Err("Only AI apps and CalDAV apps can be connected so far.".into()),
+    };
     let (id, key) = broker::new_key();
     let client = {
         let mut l = library(&app).lock().await;
-        l.connection_add(&id, name, Kind::Mcp, &broker::key_hash(&key), now())
+        l.connection_add(&id, name, kind, &broker::key_hash(&key), now())
             .map_err(|e| e.to_string())?;
+        if kind == Kind::Dav {
+            l.connection_set_options(
+                &id,
+                &Options {
+                    ask_changes: Some(false),
+                    ask_after_others: Some(false),
+                    change_limit: None,
+                    pause_unused: None,
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        }
         l.connection(&id)
             .map_err(|e| e.to_string())?
             .ok_or("The connection could not be read back.")?
     };
+    if kind == Kind::Dav {
+        let status = sync_dav_server(&app).await;
+        app.emit(CHANGED, ()).ok();
+        return Ok(Added {
+            connection: view(client),
+            setup: None,
+            dav: Some(DavSetup {
+                url: status.url,
+                username: DAV_USERNAME,
+                password: key,
+                port: status.port,
+                error: status.error,
+            }),
+        });
+    }
     listen();
     app.emit(CHANGED, ()).ok();
     Ok(Added {
         connection: view(client),
-        setup: setup(&key),
+        setup: Some(setup(&key)),
+        dav: None,
     })
 }
 
@@ -568,17 +781,35 @@ pub async fn connections_set_level(
     level: String,
 ) -> UiResult<ConnectionView> {
     let level = Level::parse(&level).ok_or("A level is off, read, add or full.")?;
+    if service != "reminders" {
+        let target = id.clone();
+        let is_dav = library(&app)
+            .read(move |l| l.connection(&target))
+            .await
+            .map_err(|e| e.to_string())?
+            .is_some_and(|c| c.kind == Kind::Dav);
+        if is_dav {
+            return Err("CalDAV connections only access Reminders.".into());
+        }
+    }
     change(&app, &id, |l| l.connection_set_level(&id, &service, level)).await
 }
 
-/// Ask First and Limits.
+/// Ask First and Limits. `Kind::Dav` connections never block on approval cards.
 #[tauri::command]
 pub async fn connections_set_options(
     app: AppHandle,
     id: String,
-    options: Options,
+    mut options: Options,
 ) -> UiResult<ConnectionView> {
-    change(&app, &id, |l| l.connection_set_options(&id, &options)).await
+    change(&app, &id, |l| {
+        if l.connection(&id)?.is_some_and(|c| c.kind == Kind::Dav) {
+            options.ask_changes = Some(false);
+            options.ask_after_others = Some(false);
+        }
+        l.connection_set_options(&id, &options)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -613,8 +844,83 @@ pub async fn connections_remove(app: AppHandle, id: String) -> UiResult<()> {
         .await
         .connection_remove(&id, now())
         .map_err(|e| e.to_string())?;
+    sync_dav_server(&app).await;
     app.emit(CHANGED, ()).ok();
     Ok(())
+}
+
+/// Current state of the loopback-only CalDAV server.
+#[tauri::command]
+pub async fn connections_dav_status(app: AppHandle) -> UiResult<DavStatus> {
+    let port = library(&app)
+        .read(|l| Ok(read_dav_port(l)))
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut state = lock(&DAV);
+    state.configured_port = port;
+    let active_port = state.server.as_ref().map_or(port, |s| s.port());
+    let running = state.server.as_ref().is_some_and(|s| s.port() == port);
+    Ok(DavStatus {
+        port: active_port,
+        running,
+        url: dav_url(active_port),
+        error: state.last_error.clone(),
+    })
+}
+
+/// Change the loopback CalDAV server port, persist it per computer (`settings.dav_port`), and
+/// rebind immediately when a live `Kind::Dav` connection exists.
+#[tauri::command]
+pub async fn connections_dav_set_port(app: AppHandle, port: u16) -> UiResult<DavStatus> {
+    if port < 1024 {
+        return Err("Choose a port between 1024 and 65535.".into());
+    }
+    let has_live_dav = library(&app)
+        .read(|l| {
+            Ok(l.connections()?
+                .into_iter()
+                .any(|c| c.kind == Kind::Dav && c.removed_at.is_none()))
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    let running = if has_live_dav {
+        let already = lock(&DAV).server.as_ref().is_some_and(|s| s.port() == port);
+        if !already {
+            let b = broker()?;
+            let new_server = match quince_connect::dav_server::DavServer::bind(Arc::clone(b), port)
+            {
+                Ok(server) => server,
+                Err(e) => return Err(dav_bind_error(port, &e)),
+            };
+            let old = {
+                let mut state = lock(&DAV);
+                state.configured_port = port;
+                state.last_error = None;
+                state.server.replace(new_server)
+            };
+            if let Some(old) = old {
+                old.shutdown().await;
+            }
+        }
+        true
+    } else {
+        let mut state = lock(&DAV);
+        state.configured_port = port;
+        state.last_error = None;
+        false
+    };
+    library(&app)
+        .lock()
+        .await
+        .set_state(broker::DAV_PORT_STATE_KEY, &port.to_string())
+        .map_err(|e| e.to_string())?;
+    app.emit(CHANGED, ()).ok();
+    Ok(DavStatus {
+        port,
+        running,
+        url: dav_url(port),
+        error: None,
+    })
 }
 
 /// The changes waiting for the person, as cards.

@@ -454,6 +454,8 @@ macro_rules! with_commands {
                 connections::connections_activity,
                 connections::connections_undo,
                 connections::connections_clear_activity,
+                connections::connections_dav_status,
+                connections::connections_dav_set_port,
         ]
     };
 }
