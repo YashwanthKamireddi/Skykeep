@@ -46,14 +46,15 @@
   text-align: center;
 }
 
-/* The icon's own grid leaves a margin round the tile, so it is drawn a little larger than
-   the tile is meant to look. */
+/* The icon at the size its pictures are drawn for (Mark), its grid's margin round the tile,
+   and the soft shadow an icon casts in a Mac's Finder. */
 .mark {
-  width: 80px;
-  height: 80px;
-  margin: 0 auto 14px;
+  width: 100px;
+  height: 100px;
+  margin: -8px auto 6px;
   display: block;
   user-select: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.22));
 }
 
 /* Type scale: 22 title, 15 fields and the button, 13 lede and messages, 12 footnotes,
