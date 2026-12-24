@@ -24,7 +24,7 @@ thiserror = "2"
 # The Apple Account password wiped from memory once used (session.rs, `kept_password`).
 zeroize = "1"
 # Looking up Apple's hosts for the client's own resolver (AppleOnly).
-tokio = { workspace = true, features = ["net", "time"] }
+tokio = { workspace = true, features = ["net", "sync", "time"] }
 # The updater's client (releases.rs), locked like Apple's: the reqwest the Tauri updater plugin
 # is built on, with no TLS of its own — the plugin's (rustls on ring) is the one compiled.
 reqwest_releases = { package = "reqwest", version = "0.13", default-features = false, features = ["rustls-no-provider"] }

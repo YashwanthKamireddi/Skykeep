@@ -1457,7 +1457,7 @@ async fn auth_resume(app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<&
         return Ok("library");
     }
     let outcome = {
-        let mut client = auth.client.lock().await;
+        let mut client = changing_session(&auth.client).await;
         // Another window took the session up while this one waited for it (each window asks
         // as it opens): asking Apple again would only be a second wait.
         if LIVE.load(Ordering::SeqCst) {
@@ -1515,11 +1515,11 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
     static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     // And once per wait at icloud.com, apart from a lapse: one never hides the other.
     static TOLD_ICLOUD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let mut guard = client.lock().await;
     // The heartbeat, and the resume when Apple says the session lapsed, shared with the phone
-    // and never hammering Apple (quince_auth::keep).
+    // and never hammering Apple (quince_auth::keep), with the client unlocked while Apple
+    // answers: held across the request, every command and folder listing waited behind it.
     use quince_auth::Kept;
-    let kept = guard.ensure_session().await;
+    let (kept, mut guard) = quince_auth::keep::ensure_session(client).await;
     match kept {
         Kept::SignedOut => {}
         // Apple wants a code before it trusts this computer again. None has been asked for:
@@ -1566,7 +1566,9 @@ async fn keep_signed_in(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>) -> 
             // — one request every few minutes, and only while they are waiting. The session
             // and password stay as they are: signing in again would meet the same terms.
             if guard.waits_on_icloud_com() {
-                let _ = guard.refresh_account().await;
+                drop(guard);
+                let _ = quince_auth::keep::refresh_account(client).await;
+                guard = client.lock().await;
             }
             if guard.waits_on_icloud_com() {
                 // The window shows its own page for it; the desktop is told once, for someone
@@ -2128,6 +2130,37 @@ fn said(e: quince_auth::Error) -> String {
     e.to_string()
 }
 
+/// The client held for a step that changes whose session this is: a sign-in, a code, a
+/// sign-out, a resume. Taken after the session's look lock ([`Client::looking`]), so a look
+/// asking Apple with the client unlocked (`quince_auth::keep::ensure_session`) is never
+/// answered onto a session other than the one it asked about. Dropped, both go.
+struct SessionChange<'a> {
+    client: tokio::sync::MutexGuard<'a, Client>,
+    _looking: tokio::sync::OwnedMutexGuard<()>,
+}
+
+impl std::ops::Deref for SessionChange<'_> {
+    type Target = Client;
+    fn deref(&self) -> &Client {
+        &self.client
+    }
+}
+
+impl std::ops::DerefMut for SessionChange<'_> {
+    fn deref_mut(&mut self) -> &mut Client {
+        &mut self.client
+    }
+}
+
+async fn changing_session(client: &Mutex<Client>) -> SessionChange<'_> {
+    let looking = client.lock().await.looking();
+    let _looking = looking.lock_owned().await;
+    SessionChange {
+        client: client.lock().await,
+        _looking,
+    }
+}
+
 /// This process holds a signed-in session, its library claimed: a window opened now (an app's
 /// own, from the tray or its launcher) is told so at once. Asking Apple again first, behind the
 /// sign-in lock a running sync may hold, kept every app window waiting about five seconds.
@@ -2147,7 +2180,7 @@ async fn auth_sign_in(
     }
     let _guard = InFlight(&auth.signing_in);
 
-    let mut client = auth.client.lock().await;
+    let mut client = changing_session(&auth.client).await;
     match client.sign_in(&apple_id, &password).await {
         Ok(SignInOutcome::Complete) => {
             signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
@@ -2166,7 +2199,7 @@ async fn auth_submit_code(
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
 ) -> UiResult<()> {
-    let mut client = auth.client.lock().await;
+    let mut client = changing_session(&auth.client).await;
     client.submit_two_factor(&code).await.map_err(said)?;
     signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
     drop(client);
@@ -2189,7 +2222,7 @@ async fn auth_use_security_key(app: tauri::AppHandle, auth: State<'_, Auth>) -> 
     let answer = tauri::async_runtime::spawn_blocking(move || quince_auth::fido::assert(&asked))
         .await
         .map_err(|e| e.to_string())??;
-    let mut client = auth.client.lock().await;
+    let mut client = changing_session(&auth.client).await;
     client
         .submit_security_key(&req, &answer)
         .await
@@ -2242,7 +2275,7 @@ async fn auth_submit_sms_code(
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
 ) -> UiResult<()> {
-    let mut client = auth.client.lock().await;
+    let mut client = changing_session(&auth.client).await;
     client
         .submit_sms_code(phone_id, &code)
         .await
@@ -2411,7 +2444,7 @@ async fn auth_sign_out(keep: bool, app: tauri::AppHandle, auth: State<'_, Auth>)
     tauri::async_runtime::spawn_blocking(move || mount::forget(&leaving))
         .await
         .map_err(|e| e.to_string())?;
-    let mut client = auth.client.lock().await;
+    let mut client = changing_session(&auth.client).await;
     // Whatever the keyring says, the rest of signing out goes ahead: returning here left the
     // account's data on the computer. A locked keyring is erased once it answers (the store
     // notes the sign-out as owed and reads nothing until then); its trouble is told at the end.
@@ -2502,9 +2535,11 @@ async fn account_refresh(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<AccountInfo> {
+    quince_auth::keep::refresh_account(&auth.client)
+        .await
+        .map_err(|e| e.to_string())?;
     let waiting = {
-        let mut client = auth.client.lock().await;
-        client.refresh_account().await.map_err(|e| e.to_string())?;
+        let client = auth.client.lock().await;
         *auth
             .known
             .lock()
@@ -2578,20 +2613,23 @@ fn spawn_heartbeat(client: Arc<Mutex<Client>>) {
         let mut lapsed: Option<Option<String>> = None;
         loop {
             tokio::time::sleep(INTERVAL).await;
-            let mut guard = client.lock().await;
-            let session = guard.session();
-            let token = session.session_token.clone();
-            if !worth_a_ping(session.webservices.is_some(), &token, lapsed.as_ref()) {
-                continue;
-            }
+            let mut token = None;
+            // Asked with the client unlocked (quince_auth::keep::heartbeat): a ping on a slow
+            // network held every command and folder listing for up to a minute.
+            let pinged = quince_auth::keep::heartbeat(&client, |c| {
+                let session = c.session();
+                token = session.session_token.clone();
+                worth_a_ping(session.webservices.is_some(), &token, lapsed.as_ref())
+            })
+            .await;
             // A lapsed session is expected roughly every two months. The UI discovers it on
             // next use and asks for a code; nothing to do here but stop pinging a dead one.
             // A transient error is not proof of that, so only a clean `false` counts. Each
             // ping also writes the session again if a keyring would not take it before.
-            match guard.heartbeat().await {
-                Ok(false) => lapsed = Some(token),
-                Ok(true) => lapsed = None,
-                Err(_) => {}
+            match pinged {
+                Some(Ok(false)) => lapsed = Some(token),
+                Some(Ok(true)) => lapsed = None,
+                Some(Err(_)) | None => {}
             }
         }
     });
