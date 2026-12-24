@@ -323,7 +323,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
       title = { Text(stringResource(R.string.notes_delete_named, n.title.ifBlank { stringResource(R.string.notes_new_note) })) },
       text = { Text(stringResource(R.string.notes_delete_now_body)) },
       confirmButton = {
-        TextButton(onClick = { purging = null; noteChange { engine.noteDelete(n.guid) } }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = { purging = null; noteChange { engine.noteDelete(n.guid, n.folderGuid) } }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
       },
       dismissButton = { TextButton(onClick = { purging = null }) { Text(stringResource(R.string.action_cancel)) } },
     )
@@ -646,7 +646,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           BarButton(R.drawable.ic_folder, stringResource(R.string.notes_move_to_folder), { moving = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trashed) {
-          TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g) } }; syncNotes(context); onBack() } }) {
+          TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }; syncNotes(context); onBack() } }) {
             Text(stringResource(R.string.notes_delete_now), color = MaterialTheme.colorScheme.error)
           }
         } else {
@@ -746,7 +746,7 @@ private fun MoveDialog(folders: List<NFolder>, current: String?, onDismiss: () -
 
 /** The engine's account as the writes a note's swipe and menu acts make. */
 private fun noteWrites(engine: AccountInterface) = object : NoteWrites {
-  override fun delete(guid: String) = engine.noteDelete(guid)
+  override fun delete(guid: String, shownIn: String?) = engine.noteDelete(guid, shownIn)
   override fun undelete(guid: String, folder: String?) = engine.noteUndelete(guid, folder)
 }
 

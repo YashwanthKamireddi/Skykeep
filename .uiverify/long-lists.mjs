@@ -177,15 +177,46 @@ for (const n of SIZES) {
     say("Notes: open", n, { took: first, worst: await page.evaluate(() => window.__frames.worstEver) });
     say("Notes: to the foot", n, await timed(page, () => { const l = document.querySelector(".note-rows"); l.scrollTop = l.scrollHeight; }));
     ok(await inView(page, `.note-row[data-guid="bulk${n - 1}"]`, ".note-rows"), `Notes: the foot shows the oldest note (${n.toLocaleString("en")})`);
-    // Halfway, every heading drawn there sits right over its own first note.
+    // Halfway, every heading drawn there sits right over its own first note. Only the list box's
+    // own headings: Pinned's heading is a button over the list box (NotesView's NoteList), so its
+    // next element is the whole list, whose first row drawn halfway is a long way down; it was
+    // counted here and failed this every time since Pinned folds (13 Dec). Halfway is years back,
+    // a heading a year (some 1,460 notes), so none may be drawn there: the list is moved on to
+    // the next year's heading, found from the notes' own times, so the check never passes on none.
     await page.evaluate(() => { const l = document.querySelector(".note-rows"); l.scrollTop = l.scrollHeight / 2; });
     await page.waitForTimeout(200);
-    const tidy = await page.evaluate(() => [...document.querySelectorAll(".notes-section")].every((h) => {
-      const row = h.nextElementSibling?.querySelector(".note-row");
-      return !!row && Math.abs(row.getBoundingClientRect().top - h.getBoundingClientRect().bottom - 2) < 1.5;
-    }));
-    ok(tidy, "Notes: each heading drawn sits over its first note");
+    await page.evaluate(() => {
+      const l = document.querySelector(".note-rows");
+      const rows = [...l.querySelectorAll(".note-row[data-guid^=bulk]")];
+      const at = rows.find((r) => r.getBoundingClientRect().top >= l.getBoundingClientRect().top) ?? rows[0];
+      const i = Number(at.dataset.guid.slice(4));
+      const pitch = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top;
+      // As the fixture made them: note i, 6 hours older than note i − 1.
+      const now = Math.floor(Date.now() / 1000);
+      const year = new Date((now - 600 - i * 21600) * 1000).getFullYear();
+      const next = Math.ceil((now - 600 - new Date(year, 0, 1).getTime() / 1000) / 21600);
+      l.scrollTop += (next - i) * pitch - l.clientHeight / 2;
+    });
+    await page.waitForTimeout(200);
+    for (let i = 0; i < 20 && (await page.locator(".note-list > .notes-section").count()) === 0; i++) {
+      await page.evaluate(() => { const l = document.querySelector(".note-rows"); l.scrollTop += l.clientHeight / 2; });
+      await page.waitForTimeout(100);
+    }
+    const tidy = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll(".note-list > .notes-section")];
+      return heads.length > 0 && heads.every((h) => {
+        const row = h.nextElementSibling?.querySelector(".note-row");
+        return !!row && Math.abs(row.getBoundingClientRect().top - h.getBoundingClientRect().bottom - 2) < 1.5;
+      });
+    });
+    ok(tidy, `Notes: each heading drawn sits over its first note (${await page.locator(".note-list > .notes-section").allInnerTexts()})`);
     say("Notes: back to the top", n, await timed(page, () => { document.querySelector(".note-rows").scrollTop = 0; }));
+    // At the top, Pinned's heading sits right over the first pinned note.
+    ok(await page.evaluate(() => {
+      const fold = document.querySelector(".note-rows > .notes-section-fold");
+      const row = document.querySelector(".note-list .note-row");
+      return !!fold && !!row && fold.nextElementSibling?.contains(row) && Math.abs(row.getBoundingClientRect().top - fold.getBoundingClientRect().bottom - 2) < 1.5;
+    }), "Notes: at the top, Pinned's heading sits over its first note");
     await page.locator(".note-row").first().click();
     await page.locator(".note-row").first().focus();
     say("Notes: arrow down", n, await timed(page, () => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }))));

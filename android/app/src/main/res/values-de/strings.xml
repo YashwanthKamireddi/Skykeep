@@ -72,8 +72,8 @@
     <string name="signin_hide">Ausblenden</string>
     <string name="signin_show">Anzeigen</string>
     <string name="signin_sign_in">Anmelden</string>
-    <string name="signin_forgot">Passwort vergessen? (öffnet Apples Seite)</string>
-    <string name="signin_how_title">Was mit deinem Passwort passiert</string>
+    <string name="signin_forgot">Passwort vergessen?</string>
+    <string name="signin_how_title">Wie Skykeep deine Privatsphäre schützt</string>
     <string name="signin_how_body">Skykeep meldet sich so an wie Apples eigene Anmeldung (SRP): Es beweist Apple dein Passwort, ohne es zu senden. Damit du angemeldet bleibst, bewahrt es Passwort und Sitzung versiegelt mit einem Schlüssel im Android Keystore dieses Telefons auf, ausgenommen von Backups, und löscht beides, wenn du dich abmeldest. Dein Passwort und deine Daten gehen nur an Apple.</string>
     <string name="signin_not_apple">Skykeep ist nicht von Apple und steht in keiner Verbindung zu Apple.</string>
     <string name="signin_code_title">Code eingeben</string>

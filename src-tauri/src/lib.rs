@@ -5053,13 +5053,20 @@ pub async fn create_note_asked(
     Ok(made)
 }
 
-/// Delete a note: to Recently Deleted, or from there for good. At once here, sent behind.
+/// Delete a note: to Recently Deleted, or from there for good. `shown_in` is the folder the note
+/// was listed or opened in when Delete was pressed (none for Notes' own): Delete Now only when
+/// that was Recently Deleted (record_note_delete_shown). At once here, sent behind.
 #[tauri::command]
-async fn note_delete(guid: String, data: State<'_, Data>) -> UiResult<()> {
+async fn note_delete(
+    guid: String,
+    shown_in: Option<String>,
+    data: State<'_, Data>,
+) -> UiResult<()> {
     let note = note_by_guid(&data, &guid).await?;
     {
         let mut library = data.0.lock().await;
-        outbox::record_note_delete(&mut library, &note).map_err(|e| e.to_string())?;
+        outbox::record_note_delete_shown(&mut library, &note, shown_in.as_deref())
+            .map_err(|e| e.to_string())?;
     }
     outbox::kick();
     Ok(())

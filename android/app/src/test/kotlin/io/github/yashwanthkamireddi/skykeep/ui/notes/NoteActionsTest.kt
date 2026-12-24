@@ -8,16 +8,16 @@ import org.junit.Test
 class NoteActionsTest {
   private class Engine : NoteWrites {
     val calls = mutableListOf<String>()
-    override fun delete(guid: String) { calls += "delete $guid" }
+    override fun delete(guid: String, shownIn: String?) { calls += "delete $guid shown in $shownIn" }
     override fun undelete(guid: String, folder: String?) { calls += "undelete $guid to $folder" }
   }
 
   @Test fun undoBringsTheNoteBackToItsFolderThroughTheEngine() {
     val e = Engine()
     val undo = NoteActions.delete(e, "n1", "Folder-A")!!
-    assertEquals(listOf("delete n1"), e.calls)
+    assertEquals(listOf("delete n1 shown in Folder-A"), e.calls)
     undo()
-    assertEquals(listOf("delete n1", "undelete n1 to Folder-A"), e.calls)
+    assertEquals(listOf("delete n1 shown in Folder-A", "undelete n1 to Folder-A"), e.calls)
   }
 
   @Test fun undoOfANoteInNotesOwnFolderPutsItBackThere() {
@@ -29,6 +29,6 @@ class NoteActionsTest {
   @Test fun aNoteDeletedFromRecentlyDeletedIsGoneForGood() {
     val e = Engine()
     assertNull(NoteActions.delete(e, "n3", TRASH))
-    assertEquals(listOf("delete n3"), e.calls)
+    assertEquals(listOf("delete n3 shown in $TRASH"), e.calls)
   }
 }

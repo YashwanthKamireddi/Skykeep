@@ -1443,7 +1443,8 @@ export function NotesView() {
     const toTrash = note.folderGuid !== TRASH_FOLDER;
     // Offered as it goes, as the row leaves the list; taken back if Apple refused the delete.
     if (toTrash && !FLOAT) undo.offer(note, t("notes.movedNamed", { name: wordsOnly(note.title) || t("notes.newNote") }));
-    const done = await write(() => api.noteDelete(gone), (rows) => rows.filter((n) => n.guid !== gone));
+    // Where the note was shown, so a second press never becomes Delete Now.
+    const done = await write(() => api.noteDelete(gone, note.folderGuid ?? null), (rows) => rows.filter((n) => n.guid !== gone));
     if (!done) undo.forget(note);
     // A note's own window goes with its note.
     if (FLOAT && done) closeThisWindow();

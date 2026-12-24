@@ -5,7 +5,8 @@ internal const val TRASH = "TrashFolder-CloudKit"
 
 /** The engine calls a note's swipe and menu acts need; the engine's account is one, a test another. */
 internal interface NoteWrites {
-  fun delete(guid: String)
+  /** Deleted, as shown in [shownIn] (Delete Now only when that is Recently Deleted). */
+  fun delete(guid: String, shownIn: String?)
   fun undelete(guid: String, folder: String?)
 }
 
@@ -19,7 +20,7 @@ internal object NoteActions {
    * asked for first).
    */
   fun delete(w: NoteWrites, guid: String, folder: String?): (() -> Unit)? {
-    w.delete(guid)
+    w.delete(guid, folder)
     if (folder == TRASH) return null
     return { w.undelete(guid, folder) }
   }
