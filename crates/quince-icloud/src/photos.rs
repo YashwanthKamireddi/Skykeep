@@ -1644,6 +1644,11 @@ pub fn download_choice(
     let full = decoded(master, "filenameEnc").unwrap_or_else(|| "Photo".into());
     let (base, own_ext) = full.rsplit_once('.').unwrap_or((full.as_str(), ""));
     let name = format!("{base}.{}", media_extension(&kind, own_ext));
+    Some((named_url(&url, &name), name))
+}
+
+/// A download link with `${f}` filled by the file name, escaped for a URL path.
+fn named_url(url: &str, name: &str) -> String {
     let encoded: String = name
         .bytes()
         .map(|b| match b {
@@ -1653,7 +1658,24 @@ pub fn download_choice(
             _ => format!("%{b:02X}"),
         })
         .collect();
-    Some((url.replace("${f}", &encoded), name))
+    url.replace("${f}", &encoded)
+}
+
+/// The edited version of a still cropped, filtered or otherwise changed on a device, when it
+/// has one: the full picture Apple renders of the edit, kept on the asset (`resJPEGFullRes`)
+/// while the master keeps the original. Answers its link with `${f}` filled by `stem` and the
+/// extension of its type, and the file's name. An unedited photo carries no full picture of its
+/// own on the asset (`free_up::edited` measured this), so `None` means there is no edit.
+#[must_use]
+pub fn edit_choice(asset: &Value, stem: &str) -> Option<(String, String)> {
+    let url = asset
+        .pointer("/fields/resJPEGFullRes/value/downloadURL")
+        .and_then(Value::as_str)?;
+    // The slot is Apple's JPEG one; a type it doesn't name is taken as that.
+    let kind = field::string(asset, "resJPEGFullFileType")
+        .map_or_else(|| "public.jpeg".to_string(), |k| k.to_lowercase());
+    let name = format!("{stem}.{}", media_extension(&kind, "JPG"));
+    Some((named_url(url, &name), name))
 }
 
 /// The flags a photo carries that this app sets.

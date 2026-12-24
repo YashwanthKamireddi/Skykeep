@@ -269,7 +269,7 @@ pub async fn save_event_with_alerts(
 
 /// [`save_event_with_alerts`], and an edit refused because the event changed on another device
 /// since it was read settled as Calendar settles it: Apple's copy is read again and this edit
-/// laid over it — their changes to other fields kept, this edit's own fields this edit's — and
+/// laid over it — a field only this edit changed is sent, any field changed there kept — and
 /// saved once more against Apple's newest version, with each calendar's tag read afresh (the
 /// refusal may have been for the calendar's tag as much as the event's).
 ///

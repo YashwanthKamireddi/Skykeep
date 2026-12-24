@@ -19,7 +19,7 @@
 
 use crate::fetch::stream_to_new_file;
 use futures_util::future::BoxFuture;
-use quince_core::backup::{Copied, Progress, LIVE, ORIGINAL, PHOTOS, SHARED};
+use quince_core::backup::{Copied, Progress, EDITED, LIVE, ORIGINAL, PHOTOS, SHARED};
 use quince_core::photos::{Kind, Photo};
 use quince_sync::library_lock::LibraryLock;
 use std::collections::{HashMap, HashSet};
@@ -1086,7 +1086,8 @@ pub(crate) async fn copy_photos(
     Ok(outcomes)
 }
 
-/// One photo copied: its original, and a Live Photo's video beside it. A file already in the
+/// One photo copied: its original, a Live Photo's video beside it, and the edited version
+/// beside it when the photo was edited on a device ([`edit_stem`]). A file already in the
 /// folder under its own name and of the size Apple gives is taken as it is, not fetched again
 /// (a backup folder pointed at again, or a copy that landed just before a quit).
 async fn copy_one(
@@ -1152,7 +1153,39 @@ async fn copy_one(
             }
         }
     }
+    // The original alone loses every crop, filter and straightening made on an iPhone or a
+    // Mac: restored from the backup, each photo came back as shot. A video's edit isn't one
+    // file Apple keeps whole, so a video keeps its original only.
+    if photo.kind != Kind::Video {
+        let stem = Path::new(&rel)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if let Some((url, name)) = quince_icloud::photos::edit_choice(asset, &edit_stem(&stem)) {
+            let expected = size_of(asset, "resJPEGFullRes");
+            match fetch(http, folder, taken, dir, &name, &url, expected).await? {
+                Fetched::Done(edit_rel, size) => {
+                    dated(&folder.join(&edit_rel), photo.taken_at).await;
+                    files.push(copied(dest, EDITED, &edit_rel, size));
+                }
+                Fetched::Found(edit_rel, size) => files.push(copied(dest, EDITED, &edit_rel, size)),
+                Fetched::Refused => return Ok(Outcome::Refreshed),
+                // The original is the photo: kept, the edit left out.
+                Fetched::Missing => {}
+            }
+        }
+    }
     Ok(Outcome::Copied(files))
+}
+
+/// The name an edited version takes beside its original, as an iPhone names the two to a
+/// computer it is plugged into: `IMG_0001.HEIC`'s edit is `IMG_E0001.JPG`. A name of another
+/// shape gets `-edited` after it, so the two still sort together.
+fn edit_stem(stem: &str) -> String {
+    match stem.strip_prefix("IMG_") {
+        Some(rest) => format!("IMG_E{rest}"),
+        None => format!("{stem}-edited"),
+    }
 }
 
 fn copied(dest: &Dest, part: &str, path: &str, size: u64) -> Copied {
@@ -1166,9 +1199,9 @@ fn copied(dest: &Dest, part: &str, path: &str, size: u64) -> Copied {
     }
 }
 
-/// The size Apple gives for a master's file, when it gives one.
-fn size_of(master: &serde_json::Value, resource: &str) -> Option<u64> {
-    master
+/// The size Apple gives for a record's file, when it gives one.
+fn size_of(record: &serde_json::Value, resource: &str) -> Option<u64> {
+    record
         .pointer(&format!("/fields/{resource}/value/size"))
         .and_then(serde_json::Value::as_u64)
 }
@@ -1684,5 +1717,132 @@ mod tests {
         // 15 Jul 2025, midday UTC: July in every time zone.
         assert!(month_folder(1_752_580_800).ends_with("/2025/07"));
         assert!(month_folder(1_752_580_800).starts_with("Photos/"));
+    }
+
+    fn still(id: &str) -> Photo {
+        Photo {
+            id: id.into(),
+            master: format!("M{id}"),
+            taken_at: 1_767_268_800,
+            added_at: None,
+            kind: Kind::Image,
+            width: 1,
+            height: 1,
+            duration: None,
+            filename: Some("IMG_0001.HEIC".into()),
+            size: None,
+            uti: None,
+            favorite: false,
+            hidden: false,
+            deleted: false,
+            deleted_at: None,
+            expunge_at: None,
+            title: None,
+            caption: None,
+            rating: 0,
+            keywords: Vec::new(),
+            latitude: None,
+            longitude: None,
+            rendered: 0,
+            subtype: 0,
+            burst: None,
+            burst_pick: false,
+            burst_count: 0,
+            live_size: None,
+            change_tag: None,
+        }
+    }
+
+    /// A photo edited on an iPhone keeps both in the backup: the original as shot and the edit
+    /// beside it, named as the iPhone names it (`IMG_E0001.JPG`), each recorded as its own
+    /// part. Restored from the backup, the edit is there. A photo never edited keeps its
+    /// original alone, and nothing more is asked of Apple for it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_edited_photo_keeps_its_edit_beside_the_original() {
+        let (original, edit) = (vec![1u8; 300], vec![2u8; 120]);
+        let server = apple(&[
+            ("/orig/IMG_0001.HEIC", original.clone()),
+            ("/edit/IMG_E0001.JPG", edit.clone()),
+        ])
+        .await;
+        let master = serde_json::json!({ "recordName": "MA", "recordType": "CPLMaster", "fields": {
+            "filenameEnc": { "value": "SU1HXzAwMDEuSEVJQw==" },
+            "resOriginalFileType": { "value": "public.heic" },
+            "resOriginalRes": { "value": {
+                "downloadURL": format!("{}/orig/${{f}}", server.uri()), "size": 300 } }
+        }});
+        let edited = serde_json::json!({ "recordName": "A", "recordType": "CPLAsset", "fields": {
+            "adjustmentType": { "value": "com.apple.photo" },
+            "resJPEGFullFileType": { "value": "public.jpeg" },
+            "resJPEGFullRes": { "value": {
+                "downloadURL": format!("{}/edit/${{f}}", server.uri()), "size": 120 } }
+        }});
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let http = reqwest::Client::new();
+        let dest = |item: &str| Dest {
+            place: None,
+            dir: "Photos/2026/01".into(),
+            source: PHOTOS,
+            item: item.into(),
+        };
+
+        let photo = still("A");
+        let Outcome::Copied(files) = copy_one(
+            &http,
+            folder,
+            &photo,
+            &dest("A"),
+            &edited,
+            &master,
+            &names(&[]),
+        )
+        .await
+        .unwrap() else {
+            panic!("not copied")
+        };
+        let parts: Vec<(&str, &str)> = files
+            .iter()
+            .map(|c| (c.part.as_str(), c.path.as_str()))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                (ORIGINAL, "Photos/2026/01/IMG_0001.HEIC"),
+                (EDITED, "Photos/2026/01/IMG_E0001.JPG"),
+            ]
+        );
+        assert_eq!(files[1].size, 120);
+        assert_eq!(
+            std::fs::read(folder.join(&files[0].path)).unwrap(),
+            original
+        );
+        assert_eq!(std::fs::read(folder.join(&files[1].path)).unwrap(), edit);
+
+        // Never edited: the original alone, in a folder of its own.
+        let plain =
+            serde_json::json!({ "recordName": "B", "recordType": "CPLAsset", "fields": {} });
+        let other = tempfile::tempdir().unwrap();
+        let asked = server.received_requests().await.unwrap().len();
+        let Outcome::Copied(files) = copy_one(
+            &http,
+            other.path(),
+            &still("B"),
+            &dest("B"),
+            &plain,
+            &master,
+            &names(&[]),
+        )
+        .await
+        .unwrap() else {
+            panic!("not copied")
+        };
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].part, ORIGINAL);
+        assert_eq!(server.received_requests().await.unwrap().len(), asked + 1);
+        assert_eq!(
+            listed(&other.path().join("Photos/2026/01")),
+            ["IMG_0001.HEIC"]
+        );
     }
 }
