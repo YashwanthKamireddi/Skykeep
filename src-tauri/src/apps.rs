@@ -524,8 +524,6 @@ fn make_as(
     .title(name)
     .inner_size(size.0, size.1)
     .min_inner_size(least.0, least.1)
-    // See-through when the theme asks for frosted (frost.rs): decided as it is made.
-    .transparent(crate::frost::make(app, label))
     // Shown by its own window_ready, once it has drawn: never a blank frame.
     .visible(false)
     .build();

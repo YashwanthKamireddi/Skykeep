@@ -41,8 +41,6 @@ import {
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
 import { setTheme, storedTheme, type Theme } from "../lib/theme";
-import { setBlack, storedBlack } from "../lib/look";
-import { chooseThemeFile, onThemes, storedThemeFile, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
 import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
 import { onHourCycle, setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
@@ -1131,8 +1129,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   ))}
                 </div>
               </div>
-              <ThemeRow />
-              <BlackRow />
               <ZoomRow />
               <LanguageRow />
               <TimeFormatRow />
@@ -1377,104 +1373,6 @@ function Pane({
 }
 
 /** Interface language: the system's preferred language, or one chosen here. */
-
-/**
- * The look, as one choice (lib/look.ts, lib/themes.ts, docs/theming.md): Skykeep's own; Match
- * Desktop, the accent the desktop publishes (Kestrel's wallpaper colour, GNOME's, KDE's,
- * Windows'), followed live; or a theme file, a whole palette, from the themes folder (Kestrel
- * can write one too). Two rows used to ask this, Theme and Accent Colour, and it was unclear
- * how they combined. The folder is read again every two seconds while Settings is open, so a
- * theme being made shows as it is saved; what a theme's colours needed moving to read, and
- * what in it was left out, is said beneath it.
- */
-/** A theme file's note, in the reader's language. */
-const said = ({ t }: Words, n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
-/**
- * Theme: the one choice of look. Skykeep's own takes the desktop's accent colour by itself where
- * the desktop has one (look.ts); a theme file brings everything else, a frosted window included
- * (frost.ts). Only what needs the person is said: a theme file gone or not readable.
- */
-/** The folder theme files are put in, in the file manager. */
-const openThemesFolder = () => import("@tauri-apps/api/core").then(({ invoke }) => invoke("themes_open"));
-
-function ThemeRow() {
-  const words = useI18n();
-  const { t } = words;
-  const [file, setFile] = useState<string | null>(storedThemeFile);
-  const [list, setList] = useState(themesFound);
-  const [openFailed, setOpenFailed] = useState<string | null>(null);
-  useEffect(() => {
-    const stop = onThemes(() => setList([...themesFound()]));
-    const unwatch = watchThemes();
-    return () => {
-      stop();
-      unwatch();
-    };
-  }, []);
-  const current = file ? list.find((f) => f.file === file) : undefined;
-  const usable = list.filter((f) => f.drawn);
-  let note: string | null = null;
-  if (openFailed) note = openFailed;
-  else if (file && !current) note = t("settings.themeMissing", { file });
-  else if (current?.parsed.error) note = said(words, current.parsed.error);
-  const choose = (v: string) => {
-    setFile(v || null);
-    chooseThemeFile(v || null);
-  };
-  return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("settings.theme")}
-        {note && <span className="settings-hint is-trouble">{note}</span>}
-      </span>
-      <button
-        className="quiet"
-        onClick={() => {
-          setOpenFailed(null);
-          openThemesFolder().catch((e) => setOpenFailed(messageOf(e)));
-        }}
-      >
-        {t("settings.themesFolder")}
-      </button>
-      <Picker
-        label={t("settings.theme")}
-        value={file ?? ""}
-        onChange={choose}
-        options={[
-          { value: "", label: t("settings.themeSkykeep") },
-          ...usable.map((f) => ({ value: f.file, label: (f.parsed.theme ?? f.drawn)!.name })),
-          ...(file && !usable.some((f) => f.file === file) ? [{ value: file, label: file }] : []),
-        ]}
-      />
-    </div>
-  );
-}
-
-/** Pure Black: in Dark, black behind everything, for OLED screens. */
-function BlackRow() {
-  const { t } = useI18n();
-  const [on, set] = useState(storedBlack);
-  return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("settings.pureBlack")}
-        <span className="settings-hint">{t("settings.pureBlackHint")}</span>
-      </span>
-      <button
-        className="switch"
-        role="switch"
-        aria-checked={on}
-        aria-label={t("settings.pureBlack")}
-        onClick={() => {
-          set(!on);
-          setBlack(!on);
-        }}
-      >
-        <span className="switch-knob" />
-      </button>
-    </div>
-  );
-}
 
 /** How large everything is drawn, in every window (lib/zoom.ts). */
 function ZoomRow() {

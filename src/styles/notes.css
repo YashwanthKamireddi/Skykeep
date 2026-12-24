@@ -259,7 +259,6 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .notes-twisty:hover { color: var(--text-2); }
 .notes-twisty svg { transition: transform var(--motion-small) var(--motion-ease-out); }
 .notes-twisty[aria-expanded="true"] svg { transform: rotate(90deg); }
-:root[data-selection="accent"] .notes-twisty:has(+ .source-row[aria-current="true"]) { color: var(--on-accent-fill); }
 /* A note as iCloud keeps it, from its own runs. Sizes: title 24,
    heading 19, subheading 16, body 15. */
 .note-read { cursor: text; outline: none; }
@@ -337,7 +336,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 /* Its number, counted by the editor as Notes counts them (a nested list on its own). */
 .note-rich .nf-p[data-style="102"]::before { content: attr(data-n) "."; }
 /* A checklist item's circle: clicking it ticks the line (the editor reads the click). */
-/* A checklist circle, crisp as Notes draws it: an 18px vector ring masked over the theme's colour
+/* A checklist circle, crisp as Notes draws it: an 18px vector ring masked over Notes' colour
    and set on whole pixels. The CSS border it replaced was 17px with a 1.5px edge at a fractional
    offset, so every edge fell between pixels and blurred. */
 .note-rich .nf-p[data-style="103"]::before {
