@@ -6,24 +6,14 @@ import android.content.Context
 import android.os.Bundle
 import android.provider.CalendarContract
 import android.provider.ContactsContract
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.SyncWork
@@ -163,41 +153,23 @@ fun syncIfStale(context: Context) {
   }
 }
 
-/**
- * A tab's root pulls down to sync its service now, as Home pulls to sync them all; a tab shown
- * never syncs by itself (syncIfStale does, on coming to the screen). The indicator
- * shows until that service has answered, while Android says it is syncing; offline (nothing
- * starts) it lets go after a moment, and after two minutes whatever happens.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/** Whether the phone can reach the internet now, kept current by Android's network callback. */
 @Composable
-fun PullToSync(authority: String?, content: @Composable BoxScope.() -> Unit) {
-  // None: a screen below the root, which doesn't pull.
-  if (authority == null) { androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), content = content); return }
+fun rememberOnline(): Boolean {
   val context = LocalContext.current
-  val account = remember { phoneAccount(context) }
-  var asked by remember { mutableLongStateOf(0L) }
-  val sync = rememberSyncView(account, asked)
-  // 1: just pulled, before Android says the sync started; 2: watching it run; 0: idle or given up.
-  var phase by remember { mutableIntStateOf(0) }
-  LaunchedEffect(asked) {
-    if (asked == 0L) return@LaunchedEffect
-    phase = 1; delay(3_000); phase = 2; delay(117_000); phase = 0
+  val cm = remember { context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager }
+  fun now() = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+  var online by remember { mutableStateOf(now()) }
+  DisposableEffect(cm) {
+    val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: android.net.Network) { online = true }
+      override fun onLost(network: android.net.Network) { online = now() }
+      override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+        online = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+      }
+    }
+    cm.registerDefaultNetworkCallback(callback)
+    onDispose { cm.unregisterNetworkCallback(callback) }
   }
-  val answered = (sync.last[authority]?.at ?: 0L) >= asked
-  val refreshing = phase != 0 && !answered && (phase == 1 || authority in sync.active)
-  val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-  androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-    isRefreshing = refreshing,
-    onRefresh = { account?.let { asked = System.currentTimeMillis(); syncOne(it, authority) } },
-    state = pull,
-    modifier = Modifier.fillMaxSize(),
-    indicator = {
-      androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-        state = pull, isRefreshing = refreshing,
-        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.bar),
-      )
-    },
-    content = content,
-  )
+  return online
 }

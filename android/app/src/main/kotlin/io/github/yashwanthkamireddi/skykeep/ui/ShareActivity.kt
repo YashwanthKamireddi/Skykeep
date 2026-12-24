@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.Engine
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.SendToIphone
+import io.github.yashwanthkamireddi.skykeep.ui.kit.PrimaryButton
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,18 +94,18 @@ class ShareActivity : ComponentActivity() {
         }
         // A scrim over the sharing app; the sheet at the bottom.
         Box(
-          Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
+          Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { finish() },
           contentAlignment = Alignment.BottomCenter,
         ) {
           Surface(
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
           ) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
               // The sheet's grabber, as every sheet on the phone has one.
-              Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(3.dp)))
+              Box(Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
               Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Image(painterResource(R.drawable.app_send), contentDescription = null, modifier = Modifier.size(52.dp))
                 Text(stringResource(R.string.send_to_iphone), style = MaterialTheme.typography.titleLarge)

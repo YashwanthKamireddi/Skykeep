@@ -47,6 +47,18 @@ class PaletteContrastTest {
     need(4.5, "$name onErrorContainer on errorContainer", p.onErrorContainer, p.errorContainer)
     need(4.5, "$name inverseOnSurface on inverseSurface", p.inverseOnSurface, p.inverseSurface)
     for ((s, bg) in surfaces) need(3.0, "$name accent (icons) on $s", p.accent, bg)
+    // Passing trouble in amber, as text and as its icon, wherever a status line or a banner sits.
+    for ((s, bg) in surfaces) need(4.5, "$name caution (text) on $s", p.caution, bg)
+    // The ends of the range, where floating chrome (Expressive's bars and toolbars) draws text and
+    // icons; the brand's primary is never text there (light primary on dim is 4.3:1).
+    for ((s, bg) in mapOf("surfaceBright" to p.surfaceBright, "surfaceDim" to p.surfaceDim)) {
+      need(4.5, "$name onSurface on $s", p.onSurface, bg)
+      need(4.5, "$name onSurfaceVariant on $s", p.onSurfaceVariant, bg)
+      need(4.5, "$name error (text) on $s", p.error, bg)
+      need(4.5, "$name caution (text) on $s", p.caution, bg)
+      need(3.0, "$name outline on $s", p.outline, bg)
+      need(3.0, "$name accent (icons) on $s", p.accent, bg)
+    }
     for ((label, colour) in Palette.Smart.run {
       listOf("today" to TODAY, "scheduled" to SCHEDULED, "all" to ALL, "flagged" to FLAGGED, "completed" to COMPLETED)
     }) {
@@ -58,6 +70,7 @@ class PaletteContrastTest {
       val mark = if (dark) app.dark else app.light
       need(3.0, "$name ${app.name} mark on the background", mark, p.background)
       need(3.0, "$name ${app.name} mark on a card", mark, p.surfaceContainer)
+      need(3.0, "$name ${app.name} mark on floating chrome", mark, p.surfaceBright)
       Palette.accent(app, dark)?.let { a ->
         for ((s, bg) in surfaces) need(4.5, "$name ${app.name} primary (text) on $s", a.primary, bg)
         need(4.5, "$name ${app.name} onPrimary on primary", a.onPrimary, a.primary)

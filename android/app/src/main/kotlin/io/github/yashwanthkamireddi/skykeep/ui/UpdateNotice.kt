@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.update.Release
 import io.github.yashwanthkamireddi.skykeep.update.Updates
 import io.github.yashwanthkamireddi.skykeep.update.Updates.State
@@ -44,7 +45,8 @@ fun UpdateNotice() {
   if (s is State.Available && (putAway || Updates.putAway(context, s.release))) return
   if (s is State.Failed && s.check) return
   val text = textFor(s, inSettings = false) ?: return
-  Notice(text, warning = s is State.Failed) {
+  // A failed update is passing trouble (it can be tried again): amber, never red.
+  AttentionBanner(text, tone = if (s is State.Failed) Tone.Caution else Tone.Calm) {
     UpdateActions(s, onNotNow = { release -> Updates.notNow(context, release); putAway = true })
   }
 }
@@ -60,7 +62,7 @@ fun UpdateRow() {
   val s = state
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     textFor(s, inSettings = true)?.let {
-      Text(it, style = MaterialTheme.typography.bodyMedium, color = if (s is State.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(it, style = MaterialTheme.typography.bodyMedium, color = (if (s is State.Failed) Tone.Caution else Tone.Calm).colour())
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       when (s) {

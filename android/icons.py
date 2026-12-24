@@ -10,7 +10,7 @@ MAP = {  # drawable: Lucide icon
   "ic_person": "contact-round", "ic_drive": "folder-closed", "ic_photos": "image",
   "ic_home": "house", "ic_settings": "settings", "ic_sync": "refresh-cw",
   "ic_warning": "triangle-alert", "ic_cloud_off": "cloud-off", "ic_chevron_right": "chevron-right",
-  "ic_back": "chevron-left", "ic_flag": "flag", "ic_add": "plus", "ic_search": "search",
+  "ic_back": "arrow-left", "ic_flag": "flag", "ic_add": "plus", "ic_search": "search",
   "ic_check_circle": "circle-check",
   "ic_today": "calendar", "ic_inbox": "inbox", "ic_check": "check", "ic_list": "list",
   "ic_folder": "folder", "ic_pin": "pin", "ic_edit": "square-pen", "ic_trash": "trash-2",
@@ -26,6 +26,8 @@ MAP = {  # drawable: Lucide icon
 }
 # Drawn filled as well as stroked: a favourite's heart, set apart from the outline.
 FILLED = {"ic_heart_fill"}
+# Pointing the way reading goes: flipped in right-to-left languages (Arabic, Hebrew), as Android's own back is.
+MIRRORED = {"ic_back", "ic_chevron_right"}
 def f(v): return float(v)
 def shape(tag, a):
   if tag == "path": return a["d"]
@@ -62,7 +64,8 @@ for out, name in MAP.items():
     f'<?xml version="1.0" encoding="utf-8"?>\n'
     f'<!-- Lucide "{name}" (ISC): the desktop\'s mark, made by android/icons.py. -->\n'
     f'<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-    f'    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">{body}\n'
+    f'    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"'
+    f'{chr(10) + "    android:autoMirrored=" + chr(34) + "true" + chr(34) if out in MIRRORED else ""}>{body}\n'
     f'</vector>\n')
   print(out, name, len(paths))
 

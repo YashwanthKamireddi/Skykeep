@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.theme.GroupShape
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -234,7 +236,7 @@ fun Setup(makeAccount: suspend (Context) -> android.accounts.Account? = ::makePh
           io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY to (R.string.app_notes to R.drawable.app_notes),
           io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY to (R.string.app_photos to R.drawable.app_photos),
         )
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = GroupShape) {
           Column {
             shown.forEachIndexed { i, authority ->
               val (name, icon) = names[authority] ?: return@forEachIndexed

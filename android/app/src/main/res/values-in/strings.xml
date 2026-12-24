@@ -99,8 +99,6 @@
     <string name="main_battery_settings">Pengaturan Baterai</string>
     <string name="main_how_on">Caranya di %1$s</string>
     <string name="main_drive_used">Terpakai %1$s dari %2$s</string>
-    <string name="main_drive_files_open">File terbuka saat Anda membutuhkannya</string>
-    <string name="main_drive_files_app">Juga ada di aplikasi Files</string>
     <string name="main_your_data">Data Anda</string>
     <string name="main_adp_waiting">Periksa iPhone, iPad, atau Mac Anda dan izinkan Skykeep. %1$s akan tersinkron begitu Anda melakukannya.</string>
     <string name="main_adp_web_off">Perlindungan Data Lanjutan aktif, dan “Akses Data iCloud di Web” nonaktif. Aktifkan di pengaturan iCloud pada iPhone Anda untuk menyinkronkan di sini.</string>
@@ -118,10 +116,6 @@
     <string name="main_sign_in_again">Masuk lagi</string>
     <string name="main_will_try_again">Akan dicoba lagi</string>
     <string name="main_just_now">baru saja</string>
-    <string name="main_first_sync">Sinkronisasi pertama bisa memakan waktu sebentar. Anda tetap bisa menggunakan ponsel.</string>
-    <string name="main_paused_detail">Yang ada di ponsel ini tetap tersimpan, dan perubahan yang Anda buat di sini menunggu untuk dikirim.</string>
-    <string name="main_paused_detail_last">Yang ada di ponsel ini tetap tersimpan, dan perubahan yang Anda buat di sini menunggu untuk dikirim. Terakhir disinkronkan %1$s.</string>
-    <string name="main_sign_in_expired">Sesi masuk Apple Anda telah berakhir. Tidak ada yang hilang, dan perubahan yang menunggu dikirim tetap disimpan.</string>
     <string name="main_no_answer">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis.</string>
     <string name="main_no_answer_last">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis. Terakhir disinkronkan %1$s.</string>
     <string name="main_try_again_own">Skykeep akan mencoba lagi secara otomatis.</string>
@@ -132,39 +126,30 @@
     <plurals name="main_only_here_events">
     <item quantity="other">%1$d acara hanya ada di ponsel ini.</item>
     </plurals>
-    <string name="main_contacts_lede">Kontak iCloud Anda ada di aplikasi Kontak ponsel ini, di bawah Skykeep. Ubah di sana, dan perubahannya sampai ke iCloud dan perangkat Anda yang lain.</string>
     <string name="main_sync_contacts">Sinkronkan kontak</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="other">%1$d kontak di ponsel ini</item>
     </plurals>
     <string name="main_contacts_new_account">Kontak baru yang Anda buat mungkin masuk ke akun lain. Di aplikasi kontak Anda, pilih Skykeep sebagai tempat menyimpan kontak baru agar sampai ke iCloud.</string>
     <string name="main_open_contacts">Buka Kontak</string>
-    <string name="main_calendar_lede">Kalender iCloud Anda ada di aplikasi Kalender ponsel ini. Acara yang Anda tambahkan atau ubah di sana sampai ke iCloud dan perangkat Anda yang lain.</string>
     <string name="main_sync_calendars">Sinkronkan kalender</string>
-    <string name="main_calendar_range">Satu bulan ke belakang dan satu tahun ke depan</string>
     <string name="main_shown_on_phone">Ditampilkan di ponsel ini</string>
     <string name="main_read_only">Hanya baca</string>
-    <string name="main_calendar_footer">Kalender mana yang tampil diatur di sini untuk ponsel ini. Warnanya berasal dari iCloud.</string>
     <string name="main_open_calendar">Buka Kalender</string>
     <string name="main_back_up_photos">Cadangkan foto</string>
-    <string name="main_back_up_all_detail">Setiap foto dan video di ponsel ini masuk ke Foto iCloud, begitu pula setiap foto baru saat Anda mengambilnya.</string>
-    <string name="main_back_up_new_detail">Foto dan video yang Anda ambil dengan ponsel ini mulai sekarang masuk ke Foto iCloud.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="other">Sekitar %1$d foto dan video lagi yang belum dicadangkan.</item>
     </plurals>
     <string name="main_back_up_existing">Cadangkan Foto yang Sudah Ada di Ponsel Ini</string>
     <string name="keep_section">Salinan di Ponsel Ini</string>
     <string name="keep_photos">Foto dan Video</string>
-    <string name="keep_photos_detail">Setiap file asli di Pictures/Skykeep, tempat galeri dan app lain menemukannya.</string>
     <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
     <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">%1$d dari %2$d foto disalin</item>
     </plurals>
     <string name="main_mobile_data">Gunakan data seluler</string>
-    <string name="main_mobile_data_detail">Nonaktif: foto menunggu Wi-Fi.</string>
     <string name="main_while_charging">Hanya saat mengisi daya</string>
-    <string name="main_while_charging_detail">Foto menunggu sampai ponsel ini mengisi daya.</string>
     <string name="main_back_up_existing_title">Cadangkan foto yang sudah ada di ponsel ini?</string>
     <string name="main_back_up_existing_body">Foto dikirim ke Foto iCloud sedikit demi sedikit, yang terlama lebih dulu, melalui Wi-Fi kecuali Anda mengizinkan data seluler. Foto yang sudah ada di iCloud tidak diunggah lagi.</string>
     <string name="main_back_up_all">Cadangkan Semua</string>
@@ -175,7 +160,6 @@
     <string name="main_every_6_hours">Sekitar setiap 6 jam</string>
     <string name="main_every_12_hours">Sekitar setiap 12 jam</string>
     <string name="main_once_a_day">Sekitar sekali sehari</string>
-    <string name="main_sync_footer">Android memilih waktu tepatnya untuk menghemat baterai. Perubahan yang dibuat di ponsel ini langsung dikirim, apa pun pengaturan ini.</string>
     <string name="main_section_privacy">Privasi</string>
     <string name="main_privacy_body">Skykeep hanya berkomunikasi dengan Apple, dan dengan GitHub sekitar sekali sehari untuk melihat apakah ada Skykeep yang lebih baru (tidak ada data tentang Anda yang dikirim). Tanpa akun Skykeep, tanpa iklan, tanpa analitik, tanpa laporan kerusakan. Skykeep masuk dengan cara yang sama seperti proses masuk Apple sendiri (SRP), membuktikan kata sandi Anda ke Apple tanpa mengirimnya. Agar Anda tetap masuk, kata sandi dan sesi Anda disimpan tersegel dengan kunci di Android Keystore ponsel ini, tidak ikut dicadangkan, dan dihapus saat Anda keluar. Pustaka Anda disimpan di penyimpanan aplikasi ini sendiri di ponsel ini.</string>
     <string name="main_section_about">Tentang</string>
@@ -197,8 +181,6 @@
     <string name="notsent_footer">iCloud tidak menerima perubahan ini. Coba Lagi mengirim satu perubahan seperti yang Anda buat; Buang mempertahankan yang ada di iCloud.</string>
 
     <string name="licences_title">Lisensi Sumber Terbuka</string>
-    <string name="licences_short">Lisensi</string>
-    <string name="licences_lede">Skykeep adalah perangkat lunak bebas di bawah GPL-3.0. Skykeep dibangun di atas karya berikut, masing-masing dengan lisensinya sendiri.</string>
     <string name="licences_engine">Mesin: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
     <string name="licences_font">Fon: %1$s</string>
@@ -209,7 +191,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">Catatan tidak dapat dibaca.</string>
     <string name="notes_not_saved">Catatan ini tidak dapat disimpan.</string>
-    <string name="notes_folders">Folder</string>
     <string name="notes_new_note">Catatan Baru</string>
     <string name="notes_folder_options">Pilihan folder</string>
     <string name="notes_rename_folder">Ubah Nama Folder</string>

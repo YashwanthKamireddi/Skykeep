@@ -103,8 +103,6 @@
     <string name="main_battery_settings">Ajustes de batería</string>
     <string name="main_how_on">Cómo hacerlo en %1$s</string>
     <string name="main_drive_used">%1$s de %2$s usados</string>
-    <string name="main_drive_files_open">Los archivos se abren cuando los necesitas</string>
-    <string name="main_drive_files_app">También en la app Archivos</string>
     <string name="main_your_data">Tus datos</string>
     <string name="main_adp_waiting">Mira tu iPhone, iPad o Mac y aprueba Skykeep. Skykeep sincronizará %1$s en cuanto lo hagas.</string>
     <string name="main_adp_web_off">La protección de datos avanzada está activada y “Acceder a los datos de iCloud en la web” está desactivado. Actívalo en los ajustes de iCloud de tu iPhone para sincronizar aquí.</string>
@@ -122,10 +120,6 @@
     <string name="main_sign_in_again">Volver a iniciar sesión</string>
     <string name="main_will_try_again">Se volverá a intentar</string>
     <string name="main_just_now">ahora mismo</string>
-    <string name="main_first_sync">La primera sincronización puede tardar un poco. Puedes seguir usando el teléfono.</string>
-    <string name="main_paused_detail">Lo que hay en este teléfono se queda, y los cambios que hagas aquí esperan a enviarse.</string>
-    <string name="main_paused_detail_last">Lo que hay en este teléfono se queda, y los cambios que hagas aquí esperan a enviarse. Última sincronización: %1$s.</string>
-    <string name="main_sign_in_expired">Tu inicio de sesión de Apple ha caducado. No se pierde nada, y los cambios pendientes de enviar se conservan.</string>
     <string name="main_no_answer">Apple no ha respondido. Skykeep volverá a intentarlo por sí solo.</string>
     <string name="main_no_answer_last">Apple no ha respondido. Skykeep volverá a intentarlo por sí solo. Última sincronización: %1$s.</string>
     <string name="main_try_again_own">Skykeep volverá a intentarlo por sí solo.</string>
@@ -140,7 +134,6 @@
     <item quantity="many">%1$d eventos solo están en este teléfono.</item>
     <item quantity="other">%1$d eventos solo están en este teléfono.</item>
     </plurals>
-    <string name="main_contacts_lede">Tus contactos de iCloud están en la app Contactos de este teléfono, en Skykeep. Cámbialos allí y el cambio llegará a iCloud y a tus otros dispositivos.</string>
     <string name="main_sync_contacts">Sincronizar contactos</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="one">%1$d contacto en este teléfono</item>
@@ -149,16 +142,11 @@
     </plurals>
     <string name="main_contacts_new_account">Los contactos nuevos que crees pueden ir a otra cuenta. En tu app de contactos, elige Skykeep como la cuenta donde se guardan los contactos nuevos, para que lleguen a iCloud.</string>
     <string name="main_open_contacts">Abrir Contactos</string>
-    <string name="main_calendar_lede">Tus calendarios de iCloud están en la app Calendario de este teléfono. Los eventos que añadas o cambies allí llegan a iCloud y a tus otros dispositivos.</string>
     <string name="main_sync_calendars">Sincronizar calendarios</string>
-    <string name="main_calendar_range">Un mes atrás y un año adelante</string>
     <string name="main_shown_on_phone">Mostrados en este teléfono</string>
     <string name="main_read_only">Solo lectura</string>
-    <string name="main_calendar_footer">Los calendarios que se muestran se eligen aquí para este teléfono. Los colores vienen de iCloud.</string>
     <string name="main_open_calendar">Abrir Calendario</string>
     <string name="main_back_up_photos">Copia de seguridad de las fotos</string>
-    <string name="main_back_up_all_detail">Todas las fotos y vídeos de este teléfono van a Fotos en iCloud, y cada uno nuevo en cuanto lo hagas.</string>
-    <string name="main_back_up_new_detail">Las fotos y vídeos que hagas con este teléfono a partir de ahora van a Fotos en iCloud.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="one">%1$d foto o vídeo pendiente de copia de seguridad.</item>
     <item quantity="many">Unas %1$d fotos y vídeos pendientes de copia de seguridad.</item>
@@ -167,7 +155,6 @@
     <string name="main_back_up_existing">Copiar las fotos que ya hay en este teléfono</string>
     <string name="keep_section">Copias en este teléfono</string>
     <string name="keep_photos">Fotos y vídeos</string>
-    <string name="keep_photos_detail">Cada original en Pictures/Skykeep, donde la galería y otras apps lo encuentran.</string>
     <string name="keep_footer">Las copias se hacen con Wi‑Fi y ocupan espacio en este teléfono. Si eliminas algo en iCloud, su copia se queda aquí; una copia que elimines solo vuelve si desactivas y vuelves a activar esta opción.</string>
     <string name="keep_full">En pausa: este teléfono está casi lleno.</string>
     <plurals name="keep_photos_progress">
@@ -176,9 +163,7 @@
         <item quantity="other">%1$d de %2$d fotos copiadas</item>
     </plurals>
     <string name="main_mobile_data">Usar datos móviles</string>
-    <string name="main_mobile_data_detail">Desactivado: las fotos esperan a tener Wi-Fi.</string>
     <string name="main_while_charging">Solo mientras se carga</string>
-    <string name="main_while_charging_detail">Las fotos esperan a que este teléfono se esté cargando.</string>
     <string name="main_back_up_existing_title">¿Hacer una copia de seguridad de las fotos que ya hay en este teléfono?</string>
     <string name="main_back_up_existing_body">Van a Fotos en iCloud unas pocas cada vez, primero las más antiguas, por Wi-Fi a menos que permitas los datos móviles. Las fotos que ya están en iCloud no se vuelven a subir.</string>
     <string name="main_back_up_all">Copiar todas</string>
@@ -189,7 +174,6 @@
     <string name="main_every_6_hours">Aproximadamente cada 6 horas</string>
     <string name="main_every_12_hours">Aproximadamente cada 12 horas</string>
     <string name="main_once_a_day">Aproximadamente una vez al día</string>
-    <string name="main_sync_footer">Android elige el momento exacto para ahorrar batería. Un cambio hecho en este teléfono se envía al instante, sea cual sea este ajuste.</string>
     <string name="main_section_privacy">Privacidad</string>
     <string name="main_privacy_body">Skykeep solo se comunica con Apple, y con GitHub aproximadamente una vez al día para ver si hay una versión más reciente de Skykeep (no se envía nada sobre ti). Sin cuenta de Skykeep, sin anuncios, sin estadísticas, sin informes de fallos. Inicia sesión igual que el propio inicio de sesión de Apple (SRP), demostrando tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu biblioteca se guarda en el almacenamiento propio de esta app en este teléfono.</string>
     <string name="main_section_about">Acerca de</string>
@@ -213,8 +197,6 @@
     <string name="notsent_footer">iCloud no ha aceptado estos cambios. “Reintentar” vuelve a enviar uno tal como lo hiciste; “Descartar” conserva lo que hay en iCloud.</string>
 
     <string name="licences_title">Licencias de código abierto</string>
-    <string name="licences_short">Licencias</string>
-    <string name="licences_lede">Skykeep es software libre con licencia GPL-3.0. Se basa en el trabajo que aparece a continuación, cada uno con su propia licencia.</string>
     <string name="licences_engine">Motor: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
     <string name="licences_font">Tipo de letra: %1$s</string>
@@ -225,7 +207,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">No se han podido leer las notas.</string>
     <string name="notes_not_saved">No se ha podido guardar esta nota.</string>
-    <string name="notes_folders">Carpetas</string>
     <string name="notes_new_note">Nueva nota</string>
     <string name="notes_folder_options">Opciones de carpeta</string>
     <string name="notes_rename_folder">Renombrar carpeta</string>

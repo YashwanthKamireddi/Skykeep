@@ -15,7 +15,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.graphics.luminance
-import io.github.yashwanthkamireddi.skykeep.ui.theme.motion
+import io.github.yashwanthkamireddi.skykeep.ui.theme.moving
+import io.github.yashwanthkamireddi.skykeep.ui.theme.fading
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Motion
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.graphics.SolidColor
@@ -56,7 +60,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
@@ -68,7 +71,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -335,10 +337,10 @@ fun RemindersPage(
         val into = here.listGuid ?: lists.firstOrNull()?.guid
         TitledList(
           title = here.label(),
-          subtitle = pluralStringResource(R.plurals.reminders_count, open, open),
+          status = pluralStringResource(R.plurals.reminders_count, open, open),
           titleColor = if (readable) here.colour else MaterialTheme.colorScheme.onSurface,
           titleLeading = if (readable) null else ({ Glyph(here.icon, here.colour, 32) }),
-          onBack = { place = null }, backLabel = stringResource(R.string.app_reminders),
+          onBack = { place = null },
           bottomExtra = if (into != null) 72.dp else 0.dp,
           actions = {
             if (here.listGuid != null) {
@@ -382,7 +384,8 @@ fun RemindersPage(
             .flatMap { listOf(it) + children[it.guid].orEmpty() }
           items(shown, key = { it.guid }) { r ->
             val sub = r.parentGuid != null && r.parentGuid in listed
-            Column(Modifier.padding(start = Space.page + 4.dp).animateItem()) {
+            // Rows come and go on the spatial spring, fading on the fast effects one, as Material lists move.
+            Column(Modifier.padding(start = Space.inset).animateItem(fadeInSpec = fading(Motion.effectsFast()), placementSpec = moving(Motion.spatialDefault()), fadeOutSpec = fading(Motion.effectsFast()))) {
               ReminderRow(r, here.colour, sub, onTick = { change { engine.reminderTick(r.guid, r.completedAt == null) } }, onOpen = { editing = r })
               RowDivider(if (sub) 76.dp else 40.dp)
             }
@@ -459,16 +462,13 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
     if (lists.isNotEmpty()) {
       item(key = "my-lists") {
         SectionHeader(stringResource(R.string.reminders_my_lists))
-        Group {
-          lists.forEachIndexed { i, l ->
-            val colour = colourOf(l.colour)
-            ListRow(
-              l.title, value = "${l.open}", chevron = true,
-              leading = { Glyph(R.drawable.ic_list, colour, 32) },
-              onClick = { open(Place(l.title, colour, RView.List(l.guid, false), l.guid)) },
-            )
-            if (i < lists.lastIndex) RowDivider(62.dp)
-          }
+        ContentGroup(lists, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page)) { l ->
+          val colour = colourOf(l.colour)
+          ListRow(
+            l.title, value = "${l.open}", chevron = true,
+            leading = { Glyph(R.drawable.ic_list, colour, 32) },
+            onClick = { open(Place(l.title, colour, RView.List(l.guid, false), l.guid)) },
+          )
         }
       }
     }
@@ -498,14 +498,14 @@ private fun Glyph(icon: Int, colour: Color, size: Int) {
 @Composable
 private fun SmartTile(p: Place, n: Int?, modifier: Modifier, onClick: () -> Unit) {
   Surface(
-    onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium,
+    onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large,
     modifier = modifier.semantics(mergeDescendants = true) {},
   ) {
     Column(Modifier.padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Glyph(p.icon, p.colour, 34)
         Spacer(Modifier.weight(1f))
-        Text(n?.toString() ?: "", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold))
+        Text(n?.toString() ?: "", style = MaterialTheme.typography.headlineMedium.tabular)
       }
       Spacer(Modifier.height(6.dp))
       Text(p.label(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -615,7 +615,7 @@ private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Uni
       }
       dueText(LocalContext.current, r)?.let {
         Text(
-          if (r.repeats) stringResource(R.string.reminders_due_repeats, it) else it, style = MaterialTheme.typography.bodyMedium,
+          if (r.repeats) stringResource(R.string.reminders_due_repeats, it) else it, style = MaterialTheme.typography.bodyMedium.tabular,
           color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -631,7 +631,7 @@ private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Uni
  */
 @Composable
 private fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
-  val fill by animateFloatAsState(if (done) 1f else 0f, motion(Motion.tick()), label = "tick")
+  val fill by animateFloatAsState(if (done) 1f else 0f, moving(Motion.expressiveFast()), label = "tick")
   val said = stringResource(if (done) R.string.reminders_completed else R.string.reminders_not_completed)
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   Box(
@@ -660,7 +660,7 @@ private fun QuickAdd(colour: Color, modifier: Modifier, add: (String) -> Unit) {
   val hint = stringResource(R.string.reminders_new_reminder)
   val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
   val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-  val shape = RoundedCornerShape(26.dp)
+  val shape = CircleShape
   Row(
     modifier.padding(horizontal = 14.dp).padding(bottom = maxOf(LocalBottomBar.current, ime + 8.dp))
       .fillMaxWidth().heightIn(min = 52.dp).frost(shape, extras).padding(horizontal = 16.dp),
@@ -755,34 +755,30 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
     if (changed) onSave(edit) else onDismiss()
   }
 
-  ModalBottomSheet(
-    onDismissRequest = ::close, containerColor = MaterialTheme.colorScheme.background,
-    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-  ) {
+  SkySheet(onDismissRequest = ::close) {
     Column(
       Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
       verticalArrangement = Arrangement.spacedBy(Space.group - 8.dp),
     ) {
       // As iOS's details sheet groups them: what it is; when; flag; priority; list; delete.
-      Group {
-        FormField(title, { title = it }, stringResource(R.string.reminders_title), MaterialTheme.typography.titleMedium)
-        RowDivider()
-        FormField(notes, { notes = it }, stringResource(R.string.app_notes), MaterialTheme.typography.bodyLarge, minLines = 2)
+      InsetGroup {
+        row { FormField(title, { title = it }, stringResource(R.string.reminders_title), MaterialTheme.typography.titleMedium) }
+        row { FormField(notes, { notes = it }, stringResource(R.string.app_notes), MaterialTheme.typography.bodyLarge, minLines = 2) }
       }
-      Group {
-        ToggleRow(R.drawable.ic_calendar, Color(Palette.Smart.SCHEDULED), stringResource(R.string.reminders_date), hasDate) { hasDate = it }
+      InsetGroup {
+        row { ToggleRow(R.drawable.ic_calendar, Color(Palette.Smart.SCHEDULED), stringResource(R.string.reminders_date), hasDate) { hasDate = it } }
         if (hasDate) {
-          RowDivider(60.dp)
-          Row(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Chip(day.format(dayFormat)) { pickDay = true }
-            if (!allDay) Chip(time.format(Clock.time(LocalContext.current))) { pickTime = true }
+          row {
+            Row(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4), horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalAlignment = Alignment.CenterVertically) {
+              Chip(day.format(dayFormat)) { pickDay = true }
+              if (!allDay) Chip(time.format(Clock.time(LocalContext.current))) { pickTime = true }
+            }
           }
-          RowDivider(60.dp)
-          ToggleRow(R.drawable.ic_clock, Color(Palette.Smart.TODAY), stringResource(R.string.reminders_all_day), allDay) { allDay = it }
+          row { ToggleRow(R.drawable.ic_clock, Color(Palette.Smart.TODAY), stringResource(R.string.reminders_all_day), allDay) { allDay = it } }
         }
       }
-      Group {
-        ToggleRow(R.drawable.ic_flag, Color(Palette.Smart.FLAGGED), stringResource(R.string.reminders_flag), flagged) { flagged = it }
+      InsetGroup {
+        row { ToggleRow(R.drawable.ic_flag, Color(Palette.Smart.FLAGGED), stringResource(R.string.reminders_flag), flagged) { flagged = it } }
       }
       Column {
         GroupLabel(stringResource(R.string.reminders_priority), Modifier.padding(top = 0.dp))
@@ -799,23 +795,24 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
       if (lists.size > 1) {
         Column {
           GroupLabel(stringResource(R.string.reminders_list))
-          Group {
-            lists.forEachIndexed { i, l ->
+          InsetGroup {
+            for (l in lists) row {
               ListRow(
                 l.title,
                 leading = { Box(Modifier.size(14.dp).background(colourOf(l.colour), CircleShape)) },
                 modifier = Modifier.selectable(selected = l.guid == listGuid, role = Role.RadioButton) { listGuid = l.guid },
               ) {
-                if (l.guid == listGuid) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                if (l.guid == listGuid) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Space.x5))
               }
-              if (i < lists.lastIndex) RowDivider(44.dp)
             }
           }
         }
       }
-      Group {
-        Box(Modifier.fillMaxWidth().clickable(onClick = onDelete).heightIn(min = Space.row), contentAlignment = Alignment.Center) {
-          Text(stringResource(R.string.reminders_delete_reminder), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+      InsetGroup {
+        row {
+          Box(Modifier.fillMaxWidth().clickable(onClick = onDelete).heightIn(min = Space.row), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.reminders_delete_reminder), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+          }
         }
       }
     }

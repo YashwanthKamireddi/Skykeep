@@ -101,8 +101,6 @@
     <string name="main_battery_settings">Réglages de la batterie</string>
     <string name="main_how_on">Comment faire sur %1$s</string>
     <string name="main_drive_used">%1$s utilisés sur %2$s</string>
-    <string name="main_drive_files_open">Les fichiers s’ouvrent quand vous en avez besoin</string>
-    <string name="main_drive_files_app">Aussi dans l’app Fichiers</string>
     <string name="main_your_data">Vos données</string>
     <string name="main_adp_waiting">Regardez votre iPhone, iPad ou Mac et autorisez Skykeep. %1$s se synchroniseront dès que ce sera fait.</string>
     <string name="main_adp_web_off">La protection avancée des données est activée et « Accéder aux données iCloud sur le web » est désactivé. Activez-le dans les réglages iCloud de votre iPhone pour synchroniser ici.</string>
@@ -120,10 +118,6 @@
     <string name="main_sign_in_again">Reconnectez-vous</string>
     <string name="main_will_try_again">Nouvelle tentative prévue</string>
     <string name="main_just_now">à l’instant</string>
-    <string name="main_first_sync">La première synchronisation peut prendre un peu de temps. Vous pouvez continuer à utiliser votre téléphone.</string>
-    <string name="main_paused_detail">Ce qui est sur ce téléphone reste, et les modifications faites ici attendent d’être envoyées.</string>
-    <string name="main_paused_detail_last">Ce qui est sur ce téléphone reste, et les modifications faites ici attendent d’être envoyées. Dernière synchronisation : %1$s.</string>
-    <string name="main_sign_in_expired">Votre connexion Apple a expiré. Rien n’est perdu, et les modifications en attente sont conservées.</string>
     <string name="main_no_answer">Apple n’a pas répondu. Skykeep réessaiera de lui-même.</string>
     <string name="main_no_answer_last">Apple n’a pas répondu. Skykeep réessaiera de lui-même. Dernière synchronisation : %1$s.</string>
     <string name="main_try_again_own">Skykeep réessaiera de lui-même.</string>
@@ -136,7 +130,6 @@
     <item quantity="one">%1$d événement n’est que sur ce téléphone.</item>
     <item quantity="other">%1$d événements ne sont que sur ce téléphone.</item>
     </plurals>
-    <string name="main_contacts_lede">Vos contacts iCloud sont dans l’app Contacts de ce téléphone, sous Skykeep. Modifiez-les là, et la modification arrive sur iCloud et vos autres appareils.</string>
     <string name="main_sync_contacts">Synchroniser les contacts</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="one">%1$d contact sur ce téléphone</item>
@@ -144,16 +137,11 @@
     </plurals>
     <string name="main_contacts_new_account">Les nouveaux contacts peuvent aller dans un autre compte. Dans votre app de contacts, choisissez Skykeep comme compte d’enregistrement des nouveaux contacts, pour qu’ils arrivent sur iCloud.</string>
     <string name="main_open_contacts">Ouvrir Contacts</string>
-    <string name="main_calendar_lede">Vos calendriers iCloud sont dans l’app Calendrier de ce téléphone. Les événements que vous y ajoutez ou modifiez arrivent sur iCloud et vos autres appareils.</string>
     <string name="main_sync_calendars">Synchroniser les calendriers</string>
-    <string name="main_calendar_range">Un mois en arrière et un an à venir</string>
     <string name="main_shown_on_phone">Affichés sur ce téléphone</string>
     <string name="main_read_only">Lecture seule</string>
-    <string name="main_calendar_footer">Les calendriers affichés se choisissent ici, pour ce téléphone. Les couleurs viennent d’iCloud.</string>
     <string name="main_open_calendar">Ouvrir Calendrier</string>
     <string name="main_back_up_photos">Sauvegarder les photos</string>
-    <string name="main_back_up_all_detail">Chaque photo et vidéo de ce téléphone va dans Photos iCloud, et chaque nouvelle dès que vous la prenez.</string>
-    <string name="main_back_up_new_detail">Les photos et vidéos prises avec ce téléphone à partir de maintenant vont dans Photos iCloud.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="one">%1$d photo ou vidéo reste à sauvegarder.</item>
     <item quantity="other">Environ %1$d photos et vidéos restent à sauvegarder.</item>
@@ -161,7 +149,6 @@
     <string name="main_back_up_existing">Sauvegarder les photos déjà sur ce téléphone</string>
     <string name="keep_section">Copies sur ce téléphone</string>
     <string name="keep_photos">Photos et vidéos</string>
-    <string name="keep_photos_detail">Chaque original dans Pictures/Skykeep, où votre galerie et les autres apps le trouvent.</string>
     <string name="keep_footer">Les copies sont faites en Wi‑Fi et occupent l’espace de ce téléphone. Supprimer un élément dans iCloud laisse sa copie ici ; une copie que vous supprimez ne revient que si vous désactivez puis réactivez cette option.</string>
     <string name="keep_full">En pause : ce téléphone est presque plein.</string>
     <plurals name="keep_photos_progress">
@@ -169,9 +156,7 @@
         <item quantity="other">%1$d sur %2$d photos copiées</item>
     </plurals>
     <string name="main_mobile_data">Utiliser les données mobiles</string>
-    <string name="main_mobile_data_detail">Désactivé : les photos attendent le Wi-Fi.</string>
     <string name="main_while_charging">Seulement pendant la charge</string>
-    <string name="main_while_charging_detail">Les photos attendent que ce téléphone soit en charge.</string>
     <string name="main_back_up_existing_title">Sauvegarder les photos déjà sur ce téléphone ?</string>
     <string name="main_back_up_existing_body">Elles vont dans Photos iCloud quelques-unes à la fois, les plus anciennes d’abord, en Wi-Fi sauf si vous autorisez les données mobiles. Les photos déjà dans iCloud ne sont pas renvoyées.</string>
     <string name="main_back_up_all">Tout sauvegarder</string>
@@ -182,7 +167,6 @@
     <string name="main_every_6_hours">Environ toutes les 6 heures</string>
     <string name="main_every_12_hours">Environ toutes les 12 heures</string>
     <string name="main_once_a_day">Environ une fois par jour</string>
-    <string name="main_sync_footer">Android choisit le moment exact, pour économiser la batterie. Une modification faite sur ce téléphone part aussitôt, quel que soit ce réglage.</string>
     <string name="main_section_privacy">Confidentialité</string>
     <string name="main_privacy_body">Skykeep ne parle qu’à Apple, et à GitHub environ une fois par jour pour savoir si une version plus récente de Skykeep est sortie (rien ne vous concernant n’est envoyé). Pas de compte Skykeep, pas de publicité, pas de statistiques, pas de rapports de plantage. Il se connecte comme la connexion d’Apple elle-même (SRP), en prouvant votre mot de passe à Apple sans l’envoyer. Pour rester connecté, il conserve votre mot de passe et votre session scellés par une clé dans l’Android Keystore de ce téléphone, exclus des sauvegardes, et les efface lorsque vous vous déconnectez. Votre bibliothèque est stockée dans l’espace propre à cette app sur ce téléphone.</string>
     <string name="main_section_about">À propos</string>
@@ -205,8 +189,6 @@
     <string name="notsent_footer">iCloud n’a pas accepté ces modifications. « Réessayer » en renvoie une telle que vous l’avez faite ; « Abandonner » garde ce qui est dans iCloud.</string>
 
     <string name="licences_title">Licences des logiciels libres</string>
-    <string name="licences_short">Licences</string>
-    <string name="licences_lede">Skykeep est un logiciel libre sous GPL-3.0. Il repose sur les travaux ci-dessous, chacun sous sa propre licence.</string>
     <string name="licences_engine">Moteur : %1$s</string>
     <string name="licences_android">Android : %1$s</string>
     <string name="licences_font">Police : %1$s</string>
@@ -217,7 +199,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">Impossible de lire les notes.</string>
     <string name="notes_not_saved">Impossible d’enregistrer cette note.</string>
-    <string name="notes_folders">Dossiers</string>
     <string name="notes_new_note">Nouvelle note</string>
     <string name="notes_folder_options">Options du dossier</string>
     <string name="notes_rename_folder">Renommer le dossier</string>
