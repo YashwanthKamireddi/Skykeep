@@ -1581,7 +1581,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (!window.__driveFolder?.on) throw "Turn on the Drive folder in Settings to keep files on this computer.";
           window.__kept = (window.__kept ??= []).filter((k) => k !== args.drivewsid).concat(args.on ? [args.drivewsid] : []);
           return [...window.__kept];
-        case "login_item_status": return { on: false, command: "\"/usr/bin/quince-app\" --background", honoured: true, startInTray: true, ...(window.__login ?? {}) };
+        // Answered already unless a suite says not (`window.__login = { asked: false }`): the
+        // question after a sign-in would stand over every suite that signs in.
+        case "login_item_status": return { on: false, command: "\"/usr/bin/quince-app\" --background", honoured: true, startInTray: true, asked: true, ...(window.__login ?? {}) };
+        case "login_item_answered": window.__login = { ...(window.__login ?? {}), asked: true }; window.__loginAnswered = (window.__loginAnswered ?? 0) + 1; return null;
         case "login_item_set":
           if (window.__loginRefuse) throw window.__loginRefuse;
           return (window.__login = { startInTray: true, ...(window.__login ?? {}), on: args.on, command: "\"/usr/bin/quince-app\" --background", honoured: window.__login?.honoured ?? true });

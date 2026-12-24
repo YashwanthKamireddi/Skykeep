@@ -1640,9 +1640,27 @@
 .photo-sheet-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
 .photo-sheet-gap { flex: 1; }
 
-/* What Skykeep talks to (Settings): each source a label over its hosts, the hosts as written. */
-.settings-reach .settings-row.is-stacked { gap: 2px; }
-.settings-reach code { font: inherit; color: var(--text); }
+/* Privacy (Settings): a fact to a row. A row with more to it opens in place, its chevron turning
+   down, as a disclosure in System Settings; the hosts in it as written. */
+.settings-facts > * + * { border-top: var(--hairline) solid var(--card-line); }
+.settings-fact > summary { list-style: none; cursor: pointer; user-select: none; }
+.settings-fact > summary::-webkit-details-marker { display: none; }
+/* Drawn, not a glyph: Segoe UI has none, as the sign-in disclosure found. */
+.settings-fact > summary::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 0 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  color: var(--text-2);
+}
+.settings-fact[open] > summary::after { transform: rotate(45deg); }
+.settings-fact > summary:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.settings-fact-body { margin: 0; padding: 0 14px 12px; color: var(--text-2); font-size: var(--t-11); line-height: 1.4; }
+.settings-fact-body code { font: inherit; color: var(--text); }
 
 /*
  * An app's own window (Library's SOLO): no switcher of the six. The app's own list (Notes'

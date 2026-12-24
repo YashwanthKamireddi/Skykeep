@@ -8526,6 +8526,7 @@ macro_rules! with_commands {
                 mount::drive_keep,
                 login::login_item_set,
                 login::login_start_in_tray_set,
+                login::login_item_answered,
                 account_services,
                 account_info,
                 settings_get,

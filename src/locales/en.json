@@ -232,11 +232,8 @@
     "iphoneIcons": "iPhone App Icons and Covers",
     "iphoneIconsReachDesc": "Apple’s App Store, for the icon of each iPhone app whose notifications arrive here, and the cover of what the iPhone plays. Only the app’s identifier and the song’s title, artist and album are sent, nothing about you.",
     "calendarAccounts": "Calendar Accounts",
-    "noCalendarAccounts": "None. A Nextcloud or CalDAV account you add adds its own server here.",
     "calendarSubscriptions": "Calendar Subscriptions",
-    "noCalendarSubscriptions": "None. A calendar you subscribe to adds its own address here.",
     "updates": "Updates",
-    "noUpdatesReach": "None. This copy of Skykeep is updated by the way you installed it.",
     "githubUpdatesReachDesc": "GitHub’s release servers, to check for new versions of Skykeep and download them. Nothing about you is sent.",
     "openSourceLicences": "Open-Source Licences",
     "githubRepo": "Skykeep on GitHub",
@@ -279,7 +276,21 @@
     "driveFilesHeldOne": "1 file is open in another app. It’s saved to iCloud once that app closes it.",
     "driveFilesHeldMany": "{count} files are open in another app. They’re saved to iCloud once that app closes them.",
     "apps": "Apps",
-    "appleAccount": "Apple Account"
+    "appleAccount": "Apple Account",
+    "reachIcloud": "iCloud",
+    "reachGithub": "GitHub",
+    "reachAppStore": "App Store",
+    "serverCountOne": "{count} server",
+    "serverCountMany": "{count} servers",
+    "yourData": "Your Data",
+    "onThisComputer": "On this computer",
+    "applePassword": "Apple Account Password",
+    "neverSent": "Never sent",
+    "passwordDetail": "Skykeep proves to Apple that you know it without sending it, and keeps it with your session in your system keyring.",
+    "analytics": "Analytics",
+    "skykeepServers": "Skykeep Servers",
+    "openAtLoginAsk": "Open Skykeep at login, so reminders ring and changes sync?",
+    "yourCopy": "Your Copy"
   },
   "signin": {
     "title": "Connect your iCloud",
@@ -2275,8 +2286,7 @@
     "waitingBadgeMany": "{count} changes waiting for you",
     "privacy": {
       "label": "Apps on This Computer",
-      "none": "None. No app can use your iCloud through Skykeep until you add one in Connections.",
-      "some": "{names}, each with only the access you give it in Connections, over a private channel on this computer."
+      "detail": "Each with only the access you give it in Connections, over a private channel on this computer."
     },
     "addSheet": {
       "appTitle": "Connect an AI App",

@@ -232,11 +232,8 @@
     "iphoneIcons": "iPhone App 圖像與封面",
     "iphoneIconsReachDesc": "Apple 的 App Store，用於取得通知會傳到這裡的每個 iPhone App 的圖像，以及 iPhone 正在播放內容的封面。只會傳送 App 的識別碼以及歌曲的標題、演出者和專輯，不會傳送任何關於你的資訊。",
     "calendarAccounts": "行事曆帳號",
-    "noCalendarAccounts": "無。你新增 Nextcloud 或 CalDAV 帳號後，其伺服器會列在這裡。",
     "calendarSubscriptions": "行事曆訂閱",
-    "noCalendarSubscriptions": "無。你訂閱行事曆後，其網址會列在這裡。",
     "updates": "更新",
-    "noUpdatesReach": "無。這份 Skykeep 會透過你安裝它的方式更新。",
     "githubUpdatesReachDesc": "GitHub 的發行版本伺服器，用來檢查並下載 Skykeep 的新版本。不會傳送任何關於你的資訊。",
     "openSourceLicences": "開放原始碼授權",
     "githubRepo": "GitHub 上的 Skykeep",
@@ -279,7 +276,21 @@
     "driveFilesHeldOne": "1 個檔案在另一個 App 中開啟。該 App 關閉它後，它會儲存到 iCloud。",
     "driveFilesHeldMany": "{count} 個檔案在另一個 App 中開啟。該 App 關閉它們後，它們會儲存到 iCloud。",
     "apps": "App",
-    "appleAccount": "Apple 帳號"
+    "appleAccount": "Apple 帳號",
+    "reachIcloud": "iCloud",
+    "reachGithub": "GitHub",
+    "reachAppStore": "App Store",
+    "serverCountOne": "{count} 台伺服器",
+    "serverCountMany": "{count} 台伺服器",
+    "yourData": "你的資料",
+    "onThisComputer": "在這台電腦上",
+    "applePassword": "Apple 帳號密碼",
+    "neverSent": "從不傳送",
+    "passwordDetail": "Skykeep 無需傳送密碼即可向 Apple 證明你知道它，並將它與你的工作階段一起保存在系統鑰匙圈中。",
+    "analytics": "分析",
+    "skykeepServers": "Skykeep 伺服器",
+    "openAtLoginAsk": "登入時打開 Skykeep，讓提醒事項準時提醒、變更保持同步？",
+    "yourCopy": "你的副本"
   },
   "signin": {
     "title": "連接你的 iCloud",
@@ -2275,8 +2286,7 @@
     "waitingBadgeMany": "{count} 項更改等待你回應",
     "privacy": {
       "label": "這台電腦上的 App",
-      "none": "無。在你於「連線」中加入 App 之前，沒有 App 能透過 Skykeep 使用你的 iCloud。",
-      "some": "{names}，每個 App 只能使用你在「連線」中給予的權限，並透過這台電腦上的私人通道取用。"
+      "detail": "每個 App 僅擁有你在「連線」中授予的權限，透過這台電腦上的私人通道。"
     },
     "addSheet": {
       "appTitle": "連接 AI App",

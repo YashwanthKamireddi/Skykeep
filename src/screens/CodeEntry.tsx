@@ -9,10 +9,14 @@ import { rich, useI18n } from "../lib/i18n";
 export function CodeEntry({
   onVerified,
   onCancel,
+  onNotNow,
   request,
 }: {
   onVerified: () => void;
+  /** Use a different Apple Account: the sign-in screen. */
   onCancel: () => void;
+  /** Back to the library, offered while a lapsed session's library is still there. */
+  onNotNow?: () => void;
   /**
    * How the code is asked for, when Skykeep signed itself back in and Apple wants one: `now`,
    * the person came here to get it; `ask`, they did not (the window opened with Skykeep), so
@@ -96,6 +100,13 @@ export function CodeEntry({
     }
   }
 
+  // Cancel, as Apple's code sheet has it: back to the library this screen was opened from.
+  const notNow = onNotNow && (
+    <button className="quiet" type="button" onClick={onNotNow} disabled={verifying}>
+      {t("common.cancel")}
+    </button>
+  );
+
   // An account that signs in with a security key gets no code: Apple asks for the key. Where
   // this build can ask a key, it does, once the person says the key is in (issue #591).
   if (options?.securityKey && options.securityKeySupported) {
@@ -131,6 +142,7 @@ export function CodeEntry({
             {t("common.cancel")}
           </button>
         )}
+        {notNow}
         <div className="sheet-foot">
           <p className="assurance">{t("codeEntry.staySignedInAssurance")}</p>
           <button className="link" type="button" onClick={onCancel} disabled={verifying}>
@@ -148,6 +160,7 @@ export function CodeEntry({
         <Mark className="mark" />
         <h1>{t("codeEntry.securityKeyTitle")}</h1>
         <p className="lede">{t("codeEntry.securityKeyLede")}</p>
+        {notNow}
         <div className="sheet-foot">
           <button className="link" type="button" onClick={onCancel}>
             {t("codeEntry.useDifferentAccount")}
@@ -287,6 +300,7 @@ export function CodeEntry({
         </div>
       )}
 
+      {notNow}
       <div className="sheet-foot">
         <p className="assurance">{t("codeEntry.staySignedInAssurance")}</p>
         <button className="link" type="button" onClick={onCancel} disabled={verifying}>

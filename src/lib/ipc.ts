@@ -324,6 +324,7 @@ export const api = {
   loginItemSet: (on: boolean) => invoke<LoginItem>("login_item_set", { on }),
   /** Start in Tray: whether a launch at login keeps its window in the tray. */
   loginStartInTraySet: (on: boolean) => invoke<LoginItem>("login_start_in_tray_set", { on }),
+  loginItemAnswered: () => invoke<void>("login_item_answered"),
   photosFolderOpen: () => invoke<void>("photos_folder_open"),
   photoPlay: (id: string) => invoke<void>("photo_play", { id }),
   /** Where the window's player fetches videos from (a loopback server), or null without one. */
@@ -1318,6 +1319,8 @@ export type LoginItem = {
   elsewhere?: string | null;
   /** Start in Tray: a launch at login keeps its window in the tray (on unless turned off). */
   startInTray?: boolean;
+  /** The one question about Open at Login, after the first sign-in, has been answered. */
+  asked?: boolean;
 };
 
 export type DriveFolder = {

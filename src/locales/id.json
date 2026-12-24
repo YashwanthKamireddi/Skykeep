@@ -232,11 +232,8 @@
     "iphoneIcons": "Ikon App dan Sampul iPhone",
     "iphoneIconsReachDesc": "App Store Apple, untuk ikon setiap app iPhone yang notifikasinya tiba di sini, dan sampul dari apa yang diputar iPhone. Hanya pengenal app serta judul, artis, dan album lagu yang dikirim, tidak ada apa pun tentang Anda.",
     "calendarAccounts": "Akun Kalender",
-    "noCalendarAccounts": "Tidak ada. Akun Nextcloud atau CalDAV yang Anda tambahkan akan menambahkan servernya sendiri di sini.",
     "calendarSubscriptions": "Langganan Kalender",
-    "noCalendarSubscriptions": "Tidak ada. Kalender yang Anda langgani akan menambahkan alamatnya sendiri di sini.",
     "updates": "Pembaruan",
-    "noUpdatesReach": "Tidak ada. Salinan Skykeep ini diperbarui sesuai cara Anda memasangnya.",
     "githubUpdatesReachDesc": "Server rilis GitHub digunakan untuk memeriksa dan mengunduh versi baru Skykeep. Tidak ada informasi tentang Anda yang dikirim.",
     "openSourceLicences": "Lisensi Sumber Terbuka",
     "githubRepo": "Skykeep di GitHub",
@@ -279,7 +276,21 @@
     "driveFilesHeldOne": "1 file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya.",
     "driveFilesHeldMany": "{count} file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya.",
     "apps": "Aplikasi",
-    "appleAccount": "Akun Apple"
+    "appleAccount": "Akun Apple",
+    "reachIcloud": "iCloud",
+    "reachGithub": "GitHub",
+    "reachAppStore": "App Store",
+    "serverCountOne": "{count} server",
+    "serverCountMany": "{count} server",
+    "yourData": "Data Anda",
+    "onThisComputer": "Di komputer ini",
+    "applePassword": "Kata Sandi Akun Apple",
+    "neverSent": "Tidak pernah dikirim",
+    "passwordDetail": "Skykeep membuktikan kepada Apple bahwa Anda mengetahuinya tanpa mengirimkannya, dan menyimpannya bersama sesi Anda di keyring sistem.",
+    "analytics": "Analitik",
+    "skykeepServers": "Server Skykeep",
+    "openAtLoginAsk": "Buka Skykeep saat masuk, agar pengingat berbunyi dan perubahan tersinkron?",
+    "yourCopy": "Salinan Anda"
   },
   "signin": {
     "title": "Hubungkan akun iCloud Anda",
@@ -2275,8 +2286,7 @@
     "waitingBadgeMany": "{count} perubahan menunggu Anda",
     "privacy": {
       "label": "App di Komputer Ini",
-      "none": "Tidak ada. Tidak ada app yang dapat menggunakan iCloud Anda melalui Skykeep sampai Anda menambahkannya di Koneksi.",
-      "some": "{names}, masing-masing hanya dengan akses yang Anda berikan di Koneksi, melalui saluran pribadi di komputer ini."
+      "detail": "Masing-masing hanya dengan akses yang Anda berikan di Koneksi, melalui saluran pribadi di komputer ini."
     },
     "addSheet": {
       "appTitle": "Hubungkan App AI",
