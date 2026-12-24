@@ -2,10 +2,10 @@ import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
 import { onWindows } from "../lib/platform";
 import { ConfirmSheet } from "../components/Confirm";
-import { toast, toastSaved, useErrorToast } from "../components/Toast";
+import { toast, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
 import { IPhonePane } from "../components/IPhonePane";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -39,7 +39,6 @@ import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
 import { setTheme, storedTheme, type Theme } from "../lib/theme";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
-import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
 import { onHourCycle, setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
 import remindersIcon from "../assets/apps/reminders.png";
 import driveIcon from "../assets/apps/drive.png";
@@ -795,21 +794,24 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   const showPhotos = photosFolder?.available !== false;
   const MB = 1024 ** 2;
 
+  // In System Settings' order: how Skykeep behaves, then the apps' own settings, then this
+  // computer and the iPhone, then who can reach your iCloud, then Skykeep itself.
   const nav: { id: Exclude<PaneId, "home">; label: string }[][] = [
     [
-      { id: "backup", label: t("settings.backupTitle") },
-      { id: "computer", label: t("settings.thisComputer") },
-    ],
-    [
-      { id: "iphone", label: t("phone.title") },
-      { id: "notifications", label: t("settings.notifications") },
-      { id: "connections", label: t("connections.title") },
       { id: "general", label: t("settings.general") },
+      { id: "notifications", label: t("settings.notifications") },
+      { id: "apps", label: t("settings.apps") },
     ],
     [
-      { id: "privacy", label: t("settings.privacy") },
-      { id: "updates", label: t("settings.softwareUpdate") },
+      { id: "computer", label: t("settings.thisComputer") },
+      { id: "backup", label: t("settings.backupTitle") },
+      { id: "iphone", label: t("phone.title") },
     ],
+    [
+      { id: "connections", label: t("connections.title") },
+      { id: "privacy", label: t("settings.privacy") },
+    ],
+    [{ id: "updates", label: t("settings.softwareUpdate") }],
   ];
   const order: PaneId[] = ["home", ...nav.flat().map((n) => n.id)];
   // Up and down move through the sections, as in a list; Home and End to either end.
@@ -835,7 +837,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
         <div className="prefs-tabs" role="tablist" aria-orientation="vertical" aria-label={t("settings.sections")}>
           <div className="prefs-group">
             <button
-              className="source-row"
+              className="source-row prefs-account"
               role="tab"
               data-pane="home"
               id="tab-home"
@@ -843,10 +845,13 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               aria-selected={pane === "home"}
               tabIndex={pane === "home" ? 0 : -1}
               onClick={() => choose("home")}
-              title={t("settings.home")}
+              title={account?.name ?? t("settings.yourAppleAccount")}
             >
-              <House className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span className="source-name">{t("settings.home")}</span>
+              <AccountAvatar account={account} />
+              <span className="prefs-account-text">
+                <span className="source-name">{account?.name ?? t("settings.yourAppleAccount")}</span>
+                <span className="prefs-account-sub">{t("settings.appleAccount")}</span>
+              </span>
             </button>
           </div>
           {nav.map((group, i) => (
@@ -919,7 +924,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                       )}
                     </div>
                     <StorageBar storage={storage} used={used} />
-                    <FreeUpEntry storage={storage} onFreed={() => void api.storageInfo().then(setStorage, () => {})} />
                   </div>
                 </div>
                 <div className="prefs-hero-actions">
@@ -950,6 +954,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             <div className="settings-group">
               <ExportRow onError={setError} />
             </div>
+            {/* Free Up Space lives beside the backup it depends on: it offers only what the
+                backup already holds, checked against Apple's own copy. */}
+            <FreeUpEntry storage={storage} onFreed={() => void api.storageInfo().then(setStorage, () => {})} />
           </Pane>
         <Pane id="computer" shown={pane === "computer"} title={t("settings.thisComputer")}>
             {(showDrive || showPhotos) && (
@@ -1076,9 +1083,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <TimeFormatRow />
             </div>
             <div className="settings-group">
-              <OpenItemsRow />
-            </div>
-            <div className="settings-group">
               {login?.available === false ? (
                 <div className="settings-row">
                   <span className="settings-label settings-stack">
@@ -1157,6 +1161,8 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </div>
               )}
             </div>
+          </Pane>
+        <Pane id="apps" shown={pane === "apps"} title={t("settings.apps")}>
           {/* Calendar's own settings, as Apple keeps them in Calendar's Settings › General. */}
             <h2 className="settings-heading">{t("sidebar.calendar")}</h2>
             <div className="settings-group">
@@ -1188,21 +1194,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   Skykeep {version ?? ""}
                   <span className="settings-hint">Copyright (C) 2026 Yashwanth Kamireddi. {t("settings.licence")}</span>
                 </span>
-              </div>
-              <div className="settings-row">
-                <span className="settings-label">{t("settings.saveDiagnosticReport")}</span>
-                <button
-                  className="quiet"
-                  aria-label={t("settings.saveDiagnosticReport")}
-                  onClick={() =>
-                    api.diagnosticsSave().then(
-                      (path) => void toastSaved(path),
-                      (e) => setError(messageOf(e)),
-                    )
-                  }
-                >
-                  {t("common.save")}
-                </button>
               </div>
               <div className="settings-row">
                 <span className="settings-label settings-stack">
@@ -1268,7 +1259,7 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "iphone" | "notifications" | "connections" | "general" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "iphone" | "notifications" | "connections" | "general" | "apps" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
@@ -1276,6 +1267,7 @@ const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   computer: Laptop,
   iphone: Smartphone,
   notifications: Bell,
+  apps: LayoutGrid,
   connections: Plug,
   general: Gear,
   privacy: ShieldCheck,
@@ -1786,53 +1778,6 @@ function UpdatesGroup() {
         )}
       </section>
     </>
-  );
-}
-
-/**
- * Open Items: how Drive's files and folders and Photos' photos open (lib/clicks). Automatic is
- * offered only where the desktop has the setting to follow (File Explorer, Plasma); elsewhere
- * it is a double-click, shown as Double-Click.
- */
-function OpenItemsRow() {
-  const { t } = useI18n();
-  const [chosen, setChosen] = useState<OpenWith>(storedOpenWith);
-  const [system, setSystem] = useState(systemSingleClick);
-  useEffect(
-    () =>
-      onClicks(() => {
-        setChosen(storedOpenWith());
-        setSystem(systemSingleClick());
-      }),
-    [],
-  );
-  const shown: OpenWith = chosen === "auto" && system === null ? "double" : chosen;
-  const single = shown === "single" || (shown === "auto" && system === true);
-  const hint =
-    shown !== "auto"
-      ? t(single ? "settings.openItemsSingle" : "settings.openItemsDouble")
-      : systemName() === "windows"
-        ? t(single ? "settings.openItemsExplorerSingle" : "settings.openItemsExplorerDouble")
-        : t(single ? "settings.openItemsPlasmaSingle" : "settings.openItemsPlasmaDouble");
-  const choose = (next: OpenWith) => {
-    setChosen(next);
-    setOpenWith(next);
-  };
-  const options: OpenWith[] = system === null ? ["single", "double"] : ["auto", "single", "double"];
-  return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("settings.openItems")}
-        <span className="settings-hint">{hint}</span>
-      </span>
-      <div className="segmented" role="group" aria-label={t("settings.openItems")}>
-        {options.map((o) => (
-          <button key={o} className="segment" aria-pressed={shown === o} onClick={() => choose(o)}>
-            {t(o === "auto" ? "settings.auto" : o === "single" ? "settings.singleClick" : "settings.doubleClick")}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

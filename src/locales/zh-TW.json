@@ -250,7 +250,6 @@
     "updates": "更新",
     "noUpdatesReach": "無。這份 Skykeep 會透過你安裝它的方式更新。",
     "githubUpdatesReachDesc": "GitHub 的發行版本伺服器，用來檢查並下載 Skykeep 的新版本。不會傳送任何關於你的資訊。",
-    "saveDiagnosticReport": "儲存診斷報告",
     "openSourceLicences": "開放原始碼授權",
     "githubRepo": "GitHub 上的 Skykeep",
     "githubRepoHint": "原始碼、問題回報與討論",
@@ -291,17 +290,10 @@
     "lastName": "姓氏",
     "manually": "手動",
     "automatically": "自動",
-    "openItems": "打開項目",
-    "singleClick": "按一下",
-    "doubleClick": "按兩下",
-    "openItemsSingle": "在雲碟和照片中，按一下即可打開。按住 Ctrl 按一下可選取。",
-    "openItemsDouble": "在雲碟和照片中，按一下選取，按兩下打開。",
-    "openItemsExplorerSingle": "依照檔案總管的設定：按一下打開。",
-    "openItemsExplorerDouble": "依照檔案總管的設定：按兩下打開。",
-    "openItemsPlasmaSingle": "依照 Plasma 的設定：按一下打開。",
-    "openItemsPlasmaDouble": "依照 Plasma 的設定：按兩下打開。",
     "driveFilesHeldOne": "1 個檔案在另一個 App 中開啟。該 App 關閉它後，它會儲存到 iCloud。",
-    "driveFilesHeldMany": "{count} 個檔案在另一個 App 中開啟。該 App 關閉它們後，它們會儲存到 iCloud。"
+    "driveFilesHeldMany": "{count} 個檔案在另一個 App 中開啟。該 App 關閉它們後，它們會儲存到 iCloud。",
+    "apps": "App",
+    "appleAccount": "Apple 帳號"
   },
   "signin": {
     "title": "連接你的 iCloud",

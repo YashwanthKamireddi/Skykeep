@@ -1976,6 +1976,12 @@
 .prefs-tabs { flex: none; }
 .prefs-side .source-row[aria-selected="true"] { background: var(--fill-selected); }
 .prefs-icon { flex: none; color: var(--accent); }
+/* The account at the head of the sidebar, as System Settings has it: its picture, its name, and
+   "Apple Account" under it. */
+.prefs-side .prefs-account { height: auto; min-height: 48px; padding-block: 6px; gap: 10px; margin-bottom: 6px; }
+.prefs-account .account-avatar { flex: none; width: 34px; height: 34px; font-size: var(--t-13); }
+.prefs-account-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.prefs-account-sub { color: var(--text-2); font-size: var(--t-11); }
 
 /* Changes waiting for the person (Connections), counted beside its row in the system's red
    capsule, as a Mac's sidebar badges an account that needs attention. */
@@ -2005,13 +2011,14 @@
 }
 
 .prefs-main { min-width: 0; min-height: 0; overflow-y: auto; padding: var(--pane-top) 24px 32px; }
-.prefs-column { max-width: 1240px; }
+/* One column of groups, centred, as System Settings lays out every pane: read top to bottom in
+   one order. Laid out side by side as room allowed, groups landed wherever they fitted and the
+   same pane read differently at every width. Home keeps the width its row of app tiles needs. */
+.prefs-column { max-width: 640px; margin-inline: auto; }
+.prefs-column:has(> #pane-home:not([hidden])) { max-width: 1040px; }
 /* A section is shown at once, never faded in: a fade here was the compositor's, and on
    WebKitGTK under Hyprland every such fade flickered (as the viewers' did). */
-.prefs-pane {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 16px; align-items: start;
-}
+.prefs-pane { display: flex; flex-direction: column; gap: 16px; }
 .prefs-pane[hidden] { display: none; }
 .prefs-pane > :is(.prefs-title, .settings-heading, .visually-hidden, .prefs-hero, .launcher, .home-search, .home-results, .home-results-none) { grid-column: 1 / -1; }
 .prefs-title { margin: 0 0 4px; font-size: var(--title-size); font-weight: var(--title-weight); letter-spacing: -0.015em; line-height: 1.2; }

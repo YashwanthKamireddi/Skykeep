@@ -250,7 +250,6 @@
     "updates": "Mises à jour",
     "noUpdatesReach": "Aucun. Cette copie de Skykeep est mise à jour selon son mode d’installation.",
     "githubUpdatesReachDesc": "Les serveurs de publication de GitHub, pour rechercher et télécharger les nouvelles versions de Skykeep. Aucune information vous concernant n’est envoyée.",
-    "saveDiagnosticReport": "Enregistrer un rapport de diagnostic",
     "openSourceLicences": "Licences des logiciels libres",
     "githubRepo": "Skykeep sur GitHub",
     "githubRepoHint": "Le code source, les problèmes signalés et les discussions",
@@ -291,17 +290,10 @@
     "lastName": "Nom",
     "manually": "Manuellement",
     "automatically": "Automatiquement",
-    "openItems": "Ouvrir les éléments",
-    "singleClick": "Clic simple",
-    "doubleClick": "Double-clic",
-    "openItemsSingle": "Dans Drive et Photos, un clic ouvre. Ctrl-clic sélectionne.",
-    "openItemsDouble": "Dans Drive et Photos, un clic sélectionne et un double-clic ouvre.",
-    "openItemsExplorerSingle": "Comme dans l’Explorateur de fichiers : un clic ouvre.",
-    "openItemsExplorerDouble": "Comme dans l’Explorateur de fichiers : un double-clic ouvre.",
-    "openItemsPlasmaSingle": "Comme dans Plasma : un clic ouvre.",
-    "openItemsPlasmaDouble": "Comme dans Plasma : un double-clic ouvre.",
     "driveFilesHeldOne": "1 fichier est ouvert dans une autre app. Il sera enregistré dans iCloud dès que cette app le fermera.",
-    "driveFilesHeldMany": "{count} fichiers sont ouverts dans une autre app. Ils seront enregistrés dans iCloud dès que cette app les fermera."
+    "driveFilesHeldMany": "{count} fichiers sont ouverts dans une autre app. Ils seront enregistrés dans iCloud dès que cette app les fermera.",
+    "apps": "Apps",
+    "appleAccount": "Compte Apple"
   },
   "signin": {
     "title": "Connecter votre iCloud",
