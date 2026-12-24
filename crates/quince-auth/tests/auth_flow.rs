@@ -461,11 +461,15 @@ async fn a_sign_in_503_names_the_step_and_waits_only_briefly() {
         .await
         .unwrap_err();
     assert!(!err.ends_session());
+    // The step is for a report; the screen says it plainly.
     assert_eq!(
         err.to_string(),
+        "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update."
+    );
+    assert_eq!(
+        err.detail(),
         format!(
-            "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.\n\n\
-             HTTP 503 · starting sign-in · Skykeep {}",
+            "HTTP 503 · starting sign-in · Skykeep {}",
             env!("CARGO_PKG_VERSION")
         )
     );
@@ -701,7 +705,7 @@ async fn an_older_accounts_low_work_factor_is_taken() {
         .await
         .unwrap_err();
     assert!(
-        !err.to_string().contains("implausible"),
+        !err.detail().contains("implausible"),
         "806 rounds was refused: {err}"
     );
 }

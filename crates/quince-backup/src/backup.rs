@@ -387,7 +387,11 @@ pub fn kick<H: Host>(host: &H) {
             };
             RUNNING.store(false, Ordering::SeqCst);
             host.tell(status(&host).await);
-            if retry {
+            // A kick between the last look at `AGAIN` and the store above found a pass still
+            // running and left it to this one: it runs now, not at the next change or launch.
+            if AGAIN.swap(false, Ordering::SeqCst) {
+                kick(&host);
+            } else if retry {
                 tokio::time::sleep(AGAIN_AFTER).await;
                 kick(&host);
             }

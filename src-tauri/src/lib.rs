@@ -792,6 +792,13 @@ async fn diagnostic_text(app: &tauri::AppHandle, data: &Data, crashes: bool) -> 
                 .unwrap_or_default()
         );
     }
+    let sign_in = SIGN_IN_PROBLEM
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some(problem) = sign_in {
+        let _ = writeln!(out, "\nLast sign-in problem: {}", scrub(&problem));
+    }
     // The latest crashes, as crash.rs wrote them.
     let recent = if crashes {
         crash::recent(3)
@@ -1474,7 +1481,7 @@ async fn auth_resume(app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<&
 
 async fn resume_session(client: &mut Client) -> UiResult<&'static str> {
     // Offline with a session kept opens the library (quince_auth::Client::reopen).
-    Ok(match client.reopen().await.map_err(|e| e.to_string())? {
+    Ok(match client.reopen().await.map_err(said)? {
         quince_auth::Reopen::Library => "library",
         quince_auth::Reopen::Code => "code",
         // Apple saying why (the account locked, say) is said in the window's sign-in notice,
@@ -1680,7 +1687,7 @@ pub use quince_sync::queue::ACCOUNT_KEY;
 /// are public, but which ones a person follows (a team's rota, a school's term dates) says
 /// something about them, and on a shared computer it was shown to whoever signed in next.
 /// Reloaded whenever the account changes (`load_subscriptions`).
-const ACCOUNT_FILES: [&str; 19] = [
+const ACCOUNT_FILES: [&str; 20] = [
     "library.db",
     "library.db-wal",
     "subscriptions.json",
@@ -1702,6 +1709,10 @@ const ACCOUNT_FILES: [&str; 19] = [
     // The unfinished Drive downloads (`download_journal`): the account's file names and ids,
     // offered again to whoever signs in next if left here.
     "downloads",
+    // The unfinished album and library downloads (`photos::photo_download_journal`): an album's
+    // title and the folder it went into. Left here, the next account was offered them, and
+    // resuming a whole-library one filled the last person's folder with the new account's photos.
+    "photo-downloads",
     // Files saved into the Drive and Photos folders on Windows, copied here while they are
     // sent, and the receipts of photos already sent (mount::start).
     "drive-sending",
@@ -2101,6 +2112,22 @@ async fn signed_in_as(
     Ok(())
 }
 
+/// The last sign-in step's problem as a report needs it ([`quince_auth::Error::detail`]): the
+/// screen says it in plain words only, so the step and Apple's code are kept here for the
+/// diagnostic report, whether or not the diagnostics log was on.
+static SIGN_IN_PROBLEM: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// A sign-in step's error as the person reads it, its detail kept for the log and Report a
+/// Problem.
+fn said(e: quince_auth::Error) -> String {
+    let detail = e.detail();
+    quiet!("sign-in: {detail}");
+    *SIGN_IN_PROBLEM
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(detail);
+    e.to_string()
+}
+
 /// This process holds a signed-in session, its library claimed: a window opened now (an app's
 /// own, from the tray or its launcher) is told so at once. Asking Apple again first, behind the
 /// sign-in lock a running sync may hold, kept every app window waiting about five seconds.
@@ -2129,7 +2156,7 @@ async fn auth_sign_in(
             Ok("complete")
         }
         Ok(SignInOutcome::NeedsTwoFactor) => Ok("needs_two_factor"),
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(said(e)),
     }
 }
 
@@ -2140,10 +2167,7 @@ async fn auth_submit_code(
     auth: State<'_, Auth>,
 ) -> UiResult<()> {
     let mut client = auth.client.lock().await;
-    client
-        .submit_two_factor(&code)
-        .await
-        .map_err(|e| e.to_string())?;
+    client.submit_two_factor(&code).await.map_err(said)?;
     signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
     drop(client);
     folders_up(&app).await;
@@ -2169,7 +2193,7 @@ async fn auth_use_security_key(app: tauri::AppHandle, auth: State<'_, Auth>) -> 
     client
         .submit_security_key(&req, &answer)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(said)?;
     signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
     drop(client);
     folders_up(&app).await;
@@ -2187,7 +2211,7 @@ fn auth_cancel_security_key() {
 #[tauri::command]
 async fn auth_two_factor_options(auth: State<'_, Auth>) -> UiResult<TwoFactorOptions> {
     let mut client = auth.client.lock().await;
-    client.two_factor_options().await.map_err(|e| e.to_string())
+    client.two_factor_options().await.map_err(said)
 }
 
 /// The code screen opened: Apple is asked for the code now, unless this sign-in already asked
@@ -2196,19 +2220,19 @@ async fn auth_two_factor_options(auth: State<'_, Auth>) -> UiResult<TwoFactorOpt
 #[tauri::command]
 async fn auth_request_code(auth: State<'_, Auth>) -> UiResult<()> {
     let mut client = auth.client.lock().await;
-    client.request_code().await.map_err(|e| e.to_string())
+    client.request_code().await.map_err(said)
 }
 
 #[tauri::command]
 async fn auth_resend_code(auth: State<'_, Auth>) -> UiResult<()> {
     let mut client = auth.client.lock().await;
-    client.resend_to_devices().await.map_err(|e| e.to_string())
+    client.resend_to_devices().await.map_err(said)
 }
 
 #[tauri::command]
 async fn auth_send_sms(phone_id: u64, auth: State<'_, Auth>) -> UiResult<()> {
     let mut client = auth.client.lock().await;
-    client.send_sms(phone_id).await.map_err(|e| e.to_string())
+    client.send_sms(phone_id).await.map_err(said)
 }
 
 #[tauri::command]
@@ -2222,7 +2246,7 @@ async fn auth_submit_sms_code(
     client
         .submit_sms_code(phone_id, &code)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(said)?;
     signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
     drop(client);
     folders_up(&app).await;
@@ -10515,8 +10539,8 @@ mod start_tests {
         assert!(ACCOUNT_FILES.contains(&"reminder-media"));
     }
 
-    /// An unfinished Drive download is the account's: the next account signed in is never
-    /// offered it (its file names), it comes back with its own account, and Remove copy takes
+    /// An unfinished Drive or Photos download is the account's: the next account signed in is
+    /// never offered it (its file names, its album and folder), it comes back with its own account, and Remove copy takes
     /// it — as it does what was being sent from the Drive and Photos folders.
     #[test]
     fn unfinished_downloads_and_sends_go_with_their_account() {
@@ -10534,6 +10558,17 @@ mod start_tests {
             started_at: 1,
         };
         journal().save(&record).unwrap();
+        let photo_journal =
+            || quince_backup::photo_download::Journal::new(dir.join("photo-downloads"));
+        let library_download = quince_backup::photo_download::Record {
+            key: quince_backup::photo_download::Journal::key(None),
+            title: "iCloud Photos".into(),
+            album: None,
+            into: dir.join("A's pictures"),
+            folder: dir.join("A's pictures").join("iCloud Photos"),
+            started_at: 1,
+        };
+        photo_journal().save(&library_download).unwrap();
         for sending in ["drive-sending", "photos-sending"] {
             std::fs::create_dir_all(dir.join(sending)).unwrap();
             std::fs::write(dir.join(sending).join("sent-1-2"), b"A's").unwrap();
@@ -10545,6 +10580,10 @@ mod start_tests {
             journal().unfinished().is_empty(),
             "B is offered A's download"
         );
+        assert!(
+            photo_journal().unfinished().is_empty(),
+            "B is offered A's photo download, into A's folder"
+        );
         assert!(!dir.join("drive-sending").exists());
         assert!(!dir.join("photos-sending").exists());
         lib.set_state(ACCOUNT_KEY, "b").unwrap();
@@ -10552,12 +10591,15 @@ mod start_tests {
         // A again: its download is offered again, its sends back where they were.
         switch_library(&mut lib, dir, "b", &dir.join(SET_ASIDE).join("a")).unwrap();
         assert_eq!(journal().unfinished(), [record]);
+        assert_eq!(photo_journal().unfinished(), [library_download]);
         assert!(dir.join("photos-sending").join("sent-1-2").exists());
 
         // Remove copy: gone from this computer.
         remove_account(&mut lib, dir).unwrap();
         assert!(journal().unfinished().is_empty());
+        assert!(photo_journal().unfinished().is_empty());
         assert!(!dir.join("downloads").exists());
+        assert!(!dir.join("photo-downloads").exists());
         assert!(!dir.join("drive-sending").exists());
         assert!(!dir.join("photos-sending").exists());
     }

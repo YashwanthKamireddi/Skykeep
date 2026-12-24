@@ -143,9 +143,10 @@ pub enum Error {
     AccountLocked,
     #[error("That code didn't match. Check your iPhone and try again.")]
     BadCode,
-    #[error("Apple didn't return a trust token, so this session wouldn't survive a restart")]
+    #[error("Apple didn't finish this sign-in. Sign in again.")]
     NoTrustToken,
-    #[error("this account signs in a way Skykeep can't handle yet ({0})")]
+    /// What Apple asked for, which Skykeep doesn't speak, is in [`Error::detail`].
+    #[error("Skykeep can't sign in to this Apple Account yet. Check for a Skykeep update.")]
     UnsupportedAccount(String),
     /// Apple wants something finished on the account before it signs in anywhere new.
     #[error("Apple needs one more step on your Apple Account first. Sign in at account.apple.com, finish what it asks, then sign in here again.")]
@@ -153,7 +154,9 @@ pub enum Error {
     /// Said without the address, which carries account and client ids.
     #[error("couldn't reach Apple: {}", if .0.is_timeout() { "it took too long to answer" } else if .0.is_connect() { "check your connection" } else { "the connection dropped" })]
     Network(#[from] reqwest::Error),
-    #[error("Apple sent back something unexpected: {0}")]
+    /// Apple's answer, as far as it can be said without the person's own, is in
+    /// [`Error::detail`]: for the log and Report a Problem, never the screen.
+    #[error("Apple answered in a way Skykeep didn't expect. Try again in a moment. If this continues, check for a Skykeep update.")]
     Protocol(String),
     /// Apple's servers answered but could not serve now — an outage, maintenance, too many
     /// requests (5xx, 429). Like being offline: try again later, never "signed out".
@@ -161,7 +164,7 @@ pub enum Error {
     Unavailable(u16),
     #[error("Too many attempts. Try again in {seconds} seconds.")]
     CoolingDown { seconds: u64 },
-    #[error("this needs a fresh sign-in — Apple won't accept a resumed session for it")]
+    #[error("Apple asked for a fresh sign-in. Sign in again.")]
     ReauthRequired,
     /// Apple keeps this account on its regional servers and this session has moved there, but
     /// Apple wants a sign-in made there: whoever holds the password signs in again (issue #10).
@@ -170,11 +173,9 @@ pub enum Error {
     /// [`Error::Moved`] met after a code: signed in again there, and Apple sent a new code.
     #[error("Apple keeps this Apple Account on your region's iCloud servers, and has sent a new code for them. Enter the new code.")]
     CodeAgain,
-    // A bare 503 can also mean Apple changed its sign-in requirements (#631).
-    #[error(
-        "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.\n\n\
-         HTTP 503 · {stage} · Skykeep {}", env!("CARGO_PKG_VERSION")
-    )]
+    // A bare 503 can also mean Apple changed its sign-in requirements (#631): which step met
+    // it is in [`Error::detail`], for a report.
+    #[error("Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.")]
     SignInUnavailable { stage: &'static str },
     #[error(
         "Apple asked to wait before signing in again. Try again in a few minutes: trying \
@@ -187,13 +188,34 @@ pub enum Error {
     Keyring(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
-    #[error(transparent)]
+    /// The parser's own words are in [`Error::detail`].
+    #[error("Apple answered in a way Skykeep didn't expect. Try again in a moment. If this continues, check for a Skykeep update.")]
     Json(#[from] serde_json::Error),
 }
 
 type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    /// What went wrong as a report needs it: the step, Apple's status and code, the protocol
+    /// it asked for. What the person reads is the error's own words (`Display`); a sign-in
+    /// that failed used to put `Signin/init: HTTP 400 {"serviceErrors"…}` on the screen.
+    #[must_use]
+    pub fn detail(&self) -> String {
+        match self {
+            Error::NoTrustToken => "Apple returned no trust token".into(),
+            Error::UnsupportedAccount(what) => format!("unsupported account: {what}"),
+            Error::Protocol(what) => format!("unexpected answer: {what}"),
+            Error::ReauthRequired => "HTTP 450: a resumed session refused".into(),
+            Error::SignInUnavailable { stage } => {
+                format!("HTTP 503 · {stage} · Skykeep {}", env!("CARGO_PKG_VERSION"))
+            }
+            Error::Json(e) => format!("unreadable JSON: {e}"),
+            Error::Unavailable(status) => format!("HTTP {status}: {self}"),
+            Error::Keyring(why) => format!("keyring: {why}"),
+            other => other.to_string(),
+        }
+    }
+
     /// Apple has said no to this account itself, met while a lapsed session signs back in with
     /// the kept password: only the person, at the sign-in screen, can bring the session back.
     ///
@@ -1390,7 +1412,10 @@ impl Client {
                 }
                 // The account locked, or a step Apple wants finished on it: the session ends,
                 // and why is kept to be said where the person signs in again.
-                Err(e) if e.ends_session() => self.ended_because = Some(e.to_string()),
+                Err(e) if e.ends_session() => {
+                    quiet!("quince: the kept sign-in was refused: {}", e.detail());
+                    self.ended_because = Some(e.to_string());
+                }
                 // Lost the network part way, Apple busy, down or asking to wait, or an answer
                 // not understood (signin/init's sporadic 400 with -900007, see
                 // `Error::ends_session`): not a refusal. What was kept is put back as it was
