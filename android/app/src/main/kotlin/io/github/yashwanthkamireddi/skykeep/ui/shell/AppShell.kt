@@ -55,11 +55,12 @@ import io.github.yashwanthkamireddi.skykeep.ui.DrivePage
 import io.github.yashwanthkamireddi.skykeep.ui.Kept
 import io.github.yashwanthkamireddi.skykeep.ui.LicencesPage
 import io.github.yashwanthkamireddi.skykeep.ui.NotesPage
-import io.github.yashwanthkamireddi.skykeep.ui.PhotosCollectionsPage
-import io.github.yashwanthkamireddi.skykeep.ui.PhotosPage
 import io.github.yashwanthkamireddi.skykeep.ui.RemindersPage
 import io.github.yashwanthkamireddi.skykeep.ui.ReportPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.AboutPage
+import io.github.yashwanthkamireddi.skykeep.ui.photos.Pictures
+import io.github.yashwanthkamireddi.skykeep.ui.photos.PhotosCollectionsPage
+import io.github.yashwanthkamireddi.skykeep.ui.photos.PhotosPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.AccountPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.FetchPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.NotSentPage
@@ -201,7 +202,12 @@ fun MainScreens(
   val kept = androidx.lifecycle.viewmodel.compose.viewModel { Kept() }
   val activity = androidx.activity.compose.LocalActivity.current
   DisposableEffect(kept) {
-    onDispose { if (activity?.isChangingConfigurations != true) kept.states.clear() }
+    onDispose {
+      if (activity?.isChangingConfigurations != true) {
+        kept.states.clear()
+        Pictures.forget()
+      }
+    }
   }
   // Coming to the screen: Notes, Reminders and Photos fetched from iCloud if their last sync is
   // more than a few minutes old (syncIfStale). The tabs themselves only read the phone's library,

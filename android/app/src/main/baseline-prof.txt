@@ -35,6 +35,10 @@ HSPLio/github/yashwanthkamireddi/skykeep/update/Updates**;->**(**)**
 HSPLuniffi/quince_mobile/**;->**(**)**
 Luniffi/quince_mobile/**;
 
+# Coil, which draws every photo in the grid and the viewer.
+HSPLcoil3/**;->**(**)**
+Lcoil3/**;
+
 # JNA, which every engine call crosses.
 HSPLcom/sun/jna/*;->**(**)**
 Lcom/sun/jna/*;
