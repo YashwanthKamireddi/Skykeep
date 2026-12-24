@@ -75,6 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -140,9 +141,22 @@ import uniffi.quince_mobile.PSharedAlbum
 import uniffi.quince_mobile.PSize
 import uniffi.quince_mobile.PView
 
-/** Thumbnails decoded, the most recently shown kept: a grid scrolls back without decoding again. */
-private val thumbs = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
-  override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+/**
+ * A thumbnail as decoded: its picture, and whether that is the phone's copy at full size (there
+ * is nothing sharper to decode, whatever the cell).
+ */
+private class Thumbnail(val picture: ImageBitmap, val full: Boolean) {
+  /** Sharp in a square cell `px` wide: its short side covers it (the cell crops to a square). */
+  fun fits(px: Int) = full || minOf(picture.width, picture.height) >= px
+}
+
+/**
+ * Thumbnails decoded, the most recently shown kept: a grid scrolls back without decoding again.
+ * A quarter of the app's heap allowance, between 32 and 96 MB: the phone's class decides how many
+ * stay (an 8-column grid shows 150 at once), where a fixed 48 MB held too few on a big screen.
+ */
+private val thumbs = object : LruCache<String, Thumbnail>((Runtime.getRuntime().maxMemory() / 4).coerceIn(32L shl 20, 96L shl 20).toInt()) {
+  override fun sizeOf(key: String, value: Thumbnail) = value.picture.width * value.picture.height * 4
 }
 
 /** A few pictures fetched at once: a grid flung fast asks for hundreds. */
@@ -161,25 +175,42 @@ private fun syncPhotos(context: Context) {
 private fun cached(context: Context, id: String, size: String): File =
   File(context.cacheDir, "photos/$size/${io.github.yashwanthkamireddi.skykeep.sync.DriveFiles.keyOf(id)}")
 
-/** A picture decoded no larger than `long` pixels on its long side. */
-private fun decode(file: File, long: Int): ImageBitmap? {
+/**
+ * A picture decoded at the smallest step down (halves, which the decoder does cheaply) that still
+ * covers `px` on the side that counts: the long side for a picture fitted to the screen, the short
+ * side for one `cropped` to a square cell. Answers the picture and the step (1: full size).
+ */
+private fun decodeSampled(file: File, px: Int, cropped: Boolean): Pair<ImageBitmap, Int>? {
   val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
   BitmapFactory.decodeFile(file.path, bounds)
   if (bounds.outWidth <= 0) return null
+  val side = if (cropped) minOf(bounds.outWidth, bounds.outHeight) else maxOf(bounds.outWidth, bounds.outHeight)
   var sample = 1
-  while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= long) sample *= 2
-  return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+  while (side / (sample * 2) >= px) sample *= 2
+  val picture = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap() ?: return null
+  return picture to sample
 }
 
-/** A photo's thumbnail: decoded from memory, the phone's copy, or fetched once from Apple. */
+/** A picture decoded no larger than needed for `long` pixels on its long side. */
+private fun decode(file: File, long: Int): ImageBitmap? = decodeSampled(file, long, cropped = false)?.first
+
+/**
+ * A photo's thumbnail for a cell `px` wide: from memory if the one there is sharp enough for it,
+ * else decoded at that size from the phone's copy, or fetched once from Apple. A grid pinched to
+ * fewer, bigger cells decodes again from the phone's copy; one pinched to more keeps the bigger.
+ */
 private suspend fun thumbnail(context: Context, engine: AccountInterface, id: String, px: Int): ImageBitmap? {
-  thumbs.get(id)?.let { return it }
+  thumbs.get(id)?.takeIf { it.fits(px) }?.let { return it.picture }
   return withContext(Dispatchers.IO) {
     fetching.withPermit {
       val file = cached(context, id, "thumb")
-      runCatching { if (file.exists() || engine.photoFile(id, PSize.THUMB, file.path)) decode(file, px.coerceAtLeast(120)) else null }.getOrNull()
+      runCatching {
+        if (file.exists() || engine.photoFile(id, PSize.THUMB, file.path)) {
+          decodeSampled(file, px.coerceAtLeast(120), cropped = true)?.let { (picture, sample) -> Thumbnail(picture, sample == 1) }
+        } else null
+      }.getOrNull()
     }
-  }?.also { thumbs.put(id, it) }
+  }?.also { thumbs.put(id, it) }?.picture
 }
 
 /**
@@ -217,10 +248,25 @@ private const val SHARED = "shared:"
 private val LIBRARIES = listOf(PLibrary.BOTH to R.string.photos_both_libraries, PLibrary.PERSONAL to R.string.photos_personal_library, PLibrary.SHARED to R.string.photos_shared_library)
 
 /** One row of the grid: a month's heading, or a photo by its place in the index. */
+@Immutable
 private sealed interface Cell {
   data class Month(val label: String, val first: Int) : Cell
   data class Photo(val at: Int) : Cell
 }
+
+/**
+ * A place's index as the grid shows it: the place it is of, the index, and its rows (months and
+ * photos), laid out off the main thread, where a library of tens of thousands took frames.
+ */
+@Immutable
+private class Shown(val key: String, val idx: PIndex, val rows: List<Cell>)
+
+/**
+ * The same photos in the same order with the same marks. Every sync's outcome reads the index
+ * again; one that changed nothing keeps the index held, so the grid isn't laid out anew (the
+ * engine's record compares its marks by identity, so a new read never equalled the last).
+ */
+private fun PIndex.sameAs(other: PIndex) = ids == other.ids && taken == other.taken && marks.contentEquals(other.marks)
 
 /** A month as the person's language writes it with its year: "October 2026", "Oktober 2026", "2026年10月". */
 private fun monthYear(): DateTimeFormatter =
@@ -330,17 +376,23 @@ fun PhotosPage(engine: AccountInterface) {
   var key by rememberSaveable { mutableStateOf("library") }
   var collections by rememberSaveable { mutableStateOf(false) }
   var hiddenOpen by remember { mutableStateOf(false) }
-  var albums by remember { mutableStateOf<List<PAlbum>>(emptyList()) }
-  var shared by remember { mutableStateOf<List<PSharedAlbum>>(emptyList()) }
-  var library by remember { mutableStateOf<PLibraryChoice?>(null) }
-  var index by remember { mutableStateOf<PIndex?>(null) }
+  // Kept while another tab is shown (Kept.kt): back on Photos, the grid is there in the first
+  // frame, at the row it was left at. The index is kept with the place it is of, and only shown
+  // for that place: Hidden's photos are never drawn under another name, before or after a lock.
+  var albums by rememberKept("photos.albums") { emptyList<PAlbum>() }
+  var shared by rememberKept("photos.shared") { emptyList<PSharedAlbum>() }
+  var library by rememberKept<PLibraryChoice?>("photos.library") { null }
+  var indexed by rememberKept<Shown?>("photos.index") { null }
   var open by rememberSaveable { mutableStateOf<Int?>(null) }
   var columns by rememberSaveable { mutableIntStateOf(4) }
   var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
   var generation by remember { mutableIntStateOf(0) }
   val snackbar = remember { SnackbarHostState() }
-  // Hidden never opens without the person proving it is them in this sitting.
-  if (key == "hidden" && !hiddenOpen) key = "library"
+  // Hidden never opens without the person proving it is them in this sitting (Photos shown again
+  // after another tab is a new sitting); a photo open from it closes with it.
+  if (key == "hidden" && !hiddenOpen) { key = "library"; open = null }
+  val shown = indexed?.takeIf { it.key == key }
+  val index = shown?.idx
   val place = placeOf(key, albums, shared)
   val readOnly = key.startsWith(SHARED)
 
@@ -361,21 +413,25 @@ fun PhotosPage(engine: AccountInterface) {
     val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
       if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         hiddenOpen = false
-        if (key == "hidden") { open = null; key = "library" }
+        if (key == "hidden") { open = null; key = "library"; indexed = null }
       }
     }
     lifecycle.addObserver(watch)
     onDispose { lifecycle.removeObserver(watch) }
   }
 
-  LaunchedEffect(Unit) { syncPhotos(context) }
+  // No sync on opening Photos: it reads the phone's library, which syncIfStale (on coming to the
+  // screen), a pull on the library, the interval and every change made here keep current.
   DisposableEffect(Unit) {
     val stop = Outcome.watch(context) { generation++ }
     onDispose { stop() }
   }
   LaunchedEffect(key, generation) {
     withContext(Dispatchers.IO) {
-      runCatching { engine.photoIndex(place.view) }.getOrNull()?.let { index = it }
+      runCatching { engine.photoIndex(place.view) }.getOrNull()?.let { fresh ->
+        val held = indexed
+        if (held == null || held.key != key || !held.idx.sameAs(fresh)) indexed = Shown(key, fresh, cells(fresh))
+      }
       runCatching { engine.photoAlbums() }.getOrNull()?.let { albums = it.filter { a -> !a.folder } }
       runCatching { engine.photoSharedAlbums() }.getOrNull()?.let { shared = it }
       runCatching { engine.photoLibrary() }.getOrNull()?.let { library = it }
@@ -466,6 +522,13 @@ fun PhotosPage(engine: AccountInterface) {
     }
   }
 
+  // Where the grid is scrolled, held here, above the viewer and Collections (which take the
+  // grid's place while open), so closing a photo or Collections comes back to the same row. The
+  // library keeps its own through album visits; each other place opens at its start.
+  val libraryGrid = rememberLazyGridState()
+  val placeGrid = rememberSaveable(key, saver = androidx.compose.foundation.lazy.grid.LazyGridState.Saver) { androidx.compose.foundation.lazy.grid.LazyGridState() }
+  val grid = if (key == "library") libraryGrid else placeGrid
+
   val idx = index
   open?.let { at ->
     if (idx != null && at in idx.ids.indices) {
@@ -486,7 +549,6 @@ fun PhotosPage(engine: AccountInterface) {
     return
   }
 
-  val grid = rememberLazyGridState()
   val collapse = rememberCollapse(grid)
   Box(Modifier.fillMaxSize()) {
     val header: @Composable () -> Unit = {
@@ -518,26 +580,29 @@ fun PhotosPage(engine: AccountInterface) {
         }
       }
     }
-    when {
-      idx == null -> Column { header(); Loading() }
-      idx.ids.isEmpty() -> Column {
-        header()
-        EmptyState(
-          if (key == "deleted") R.drawable.ic_trash else if (key == "favorites") R.drawable.ic_heart else R.drawable.ic_photos,
-          stringResource(when (key) { "deleted" -> R.string.photos_empty_deleted; "favorites" -> R.string.photos_empty_favorites; else -> R.string.photos_empty }),
-          tint = mark(Palette.App.Photos),
+    // The library pulls down to fetch Photos from iCloud now.
+    PullToSync(if (key == "library") PHOTOS_AUTHORITY else null) {
+      when {
+        idx == null -> Column { header(); Loading() }
+        idx.ids.isEmpty() -> Column {
+          header()
+          EmptyState(
+            if (key == "deleted") R.drawable.ic_trash else if (key == "favorites") R.drawable.ic_heart else R.drawable.ic_photos,
+            stringResource(when (key) { "deleted" -> R.string.photos_empty_deleted; "favorites" -> R.string.photos_empty_favorites; else -> R.string.photos_empty }),
+            tint = mark(Palette.App.Photos),
+          )
+        }
+        else -> Grid(
+          engine, idx, shown?.rows ?: emptyList(), columns, selected, grid, header,
+          onColumns = { columns = it },
+          onTap = { i ->
+            val id = idx.ids[i]
+            if (selected.isNotEmpty()) selected = if (id in selected) selected - id else selected + id else open = i
+          },
+          onHold = { i -> selected = selected + idx.ids[i] },
+          modifier = Modifier.fillMaxSize(),
         )
       }
-      else -> Grid(
-        engine, idx, columns, selected, grid, header,
-        onColumns = { columns = it },
-        onTap = { i ->
-          val id = idx.ids[i]
-          if (selected.isNotEmpty()) selected = if (id in selected) selected - id else selected + id else open = i
-        },
-        onHold = { i -> selected = selected + idx.ids[i] },
-        modifier = Modifier.fillMaxSize(),
-      )
     }
     if (selected.isNotEmpty()) {
       TopBar(pluralStringResource(R.plurals.photos_selected, selected.size, selected.size), collapse, alwaysTitled = true, onBack = { selected = emptySet() }, backLabel = stringResource(R.string.photos_cancel_selection))
@@ -613,11 +678,10 @@ private fun UploadPanel(up: SendToIphone.Upload, onTryAgain: () -> Unit, onDismi
  */
 @Composable
 private fun Grid(
-  engine: AccountInterface, idx: PIndex, columns: Int, selected: Set<String>,
+  engine: AccountInterface, idx: PIndex, rows: List<Cell>, columns: Int, selected: Set<String>,
   state: androidx.compose.foundation.lazy.grid.LazyGridState, header: @Composable () -> Unit,
   onColumns: (Int) -> Unit, onTap: (Int) -> Unit, onHold: (Int) -> Unit, modifier: Modifier,
 ) {
-  val rows = remember(idx) { cells(idx) }
   val months = remember(rows) { rows.withIndex().filter { it.value is Cell.Month }.map { it.index to (it.value as Cell.Month).label } }
   val scope = rememberCoroutineScope()
   var scrubbing by remember { mutableStateOf<String?>(null) }
@@ -705,7 +769,11 @@ private fun Grid(
 @Composable
 private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean, favorite: Boolean, picked: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
   val context = LocalContext.current
-  val picture by produceState(thumbs.get(id), id) { if (value == null) value = thumbnail(context, engine, id, px) }
+  // The picture held for it shows at once, even one decoded for a smaller cell (a pinch never
+  // blanks the grid); a sharper one replaces it if the cell grew.
+  val picture by produceState(thumbs.get(id)?.picture, id, px) {
+    if (thumbs.get(id)?.fits(px) != true) thumbnail(context, engine, id, px)?.let { value = it }
+  }
   Box(
     Modifier.aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh)
       .combinedClickable(onClick = onTap, onLongClick = onHold, onLongClickLabel = stringResource(R.string.photos_select)),
@@ -882,7 +950,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
 @Composable
 private fun Page(engine: AccountInterface, id: String, video: Boolean, current: Boolean, onTap: () -> Unit) {
   val context = LocalContext.current
-  val picture by produceState<ImageBitmap?>(thumbs.get(id), id) {
+  val picture by produceState<ImageBitmap?>(thumbs.get(id)?.picture, id) {
     val big = withContext(Dispatchers.IO) {
       val file = cached(context, id, "medium")
       runCatching { if (file.exists() || engine.photoFile(id, PSize.MEDIUM, file.path)) decode(file, 2048) else null }.getOrNull()

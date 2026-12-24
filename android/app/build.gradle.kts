@@ -96,6 +96,13 @@ kotlin {
   jvmToolchain(17)
 }
 
+// The engine's records (uniffi.quince_mobile) are plain values the app never changes, but they hold
+// Lists, so the Compose compiler can't prove it and re-draws every row that takes one whenever its
+// screen changes. Named stable here, rows given the same record are skipped (the Photos grid).
+composeCompiler {
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 dependencies {
   // UniFFI's Kotlin bindings call the Rust engine through JNA.
   implementation("net.java.dev.jna:jna:5.19.1@aar")
@@ -107,6 +114,12 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
+  // The start window: the system's splash, on the theme's own background, held until the first
+  // screen is known (MainActivity), so nothing flashes white in dark mode and no second logo shows.
+  implementation(libs.androidx.core.splashscreen)
+  // Installs the app's baseline profile (src/main/baseline-prof.txt) on phones without Play,
+  // where Skykeep is sideloaded: startup and the tabs run compiled ahead of time, not interpreted.
+  implementation(libs.androidx.profileinstaller)
   // Background work: syncs, photo backup, Drive saves and Send to iPhone before Android 14.
   implementation(libs.androidx.work.runtime)
 

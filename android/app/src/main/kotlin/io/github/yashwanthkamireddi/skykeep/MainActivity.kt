@@ -6,10 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.ReportDrawn
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -17,8 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.yashwanthkamireddi.skykeep.sync.SessionEnded
 import io.github.yashwanthkamireddi.skykeep.ui.NotesLaunch
 import io.github.yashwanthkamireddi.skykeep.ui.MainScreens
@@ -48,10 +46,17 @@ class MainActivity : ComponentActivity() {
   private var widgetLaunch by mutableStateOf<WidgetLaunchTarget?>(null)
   private var notesLaunch by mutableStateOf<NotesLaunch?>(null)
 
+  /** Where the app is; the system's splash stays up while it is still [Stage.Starting]. */
+  private var stage by mutableStateOf(Stage.Starting)
+
   /** "Sign in to Skykeep again" was tapped, and when: each tap is its own, read once. */
   private var signInAsk by mutableStateOf<Long?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // The start window (Theme.Skykeep.Starting) is the system's splash: kept until the phone's
+    // library says which screen comes first, usually a few frames, so that screen is the first
+    // thing drawn. Before, a light window flashed in dark mode and Compose drew a second logo.
+    installSplashScreen().setKeepOnScreenCondition { stage == Stage.Starting }
     super.onCreate(savedInstanceState)
     take(intent, rebuilt = savedInstanceState != null)
     // Skykeep's own updates: at most one look at GitHub a day, on opening (update/Updates.kt).
@@ -60,7 +65,6 @@ class MainActivity : ComponentActivity() {
     setContent {
       SkykeepTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-          var stage by remember { mutableStateOf(Stage.Starting) }
           var engine by remember { mutableStateOf<Account?>(null) }
           LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) { WidgetUpdates.publishPreviewsIfNeeded(applicationContext) }
@@ -120,11 +124,11 @@ class MainActivity : ComponentActivity() {
             val a = engine ?: return@LaunchedEffect
             if (stage != Stage.Starting && askedToSignIn(a)) stage = Stage.SignIn
           }
+          // The first screen is drawn: what "fully drawn" means for Android's startup timing.
+          if (stage != Stage.Starting) ReportDrawn()
           when (stage) {
-            // Opening: the mark, still, where the system's splash left it; usually a few frames.
-            Stage.Starting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-              androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.skykeep_logo), contentDescription = null, modifier = androidx.compose.ui.Modifier.size(96.dp))
-            }
+            // Opening: nothing of its own; the system's splash stays over it (onCreate).
+            Stage.Starting -> {}
             Stage.Welcome -> Welcome { markWelcomed(applicationContext); stage = Stage.SignIn }
             Stage.SignIn -> SignInScreen(engine!!) {
               // Signed in again: background syncing goes on (Setup gives the account its work

@@ -188,10 +188,12 @@ fun RemindersPage(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var place by rememberSaveable(stateSaver = PlaceSaver) { mutableStateOf<Place?>(null) }
-  var lists by remember { mutableStateOf<List<RList>>(emptyList()) }
-  var counts by remember { mutableStateOf<RCounts?>(null) }
-  var items by remember { mutableStateOf<List<RItem>>(emptyList()) }
-  var showDone by remember { mutableStateOf(false) }
+  // Kept while another tab is shown (Kept.kt): back on Reminders, the lists and the open list's
+  // reminders are there in the first frame, at the row they were left at.
+  var lists by rememberKept("reminders.lists") { emptyList<RList>() }
+  var counts by rememberKept<RCounts?>("reminders.counts") { null }
+  var items by rememberKept("reminders.items") { emptyList<RItem>() }
+  var showDone by rememberSaveable { mutableStateOf(false) }
   var editing by remember { mutableStateOf<RItem?>(null) }
   var pendingEditGuid by remember { mutableStateOf<String?>(null) }
   var listInfo by remember { mutableStateOf<RList?>(null) }
@@ -269,12 +271,13 @@ fun RemindersPage(
   }
 
   // Alerts need the permission on Android 13 and later: asked once, when Reminders first opens.
+  // No sync here: Reminders reads the phone's library, which syncIfStale (on coming to the
+  // screen), a pull on the overview, the interval and every change made here keep current.
   val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
   LaunchedEffect(Unit) {
     if (Build.VERSION.SDK_INT >= 33 &&
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-    syncReminders(context)
   }
   LaunchedEffect(widgetTarget?.id) {
     val target = widgetTarget ?: return@LaunchedEffect
@@ -318,7 +321,10 @@ fun RemindersPage(
   Box(Modifier.fillMaxSize()) {
     Pushed(place, depth = { if (it == null) 0 else 1 }) { here ->
       if (here == null) {
-        Overview(counts, lists.filter { it.guid !in vanishing }, problem ?: unreadable, onAddList = { newList = true }) { place = it; showDone = false }
+        // The overview pulls down to fetch Reminders from iCloud now.
+        PullToSync(REMINDERS_AUTHORITY) {
+          Overview(counts, lists.filter { it.guid !in vanishing }, problem ?: unreadable, onAddList = { newList = true }) { place = it; showDone = false }
+        }
       } else {
         // The list's name in its colour where that reads (3:1, large text); a person's own list
         // colour that doesn't is never changed: the name goes ink, beside the list's mark.
