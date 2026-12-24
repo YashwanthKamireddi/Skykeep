@@ -41,6 +41,59 @@ class RichSpansTest {
     startsCounted(typed)
   }
 
+  // What Return gives the new line, the same cases as the engine's (ckdocument::carry_runs tests).
+
+  @Test fun returnAfterATitleOrHeadingMakesBody() {
+    for (heading in listOf(Para.TITLE, Para.HEADING, Para.SUBHEADING)) {
+      // Return at the end of the last line: the empty line shows Body, and what is typed there is Body.
+      val returned = RichSpans.carry("Hello", listOf(run(5, style = heading)), "Hello\n")
+      assertEquals(null, editLines("Hello\n", returned)[1].para?.style)
+      assertEquals(null, RichSpans.formatAt("Hello\n", returned, 6, 6, Typing()).style)
+      val typed = RichSpans.carry("Hello\n", returned, "Hello\nWorld")
+      assertTrue(each(typed).subList(0, 6).all { it.first == heading })
+      assertTrue(each(typed).subList(6, 11).all { it.first == null })
+      // The same in the middle of a note, key by key or in one save.
+      val runs = listOf(run(6, style = heading), run(4))
+      val mid = RichSpans.carry("Hello\nNext", runs, "Hello\n\nNext")
+      assertEquals(Triple(null as Int?, null as Boolean?, false), each(mid)[6])
+      val keyed = "World".fold("Hello\n\nNext" to mid) { (t, r), c ->
+        val next = t.substring(0, t.indexOf("\nNext")) + c + "\nNext"
+        next to RichSpans.carry(t, r, next)
+      }.second
+      val atOnce = RichSpans.carry("Hello\nNext", runs, "Hello\nWorld\nNext")
+      assertEquals(atOnce, keyed)
+      assertTrue(each(atOnce).subList(0, 6).all { it.first == heading })
+      assertTrue(each(atOnce).subList(6, 16).all { it.first == null })
+      startsCounted(atOnce)
+    }
+    // Return in the middle of a Title keeps both halves Title; lists go on.
+    assertTrue(each(RichSpans.carry("Hello", listOf(run(5, style = Para.TITLE)), "Hel\nlo")).all { it.first == Para.TITLE })
+    assertTrue(each(RichSpans.carry("Milk", listOf(run(4, style = Para.BULLET)), "Milk\nEggs")).all { it.first == Para.BULLET })
+  }
+
+  @Test fun aNewChecklistItemIsUnticked() {
+    val done = run(4, style = Para.CHECK, checked = true)
+    val returned = RichSpans.carry("Milk", listOf(done), "Milk\n")
+    assertEquals(Triple(Para.CHECK, true, false), each(returned)[4])
+    val circle = editLines("Milk\n", returned)[1].para!!
+    assertEquals(Para.CHECK to false, circle.style?.toInt() to circle.checked)
+    val typed = RichSpans.carry("Milk\n", returned, "Milk\nEggs")
+    assertEquals(List(4) { Triple(Para.CHECK, false, false) }, each(typed).subList(5, 9))
+    // In the middle of a list: the item's break stays ticked, the new item's is not.
+    val runs = listOf(run(5, style = Para.CHECK, checked = true), run(4, style = Para.CHECK, checked = false))
+    val mid = RichSpans.carry("Milk\nTea\n", runs, "Milk\n\nTea\n")
+    assertEquals(Triple(Para.CHECK, true, false), each(mid)[4])
+    assertEquals(Triple(Para.CHECK, false, false), each(mid)[5])
+    val eggs = RichSpans.carry("Milk\n\nTea\n", mid, "Milk\nE\nTea\n")
+    assertEquals(RichSpans.carry("Milk\nTea\n", runs, "Milk\nE\nTea\n"), eggs)
+    assertEquals(List(2) { Triple(Para.CHECK, false, false) }, each(eggs).subList(5, 7))
+  }
+
+  @Test fun typingAtTheStartOfALineTakesThatLinesSetting() {
+    val typed = RichSpans.carry("Hello\nWorld", listOf(run(6, style = Para.TITLE), run(5)), "Hello\nA World")
+    assertTrue(each(typed).subList(6, 13).all { it.first == null })
+  }
+
   @Test fun typingAtTheVeryStartTakesTheSettingAfterIt() {
     val after = RichSpans.carry("Hi", listOf(run(2, style = Para.HEADING)), "Oh Hi")
     assertEquals(listOf(run(5, style = Para.HEADING)), after)
