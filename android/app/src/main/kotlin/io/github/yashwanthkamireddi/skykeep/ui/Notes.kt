@@ -97,6 +97,14 @@ import uniffi.quince_mobile.NFolder
 import uniffi.quince_mobile.NItem
 import uniffi.quince_mobile.NPart
 import uniffi.quince_mobile.NSpan
+import uniffi.quince_mobile.NFormat
+import io.github.yashwanthkamireddi.skykeep.ui.notes.FormatBar
+import io.github.yashwanthkamireddi.skykeep.ui.notes.Para
+import io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans
+import io.github.yashwanthkamireddi.skykeep.ui.notes.Typing
+import kotlinx.coroutines.CoroutineStart
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import uniffi.quince_mobile.NUnlock
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.text.TextRange
@@ -481,12 +489,33 @@ internal object NoteDrafts {
         }
       }
     }
+
+  /**
+   * [text] saved with [formats] set over `start..end` (the format bar), in turn with every save:
+   * a draft is made first, under its id, as [persist] makes it. Returns the note's guid and how
+   * its text is now set, or null for a new note still empty (never made).
+   */
+  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, text: String, start: Int, end: Int, formats: List<NFormat>): Pair<String, List<NSpan>>? =
+    lock.withLock {
+      withContext(Dispatchers.IO) {
+        val g = guid ?: made[draft] ?: if (text.isBlank()) return@withContext null else engine.noteCreate(folder, text).also { made[draft] = it }
+        g to engine.noteFormat(g, text, start.toUInt(), end.toUInt(), formats)
+      }
+    }
 }
 
-/** The two engine calls a note's text needs; the engine's account is one, a test another. */
+/** The engine calls a note's text needs; the engine's account is one, a test another. */
 internal interface NoteWriter {
   fun noteSave(guid: String, text: String)
   fun noteCreate(folder: String?, text: String): String
+  fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan>
+}
+
+/** The engine's own account as a [NoteWriter]. */
+private fun AccountInterface.writer() = object : NoteWriter {
+  override fun noteSave(guid: String, text: String) = this@writer.noteSave(guid, text)
+  override fun noteCreate(folder: String?, text: String) = this@writer.noteCreate(folder, text)
+  override fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>) = this@writer.noteFormat(guid, text, start, end, formats)
 }
 
 /** The colours of Notes' coloured text: 1 purple, 2 pink, 3 orange, 4 mint, 5 blue. */
@@ -503,6 +532,7 @@ internal fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
  * Recently Deleted, or one only shared to read, opens to read. A locked note asks for the Notes
  * password and opens read only (see [LockedNote]).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String?) -> Unit, onSaved: () -> Unit) {
   var moving by remember { mutableStateOf(false) }
@@ -521,6 +551,10 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   // How the text is set, carried through every keystroke as the engine will carry it.
   var runs by remember { mutableStateOf(emptyList<NSpan>()) }
   var typing by remember { mutableStateOf(false) }
+  // What is typed next takes (B, I, U, S tapped with nothing selected; a style on the empty last
+  // line), let go of when the cursor moves; and whether Aa's panel is open.
+  var pending by remember { mutableStateOf(Typing()) }
+  var formatting by rememberSaveable { mutableStateOf(false) }
   // A locked note opened: in this screen's memory only, never saved state (which Android may
   // write to disk), and let go of when the app leaves the screen or Lock Now is tapped.
   var unlocked by remember(guid) { mutableStateOf<NDoc?>(null) }
@@ -561,12 +595,10 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     val was = saved
     if (was == null || typed == was) { then(); return }
     val g = guid
-    io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch {
-      val writer = object : NoteWriter {
-        override fun noteSave(guid: String, text: String) = engine.noteSave(guid, text)
-        override fun noteCreate(folder: String?, text: String) = engine.noteCreate(folder, text)
-      }
-      val result = runCatching { NoteDrafts.persist(writer, draft, g, folderGuid, typed) }
+    // Started at once, in order: a save and a format waiting their turn go to the engine in the
+    // order they were asked, so an older text never lands after a newer one.
+    io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      val result = runCatching { NoteDrafts.persist(engine.writer(), draft, g, folderGuid, typed) }
       withContext(Dispatchers.Main) {
         result.onSuccess { made ->
           saved = typed
@@ -581,6 +613,46 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
         then()
       }
     }
+  }
+
+  // Formatting set over `start..end` of [text]: shown at once, as the engine will set it, then
+  // saved with the text (made first, for a new note) and the engine's own setting read back.
+  fun formatNow(text: String, start: Int, end: Int, formats: List<NFormat>) {
+    RichSpans.format(text, runs, start, end, formats)?.let { runs = it }
+    val g = guid
+    io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, text, start, end, formats) }
+      withContext(Dispatchers.Main) {
+        result.onSuccess { r ->
+          val (made, spans) = r ?: return@onSuccess
+          saved = text
+          if (guid == null) guid = made
+          if (value.text == text) runs = spans
+          else RichSpans.carry(text, spans, value.text).takeIf { it.isNotEmpty() }?.let { runs = it }
+          onProblem(null)
+          onSaved()
+          syncNotes(context)
+        }.onFailure { onProblem(reason(it)); load() }
+      }
+    }
+  }
+  // A format bar change: on what is selected, or the line the cursor is in. With nothing
+  // selected a mark is kept for what is typed next, as is a style on the empty last line.
+  fun format(f: NFormat) {
+    val text = value.text
+    val start = value.selection.min
+    val end = value.selection.max
+    when {
+      f is NFormat.Mark && start == end -> pending = pending.copy(marks = pending.marks + (f.mark to f.on))
+      f !is NFormat.Mark && RichSpans.onEmptyLastLine(text, start, end) -> pending = pending.copy(para = pending.para + f)
+      else -> formatNow(text, start, end, listOf(f))
+    }
+  }
+  // A list or checklist button: the lines it touches made that list, or, when they all are, body again.
+  fun toggleList(style: Int) {
+    val tail = RichSpans.tail(value.text, runs, pending)
+    val all = RichSpans.linesTouched(value.text, runs, value.selection.min, value.selection.max, tail).all { it.para?.style?.toInt() == style }
+    format(NFormat.Style(if (all) null else style.toUInt()))
   }
 
   LaunchedEffect(guid) { load() }
@@ -619,8 +691,10 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     }
   }
 
-  // A new note has no document yet: it is an empty one being typed.
-  val d = doc ?: NDoc(guid ?: "", folderGuid, "", value.text, emptyList(), pinned = false, locked = false, editable = true, modifiedAt = null).takeIf { guid == null } ?: return
+  // A new note has no document yet: it is an empty one being typed; and, once made, until it is
+  // read back, so the editor (and the keyboard's hold on it) stays while the first save lands.
+  // Leaving the screen for that moment lost a key typed in it.
+  val d = doc ?: NDoc(guid ?: "", folderGuid, "", value.text, emptyList(), pinned = false, locked = false, editable = true, modifiedAt = null).takeIf { guid == null || opened == null } ?: return
   // In Recently Deleted a note is recovered or deleted for good, as in Notes; not pinned or edited.
   val trashed = d.folderGuid == TRASH
   val writable = !d.locked && d.editable && !trashed
@@ -672,26 +746,57 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
         if (u != null) RichNote(u, engine, Modifier.fillMaxSize(), sealed = true) { _, _ -> }
         else LockedNote(engine, d.guid) { unlocked = it }
       }
-      writable -> NoteEditor(
-        value = value, runs = runs, engine = engine, focus = focus,
-        onValueChange = { v ->
-          if (v.text != value.text) runs = io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans.carry(value.text, runs, v.text)
-          value = v
-        },
-        onFocus = { typing = it },
-        onCheck = { at, checked ->
-          val g = guid ?: return@NoteEditor
-          // Ticked at once on screen; written once what is typed is saved, so the tick lands on the text the library has.
-          runs = io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans.tick(value.text, runs, at, checked)
-          save {
-            scope.launch {
-              runCatching { withContext(Dispatchers.IO) { engine.noteCheck(g, at.toUInt(), checked) } }.onFailure { onProblem(reason(it)) }
-              syncNotes(context); load()
+      writable -> Column(Modifier.fillMaxSize().imePadding()) {
+        val tail = RichSpans.tail(value.text, runs, pending)
+        NoteEditor(
+          value = value, runs = runs, tail = tail, engine = engine, focus = focus,
+          onValueChange = { v ->
+            val was = value
+            if (v.text != was.text) {
+              runs = RichSpans.carry(was.text, runs, v.text)
+              value = v
+              // What was kept for the next typed text is set on it, and saved with it.
+              val kept = pending
+              if (!kept.isEmpty) {
+                pending = Typing()
+                val (at, _, inserted) = RichSpans.change(was.text, v.text)
+                if (inserted > 0) formatNow(v.text, at, at + inserted, kept.formats)
+              }
+            } else {
+              if (v.selection != was.selection) pending = Typing()
+              value = v
             }
+          },
+          onFocus = { typing = it; if (!it) { formatting = false; pending = Typing() } },
+          onCheck = { at, checked ->
+            val g = guid ?: return@NoteEditor
+            // Ticked at once on screen; written once what is typed is saved, so the tick lands on the text the library has.
+            runs = RichSpans.tick(value.text, runs, at, checked)
+            save {
+              scope.launch {
+                runCatching { withContext(Dispatchers.IO) { engine.noteCheck(g, at.toUInt(), checked) } }.onFailure { onProblem(reason(it)) }
+                syncNotes(context); load()
+              }
+            }
+          },
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        if (typing) {
+          val at = remember(value.text, value.selection, runs, pending) {
+            RichSpans.formatAt(value.text, runs, value.selection.min, value.selection.max, pending)
           }
-        },
-        modifier = Modifier.fillMaxSize().imePadding(),
-      )
+          FormatBar(
+            at = at, open = formatting, onOpen = { formatting = it },
+            onStyle = { format(NFormat.Style(it?.toUInt())) },
+            onList = ::toggleList,
+            onChecklist = { toggleList(Para.CHECK) },
+            onMark = { format(NFormat.Mark(it, !at.has(it))) },
+            onIndent = { format(NFormat.Indent(it)) },
+            // Over the floating bar when no keyboard is up (a keyboard plugged in); on the keyboard otherwise.
+            modifier = Modifier.padding(bottom = if (WindowInsets.isImeVisible) 0.dp else LocalBottomBar.current),
+          )
+        }
+      }
       else -> RichNote(d, engine, Modifier.fillMaxSize()) { at, checked ->
         val g = guid ?: return@RichNote
         scope.launch {

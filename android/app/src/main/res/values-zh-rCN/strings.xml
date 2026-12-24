@@ -238,6 +238,22 @@
     <string name="notes_no_browser">这部手机上没有能打开网页的应用。</string>
     <string name="notes_table">表格</string>
     <string name="notes_table_opens_elsewhere">请在 iPhone、iPad 或 Mac 上的备忘录中打开</string>
+    <string name="notes_format">格式</string>
+    <string name="notes_style_title">标题</string>
+    <string name="notes_style_heading">小标题</string>
+    <string name="notes_style_subheading">副标题</string>
+    <string name="notes_style_body">正文</string>
+    <string name="notes_style_mono">等宽</string>
+    <string name="notes_list_bulleted">项目符号列表</string>
+    <string name="notes_list_dashed">短划线列表</string>
+    <string name="notes_list_numbered">编号列表</string>
+    <string name="notes_checklist">核对清单</string>
+    <string name="notes_bold">粗体</string>
+    <string name="notes_italic">斜体</string>
+    <string name="notes_underline">下划线</string>
+    <string name="notes_strikethrough">删除线</string>
+    <string name="notes_indent">增加缩进</string>
+    <string name="notes_outdent">减少缩进</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">无法读取提醒事项。</string>

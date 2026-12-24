@@ -247,6 +247,22 @@
     <string name="notes_no_browser">Aucune app de ce téléphone n’ouvre les pages web.</string>
     <string name="notes_table">Tableau</string>
     <string name="notes_table_opens_elsewhere">S’ouvre dans Notes sur un iPhone, un iPad ou un Mac</string>
+    <string name="notes_format">Format</string>
+    <string name="notes_style_title">Titre</string>
+    <string name="notes_style_heading">En-tête</string>
+    <string name="notes_style_subheading">Sous-titre</string>
+    <string name="notes_style_body">Corps</string>
+    <string name="notes_style_mono">Chasse fixe</string>
+    <string name="notes_list_bulleted">Liste à puces</string>
+    <string name="notes_list_dashed">Liste à tirets</string>
+    <string name="notes_list_numbered">Liste numérotée</string>
+    <string name="notes_checklist">Liste à cocher</string>
+    <string name="notes_bold">Gras</string>
+    <string name="notes_italic">Italique</string>
+    <string name="notes_underline">Souligné</string>
+    <string name="notes_strikethrough">Barré</string>
+    <string name="notes_indent">Augmenter le retrait</string>
+    <string name="notes_outdent">Diminuer le retrait</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">Impossible de lire les rappels.</string>

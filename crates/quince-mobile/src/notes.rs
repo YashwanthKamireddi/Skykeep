@@ -9,6 +9,7 @@
 
 use crate::{failed, runtime, Account, EngineError};
 use quince_icloud::ckdocument::{carry_runs, Run};
+use quince_icloud::note_style::{restyle, Format, Mark};
 use quince_sync::notes as shared;
 use tokio::sync::Mutex;
 
@@ -160,6 +161,76 @@ fn tick(text: &str, runs: &[Run], at: u32, checked: bool) -> Vec<Run> {
         start = end;
     }
     runs
+}
+
+/// Character formatting the phone sets, as Notes' B, I, U and S.
+#[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum NMark {
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+}
+
+/// A change of formatting, as Notes' Aa panel and checklist button make it.
+#[derive(uniffi::Enum, Clone, PartialEq, Eq, Debug)]
+pub enum NFormat {
+    /// The lines touched set in one of [`NSpan`]'s styles; none is body.
+    Style { style: Option<u32> },
+    /// A mark on or off over the letters.
+    Mark { mark: NMark, on: bool },
+    /// The lines touched indented (`by` > 0) or outdented.
+    Indent { by: i32 },
+}
+
+impl From<&NFormat> for Format {
+    fn from(f: &NFormat) -> Self {
+        match *f {
+            NFormat::Style { style } => Format::Style(style.map(u64::from)),
+            NFormat::Mark { mark, on } => Format::Mark(
+                match mark {
+                    NMark::Bold => Mark::Bold,
+                    NMark::Italic => Mark::Italic,
+                    NMark::Underline => Mark::Underline,
+                    NMark::Strike => Mark::Strike,
+                },
+                on,
+            ),
+            NFormat::Indent { by } => Format::Indent(i64::from(by)),
+        }
+    }
+}
+
+/// `text`, as typed over the note the library holds, saved with `formats` set over UTF-16
+/// units `start..end`: one change, recorded and sent behind as a save is, in the same runs
+/// the desktop writes. Its formatting before is carried to `text` first, as a save carries it,
+/// so nothing set before (links, colours, attachments) is lost. Answers the runs as saved.
+fn format_note(
+    l: &mut quince_core::Library,
+    guid: &str,
+    text: &str,
+    start: u32,
+    end: u32,
+    formats: &[NFormat],
+) -> quince_core::Result<Vec<Run>> {
+    let n = l.note(guid)?.ok_or_else(gone)?;
+    if n.locked || !n.editable {
+        return Err(quince_core::Error::Io(std::io::Error::other(
+            "This note holds formatting Skykeep can't rewrite safely, so it stays read-only.",
+        )));
+    }
+    let before = l.note_body(guid)?.ok_or_else(gone)?;
+    let base_runs = stored_runs(l, guid)?;
+    let carried = carry_runs(&before, base_runs.as_deref().unwrap_or_default(), text);
+    let formats: Vec<Format> = formats.iter().map(Format::from).collect();
+    let at = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
+    let runs = restyle(text, &carried, at(start), at(end), &formats).ok_or_else(|| {
+        quince_core::Error::Io(std::io::Error::other(
+            "This note's formatting couldn't be changed here.",
+        ))
+    })?;
+    shared::record_note_save(l, guid, text, Some(before), Some(runs.clone()), base_runs)?;
+    Ok(runs)
 }
 
 impl Account {
@@ -348,6 +419,20 @@ impl Account {
             let runs = base_runs.as_ref().map(|r| carry_runs(&before, r, &text));
             shared::record_note_save(l, &guid, &text, Some(before), runs, base_runs)
         })
+    }
+
+    /// The note's text as typed, saved with formatting set over UTF-16 units `start..end`
+    /// (Notes' Aa panel and checklist button): shown at once, sent behind. Answers how the
+    /// text is now set.
+    pub fn note_format(
+        &self,
+        guid: String,
+        text: String,
+        start: u32,
+        end: u32,
+        formats: Vec<NFormat>,
+    ) -> Result<Vec<NSpan>, EngineError> {
+        self.with_notes(|l| format_note(l, &guid, &text, start, end, &formats).map(|r| spans(&r)))
     }
 
     /// A checklist item ticked or unticked: the paragraph holding UTF-16 position `at`.
@@ -776,5 +861,156 @@ mod tests {
         assert_eq!(attachment_name(Some("a/b\\c"), "A1"), "abc");
         assert_eq!(attachment_name(None, "AB-12"), "attachment-AB12");
         assert_eq!(attachment_name(Some(".."), "X"), "attachment-X");
+    }
+
+    /// A note in a fresh library: "Trip\n", a picture, then "Passport\nTickets", the
+    /// picture's run naming it as Apple's does.
+    fn library_with_picture() -> (quince_core::Library, String, Vec<Run>) {
+        use quince_core::notes::{Note, NoteFolder};
+        let mut l = quince_core::Library::in_memory().unwrap();
+        l.put_note_folders(&[NoteFolder {
+            guid: "DefaultFolder-CloudKit".into(),
+            title: "Notes".into(),
+            sort_order: 0,
+            parent_guid: None,
+            shared_by: None,
+        }])
+        .unwrap();
+        let text = "Trip\n\u{FFFC}\nPassport\nTickets".to_string();
+        let runs = vec![
+            Run {
+                length: 5,
+                style: Some(0),
+                ..Run::default()
+            },
+            Run {
+                length: 1,
+                attachment: Some("Media/pic".into()),
+                ..Run::default()
+            },
+            Run {
+                length: 17,
+                ..Run::default()
+            },
+        ];
+        l.put_notes(&[Note {
+            guid: "Note/A".into(),
+            folder_guid: Some("DefaultFolder-CloudKit".into()),
+            title: "Trip".into(),
+            snippet: None,
+            body: Some(text.clone()),
+            locked: false,
+            pinned: false,
+            created_at: None,
+            modified_at: None,
+            editable: true,
+            etag: Some("t1".into()),
+            runs: Some(serde_json::to_string(&runs).unwrap()),
+            shared_by: None,
+        }])
+        .unwrap();
+        (l, text, runs)
+    }
+
+    /// Formatting set on the phone is saved into the library and queued for Apple as one save
+    /// of the same text, and read back as set; the picture keeps its character and its run.
+    #[test]
+    fn formatting_is_saved_read_back_and_keeps_text_and_attachments() {
+        let (mut l, text, _) = library_with_picture();
+        // "Passport" and "Tickets" made a checklist, then "Passport" bold.
+        let passport = 7;
+        let end = u32::try_from(text.encode_utf16().count()).unwrap();
+        let check = NFormat::Style { style: Some(103) };
+        format_note(&mut l, "Note/A", &text, passport, end, &[check]).unwrap();
+        let bold = NFormat::Mark {
+            mark: NMark::Bold,
+            on: true,
+        };
+        let saved = format_note(&mut l, "Note/A", &text, passport, passport + 8, &[bold]).unwrap();
+
+        assert_eq!(
+            l.note_body("Note/A").unwrap().as_deref(),
+            Some(text.as_str())
+        );
+        let read = stored_runs(&l, "Note/A").unwrap().unwrap();
+        assert_eq!(read, saved, "the library holds the runs answered");
+        let shown = spans(&read);
+        let at = |pos: u32| {
+            shown
+                .iter()
+                .find(|s| pos >= s.start && pos < s.start + s.length)
+                .unwrap()
+        };
+        assert_eq!(at(0).style, Some(0), "the title stays");
+        assert_eq!(at(5).attachment.as_deref(), Some("Media/pic"));
+        assert_eq!(at(5).length, 1);
+        assert_eq!(
+            (at(7).style, at(7).checked, at(7).bold),
+            (Some(103), Some(false), true)
+        );
+        assert_eq!((at(16).style, at(16).bold), (Some(103), false));
+        assert_eq!(at(end - 1).style, Some(103));
+
+        // One save waits for Apple, with the text and the formatting, over what Apple holds.
+        let waiting = l.outbox_waiting("notes", "Note/A", "save").unwrap();
+        assert_eq!(waiting.len(), 1);
+        let payload: serde_json::Value = serde_json::from_str(&waiting[0].payload).unwrap();
+        assert_eq!(payload["body"], text);
+        assert_eq!(payload["base"], text);
+        let sent: Vec<Run> = serde_json::from_value(payload["runs"].clone()).unwrap();
+        assert_eq!(sent, saved);
+    }
+
+    /// Formatting set as text is typed takes the text with it, carried as a save carries it:
+    /// a word typed after the picture, then made italic, leaves the picture where it moved.
+    #[test]
+    fn formatting_saves_the_text_typed_with_it() {
+        let (mut l, text, _) = library_with_picture();
+        let typed = text.replace("Trip\n", "Trip to Rome\n");
+        let saved = format_note(
+            &mut l,
+            "Note/A",
+            &typed,
+            5,
+            12,
+            &[NFormat::Mark {
+                mark: NMark::Italic,
+                on: true,
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            l.note_body("Note/A").unwrap().as_deref(),
+            Some(typed.as_str())
+        );
+        let shown = spans(&saved);
+        let picture = shown.iter().find(|s| s.attachment.is_some()).unwrap();
+        assert_eq!((picture.start, picture.length), (13, 1));
+        assert!(shown
+            .iter()
+            .filter(|s| s.italic)
+            .all(|s| s.start >= 5 && s.start + s.length <= 12));
+        assert_eq!(
+            shown.iter().map(|s| s.length).sum::<u32>(),
+            u32::try_from(typed.encode_utf16().count()).unwrap()
+        );
+    }
+
+    /// A note the phone may not rewrite (locked, or holding what can't be written back) is
+    /// never formatted: nothing is saved or queued.
+    #[test]
+    fn a_read_only_note_is_not_formatted() {
+        let (mut l, text, runs) = library_with_picture();
+        let mut n = l.note("Note/A").unwrap().unwrap();
+        n.editable = false;
+        n.runs = Some(serde_json::to_string(&runs).unwrap());
+        n.body = Some(text.clone());
+        l.put_notes(&[n]).unwrap();
+        let f = NFormat::Style { style: Some(1) };
+        assert!(format_note(&mut l, "Note/A", &text, 0, 0, &[f]).is_err());
+        assert!(l
+            .outbox_waiting("notes", "Note/A", "save")
+            .unwrap()
+            .is_empty());
     }
 }

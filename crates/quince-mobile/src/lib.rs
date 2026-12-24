@@ -481,7 +481,7 @@ mod search;
 pub use calendar::{CalendarSent, PhoneEvent};
 pub use contacts::{AccountProfile, Address, BookRead, PhoneCard, PhoneList, SendState, Settled};
 pub use drive::DItem;
-pub use notes::{NDoc, NFolder, NItem, NSpan, NSync};
+pub use notes::{NDoc, NFolder, NFormat, NItem, NMark, NSpan, NSync};
 pub use outbox::NotSent;
 pub use pass::{DataAccessNow, DataState, SessionState};
 pub use photos::{
