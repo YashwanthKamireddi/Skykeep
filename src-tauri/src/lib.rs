@@ -40,8 +40,6 @@ mod dav_tasks;
 mod drive_watch;
 mod export;
 mod first_show;
-mod frost;
-mod themes;
 use quince_backup::folder_download;
 mod hour_cycle;
 mod intake;
@@ -7443,32 +7441,13 @@ fn smooth_video() {
 }
 
 /// The window's own colour, set to what the page paints at its edges (see src/lib/tint.ts):
-/// what shows for the frames a resize runs ahead of the page. `alpha` is a frosted page's
-/// see-through tint; answers whether the window now carries it, so the page paints none of
-/// its own over it.
+/// what shows for the frames a resize runs ahead of the page.
 #[tauri::command]
-fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3], alpha: Option<u8>) -> UiResult<bool> {
+fn window_tint(window: tauri::WebviewWindow, rgb: [u8; 3]) -> UiResult<()> {
     let [r, g, b] = rgb;
-    if !frost::is(window.label()) {
-        window
-            .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
-            .map_err(|e| e.to_string())?;
-        return Ok(false);
-    }
-    // A see-through window (frost.rs). Left clear, every frame of a resize the page hadn't drawn
-    // yet showed the wallpaper, sharp, through an empty window: so the window itself carries
-    // the tint, alpha and all, from the first frame of any size. The webview stays clear, or
-    // its colour would be a second coat over the window's.
-    let alpha = alpha.unwrap_or(255);
-    let webview: &tauri::Webview = window.as_ref();
-    webview
-        .window()
-        .set_background_color(Some(tauri::window::Color(r, g, b, alpha)))
-        .map_err(|e| e.to_string())?;
-    webview
-        .set_background_color(Some(tauri::window::Color(0, 0, 0, 0)))
-        .map_err(|e| e.to_string())?;
-    Ok(alpha < 255)
+    window
+        .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
+        .map_err(|e| e.to_string())
 }
 
 /// The window full screen, or back, as the photo viewer's button asks (icloud.com's); answers
@@ -7796,10 +7775,7 @@ fn make_main(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         .iter()
         .find(|w| w.label == "main")?
         .clone();
-    // See-through when this run's windows are frosted (frost.rs): decided as it is made.
-    let frosted = frost::make(app, "main");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
-        .map(|b| b.transparent(frosted))
         .and_then(tauri::WebviewWindowBuilder::build)
     {
         Ok(window) => window,
@@ -8435,11 +8411,6 @@ macro_rules! with_commands {
                 appearance::system_single_click,
                 hour_cycle::system_hour_cycle,
                 hour_cycle::time_format_set,
-                themes::themes_read,
-                frost::frost_state,
-                frost::frost_choose,
-                themes::themes_stamp,
-                themes::themes_open,
                 appearance::window_theme,
                 appearance::window_zoom,
                 network_reach,
@@ -9272,8 +9243,6 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
             // answered by the broker on this same library and outbox.
             connections::serve(app.handle(), &dir);
             appearance::watch(app.handle().clone());
-            // The themes folder: every window told when a theme is added, removed or saved.
-            themes::watch(app.handle());
             // Skykeep's own updates: how it was installed decides whether it updates itself.
             app.manage(updates::Updates::new(
                 updates::this_install(app.handle()),

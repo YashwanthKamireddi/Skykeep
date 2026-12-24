@@ -428,9 +428,6 @@
   white-space: nowrap;
 }
 .cx-hour-labels .cx-now-label { z-index: 2; padding: 0 2px; background: var(--cover); color: var(--danger); font-weight: 600; }
-/* Frosted: no backing. The hour it would cover is already left out beside it (CalendarView), so
-   it hid nothing, and over a see-through window it was a dark chip round the time. */
-:root[data-frost]:not([data-black]):not([data-contrast="more"]) .cx-hour-labels .cx-now-label { background: none; }
 
 .cx-columns {
   position: relative;
@@ -472,12 +469,10 @@
   padding: 3px 6px 3px 8px;
   border: 0;
   border-radius: 5px;
-  /* The calendar's colour over the window as it is drawn (--tint-ground: the window's own colour,
-     or nothing on a frosted window), not over the solid --bg: over a frosted dark window that was
-     black, and every event a dark slab on the glass. */
-  background: color-mix(in srgb, var(--cal) 22%, var(--tint-ground));
+  /* The calendar's colour over the window's own, so it hides the hour lines under it. */
+  background: color-mix(in srgb, var(--cal) 22%, var(--bg));
   /* The words in the calendar's own colour, mixed toward the text so they read — as Calendar
-     on the Mac. Toward the text, not black: so under any theme, and at 43% every iCloud
+     on the Mac. Toward the text, not black: so in either appearance, and at 43% every iCloud
      calendar colour reads at 4.5:1 on its tint (58% with black left yellow at 3.5:1). */
   color: color-mix(in srgb, var(--cal) 43%, var(--text));
   font: inherit;
@@ -493,7 +488,7 @@
   width: 3px;
   background: var(--cal);
 }
-.cx-block:hover { background: color-mix(in srgb, var(--cal) 32%, var(--tint-ground)); }
+.cx-block:hover { background: color-mix(in srgb, var(--cal) 32%, var(--bg)); }
 .cx-block:focus-visible { outline: var(--focus-ring); outline-offset: 0; }
 .cx-block.is-moving { z-index: 3; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); opacity: 0.94; }
 .cx-bar-event.is-moving { z-index: 3; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24); cursor: grabbing; }
@@ -511,7 +506,7 @@
   left: 0;
   right: 3px;
   width: auto;
-  background: color-mix(in srgb, var(--sk-blue) 26%, var(--tint-ground));
+  background: color-mix(in srgb, var(--sk-blue) 26%, var(--bg));
   pointer-events: none;
 }
 /* Under three quarters of an hour there is room for one line: the title, then the time. */
@@ -570,10 +565,6 @@
 /* Its backing matches the shade of the hours outside the working day, the weekend's too. */
 .cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 3%, var(--cover)); }
 .cx-column.is-weekend .cx-reminder.is-off-hours { --backing: color-mix(in srgb, var(--text) 5.4%, var(--cover)); }
-/* A frosted window (themes.ts): a backing only where the line for now runs through the words
-   (is-over-now). Anywhere else it hid nothing but a faint hour line at its top edge, and drawn
-   over a see-through window every backing is a band darker than the window round it. */
-:root[data-frost]:not([data-black]):not([data-contrast="more"]) .cx-reminder:not(.is-over-now) { --backing: transparent; }
 
 /* Now: a red line across today with a dot at its start — the dot a vector disc on whole
    pixels, centred on the 2px line (its top set in whole pixels by the view). */

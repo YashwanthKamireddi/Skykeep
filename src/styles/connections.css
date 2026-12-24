@@ -2,8 +2,8 @@
    grouped rows, pop-up buttons, switches, sheets and questions, with what only this pane has —
    a connection's mark, the way back from a pushed page, Activity's lines and their state, the
    setup to copy, and the card a waiting change is answered on. Colours are the tokens', so
-   light, dark, a theme's colours and a frosted window all follow; nothing here moves but by a
-   colour, and sheets fade in as every sheet does (lib/fade). */
+   light and dark both follow; nothing here moves but by a colour, and sheets fade in as every
+   sheet does (lib/fade). */
 
 /* ---- the pane's head ------------------------------------------------------------------- */
 

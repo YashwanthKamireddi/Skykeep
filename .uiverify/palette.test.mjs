@@ -3,16 +3,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accentShades, contrast, hexRgb, readableAgainst } from "../src/lib/palette.ts";
 
-const SURFACES = { light: ["#eef2f7", "#ffffff"], dark: ["#151a22", "#1e242e"], black: ["#000000", "#0e0e10"] };
+const SURFACES = { light: ["#eef2f7", "#ffffff"], dark: ["#151a22", "#1e242e"] };
 const SEEDS = ["#2f9bff", "#74e3ff", "#f2b33d", "#e0313f", "#3584e4", "#2ec27e", "#c4a7e7", "#ffffff", "#000000", "#808080", "#ffff00", "#0000ff", "#ff00ff", "#00ffaa", "#7a5600"];
 
 for (const seed of SEEDS) {
-  for (const [scheme, black] of [["light", false], ["dark", false], ["dark", true]]) {
+  for (const scheme of ["light", "dark"]) {
     for (const more of [false, true]) {
-      test(`${seed} in ${scheme}${black ? " black" : ""}${more ? " more contrast" : ""}: every shade reads`, () => {
-        const s = accentShades(hexRgb(seed), scheme, { black, more });
+      test(`${seed} in ${scheme}${more ? " more contrast" : ""}: every shade reads`, () => {
+        const s = accentShades(hexRgb(seed), scheme, { more });
         const target = more ? 7 : 4.5;
-        for (const bg of SURFACES[black ? "black" : scheme]) {
+        for (const bg of SURFACES[scheme]) {
           assert.ok(contrast(hexRgb(s.strong), hexRgb(bg)) >= target - 0.01, `strong ${s.strong} on ${bg}: ${contrast(hexRgb(s.strong), hexRgb(bg)).toFixed(2)}`);
         }
         assert.ok(contrast(hexRgb(s.deep), [255, 255, 255]) >= 4.49, `white on deep ${s.deep}`);

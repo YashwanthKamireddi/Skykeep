@@ -267,11 +267,6 @@ textarea.field { padding-block: 5px; resize: vertical; }
 .source-row:hover, :is(:hover, .is-menu) > .source-row:has(~ .row-more) { background: var(--fill-hover); }
 .source-row[aria-current="true"] { background: var(--fill-selected); }
 .source-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
-/* A theme's accent selection (data-selection, lib/themeDesign.ts): the row chosen in a sidebar
-   filled with the accent's deep shade, its words, count and glyph in the colour that reads on
-   it, as GNOME, KDE and Windows mark a sidebar's choice. */
-:root[data-selection="accent"] .source-row:is([aria-current="true"], [aria-selected="true"]) { background: var(--accent-fill); color: var(--on-accent-fill); }
-:root[data-selection="accent"] .source-row:is([aria-current="true"], [aria-selected="true"]) :is(svg, .count) { color: var(--on-accent-fill); }
 .source-row[data-drop], .is-drop > .source-row { background: var(--accent-tint); outline: 2px solid var(--accent); outline-offset: -2px; }
 .source-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .count { flex: none; min-width: 26px; color: var(--text-3); font-size: var(--t-13); font-variant-numeric: tabular-nums; text-align: right; }
