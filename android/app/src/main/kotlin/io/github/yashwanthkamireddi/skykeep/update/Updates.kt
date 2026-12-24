@@ -35,7 +35,7 @@ import java.net.URL
  *
  * At most once a day, when the app is opened, the latest release is read from GitHub's API (the
  * only thing sent is the request itself; nothing about the person or their iCloud). A newer
- * version is said once, calmly, on Home, and is always in Settings › About. Nothing is
+ * version is said once, calmly, in Account, and is always in Account › About. Nothing is
  * downloaded until the person presses Update, and on mobile data not before they say so. The
  * download is kept in the app's cache, and is handed to Android only when its size and SHA-256
  * are exactly what the release lists (its SHA256SUMS-android.txt, and GitHub's own digest when
@@ -48,7 +48,7 @@ import java.net.URL
  * (offline, GitHub busy) is never said; one asked for in Settings is, plainly.
  */
 object Updates {
-  /** What the update is doing now, for Home and Settings. */
+  /** What the update is doing now, for Account and About. */
   sealed interface State {
     /** Nothing known beyond this copy's version. */
     data object Idle : State
@@ -175,7 +175,7 @@ object Updates {
   /** Whether `release` is later than this copy. */
   fun newer(release: Release): Boolean = installed?.let { release.version > it } ?: false
 
-  /** Whether the notice on Home was put away for this version ("Not Now"); a later one is said again. */
+  /** Whether the notice in Account was put away for this version ("Not Now"); a later one is said again. */
   fun putAway(context: Context, release: Release): Boolean =
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NOT_NOW, null) == release.version.toString()
 
@@ -377,7 +377,7 @@ object Updates {
 
   /**
    * Android's confirmation dialog, shown at once. Should Android not let it open from here (the
-   * person left Skykeep while it downloaded), it waits on Home and in Settings for them to press
+   * person left Skykeep while it downloaded), it waits in Account and About for them to press
    * Install, which opens it from the screen.
    */
   internal fun confirm(context: Context, dialog: Intent) {

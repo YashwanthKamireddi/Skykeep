@@ -31,8 +31,8 @@ import io.github.yashwanthkamireddi.skykeep.update.Updates
 import io.github.yashwanthkamireddi.skykeep.update.Updates.State
 
 /**
- * A newer Skykeep on Home: said once, calmly, with Update and Not Now. Not Now puts it away for
- * that version (Settings › About still has it); a later version is said again. Once the person
+ * A newer Skykeep in Account: said once, calmly, with Update and Not Now. Not Now puts it away for
+ * that version (Account › About still has it); a later version is said again. Once the person
  * has pressed Update, how it is going stays here until it ends.
  */
 @Composable
@@ -81,7 +81,7 @@ private fun CheckButton(enabled: Boolean) {
 }
 
 /**
- * What Home and Settings both watch: the person back from Android's "Install unknown apps"
+ * What Account and About both watch: the person back from Android's "Install unknown apps"
  * setting (the update carries on if they allowed it), and the question asked before a download
  * on mobile data.
  */
@@ -103,7 +103,7 @@ private fun UpdateWatch() {
   )
 }
 
-/** The words for each moment of an update; null where Home (or Settings) says nothing. */
+/** The words for each moment of an update; null where Account (or About) says nothing. */
 @Composable
 private fun textFor(s: State, inSettings: Boolean): String? {
   val context = LocalContext.current

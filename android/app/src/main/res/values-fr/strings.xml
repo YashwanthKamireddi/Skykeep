@@ -12,7 +12,6 @@
     <string name="app_contacts">Contacts</string>
     <string name="icloud_drive">iCloud Drive</string>
     <string name="recently_deleted">Suppressions récentes</string>
-    <string name="home">Accueil</string>
 
     <string name="action_cancel">Annuler</string>
     <string name="action_delete">Supprimer</string>
@@ -37,6 +36,10 @@
     <string name="action_rename">Renommer</string>
     <string name="action_sync_now">Synchroniser maintenant</string>
     <string name="settings">Réglages</string>
+    <string name="account_title">Compte</string>
+    <string name="account_needs_you">Demande votre attention</string>
+    <string name="account_phone_apps">Dans les apps de ce téléphone</string>
+    <string name="status_offline">Hors ligne</string>
     <string name="new_folder">Nouveau dossier</string>
 
     <string name="day_today">Aujourd’hui</string>

@@ -12,7 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import io.github.yashwanthkamireddi.skykeep.MainActivity
+import io.github.yashwanthkamireddi.skykeep.widgets.WidgetIntents
 import io.github.yashwanthkamireddi.skykeep.R
 
 /**
@@ -109,6 +109,13 @@ object ReminderAlerts {
     else -> Handling.Ignore
   }
 
+  /**
+   * An alert's tap: Reminders, the reminder's own list, its details open, through the same way in
+   * as a widget's tap (ui/shell/DeepLink.kt).
+   */
+  internal fun openIntent(context: Context, guid: String, listGuid: String): Intent =
+    WidgetIntents.openReminders(context, viewKind = "list", listGuid = listGuid, reminderGuid = guid)
+
   private fun sayDue(context: Context, due: List<uniffi.quince_mobile.RItem>) {
     if (due.isEmpty()) return
     val manager = NotificationManagerCompat.from(context)
@@ -121,7 +128,7 @@ object ReminderAlerts {
       if (prefs.getBoolean(key, false)) continue
       val id = r.guid.hashCode()
       val open = PendingIntent.getActivity(
-        context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        context, id, openIntent(context, r.guid, r.listGuid),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
       val done = PendingIntent.getBroadcast(

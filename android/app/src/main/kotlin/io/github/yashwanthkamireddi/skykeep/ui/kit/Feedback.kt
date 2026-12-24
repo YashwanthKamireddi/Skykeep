@@ -109,7 +109,7 @@ fun PullToRefresh(refreshing: Boolean, onRefresh: () -> Unit, content: @Composab
 }
 
 /**
- * A tab's root pulls down to sync its service now, as Home pulls to sync them all; a tab shown
+ * A tab's root pulls down to sync its service now, as Account pulls to sync them all; a tab shown
  * never syncs by itself (syncIfStale does, on coming to the screen). The mark shows until that
  * service has answered, while Android says it is syncing; offline (nothing starts) it lets go
  * after a moment, and after two minutes whatever happens. No [authority]: a page below the root,

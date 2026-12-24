@@ -31,6 +31,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,13 +52,13 @@ import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 
 /**
  * A bar's colours: the page's own background at rest, so the large title sits on the grouped
- * background like the content under it; the desktop's frost (nearly opaque, never a live blur)
- * once the bar has collapsed over content scrolling beneath.
+ * background like the content under it; the desktop's frost tone, made solid, once the bar has
+ * collapsed over content scrolling beneath, so no row ever shows through the bar.
  */
 @Composable
 private fun barColours(): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
   containerColor = MaterialTheme.colorScheme.background,
-  scrolledContainerColor = LocalExtras.current.frost,
+  scrolledContainerColor = LocalExtras.current.frost.copy(alpha = 1f),
   navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
   titleContentColor = MaterialTheme.colorScheme.onBackground,
   actionIconContentColor = MaterialTheme.colorScheme.onSurface,
@@ -191,6 +193,8 @@ fun TitledPage(
   content: @Composable (PaddingValues) -> Unit,
 ) {
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  // The tab tapped again at its root: the large title comes back down with the list.
+  OnTopTap { scroll.state.heightOffset = 0f; scroll.state.contentOffset = 0f }
   val pull = LocalPull.current
   Box(modifier.fillMaxSize()) {
     Scaffold(
@@ -229,6 +233,7 @@ fun TitledList(
   footer: @Composable BoxScope.() -> Unit = {},
   content: LazyListScope.() -> Unit,
 ) {
+  OnTopTap { state.animateScrollToItem(0) }
   TitledPage(
     title, status = status, statusTone = statusTone, titleColor = titleColor, titleLeading = titleLeading,
     onBack = onBack, actions = actions, footer = footer,
@@ -238,5 +243,18 @@ fun TitledList(
       contentPadding = PaddingValues(top = inner.calculateTopPadding() + Space.x2, bottom = LocalBottomBar.current + bottomExtra + Space.x6),
       content = content,
     )
+  }
+}
+
+/**
+ * Runs [act] each time the tab shown is tapped again at its root ([LocalTopTaps]); never for the
+ * taps counted before this page was drawn.
+ */
+@Composable
+fun OnTopTap(act: suspend () -> Unit) {
+  val taps = LocalTopTaps.current
+  val seen = remember { intArrayOf(taps) }
+  LaunchedEffect(taps) {
+    if (taps != seen[0]) { seen[0] = taps; act() }
   }
 }

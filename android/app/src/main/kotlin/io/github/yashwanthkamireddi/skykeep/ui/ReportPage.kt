@@ -58,15 +58,14 @@ private val AREA_LABELS = listOf(
 private enum class Step { Describe, Review, Saved }
 
 /**
- * Settings › Report a Problem: the desktop's three steps on the phone (ProblemReport). Describe
+ * Account › Report a Problem: the desktop's three steps on the phone (ProblemReport). Describe
  * what happened and, if it helps, record while making it happen again (the page can be left
- * while recording; Settings shows the recording with Stop); Review every word that will be
+ * while recording; Account shows the recording with Stop); Review every word that will be
  * included; then the zip goes to the share sheet and, once the person is back from it, the bug
  * form opens, filled in.
  */
 @Composable
 internal fun ReportPage(onBack: () -> Unit) {
-  androidx.activity.compose.BackHandler(onBack = onBack)
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var area by rememberSaveable { mutableStateOf(-1) }

@@ -27,6 +27,12 @@ import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 val LocalBottomBar = compositionLocalOf { 0.dp }
 
 /**
+ * How many times the tab shown was tapped again at its root: each tap sends its list back to the
+ * top, as iOS and Material do ([TitledList], the Photos grid).
+ */
+val LocalTopTaps = compositionLocalOf { 0 }
+
+/**
  * Whether a screen is showing something full screen (the photo viewer): the bottom bar steps
  * aside while it does. A screen sets it with [FullScreen].
  */

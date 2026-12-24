@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -27,15 +28,10 @@ import io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
-import io.github.yashwanthkamireddi.skykeep.ui.DrivePage
-import io.github.yashwanthkamireddi.skykeep.ui.MainScreens
-import io.github.yashwanthkamireddi.skykeep.ui.NotesPage
-import io.github.yashwanthkamireddi.skykeep.ui.PhotosPage
-import io.github.yashwanthkamireddi.skykeep.ui.RemindersPage
 import io.github.yashwanthkamireddi.skykeep.ui.Setup
 import io.github.yashwanthkamireddi.skykeep.ui.Welcome
-import io.github.yashwanthkamireddi.skykeep.ui.theme.AppTheme
-import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
+import io.github.yashwanthkamireddi.skykeep.ui.shell.MainScreens
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Tab
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
 import android.view.LayoutInflater
 import androidx.compose.foundation.background
@@ -81,7 +77,7 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Before fun setUp() {
     assumeTrue("screenshots only with -Pshots", dir.isNotEmpty())
-    // Home reads sync work from WorkManager, which the app starts on its own.
+    // The shell reads sync work from WorkManager, which the app starts on its own.
     runCatching { androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()) }
     // Signed in and set up: the phone account there, access given, every service synced.
     shadowOf(AccountManager.get(app)).addAccount(Account("alex@example.com", ACCOUNT_TYPE))
@@ -117,19 +113,27 @@ abstract class ScreenShots(private val scheme: String) {
    * Taps [text], scrolling the screen's list to it first if it is below the fold (a lazy list
    * hasn't composed it yet): the large bar and 200% text push rows down past the first screen.
    */
-  private fun tap(text: String) {
+  private fun tap(text: String, exact: Boolean = false) {
     // The library is read off the main thread: give it a moment to land before looking further down.
     runCatching { rule.waitUntil(3_000) { shown(text) } }
-    if (!shown(text)) rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text, substring = true))
+    if (!shown(text)) rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text, substring = !exact))
     waitFor(text)
     // A row inside a composed item can still sit below the screen's edge, where a tap lands nowhere.
-    runCatching { rule.onAllNodes(hasText(text, substring = true)).onFirst().performScrollTo() }
-    rule.onAllNodes(hasText(text, substring = true)).onFirst().performClick()
+    runCatching { rule.onAllNodes(hasText(text, substring = !exact)).onFirst().performScrollTo() }
+    // By its click action, not a touch: a row scrolled just into view can sit under the floating
+    // tab bar, which would take a touch there (a person scrolls it clear first).
+    rule.onAllNodes(hasText(text, substring = !exact)).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
   }
   private fun tapLabel(label: String) {
-    rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty() }
-    rule.onAllNodes(hasContentDescription(label)).onFirst().performClick()
+    rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription(label, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    rule.onAllNodes(hasContentDescription(label, substring = true)).onFirst().performClick()
   }
+
+  /** The signed-in app as it opens, on [tab], with the made-up library (empty, or full). */
+  private fun app(tab: Tab, empty: Boolean = false) = show { MainScreens(DemoEngine(empty = empty), start = tab, onSignedOut = {}) }
+
+  /** Account, from the avatar on a tab's root. */
+  private fun openAccount() { app(Tab.Notes); tapLabel(text(R.string.account_title)); waitFor("Alex Morgan") }
 
   @Test fun welcome() { show { Welcome {} }; shot("01-welcome") }
 
@@ -141,48 +145,38 @@ abstract class ScreenShots(private val scheme: String) {
     show { Setup(makeAccount = { null }) {} }; shot("03-setup-access")
   }
 
-  @Test fun home() { show { MainScreens(DemoEngine(), onSignedOut = {}) }; waitFor("Alex Morgan"); shot("04-home") }
+  @Test fun account() { openAccount(); shot("04-account") }
 
-  @Test fun settings() {
-    show { MainScreens(DemoEngine(), onSignedOut = {}) }
-    tapLabel(text(R.string.settings)); waitFor(text(R.string.main_section_sync)); shot("05-settings")
-  }
+  @Test fun about() { openAccount(); tap(text(R.string.main_section_about), exact = true); waitFor(text(R.string.main_source_code)); shot("05-about") }
 
-  @Test fun contacts() {
-    show { MainScreens(DemoEngine(), onSignedOut = {}) }
-    tap(text(R.string.app_contacts)); waitFor(text(R.string.main_open_contacts)); shot("06-contacts")
-  }
+  @Test fun contacts() { openAccount(); tap(text(R.string.app_contacts)); waitFor(text(R.string.main_open_contacts)); shot("06-contacts") }
 
-  @Test fun calendar() {
-    show { MainScreens(DemoEngine(), onSignedOut = {}) }
-    tap(text(R.string.app_calendar)); waitFor(text(R.string.main_open_calendar)); shot("07-calendar")
-  }
+  @Test fun calendar() { openAccount(); tap(text(R.string.app_calendar)); waitFor(text(R.string.main_open_calendar)); shot("07-calendar") }
 
-  @Test fun reminders() { show { RemindersPage(DemoEngine()) }; waitFor("Groceries"); shot("08-reminders") }
+  @Test fun photosSettings() { openAccount(); tap(text(R.string.app_photos)); waitFor(text(R.string.keep_section)); shot("07b-photos-settings") }
 
-  @Test fun remindersList() { show { RemindersPage(DemoEngine()) }; tap("Groceries"); waitFor("Oat milk"); shot("09-reminders-list") }
+  @Test fun reminders() { app(Tab.Reminders); waitFor("Groceries"); shot("08-reminders") }
+
+  @Test fun remindersList() { app(Tab.Reminders); tap("Groceries"); waitFor("Oat milk"); shot("09-reminders-list") }
 
   @Test fun remindersEdit() {
-    show { RemindersPage(DemoEngine()) }
+    app(Tab.Reminders)
     tap("Groceries"); tap("Sourdough flour"); waitFor(text(R.string.reminders_priority)); shot("10-reminders-edit")
   }
 
-  @Test fun remindersEmpty() { show { RemindersPage(DemoEngine(empty = true)) }; shot("11-reminders-empty") }
+  @Test fun remindersEmpty() { app(Tab.Reminders, empty = true); shot("11-reminders-empty") }
 
-  @Test fun notes() { show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine()) } }; waitFor("Recipes"); shot("12-notes-folders") }
+  @Test fun notes() { app(Tab.Notes); waitFor("Recipes"); shot("12-notes-folders") }
 
-  @Test fun notesList() {
-    show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine()) } }
-    tap(text(R.string.notes_all_icloud)); waitFor("Weeknight dal"); shot("13-notes-list")
-  }
+  @Test fun notesList() { app(Tab.Notes); tap(text(R.string.notes_all_icloud)); waitFor("Weeknight dal"); shot("13-notes-list") }
 
   @Test fun noteOpen() {
-    show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine()) } }
+    app(Tab.Notes)
     tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("14-note")
   }
 
   @Test fun noteLocked() {
-    show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine()) } }
+    app(Tab.Notes)
     tap(text(R.string.notes_all_icloud)); tap("Gift ideas"); waitFor(text(R.string.notes_locked_title)); shot("14b-note-locked")
     rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("guess")
     tap(text(R.string.notes_unlock)); waitFor("the dog"); shot("14c-note-wrong-password")
@@ -190,24 +184,15 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.notes_unlock)); waitFor("bread knife"); shot("14d-note-unlocked")
   }
 
-  @Test fun notesEmpty() {
-    show { AppTheme(Palette.App.Notes) { NotesPage(DemoEngine(empty = true)) } }
-    tap(text(R.string.notes_all_icloud)); shot("15-notes-empty")
-  }
+  @Test fun notesEmpty() { app(Tab.Notes, empty = true); tap(text(R.string.notes_all_icloud)); shot("15-notes-empty") }
 
-  @Test fun photos() { show { PhotosPage(DemoEngine()) }; shot("16-photos") }
+  @Test fun photos() { app(Tab.Photos); shot("16-photos") }
 
-  @Test fun photosCollections() {
-    show { PhotosPage(DemoEngine()) }
-    tapLabel(text(R.string.photos_collections)); waitFor("Lisbon"); shot("17-photos-collections")
-  }
+  @Test fun photosCollections() { app(Tab.Photos); tapLabel(text(R.string.photos_collections)); waitFor("Lisbon"); shot("17-photos-collections") }
 
-  @Test fun photosViewer() {
-    show { PhotosPage(DemoEngine()) }
-    tapLabel(text(R.string.photos_photo)); shot("18-photos-viewer")
-  }
+  @Test fun photosViewer() { app(Tab.Photos); tapLabel(text(R.string.photos_photo)); shot("18-photos-viewer") }
 
-  @Test fun photosEmpty() { show { PhotosPage(DemoEngine(empty = true)) }; shot("19-photos-empty") }
+  @Test fun photosEmpty() { app(Tab.Photos, empty = true); shot("19-photos-empty") }
 
   @Test fun report() {
     show { io.github.yashwanthkamireddi.skykeep.ui.ReportPage {} }
@@ -222,9 +207,13 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.report_review)); waitFor("report.txt"); shot("24-report-review")
   }
 
-  @Test fun drive() { show { DrivePage(DemoEngine()) }; waitFor("Documents"); shot("20-drive") }
+  @Test fun drive() { app(Tab.Drive); waitFor("Documents"); shot("20-drive") }
 
-  @Test fun driveEmpty() { show { DrivePage(DemoEngine(empty = true)) }; shot("21-drive-empty") }
+  @Test fun driveEmpty() { app(Tab.Drive, empty = true); shot("21-drive-empty") }
+
+  /** A wide window (a foldable open, a tablet): the tabs on a rail at the side. */
+  @Config(qualifiers = "+w700dp-h900dp")
+  @Test fun rail() { app(Tab.Notes); waitFor("Recipes"); shot("25-rail") }
 
   /**
    * The Reminders widget as the picker shows it (its preview layout), on a wallpaper-grey home

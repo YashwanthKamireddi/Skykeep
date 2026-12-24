@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -117,5 +119,14 @@ fun AttentionBanner(
         Row(horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalAlignment = Alignment.CenterVertically) { actions() }
       }
     }
+  }
+}
+
+/** iCloud's storage meter (and any meter of how far along): a rounded track, the part filled, no stop mark. */
+@Composable
+fun StorageBar(fraction: Float, colour: Color) {
+  val track = LocalExtras.current.fill
+  Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(track)) {
+    Box(Modifier.fillMaxWidth(fraction).height(8.dp).clip(CircleShape).background(colour))
   }
 }

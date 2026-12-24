@@ -51,6 +51,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -61,6 +62,11 @@ import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.DriveFiles
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.shell.AccountButton
+import io.github.yashwanthkamireddi.skykeep.ui.shell.AppAttention
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.shell.ambient
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
@@ -76,12 +82,6 @@ import uniffi.quince_mobile.EngineException
 
 /** A folder on the way down from the top: its id and name (none for the top, iCloud Drive itself). */
 private data class Crumb(val id: String, val name: String)
-
-/** The way down to the folder shown, kept through a rotation and while another tab is shown: id, name, id, name. */
-private val PathSaver = listSaver<SnapshotStateList<Crumb>, String>(
-  save = { path -> path.flatMap { listOf(it.id, it.name) } },
-  restore = { saved -> mutableStateListOf<Crumb>().apply { saved.chunked(2).forEach { (id, name) -> add(Crumb(id, name)) } } },
-)
 
 /** A folder's name on screen: the top is iCloud Drive, by Apple's name for it in the phone's language. */
 @Composable
@@ -115,22 +115,21 @@ private fun reason(t: Throwable, fallback: String) = (t as? EngineException.Fail
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrivePage(engine: AccountInterface) {
+fun DrivePage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null, onSearched: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val root = remember { engine.driveRoot() }
-  // The folder open, kept through a rotation and a visit to another tab, as the Files app keeps it.
-  val path = rememberSaveable(saver = PathSaver) { mutableStateListOf(Crumb(root, "")) }
-  val here = path.last()
-  // What was listed (and in which folder), kept while another tab is shown (Kept.kt): back on
-  // Drive, the folder is there in the first frame, at the row it was left at.
-  var items by rememberKept("drive.items") { emptyList<DItem>() }
-  var listedIn by rememberKept<String?>("drive.listedIn") { null }
-  var loaded by rememberKept("drive.loaded") { false }
+  // The folder shown: iCloud Drive's top, or a folder pushed on Drive's own back stack, which
+  // keeps it through a rotation and a visit to another tab, as the Files app keeps it.
+  val folder = key as? Key.DriveFolder
+  val root = folder == null
+  val here = if (folder == null) Crumb(remember { engine.driveRoot() }, "") else Crumb(folder.id, folder.name)
+  // What was listed, kept while another tab is shown (Kept.kt): back on Drive, the folder is
+  // there in the first frame, at the row it was left at.
+  var items by rememberKept("drive.items.${here.id}") { emptyList<DItem>() }
+  var loaded by rememberKept("drive.loaded.${here.id}") { false }
   var refreshing by remember { mutableStateOf(false) }
-  var space by rememberKept<List<ULong>?>("drive.space") { null }
   var query by rememberSaveable { mutableStateOf("") }
-  var results by rememberKept("drive.results") { emptyList<DItem>() }
+  var results by remember { mutableStateOf(emptyList<DItem>()) }
   var problem by remember { mutableStateOf<String?>(null) }
   var naming by remember { mutableStateOf<DItem?>(null) }
   var newFolder by remember { mutableStateOf(false) }
@@ -139,28 +138,33 @@ fun DrivePage(engine: AccountInterface) {
   var generation by remember { mutableIntStateOf(0) }
 
   fun load(fresh: Boolean) = scope.launch {
-    val folder = here.id
-    runCatching { withContext(Dispatchers.IO) { engine.driveChildren(folder, fresh) } }
-      .onSuccess { if (path.last().id == folder) { items = it; listedIn = folder; problem = null } }
+    val id = here.id
+    runCatching { withContext(Dispatchers.IO) { engine.driveChildren(id, fresh) } }
+      .onSuccess { items = it; problem = null }
       .onFailure { problem = reason(it, context.getString(R.string.drive_unreadable)) }
     loaded = true
   }
 
-  LaunchedEffect(here.id, generation) {
-    // A folder already listed (back from another tab) stays as it is while it is read again.
-    if (listedIn != here.id) loaded = false
-    // What the phone has first, at once; then Apple's, behind.
+  LaunchedEffect(generation) {
+    // What the phone has first, at once (a folder already listed stays as it is meanwhile); then
+    // Apple's, behind.
     load(false).join()
     load(true)
-  }
-  LaunchedEffect(Unit) {
-    runCatching { withContext(Dispatchers.IO) { engine.driveSpace() } }.onSuccess { space = it.map { v -> v.toULong() } }
   }
   LaunchedEffect(query) {
     results = if (query.isBlank()) emptyList()
     else runCatching { withContext(Dispatchers.IO) { engine.driveSearch(query) } }.getOrDefault(emptyList())
   }
-  BackHandler(enabled = path.size > 1 || query.isNotEmpty()) { if (query.isNotEmpty()) query = "" else path.removeAt(path.lastIndex) }
+  // A search is cleared by Back before the folder is left.
+  BackHandler(enabled = query.isNotEmpty()) { query = "" }
+  // A search asked from outside (the bar's Search): the field ready with the keyboard up.
+  val searchFocus = remember { FocusRequester() }
+  var searching by remember { mutableStateOf(false) }
+  LaunchedEffect(search) {
+    if (search == null || !root) return@LaunchedEffect
+    query = ""; searching = true
+    onSearched()
+  }
 
   /** A change sent to Apple; the folder is read again either way, and a refusal (`failed` if Apple gave no reason) is said. */
   fun change(failed: String, write: () -> Unit) = scope.launch {
@@ -169,7 +173,7 @@ fun DrivePage(engine: AccountInterface) {
   }
 
   fun open(item: DItem) {
-    if (item.folder) { query = ""; path.add(Crumb(item.id, item.name)); return }
+    if (item.folder) { query = ""; nav.push(Key.DriveFolder(item.id, item.name)); return }
     scope.launch {
       // Handed to the app that opens it through iCloud Drive's own provider, which serves the
       // file as that app reads it (a film plays, a long PDF opens, before it has all arrived).
@@ -201,29 +205,41 @@ fun DrivePage(engine: AccountInterface) {
           }
         }.onFailure { problem = reason(it, context.getString(R.string.drive_upload_failed, name)) }
         uploading -= folder to name
-        if (path.last().id == folder) load(false)
+        load(false)
       }
     }
   }
 
+  // Offline said under the top's name (Drive has no sync of its own); otherwise how many are here.
+  val ambient = if (root) ambient(null) else null
   PullToRefresh(refreshing, onRefresh = { scope.launch { refreshing = true; load(true).join(); refreshing = false } }) {
     TitledList(
       title = here.label(),
-      status = if (query.isBlank() && loaded) pluralStringResource(R.plurals.drive_items, items.size, items.size) else null,
-      onBack = if (path.size > 1) ({ path.removeAt(path.lastIndex) }) else null,
+      status = ambient?.first ?: if (query.isBlank() && loaded) pluralStringResource(R.plurals.drive_items, items.size, items.size) else null,
+      statusTone = ambient?.second ?: Tone.Calm,
+      onBack = if (root) null else nav::back,
       actions = {
-        BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
-        BarButton(R.drawable.ic_upload, stringResource(R.string.drive_upload), { pick.launch(arrayOf("*/*")) }, tint = MaterialTheme.colorScheme.primary)
+        // Drive's one create action, as the Files app has it: Upload or New Folder, from one +.
+        var menu by remember { mutableStateOf(false) }
+        Box {
+          BarButton(R.drawable.ic_add, stringResource(R.string.action_add), { menu = true }, tint = MaterialTheme.colorScheme.primary)
+          DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.drive_upload)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_upload), null, Modifier.size(20.dp)) }, onClick = { menu = false; pick.launch(arrayOf("*/*")) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.new_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_folder_plus), null, Modifier.size(20.dp)) }, onClick = { menu = false; newFolder = true })
+          }
+        }
+        if (root) AccountButton()
       },
     ) {
-      item(key = "search") { SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
+      if (root) item(key = "attention") { AppAttention(null, "drive", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
+      item(key = "search") {
+        SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3), focus = searchFocus)
+        if (searching) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
+      }
       problem?.let {
         item(key = "problem") {
           AttentionBanner(it, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3), tone = Tone.Risk) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } }
         }
-      }
-      if (path.size == 1 && query.isBlank()) space?.let { (used, total) ->
-        item(key = "storage") { Storage(used, total) }
       }
       val shown = if (query.isNotBlank()) results else
         items.sortedWith(compareBy<DItem>({ !it.folder }, { it.name.lowercase() }))
@@ -266,24 +282,6 @@ fun DrivePage(engine: AccountInterface) {
     newFolder = false
     val folder = here.id
     change(context.getString(R.string.drive_make_failed, name)) { engine.driveMkdir(folder, name) }
-  }
-}
-
-/** How much of the person's iCloud is used: a determinate bar and the numbers. */
-@Composable
-private fun Storage(used: ULong, total: ULong) {
-  val context = LocalContext.current
-  val fraction = if (total > 0u) (used.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
-  InsetGroup(Modifier.padding(bottom = Space.x5)) {
-    row {
-      Column(Modifier.fillMaxWidth().padding(Space.x4).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-          stringResource(R.string.drive_storage_used, Formatter.formatShortFileSize(context, used.toLong()), Formatter.formatShortFileSize(context, total.toLong())),
-          style = MaterialTheme.typography.bodyMedium.tabular,
-        )
-        StorageBar(fraction, mark(Palette.App.Drive))
-      }
-    }
   }
 }
 

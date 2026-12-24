@@ -3,6 +3,9 @@ package io.github.yashwanthkamireddi.skykeep.ui.kit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -109,3 +112,29 @@ fun SearchField(
     }
   }
 }
+
+/**
+ * A tab's one create action (New Note, New Reminder): Material's floating button at the bottom
+ * end, above the floating bar (or the gesture bar where there is none), in the app's accent, its
+ * one floating shadow. Named for TalkBack.
+ */
+@Composable
+fun CreateFab(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  androidx.compose.material3.FloatingActionButton(
+    onClick = onClick,
+    modifier = modifier.padding(end = Space.x4, bottom = maxOf(LocalBottomBar.current, nav) + Space.x4),
+    shape = MaterialTheme.shapes.large,
+    containerColor = MaterialTheme.colorScheme.primaryContainer,
+    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(
+      defaultElevation = io.github.yashwanthkamireddi.skykeep.ui.theme.Elevation.floating,
+      pressedElevation = io.github.yashwanthkamireddi.skykeep.ui.theme.Elevation.floating,
+    ),
+  ) {
+    Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(io.github.yashwanthkamireddi.skykeep.ui.theme.Marks.icon))
+  }
+}
+
+/** Room a list leaves at its foot for a [CreateFab] over its last rows. */
+val FAB_SPACE = 72.dp

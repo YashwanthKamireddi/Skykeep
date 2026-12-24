@@ -1,15 +1,16 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.shell.ambient
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import android.content.ContentResolver
 import android.os.Bundle
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
@@ -113,50 +114,37 @@ private fun syncNotes(context: android.content.Context) {
   }
 }
 
-/** Where Notes is: the folders, one folder's notes (or all), or one note open. */
-/** Where Notes is, kept through a rotation: kind, folder, folder title, note. */
-private val NPlaceSaver = listSaver<NPlace, String>(
-  save = { p ->
-    when (p) {
-      NPlace.Folders -> listOf("folders")
-      is NPlace.Folder -> listOf("folder", p.guid ?: "", p.title)
-      is NPlace.Open -> listOf("open", p.from.guid ?: "", p.from.title, p.guid ?: "")
-    }
-  },
-  restore = { s ->
-    when (s[0]) {
-      "folder" -> NPlace.Folder(s[1].ifEmpty { null }, s[2])
-      "open" -> NPlace.Open(s[3].ifEmpty { null }, NPlace.Folder(s[1].ifEmpty { null }, s[2]))
-      else -> NPlace.Folders
-    }
-  },
-)
-
-private sealed interface NPlace {
-  data object Folders : NPlace
-  data class Folder(val guid: String?, val title: String) : NPlace
-  /** A note open; `guid` null for a new one, made only once something is typed in it. */
-  data class Open(val guid: String?, val from: Folder) : NPlace
-}
-
 /**
  * Notes, read from the phone's library: the folders with their counts, a folder's notes (pinned
- * first, then the latest), search, and a note open to read and edit. Every change shows at once
- * and is sent behind; a note's formatting is kept by the engine whatever is typed.
+ * first, then the latest), search, and a note open to read and edit, each a page on Notes' own
+ * back stack ([key]). Every change shows at once and is sent behind; a note's formatting is kept
+ * by the engine whatever is typed. [search] is a search asked from outside (the bar's Search, the
+ * launcher's shortcut): the folders' field comes up ready.
  */
 @Composable
-fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () -> Unit = {}) {
+fun NotesPage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null, onSearched: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var place by rememberSaveable(stateSaver = NPlaceSaver) { mutableStateOf<NPlace>(NPlace.Folders) }
-  // Kept while another tab is shown (Kept.kt): back on Notes, the list is there in the first
-  // frame and the folder opens at the row it was left at.
+  // Kept while another tab is shown (Kept.kt) and shared by Notes' pages: back on Notes, the list
+  // is there in the first frame and the folder opens at the row it was left at.
   var folders by rememberKept("notes.folders") { emptyList<NFolder>() }
-  var notes by rememberKept("notes.notes") { emptyList<NItem>() }
+  // A change refused, kept until a change goes through (so the read after it can't hide it), and
+  // said on whichever of Notes' pages is shown next.
+  var problem by rememberKept<String?>("notes.problem") { null }
+  // Bumped when a change made on one page has landed, so the page under it reads again.
+  var changes by rememberKept("notes.changes") { 0 }
+  if (key is Key.Note) {
+    // Opened straight from outside (a shortcut): the folders to move to read here.
+    LaunchedEffect(Unit) {
+      if (folders.isEmpty()) runCatching { withContext(Dispatchers.IO) { engine.noteFolders() } }.onSuccess { folders = it }
+    }
+    NoteScreen(engine, key.guid, key.folderGuid, folders, problem, onBack = nav::back, onProblem = { problem = it }, onSaved = { changes++ })
+    return
+  }
+  val folder = key as? Key.NotesFolder
+  var notes by rememberKept("notes.notes.${if (folder == null) "home" else folder.guid ?: "all"}") { emptyList<NItem>() }
   var query by rememberSaveable { mutableStateOf("") }
-  // A change refused (kept until a change goes through, so the read after it can't hide it) and
-  // the library unreadable (cleared by the next read that works): shown apart, the refusal first.
-  var problem by remember { mutableStateOf<String?>(null) }
+  // The library unreadable (cleared by the next read that works): shown apart from a refusal.
   var unreadable by remember { mutableStateOf<String?>(null) }
   var generation by remember { mutableIntStateOf(0) }
   var newFolder by remember { mutableStateOf(false) }
@@ -171,13 +159,12 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
   fun reload(): kotlinx.coroutines.Job {
     reading[0]?.cancel()
     return scope.launch {
-      val p = place
       try {
         val (f, n) = withContext(Dispatchers.IO) {
           val f = engine.noteFolders()
           val n = when {
             query.isNotBlank() -> engine.searchNotes(query)
-            p is NPlace.Folder -> engine.notes(p.guid)
+            folder != null -> engine.notes(folder.guid)
             else -> emptyList()
           }
           f to n
@@ -191,14 +178,18 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
     }.also { reading[0] = it }
   }
 
-  /** A folder made, renamed or deleted at Apple, then everything read again; `failed` says which, if it didn't reach iCloud. */
-  fun folderChange(failed: String, write: () -> Unit) = scope.launch {
+  /**
+   * A folder made, renamed or deleted at Apple, then everything read again; `failed` says which,
+   * if it didn't reach iCloud. On the app's scope: a deleted folder's page closes at once, and the
+   * delete still lands and is said.
+   */
+  fun folderChange(failed: String, write: () -> Unit) = io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch {
     problem = null
     runCatching { withContext(Dispatchers.IO) { write() } }.onFailure {
       if (it is kotlinx.coroutines.CancellationException) throw it
       problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed
     }
-    generation++
+    withContext(Dispatchers.Main) { changes++ }
   }
 
   // No sync on opening Notes: it reads the phone's library, which syncIfStale (on coming to the
@@ -207,75 +198,73 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
     val stop = Outcome.watch(context) { generation++ }
     onDispose { stop() }
   }
-  LaunchedEffect(place, query, generation) { reload() }
-  // A launcher shortcut: a new note open and typing (in Notes' own folder, as on iPhone), or the
-  // search field ready with the keyboard up. A note being typed saves itself as it goes.
+  LaunchedEffect(query, generation, changes) { reload() }
+  // A search asked from outside: the folders' field ready with the keyboard up.
   val searchFocus = remember { FocusRequester() }
   var searching by remember { mutableStateOf(false) }
-  LaunchedEffect(ask?.id) {
-    when (ask?.ask ?: return@LaunchedEffect) {
-      NotesAsk.NewNote -> place = NPlace.Open(null, NPlace.Folder(null, ""))
-      NotesAsk.Search -> { query = ""; place = NPlace.Folders; searching = true }
-    }
-    onAsked()
+  LaunchedEffect(search) {
+    if (search == null || folder != null) return@LaunchedEffect
+    query = ""; searching = true
+    onSearched()
   }
-  // Back from a folder returns to the folders (the open note handles its own back: it saves).
-  BackHandler(enabled = place is NPlace.Folder) { place = NPlace.Folders; query = "" }
 
   val res = context.resources
   val timeFormat = Clock.time(context)
-  Pushed(place, depth = { when (it) { NPlace.Folders -> 0; is NPlace.Folder -> 1; is NPlace.Open -> 2 } }) { p ->
-    when (p) {
-      is NPlace.Open -> NoteScreen(engine, p.guid, p.from.guid, folders, problem ?: unreadable, onBack = { place = p.from; generation++ }, onProblem = { problem = it })
-      else -> {
-        val folder = p as? NPlace.Folder
-        val trash = folder != null && folders.firstOrNull { it.guid == folder.guid }?.trash == true
-        // All iCloud and Recently Deleted by their names in the phone's language, the person's folders by theirs.
-        val title = when {
-          folder == null -> stringResource(R.string.app_notes)
-          folder.guid == null -> stringResource(R.string.notes_all_icloud)
-          trash -> stringResource(R.string.recently_deleted)
-          else -> folder.title
-        }
-        // A folder of the person's own (not All iCloud, Notes' own, or Recently Deleted): Rename, Delete.
-        val own = folders.firstOrNull { it.guid == folder?.guid && !it.trash }
-        // The folders pull down to fetch Notes from iCloud now.
-        PullToSync(if (folder == null) NOTES_AUTHORITY else null) {
-          TitledList(
-            title = title,
-            status = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else null,
-            onBack = folder?.let { { place = NPlace.Folders; query = "" } },
-            actions = {
-              if (folder == null) BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
-              if (own != null) {
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                  BarButton(R.drawable.ic_more, stringResource(R.string.notes_folder_options), { menu = true })
-                  DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.notes_rename_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp)) }, onClick = { menu = false; renaming = own })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete_folder), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dropping = own })
-                  }
-                }
-              }
-              if (folder != null && !trash) {
-                // Nothing is made yet: a new note is made in iCloud when something is typed in it,
-                // so one opened and left empty leaves nothing behind, as in Notes.
-                BarButton(R.drawable.ic_edit, stringResource(R.string.notes_new_note), { place = NPlace.Open(null, folder) }, tint = MaterialTheme.colorScheme.primary)
-              }
-            },
-          ) {
-            item(key = "search") {
-              SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x2), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
-              if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
-            }
-            (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
-            if (folder == null && query.isBlank()) {
-              folderRows(folders) { place = it }
-            } else {
-              noteRows(notes, grouped = query.isBlank(), res, timeFormat) { n -> place = NPlace.Open(n.guid, folder ?: NPlace.Folder(null, "")) }
+  val trash = folder != null && folders.firstOrNull { it.guid == folder.guid }?.trash == true
+  // All iCloud and Recently Deleted by their names in the phone's language, the person's folders by theirs.
+  val title = when {
+    folder == null -> stringResource(R.string.app_notes)
+    folder.guid == null -> stringResource(R.string.notes_all_icloud)
+    trash -> stringResource(R.string.recently_deleted)
+    else -> folders.firstOrNull { it.guid == folder.guid }?.title ?: folder.title
+  }
+  // A folder of the person's own (not All iCloud, Notes' own, or Recently Deleted): Rename, Delete.
+  val own = folders.firstOrNull { it.guid == folder?.guid && !it.trash }
+  // New Note, the tab's one create action: in the folder shown, or Notes' own folder from the
+  // folders, as on iPhone. Nothing is made yet: a new note is made in iCloud when something is
+  // typed in it, so one opened and left empty leaves nothing behind, as in Notes.
+  val creates = !trash
+  val ambient = if (folder == null) ambient(NOTES_AUTHORITY) else null
+  // The folders pull down to fetch Notes from iCloud now.
+  PullToSync(if (folder == null) NOTES_AUTHORITY else null) {
+    TitledList(
+      title = title,
+      status = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else ambient?.first,
+      statusTone = ambient?.second ?: Tone.Calm,
+      onBack = if (folder != null) nav::back else null,
+      bottomExtra = if (creates) FAB_SPACE else 0.dp,
+      actions = {
+        if (folder == null) BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
+        if (own != null) {
+          var menu by remember { mutableStateOf(false) }
+          Box {
+            BarButton(R.drawable.ic_more, stringResource(R.string.notes_folder_options), { menu = true })
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+              DropdownMenuItem(text = { Text(stringResource(R.string.notes_rename_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp)) }, onClick = { menu = false; renaming = own })
+              DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete_folder), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dropping = own })
             }
           }
         }
+        if (folder == null) io.github.yashwanthkamireddi.skykeep.ui.shell.AccountButton()
+      },
+      footer = {
+        if (creates) CreateFab(R.drawable.ic_edit, stringResource(R.string.notes_new_note), {
+          nav.push(Key.Note(null, folder?.guid, ask = System.nanoTime()))
+        }, Modifier.align(Alignment.BottomEnd))
+      },
+    ) {
+      if (folder == null) item(key = "attention") {
+        io.github.yashwanthkamireddi.skykeep.ui.shell.AppAttention(NOTES_AUTHORITY, "notes", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3))
+      }
+      item(key = "search") {
+        SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x2), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
+        if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
+      }
+      (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
+      if (folder == null && query.isBlank()) {
+        folderRows(folders) { nav.push(it) }
+      } else {
+        noteRows(notes, grouped = query.isBlank(), res, timeFormat) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
       }
     }
   }
@@ -287,7 +276,7 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
     NameDialog(stringResource(R.string.notes_rename_folder), f.title, onDismiss = { renaming = null }) { name ->
       renaming = null
       if (name != f.title) {
-        place = NPlace.Folder(f.guid, name)
+        // The header shows the new name once the library has it, a moment later.
         folderChange(context.getString(R.string.notes_folder_rename_failed, f.title)) { engine.noteFolderRename(f.guid, name) }
       }
     }
@@ -299,7 +288,7 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
       text = { Text(stringResource(R.string.notes_delete_folder_body)) },
       confirmButton = {
         TextButton(onClick = {
-          dropping = null; place = NPlace.Folders
+          dropping = null; nav.back()
           folderChange(context.getString(R.string.notes_folder_delete_failed, f.title)) { engine.noteFolderDelete(f.guid) }
         }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
       },
@@ -309,15 +298,15 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
 }
 
 /** The folders, as Notes lists them: All iCloud, each folder, Recently Deleted, in one inset group. */
-private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: List<NFolder>, open: (NPlace.Folder) -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: List<NFolder>, open: (Key.NotesFolder) -> Unit) {
   item(key = "folders") {
     val all = folders.filter { !it.trash }.sumOf { it.count.toInt() }
-    data class Row(val title: String, val count: Int, val icon: Int, val place: NPlace.Folder)
+    data class Row(val title: String, val count: Int, val icon: Int, val place: Key.NotesFolder)
     val rows = buildList {
-      add(Row(stringResource(R.string.notes_all_icloud), all, R.drawable.ic_folder, NPlace.Folder(null, "")))
+      add(Row(stringResource(R.string.notes_all_icloud), all, R.drawable.ic_folder, Key.NotesFolder(null, "")))
       // Apple's own "Notes" folder is the one with no folder: notes not filed anywhere.
-      folders.filter { !it.trash }.forEach { add(Row(it.title, it.count.toInt(), R.drawable.ic_folder, NPlace.Folder(it.guid, it.title))) }
-      folders.firstOrNull { it.trash }?.let { add(Row(stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, NPlace.Folder(it.guid, ""))) }
+      folders.filter { !it.trash }.forEach { add(Row(it.title, it.count.toInt(), R.drawable.ic_folder, Key.NotesFolder(it.guid, it.title))) }
+      folders.firstOrNull { it.trash }?.let { add(Row(stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, Key.NotesFolder(it.guid, ""))) }
     }
     ContentGroup(rows, inset = 54.dp, modifier = Modifier.padding(horizontal = Space.page).padding(top = Space.x2)) { r ->
       ListRow(
@@ -432,7 +421,7 @@ private fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
  * password and opens read only (see [LockedNote]).
  */
 @Composable
-private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String?) -> Unit) {
+private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String?) -> Unit, onSaved: () -> Unit) {
   var moving by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -471,8 +460,9 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
         result.onSuccess { made ->
           if (made != null && guid == null) guid = made
           if (text == typed) saved = typed
-          // Saved: a "not saved" said about an earlier try is over.
+          // Saved: a "not saved" said about an earlier try is over; the folder under it reads again.
           onProblem(null)
+          onSaved()
           syncNotes(context)
         }.onFailure { onProblem(reason(it)) }
         then()
@@ -495,7 +485,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     lifecycle.addObserver(stop)
     onDispose { lifecycle.removeObserver(stop); save() }
   }
-  BackHandler { save { onBack() } }
+  // Back (the bar's, the system's, a swipe that peeks) leaves at once: the note is saved as it goes (above).
   // An opened locked note is kept out of the Recents picture, as its words are out of storage.
   if (unlocked != null) {
     // The activity under whatever the context wraps it in (a theme, a locale).

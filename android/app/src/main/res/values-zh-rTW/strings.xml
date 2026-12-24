@@ -12,7 +12,6 @@
     <string name="app_contacts">聯絡人</string>
     <string name="icloud_drive">iCloud 雲碟</string>
     <string name="recently_deleted">最近刪除</string>
-    <string name="home">首頁</string>
 
     <string name="action_cancel">取消</string>
     <string name="action_delete">刪除</string>
@@ -37,6 +36,10 @@
     <string name="action_rename">重新命名</string>
     <string name="action_sync_now">立即同步</string>
     <string name="settings">設定</string>
+    <string name="account_title">帳號</string>
+    <string name="account_needs_you">需要你處理</string>
+    <string name="account_phone_apps">在此手機的 App 中</string>
+    <string name="status_offline">離線</string>
     <string name="new_folder">新增檔案夾</string>
 
     <string name="day_today">今天</string>

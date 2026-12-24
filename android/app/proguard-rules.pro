@@ -9,3 +9,8 @@
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
 -dontwarn java.awt.**
 -dontwarn com.sun.jna.**
+# Navigation 3 saves each tab's back stack by its keys' classes and serializers, found by
+# reflection when the stack is restored (ui/shell/Keys.kt).
+-keep class io.github.yashwanthkamireddi.skykeep.ui.shell.Key { *; }
+-keep class * implements io.github.yashwanthkamireddi.skykeep.ui.shell.Key { *; }
+-keep class io.github.yashwanthkamireddi.skykeep.ui.shell.Key$*$$serializer { *; }
