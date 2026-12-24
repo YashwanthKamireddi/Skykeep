@@ -473,8 +473,6 @@
     <string name="share_nothing_could_be_sent">Nothing could be sent</string>
     <!-- Where what went is, then why the first that didn't go couldn't. -->
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Uploads and downloads</string>
-    <string name="share_channel_description">Files sent to your iPhone, and how it went</string>
     <string name="share_uploading_one">Uploading to iCloud Photos</string>
     <string name="share_uploading_progress">Uploading %1$d of %2$d to iCloud Photos</string>
     <string name="share_sending_one">Sending to your iPhone</string>
@@ -554,14 +552,8 @@
     <string name="widget_new_reminder">New reminder</string>
     <string name="widget_untitled_reminder">New Reminder</string>
     <string name="widget_new_reminder_title">New Reminder</string>
-    <string name="widget_reminders_signed_out">Sign in to Skykeep to view your iCloud reminders.</string>
     <string name="widget_nothing_due_today">Nothing due today</string>
     <string name="widget_no_reminders">No reminders</string>
-    <string name="widget_tap_plus">Tap + to add one.</string>
-    <plurals name="widget_more">
-    <item quantity="one">%1$d more</item>
-    <item quantity="other">%1$d more</item>
-    </plurals>
     <!-- Spoken for the round button that completes a reminder: "Complete Call dentist". -->
     <string name="widget_complete_reminder">Complete %1$s</string>
     <!-- A reminder's due day, then that it repeats. -->
@@ -592,13 +584,12 @@
     <string name="widget_preview_project">Review project notes</string>
     <string name="widget_preview_project_note">Check shared folder</string>
     <string name="widget_preview_dentist">Call dentist</string>
-    <string name="widget_preview_due">Today, 5:30 PM</string>
 
     <!-- Notifications and their channels (sync/). -->
     <string name="sync_channel_syncing">Syncing</string>
     <string name="sync_channel_syncing_description">Shown while Skykeep syncs with iCloud, only when Android asks for it</string>
-    <string name="sync_channel_transfers">Uploads and downloads</string>
-    <string name="sync_channel_transfers_description">Files sent to your iPhone, and how it went</string>
+    <string name="sync_channel_transfers">Uploads</string>
+    <string name="sync_channel_transfers_description">Photos and files on their way to iCloud</string>
     <string name="sync_channel_account">Your account</string>
     <string name="sync_channel_account_description">When Skykeep needs you to sign in again to keep syncing</string>
     <string name="sync_signed_out_title">Sign in to Skykeep again to keep syncing</string>

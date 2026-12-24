@@ -11,6 +11,7 @@
 #   src-tauri/icons/tray*.png               the tray (lib.rs): the logo's tile, filling the square
 #   src-tauri/icons/notify*.png             notifications (alerts.rs)
 #   android/.../mipmap-*/ic_launcher_foreground.png and @color/ic_launcher_background
+#   android/.../mipmap-*/ic_launcher_monochrome.png  the themed icon (Android 13+)
 # The tray and notifications show the tile itself, filling the square (bars and notification
 # servers draw icons square). Android's adaptive mask keeps only a circle whole, so its foreground
 # alone is fitted inside the inscribed circle. Small sizes get a light sharpen after the
@@ -175,6 +176,33 @@ for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     canvas.alpha_composite(circle_fit(bare, safe), ((side - safe) // 2, (side - safe) // 2))
     save(canvas, f"{RES}/mipmap-{density}/ic_launcher_foreground.png")
+
+# Android 13+ themed icons: the launcher tints this layer's alpha in the wallpaper's colours. It is
+# the mark's own shape, the slab solid with its cloud window cut out, fitted to the foreground's
+# circle at THEMED of its size, as the launcher's own themed glyphs sit smaller than colour marks.
+THEMED = 0.8
+
+
+def monochrome(mark):
+    a = np.asarray(mark)
+    rgb = a[..., :3].astype(int)
+    # The window: every coloured pixel (the slab is grey), closed over the dark inner wall
+    # between the sky and the rim, widened onto the rim, its edge softened.
+    sky = Image.fromarray(((rgb.max(-1) - rgb.min(-1) > 30) * 255).astype(np.uint8), "L")
+    sky = sky.filter(ImageFilter.MaxFilter(41)).filter(ImageFilter.MinFilter(41))
+    sky = sky.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1.5))
+    out = np.zeros(a.shape, np.uint8)
+    out[..., :3] = 255
+    out[..., 3] = np.round(a[..., 3] * (1 - np.asarray(sky) / 255)).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
+mono = monochrome(bare)
+for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
+    side, safe = round(108 * scale), round(66 * scale * THEMED)
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    canvas.alpha_composite(circle_fit(mono, safe), ((side - safe) // 2, (side - safe) // 2))
+    save(canvas, f"{RES}/mipmap-{density}/ic_launcher_monochrome.png")
 tone = "#%02X%02X%02X" % tuple(int(round(c)) for c in tile_colour(load("logo")))  # the master: its band coordinates
 for path in [f"{RES}/values/{f}" for f in sorted(os.listdir(f"{RES}/values"))]:
     text = open(path).read()

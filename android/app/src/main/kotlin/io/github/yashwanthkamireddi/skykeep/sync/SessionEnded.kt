@@ -1,7 +1,5 @@
 package io.github.yashwanthkamireddi.skykeep.sync
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -17,7 +15,7 @@ import io.github.yashwanthkamireddi.skykeep.R
  * app at sign-in. Signing in again clears both and the work starts again ([ensureAccount]).
  */
 object SessionEnded {
-  private const val CHANNEL = "account"
+  private const val CHANNEL = Channels.ACCOUNT
   private const val PREFS = "session-ended"
   private const val NOTICE = 7201
 
@@ -70,15 +68,7 @@ object SessionEnded {
   private fun tell(context: Context) {
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
-    val system = context.getSystemService(NotificationManager::class.java)
-    // Made every time: an existing channel keeps the person's settings and takes only its name
-    // and description, so they follow a change of Skykeep's language.
-    system.createNotificationChannel(
-      NotificationChannel(CHANNEL, context.getString(R.string.sync_channel_account), NotificationManager.IMPORTANCE_DEFAULT).apply {
-        description = context.getString(R.string.sync_channel_account_description)
-        setSound(null, null)
-      },
-    )
+    Channels.ensure(context)
     val open = PendingIntent.getActivity(
       context, NOTICE,
       Intent(context, MainActivity::class.java).putExtra(SIGN_IN, true)

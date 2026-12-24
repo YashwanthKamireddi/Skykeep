@@ -2,8 +2,6 @@ package io.github.yashwanthkamireddi.skykeep.sync
 
 import android.accounts.Account
 import android.accounts.AccountManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
@@ -65,33 +63,18 @@ object Work {
     WorkManager.getInstance(context).cancelAllWorkByTag(accountTag(tag))
   }
 
-  private const val CHANNEL = "background"
-
   /**
    * What the notification says while work runs in the foreground: only where Android needs
-   * one (an expedited job before Android 12 runs as a foreground service; Send to iPhone is
-   * one the person started and watches).
+   * one (an expedited job before Android 12 runs as a foreground service), quietly, in the
+   * Background channel ([Channels]).
    */
-  fun foreground(context: Context, id: Int, title: String, channel: String = CHANNEL, progress: Pair<Int, Int>? = null): ForegroundInfo {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    // Made every time: Android keeps the person's settings for a channel that exists and takes
-    // only its name and description, so they follow a change of Skykeep's language.
-    manager.createNotificationChannel(
-      when (channel) {
-        CHANNEL -> NotificationChannel(CHANNEL, context.getString(R.string.sync_channel_syncing), NotificationManager.IMPORTANCE_MIN).apply {
-          description = context.getString(R.string.sync_channel_syncing_description)
-        }
-        else -> NotificationChannel(channel, context.getString(R.string.sync_channel_transfers), NotificationManager.IMPORTANCE_LOW).apply {
-          description = context.getString(R.string.sync_channel_transfers_description)
-        }
-      },
-    )
-    val note = NotificationCompat.Builder(context, channel)
-      .setSmallIcon(R.drawable.ic_upload)
+  fun foreground(context: Context, id: Int, title: String): ForegroundInfo {
+    Channels.ensure(context)
+    val note = NotificationCompat.Builder(context, Channels.BACKGROUND)
+      .setSmallIcon(R.drawable.ic_sync)
       .setContentTitle(title)
       .setOngoing(true)
       .setSilent(true)
-      .apply { if (progress != null) setProgress(progress.second, progress.first, progress.second == 0) }
       .build()
     return ForegroundInfo(id, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
   }

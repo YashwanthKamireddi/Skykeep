@@ -1,14 +1,18 @@
 package io.github.yashwanthkamireddi.skykeep.widgets
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -24,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
 import uniffi.quince_mobile.RCounts
 import uniffi.quince_mobile.RItem
 import uniffi.quince_mobile.RList
@@ -34,6 +39,9 @@ object WidgetPrefs {
   val VIEW_KIND = stringPreferencesKey("view_kind")
   val LIST_GUID = stringPreferencesKey("list_guid")
   val REVISION = longPreferencesKey("revision")
+
+  /** Reminders ticked on this widget a moment ago: drawn ticked until they leave, as an iPhone does. */
+  val TICKED = stringSetPreferencesKey("ticked")
 }
 
 /** Snapshot rendered by [RemindersWidget]. */
@@ -48,7 +56,7 @@ data class RemindersSnapshot(
   val lists: List<RList>,
   val items: List<RItem>,
   val subItemGuids: Set<String>,
-  /** Open reminders past [WidgetUpdates.MOST_ROWS], not drawn: the widget says how many. */
+  /** Open reminders past [WidgetUpdates.MOST_ROWS], not drawn; the header counts them. */
   val more: Int = 0,
 )
 
@@ -126,8 +134,7 @@ object WidgetData {
       .flatMap { listOf(it) + children[it.guid].orEmpty() }
     val subGuids = ordered.filter { it.parentGuid != null && it.parentGuid in listed }.mapTo(HashSet()) { it.guid }
 
-    // A widget is one RemoteViews, and Android refuses one too large ("Problem loading
-    // widget"): a long list is cut, its rest counted.
+    // The largest size draws eight; the rest are counted in the header.
     val shown = ordered.take(WidgetUpdates.MOST_ROWS)
     return RemindersSnapshot(
       signedIn = true,
@@ -168,13 +175,21 @@ object WidgetData {
   }
 }
 
-/** Coordinates Glance widget updates, intelligent auto-sync, and Android 15 previews. */
+/**
+ * When the widget is drawn again. Never on a clock of its own: after every change to the library
+ * (a sync pass, a change made in the app, a tick, Quick Add, sign-in or out), when the clock or
+ * the time zone changes (ReminderAlerts' receiver), and once just after midnight, when "Today" and
+ * "Tomorrow" move: an inexact alarm that doesn't wake the phone, so it is drawn when the phone
+ * next wakes. No alarm is kept while no widget is on the home screen.
+ */
 object WidgetUpdates {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-  /** The most reminders one widget draws. */
-  const val MOST_ROWS = 50
+  /** The most reminders one widget draws (the 4×4 size). */
+  const val MOST_ROWS = 8
+
+  internal const val MIDNIGHT = "io.github.yashwanthkamireddi.skykeep.WIDGET_MIDNIGHT"
 
   private val _remindersTick = MutableStateFlow(0L)
   val remindersTick = _remindersTick.asStateFlow()
@@ -188,6 +203,7 @@ object WidgetUpdates {
     val manager = GlanceAppWidgetManager(app)
     val rev = System.nanoTime()
     val ids = manager.getGlanceIds(widgetClass)
+    armMidnight(app, ids.isNotEmpty())
     val widget = factory()
     for (id in ids) {
       updateAppWidgetState(app, id) { it[WidgetPrefs.REVISION] = rev }
@@ -195,19 +211,44 @@ object WidgetUpdates {
     }
   }
 
+  private fun midnightIntent(context: Context) = PendingIntent.getBroadcast(
+    context, 0, Intent(context, RemindersWidgetReceiver::class.java).setAction(MIDNIGHT),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+  )
+
+  /** The start of the day after [now], where [now] is (a day of 23 or 25 hours included). */
+  internal fun nextMidnight(now: ZonedDateTime): Long =
+    now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli()
+
+  /**
+   * The midnight redraw set (RTC, not RTC_WAKEUP: a sleeping phone isn't woken for it; within a
+   * 15-minute window, so no exact-alarm permission), or cancelled once no widget is left.
+   */
+  internal fun armMidnight(context: Context, widgets: Boolean) {
+    val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+    val pending = midnightIntent(context)
+    if (!widgets) return alarms.cancel(pending)
+    runCatching { alarms.setWindow(AlarmManager.RTC, nextMidnight(ZonedDateTime.now()), 15 * 60_000L, pending) }
+  }
+
   suspend fun reminders(context: Context) {
     bumpRemindersTick()
     runCatching { refreshAll(context, RemindersWidget::class.java, ::RemindersWidget) }
   }
 
-  fun scheduleReminders(context: Context) {
+  fun scheduleReminders(context: Context, then: () -> Unit = {}) {
     val app = context.applicationContext
-    scope.launch { reminders(app) }
+    scope.launch {
+      try { reminders(app) } finally { then() }
+    }
   }
 
+  /** The preview's design: raised when the widget's look changes, so the picker shows the new one. */
+  private const val PREVIEW_DESIGN = 2
+
   /**
-   * Publishes the dynamic Material 3 preview for the Android 15+ widget picker when the system
-   * does not hold one yet. Safe to call on every launch (checked via `generatedPreviewCategories`).
+   * The widget picker's preview (Android 15+), drawn by the widget itself: published when the
+   * system holds none, or one of an older design. Checked on each opening; Android rate-limits it.
    */
   suspend fun publishPreviewsIfNeeded(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
@@ -217,8 +258,9 @@ object WidgetUpdates {
     val info = appWidgetManager.installedProviders.firstOrNull {
       it.provider.packageName == app.packageName && it.provider.className == receiver.java.name
     }
-    if (info == null || info.generatedPreviewCategories == 0) {
-      runCatching { GlanceAppWidgetManager(app).setWidgetPreviews(receiver) }
-    }
+    val kept = app.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+    if (info != null && info.generatedPreviewCategories != 0 && kept.getInt("preview", 0) >= PREVIEW_DESIGN) return
+    val result = runCatching { GlanceAppWidgetManager(app).setWidgetPreviews(receiver) }.getOrNull()
+    if (result == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) kept.edit().putInt("preview", PREVIEW_DESIGN).apply()
   }
 }

@@ -1,7 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.sync
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -23,7 +22,7 @@ import io.github.yashwanthkamireddi.skykeep.R
  * forgets alarms). An all-day reminder is said at 9 AM, as Apple's are.
  */
 object ReminderAlerts {
-  private const val CHANNEL = "reminders"
+  private const val CHANNEL = Channels.REMINDERS
   private const val PREFS = "reminder-alerts"
   private const val ACTION_FIRE = "io.github.yashwanthkamireddi.skykeep.REMINDER_DUE"
   private const val ACTION_DONE = "io.github.yashwanthkamireddi.skykeep.REMINDER_DONE"
@@ -158,7 +157,7 @@ object ReminderAlerts {
     if (due.isEmpty()) return
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
-    channel(context)
+    Channels.ensure(context)
     val prefs = said(context)
     val edit = prefs.edit()
     for (r in due) {
@@ -193,17 +192,6 @@ object ReminderAlerts {
       edit.putBoolean(key, true)
     }
     edit.apply()
-  }
-
-  private fun channel(context: Context) {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    // Made every time: an existing channel keeps the person's settings and takes only its name
-    // and description, so they follow a change of Skykeep's language.
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL, context.getString(R.string.app_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
-        description = context.getString(R.string.alert_channel_description)
-      },
-    )
   }
 
   internal fun onFire(context: Context) {

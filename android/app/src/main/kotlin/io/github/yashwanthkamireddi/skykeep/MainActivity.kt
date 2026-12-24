@@ -67,7 +67,10 @@ class MainActivity : ComponentActivity() {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           var engine by remember { mutableStateOf<Account?>(null) }
           LaunchedEffect(Unit) {
-            withContext(Dispatchers.IO) { WidgetUpdates.publishPreviewsIfNeeded(applicationContext) }
+            withContext(Dispatchers.IO) {
+              io.github.yashwanthkamireddi.skykeep.sync.Channels.ensure(applicationContext)
+              WidgetUpdates.publishPreviewsIfNeeded(applicationContext)
+            }
             // From the phone alone: a kept session opens the library at once, offline included;
             // Apple is asked behind it, and only Apple refusing the session (or Apple wanting a
             // code) brings sign-in up. The screen never waits on the network to draw.

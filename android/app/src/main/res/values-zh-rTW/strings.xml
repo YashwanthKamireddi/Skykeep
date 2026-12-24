@@ -399,8 +399,6 @@
     <string name="share_sent">已傳送到你的 iPhone</string>
     <string name="share_nothing_could_be_sent">無法傳送任何內容</string>
     <string name="share_where_then_reason">%1$s。%2$s</string>
-    <string name="share_channel">上傳與下載</string>
-    <string name="share_channel_description">傳送到你 iPhone 的檔案及結果</string>
     <string name="share_uploading_one">正在上傳到 iCloud 照片</string>
     <string name="share_uploading_progress">正在上傳第 %1$d 個（共 %2$d 個）到 iCloud 照片</string>
     <string name="share_sending_one">正在傳送到你的 iPhone</string>
@@ -465,13 +463,8 @@
     <string name="widget_new_reminder">新增提醒事項</string>
     <string name="widget_untitled_reminder">新增提醒事項</string>
     <string name="widget_new_reminder_title">新增提醒事項</string>
-    <string name="widget_reminders_signed_out">登入 Skykeep 以檢視你的 iCloud 提醒事項。</string>
     <string name="widget_nothing_due_today">今天沒有到期的項目</string>
     <string name="widget_no_reminders">沒有提醒事項</string>
-    <string name="widget_tap_plus">點一下 + 即可加入。</string>
-    <plurals name="widget_more">
-    <item quantity="other">還有 %1$d 項</item>
-    </plurals>
     <string name="widget_complete_reminder">完成「%1$s」</string>
     <string name="widget_due_repeats">%1$s · 重複</string>
     <string name="widget_open_skykeep">打開 Skykeep</string>
@@ -498,12 +491,11 @@
     <string name="widget_preview_project">檢閱專案筆記</string>
     <string name="widget_preview_project_note">查看共享檔案夾</string>
     <string name="widget_preview_dentist">打電話給牙醫</string>
-    <string name="widget_preview_due">今天 下午5:30</string>
 
     <string name="sync_channel_syncing">同步</string>
     <string name="sync_channel_syncing_description">Skykeep 與 iCloud 同步時顯示，只在 Android 要求時出現</string>
-    <string name="sync_channel_transfers">上傳與下載</string>
-    <string name="sync_channel_transfers_description">傳送到你 iPhone 的檔案，以及傳送結果</string>
+    <string name="sync_channel_transfers">上傳</string>
+    <string name="sync_channel_transfers_description">正在上傳到 iCloud 的照片和檔案</string>
     <string name="sync_channel_account">你的帳號</string>
     <string name="sync_channel_account_description">Skykeep 需要你重新登入才能繼續同步時</string>
     <string name="sync_signed_out_title">重新登入 Skykeep 以繼續同步</string>

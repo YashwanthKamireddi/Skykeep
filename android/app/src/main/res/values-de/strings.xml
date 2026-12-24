@@ -417,8 +417,6 @@
     <string name="share_sent">An dein iPhone gesendet</string>
     <string name="share_nothing_could_be_sent">Nichts konnte gesendet werden</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Uploads und Downloads</string>
-    <string name="share_channel_description">An dein iPhone gesendete Dateien und wie es lief</string>
     <string name="share_uploading_one">Wird in iCloud-Fotos hochgeladen</string>
     <string name="share_uploading_progress">%1$d von %2$d wird in iCloud-Fotos hochgeladen</string>
     <string name="share_sending_one">Wird an dein iPhone gesendet</string>
@@ -490,14 +488,8 @@
     <string name="widget_new_reminder">Neue Erinnerung</string>
     <string name="widget_untitled_reminder">Neue Erinnerung</string>
     <string name="widget_new_reminder_title">Neue Erinnerung</string>
-    <string name="widget_reminders_signed_out">Melde dich bei Skykeep an, um deine iCloud-Erinnerungen zu sehen.</string>
     <string name="widget_nothing_due_today">Heute nichts fällig</string>
     <string name="widget_no_reminders">Keine Erinnerungen</string>
-    <string name="widget_tap_plus">Tippe auf +, um eine hinzuzufügen.</string>
-    <plurals name="widget_more">
-    <item quantity="one">%1$d weitere</item>
-    <item quantity="other">%1$d weitere</item>
-    </plurals>
     <string name="widget_complete_reminder">%1$s erledigen</string>
     <string name="widget_due_repeats">%1$s · Wiederholt</string>
     <string name="widget_open_skykeep">Skykeep öffnen</string>
@@ -524,12 +516,11 @@
     <string name="widget_preview_project">Projektnotizen durchsehen</string>
     <string name="widget_preview_project_note">Geteilten Ordner prüfen</string>
     <string name="widget_preview_dentist">Zahnarzt anrufen</string>
-    <string name="widget_preview_due">Heute, 17:30</string>
 
     <string name="sync_channel_syncing">Synchronisierung</string>
     <string name="sync_channel_syncing_description">Wird angezeigt, während Skykeep mit iCloud synchronisiert, nur wenn Android danach fragt</string>
-    <string name="sync_channel_transfers">Uploads und Downloads</string>
-    <string name="sync_channel_transfers_description">An dein iPhone gesendete Dateien und wie es lief</string>
+    <string name="sync_channel_transfers">Uploads</string>
+    <string name="sync_channel_transfers_description">Fotos und Dateien auf dem Weg zu iCloud</string>
     <string name="sync_channel_account">Dein Account</string>
     <string name="sync_channel_account_description">Wenn du dich erneut anmelden musst, damit Skykeep weiter synchronisiert</string>
     <string name="sync_signed_out_title">Melde dich erneut bei Skykeep an, um weiter zu synchronisieren</string>

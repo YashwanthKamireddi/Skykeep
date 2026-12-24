@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <stroke android:width="2dp" android:color="@color/widget_outline" />
-    <size android:width="20dp" android:height="20dp" />
-</shape>
+<!-- A reminder's open circle on the widget. A vector, not a shape: the launcher's tint on a
+     shape's stroke filled the whole disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp" android:viewportWidth="20" android:viewportHeight="20">
+    <path android:pathData="M1,10a9,9 0 1,0 18,0a9,9 0 1,0 -18,0"
+        android:strokeColor="@color/widget_outline" android:strokeWidth="1.75" android:fillColor="#00000000" />
+</vector>
