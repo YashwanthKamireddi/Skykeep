@@ -47,7 +47,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +75,12 @@ import uniffi.quince_mobile.EngineException
 
 /** A folder on the way down from the top: its id and name (none for the top, iCloud Drive itself). */
 private data class Crumb(val id: String, val name: String)
+
+/** The way down to the folder shown, kept through a rotation and while another tab is shown: id, name, id, name. */
+private val PathSaver = listSaver<SnapshotStateList<Crumb>, String>(
+  save = { path -> path.flatMap { listOf(it.id, it.name) } },
+  restore = { saved -> mutableStateListOf<Crumb>().apply { saved.chunked(2).forEach { (id, name) -> add(Crumb(id, name)) } } },
+)
 
 /** A folder's name on screen: the top is iCloud Drive, by Apple's name for it in the phone's language. */
 @Composable
@@ -110,14 +118,18 @@ fun DrivePage(engine: AccountInterface) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val root = remember { engine.driveRoot() }
-  val path = remember { mutableStateListOf(Crumb(root, "")) }
+  // The folder open, kept through a rotation and a visit to another tab, as the Files app keeps it.
+  val path = rememberSaveable(saver = PathSaver) { mutableStateListOf(Crumb(root, "")) }
   val here = path.last()
-  var items by remember { mutableStateOf<List<DItem>>(emptyList()) }
-  var loaded by remember { mutableStateOf(false) }
+  // What was listed (and in which folder), kept while another tab is shown (Kept.kt): back on
+  // Drive, the folder is there in the first frame, at the row it was left at.
+  var items by rememberKept("drive.items") { emptyList<DItem>() }
+  var listedIn by rememberKept<String?>("drive.listedIn") { null }
+  var loaded by rememberKept("drive.loaded") { false }
   var refreshing by remember { mutableStateOf(false) }
-  var space by remember { mutableStateOf<List<ULong>?>(null) }
+  var space by rememberKept<List<ULong>?>("drive.space") { null }
   var query by rememberSaveable { mutableStateOf("") }
-  var results by remember { mutableStateOf<List<DItem>>(emptyList()) }
+  var results by rememberKept("drive.results") { emptyList<DItem>() }
   var problem by remember { mutableStateOf<String?>(null) }
   var naming by remember { mutableStateOf<DItem?>(null) }
   var newFolder by remember { mutableStateOf(false) }
@@ -128,13 +140,14 @@ fun DrivePage(engine: AccountInterface) {
   fun load(fresh: Boolean) = scope.launch {
     val folder = here.id
     runCatching { withContext(Dispatchers.IO) { engine.driveChildren(folder, fresh) } }
-      .onSuccess { if (path.last().id == folder) { items = it; problem = null } }
+      .onSuccess { if (path.last().id == folder) { items = it; listedIn = folder; problem = null } }
       .onFailure { problem = reason(it, context.getString(R.string.drive_unreadable)) }
     loaded = true
   }
 
   LaunchedEffect(here.id, generation) {
-    loaded = false
+    // A folder already listed (back from another tab) stays as it is while it is read again.
+    if (listedIn != here.id) loaded = false
     // What the phone has first, at once; then Apple's, behind.
     load(false).join()
     load(true)

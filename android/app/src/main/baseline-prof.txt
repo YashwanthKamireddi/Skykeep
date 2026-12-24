@@ -1,0 +1,40 @@
+# Skykeep's baseline profile: the code compiled ahead of time when the app is installed, so it
+# starts and scrolls without waiting for the JIT. Written by hand: the generator (Macrobenchmark
+# on a phone) isn't set up yet. It names what every opening and every tab runs: the activity and
+# the engine's first open, the screens (ui), the engine's Kotlin side and JNA under it, and the
+# few sync and widget calls made on opening. Compose's own libraries bring their profiles.
+# AGP turns the wildcards into methods at build time and R8 renames them with the code;
+# profileinstaller hands the result to Android on phones without Play.
+#
+# Rules: H hot, S run at startup, P run after startup; ** any characters, * any but '/'.
+
+# Opening: the activity, the engine's first open, sign-in state.
+HSPLio/github/yashwanthkamireddi/skykeep/MainActivity**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/Engine**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/KeystoreSecrets**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/Clock**;->**(**)**
+Lio/github/yashwanthkamireddi/skykeep/MainActivity**;
+Lio/github/yashwanthkamireddi/skykeep/Engine**;
+Lio/github/yashwanthkamireddi/skykeep/KeystoreSecrets**;
+
+# Every screen: the tab bar, Home, Notes, Reminders, Photos, Drive, the kit and the theme.
+HSPLio/github/yashwanthkamireddi/skykeep/ui/**;->**(**)**
+Lio/github/yashwanthkamireddi/skykeep/ui/**;
+
+# What opening reads and asks: the sync outcomes, the phone account, the background scope,
+# the widgets' previews, the daily look for an update.
+HSPLio/github/yashwanthkamireddi/skykeep/sync/Outcome**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/sync/Work;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/sync/AccountKt;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/sync/SessionEnded**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/sync/DriveWrites**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/widgets/WidgetUpdates**;->**(**)**
+HSPLio/github/yashwanthkamireddi/skykeep/update/Updates**;->**(**)**
+
+# The engine's Kotlin side (UniFFI): every read a screen makes goes through its converters.
+HSPLuniffi/quince_mobile/**;->**(**)**
+Luniffi/quince_mobile/**;
+
+# JNA, which every engine call crosses.
+HSPLcom/sun/jna/*;->**(**)**
+Lcom/sun/jna/*;

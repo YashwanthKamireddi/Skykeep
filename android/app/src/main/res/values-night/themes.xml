@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Dark mode: the same window on the dark theme, in ink (values-night/colors.xml), with
+         light bar icons. Theme.Skykeep.Starting needs no copy here: its splash background is
+         @color/window_background, ink in this folder. -->
+    <style name="Theme.Skykeep" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

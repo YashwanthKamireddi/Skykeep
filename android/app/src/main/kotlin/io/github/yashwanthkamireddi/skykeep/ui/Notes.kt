@@ -146,9 +146,11 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var place by rememberSaveable(stateSaver = NPlaceSaver) { mutableStateOf<NPlace>(NPlace.Folders) }
-  var folders by remember { mutableStateOf<List<NFolder>>(emptyList()) }
-  var notes by remember { mutableStateOf<List<NItem>>(emptyList()) }
-  var query by remember { mutableStateOf("") }
+  // Kept while another tab is shown (Kept.kt): back on Notes, the list is there in the first
+  // frame and the folder opens at the row it was left at.
+  var folders by rememberKept("notes.folders") { emptyList<NFolder>() }
+  var notes by rememberKept("notes.notes") { emptyList<NItem>() }
+  var query by rememberSaveable { mutableStateOf("") }
   // A change refused (kept until a change goes through, so the read after it can't hide it) and
   // the library unreadable (cleared by the next read that works): shown apart, the refusal first.
   var problem by remember { mutableStateOf<String?>(null) }
@@ -196,7 +198,8 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
     generation++
   }
 
-  LaunchedEffect(Unit) { syncNotes(context) }
+  // No sync on opening Notes: it reads the phone's library, which syncIfStale (on coming to the
+  // screen), a pull on the folders, the interval and every change made here keep current.
   DisposableEffect(Unit) {
     val stop = Outcome.watch(context) { generation++ }
     onDispose { stop() }
@@ -233,39 +236,42 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
         }
         // A folder of the person's own (not All iCloud, Notes' own, or Recently Deleted): Rename, Delete.
         val own = folders.firstOrNull { it.guid == folder?.guid && !it.trash }
-        TitledList(
-          title = title,
-          subtitle = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else null,
-          onBack = folder?.let { { place = NPlace.Folders; query = "" } },
-          backLabel = stringResource(R.string.notes_folders),
-          actions = {
-            if (folder == null) BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
-            if (own != null) {
-              var menu by remember { mutableStateOf(false) }
-              Box {
-                BarButton(R.drawable.ic_more, stringResource(R.string.notes_folder_options), { menu = true })
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
-                  DropdownMenuItem(text = { Text(stringResource(R.string.notes_rename_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp)) }, onClick = { menu = false; renaming = own })
-                  DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete_folder), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dropping = own })
+        // The folders pull down to fetch Notes from iCloud now.
+        PullToSync(if (folder == null) NOTES_AUTHORITY else null) {
+          TitledList(
+            title = title,
+            subtitle = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else null,
+            onBack = folder?.let { { place = NPlace.Folders; query = "" } },
+            backLabel = stringResource(R.string.notes_folders),
+            actions = {
+              if (folder == null) BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
+              if (own != null) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                  BarButton(R.drawable.ic_more, stringResource(R.string.notes_folder_options), { menu = true })
+                  DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.notes_rename_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp)) }, onClick = { menu = false; renaming = own })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete_folder), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; dropping = own })
+                  }
                 }
               }
+              if (folder != null && !trash) {
+                // Nothing is made yet: a new note is made in iCloud when something is typed in it,
+                // so one opened and left empty leaves nothing behind, as in Notes.
+                BarButton(R.drawable.ic_edit, stringResource(R.string.notes_new_note), { place = NPlace.Open(null, folder) }, tint = MaterialTheme.colorScheme.primary)
+              }
+            },
+          ) {
+            item(key = "search") {
+              SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
+              if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
             }
-            if (folder != null && !trash) {
-              // Nothing is made yet: a new note is made in iCloud when something is typed in it,
-              // so one opened and left empty leaves nothing behind, as in Notes.
-              BarButton(R.drawable.ic_edit, stringResource(R.string.notes_new_note), { place = NPlace.Open(null, folder) }, tint = MaterialTheme.colorScheme.primary)
+            (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
+            if (folder == null && query.isBlank()) {
+              folderRows(folders) { place = it }
+            } else {
+              noteRows(notes, grouped = query.isBlank(), res, timeFormat) { n -> place = NPlace.Open(n.guid, folder ?: NPlace.Folder(null, "")) }
             }
-          },
-        ) {
-          item(key = "search") {
-            SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
-            if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
-          }
-          (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
-          if (folder == null && query.isBlank()) {
-            folderRows(folders) { place = it }
-          } else {
-            noteRows(notes, grouped = query.isBlank(), res, timeFormat) { n -> place = NPlace.Open(n.guid, folder ?: NPlace.Folder(null, "")) }
           }
         }
       }

@@ -158,32 +158,51 @@ fun MainScreens(
   fun now() { account?.let { asked = System.currentTimeMillis(); syncNow(it) } }
   val full = remember { mutableStateOf(false) }
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  // Each tab's own place (folder, list, album, Drive path, scroll), kept while another tab is
+  // shown: a tab left is taken out of the screen, and without this it came back at its top.
+  val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+  // What the tabs read, kept for them (Kept.kt) until these screens close; a sign-out empties it,
+  // a rotation doesn't.
+  val kept = androidx.lifecycle.viewmodel.compose.viewModel { Kept() }
+  val activity = androidx.activity.compose.LocalActivity.current
+  androidx.compose.runtime.DisposableEffect(kept) {
+    onDispose { if (activity?.isChangingConfigurations != true) kept.states.clear() }
+  }
+  // Coming to the screen: Notes, Reminders and Photos fetched from iCloud if their last sync is
+  // more than a few minutes old (syncIfStale). The tabs themselves only read the phone's library,
+  // so moving between them never starts a sync.
+  androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+    syncIfStale(context)
+    onStopOrDispose {}
+  }
   androidx.compose.runtime.CompositionLocalProvider(LocalFullScreen provides full) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
       // What the floating bar covers at the foot: lists scroll their last rows clear of it.
       val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
       val barSpace = if (full.value) 0.dp else TAB_BAR_HEIGHT + 12.dp + nav
       androidx.compose.runtime.CompositionLocalProvider(LocalBottomBar provides barSpace) {
-        // Tabs change in place, with a short fade (each keeps where it was, as iOS's tabs do);
-        // a page from Home slides over it and back.
+        // Tabs change in place, with a short fade, each back where it was left, as iOS's tabs are
+        // (`tabs` keeps its place); a page from Home slides over it and back.
         androidx.compose.animation.Crossfade(tab, animationSpec = io.github.yashwanthkamireddi.skykeep.ui.theme.finite(io.github.yashwanthkamireddi.skykeep.ui.theme.Motion.fade()), label = "tab") { shown ->
-          when (shown) {
-            Tab.Notes -> AppTheme(Palette.App.Notes) { NotesPage(engine, notesAsk) { notesAsk = null } }
-            Tab.Photos -> PhotosPage(engine)
-            Tab.Drive -> DrivePage(engine)
-            Tab.Reminders -> RemindersPage(
-              engine = engine,
-              widgetTarget = pendingReminderTarget,
-              onWidgetTargetConsumed = { pendingReminderTarget = null },
-            )
-            Tab.Home -> Pushed(page, depth = { it.depth() }) { p ->
-              when (p) {
-                Page.Licences -> LicencesPage { page = Page.Settings }
-                Page.Report -> ReportPage { page = Page.Settings }
-                Page.Contacts -> ContactsPage(account) { page = null }
-                Page.Calendar -> AppTheme(Palette.App.Calendar) { CalendarPage(account) { page = null } }
-                Page.Settings -> SettingsPage(engine, account, onSignedOut, onBack = { page = null }, onReport = { page = Page.Report }) { page = Page.Licences }
-                null -> Home(engine, account, sync, asked, onSync = ::now, onOpen = { page = it }, onTab = { tab = it; page = null }, onSignIn = onSignedOut)
+          tabs.SaveableStateProvider(shown.name) {
+            when (shown) {
+              Tab.Notes -> AppTheme(Palette.App.Notes) { NotesPage(engine, notesAsk) { notesAsk = null } }
+              Tab.Photos -> PhotosPage(engine)
+              Tab.Drive -> DrivePage(engine)
+              Tab.Reminders -> RemindersPage(
+                engine = engine,
+                widgetTarget = pendingReminderTarget,
+                onWidgetTargetConsumed = { pendingReminderTarget = null },
+              )
+              Tab.Home -> Pushed(page, depth = { it.depth() }) { p ->
+                when (p) {
+                  Page.Licences -> LicencesPage { page = Page.Settings }
+                  Page.Report -> ReportPage { page = Page.Settings }
+                  Page.Contacts -> ContactsPage(account) { page = null }
+                  Page.Calendar -> AppTheme(Palette.App.Calendar) { CalendarPage(account) { page = null } }
+                  Page.Settings -> SettingsPage(engine, account, onSignedOut, onBack = { page = null }, onReport = { page = Page.Report }) { page = Page.Licences }
+                  null -> Home(engine, account, sync, asked, onSync = ::now, onOpen = { page = it }, onTab = { tab = it; page = null }, onSignIn = onSignedOut)
+                }
               }
             }
           }

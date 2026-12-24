@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The window behind the screens and the start window: the theme's background (Palette). -->
+    <color name="window_background">#FFEEF2F7</color>
     <color name="widget_surface">#FFEEF2F7</color>
     <color name="widget_surface_container">#FFFFFFFF</color>
     <color name="widget_on_surface">#FF151A22</color>

@@ -407,15 +407,24 @@ fun Modifier.frost(shape: androidx.compose.ui.graphics.Shape, extras: io.github.
  * One level of a stack (folders, a folder, a note): going deeper slides the new level in from
  * the trailing edge over the one it leaves, which drifts a third of the way and fades, as iOS
  * pushes; going back reverses it. `depth` says which way. Instant when animations are off.
+ * A level gone back to is where it was left (its scroll, its search), as iOS's stacks are; one
+ * left by going back is forgotten, so the next folder opened at that depth starts at its top.
  */
 @Composable
 fun <T> Pushed(state: T, depth: (T) -> Int, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
   val reduced = reducedMotion()
+  val levels = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+  val now = depth(state)
+  val was = remember { intArrayOf(now) }
+  androidx.compose.runtime.SideEffect {
+    if (now < was[0]) for (gone in now + 1..was[0]) levels.removeState(gone)
+    was[0] = now
+  }
   AnimatedContent(
     targetState = state, modifier = modifier, label = "push",
     transitionSpec = { if (reduced) ContentTransform(fadeIn(androidx.compose.animation.core.snap()), fadeOut(androidx.compose.animation.core.snap())) else push(depth(targetState) >= depth(initialState)) },
     contentKey = { depth(it) },
-  ) { content(it) }
+  ) { levels.SaveableStateProvider(depth(it)) { content(it) } }
 }
 
 private fun <T> AnimatedContentTransitionScope<T>.push(forward: Boolean): ContentTransform {
