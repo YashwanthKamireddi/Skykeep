@@ -21,6 +21,9 @@ tokio-util = "0.7"
 jiff = "0.2.37"
 uuid.workspace = true
 sha2 = "0.10"
+# CalDAV XML parsing (dav_proto.rs) and Basic Auth decoding; versions already in Cargo.lock.
+quick-xml = "0.42"
+base64 = "0.22"
 # The official MCP SDK, server side over stdio only. Without its default features: chrono
 # (RUSTSEC-2026-0543) and the macros are not needed; tools are listed and called by hand.
 rmcp = { version = "3.13", default-features = false, features = ["server", "transport-io"] }
