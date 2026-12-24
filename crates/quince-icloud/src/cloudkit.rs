@@ -243,6 +243,15 @@ pub(crate) fn asked_wait(
     })
 }
 
+/// Whether CloudKit answered that the session has lapsed: 421 or 450 as every service says it
+/// ([`crate::session_lapsed`]), or 401, which is CloudKit's own `AUTHENTICATION_FAILED`. A 401
+/// on a write was read as a fault and, five of them on, the change was held as refused: the
+/// person was told iCloud turned down an edit when all it wanted was a fresh sign-in. Lapsed,
+/// the change stays queued and goes once the session is renewed.
+fn lapsed(status: reqwest::StatusCode) -> bool {
+    crate::session_lapsed(status) || status.as_u16() == 401
+}
+
 impl<'a> ZoneClient<'a> {
     pub fn new(
         http: &'a reqwest::Client,
@@ -1338,7 +1347,7 @@ impl ZoneClient<'_> {
     /// sent as it is, the answer read as JSON. A refusal is an error carrying Apple's words.
     pub async fn call(&self, operation: &str, body: &Value) -> Result<Value> {
         let (status, text) = self.post_json(&self.url(operation), body).await?;
-        if crate::session_lapsed(status) || status.as_u16() == 401 {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1361,7 +1370,7 @@ impl ZoneClient<'_> {
         });
         let url = self.url("records/query");
         let (status, text) = self.post_json(&url, &body).await?;
-        if crate::session_lapsed(status) {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1408,7 +1417,7 @@ impl ZoneClient<'_> {
         let url = self.url("records/modify");
         let (status, text) = self.post_json(&url, &body).await?;
 
-        if crate::session_lapsed(status) {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1794,7 +1803,7 @@ impl ZoneClient<'_> {
         });
         let url = self.url("records/modify");
         let (status, text) = self.post_json(&url, &body).await?;
-        if crate::session_lapsed(status) {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1860,7 +1869,7 @@ impl ZoneClient<'_> {
             "zoneID": self.zone_id(zone),
         });
         let (status, text) = self.post_json(&url, &body).await?;
-        if crate::session_lapsed(status) {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1888,7 +1897,7 @@ impl ZoneClient<'_> {
     pub async fn zone_names(&self) -> Result<Vec<String>> {
         let url = self.url("zones/list");
         let (status, text) = self.post_json(&url, &json!({})).await?;
-        if crate::session_lapsed(status) || status.as_u16() == 401 {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1930,7 +1939,7 @@ impl ZoneClient<'_> {
     /// told the caller every zone it knew had gone.
     pub async fn zone_list(&self) -> Result<Vec<ListedZone>> {
         let (status, text) = self.post_json(&self.url("zones/list"), &json!({})).await?;
-        if crate::session_lapsed(status) || status.as_u16() == 401 {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         if !status.is_success() {
@@ -1987,7 +1996,7 @@ impl ZoneClient<'_> {
             "zoneID": self.zone_id(zone),
         });
         let (status, text) = self.post_json(&url, &body).await?;
-        if crate::session_lapsed(status) {
+        if lapsed(status) {
             return Err(Error::ReauthRequired);
         }
         // Nothing there is an answer; a server that failed to say is not. A busy or broken
@@ -2026,7 +2035,7 @@ impl ZoneClient<'_> {
                 "zoneID": self.zone_id(zone),
             });
             let (status, text) = self.post_json(&url, &body).await?;
-            if crate::session_lapsed(status) {
+            if lapsed(status) {
                 return Err(Error::ReauthRequired);
             }
             if !status.is_success() {

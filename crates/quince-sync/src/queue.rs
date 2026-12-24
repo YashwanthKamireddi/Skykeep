@@ -406,4 +406,95 @@ mod tests {
             );
         }
     }
+
+    /// A session that lapsed while changes waited: CloudKit (Notes, Reminders, Photos) and
+    /// Calendar answer 401. Each change stays queued, in order, however many passes meet it —
+    /// never held as refused, never "read-only" — and goes once the person has signed in again.
+    #[tokio::test]
+    async fn a_lapsed_session_keeps_changes_queued_until_sign_in() {
+        use quince_icloud::calendar::CalendarClient;
+        use quince_icloud::cloudkit::ZoneClient;
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let lapsed = || ResponseTemplate::new(401).set_body_string("{}");
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify"))
+            .respond_with(lapsed())
+            .up_to_n_times((FAULT_TRIES * 2) as u64)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(lapsed())
+            .up_to_n_times((FAULT_TRIES * 2) as u64)
+            .mount(&server)
+            .await;
+        // Signed in again: Apple takes both.
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "records": [{ "recordName": "N1", "deleted": true }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+
+        let mut l = Library::in_memory().unwrap();
+        l.outbox_append("notes", "N1", "delete", "").unwrap();
+        l.outbox_append("calendar", "E1", "delete", "").unwrap();
+        let lib = LibraryLock::new(l, None);
+        let pass = Mutex::new(());
+        let http = reqwest::Client::new();
+        let root = server.uri();
+        let send = |p: Pending| {
+            let (http, root) = (&http, root.clone());
+            async move {
+                if p.service == "notes" {
+                    ZoneClient::new(http, &root, "com.apple.notes", vec![])
+                        .delete_record("Notes", &p.record)
+                        .await
+                } else {
+                    let event = quince_core::calendar::Event {
+                        guid: p.record.clone(),
+                        calendar_guid: "home".into(),
+                        title: "Dentist".into(),
+                        location: None,
+                        starts_at: 1_767_268_800,
+                        ends_at: 1_767_272_400,
+                        all_day: false,
+                        timezone: Some("UTC".into()),
+                        url: None,
+                        notes: None,
+                        etag: Some("v1".into()),
+                    };
+                    CalendarClient::new(http, &root, vec![])
+                        .delete_event(&event, None)
+                        .await
+                }
+            }
+        };
+
+        for service in ["notes", "calendar"] {
+            for _ in 0..FAULT_TRIES * 2 {
+                let report = drain(&lib, service, &pass, send).await;
+                assert_eq!(report.outcome, Outcome::Later, "{service} waits");
+                assert!(report.refused.is_empty(), "{service}: {:?}", report.refused);
+            }
+            let l = lib.lock().await;
+            assert_eq!(l.outbox_pending(service).unwrap().len(), 1, "{service}");
+            assert!(l.outbox_refused().unwrap().is_empty());
+        }
+
+        for service in ["notes", "calendar"] {
+            let report = drain(&lib, service, &pass, send).await;
+            assert!(report.sent && report.outcome.is_clear(), "{service} went");
+            assert!(lib.lock().await.outbox_pending(service).unwrap().is_empty());
+        }
+    }
 }
