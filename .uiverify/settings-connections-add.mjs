@@ -89,7 +89,10 @@ const nameField = (page) => sheet(page).getByLabel("Name", { exact: true });
   ok(code.includes('"mcpServers"') && code.includes('"SKYKEEP_CONNECTION": "skc1_c1_') && code.includes('"args": ["mcp"]'), "the setup Cursor reads, tidy, with this connection's own key");
   ok(code.includes("••••") && !code.includes("0123456789abcdef0123456789abcdef"), "the key masked on screen, so a screenshot gives nothing away");
   const steps = await sheet(page).locator(".connect-steps > li").allInnerTexts();
-  ok(steps.length === 3 && steps[0].includes("~/.cursor/mcp.json") && steps[2].includes("restart Cursor"), "Cursor's own steps, numbered");
+  // Each app's file where it is on this system: Edge runs these on Windows (windows.yml), where
+  // the window says "Windows" and the paths are Windows' own (ConnectionAdd's FILES).
+  const win = await page.evaluate(() => /Windows/.test(navigator.userAgent));
+  ok(steps.length === 3 && steps[0].includes(win ? "%USERPROFILE%\\.cursor\\mcp.json" : "~/.cursor/mcp.json") && steps[2].includes("restart Cursor"), "Cursor's own steps, numbered");
   ok((await sheet(page).innerText()).includes("Shown only now. It holds this app's own key."), "said: shown only now");
   await sheet(page).getByRole("button", { name: "Copy" }).click();
   await sheet(page).getByRole("button", { name: "Copied" }).waitFor({ timeout: 3000 });
@@ -125,7 +128,9 @@ const nameField = (page) => sheet(page).getByLabel("Name", { exact: true });
   await sheet(page).getByRole("heading", { name: "Set Up Claude" }).waitFor();
   const steps = await sheet(page).locator(".connect-steps > li").allInnerTexts();
   ok(steps[0].includes("In Claude, open Settings › Developer and choose Edit Config.") && steps[2].includes("quit Claude completely"), "Claude Desktop: where to paste, in its own words");
-  ok((await sheet(page).innerText()).includes("~/.config/Claude/claude_desktop_config.json"), "and the file, should Edit Config be hard to find");
+  const win = await page.evaluate(() => /Windows/.test(navigator.userAgent));
+  ok((await sheet(page).innerText()).includes(win ? "%APPDATA%\\Claude\\claude_desktop_config.json" : "~/.config/Claude/claude_desktop_config.json"),
+    "and the file, should Edit Config be hard to find");
   await page.keyboard.press("Escape");
   await sheet(page).waitFor({ state: "detached" });
   ok((await page.locator("#pane-connections .connect-row", { hasText: "Claude" }).count()) === 2, "closed early, the app stays added (not used yet)");

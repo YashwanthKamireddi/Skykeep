@@ -110,12 +110,14 @@ for (const scheme of ["light", "dark"]) {
   await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
   const pop = page.getByRole("dialog", { name: "Design review" });
   await pop.waitFor();
-  // The popover grows in (lib/fade.ts grow, drawn frame by frame): measured once it has settled.
+  // The popover grows in (lib/fade.ts grow, drawn frame by frame on its `scale`, its opacity
+  // whole before its size is): measured once it has settled.
   await pop.evaluate((el) => new Promise((done) => {
     const until = performance.now() + 1500;
     const look = () => {
-      const t = getComputedStyle(el).transform;
-      if ((t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)") && getComputedStyle(el).opacity === "1") done();
+      const cs = getComputedStyle(el);
+      const t = cs.transform;
+      if ((t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)") && (cs.scale === "none" || cs.scale === "1") && cs.opacity === "1") done();
       else if (performance.now() > until) done();
       else requestAnimationFrame(look);
     };
@@ -124,9 +126,14 @@ for (const scheme of ["light", "dark"]) {
   const marker = pop.locator(".sync-waiting");
   ok((await marker.count()) === 1 && (await marker.innerText()) === "Waiting to sync", `${tag} an event saved here and not yet at Apple says so`);
   ok((await marker.getAttribute("role")) === "status", `${tag} the marker is a status, read out politely`);
-  const actions = await pop.locator(".cx-pop-actions").boundingBox();
-  const mbox = await marker.boundingBox();
-  ok(mbox && actions && mbox.y >= actions.y - 1 && mbox.y + mbox.height <= actions.y + actions.height + 1, `${tag} it sits in the popover's action row`);
+  // The editor saves itself (#752), so the action row holds the marker alone and is exactly its
+  // height: both measured in one frame.
+  const [actions, mbox] = await pop.evaluate((el) => [".cx-pop-actions", ".sync-waiting"].map((q) => {
+    const r = el.querySelector(q)?.getBoundingClientRect();
+    return r && { y: r.y, height: r.height };
+  }));
+  ok(mbox && actions && mbox.y >= actions.y - 1 && mbox.y + mbox.height <= actions.y + actions.height + 1 &&
+    (await pop.locator(".cx-pop-actions").getByRole("button").count()) === 0, `${tag} it sits in the popover's action row, no Save or Cancel beside it`);
   await page.keyboard.press("Escape");
   await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
   const other = page.getByRole("dialog", { name: "Dentist" });
