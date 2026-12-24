@@ -58,10 +58,9 @@ class DeepLinkTest {
     assertEquals(listOf(Key.NotesHome, Key.NotesFolder(null, ""), Key.Note(null, null, ask = 7)), link.stack)
   }
 
-  @Test fun searchOpensNotesWithItsFieldReady() {
+  @Test fun searchOpensTheSearchOfEverything() {
     val link = read(Intent(context, MainActivity::class.java).setAction(SHORTCUT_SEARCH_NOTES))!!
-    assertEquals(listOf<Key>(Key.NotesHome), link.stack)
-    assertTrue(link.search)
+    assertNull(link.tab)
   }
 
   /** The app's own icon, and the widget's "open the app": wherever the app was left. */

@@ -220,6 +220,16 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun driveEmpty() { app(Tab.Drive, empty = true); shot("21-drive-empty") }
 
+  @Test fun search() {
+    app(Tab.Notes)
+    waitFor("Recipes")
+    rule.onAllNodes(hasContentDescription(text(R.string.action_search)) and androidx.compose.ui.test.isSelectable()).onFirst().performClick()
+    rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+    rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("lis")
+    waitFor("Lisbon itinerary")
+    shot("22-search")
+  }
+
   /** A wide window (a foldable open, a tablet): the tabs on a rail at the side. */
   @Config(qualifiers = "+w700dp-h900dp")
   @Test fun rail() { app(Tab.Notes); waitFor("Recipes"); shot("25-rail") }

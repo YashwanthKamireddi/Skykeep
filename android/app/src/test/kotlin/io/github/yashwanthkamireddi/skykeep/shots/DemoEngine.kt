@@ -12,6 +12,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import uniffi.quince_mobile.AccountInterface
+import uniffi.quince_mobile.SGroup
+import uniffi.quince_mobile.SHit
+import uniffi.quince_mobile.SMark
 import uniffi.quince_mobile.AccountProfile
 import uniffi.quince_mobile.DItem
 import uniffi.quince_mobile.DataAccessNow
@@ -78,6 +81,19 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
   override fun noteFolders() = if (empty) emptyList() else folders
   override fun notes(folderGuid: String?) = if (empty) emptyList() else noteItems.filter { folderGuid == null || it.folderGuid == folderGuid }
   override fun searchNotes(query: String) = noteItems.filter { it.title.contains(query, true) }
+
+  // Search: the engine's groups for "lis", as the library's index finds them.
+  override fun search(query: String, each: UInt, only: String?, skip: UInt): List<SGroup> {
+    if (empty || !query.trim().startsWith("lis", true)) return emptyList()
+    fun hit(id: String, title: String, detail: String? = null, at: Long? = null, within: String? = null) =
+      SHit(id, within, title, listOf(SMark(0u, 3u)), detail, emptyList(), at, false, false)
+    return listOf(
+      SGroup("notes", 1u, listOf(hit("n1", "Lisbon in spring", "Tram 28 early, before the crowds.", epoch(0, 8, 12)))),
+      SGroup("reminders", 2u, listOf(hit("r9", "Lisbon tram pass", at = epoch(-2, 9, 0), within = "l-trip"), hit("r10", "List the tile museums", within = "l-trip"))),
+      SGroup("drivews", 1u, listOf(SHit("d4", "root", "Lisbon itinerary.pdf", listOf(SMark(0u, 3u)), "PDF document", emptyList(), epoch(0, 9, 5), false, false))),
+      SGroup("photos", 14u, (1..3).map { SHit("p$it", null, "Lisbon", listOf(SMark(0u, 3u)), null, emptyList(), epoch(it * 3L, 12, 0), true, false) }),
+    ).filter { only == null || it.app == only }
+  }
   override fun note(guid: String): NDoc {
     // Gift ideas is locked: its words come only from noteUnlock, with the password "demo".
     if (guid == "n7") return NDoc(guid, null, "Gift ideas", "", emptyList(), pinned = false, locked = true, editable = false, modifiedAt = epoch(20))

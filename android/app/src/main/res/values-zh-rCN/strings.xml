@@ -25,7 +25,10 @@
     <string name="action_undo">撤销</string>
     <string name="action_edit">编辑</string>
     <string name="action_search">搜索</string>
-    <string name="shortcut_search_notes">搜索备忘录</string>
+    <string name="search_recent">最近搜索</string>
+    <string name="search_clear">清除</string>
+    <string name="search_show_all">显示全部</string>
+    <string name="search_show_less">收起</string>
     <string name="action_back">返回</string>
     <string name="action_close">关闭</string>
     <string name="action_continue">继续</string>
@@ -302,7 +305,7 @@
     <plurals name="drive_items">
     <item quantity="other">%1$d 个项目</item>
     </plurals>
-    <string name="drive_no_results">没有“%1$s”的结果</string>
+    <string name="search_no_results">没有“%1$s”的结果</string>
     <string name="drive_empty_folder">此文件夹为空</string>
     <string name="drive_delete_failed">无法在 iCloud 中删除“%1$s”。</string>
     <string name="drive_rename_failed">无法在 iCloud 中重新命名“%1$s”。</string>

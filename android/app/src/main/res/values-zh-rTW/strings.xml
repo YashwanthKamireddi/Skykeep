@@ -25,7 +25,10 @@
     <string name="action_undo">還原</string>
     <string name="action_edit">編輯</string>
     <string name="action_search">搜尋</string>
-    <string name="shortcut_search_notes">搜尋備忘錄</string>
+    <string name="search_recent">最近搜尋</string>
+    <string name="search_clear">清除</string>
+    <string name="search_show_all">顯示全部</string>
+    <string name="search_show_less">顯示較少</string>
     <string name="action_back">返回</string>
     <string name="action_close">關閉</string>
     <string name="action_continue">繼續</string>
@@ -302,7 +305,7 @@
     <plurals name="drive_items">
     <item quantity="other">%1$d 個項目</item>
     </plurals>
-    <string name="drive_no_results">沒有「%1$s」的結果</string>
+    <string name="search_no_results">沒有「%1$s」的結果</string>
     <string name="drive_empty_folder">此檔案夾是空的</string>
     <string name="drive_delete_failed">無法在 iCloud 中刪除「%1$s」。</string>
     <string name="drive_rename_failed">無法在 iCloud 中重新命名「%1$s」。</string>

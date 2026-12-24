@@ -477,6 +477,7 @@ mod outbox;
 mod pass;
 mod photos;
 mod reminders;
+mod search;
 pub use calendar::{CalendarSent, PhoneEvent};
 pub use contacts::{AccountProfile, Address, BookRead, PhoneCard, PhoneList, SendState, Settled};
 pub use drive::DItem;

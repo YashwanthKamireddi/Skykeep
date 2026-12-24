@@ -123,11 +123,10 @@ private fun syncNotes(context: android.content.Context) {
  * Notes, read from the phone's library: the folders with their counts, a folder's notes (pinned
  * first, then the latest), search, and a note open to read and edit, each a page on Notes' own
  * back stack ([key]). Every change shows at once and is sent behind; a note's formatting is kept
- * by the engine whatever is typed. [search] is a search asked from outside (the bar's Search, the
- * launcher's shortcut): the folders' field comes up ready.
+ * by the engine whatever is typed.
  */
 @Composable
-fun NotesPage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null, onSearched: () -> Unit = {}) {
+fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   // Kept while another tab is shown (Kept.kt) and shared by Notes' pages: back on Notes, the list
@@ -228,14 +227,6 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
     onDispose { stop() }
   }
   LaunchedEffect(query, generation, changes) { reload() }
-  // A search asked from outside: the folders' field ready with the keyboard up.
-  val searchFocus = remember { FocusRequester() }
-  var searching by remember { mutableStateOf(false) }
-  LaunchedEffect(search) {
-    if (search == null || folder != null) return@LaunchedEffect
-    query = ""; searching = true
-    onSearched()
-  }
 
   val res = context.resources
   val timeFormat = Clock.time(context)
@@ -286,8 +277,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
         io.github.yashwanthkamireddi.skykeep.ui.shell.AppAttention(NOTES_AUTHORITY, "notes", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3))
       }
       item(key = "search") {
-        SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x2), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
-        if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
+        SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x2), cursor = MaterialTheme.colorScheme.primary)
       }
       (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
       if (folder == null && query.isBlank()) {

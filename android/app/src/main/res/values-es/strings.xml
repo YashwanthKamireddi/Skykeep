@@ -25,7 +25,10 @@
     <string name="action_undo">Deshacer</string>
     <string name="action_edit">Editar</string>
     <string name="action_search">Buscar</string>
-    <string name="shortcut_search_notes">Buscar en Notas</string>
+    <string name="search_recent">Búsquedas recientes</string>
+    <string name="search_clear">Borrar</string>
+    <string name="search_show_all">Mostrar todo</string>
+    <string name="search_show_less">Mostrar menos</string>
     <string name="action_back">Atrás</string>
     <string name="action_close">Cerrar</string>
     <string name="action_continue">Continuar</string>
@@ -324,7 +327,7 @@
     <item quantity="many">%1$d elementos</item>
     <item quantity="other">%1$d elementos</item>
     </plurals>
-    <string name="drive_no_results">No hay resultados para “%1$s”</string>
+    <string name="search_no_results">No hay resultados para “%1$s”</string>
     <string name="drive_empty_folder">Esta carpeta está vacía</string>
     <string name="drive_delete_failed">No se ha podido eliminar “%1$s” en iCloud.</string>
     <string name="drive_rename_failed">No se ha podido renombrar “%1$s” en iCloud.</string>

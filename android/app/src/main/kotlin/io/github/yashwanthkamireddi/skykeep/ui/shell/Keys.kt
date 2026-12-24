@@ -44,8 +44,11 @@ sealed interface Key : NavKey {
   @Serializable data object PhotosHome : Key
   /** Collections: the places, albums and shared albums. */
   @Serializable data object PhotosCollections : Key
-  /** One place of Collections (`favorites`, `hidden`, `album:<id>` …), by its key. */
-  @Serializable data class PhotosPlace(val key: String) : Key
+  /**
+   * One place of Collections (`favorites`, `hidden`, `album:<id>` …), by its key; or, with
+   * `open`, a photo of it opened in the viewer (a search's result), the place left with it.
+   */
+  @Serializable data class PhotosPlace(val key: String, val open: String? = null) : Key
 
   /** iCloud Drive's top. */
   @Serializable data object DriveHome : Key
