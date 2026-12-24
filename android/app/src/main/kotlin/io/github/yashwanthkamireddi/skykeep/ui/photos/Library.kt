@@ -238,7 +238,9 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val here = (key as? Key.PhotosPlace)?.key ?: "library"
-  val root = here == "library"
+  // A photo a search found, opened over the library; closing it goes back to the search.
+  val opening = (key as? Key.PhotosPlace)?.open
+  val root = here == "library" && opening == null
   // Hidden never opens without the person proving it is them in this sitting (the shell locks it
   // again when Photos or Skykeep is left, and after a rotation); without that it closes itself.
   val hiddenOpen = LocalShell.current?.hiddenOpen?.value ?: false
@@ -265,6 +267,13 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
   val index = shown?.idx
   val place = placeOf(here, albums, shared)
   val readOnly = here.startsWith(SHARED)
+  var opened by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(index, opening) {
+    if (opening == null || opened || index == null) return@LaunchedEffect
+    opened = true
+    val i = index.ids.indexOf(opening)
+    if (i >= 0) open = i else nav.back()
+  }
 
   // Hidden, and Recently Deleted (which can hold hidden photos), stay out of the Recents
   // thumbnail and of screenshots while shown, a photo opened from them included.
@@ -477,7 +486,7 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
           engine, shown, at, openedFrom, readOnly, spot,
           onPage = { open = it },
           onLift = { lifted.value = it },
-          onClosed = { open = null; openedFrom = null; lifted.value = null },
+          onClosed = { open = null; openedFrom = null; lifted.value = null; if (opening != null) nav.back() },
           onFlag = { id, f, on, undo -> flag(listOf(id), f, on, undo) },
         )
       }

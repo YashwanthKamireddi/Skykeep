@@ -3,7 +3,6 @@ package io.github.yashwanthkamireddi.skykeep.ui.shell
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +69,7 @@ private fun Modifier.barSurface(shape: Shape): Modifier {
  * Photos draw a search beside their tabs.
  */
 @Composable
-internal fun SkyNavBar(selected: Tab, modifier: Modifier, onSelect: (Tab) -> Unit, onSearch: () -> Unit) {
+internal fun SkyNavBar(selected: Tab?, modifier: Modifier, onSelect: (Tab) -> Unit, onSearch: () -> Unit) {
   val accent = MaterialTheme.colorScheme.primary
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
   Row(
@@ -99,12 +98,14 @@ internal fun SkyNavBar(selected: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
         }
       }
     }
+    // Search is a place of its own: marked in the accent while it is the one shown.
+    val searching = selected == null
     Box(
       Modifier.size(BAR_HEIGHT).barSurface(CircleShape).clip(CircleShape)
-        .clickable(role = Role.Button, onClick = onSearch),
+        .selectable(selected = searching, role = Role.Tab, onClick = onSearch),
       contentAlignment = Alignment.Center,
     ) {
-      Icon(painterResource(R.drawable.tab_search), contentDescription = stringResource(R.string.action_search), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Marks.icon))
+      Icon(painterResource(R.drawable.tab_search), contentDescription = stringResource(R.string.action_search), tint = if (searching) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Marks.icon))
     }
   }
 }
@@ -114,17 +115,17 @@ internal fun SkyNavBar(selected: Tab, modifier: Modifier, onSelect: (Tab) -> Uni
  * start edge, Search at its head, the four apps under it, marked as on the phone's bar.
  */
 @Composable
-internal fun SkyRail(selected: Tab, onSelect: (Tab) -> Unit, onSearch: () -> Unit) {
+internal fun SkyRail(selected: Tab?, onSelect: (Tab) -> Unit, onSearch: () -> Unit) {
   val accent = MaterialTheme.colorScheme.primary
   NavigationRail(
     containerColor = MaterialTheme.colorScheme.background,
     header = {
       Box(
         Modifier.padding(vertical = 8.dp).size(56.dp).barSurface(CircleShape).clip(CircleShape)
-          .clickable(role = Role.Button, onClick = onSearch),
+          .selectable(selected = selected == null, role = Role.Tab, onClick = onSearch),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(painterResource(R.drawable.tab_search), contentDescription = stringResource(R.string.action_search), modifier = Modifier.size(Marks.icon))
+        Icon(painterResource(R.drawable.tab_search), contentDescription = stringResource(R.string.action_search), tint = if (selected == null) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Marks.icon))
       }
     },
   ) {

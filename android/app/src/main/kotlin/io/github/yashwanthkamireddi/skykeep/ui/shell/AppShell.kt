@@ -69,6 +69,8 @@ import io.github.yashwanthkamireddi.skykeep.ui.account.NotSentPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.PhotosSettingsPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.PrivacyPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.ServicePage
+import io.github.yashwanthkamireddi.skykeep.ui.search.SearchScreen
+import androidx.activity.compose.BackHandler
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalBottomBar
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalFullScreen
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalTopTaps
@@ -97,11 +99,19 @@ import uniffi.quince_mobile.AccountInterface
  * leaving (still drawn in a transition) can never take the one after it.
  */
 @Stable
-class Nav internal constructor(private val stack: MutableList<NavKey>, val key: Key, private val tabs: (Tab) -> Unit) {
+class Nav internal constructor(
+  private val stack: MutableList<NavKey>,
+  val key: Key,
+  private val popped: (Key) -> Unit = {},
+  private val tabs: (Tab) -> Unit,
+) {
   fun push(to: Key) { if (stack.lastOrNull() != to) stack.add(to) }
   fun back() {
     val at = stack.lastIndexOf(key)
-    if (at > 0) while (stack.size > at) stack.removeAt(stack.lastIndex)
+    if (at > 0) {
+      while (stack.size > at) stack.removeAt(stack.lastIndex)
+      popped(key)
+    }
   }
   /** Another tab shown, as it was left. */
   fun show(tab: Tab) = tabs(tab)
@@ -120,7 +130,8 @@ private val RAIL_FROM = 600.dp
 
 /**
  * Skykeep once set up: four apps on a floating bar (a rail on a wide window), each with its own
- * back stack that keeps its place while another is shown, Search at the bar's end, and the account
+ * back stack that keeps its place while another is shown, Search at the bar's end (a place of its
+ * own, its results opening in their tabs, Back from one returning to it), and the account
  * behind the avatar on every tab's root. The using of Contacts and Calendar happens in the phone's
  * own apps; their settings are in Account. Opens on the tab last used; `start` sets it (the
  * screenshot tests). `link` is a widget's, an alert's or a shortcut's destination (DeepLink.kt).
@@ -140,8 +151,11 @@ fun MainScreens(
   LaunchedEffect(tab) { keepTab(context, tab) }
   // One back stack per tab, each saved with the screen (a rotation, the process let go).
   val stacks: Map<Tab, NavBackStack<NavKey>> = Tab.entries.associateWith { rememberNavBackStack(it.root) }
-  // What a search asked of a tab's root (its field focused), until the root has done it.
-  var searchAsk by remember { mutableStateOf<Pair<Tab, Long>?>(null) }
+  // Search shown in place of the tabs; `searchAsk` changes each time it is opened (the keyboard
+  // comes up); `fromSearch` is the page a result opened, Back from which returns to Search.
+  var searching by rememberSaveable { mutableStateOf(false) }
+  var searchAsk by remember { mutableLongStateOf(0L) }
+  var fromSearch by remember { mutableStateOf<Pair<Tab, Key>?>(null) }
   // Tapping the tab shown, at its root: its list goes back to the top.
   val topTaps = remember { mutableStateMapOf<Tab, Int>() }
   val full = remember { mutableStateOf(false) }
@@ -154,6 +168,13 @@ fun MainScreens(
     repeat(old) { stack.removeAt(0) }
   }
   fun select(t: Tab) {
+    fromSearch = null
+    if (searching) {
+      haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+      searching = false
+      tab = t
+      return
+    }
     if (t != tab) {
       haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
       tab = t
@@ -163,24 +184,38 @@ fun MainScreens(
     val stack = stacks.getValue(t)
     if (stack.size > 1) reset(t, listOf(t.root)) else topTaps[t] = (topTaps[t] ?: 0) + 1
   }
-  /**
-   * Search, at the bar's end. Until the search of everything comes, it is the search of the app
-   * shown, where it has one (Drive's), and Notes' otherwise: that tab's root, its field ready.
-   */
+  /** Search, at the bar's end: everything Skykeep holds, the keyboard up. */
   fun search() {
-    val t = if (tab == Tab.Drive) Tab.Drive else Tab.Notes
-    if (t != tab) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    if (!searching) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    fromSearch = null
+    searching = true
+    searchAsk = System.nanoTime()
+  }
+  /** A search's result opened in its tab, on top of where that tab was. */
+  fun openFound(t: Tab, k: Key) {
+    searching = false
     tab = t
-    reset(t, listOf(t.root))
-    searchAsk = t to System.nanoTime()
+    stacks.getValue(t).let { if (it.lastOrNull() != k) it.add(k) }
+    fromSearch = t to k
+  }
+  /** A page gone from a tab's stack: the one a search opened goes back to Search. */
+  fun popped(t: Tab, k: Key) {
+    if (fromSearch == t to k) {
+      fromSearch = null
+      searching = true
+    }
   }
 
   // A widget's, an alert's or a shortcut's destination: that tab, its stack made what was asked.
   LaunchedEffect(link?.id) {
     val l = link ?: return@LaunchedEffect
-    tab = l.tab
-    reset(l.tab, l.stack)
-    if (l.search) searchAsk = l.tab to l.id
+    val t = l.tab
+    if (t == null) search() else {
+      searching = false
+      fromSearch = null
+      tab = t
+      reset(t, l.stack)
+    }
     onLinkTaken()
   }
 
@@ -255,11 +290,11 @@ fun MainScreens(
       entryProvider = { k: NavKey ->
         NavEntry(k) {
           val key = k as Key
-          val nav = remember(stack, key) { Nav(stack, key) { tab = it } }
+          val nav = remember(stack, key) { Nav(stack, key, popped = { k -> popped(t, k) }) { tab = it } }
           Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val app = key.app()
-            if (app != null) AppTheme(app) { Page(engine, key, nav, searchAsk) { searchAsk = null } }
-            else Page(engine, key, nav, searchAsk) { searchAsk = null }
+            if (app != null) AppTheme(app) { Page(engine, key, nav) }
+            else Page(engine, key, nav)
           }
         }
       },
@@ -282,7 +317,7 @@ fun MainScreens(
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
       val wide = maxWidth >= RAIL_FROM
       Row(Modifier.fillMaxSize()) {
-        if (wide && !full.value) SkyRail(tab, onSelect = ::select, onSearch = ::search)
+        if (wide && !full.value) SkyRail(tab.takeUnless { searching }, onSelect = ::select, onSearch = ::search)
         Box(Modifier.weight(1f).fillMaxSize()) {
           // What the floating bar covers at the foot (the bar, its margin, the gesture bar) and a
           // gap: every list pads its end by it (TitledList, the photo grid, a note), so its last
@@ -290,13 +325,19 @@ fun MainScreens(
           val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
           val barSpace = if (full.value || wide) 0.dp else BAR_HEIGHT + BAR_MARGIN + nav + 8.dp
           CompositionLocalProvider(LocalBottomBar provides barSpace) {
-            // Tabs change in place with a short fade, each back where it was left.
-            Crossfade(tab, animationSpec = fading(Motion.effectsDefault()), label = "tab") { shown ->
+            // Tabs change in place with a short fade, each back where it was left; Search (null)
+            // in place of them.
+            Crossfade(tab.takeUnless { searching }, animationSpec = fading(Motion.effectsDefault()), label = "tab") { shown ->
+              if (shown == null) {
+                BackHandler { searching = false }
+                SearchScreen(engine, searchAsk, ::openFound)
+                return@Crossfade
+              }
               CompositionLocalProvider(LocalTopTaps provides (topTaps[shown] ?: 0)) {
                 val stack = stacks.getValue(shown)
                 NavDisplay(
                   entries = entries.getValue(shown),
-                  onBack = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
+                  onBack = { if (stack.size > 1) popped(shown, stack.removeAt(stack.lastIndex) as Key) },
                   transitionSpec = {
                     (slideInHorizontally(slide) { it } + fadeIn(fade, 0.6f)) togetherWith (slideOutHorizontally(slide) { -it / 3 } + fadeOut(fade, 0.4f))
                   },
@@ -321,7 +362,7 @@ fun MainScreens(
               Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BAR_HEIGHT + BAR_MARGIN + nav + 16.dp)
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.3f to page.copy(alpha = 0.96f), 0.5f to page, 1f to page)),
             )
-            SkyNavBar(tab, Modifier.align(Alignment.BottomCenter), onSelect = ::select, onSearch = ::search)
+            SkyNavBar(tab.takeUnless { searching }, Modifier.align(Alignment.BottomCenter), onSelect = ::select, onSearch = ::search)
           }
           UndoSnackbar(undo, Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = barSpace))
         }
@@ -332,14 +373,13 @@ fun MainScreens(
 
 /** The page for a key: each app's own screens, then the Account pages. */
 @Composable
-private fun Page(engine: AccountInterface, key: Key, nav: Nav, searchAsk: Pair<Tab, Long>?, onSearched: () -> Unit) {
-  fun asked(t: Tab) = searchAsk?.takeIf { it.first == t }?.second
+private fun Page(engine: AccountInterface, key: Key, nav: Nav) {
   when (key) {
-    Key.NotesHome, is Key.NotesFolder, is Key.Note -> NotesPage(engine, key, nav, search = asked(Tab.Notes), onSearched = onSearched)
+    Key.NotesHome, is Key.NotesFolder, is Key.Note -> NotesPage(engine, key, nav)
     Key.RemindersHome, is Key.RemindersList -> RemindersPage(engine, key, nav)
     Key.PhotosHome, is Key.PhotosPlace -> PhotosPage(engine, key, nav)
     Key.PhotosCollections -> PhotosCollectionsPage(engine, nav)
-    Key.DriveHome, is Key.DriveFolder -> DrivePage(engine, key, nav, search = asked(Tab.Drive), onSearched = onSearched)
+    Key.DriveHome, is Key.DriveFolder -> DrivePage(engine, key, nav)
     Key.Account -> AccountPage(nav)
     is Key.Service -> ServicePage(key.authority, nav)
     Key.PhotosSettings -> PhotosSettingsPage(nav)

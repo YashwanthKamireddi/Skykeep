@@ -86,6 +86,7 @@ fun SearchField(
   modifier: Modifier = Modifier,
   cursor: Color = MaterialTheme.colorScheme.primary,
   focus: FocusRequester? = null,
+  onSearch: (() -> Unit)? = null,
 ) {
   val searchLabel = stringResource(R.string.action_search)
   Surface(color = LocalExtras.current.fill, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
@@ -94,6 +95,8 @@ fun SearchField(
       Spacer(Modifier.size(Space.x2))
       BasicTextField(
         value = value, onValueChange = onChange, singleLine = true,
+        keyboardOptions = if (onSearch == null) androidx.compose.foundation.text.KeyboardOptions.Default else androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() }),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(cursor),
         modifier = Modifier.weight(1f).semantics { contentDescription = searchLabel }.then(if (focus != null) Modifier.focusRequester(focus) else Modifier),

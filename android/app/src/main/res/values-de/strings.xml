@@ -25,7 +25,10 @@
     <string name="action_undo">Widerrufen</string>
     <string name="action_edit">Bearbeiten</string>
     <string name="action_search">Suchen</string>
-    <string name="shortcut_search_notes">Notizen durchsuchen</string>
+    <string name="search_recent">Letzte Suchen</string>
+    <string name="search_clear">Löschen</string>
+    <string name="search_show_all">Alle anzeigen</string>
+    <string name="search_show_less">Weniger anzeigen</string>
     <string name="action_back">Zurück</string>
     <string name="action_close">Schließen</string>
     <string name="action_continue">Weiter</string>
@@ -313,7 +316,7 @@
     <item quantity="one">%1$d Objekt</item>
     <item quantity="other">%1$d Objekte</item>
     </plurals>
-    <string name="drive_no_results">Keine Ergebnisse für „%1$s“</string>
+    <string name="search_no_results">Keine Ergebnisse für „%1$s“</string>
     <string name="drive_empty_folder">Dieser Ordner ist leer</string>
     <string name="drive_delete_failed">„%1$s“ konnte in iCloud nicht gelöscht werden.</string>
     <string name="drive_rename_failed">„%1$s“ konnte in iCloud nicht umbenannt werden.</string>

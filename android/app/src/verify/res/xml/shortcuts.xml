@@ -27,7 +27,7 @@
         android:shortcutId="search"
         android:icon="@drawable/shortcut_search"
         android:shortcutShortLabel="@string/action_search"
-        android:shortcutLongLabel="@string/shortcut_search_notes">
+        android:shortcutLongLabel="@string/action_search">
         <intent
             android:action="io.github.yashwanthkamireddi.skykeep.SEARCH_NOTES"
             android:targetPackage="io.github.yashwanthkamireddi.skykeep.verify"

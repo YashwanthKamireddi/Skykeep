@@ -88,10 +88,13 @@ private data class Crumb(val id: String, val name: String)
 private fun Crumb.label(): String = name.ifEmpty { stringResource(R.string.icloud_drive) }
 
 /** The mark for a file, by its kind. */
-private fun iconOf(item: DItem): Int {
-  if (item.folder) return R.drawable.ic_folder
-  val mime = DriveFiles.mimeOf(item)
-  val ext = item.name.substringAfterLast('.', "").lowercase()
+private fun iconOf(item: DItem): Int = driveIcon(item.name, item.folder)
+
+/** The mark for a Drive item by its name: a folder, or a file's kind (Drive, Search). */
+internal fun driveIcon(name: String, folder: Boolean): Int {
+  if (folder) return R.drawable.ic_folder
+  val mime = DriveFiles.mimeOfName(name)
+  val ext = name.substringAfterLast('.', "").lowercase()
   return when {
     mime.startsWith("image/") -> R.drawable.ic_file_image
     mime.startsWith("video/") -> R.drawable.ic_file_video
@@ -107,6 +110,24 @@ private fun iconOf(item: DItem): Int {
 private fun reason(t: Throwable, fallback: String) = (t as? EngineException.Failed)?.reason ?: fallback
 
 /**
+ * A Drive file opened in the app the phone uses for its kind, handed over through iCloud Drive's
+ * own provider, which serves the file as that app reads it (a film plays, a long PDF opens, before
+ * it has all arrived). Answers what to say when no app opens it.
+ */
+internal fun openDriveFile(context: android.content.Context, item: DItem): String? {
+  val uri = DocumentsContract.buildDocumentUri("${context.packageName}.drive", item.id)
+  val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DriveFiles.mimeOf(item))
+    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+  return try {
+    context.startActivity(Intent.createChooser(view, item.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    null
+  } catch (_: ActivityNotFoundException) {
+    val ext = item.name.substringAfterLast('.', "")
+    if (ext.isEmpty()) context.getString(R.string.drive_no_app_kind) else context.getString(R.string.drive_no_app_ext, ext)
+  }
+}
+
+/**
  * iCloud Drive inside Skykeep, as the desktop's Drive app has it: the folders and files of each
  * folder (from the phone's library at once, then fresh from Apple), how much of iCloud is used,
  * search, and every file opened in the app the phone uses for its kind. Upload, new folder,
@@ -115,7 +136,7 @@ private fun reason(t: Throwable, fallback: String) = (t as? EngineException.Fail
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrivePage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null, onSearched: () -> Unit = {}) {
+fun DrivePage(engine: AccountInterface, key: Key, nav: Nav) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   // The folder shown: iCloud Drive's top, or a folder pushed on Drive's own back stack, which
@@ -157,14 +178,6 @@ fun DrivePage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
   }
   // A search is cleared by Back before the folder is left.
   BackHandler(enabled = query.isNotEmpty()) { query = "" }
-  // A search asked from outside (the bar's Search): the field ready with the keyboard up.
-  val searchFocus = remember { FocusRequester() }
-  var searching by remember { mutableStateOf(false) }
-  LaunchedEffect(search) {
-    if (search == null || !root) return@LaunchedEffect
-    query = ""; searching = true
-    onSearched()
-  }
 
   /** A change sent to Apple; the folder is read again either way, and a refusal (`failed` if Apple gave no reason) is said. */
   fun change(failed: String, write: () -> Unit) = scope.launch {
@@ -174,19 +187,7 @@ fun DrivePage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
 
   fun open(item: DItem) {
     if (item.folder) { query = ""; nav.push(Key.DriveFolder(item.id, item.name)); return }
-    scope.launch {
-      // Handed to the app that opens it through iCloud Drive's own provider, which serves the
-      // file as that app reads it (a film plays, a long PDF opens, before it has all arrived).
-      val uri = DocumentsContract.buildDocumentUri("${context.packageName}.drive", item.id)
-      val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DriveFiles.mimeOf(item))
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-      try {
-        context.startActivity(Intent.createChooser(view, item.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      } catch (_: ActivityNotFoundException) {
-        val ext = item.name.substringAfterLast('.', "")
-        problem = if (ext.isEmpty()) context.getString(R.string.drive_no_app_kind) else context.getString(R.string.drive_no_app_ext, ext)
-      }
-    }
+    openDriveFile(context, item)?.let { problem = it }
   }
 
   val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
@@ -233,8 +234,7 @@ fun DrivePage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
     ) {
       if (root) item(key = "attention") { AppAttention(null, "drive", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
       item(key = "search") {
-        SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3), focus = searchFocus)
-        if (searching) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
+        SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3))
       }
       problem?.let {
         item(key = "problem") {
@@ -247,7 +247,7 @@ fun DrivePage(engine: AccountInterface, key: Key, nav: Nav, search: Long? = null
       if (shown.isEmpty() && pending.isEmpty() && (loaded || query.isNotBlank())) item(key = "empty") {
         EmptyState(
           if (query.isNotBlank()) R.drawable.ic_search else R.drawable.ic_folder,
-          if (query.isNotBlank()) stringResource(R.string.drive_no_results, query) else stringResource(R.string.drive_empty_folder),
+          if (query.isNotBlank()) stringResource(R.string.search_no_results, query) else stringResource(R.string.drive_empty_folder),
           tint = mark(Palette.App.Drive),
         )
       }
