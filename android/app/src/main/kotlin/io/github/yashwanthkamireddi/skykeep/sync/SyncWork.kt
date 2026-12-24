@@ -144,6 +144,12 @@ object SyncWork {
       Work.tagOf(context, account)?.let { tag -> if (tag != engine.accountTag()) Work.cancelAll(context, tag) }
       return WorkResult.success()
     }
+    // Contacts or Calendar access taken back in the phone's settings since: that service stops
+    // syncing here until it is given again (switchOn), rather than failing on every pass.
+    if (!permitted(context, authority)) {
+      ContentResolver.setIsSyncable(account, authority, 0)
+      return WorkResult.success()
+    }
     if (input.getBoolean(PERIODIC, false) && !wanted(account, authority)) return WorkResult.success()
     // The session kept alive before the pass, as the desktop keeps it: taken up again by itself
     // when it lapsed. Ended by Apple, nothing more is tried until the person signs in again;

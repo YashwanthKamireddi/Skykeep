@@ -3,10 +3,6 @@
     <string name="send_to_iphone">An iPhone senden</string>
     <string name="widget_reminders_name">Erinnerungen</string>
     <string name="widget_reminders_description">iCloud-Erinnerungen auf dem Home-Bildschirm ansehen, erledigen und hinzufügen</string>
-    <string name="widget_quick_add_name">Schnelle Erinnerung</string>
-    <string name="widget_quick_add_description">Mit einem Tippen eine iCloud-Erinnerung hinzufügen und sehen, wie viele offen sind</string>
-    <string name="widget_agenda_name">Agenda</string>
-    <string name="widget_agenda_description">Anstehende Ereignisse aus deinen synchronisierten iCloud-Kalendern</string>
 
     <string name="app_notes">Notizen</string>
     <string name="app_reminders">Erinnerungen</string>
@@ -46,7 +42,6 @@
     <string name="day_today">Heute</string>
     <string name="day_tomorrow">Morgen</string>
     <string name="day_yesterday">Gestern</string>
-    <string name="all_day">Ganztägig</string>
 
     <!-- Home, setup, sign-in and settings -->
     <string name="main_sentences">%1$s %2$s</string>
@@ -167,7 +162,6 @@
     <string name="keep_section">Kopien auf diesem Telefon</string>
     <string name="keep_photos">Fotos und Videos</string>
     <string name="keep_photos_detail">Jedes Original in Pictures/Skykeep, wo deine Galerie und andere Apps es finden.</string>
-    <string name="keep_drive_detail">Jede Datei in Download/Skykeep, in ihren Ordnern, aktualisiert, wenn sie sich in iCloud ändert.</string>
     <string name="keep_footer">Kopien werden über WLAN erstellt und belegen Speicher auf diesem Telefon. Wird etwas in iCloud gelöscht, bleibt seine Kopie hier; eine Kopie, die du löschst, kommt erst wieder, wenn du dies aus- und wieder einschaltest.</string>
     <string name="keep_full">Pausiert: Dieses Telefon ist fast voll.</string>
     <plurals name="keep_photos_progress">
@@ -509,11 +503,9 @@
     <string name="widget_list_scheduled">Geplant</string>
     <string name="widget_list_flagged">Markiert</string>
     <string name="widget_day_and_time">%1$s, %2$s</string>
-    <string name="widget_event_no_title">(Kein Titel)</string>
     <string name="widget_new_reminder">Neue Erinnerung</string>
     <string name="widget_untitled_reminder">Neue Erinnerung</string>
     <string name="widget_new_reminder_title">Neue Erinnerung</string>
-    <string name="widget_add_reminder">Erinnerung hinzufügen</string>
     <string name="widget_reminders_signed_out">Melde dich bei Skykeep an, um deine iCloud-Erinnerungen zu sehen.</string>
     <string name="widget_nothing_due_today">Heute nichts fällig</string>
     <string name="widget_no_reminders">Keine Erinnerungen</string>
@@ -526,21 +518,6 @@
     <string name="widget_due_repeats">%1$s · Wiederholt</string>
     <string name="widget_open_skykeep">Skykeep öffnen</string>
     <string name="widget_sign_in_title">Bei Skykeep anmelden</string>
-    <string name="widget_sign_in_for_reminders">Für Erinnerungen anmelden</string>
-    <plurals name="widget_open_count">
-    <item quantity="one">%1$d offen</item>
-    <item quantity="other">%1$d offen</item>
-    </plurals>
-    <plurals name="widget_today_count">
-    <item quantity="one">%1$d heute</item>
-    <item quantity="other">%1$d heute</item>
-    </plurals>
-    <string name="widget_new_event">Neues Ereignis</string>
-    <string name="widget_agenda_signed_out">Deine synchronisierten iCloud-Ereignisse erscheinen hier.</string>
-    <string name="widget_calendar_access_title">Kalenderzugriff nötig</string>
-    <string name="widget_calendar_access_text">Erlaube Kalender in Skykeep, damit deine Ereignisse hier erscheinen.</string>
-    <string name="widget_no_upcoming">Keine anstehenden Ereignisse</string>
-    <string name="widget_nothing_scheduled">In den nächsten 7 Tagen ist nichts geplant.</string>
     <string name="widget_choose_list">Erinnerungsliste wählen</string>
     <string name="widget_smart_lists">Intelligente Listen</string>
     <string name="widget_my_lists">Meine Listen</string>
@@ -564,16 +541,6 @@
     <string name="widget_preview_project_note">Geteilten Ordner prüfen</string>
     <string name="widget_preview_dentist">Zahnarzt anrufen</string>
     <string name="widget_preview_due">Heute, 17:30</string>
-    <string name="widget_preview_standup">Morgenbesprechung</string>
-    <string name="widget_preview_room">Konferenzraum</string>
-    <string name="widget_preview_work">Arbeit</string>
-    <string name="widget_preview_lunch">Mittagspause</string>
-    <string name="widget_preview_personal">Privat</string>
-    <string name="widget_preview_milestone">Projektmeilenstein</string>
-    <string name="widget_preview_agenda_title">Heute</string>
-    <string name="widget_preview_standup_time">9:30–10:00</string>
-    <string name="widget_preview_lunch_time">13:00–14:00</string>
-    <string name="widget_preview_open_summary">Alle · 8 offen</string>
 
     <string name="sync_channel_syncing">Synchronisierung</string>
     <string name="sync_channel_syncing_description">Wird angezeigt, während Skykeep mit iCloud synchronisiert, nur wenn Android danach fragt</string>
@@ -661,14 +628,6 @@
     <string name="sync_event_repeat_refused">%1$s Ändere die Wiederholung in eine, die iCloud speichern kann, dann wird es gesendet.</string>
     <string name="sync_event_not_icloud">Der Kalender dieses Ereignisses ist kein iCloud-Kalender.</string>
     <string name="signout_calendar_copy">%1$s (Kopie)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep Notizen</string>
-    <string name="launcher_reminders">Skykeep Erinnerungen</string>
-    <string name="launcher_photos">Skykeep Fotos</string>
-    <string name="launcher_drive">Skykeep Drive</string>
-    <string name="launcher_each">Jede App in der App-Übersicht zeigen</string>
-    <string name="launcher_each_detail">Aus: Nur das Skykeep-Symbol bleibt, mit jeder App darin.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Problem melden</string>

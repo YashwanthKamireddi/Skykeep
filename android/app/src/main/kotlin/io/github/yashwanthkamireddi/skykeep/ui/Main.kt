@@ -125,8 +125,8 @@ fun MainScreens(
   engine: uniffi.quince_mobile.AccountInterface,
   widgetLaunch: io.github.yashwanthkamireddi.skykeep.widgets.WidgetLaunchTarget? = null,
   onWidgetLaunchConsumed: () -> Unit = {},
-  appLaunch: AppLaunch? = null,
-  onAppLaunchConsumed: () -> Unit = {},
+  notesLaunch: NotesLaunch? = null,
+  onNotesLaunchConsumed: () -> Unit = {},
   onSignedOut: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -141,14 +141,14 @@ fun MainScreens(
     pendingReminderTarget = target
     onWidgetLaunchConsumed()
   }
-  // What a launcher shortcut asked of Notes, until Notes has done it.
-  var notesAsk by remember { mutableStateOf<AppLaunch?>(null) }
-  // Opened from an app's own launcher entry: that app, whatever was open before.
-  LaunchedEffect(appLaunch?.id) {
-    val launch = appLaunch ?: return@LaunchedEffect
-    tabFor(launch.app)?.let { tab = it; page = null }
-    if (launch.ask != null) notesAsk = launch
-    onAppLaunchConsumed()
+  // What a launcher shortcut asked of Notes, until Notes has done it: Notes, whatever was open before.
+  var notesAsk by remember { mutableStateOf<NotesLaunch?>(null) }
+  LaunchedEffect(notesLaunch?.id) {
+    val launch = notesLaunch ?: return@LaunchedEffect
+    tab = Tab.Notes
+    page = null
+    notesAsk = launch
+    onNotesLaunchConsumed()
   }
   // Back goes up one level: a page to Home, another tab to Home, then out of the app.
   androidx.activity.compose.BackHandler(enabled = page != null || tab != Tab.Home) { if (page != null) page = null else tab = Tab.Home }
@@ -309,12 +309,10 @@ private fun Home(
               Text(stringResource(R.string.main_offline), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
-          if (!allowed(context)) {
-            val ask = androidx.activity.compose.rememberLauncherForActivityResult(
-              androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-            ) { granted -> if (granted.values.all { it }) onSync() }
+          val access = rememberAccess { given -> if (given) onSync() }
+          if (!access.allowed) {
             Notice(stringResource(R.string.main_allow_access)) {
-              SecondaryButton(stringResource(R.string.action_allow), { ask.launch(NEEDED) })
+              SecondaryButton(stringResource(R.string.action_allow), access.ask)
             }
           }
           if (sync.held > 0 && !sync.busy) {
@@ -583,24 +581,46 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lede(text: @Composabl
   )
 }
 
+/**
+ * Home's Allow notice, on a page whose service has no access: Android refuses the page's reads
+ * without it (the access can be taken back in the phone's settings at any time).
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.allowNotice(access: Access) = item(key = "allow") {
+  Box(Modifier.padding(horizontal = Space.page).padding(bottom = Space.group)) {
+    Notice(stringResource(R.string.main_allow_access)) {
+      SecondaryButton(stringResource(R.string.action_allow), access.ask)
+    }
+  }
+}
+
 @Composable
 private fun ContactsPage(account: Account?, onBack: () -> Unit) {
   val context = LocalContext.current
-  val count = remember {
-    account?.let {
-      context.contentResolver.query(
-        ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts._ID),
-        "${ContactsContract.RawContacts.ACCOUNT_TYPE}=? AND ${ContactsContract.RawContacts.ACCOUNT_NAME}=? AND ${ContactsContract.RawContacts.DELETED}=0",
-        arrayOf(it.type, it.name), null,
-      )?.use { c -> c.count }
-    } ?: 0
+  val access = rememberAccess { given -> if (given) account?.let { syncNow(it) } }
+  val allowed = ContactsContract.AUTHORITY in access.granted
+  // Read off the main thread, and only with access: without it Android throws.
+  val count by produceState(0, account, allowed) {
+    val a = account ?: return@produceState
+    if (!allowed) return@produceState
+    value = withContext(Dispatchers.IO) {
+      runCatching {
+        context.contentResolver.query(
+          ContactsContract.RawContacts.CONTENT_URI, arrayOf(ContactsContract.RawContacts._ID),
+          "${ContactsContract.RawContacts.ACCOUNT_TYPE}=? AND ${ContactsContract.RawContacts.ACCOUNT_NAME}=? AND ${ContactsContract.RawContacts.DELETED}=0",
+          arrayOf(a.type, a.name), null,
+        )?.use { c -> c.count }
+      }.getOrNull() ?: 0
+    }
   }
   SubPage(stringResource(R.string.app_contacts), onBack) {
     lede { stringResource(R.string.main_contacts_lede) }
+    if (!allowed) allowNotice(access)
     item {
       Group {
-        SyncSwitch(account, ContactsContract.AUTHORITY, stringResource(R.string.main_sync_contacts), pluralStringResource(R.plurals.main_contacts_on_phone, count, count))
-        RowDivider()
+        if (allowed) {
+          SyncSwitch(account, ContactsContract.AUTHORITY, stringResource(R.string.main_sync_contacts), pluralStringResource(R.plurals.main_contacts_on_phone, count, count))
+          RowDivider()
+        }
         ListRow(stringResource(R.string.main_open_contacts), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = true) })
       }
       GroupFooter(stringResource(R.string.main_contacts_new_account))
@@ -613,17 +633,24 @@ private data class PhoneCalendar(val id: Long, val name: String, val colour: Int
 @Composable
 private fun CalendarPage(account: Account?, onBack: () -> Unit) {
   val context = LocalContext.current
+  val access = rememberAccess { given -> if (given) account?.let { syncNow(it) } }
+  val allowed = CalendarContract.AUTHORITY in access.granted
   val calendars = remember { mutableStateListOf<PhoneCalendar>() }
-  LaunchedEffect(account) {
+  // Only with access: without it Android throws.
+  LaunchedEffect(account, allowed) {
     calendars.clear()
-    calendars += withContext(Dispatchers.IO) { account?.let { phoneCalendars(context, it) } ?: emptyList() }
+    if (!allowed) return@LaunchedEffect
+    calendars += withContext(Dispatchers.IO) { account?.let { runCatching { phoneCalendars(context, it) }.getOrNull() } ?: emptyList() }
   }
   SubPage(stringResource(R.string.app_calendar), onBack) {
     lede { stringResource(R.string.main_calendar_lede) }
+    if (!allowed) allowNotice(access)
     item {
       Group {
-        SyncSwitch(account, CalendarContract.AUTHORITY, stringResource(R.string.main_sync_calendars), stringResource(R.string.main_calendar_range))
-        RowDivider()
+        if (allowed) {
+          SyncSwitch(account, CalendarContract.AUTHORITY, stringResource(R.string.main_sync_calendars), stringResource(R.string.main_calendar_range))
+          RowDivider()
+        }
         ListRow(stringResource(R.string.main_open_calendar), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = false) })
       }
     }
@@ -638,7 +665,6 @@ private fun CalendarPage(account: Account?, onBack: () -> Unit) {
             modifier = Modifier.toggleable(k.visible, role = Role.Switch) { on ->
               calendars[i] = k.copy(visible = on)
               showCalendar(context, account!!, k.id, on)
-              io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.scheduleAgenda(context)
             },
           ) { Switch(checked = k.visible, onCheckedChange = null) }
           if (i < calendars.lastIndex) RowDivider(42.dp)
@@ -688,21 +714,17 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
       askAll = !all
     }
   }
-  // Copies kept where other apps see them (#590): off unless turned on.
+  // Copies of photos kept where other apps see them (#590): off unless turned on.
   val keep = io.github.yashwanthkamireddi.skykeep.sync.KeepCopies
-  var keepPhotos by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.PHOTOS)) }
-  var keepDrive by remember { mutableStateOf(keep.on(context, uniffi.quince_mobile.KKind.DRIVE)) }
+  var keepPhotos by remember { mutableStateOf(keep.on(context)) }
   // How many photos are kept so far, and whether the phone is too full to go on, read every few seconds while shown.
-  val kept by androidx.compose.runtime.produceState<Pair<uniffi.quince_mobile.KCount?, Boolean>>(null to false, keepPhotos, keepDrive) {
-    while (keepPhotos || keepDrive) {
-      value = withContext(Dispatchers.IO) {
-        (if (keepPhotos) runCatching { engine.keepPhotosCount() }.getOrNull() else null) to keep.full(context)
-      }
+  val kept by androidx.compose.runtime.produceState<Pair<uniffi.quince_mobile.KCount?, Boolean>>(null to false, keepPhotos) {
+    while (keepPhotos) {
+      value = withContext(Dispatchers.IO) { runCatching { engine.keepPhotosCount() }.getOrNull() to keep.full(context) }
       kotlinx.coroutines.delay(5_000)
     }
     value = null to false
   }
-  var eachApp by remember { mutableStateOf(LauncherEntries.shown(context)) }
   var cellular by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.mobileData(context)) }
   var charging by remember { mutableStateOf(io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.whileCharging(context)) }
   var every by remember { mutableLongStateOf(syncEvery(context)) }
@@ -772,7 +794,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
       GroupLabel(stringResource(R.string.keep_section))
       Group {
         SwitchRow(stringResource(R.string.keep_photos), stringResource(R.string.keep_photos_detail), keepPhotos) {
-          keepPhotos = it; keep.set(context, uniffi.quince_mobile.KKind.PHOTOS, it)
+          keepPhotos = it; keep.set(context, it)
         }
         if (keepPhotos) kept.first?.takeIf { it.total > 0u }?.let { n ->
           Text(
@@ -780,10 +802,6 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
           )
-        }
-        RowDivider()
-        SwitchRow(stringResource(R.string.icloud_drive), stringResource(R.string.keep_drive_detail), keepDrive) {
-          keepDrive = it; keep.set(context, uniffi.quince_mobile.KKind.DRIVE, it)
         }
         if (kept.second) {
           Text(
@@ -794,14 +812,6 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         }
       }
       GroupFooter(stringResource(R.string.keep_footer))
-    }
-    item(key = "drawer") {
-      Spacer(Modifier.height(Space.group))
-      Group {
-        SwitchRow(stringResource(R.string.launcher_each), stringResource(R.string.launcher_each_detail), eachApp) {
-          eachApp = it; LauncherEntries.show(context, it)
-        }
-      }
     }
     item(key = "sync") {
       GroupLabel(stringResource(R.string.main_section_sync))
@@ -923,7 +933,7 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
                       // as the desktop's Remove does; nothing of it is left in the app's storage.
                       if (!keep) { engine.forgetAccount(); SignOut.forgetHere(context) }
                       engine.signOut()
-                      io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.scheduleAll(context)
+                      io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.scheduleReminders(context)
                     }
                   }
                   working = false

@@ -37,7 +37,6 @@ import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
 import android.view.LayoutInflater
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -123,7 +122,8 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun setup() {
     shadowOf(app).denyPermissions(Manifest.permission.READ_CONTACTS)
-    show { Setup {} }; shot("03-setup-access")
+    // No engine on the JVM: the phone account isn't made here.
+    show { Setup(makeAccount = { null }) {} }; shot("03-setup-access")
   }
 
   @Test fun home() { show { MainScreens(DemoEngine(), onSignedOut = {}) }; waitFor("Alex Morgan"); shot("04-home") }
@@ -211,15 +211,13 @@ abstract class ScreenShots(private val scheme: String) {
   @Test fun driveEmpty() { show { DrivePage(DemoEngine(empty = true)) }; shot("21-drive-empty") }
 
   /**
-   * The widgets as the picker shows them (their preview layouts), on a wallpaper-grey home
-   * screen at their usual sizes: Reminders and Agenda 4×3, Quick Add 3×1.
+   * The Reminders widget as the picker shows it (its preview layout), on a wallpaper-grey home
+   * screen at its usual 4×3 size.
    */
   @Test fun widgets() {
     show {
-      Column(Modifier.fillMaxSize().background(Color(0xFF8A94A3)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        for ((layout, height) in listOf(R.layout.widget_reminders_preview to 230, R.layout.widget_agenda_preview to 230, R.layout.widget_quick_add_preview to 64)) {
-          AndroidView({ LayoutInflater.from(it).inflate(layout, null) }, Modifier.size(width = 360.dp, height = height.dp))
-        }
+      Column(Modifier.fillMaxSize().background(Color(0xFF8A94A3)).padding(16.dp)) {
+        AndroidView({ LayoutInflater.from(it).inflate(R.layout.widget_reminders_preview, null) }, Modifier.size(width = 360.dp, height = 230.dp))
       }
     }
     shot("22-widgets")

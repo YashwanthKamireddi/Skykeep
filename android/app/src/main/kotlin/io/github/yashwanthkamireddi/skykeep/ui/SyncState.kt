@@ -16,11 +16,14 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.SyncWork
 
-/** Contacts and Calendar, the two things the phone's own apps show from iCloud. */
+/** Every service the account syncs: Contacts, Calendar, Reminders, Notes and Photos. */
 val AUTHORITIES = listOf(ContactsContract.AUTHORITY, CalendarContract.AUTHORITY, io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY, io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY, io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY)
 
 /** The Skykeep account on this phone, once the first sync has made it. */
 fun phoneAccount(context: Context): Account? = io.github.yashwanthkamireddi.skykeep.sync.currentAccount(context)
+
+/** The services that sync on this phone now: Contacts and Calendar only once they have access. */
+fun syncedHere(account: Account): List<String> = AUTHORITIES.filter { ContentResolver.getIsSyncable(account, it) > 0 }
 
 /** Android asked to sync now — the adapters are the one place a sync runs. */
 fun syncNow(account: Account) {
@@ -65,8 +68,10 @@ fun rememberSyncView(account: Account?, asked: Long): SyncView {
   var working by remember { mutableStateOf(emptySet<String>()) }
   fun read(): SyncView {
     val last = AUTHORITIES.associateWith { Outcome.last(context, it) }
+    // A service that doesn't sync here (Contacts or Calendar without access) never answers.
+    val due = account?.let { syncedHere(it) } ?: AUTHORITIES
     val waiting = asked > 0 && System.currentTimeMillis() - asked < 120_000 &&
-      last.values.any { (it?.at ?: 0) < asked }
+      due.any { (last[it]?.at ?: 0) < asked }
     val active = if (account == null) emptySet() else AUTHORITIES.filter { ContentResolver.isSyncActive(account, it) || it in working }.toSet()
     return SyncView(waiting || active.isNotEmpty(), last, AUTHORITIES.sumOf { Outcome.held(context, it) }, active)
   }

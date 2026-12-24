@@ -3,10 +3,6 @@
     <string name="send_to_iphone">发送到 iPhone</string>
     <string name="widget_reminders_name">提醒事项</string>
     <string name="widget_reminders_description">在主屏幕上查看、完成和添加 iCloud 提醒事项</string>
-    <string name="widget_quick_add_name">快速提醒</string>
-    <string name="widget_quick_add_description">轻点一下添加 iCloud 提醒事项，并查看未完成数量</string>
-    <string name="widget_agenda_name">日程</string>
-    <string name="widget_agenda_description">已同步的 iCloud 日历中即将到来的日程</string>
 
     <string name="app_notes">备忘录</string>
     <string name="app_reminders">提醒事项</string>
@@ -46,7 +42,6 @@
     <string name="day_today">今天</string>
     <string name="day_tomorrow">明天</string>
     <string name="day_yesterday">昨天</string>
-    <string name="all_day">全天</string>
 
     <!-- Home, setup, sign-in and settings -->
     <string name="main_sentences">%1$s%2$s</string>
@@ -161,7 +156,6 @@
     <string name="keep_section">此手机上的副本</string>
     <string name="keep_photos">照片和视频</string>
     <string name="keep_photos_detail">每个原始文件都保存在 Pictures/Skykeep 中，图库和其他应用都能找到。</string>
-    <string name="keep_drive_detail">每个文件都按其文件夹保存在 Download/Skykeep 中，并在 iCloud 中更改时更新。</string>
     <string name="keep_footer">副本通过无线局域网创建，并占用此手机的存储空间。在 iCloud 中删除的项目会在此保留副本；你删除的副本只有在关闭后重新打开此选项时才会恢复。</string>
     <string name="keep_full">已暂停：此手机存储空间快满了。</string>
     <plurals name="keep_photos_progress">
@@ -484,11 +478,9 @@
     <string name="widget_list_scheduled">计划</string>
     <string name="widget_list_flagged">旗标</string>
     <string name="widget_day_and_time">%1$s %2$s</string>
-    <string name="widget_event_no_title">（无标题）</string>
     <string name="widget_new_reminder">新提醒事项</string>
     <string name="widget_untitled_reminder">新提醒事项</string>
     <string name="widget_new_reminder_title">新提醒事项</string>
-    <string name="widget_add_reminder">添加提醒事项</string>
     <string name="widget_reminders_signed_out">登录 Skykeep 以查看您的 iCloud 提醒事项。</string>
     <string name="widget_nothing_due_today">今天没有到期事项</string>
     <string name="widget_no_reminders">没有提醒事项</string>
@@ -500,19 +492,6 @@
     <string name="widget_due_repeats">%1$s · 重复</string>
     <string name="widget_open_skykeep">打开 Skykeep</string>
     <string name="widget_sign_in_title">登录 Skykeep</string>
-    <string name="widget_sign_in_for_reminders">登录以查看提醒事项</string>
-    <plurals name="widget_open_count">
-    <item quantity="other">%1$d 项未完成</item>
-    </plurals>
-    <plurals name="widget_today_count">
-    <item quantity="other">今天 %1$d 项</item>
-    </plurals>
-    <string name="widget_new_event">新日程</string>
-    <string name="widget_agenda_signed_out">已同步的 iCloud 日程将显示在这里。</string>
-    <string name="widget_calendar_access_title">需要日历访问权限</string>
-    <string name="widget_calendar_access_text">在 Skykeep 中允许访问日历，日程才会显示在这里。</string>
-    <string name="widget_no_upcoming">没有即将到来的日程</string>
-    <string name="widget_nothing_scheduled">未来 7 天没有安排。</string>
     <string name="widget_choose_list">选择提醒事项列表</string>
     <string name="widget_smart_lists">智能列表</string>
     <string name="widget_my_lists">我的列表</string>
@@ -536,16 +515,6 @@
     <string name="widget_preview_project_note">检查共享文件夹</string>
     <string name="widget_preview_dentist">给牙医打电话</string>
     <string name="widget_preview_due">今天 17:30</string>
-    <string name="widget_preview_standup">晨会</string>
-    <string name="widget_preview_room">会议室</string>
-    <string name="widget_preview_work">工作</string>
-    <string name="widget_preview_lunch">午休</string>
-    <string name="widget_preview_personal">个人</string>
-    <string name="widget_preview_milestone">项目里程碑</string>
-    <string name="widget_preview_agenda_title">今日日程</string>
-    <string name="widget_preview_standup_time">9:30 – 10:00</string>
-    <string name="widget_preview_lunch_time">13:00 – 14:00</string>
-    <string name="widget_preview_open_summary">全部 · 8 项未完成</string>
 
     <string name="sync_channel_syncing">同步</string>
     <string name="sync_channel_syncing_description">Skykeep 与 iCloud 同步时显示，仅在 Android 要求时出现</string>
@@ -618,14 +587,6 @@
     <string name="sync_event_repeat_refused">%1$s 将其重复方式改为 iCloud 支持的方式后即会发送。</string>
     <string name="sync_event_not_icloud">此日程所在的日历不是 iCloud 日历。</string>
     <string name="signout_calendar_copy">%1$s（副本）</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep备忘录</string>
-    <string name="launcher_reminders">Skykeep提醒事项</string>
-    <string name="launcher_photos">Skykeep照片</string>
-    <string name="launcher_drive">Skykeep云盘</string>
-    <string name="launcher_each">在应用抽屉中显示每个应用</string>
-    <string name="launcher_each_detail">关闭时：只保留 Skykeep 图标，所有应用都在其中。</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">报告问题</string>
