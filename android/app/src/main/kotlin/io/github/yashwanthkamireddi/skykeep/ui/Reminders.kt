@@ -7,9 +7,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
 import android.Manifest
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -108,8 +108,11 @@ import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.ReminderAlerts
 import io.github.yashwanthkamireddi.skykeep.sync.Work
-import io.github.yashwanthkamireddi.skykeep.widgets.SmartPlace
-import io.github.yashwanthkamireddi.skykeep.widgets.WidgetLaunchTarget
+import io.github.yashwanthkamireddi.skykeep.ui.shell.AccountButton
+import io.github.yashwanthkamireddi.skykeep.ui.shell.AppAttention
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.shell.ambient
 import io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates
 import java.time.Instant
 import java.time.LocalDate
@@ -140,31 +143,59 @@ private data class Place(val title: String, val colour: Color, val view: RView, 
 @Composable
 private fun Place.label(): String = if (name != 0) stringResource(name) else title
 
-/** A place kept through a rotation: what it shows, as plain values. */
-private val PlaceSaver = listSaver<Place?, Any>(
-  save = { p ->
-    if (p == null) emptyList() else {
-      val v = p.view
-      listOf(p.title, p.colour.toArgb(), p.icon, p.listGuid ?: "", when (v) {
-        is RView.Today -> "today"; is RView.Scheduled -> "scheduled"; is RView.Flagged -> "flagged"
-        is RView.All -> "all"; is RView.Completed -> "completed"; is RView.List -> "list"
-      }, p.name)
-    }
-  },
-  restore = { s ->
-    if (s.isEmpty()) null else {
-      val guid = (s[3] as String).ifEmpty { null }
-      val view = when (s[4]) {
-        "today" -> RView.Today; "scheduled" -> RView.Scheduled; "flagged" -> RView.Flagged
-        "completed" -> RView.Completed; "list" -> RView.List(guid ?: "", false); else -> RView.All
-      }
-      Place(s[0] as String, Color(s[1] as Int), view, guid, s[2] as Int, s.getOrNull(5) as? Int ?: 0)
-    }
-  },
-)
+/** The smart lists by the key a back stack keeps (Key.RemindersList's kind), as the overview draws them. */
+private fun smart(kind: String): Place = when (kind) {
+  "scheduled" -> Place("", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar, name = R.string.reminders_scheduled)
+  "flagged" -> Place("", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag, name = R.string.reminders_flagged)
+  "all" -> Place("", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox, name = R.string.reminders_all)
+  "completed" -> Place("", Color(Palette.Smart.COMPLETED), RView.Completed, icon = R.drawable.ic_check, name = R.string.reminders_completed)
+  else -> Place("", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today, name = R.string.day_today)
+}
 
-private fun colourOf(hex: String?, fallback: Color = Color(Palette.Smart.TODAY)): Color =
-  hex?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: fallback
+/** A place as its back stack keeps it. */
+private fun Place.key(): Key.RemindersList = when (view) {
+  is RView.List -> Key.RemindersList("list", listGuid, title, colour.toArgb())
+  is RView.Scheduled -> Key.RemindersList("scheduled")
+  is RView.Flagged -> Key.RemindersList("flagged")
+  is RView.All -> Key.RemindersList("all")
+  is RView.Completed -> Key.RemindersList("completed")
+  is RView.Today -> Key.RemindersList("today")
+}
+
+/**
+ * The place a key names: a smart list, or a person's list by what the library says of it now (its
+ * name and colour change with List Info), else what the key was given (a widget's title).
+ */
+private fun placeOf(k: Key.RemindersList, lists: List<RList>, untitled: String): Place {
+  if (k.kind != "list" || k.listGuid == null) return smart(k.kind)
+  val matched = lists.firstOrNull { it.guid == k.listGuid }
+  return Place(
+    title = matched?.title ?: k.title.ifEmpty { untitled },
+    colour = matched?.colour?.let { colourOf(it) } ?: k.colour?.let { Color(it) } ?: colourOf(null),
+    view = RView.List(k.listGuid, false),
+    listGuid = k.listGuid,
+  )
+}
+
+/** Notifications are asked for once in each run of the app, the first time Reminders shows. */
+private var notifyAsked = false
+
+/**
+ * A list's own iCloud colour. The engine gives `#RRGGBB`; a library written before it did may
+ * still hold CloudKit's JSON (`{"daHexString":"#FFCC00",…}`) or Apple's name for the colour,
+ * and each of those is read too, so a list is never drawn in a stand-in blue when its colour is
+ * known. Apple's default (blue) for a list with none.
+ */
+internal fun colourOf(raw: String?, fallback: Color = Color(Palette.Smart.TODAY)): Color {
+  val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
+  fun hex(h: String) = h.removePrefix("#").takeIf { it.length == 6 || it.length == 8 }?.take(6)?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
+  hex(text)?.let { return it }
+  LIST_COLOURS.firstOrNull { it.first.equals(text, ignoreCase = true) }?.let { return it.second }
+  Regex(""""daHexString"\s*:\s*"(#[0-9A-Fa-f]{6})"""").find(text)?.let { m -> hex(m.groupValues[1])?.let { return it } }
+  fun channel(name: String) = Regex(""""$name"\s*:\s*([0-9.]+)""").find(text)?.groupValues?.get(1)?.toFloatOrNull()?.coerceIn(0f, 1f)
+  val r = channel("red"); val g = channel("green"); val b = channel("blue")
+  return if (r != null && g != null && b != null) Color(r, g, b) else fallback
+}
 
 /** Asks for a Reminders sync now: what was changed here goes, and Apple's is read. */
 private fun syncReminders(context: android.content.Context) {
@@ -178,41 +209,43 @@ private fun syncReminders(context: android.content.Context) {
 
 /**
  * Reminders, as the iPhone's app lays them out: Today, Scheduled, All and Flagged, with how many
- * are in each; Completed; then the person's lists. Everything is read from the phone's library,
- * so it opens at once and works offline; every change shows at once and is sent behind.
+ * are in each; Completed; then the person's lists; each list a page on Reminders' own back stack
+ * ([key]). Everything is read from the phone's library, so it opens at once and works offline;
+ * every change shows at once and is sent behind.
  */
 @Composable
-fun RemindersPage(
-  engine: AccountInterface,
-  widgetTarget: WidgetLaunchTarget? = null,
-  onWidgetTargetConsumed: () -> Unit = {},
-) {
+fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var place by rememberSaveable(stateSaver = PlaceSaver) { mutableStateOf<Place?>(null) }
+  val listKey = key as? Key.RemindersList
   // Kept while another tab is shown (Kept.kt): back on Reminders, the lists and the open list's
   // reminders are there in the first frame, at the row they were left at.
   var lists by rememberKept("reminders.lists") { emptyList<RList>() }
   var counts by rememberKept<RCounts?>("reminders.counts") { null }
-  var items by rememberKept("reminders.items") { emptyList<RItem>() }
+  var items by rememberKept("reminders.items.${listKey?.let { it.listGuid ?: it.kind } ?: "home"}") { emptyList<RItem>() }
+  // A change refused (kept until the next change, so a read straight after can't hide it), said on
+  // whichever page of Reminders is shown next.
+  var problem by rememberKept<String?>("reminders.problem") { null }
+  /** Lists being deleted: hidden at once, while Apple takes the delete (it reads every reminder first). */
+  var vanishing by rememberKept("reminders.vanishing") { emptySet<String>() }
+  // Bumped when a change made on one page has landed, so the page under it reads again.
+  var changes by rememberKept("reminders.changes") { 0 }
+  val here = listKey?.let { placeOf(it, lists, stringResource(R.string.app_reminders)) }
   var showDone by rememberSaveable { mutableStateOf(false) }
   var editing by remember { mutableStateOf<RItem?>(null) }
-  var pendingEditGuid by remember { mutableStateOf<String?>(null) }
+  // A reminder to open with the list (a widget's or an alert's tap), until it has been found.
+  var pendingEditGuid by rememberSaveable { mutableStateOf(listKey?.open) }
   var listInfo by remember { mutableStateOf<RList?>(null) }
   var newList by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf<RList?>(null) }
-  /** Lists being deleted: hidden at once, while Apple takes the delete (it reads every reminder first). */
-  var vanishing by remember { mutableStateOf<Set<String>>(emptySet()) }
-  // A change refused (kept until the next change, so a read straight after can't hide it) and the
-  // library unreadable (cleared by the next read that works): shown apart, the refusal first.
-  var problem by remember { mutableStateOf<String?>(null) }
+  // The library unreadable (cleared by the next read that works): shown apart from a refusal.
   var unreadable by remember { mutableStateOf<String?>(null) }
   var generation by remember { mutableIntStateOf(0) }
   // The read in flight: a newer one cancels it, so one begun before a change never lands after it.
   val reading = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
 
   fun reload() = scope.launch {
-    val p = place
+    val p = here
     runCatching {
       withContext(Dispatchers.IO) {
         Triple(
@@ -223,13 +256,6 @@ fun RemindersPage(
       }
     }.onSuccess { (l, c, i) ->
       lists = l; counts = c; items = i ?: emptyList(); unreadable = null
-      p?.listGuid?.let { guid ->
-        l.firstOrNull { it.guid == guid }?.let { matched ->
-          if (place?.listGuid == guid) {
-            place = place?.copy(title = matched.title, colour = colourOf(matched.colour))
-          }
-        }
-      }
       pendingEditGuid?.let { guid ->
         if (i != null) {
           editing = i.firstOrNull { it.guid == guid }
@@ -251,6 +277,7 @@ fun RemindersPage(
       problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it.message
     }
     reload()
+    changes++
     // On the app's own scope: leaving the screen straight after a change still sets its alerts
     // and sends it now, not at the next periodic sync.
     Work.scope.launch {
@@ -260,135 +287,111 @@ fun RemindersPage(
     }
   }
 
-  /** A list made, renamed, recoloured or deleted at Apple, then everything read again; `failed` says which, if it didn't reach iCloud. */
-  fun listChange(failed: String, write: () -> Unit) = scope.launch {
+  /**
+   * A list made, renamed, recoloured or deleted at Apple, then everything read again; `failed`
+   * says which, if it didn't reach iCloud. On the app's scope: a deleted list's page closes at
+   * once, and the delete still lands and is said.
+   */
+  fun listChange(failed: String, write: () -> Unit) = Work.scope.launch {
     problem = null
     runCatching { withContext(Dispatchers.IO) { write() } }
       .onFailure {
         if (it is kotlinx.coroutines.CancellationException) throw it
         problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: failed
       }
-    reload()
+    withContext(Dispatchers.Main) { changes++ }
     withContext(Dispatchers.IO) { WidgetUpdates.reminders(context) }
   }
 
-  // Alerts need the permission on Android 13 and later: asked once, when Reminders first opens.
+  // Alerts need the permission on Android 13 and later: asked once a run, when Reminders first shows.
   // No sync here: Reminders reads the phone's library, which syncIfStale (on coming to the
   // screen), a pull on the overview, the interval and every change made here keep current.
   val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
   LaunchedEffect(Unit) {
-    if (Build.VERSION.SDK_INT >= 33 &&
+    if (!notifyAsked && Build.VERSION.SDK_INT >= 33 &&
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-  }
-  LaunchedEffect(widgetTarget?.id) {
-    val target = widgetTarget ?: return@LaunchedEffect
-    val nextPlace = when {
-      target.viewKind == "list" && target.listGuid != null -> {
-        val matched = lists.firstOrNull { it.guid == target.listGuid }
-        Place(
-          title = matched?.title ?: target.listTitle ?: context.getString(R.string.app_reminders),
-          colour = colourOf(matched?.colour),
-          view = RView.List(target.listGuid, false),
-          listGuid = target.listGuid,
-        )
-      }
-      target.viewKind == SmartPlace.SCHEDULED.key ->
-        Place("", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar, name = R.string.reminders_scheduled)
-      target.viewKind == SmartPlace.FLAGGED.key ->
-        Place("", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag, name = R.string.reminders_flagged)
-      target.viewKind == SmartPlace.ALL.key ->
-        Place("", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox, name = R.string.reminders_all)
-      else ->
-        Place("", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today, name = R.string.day_today)
-    }
-    pendingEditGuid = target.reminderGuid
-    place = nextPlace
-    showDone = false
-    generation++
-    onWidgetTargetConsumed()
+    ) { notifyAsked = true; notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
   }
   // Read again whenever a sync finishes (Android runs them; the outcome is written when done).
   DisposableEffect(Unit) {
     val stop = Outcome.watch(context) { generation++ }
     onDispose { stop() }
   }
-  LaunchedEffect(place, showDone, generation) { reload() }
-  // Back from a list returns to the overview.
-  androidx.activity.compose.BackHandler(enabled = place != null) {
-    pendingEditGuid = null
-    place = null
-  }
+  LaunchedEffect(here?.view, showDone, generation, changes) { reload() }
+  // New Reminder, the overview's one create action: the quick-add sheet the widgets open, its
+  // list the one last used; the overview reads again when it closes.
+  val quickAdd = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { generation++ }
 
   Box(Modifier.fillMaxSize()) {
-    Pushed(place, depth = { if (it == null) 0 else 1 }) { here ->
-      if (here == null) {
-        // The overview pulls down to fetch Reminders from iCloud now.
-        PullToSync(REMINDERS_AUTHORITY) {
-          Overview(counts, lists.filter { it.guid !in vanishing }, problem ?: unreadable, onAddList = { newList = true }) { place = it; showDone = false }
-        }
-      } else {
-        // The list's name in its colour where that reads (3:1, large text); a person's own list
-        // colour that doesn't is never changed: the name goes ink, beside the list's mark.
-        val bg = MaterialTheme.colorScheme.background
-        val readable = (maxOf(here.colour.luminance(), bg.luminance()) + 0.05f) / (minOf(here.colour.luminance(), bg.luminance()) + 0.05f) >= 3f
-        val open = items.count { it.completedAt == null }
-        // A new reminder goes in the list shown; in Reminders' own lists, into the first list.
-        val into = here.listGuid ?: lists.firstOrNull()?.guid
-        TitledList(
-          title = here.label(),
-          status = pluralStringResource(R.plurals.reminders_count, open, open),
-          titleColor = if (readable) here.colour else MaterialTheme.colorScheme.onSurface,
-          titleLeading = if (readable) null else ({ Glyph(here.icon, here.colour, 32) }),
-          onBack = { place = null },
-          bottomExtra = if (into != null) 72.dp else 0.dp,
-          actions = {
-            if (here.listGuid != null) {
-              BarText(stringResource(if (showDone) R.string.reminders_hide_completed else R.string.reminders_show_completed), { showDone = !showDone })
-              val list = lists.firstOrNull { it.guid == here.listGuid }
-              if (list != null) {
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                  BarButton(R.drawable.ic_more, stringResource(R.string.reminders_list_options), { menu = true })
-                  DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.reminders_show_list_info)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_info), null, Modifier.size(20.dp)) }, onClick = { menu = false; listInfo = list })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.reminders_delete_list), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = list })
-                  }
+    if (here == null) {
+      // The overview pulls down to fetch Reminders from iCloud now.
+      PullToSync(REMINDERS_AUTHORITY) {
+        Overview(
+          counts, lists.filter { it.guid !in vanishing }, problem ?: unreadable, onAddList = { newList = true },
+          onNew = { quickAdd.launch(android.content.Intent(context, io.github.yashwanthkamireddi.skykeep.widgets.QuickReminderActivity::class.java)) },
+        ) { nav.push(it.key()) }
+      }
+    } else {
+      // The list's name in its colour where that reads (3:1, large text); a person's own list
+      // colour that doesn't is never changed: the name goes ink, beside the list's mark.
+      val bg = MaterialTheme.colorScheme.background
+      val readable = (maxOf(here.colour.luminance(), bg.luminance()) + 0.05f) / (minOf(here.colour.luminance(), bg.luminance()) + 0.05f) >= 3f
+      val open = items.count { it.completedAt == null }
+      // A new reminder goes in the list shown; in Reminders' own lists, into the first list.
+      val into = here.listGuid ?: lists.firstOrNull()?.guid
+      TitledList(
+        title = here.label(),
+        status = pluralStringResource(R.plurals.reminders_count, open, open),
+        titleColor = if (readable) here.colour else MaterialTheme.colorScheme.onSurface,
+        titleLeading = if (readable) null else ({ Glyph(here.icon, here.colour, 32) }),
+        onBack = nav::back,
+        bottomExtra = if (into != null) 72.dp else 0.dp,
+        actions = {
+          if (here.listGuid != null) {
+            BarText(stringResource(if (showDone) R.string.reminders_hide_completed else R.string.reminders_show_completed), { showDone = !showDone })
+            val list = lists.firstOrNull { it.guid == here.listGuid }
+            if (list != null) {
+              var menu by remember { mutableStateOf(false) }
+              Box {
+                BarButton(R.drawable.ic_more, stringResource(R.string.reminders_list_options), { menu = true })
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+                  DropdownMenuItem(text = { Text(stringResource(R.string.reminders_show_list_info)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_info), null, Modifier.size(20.dp)) }, onClick = { menu = false; listInfo = list })
+                  DropdownMenuItem(text = { Text(stringResource(R.string.reminders_delete_list), color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }, onClick = { menu = false; deleting = list })
                 }
               }
             }
-          },
-          footer = {
-            if (into != null) QuickAdd(here.colour, Modifier.align(Alignment.BottomCenter)) { title ->
-              val today = if (here.view is RView.Today) LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond() else null
-              change { engine.reminderCreate(into, title, today, today != null) }
-            }
-          },
-        ) {
-          (problem ?: unreadable)?.let { item { ProblemLine(it) } }
-          if (items.isEmpty()) {
-            item {
-              EmptyState(
-                R.drawable.ic_check_circle,
-                stringResource(if (here.listGuid != null) R.string.reminders_none else R.string.reminders_nothing_here),
-                tint = here.colour,
-              )
-            }
           }
-          // Sub-tasks under their reminder, set in, as the desktop shows them.
-          // By set, not by searching the list for each row: a list of thousands was laid out in
-          // quadratic time on every redraw.
-          val listed = items.mapTo(HashSet(items.size)) { it.guid }
-          val children = items.filter { it.parentGuid != null && it.parentGuid in listed }.groupBy { it.parentGuid }
-          val shown = items.filter { it.parentGuid == null || it.parentGuid !in listed }
-            .flatMap { listOf(it) + children[it.guid].orEmpty() }
-          items(shown, key = { it.guid }) { r ->
-            val sub = r.parentGuid != null && r.parentGuid in listed
-            // Rows come and go on the spatial spring, fading on the fast effects one, as Material lists move.
-            Column(Modifier.padding(start = Space.inset).animateItem(fadeInSpec = fading(Motion.effectsFast()), placementSpec = moving(Motion.spatialDefault()), fadeOutSpec = fading(Motion.effectsFast()))) {
-              ReminderRow(r, here.colour, sub, onTick = { change { engine.reminderTick(r.guid, r.completedAt == null) } }, onOpen = { editing = r })
-              RowDivider(if (sub) 76.dp else 40.dp)
-            }
+        },
+        footer = {
+          if (into != null) QuickAdd(here.colour, Modifier.align(Alignment.BottomCenter)) { title ->
+            val today = if (here.view is RView.Today) LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond() else null
+            change { engine.reminderCreate(into, title, today, today != null) }
+          }
+        },
+      ) {
+        (problem ?: unreadable)?.let { item { ProblemLine(it) } }
+        if (items.isEmpty()) {
+          item {
+            EmptyState(
+              R.drawable.ic_check_circle,
+              stringResource(if (here.listGuid != null) R.string.reminders_none else R.string.reminders_nothing_here),
+              tint = here.colour,
+            )
+          }
+        }
+        // Sub-tasks under their reminder, set in, as the desktop shows them.
+        // By set, not by searching the list for each row: a list of thousands was laid out in
+        // quadratic time on every redraw.
+        val listed = items.mapTo(HashSet(items.size)) { it.guid }
+        val children = items.filter { it.parentGuid != null && it.parentGuid in listed }.groupBy { it.parentGuid }
+        val shown = items.filter { it.parentGuid == null || it.parentGuid !in listed }
+          .flatMap { listOf(it) + children[it.guid].orEmpty() }
+        items(shown, key = { it.guid }) { r ->
+          val sub = r.parentGuid != null && r.parentGuid in listed
+          // Rows come and go on the spatial spring, fading on the fast effects one, as Material lists move.
+          Column(Modifier.padding(start = Space.inset).animateItem(fadeInSpec = fading(Motion.effectsFast()), placementSpec = moving(Motion.spatialDefault()), fadeOutSpec = fading(Motion.effectsFast()))) {
+            ReminderRow(r, here.colour, sub, onTick = { change { engine.reminderTick(r.guid, r.completedAt == null) } }, onOpen = { editing = r })
+            RowDivider(if (sub) 76.dp else 40.dp)
           }
         }
       }
@@ -402,12 +405,11 @@ fun RemindersPage(
   listInfo?.let { l ->
     ListInfo(l, onDismiss = { listInfo = null }) { title, colour ->
       listInfo = null
+      // The header shows the new name and colour as the lists are read again, a moment later.
       listChange(context.getString(R.string.reminders_list_change_failed, l.title)) {
         if (title.isNotEmpty() && title != l.title) engine.reminderListRename(l.guid, title)
         if (colour != null) engine.reminderListColour(l.guid, colour)
       }
-      // The header shows the new name and colour at once; the lists are read again behind.
-      place = place?.copy(title = title.ifEmpty { l.title }, colour = colour?.let { c -> LIST_COLOURS.first { it.first == c }.second } ?: place!!.colour)
     }
   }
   deleting?.let { l ->
@@ -417,9 +419,10 @@ fun RemindersPage(
       text = { Text(stringResource(R.string.reminders_delete_list_body)) },
       confirmButton = {
         TextButton(onClick = {
-          deleting = null; place = null
+          deleting = null; nav.back()
           vanishing = vanishing + l.guid
-          listChange(context.getString(R.string.reminders_list_delete_failed, l.title)) { engine.reminderListDelete(l.guid) }.invokeOnCompletion { vanishing = vanishing - l.guid; syncReminders(context) }
+          listChange(context.getString(R.string.reminders_list_delete_failed, l.title)) { engine.reminderListDelete(l.guid) }
+            .invokeOnCompletion { Work.scope.launch(Dispatchers.Main) { vanishing = vanishing - l.guid }; syncReminders(context) }
         }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
       },
       dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
@@ -439,16 +442,21 @@ fun RemindersPage(
  * and how many are open; Add List at the foot.
  */
 @Composable
-private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onAddList: () -> Unit, open: (Place) -> Unit) {
-  TitledList(title = stringResource(R.string.app_reminders)) {
+private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onAddList: () -> Unit, onNew: () -> Unit, open: (Place) -> Unit) {
+  val ambient = ambient(REMINDERS_AUTHORITY)
+  TitledList(
+    title = stringResource(R.string.app_reminders),
+    status = ambient?.first, statusTone = ambient?.second ?: Tone.Calm,
+    actions = { AccountButton() },
+    bottomExtra = FAB_SPACE,
+    footer = { CreateFab(R.drawable.ic_add, stringResource(R.string.reminders_new_reminder), onNew, Modifier.align(Alignment.BottomEnd)) },
+  ) {
+    item(key = "attention") { AppAttention(REMINDERS_AUTHORITY, "reminders", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
     problem?.let { item { ProblemLine(it) } }
     item(key = "smart") {
       val smart = listOf(
-        Place("", Color(Palette.Smart.TODAY), RView.Today, icon = R.drawable.ic_today, name = R.string.day_today) to counts?.today,
-        Place("", Color(Palette.Smart.SCHEDULED), RView.Scheduled, icon = R.drawable.ic_calendar, name = R.string.reminders_scheduled) to counts?.scheduled,
-        Place("", Color(Palette.Smart.ALL), RView.All, icon = R.drawable.ic_inbox, name = R.string.reminders_all) to counts?.all,
-        Place("", Color(Palette.Smart.FLAGGED), RView.Flagged, icon = R.drawable.ic_flag, name = R.string.reminders_flagged) to counts?.flagged,
-        Place("", Color(Palette.Smart.COMPLETED), RView.Completed, icon = R.drawable.ic_check, name = R.string.reminders_completed) to counts?.completed,
+        smart("today") to counts?.today, smart("scheduled") to counts?.scheduled, smart("all") to counts?.all,
+        smart("flagged") to counts?.flagged, smart("completed") to counts?.completed,
       )
       Column(Modifier.padding(horizontal = Space.page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (pair in smart.chunked(2)) {
@@ -462,11 +470,11 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
     if (lists.isNotEmpty()) {
       item(key = "my-lists") {
         SectionHeader(stringResource(R.string.reminders_my_lists))
-        ContentGroup(lists, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page)) { l ->
+        ContentGroup(lists, inset = 60.dp, modifier = Modifier.padding(horizontal = Space.page)) { l ->
           val colour = colourOf(l.colour)
           ListRow(
             l.title, value = "${l.open}", chevron = true,
-            leading = { Glyph(R.drawable.ic_list, colour, 32) },
+            leading = { Glyph(R.drawable.ic_list, colour, Marks.tile.value.toInt()) },
             onClick = { open(Place(l.title, colour, RView.List(l.guid, false), l.guid)) },
           )
         }
@@ -486,11 +494,11 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
   }
 }
 
-/** A mark in a filled circle of [colour], its glyph white or ink, whichever reads on it. */
+/** A mark in a filled circle of [colour] with its glyph in white, as Apple's Reminders draws each list. */
 @Composable
 private fun Glyph(icon: Int, colour: Color, size: Int) {
   Box(Modifier.size(size.dp).background(colour, CircleShape), contentAlignment = Alignment.Center) {
-    Icon(painterResource(icon), contentDescription = null, tint = glyphOn(colour), modifier = Modifier.size((size * 0.56f).dp))
+    Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size((size * 0.56f).dp))
   }
 }
 

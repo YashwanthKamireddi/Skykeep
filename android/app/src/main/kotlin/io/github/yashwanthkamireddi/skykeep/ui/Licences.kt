@@ -38,8 +38,8 @@ private class Notice(val title: String, val users: String, val text: String)
 
 /**
  * Every licence the app ships, read from what the build wrote into the app: the engine's crates
- * (cargo-about), the Android libraries (AboutLibraries) and the icons (Lucide). Nothing is typed
- * by hand, so the list is always the build's own.
+ * (cargo-about), the Android libraries (AboutLibraries) and the icons (Lucide, and Material
+ * Symbols for the tab bar). Nothing else is typed by hand, so the list is the build's own.
  */
 private fun notices(context: Context): List<Notice> {
   val res = context.resources
@@ -72,15 +72,16 @@ private fun notices(context: Context): List<Notice> {
     }
   }
   raw("lucide_license")?.let { out += Notice("ISC License", context.getString(R.string.licences_icons, "Lucide"), it) }
+  // The tab bar's glyphs (res/drawable/tab_*.xml).
+  out += Notice("Apache License 2.0", context.getString(R.string.licences_icons, "Material Symbols"), texts["Apache-2.0"] ?: context.getString(R.string.licences_see, "https://www.apache.org/licenses/LICENSE-2.0"))
   raw("inter_license")?.let { out += Notice("SIL Open Font License 1.1", context.getString(R.string.licences_font, "Inter"), it) }
   return out
 }
 
-/** Settings › Open-source licences: each licence, what uses it, and its full text on a tap. */
+/** Account › About › Open-source licences: each licence, what uses it, and its full text on a tap. */
 @Composable
 fun LicencesPage(onBack: () -> Unit) {
   val context = LocalContext.current
-  BackHandler(onBack = onBack)
   val all by produceState<List<Notice>?>(null) { value = withContext(Dispatchers.IO) { notices(context) } }
   var open by remember { mutableStateOf<Notice?>(null) }
   Pushed(open, depth = { if (it == null) 0 else 1 }) { n ->

@@ -1,0 +1,337 @@
+package io.github.yashwanthkamireddi.skykeep.ui.shell
+
+import android.content.Context
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import io.github.yashwanthkamireddi.skykeep.sync.Outcome
+import io.github.yashwanthkamireddi.skykeep.ui.DrivePage
+import io.github.yashwanthkamireddi.skykeep.ui.Kept
+import io.github.yashwanthkamireddi.skykeep.ui.LicencesPage
+import io.github.yashwanthkamireddi.skykeep.ui.NotesPage
+import io.github.yashwanthkamireddi.skykeep.ui.PhotosCollectionsPage
+import io.github.yashwanthkamireddi.skykeep.ui.PhotosPage
+import io.github.yashwanthkamireddi.skykeep.ui.RemindersPage
+import io.github.yashwanthkamireddi.skykeep.ui.ReportPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.AboutPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.AccountPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.FetchPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.NotSentPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.PhotosSettingsPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.PrivacyPage
+import io.github.yashwanthkamireddi.skykeep.ui.account.ServicePage
+import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalBottomBar
+import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalFullScreen
+import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalTopTaps
+import io.github.yashwanthkamireddi.skykeep.ui.phoneAccount
+import io.github.yashwanthkamireddi.skykeep.ui.rememberAccess
+import io.github.yashwanthkamireddi.skykeep.ui.rememberNotSent
+import io.github.yashwanthkamireddi.skykeep.ui.rememberOnline
+import io.github.yashwanthkamireddi.skykeep.ui.rememberProfile
+import io.github.yashwanthkamireddi.skykeep.ui.rememberSyncView
+import io.github.yashwanthkamireddi.skykeep.ui.syncIfStale
+import io.github.yashwanthkamireddi.skykeep.ui.syncNow
+import io.github.yashwanthkamireddi.skykeep.ui.theme.AppTheme
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Motion
+import io.github.yashwanthkamireddi.skykeep.ui.theme.fading
+import io.github.yashwanthkamireddi.skykeep.ui.theme.moving
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uniffi.quince_mobile.AccountInterface
+
+/**
+ * A page's way around its own tab: deeper ([push]) and back up from itself ([back]), on that
+ * tab's back stack. Back from a page takes it and anything above it off, so a page that is
+ * leaving (still drawn in a transition) can never take the one after it.
+ */
+@Stable
+class Nav internal constructor(private val stack: MutableList<NavKey>, val key: Key, private val tabs: (Tab) -> Unit) {
+  fun push(to: Key) { if (stack.lastOrNull() != to) stack.add(to) }
+  fun back() {
+    val at = stack.lastIndexOf(key)
+    if (at > 0) while (stack.size > at) stack.removeAt(stack.lastIndex)
+  }
+  /** Another tab shown, as it was left. */
+  fun show(tab: Tab) = tabs(tab)
+}
+
+/** The tab the app was last left on: it opens there again, as each iPhone app reopens where it was. */
+private fun lastTab(context: Context): Tab =
+  context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("tab", null)
+    ?.let { name -> Tab.entries.firstOrNull { it.name == name } } ?: Tab.Notes
+
+private fun keepTab(context: Context, tab: Tab) =
+  context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("tab", tab.name).apply()
+
+/** At or past this width (Material's medium window class) the tabs move to a rail at the side. */
+private val RAIL_FROM = 600.dp
+
+/**
+ * Skykeep once set up: four apps on a floating bar (a rail on a wide window), each with its own
+ * back stack that keeps its place while another is shown, Search at the bar's end, and the account
+ * behind the avatar on every tab's root. The using of Contacts and Calendar happens in the phone's
+ * own apps; their settings are in Account. Opens on the tab last used; `start` sets it (the
+ * screenshot tests). `link` is a widget's, an alert's or a shortcut's destination (DeepLink.kt).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MainScreens(
+  engine: AccountInterface,
+  link: Link? = null,
+  onLinkTaken: () -> Unit = {},
+  start: Tab? = null,
+  onSignedOut: () -> Unit,
+) {
+  val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
+  var tab by rememberSaveable { mutableStateOf(start ?: lastTab(context)) }
+  LaunchedEffect(tab) { keepTab(context, tab) }
+  // One back stack per tab, each saved with the screen (a rotation, the process let go).
+  val stacks: Map<Tab, NavBackStack<NavKey>> = Tab.entries.associateWith { rememberNavBackStack(it.root) }
+  // What a search asked of a tab's root (its field focused), until the root has done it.
+  var searchAsk by remember { mutableStateOf<Pair<Tab, Long>?>(null) }
+  // Tapping the tab shown, at its root: its list goes back to the top.
+  val topTaps = remember { mutableStateMapOf<Tab, Int>() }
+  val full = remember { mutableStateOf(false) }
+  val hiddenOpen = remember { mutableStateOf(false) }
+
+  fun reset(t: Tab, to: List<Key>) {
+    val stack = stacks.getValue(t)
+    val old = stack.size
+    stack.addAll(to)
+    repeat(old) { stack.removeAt(0) }
+  }
+  fun select(t: Tab) {
+    if (t != tab) {
+      haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+      tab = t
+      return
+    }
+    // The tab shown tapped again: back to its root, and at the root, to the top (iOS and Material).
+    val stack = stacks.getValue(t)
+    if (stack.size > 1) reset(t, listOf(t.root)) else topTaps[t] = (topTaps[t] ?: 0) + 1
+  }
+  /**
+   * Search, at the bar's end. Until the search of everything comes, it is the search of the app
+   * shown, where it has one (Drive's), and Notes' otherwise: that tab's root, its field ready.
+   */
+  fun search() {
+    val t = if (tab == Tab.Drive) Tab.Drive else Tab.Notes
+    if (t != tab) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    tab = t
+    reset(t, listOf(t.root))
+    searchAsk = t to System.nanoTime()
+  }
+
+  // A widget's, an alert's or a shortcut's destination: that tab, its stack made what was asked.
+  LaunchedEffect(link?.id) {
+    val l = link ?: return@LaunchedEffect
+    tab = l.tab
+    reset(l.tab, l.stack)
+    if (l.search) searchAsk = l.tab to l.id
+    onLinkTaken()
+  }
+
+  // Photos' Hidden locks again whenever Photos is left or Skykeep leaves the screen: unlocking
+  // holds for this sitting only, and Hidden (with a photo open in it) is taken off Photos' stack.
+  fun lockHidden() {
+    hiddenOpen.value = false
+    val stack = stacks.getValue(Tab.Photos)
+    val at = stack.indexOf(Key.PhotosPlace("hidden"))
+    if (at > 0) while (stack.size > at) stack.removeAt(stack.lastIndex)
+  }
+  LaunchedEffect(tab) { if (tab != Tab.Photos) lockHidden() }
+  val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+  DisposableEffect(lifecycle) {
+    val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+      if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) lockHidden()
+    }
+    lifecycle.addObserver(watch)
+    onDispose { lifecycle.removeObserver(watch) }
+  }
+
+  // What the tabs read, kept for them (Kept.kt) until these screens close; a sign-out empties it,
+  // a rotation doesn't.
+  val kept = androidx.lifecycle.viewmodel.compose.viewModel { Kept() }
+  val activity = androidx.activity.compose.LocalActivity.current
+  DisposableEffect(kept) {
+    onDispose { if (activity?.isChangingConfigurations != true) kept.states.clear() }
+  }
+  // Coming to the screen: Notes, Reminders and Photos fetched from iCloud if their last sync is
+  // more than a few minutes old (syncIfStale). The tabs themselves only read the phone's library,
+  // so moving between them never starts a sync.
+  androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+    syncIfStale(context)
+    onStopOrDispose {}
+  }
+
+  // How syncing and the account stand, gathered once for every screen (Shell).
+  var asked by remember { mutableLongStateOf(0L) }
+  val account = remember { phoneAccount(context) }
+  val sync = rememberSyncView(account, asked)
+  val online = rememberOnline()
+  val lastAt = sync.last.values.maxOfOrNull { it?.at ?: 0L }
+  // Advanced Data Protection's standing, from what the phone holds alone, read again whenever a sync says something new.
+  val adp by produceState<uniffi.quince_mobile.DataAccessNow?>(null, sync.last) {
+    value = withContext(Dispatchers.IO) { runCatching { engine.dataAccessStanding() }.getOrNull() }
+  }
+  val notSent = rememberNotSent(engine, lastAt)
+  fun syncAll() { account?.let { asked = System.currentTimeMillis(); syncNow(it) } }
+  val access = rememberAccess { given -> if (given) syncAll() }
+  val profile = rememberProfile(engine, account, key = lastAt, size = 30)
+  val shell = Shell(
+    engine = engine, account = account, sync = sync, asked = asked, online = online, adp = adp, notSent = notSent,
+    access = access, battery = Outcome.pausedByPhone(sync.last.values, System.currentTimeMillis()), profile = profile,
+    avatarColours = MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+    hiddenOpen = hiddenOpen, syncAll = ::syncAll, signIn = onSignedOut, signedOut = onSignedOut,
+    push = { k -> stacks.getValue(tab).let { if (it.lastOrNull() != k) it.add(k) } },
+    show = { tab = it },
+  )
+
+  // Each tab's pages, decorated to keep their state (scroll, search, what is typed) while another
+  // page or tab is shown; a page's state goes when it leaves its stack.
+  val entries = Tab.entries.associateWith { t ->
+    val stack = stacks.getValue(t)
+    rememberDecoratedNavEntries(
+      backStack = stack,
+      entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+      entryProvider = { k: NavKey ->
+        NavEntry(k) {
+          val key = k as Key
+          val nav = remember(stack, key) { Nav(stack, key) { tab = it } }
+          Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val app = key.app()
+            if (app != null) AppTheme(app) { Page(engine, key, nav, searchAsk) { searchAsk = null } }
+            else Page(engine, key, nav, searchAsk) { searchAsk = null }
+          }
+        }
+      },
+    )
+  }
+
+  // Push and pop as the platform moves screens: the new one in from the trailing edge over the
+  // one it leaves, which drifts a third and fades; back reverses it. Back with a swipe peeks: the
+  // leaving page shrinks toward the edge it is swiped from while the one below waits underneath.
+  val slide = moving(Motion.push<IntOffset>())
+  val shrink = moving(Motion.spatialDefault<Float>())
+  val fade = fading(Motion.effectsDefault<Float>())
+  val nudge = with(LocalDensity.current) { 8.dp.roundToPx() }
+
+  CompositionLocalProvider(LocalFullScreen provides full, LocalShell provides shell) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      val wide = maxWidth >= RAIL_FROM
+      Row(Modifier.fillMaxSize()) {
+        if (wide && !full.value) SkyRail(tab, onSelect = ::select, onSearch = ::search)
+        Box(Modifier.weight(1f).fillMaxSize()) {
+          // What the floating bar covers at the foot (the bar, its margin, the gesture bar) and a
+          // gap: every list pads its end by it (TitledList, the photo grid, a note), so its last
+          // row scrolls fully clear of the bar and nothing is ever left under it.
+          val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+          val barSpace = if (full.value || wide) 0.dp else BAR_HEIGHT + BAR_MARGIN + nav + 8.dp
+          CompositionLocalProvider(LocalBottomBar provides barSpace) {
+            // Tabs change in place with a short fade, each back where it was left.
+            Crossfade(tab, animationSpec = fading(Motion.effectsDefault()), label = "tab") { shown ->
+              CompositionLocalProvider(LocalTopTaps provides (topTaps[shown] ?: 0)) {
+                val stack = stacks.getValue(shown)
+                NavDisplay(
+                  entries = entries.getValue(shown),
+                  onBack = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
+                  transitionSpec = {
+                    (slideInHorizontally(slide) { it } + fadeIn(fade, 0.6f)) togetherWith (slideOutHorizontally(slide) { -it / 3 } + fadeOut(fade, 0.4f))
+                  },
+                  popTransitionSpec = {
+                    (slideInHorizontally(slide) { -it / 3 } + fadeIn(fade, 0.4f)) togetherWith (slideOutHorizontally(slide) { it } + fadeOut(fade, 0.6f))
+                  },
+                  predictivePopTransitionSpec = { edge ->
+                    // edge 0: swiped from the left; the page moves the way the finger does.
+                    EnterTransition.None togetherWith
+                      (scaleOut(shrink, 0.9f) + slideOutHorizontally(slide) { if (edge == 0) nudge else -nudge } + fadeOut(fade))
+                  },
+                )
+              }
+            }
+          }
+          // The bar steps aside for the keyboard and anything full screen (the photo viewer).
+          if (!wide && !full.value && !WindowInsets.isImeVisible) {
+            // Under the bar, the page fades into its own background, so rows passing behind the
+            // bar never show in the gaps around it or over the gesture bar.
+            val page = MaterialTheme.colorScheme.background
+            Box(
+              Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BAR_HEIGHT + BAR_MARGIN + nav + 16.dp)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.3f to page.copy(alpha = 0.96f), 0.5f to page, 1f to page)),
+            )
+            SkyNavBar(tab, Modifier.align(Alignment.BottomCenter), onSelect = ::select, onSearch = ::search)
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The page for a key: each app's own screens, then the Account pages. */
+@Composable
+private fun Page(engine: AccountInterface, key: Key, nav: Nav, searchAsk: Pair<Tab, Long>?, onSearched: () -> Unit) {
+  fun asked(t: Tab) = searchAsk?.takeIf { it.first == t }?.second
+  when (key) {
+    Key.NotesHome, is Key.NotesFolder, is Key.Note -> NotesPage(engine, key, nav, search = asked(Tab.Notes), onSearched = onSearched)
+    Key.RemindersHome, is Key.RemindersList -> RemindersPage(engine, key, nav)
+    Key.PhotosHome, is Key.PhotosPlace -> PhotosPage(engine, key, nav)
+    Key.PhotosCollections -> PhotosCollectionsPage(engine, nav)
+    Key.DriveHome, is Key.DriveFolder -> DrivePage(engine, key, nav, search = asked(Tab.Drive), onSearched = onSearched)
+    Key.Account -> AccountPage(nav)
+    is Key.Service -> ServicePage(key.authority, nav)
+    Key.PhotosSettings -> PhotosSettingsPage(nav)
+    Key.Fetch -> FetchPage(nav)
+    Key.NotSent -> NotSentPage(nav)
+    Key.Privacy -> PrivacyPage(nav)
+    Key.About -> AboutPage(nav)
+    Key.Licences -> LicencesPage(onBack = nav::back)
+    Key.Report -> ReportPage(onBack = nav::back)
+  }
+}

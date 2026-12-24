@@ -66,7 +66,7 @@ fun rememberNotSent(engine: AccountInterface, key: Any?): List<NotSent> {
 }
 
 /**
- * Settings' Not Sent: each change iCloud didn't accept, with what was typed and iCloud's reason,
+ * Account › Not Sent: each change iCloud didn't accept, with what was typed and iCloud's reason,
  * kept until the person decides, as the desktop keeps them. Try Again sends it as it was made, on
  * its service's sync now; Discard lets it go, and the next sync shows iCloud's version. Nothing
  * shows when nothing waits.
@@ -86,7 +86,6 @@ fun NotSentSection(engine: AccountInterface, account: Account?) {
       asked++
     }
   }
-  GroupLabel(stringResource(R.string.notsent_title))
   ContentGroup(items, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(

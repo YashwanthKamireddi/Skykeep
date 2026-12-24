@@ -18,14 +18,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.yashwanthkamireddi.skykeep.sync.SessionEnded
-import io.github.yashwanthkamireddi.skykeep.ui.NotesLaunch
-import io.github.yashwanthkamireddi.skykeep.ui.MainScreens
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Link
+import io.github.yashwanthkamireddi.skykeep.ui.shell.MainScreens
+import io.github.yashwanthkamireddi.skykeep.ui.shell.linkFor
 import io.github.yashwanthkamireddi.skykeep.ui.Setup
 import io.github.yashwanthkamireddi.skykeep.ui.Welcome
 import io.github.yashwanthkamireddi.skykeep.ui.phoneAccount
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
 import io.github.yashwanthkamireddi.skykeep.widgets.WidgetIntents
-import io.github.yashwanthkamireddi.skykeep.widgets.WidgetLaunchTarget
 import io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,8 +43,8 @@ private fun markWelcomed(context: Context) =
   context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("welcomed", true).apply()
 
 class MainActivity : ComponentActivity() {
-  private var widgetLaunch by mutableStateOf<WidgetLaunchTarget?>(null)
-  private var notesLaunch by mutableStateOf<NotesLaunch?>(null)
+  /** Where a widget, an alert or a launcher shortcut asked to go, until the screens have gone there. */
+  private var link by mutableStateOf<Link?>(null)
 
   /** Where the app is; the system's splash stays up while it is still [Stage.Starting]. */
   private var stage by mutableStateOf(Stage.Starting)
@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
               !kept -> if (welcomed(applicationContext)) Stage.SignIn else Stage.Welcome
               signInAsked -> Stage.SignIn
               // Signed in, but the phone not set up yet: no account here. Contacts and Calendar
-              // access isn't asked for here again; Home offers it while it is missing.
+              // access isn't asked for here again; Account offers it while it is missing.
               phoneAccount(applicationContext) == null -> Stage.Setup
               else -> Stage.Main
             }
@@ -142,10 +142,8 @@ class MainActivity : ComponentActivity() {
             }
             Stage.Main -> MainScreens(
               engine = engine!!,
-              widgetLaunch = widgetLaunch,
-              onWidgetLaunchConsumed = { widgetLaunch = null },
-              notesLaunch = notesLaunch,
-              onNotesLaunchConsumed = { notesLaunch = null },
+              link = link,
+              onLinkTaken = { link = null },
               onSignedOut = { stage = Stage.SignIn },
             )
           }
@@ -174,13 +172,11 @@ class MainActivity : ComponentActivity() {
   private fun take(intent: Intent?, rebuilt: Boolean) {
     val asked = arrival(
       signIn = intent?.getBooleanExtra(SessionEnded.SIGN_IN, false) == true,
-      widget = WidgetIntents.parseLaunchTarget(intent),
+      link = linkFor(intent?.action, WidgetIntents.parseLaunchTarget(intent)),
       rebuilt = rebuilt,
     )
     if (asked.signIn) signInAsk = System.nanoTime()
-    // A launcher shortcut (long-press the icon), read once, as a widget's target is.
-    if (!rebuilt) io.github.yashwanthkamireddi.skykeep.ui.shortcutLaunch(intent?.action)?.let { notesLaunch = it }
-    asked.widget?.let { widgetLaunch = it }
+    asked.link?.let { link = it }
   }
 
   /**
@@ -196,14 +192,15 @@ class MainActivity : ComponentActivity() {
 }
 
 /** What an intent reaching MainActivity asks for (see [arrival]). */
-internal data class Arrival(val signIn: Boolean, val widget: WidgetLaunchTarget?)
+internal data class Arrival(val signIn: Boolean, val link: Link?)
 
 /**
  * What to act on in an intent, whether it started MainActivity or reached it open: `signIn` (the
- * notification's "Sign in to Skykeep again") and `widget` (a Reminders widget's list or reminder).
- * An activity Android rebuilt (a rotation, or back from Recents after the process was let go)
- * still holds the intent it was first opened with: a widget's target is not read again, so the
- * tab the person moved to since is kept; sign-in, checked against the session, is.
+ * notification's "Sign in to Skykeep again") and `link` (a widget's list or reminder, an alert's
+ * reminder, a launcher shortcut; see linkFor). An activity Android rebuilt (a rotation, or back
+ * from Recents after the process was let go) still holds the intent it was first opened with: its
+ * link is not followed again, so where the person moved to since is kept; sign-in, checked
+ * against the session, is.
  */
-internal fun arrival(signIn: Boolean, widget: WidgetLaunchTarget?, rebuilt: Boolean) =
-  Arrival(signIn = signIn, widget = widget.takeUnless { rebuilt })
+internal fun arrival(signIn: Boolean, link: Link?, rebuilt: Boolean) =
+  Arrival(signIn = signIn, link = link.takeUnless { rebuilt })

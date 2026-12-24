@@ -26,7 +26,7 @@ object Outcome {
     val signIn: Boolean = false,
   ) {
     /**
-     * Whether Home says "Sign in again" for it: Apple ended the session (as the background work
+     * Whether Account says "Sign in again" for it: Apple ended the session (as the background work
      * found it), or the engine's own words say a sign-in is what failed.
      */
     fun asksSignIn(): Boolean =
@@ -56,7 +56,7 @@ object Outcome {
 
   /**
    * Apple ended the session, found before `authority`'s pass (SyncWork): nothing was read, and
-   * nothing will be until the person signs in again. Recorded as that, so Home says "Sign in
+   * nothing will be until the person signs in again. Recorded as that, so Account says "Sign in
    * again" rather than the last sync's words, and a Sync Now asked meanwhile is answered. What
    * the last sync found held or only on this phone stays as it was.
    */
@@ -111,7 +111,7 @@ object Outcome {
   }
 
   /**
-   * Whether Home says the phone's battery saver held syncing back: nothing synced cleanly for
+   * Whether Account says the phone's battery saver held syncing back: nothing synced cleanly for
    * two days, though something has before. Not when Apple ended the session: background syncing
    * stopped for that, and signing in again, not a battery setting, is what brings it back.
    */

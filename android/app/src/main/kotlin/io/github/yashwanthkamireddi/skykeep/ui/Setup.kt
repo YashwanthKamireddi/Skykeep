@@ -188,7 +188,7 @@ fun Setup(makeAccount: suspend (Context) -> android.accounts.Account? = ::makePh
   }
   var step by remember { mutableStateOf(if (allowed(context)) 1 else 0) }
   var asked by remember { mutableLongStateOf(0L) }
-  // To Home with the first sync asked for: what has no access waits on Home's Allow.
+  // To the apps with the first sync asked for: what has no access waits on Account's Allow.
   fun leave() {
     account?.let { syncNow(it) }
     onDone()

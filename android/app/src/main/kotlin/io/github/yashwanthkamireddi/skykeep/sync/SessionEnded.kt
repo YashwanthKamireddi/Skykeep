@@ -42,9 +42,9 @@ object SessionEnded {
   }
 
   /**
-   * Home's card for `authority` says "Sign in again", and opens sign-in: before, each kept the
+   * Account's row for `authority` says "Sign in again", and opens sign-in: before, each kept the
    * last sync's words ("Up to date, 3 days ago"), Sync Now spun and did nothing, and after two
-   * days Home blamed the phone's battery saver. The notification alone can't carry it: Android
+   * days Account blamed the phone's battery saver. The notification alone can't carry it: Android
    * 13 and later show it only once notifications are allowed.
    */
   fun say(context: Context, authority: String) {

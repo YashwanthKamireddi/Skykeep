@@ -114,6 +114,12 @@ import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.SendToIphone
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.shell.AccountButton
+import io.github.yashwanthkamireddi.skykeep.ui.shell.AppAttention
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
+import io.github.yashwanthkamireddi.skykeep.ui.shell.LocalShell
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.shell.ambient
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.mark
@@ -371,31 +377,33 @@ private suspend fun share(context: Context, engine: AccountInterface, ids: List<
  * fetched once as they come into view and kept.
  */
 @Composable
-fun PhotosPage(engine: AccountInterface) {
+fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var key by rememberSaveable { mutableStateOf("library") }
-  var collections by rememberSaveable { mutableStateOf(false) }
-  var hiddenOpen by remember { mutableStateOf(false) }
+  val here = (key as? Key.PhotosPlace)?.key ?: "library"
+  val root = here == "library"
+  // Hidden never opens without the person proving it is them in this sitting (the shell locks it
+  // again when Photos or Skykeep is left, and after a rotation); without that it closes itself.
+  val hiddenOpen = LocalShell.current?.hiddenOpen?.value ?: false
+  if (here == "hidden" && !hiddenOpen) {
+    LaunchedEffect(Unit) { nav.back() }
+    return
+  }
   // Kept while another tab is shown (Kept.kt): back on Photos, the grid is there in the first
-  // frame, at the row it was left at. The index is kept with the place it is of, and only shown
-  // for that place: Hidden's photos are never drawn under another name, before or after a lock.
+  // frame, at the row it was left at. Hidden's index never is: it lives only while Hidden is open.
   var albums by rememberKept("photos.albums") { emptyList<PAlbum>() }
   var shared by rememberKept("photos.shared") { emptyList<PSharedAlbum>() }
-  var library by rememberKept<PLibraryChoice?>("photos.library") { null }
-  var indexed by rememberKept<Shown?>("photos.index") { null }
+  val indexedState = if (here == "hidden") remember { mutableStateOf<Shown?>(null) } else rememberKept<Shown?>("photos.index.$here") { null }
+  var indexed by indexedState
   var open by rememberSaveable { mutableStateOf<Int?>(null) }
   var columns by rememberSaveable { mutableIntStateOf(4) }
   var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
   var generation by remember { mutableIntStateOf(0) }
   val snackbar = remember { SnackbarHostState() }
-  // Hidden never opens without the person proving it is them in this sitting (Photos shown again
-  // after another tab is a new sitting); a photo open from it closes with it.
-  if (key == "hidden" && !hiddenOpen) { key = "library"; open = null }
-  val shown = indexed?.takeIf { it.key == key }
+  val shown = indexed?.takeIf { it.key == here }
   val index = shown?.idx
-  val place = placeOf(key, albums, shared)
-  val readOnly = key.startsWith(SHARED)
+  val place = placeOf(here, albums, shared)
+  val readOnly = here.startsWith(SHARED)
 
   // Hidden, and Recently Deleted (which can hold hidden photos), stay out of the Recents
   // thumbnail and of screenshots while shown, a photo opened from them included.
@@ -403,22 +411,10 @@ fun PhotosPage(engine: AccountInterface) {
     generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
       .filterIsInstance<android.app.Activity>().firstOrNull()?.window
   }
-  val sensitive = key == "hidden" || key == "deleted"
-  DisposableEffect(sensitive, window) {
-    if (sensitive) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+  val sensitive = here == "hidden" || here == "deleted"
+  if (sensitive) DisposableEffect(window) {
+    window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
-  }
-  // Hidden locks again whenever Skykeep leaves the screen: unlocking holds for this sitting only.
-  val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-  DisposableEffect(lifecycle) {
-    val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
-      if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        hiddenOpen = false
-        if (key == "hidden") { open = null; key = "library"; indexed = null }
-      }
-    }
-    lifecycle.addObserver(watch)
-    onDispose { lifecycle.removeObserver(watch) }
   }
 
   // No sync on opening Photos: it reads the phone's library, which syncIfStale (on coming to the
@@ -427,24 +423,22 @@ fun PhotosPage(engine: AccountInterface) {
     val stop = Outcome.watch(context) { generation++ }
     onDispose { stop() }
   }
-  LaunchedEffect(key, generation) {
+  LaunchedEffect(generation) {
     withContext(Dispatchers.IO) {
       runCatching { engine.photoIndex(place.view) }.getOrNull()?.let { fresh ->
         val held = indexed
-        if (held == null || held.key != key || !held.idx.sameAs(fresh)) indexed = Shown(key, fresh, cells(fresh))
+        if (held == null || held.key != here || !held.idx.sameAs(fresh)) indexed = Shown(here, fresh, cells(fresh))
       }
       runCatching { engine.photoAlbums() }.getOrNull()?.let { albums = it.filter { a -> !a.folder } }
       runCatching { engine.photoSharedAlbums() }.getOrNull()?.let { shared = it }
-      runCatching { engine.photoLibrary() }.getOrNull()?.let { library = it }
     }
   }
-  LaunchedEffect(key) { if (key != "hidden") hiddenOpen = false; selected = emptySet() }
 
   // Uploads from the Upload button, read from their own folders (so they are right after the
   // app was closed mid-way): each second while one goes, every few seconds otherwise. One that
   // ended with everything gone is said once and let go of; one with failures stays until OK.
   var uploads by remember { mutableStateOf<List<SendToIphone.Upload>>(emptyList()) }
-  LaunchedEffect(Unit) {
+  if (root) LaunchedEffect(Unit) {
     var ended = emptySet<String>()
     while (true) {
       val now = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
@@ -486,15 +480,6 @@ fun PhotosPage(engine: AccountInterface) {
     }
   }
 
-  fun go(to: String) {
-    collections = false
-    if (to == "hidden") {
-      unlock(context, noLock = { scope.launch { snackbar.showSnackbar(context.getString(R.string.photos_hidden_needs_lock)) } }) {
-        hiddenOpen = true; key = "hidden"
-      }
-    } else key = to
-  }
-
   /**
    * A flag on photos: recorded and shown at once (the index is read again), then sent by a
    * Photos sync, which sends what waits before it reads. Asked for once the Undo has had its
@@ -515,20 +500,13 @@ fun PhotosPage(engine: AccountInterface) {
     if (result.isSuccess) syncPhotos(context)
   }
 
-  BackHandler(enabled = collections || selected.isNotEmpty() || key != "library") {
-    when {
-      selected.isNotEmpty() -> selected = emptySet()
-      collections -> collections = false
-      else -> key = "library"
-    }
-  }
+  // A selection is the one thing Back clears here before it leaves the page.
+  BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
 
-  // Where the grid is scrolled, held here, above the viewer and Collections (which take the
-  // grid's place while open), so closing a photo or Collections comes back to the same row. The
-  // library keeps its own through album visits; each other place opens at its start.
-  val libraryGrid = rememberLazyGridState()
-  val placeGrid = rememberSaveable(key, saver = androidx.compose.foundation.lazy.grid.LazyGridState.Saver) { androidx.compose.foundation.lazy.grid.LazyGridState() }
-  val grid = if (key == "library") libraryGrid else placeGrid
+  // Where the grid is scrolled, kept with the page, so closing a photo comes back to the same row.
+  val grid = rememberLazyGridState()
+  // The tab tapped again at the library: back to its top.
+  if (root) OnTopTap { grid.animateScrollToItem(0) }
 
   val idx = index
   open?.let { at ->
@@ -537,73 +515,69 @@ fun PhotosPage(engine: AccountInterface) {
       return
     }
   }
-  if (collections) {
-    Collections(
-      engine, albums, shared, library, onBack = { collections = false }, onOpen = ::go,
-      onLibrary = { which ->
-        scope.launch {
-          withContext(Dispatchers.IO) { runCatching { engine.photoSetLibrary(which) } }
-          generation++
-        }
-      },
-    )
-    return
-  }
 
-  // The uploads under way, above the grid in the library.
+  // The library's one banner (sign in, an approval, …), then the uploads under way, above the grid.
   val header: @Composable () -> Unit = {
     Column {
-      if (selected.isEmpty() && key == "library") uploads.forEach { up ->
-        Box(Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) {
-          UploadPanel(
-            up,
-            onTryAgain = {
-              scope.launch {
-                withContext(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) }
-                uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
-              }
-            },
-            onDismiss = {
-              uploads = uploads - up
-              scope.launch(Dispatchers.IO) { SendToIphone.dismiss(up.batch) }
-            },
-          )
+      if (selected.isEmpty() && root) {
+        AppAttention(PHOTOS_AUTHORITY, "photos", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3))
+        uploads.forEach { up ->
+          Box(Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) {
+            UploadPanel(
+              up,
+              onTryAgain = {
+                scope.launch {
+                  withContext(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) }
+                  uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
+                }
+              },
+              onDismiss = {
+                uploads = uploads - up
+                scope.launch(Dispatchers.IO) { SendToIphone.dismiss(up.batch) }
+              },
+            )
+          }
         }
       }
     }
   }
   val picking = selected.isNotEmpty()
+  // Passing trouble (offline, will try again, an approval) said under the library's name in place
+  // of its span; otherwise the span and how many.
+  val ambient = if (root) ambient(PHOTOS_AUTHORITY)?.takeIf { it.second != Tone.Calm } else null
   // The library pulls down to fetch Photos from iCloud now.
-  PullToSync(if (key == "library") PHOTOS_AUTHORITY else null) {
+  PullToSync(if (root) PHOTOS_AUTHORITY else null) {
     TitledPage(
       title = if (picking) pluralStringResource(R.plurals.photos_selected, selected.size, selected.size) else place.title(),
-      status = if (picking) null else idx?.let { i ->
+      status = if (picking) null else ambient?.first ?: idx?.let { i ->
         val n = i.ids.size
         listOfNotNull(span(i, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · ")
       },
-      // A selection is left with its close mark, as Photos cancels one; an album goes back to the library.
+      statusTone = ambient?.second ?: Tone.Calm,
+      // A selection is left with its close mark, as Photos cancels one; a place goes back to Collections.
       onBack = when {
         picking -> ({ selected = emptySet() })
-        key != "library" -> ({ key = "library" })
+        !root -> nav::back
         else -> null
       },
       backIcon = if (picking) R.drawable.ic_close else R.drawable.ic_back,
       backLabel = if (picking) stringResource(R.string.photos_cancel_selection) else null,
       actions = {
-        if (!picking) {
-          // Upload, in the library only: what is picked goes to the library (not to an album).
-          if (key == "library") BarButton(R.drawable.ic_add, stringResource(R.string.photos_upload), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, tint = mark(Palette.App.Photos))
-          BarButton(R.drawable.ic_albums, stringResource(R.string.photos_collections), { collections = true }, tint = mark(Palette.App.Photos))
+        if (!picking && root) {
+          // Upload, the library's one create action: what is picked goes to the library (not to an album).
+          BarButton(R.drawable.ic_add, stringResource(R.string.photos_upload), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, tint = mark(Palette.App.Photos))
+          BarButton(R.drawable.ic_albums, stringResource(R.string.photos_collections), { nav.push(Key.PhotosCollections) }, tint = mark(Palette.App.Photos))
+          AccountButton()
         }
       },
       footer = {
         if (picking) SelectionBar(
-          key, selected.size, readOnly, Modifier.align(Alignment.BottomCenter),
+          here, selected.size, readOnly, Modifier.align(Alignment.BottomCenter),
           onShare = { val ids = selected.toList(); selected = emptySet(); scope.launch { share(context, engine, ids) } },
           onFavorite = { flag(selected.toList(), PFlag.FAVORITE, true) },
-          onHide = { flag(selected.toList(), PFlag.HIDDEN, key != "hidden", if (key != "hidden") R.string.photos_hidden else R.string.photos_shown_again) },
+          onHide = { flag(selected.toList(), PFlag.HIDDEN, here != "hidden", if (here != "hidden") R.string.photos_hidden else R.string.photos_shown_again) },
           onDelete = {
-            if (key == "deleted") flag(selected.toList(), PFlag.EXPUNGED, true)
+            if (here == "deleted") flag(selected.toList(), PFlag.EXPUNGED, true)
             else flag(selected.toList(), PFlag.DELETED, true, R.string.photos_moved_to_deleted)
           },
           onRecover = { flag(selected.toList(), PFlag.DELETED, false) },
@@ -617,8 +591,8 @@ fun PhotosPage(engine: AccountInterface) {
         idx.ids.isEmpty() -> Column(Modifier.padding(top = top)) {
           header()
           EmptyState(
-            if (key == "deleted") R.drawable.ic_trash else if (key == "favorites") R.drawable.ic_heart else R.drawable.ic_photos,
-            stringResource(when (key) { "deleted" -> R.string.photos_empty_deleted; "favorites" -> R.string.photos_empty_favorites; else -> R.string.photos_empty }),
+            if (here == "deleted") R.drawable.ic_trash else if (here == "favorites") R.drawable.ic_heart else R.drawable.ic_photos,
+            stringResource(when (here) { "deleted" -> R.string.photos_empty_deleted; "favorites" -> R.string.photos_empty_favorites; else -> R.string.photos_empty }),
             tint = mark(Palette.App.Photos),
           )
         }
@@ -634,6 +608,50 @@ fun PhotosPage(engine: AccountInterface) {
         )
       }
     }
+  }
+}
+
+/**
+ * Collections, pushed over the library: the places, the albums and the shared albums. Hidden asks
+ * for the phone's lock first, every sitting. With a Shared Library, which library the views show
+ * is chosen here.
+ */
+@Composable
+fun PhotosCollectionsPage(engine: AccountInterface, nav: Nav) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val shell = LocalShell.current
+  var albums by rememberKept("photos.albums") { emptyList<PAlbum>() }
+  var shared by rememberKept("photos.shared") { emptyList<PSharedAlbum>() }
+  var library by rememberKept<PLibraryChoice?>("photos.library") { null }
+  var generation by remember { mutableIntStateOf(0) }
+  val snackbar = remember { SnackbarHostState() }
+  LaunchedEffect(generation) {
+    withContext(Dispatchers.IO) {
+      runCatching { engine.photoAlbums() }.getOrNull()?.let { albums = it.filter { a -> !a.folder } }
+      runCatching { engine.photoSharedAlbums() }.getOrNull()?.let { shared = it }
+      runCatching { engine.photoLibrary() }.getOrNull()?.let { library = it }
+    }
+  }
+  fun go(to: String) {
+    if (to == "hidden") {
+      unlock(context, noLock = { scope.launch { snackbar.showSnackbar(context.getString(R.string.photos_hidden_needs_lock)) } }) {
+        shell?.hiddenOpen?.value = true
+        nav.push(Key.PhotosPlace("hidden"))
+      }
+    } else nav.push(Key.PhotosPlace(to))
+  }
+  Box(Modifier.fillMaxSize()) {
+    Collections(
+      engine, albums, shared, library, onBack = nav::back, onOpen = ::go,
+      onLibrary = { which ->
+        scope.launch {
+          withContext(Dispatchers.IO) { runCatching { engine.photoSetLibrary(which) } }
+          generation++
+        }
+      },
+    )
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBar.current + Space.x2))
   }
 }
 
@@ -831,7 +849,6 @@ private fun Collections(
   engine: AccountInterface, albums: List<PAlbum>, shared: List<PSharedAlbum>, library: PLibraryChoice?,
   onBack: () -> Unit, onOpen: (String) -> Unit, onLibrary: (PLibrary) -> Unit,
 ) {
-  BackHandler(onBack = onBack)
   val pairs = albums.chunked(2)
   val sharedPairs = shared.chunked(2)
   TitledList(stringResource(R.string.photos_collections), onBack = onBack) {
