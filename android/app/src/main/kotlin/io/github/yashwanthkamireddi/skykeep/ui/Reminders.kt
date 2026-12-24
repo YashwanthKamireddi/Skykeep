@@ -59,6 +59,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -131,6 +133,13 @@ import uniffi.quince_mobile.REdit
 import uniffi.quince_mobile.RItem
 import uniffi.quince_mobile.RList
 import uniffi.quince_mobile.RView
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import io.github.yashwanthkamireddi.skykeep.ui.reminders.QuickDay
+import io.github.yashwanthkamireddi.skykeep.ui.reminders.label
+import io.github.yashwanthkamireddi.skykeep.ui.reminders.ReminderActions
+import io.github.yashwanthkamireddi.skykeep.ui.reminders.ReminderWrites
 
 /**
  * One of the overview's places: its title, its colour (Apple's), and how it is asked for. A smart
@@ -177,8 +186,37 @@ private fun placeOf(k: Key.RemindersList, lists: List<RList>, untitled: String):
   )
 }
 
-/** Notifications are asked for once in each run of the app, the first time Reminders shows. */
-private var notifyAsked = false
+/** Notifications are asked for once in each run of the app, the first time a reminder gets a date. */
+internal var notifyAsked = false
+
+/** Whether alerts need asking for now: Android 13 and later, not allowed yet, not asked this run. */
+internal fun notifyNeeded(context: android.content.Context): Boolean =
+  !notifyAsked && Build.VERSION.SDK_INT >= 33 &&
+    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+/** The engine's account as the writes a reminder's swipe and menu acts make. */
+private fun reminderWrites(engine: AccountInterface) = object : ReminderWrites {
+  override fun delete(guid: String) = engine.reminderDelete(guid)
+  override fun undelete(guid: String) = engine.reminderUndelete(guid)
+  override fun edit(guid: String, edit: REdit) = engine.reminderEdit(guid, edit)
+}
+
+/**
+ * Today, Tomorrow, This Weekend and Next Week, one tap each, as the iPhone's quick toolbar offers
+ * them: [day] is the day set (or none), tapping the chip of the day set clears it.
+ */
+@Composable
+private fun QuickDays(day: LocalDate?, modifier: Modifier = Modifier, onDay: (LocalDate?) -> Unit) {
+  val today = LocalDate.now(ZoneId.systemDefault())
+  Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.x2)) {
+    for (q in QuickDay.entries) {
+      val d = q.from(today)
+      // Two choices that land on the same day (This Weekend, on a Saturday, is Today) show once.
+      if (QuickDay.entries.takeWhile { it != q }.any { it.from(today) == d }) continue
+      FilterChip(selected = day == d, onClick = { onDay(if (day == d) null else d) }, label = { Text(stringResource(q.label)) })
+    }
+  }
+}
 
 /**
  * A list's own iCloud colour. The engine gives `#RRGGBB`; a library written before it did may
@@ -303,14 +341,54 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
     withContext(Dispatchers.IO) { WidgetUpdates.reminders(context) }
   }
 
-  // Alerts need the permission on Android 13 and later: asked once a run, when Reminders first shows.
+  // Alerts need the permission on Android 13 and later: asked once a run, the first time a
+  // reminder here gets a date, when an alert is what the person is setting up.
   // No sync here: Reminders reads the phone's library, which syncIfStale (on coming to the
   // screen), a pull on the overview, the interval and every change made here keep current.
   val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-  LaunchedEffect(Unit) {
-    if (!notifyAsked && Build.VERSION.SDK_INT >= 33 &&
-      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) { notifyAsked = true; notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
+  fun dated() { if (notifyNeeded(context)) { notifyAsked = true; notify.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+  val undo = LocalUndo.current
+
+  /**
+   * A reminder deleted, its subtasks with it: gone at once, with Undo over the bar for a moment,
+   * which brings it back as it was; the sync that sends the delete is asked for once that moment
+   * is over, so one undone in time never reaches Apple at all.
+   */
+  fun delete(r: RItem) = Work.scope.launch {
+    problem = null
+    val result = runCatching { ReminderActions.delete(reminderWrites(engine), r.guid) }
+    withContext(Dispatchers.Main) {
+      changes++
+      result.exceptionOrNull()?.let {
+        problem = (it as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: it.message
+        return@withContext
+      }
+      val back = result.getOrThrow()
+      val settled = { Work.scope.launch { ReminderAlerts.schedule(context); WidgetUpdates.reminders(context); syncReminders(context) }; Unit }
+      if (undo == null) { settled(); return@withContext }
+      undo.offer(
+        context.getString(R.string.reminders_deleted), context.getString(R.string.action_undo),
+        undo = {
+          runCatching { back() }.onFailure { e -> withContext(Dispatchers.Main) { problem = (e as? uniffi.quince_mobile.EngineException.Failed)?.reason ?: e.message } }
+          withContext(Dispatchers.Main) { changes++ }
+        },
+        settled = settled,
+      )
+    }
+  }
+
+  // A reminder ticked off where completed ones are hidden stays a moment (as iOS lets you untick
+  // it), then leaves: by guid, where it was and as it is now.
+  var lingering by remember { mutableStateOf(emptyMap<String, Pair<Int, RItem>>()) }
+  fun tick(r: RItem, at: Int) {
+    val done = r.completedAt == null
+    if (done && !showDone && here?.view !is RView.Completed) {
+      lingering = lingering + (r.guid to (at to r.copy(completedAt = System.currentTimeMillis() / 1000)))
+      scope.launch { kotlinx.coroutines.delay(1_500); lingering = lingering - r.guid }
+    } else {
+      lingering = lingering - r.guid
+    }
+    change { engine.reminderTick(r.guid, done) }
   }
   // Read again whenever a sync finishes (Android runs them; the outcome is written when done).
   DisposableEffect(Unit) {
@@ -363,9 +441,13 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
           }
         },
         footer = {
-          if (into != null) QuickAdd(here.colour, Modifier.align(Alignment.BottomCenter)) { title ->
-            val today = if (here.view is RView.Today) LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond() else null
-            change { engine.reminderCreate(into, title, today, today != null) }
+          if (into != null) QuickAdd(here.colour, here.view is RView.Today, Modifier.align(Alignment.BottomCenter)) { title, day, flagged ->
+            val due = day?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
+            if (due != null) dated()
+            change {
+              val made = engine.reminderCreate(into, title, due, due != null)
+              if (flagged) ReminderActions.flag(reminderWrites(engine), made, true)
+            }
           }
         },
       ) {
@@ -384,14 +466,26 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
         // quadratic time on every redraw.
         val listed = items.mapTo(HashSet(items.size)) { it.guid }
         val children = items.filter { it.parentGuid != null && it.parentGuid in listed }.groupBy { it.parentGuid }
-        val shown = items.filter { it.parentGuid == null || it.parentGuid !in listed }
+        val listedRows = items.filter { it.parentGuid == null || it.parentGuid !in listed }
           .flatMap { listOf(it) + children[it.guid].orEmpty() }
-        items(shown, key = { it.guid }) { r ->
+        // Those just ticked off stay where they were for their moment.
+        val shown = if (lingering.isEmpty()) listedRows else listedRows.toMutableList().apply {
+          val present = mapTo(HashSet()) { it.guid }
+          for ((at, r) in lingering.values.sortedBy { it.first }) if (r.guid !in present) add(at.coerceAtMost(size), r)
+          for ((guid, pair) in lingering) { val i = indexOfFirst { it.guid == guid }; if (i >= 0) this[i] = pair.second }
+        }
+        itemsIndexed(shown, key = { _, r -> r.guid }) { at, r ->
           val sub = r.parentGuid != null && r.parentGuid in listed
           // Rows come and go on the spatial spring, fading on the fast effects one, as Material lists move.
-          Column(Modifier.padding(start = Space.inset).animateItem(fadeInSpec = fading(Motion.effectsFast()), placementSpec = moving(Motion.spatialDefault()), fadeOutSpec = fading(Motion.effectsFast()))) {
-            ReminderRow(r, here.colour, sub, onTick = { change { engine.reminderTick(r.guid, r.completedAt == null) } }, onOpen = { editing = r })
-            RowDivider(if (sub) 76.dp else 40.dp)
+          Column(Modifier.animateItem(fadeInSpec = fading(Motion.effectsFast()), placementSpec = moving(Motion.spatialDefault()), fadeOutSpec = fading(Motion.effectsFast()))) {
+            ReminderRow(
+              r, here.colour, sub,
+              onTick = { tick(r, at) },
+              onOpen = { editing = r },
+              onFlag = { change { ReminderActions.flag(reminderWrites(engine), r.guid, !r.flagged) } },
+              onDelete = { delete(r) },
+            )
+            RowDivider(Space.inset + if (sub) 76.dp else 40.dp)
           }
         }
       }
@@ -430,8 +524,12 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   }
 
   editing?.let { r ->
-    EditSheet(r, lists, onDismiss = { editing = null }, onSave = { edit -> editing = null; change { engine.reminderEdit(r.guid, edit) } }, onDelete = {
-      editing = null; change { engine.reminderDelete(r.guid) }
+    EditSheet(r, lists, onDismiss = { editing = null }, onSave = { edit ->
+      editing = null
+      if (edit.dueAt != null) dated()
+      change { engine.reminderEdit(r.guid, edit) }
+    }, onDelete = {
+      editing = null; delete(r)
     })
   }
 }
@@ -596,13 +694,37 @@ private fun dueText(context: android.content.Context, r: RItem): String? {
   return if (r.allDay) day else res.getString(R.string.reminders_due_at, day, moment.toLocalTime().format(Clock.time(context)))
 }
 
+/**
+ * One reminder in a list. Swiped from the end it deletes, with Undo; from the start it flags (or
+ * unflags). Long-pressed, the same acts and Details in a menu, as Reminders' rows offer them.
+ */
 @Composable
-private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Unit, onOpen: () -> Unit) {
+private fun ReminderRow(r: RItem, colour: Color, sub: Boolean, onTick: () -> Unit, onOpen: () -> Unit, onFlag: () -> Unit, onDelete: () -> Unit) {
+  var menu by remember { mutableStateOf(false) }
+  val flagLabel = stringResource(if (r.flagged) R.string.reminders_unflag else R.string.reminders_flag)
+  val error = MaterialTheme.colorScheme.error
+  SwipeRow(
+    leading = SwipeAction(R.drawable.ic_flag, flagLabel, Color(Palette.Smart.FLAGGED), onCommit = onFlag),
+    trailing = SwipeAction(R.drawable.ic_trash, stringResource(R.string.action_delete), error, removes = true, onCommit = onDelete),
+  ) {
+    Box(Modifier.background(MaterialTheme.colorScheme.background).padding(start = Space.inset)) {
+      ReminderRowContent(r, colour, sub, onTick, onOpen, onLongPress = { menu = true })
+      DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.reminders_details)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_info), null, Modifier.size(20.dp)) }, onClick = { menu = false; onOpen() })
+        DropdownMenuItem(text = { Text(flagLabel) }, leadingIcon = { Icon(painterResource(R.drawable.ic_flag), null, Modifier.size(20.dp)) }, onClick = { menu = false; onFlag() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = error) }, leadingIcon = { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = error) }, onClick = { menu = false; onDelete() })
+      }
+    }
+  }
+}
+
+@Composable
+private fun ReminderRowContent(r: RItem, colour: Color, sub: Boolean, onTick: () -> Unit, onOpen: () -> Unit, onLongPress: () -> Unit) {
   val done = r.completedAt != null
   val overdue = !done && (r.dueAt ?: Long.MAX_VALUE) < System.currentTimeMillis() / 1000 &&
     !(r.allDay && Instant.ofEpochSecond(r.dueAt ?: 0).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now())
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = if (sub) 36.dp else 0.dp, end = Space.page, top = 12.dp, bottom = 12.dp),
+    Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onLongPress).padding(start = if (sub) 36.dp else 0.dp, end = Space.page, top = 12.dp, bottom = 12.dp),
     verticalAlignment = Alignment.Top,
   ) {
     TickCircle(done, colour, onTick)
@@ -660,37 +782,61 @@ private fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
 
 /**
  * "New Reminder" floating at the foot of a list, over the tab bar and above the keyboard while
- * typing: typed, and Done on the keyboard adds it.
+ * typing: typed, and Done on the keyboard adds it. While it is being typed, a row of chips above
+ * it sets its day (Today, Tomorrow, This Weekend, Next Week) and its flag in one tap each, as
+ * the iPhone's quick toolbar does. In Today, a new reminder is due today unless another day is set.
  */
 @Composable
-private fun QuickAdd(colour: Color, modifier: Modifier, add: (String) -> Unit) {
+private fun QuickAdd(colour: Color, inToday: Boolean, modifier: Modifier, add: (String, LocalDate?, Boolean) -> Unit) {
   var text by remember { mutableStateOf("") }
+  var focused by remember { mutableStateOf(false) }
+  val today = LocalDate.now(ZoneId.systemDefault())
+  var day by remember { mutableStateOf(if (inToday) today else null) }
+  var flagged by remember { mutableStateOf(false) }
   val hint = stringResource(R.string.reminders_new_reminder)
   val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
   val ime = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
   val shape = CircleShape
-  Row(
-    modifier.padding(horizontal = 14.dp).padding(bottom = maxOf(LocalBottomBar.current, ime + 8.dp))
-      .fillMaxWidth().heightIn(min = 52.dp).frost(shape, extras).padding(horizontal = 16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Box(Modifier.size(26.dp).background(colour, CircleShape), contentAlignment = Alignment.Center) {
-      Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = glyphOn(colour), modifier = Modifier.size(16.dp))
+  Column(modifier.padding(horizontal = 14.dp).padding(bottom = maxOf(LocalBottomBar.current, ime + 8.dp)).fillMaxWidth()) {
+    if (focused) {
+      Row(Modifier.fillMaxWidth().padding(bottom = Space.x2), verticalAlignment = Alignment.CenterVertically) {
+        QuickDays(day, Modifier.weight(1f, fill = false)) { day = it }
+        Spacer(Modifier.width(Space.x2))
+        FilterChip(
+          selected = flagged, onClick = { flagged = !flagged }, label = { Text(stringResource(R.string.reminders_flag)) },
+          leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null, tint = if (flagged) Color(Palette.Smart.FLAGGED) else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp)) },
+        )
+      }
     }
-    Spacer(Modifier.width(12.dp))
-    BasicTextField(
-      value = text, onValueChange = { text = it },
-      singleLine = true,
-      textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-      cursorBrush = SolidColor(colour),
-      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
-      keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) { add(text.trim()); text = "" } }),
-      modifier = Modifier.weight(1f).semantics { contentDescription = hint },
-      decorationBox = { field ->
-        if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        field()
-      },
-    )
+    Row(
+      Modifier.fillMaxWidth().heightIn(min = 52.dp).frost(shape, extras).padding(horizontal = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(Modifier.size(26.dp).background(colour, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = glyphOn(colour), modifier = Modifier.size(16.dp))
+      }
+      Spacer(Modifier.width(12.dp))
+      BasicTextField(
+        value = text, onValueChange = { text = it },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(colour),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
+        keyboardActions = KeyboardActions(onDone = {
+          if (text.isNotBlank()) {
+            add(text.trim(), day, flagged)
+            // Ready for the next, as Reminders is: the list's own day again, no flag.
+            text = ""; day = if (inToday) today else null; flagged = false
+          }
+        }),
+        modifier = Modifier.weight(1f).semantics { contentDescription = hint }
+          .onFocusChanged { focused = it.isFocused },
+        decorationBox = { field ->
+          if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          field()
+        },
+      )
+    }
   }
 }
 
@@ -775,6 +921,12 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
       }
       InsetGroup {
         row { ToggleRow(R.drawable.ic_calendar, Color(Palette.Smart.SCHEDULED), stringResource(R.string.reminders_date), hasDate) { hasDate = it } }
+        // A day in one tap, as the iPhone's quick toolbar offers them; a chip again clears the date.
+        row {
+          QuickDays(if (hasDate) day else null, Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4).padding(vertical = Space.x2)) {
+            if (it == null) hasDate = false else { hasDate = true; day = it }
+          }
+        }
         if (hasDate) {
           row {
             Row(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4), horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalAlignment = Alignment.CenterVertically) {

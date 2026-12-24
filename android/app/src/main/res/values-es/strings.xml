@@ -690,4 +690,14 @@
         <item quantity="many">Quedan %1$d minutos</item>
         <item quantity="other">Quedan %1$d minutos</item>
     </plurals>
+    <string name="notes_deleted">Movido a “Eliminado recientemente”</string>
+    <string name="notes_not_deleted">No se ha podido eliminar esta nota.</string>
+    <string name="notes_delete_now_body">Se eliminará en todos tus dispositivos. Esta acción no se puede deshacer.</string>
+    <string name="reminders_deleted">Recordatorio eliminado</string>
+    <string name="reminders_unflag">Quitar indicador</string>
+    <string name="reminders_details">Detalles</string>
+    <string name="reminders_this_weekend">Este fin de semana</string>
+    <string name="reminders_next_week">La próxima semana</string>
+    <string name="alert_in_an_hour">Recordar en 1 hora</string>
+    <string name="alert_tomorrow">Recordar mañana</string>
 </resources>

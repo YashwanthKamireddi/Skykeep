@@ -607,4 +607,14 @@
         <item quantity="one">還剩 1 分鐘</item>
         <item quantity="other">還剩 %1$d 分鐘</item>
     </plurals>
+    <string name="notes_deleted">已移到「最近刪除」</string>
+    <string name="notes_not_deleted">無法刪除此備忘錄。</string>
+    <string name="notes_delete_now_body">它會從你所有裝置上刪除。此動作無法還原。</string>
+    <string name="reminders_deleted">已刪除提醒事項</string>
+    <string name="reminders_unflag">取消標幟</string>
+    <string name="reminders_details">詳細資訊</string>
+    <string name="reminders_this_weekend">本週末</string>
+    <string name="reminders_next_week">下週</string>
+    <string name="alert_in_an_hour">1 小時後提醒我</string>
+    <string name="alert_tomorrow">明天提醒我</string>
 </resources>

@@ -607,4 +607,14 @@
         <item quantity="one">还剩 1 分钟</item>
         <item quantity="other">还剩 %1$d 分钟</item>
     </plurals>
+    <string name="notes_deleted">已移到“最近删除”</string>
+    <string name="notes_not_deleted">无法删除此备忘录。</string>
+    <string name="notes_delete_now_body">它将从您的所有设备上删除。此操作无法撤销。</string>
+    <string name="reminders_deleted">提醒事项已删除</string>
+    <string name="reminders_unflag">取消旗标</string>
+    <string name="reminders_details">详细信息</string>
+    <string name="reminders_this_weekend">本周末</string>
+    <string name="reminders_next_week">下周</string>
+    <string name="alert_in_an_hour">1 小时后提醒我</string>
+    <string name="alert_tomorrow">明天提醒我</string>
 </resources>

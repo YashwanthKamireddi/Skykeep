@@ -648,4 +648,14 @@
         <item quantity="one">Noch 1 Minute</item>
         <item quantity="other">Noch %1$d Minuten</item>
     </plurals>
+    <string name="notes_deleted">In „Zuletzt gelöscht“ bewegt</string>
+    <string name="notes_not_deleted">Diese Notiz konnte nicht gelöscht werden.</string>
+    <string name="notes_delete_now_body">Sie wird auf allen deinen Geräten gelöscht. Das kann nicht widerrufen werden.</string>
+    <string name="reminders_deleted">Erinnerung gelöscht</string>
+    <string name="reminders_unflag">Markierung entfernen</string>
+    <string name="reminders_details">Details</string>
+    <string name="reminders_this_weekend">Dieses Wochenende</string>
+    <string name="reminders_next_week">Nächste Woche</string>
+    <string name="alert_in_an_hour">In 1 Stunde erinnern</string>
+    <string name="alert_tomorrow">Morgen erinnern</string>
 </resources>

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
@@ -173,6 +174,14 @@ abstract class ScreenShots(private val scheme: String) {
   @Test fun noteOpen() {
     app(Tab.Notes)
     tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("14-note")
+  }
+
+  /** The note being typed in: its title, headings, checklist and bullets as they are while reading. */
+  @Test fun noteTyping() {
+    app(Tab.Notes)
+    tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do")
+    rule.onAllNodes(hasSetTextAction()).onLast().performClick()
+    shot("14e-note-typing")
   }
 
   @Test fun noteLocked() {

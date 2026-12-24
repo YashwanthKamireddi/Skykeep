@@ -26,12 +26,17 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-/** What a swipe on a row does: its mark on its colour, its name (for TalkBack), and the act. */
+/**
+ * What a swipe on a row does: its mark on its colour, its name (for TalkBack), and the act.
+ * [removes]: the act takes the row away (Delete), so the row stays swiped out while it leaves
+ * instead of springing back first, and the commit is felt as a confirmation.
+ */
 @Immutable
-class SwipeAction(val icon: Int, val label: String, val colour: Color, val onCommit: () -> Unit)
+class SwipeAction(val icon: Int, val label: String, val colour: Color, val removes: Boolean = false, val onCommit: () -> Unit)
 
 /**
  * A row that swipes, as Mail and Reminders rows do: [leading] from the start edge, [trailing] from
@@ -65,9 +70,15 @@ fun SwipeRow(
     enableDismissFromStartToEnd = leading != null,
     enableDismissFromEndToStart = trailing != null,
     onDismiss = { way ->
-      (if (way == SwipeToDismissBoxValue.StartToEnd) leading else trailing)?.onCommit()
-      // The row comes back; whatever the act removed leaves the list by itself.
-      scope.launch { state.reset() }
+      val action = if (way == SwipeToDismissBoxValue.StartToEnd) leading else trailing
+      if (action?.removes == true) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+      action?.onCommit()
+      // The row comes back; one the act removes leaves the list swiped out, and comes back only
+      // if it is still here a moment later (the act refused).
+      scope.launch {
+        if (action?.removes == true) delay(1_500)
+        state.reset()
+      }
     },
     backgroundContent = {
       val action = when (state.dismissDirection) {
