@@ -2107,7 +2107,6 @@
 /* ---- Settings › iPhone (components/IPhonePane): the iPhone as System Settings' Bluetooth pane
    shows a device. Its line is green only while notifications arrive; every other state is the
    quiet secondary colour, with what to do in its words. */
-.phone-intro { grid-column: 1 / -1; margin: -14px 0 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
 .phone-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .phone-device { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .phone-row { align-items: center; }

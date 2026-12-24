@@ -281,7 +281,6 @@ function ListPage({
       <p className="prefs-title" aria-hidden="true">
         {t("connections.title")}
       </p>
-      <p className="connect-subtitle">{t("connections.subtitle")}</p>
     </div>
   );
   if (readFailed && list === null) {
@@ -707,7 +706,6 @@ function ActivityPage({
         <h3 className="prefs-title" tabIndex={-1} data-page-title>
           {t("connections.activityTitle")}
         </h3>
-        <p className="connect-subtitle">{t("connections.activityKept")}</p>
       </div>
       <div className="connect-filters connect-wide">
         <Picker
