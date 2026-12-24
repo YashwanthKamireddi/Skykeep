@@ -464,6 +464,39 @@ fn a_new_document_saved_again_while_it_uploads() {
     }
 }
 
+/// `rsync -a` and `cp -p`: a file written, given its source's date, and (rsync) renamed into
+/// place. The folder shows that date while it waits and sends it with the file, so Apple files
+/// it under that date and the next rsync finds it unchanged. Before, the date was dropped:
+/// every copy was dated "now" at Apple, and every rsync sent every file again.
+#[test]
+fn a_date_a_program_gives_a_file_is_kept_and_sent() {
+    let cloud = Cloud::with(None);
+    let Some(folder) = Folder::mount(&cloud) else {
+        return;
+    };
+    let when = std::time::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    let scratch = folder.path().join(".copied.txt.Xq81b2");
+    std::fs::write(&scratch, b"copied with its date").unwrap();
+    std::fs::File::open(&scratch)
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+    let path = folder.path().join("copied.txt");
+    std::fs::rename(&scratch, &path).unwrap();
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().modified().unwrap(),
+        when,
+        "shown at its date while it waits"
+    );
+    folder.settle();
+    assert_eq!(
+        cloud.file("copied.txt").and_then(|f| f.modified_at),
+        Some(1_600_000_000),
+        "filed at Apple under its date; Apple heard {:?}",
+        cloud.log()
+    );
+}
+
 /// A file read back right after its save reached Apple holds that save, while Apple's listing
 /// still shows the version before it (#593): the folder never goes back to a version this
 /// computer has written past. Before, it showed and served the old bytes until the listing

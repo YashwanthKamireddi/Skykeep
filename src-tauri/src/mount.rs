@@ -72,6 +72,9 @@ async fn context(
 /// (a name or a size Drive won't take, someone else's share) is; Drive busy, the network, a
 /// sign-in to renew are of the moment, and the folder tries again.
 fn failed(e: quince_icloud::Error) -> quince_vfs::Failed {
+    if matches!(e, quince_icloud::Error::NotFound) {
+        return quince_vfs::Failed::gone(e.to_string());
+    }
     let settled =
         matches!(e, quince_icloud::Error::Refused(_)) && !quince_icloud::drive::transient(&e);
     if settled {

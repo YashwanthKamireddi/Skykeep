@@ -108,6 +108,9 @@ pub type Fut<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 pub struct Failed {
     pub reason: String,
     pub settled: bool,
+    /// Apple answered that the file is not there (deleted on another device): its own answer,
+    /// never a guess from a request that failed on the way.
+    pub gone: bool,
 }
 
 impl Failed {
@@ -117,6 +120,17 @@ impl Failed {
         Failed {
             reason: reason.into(),
             settled: true,
+            gone: false,
+        }
+    }
+
+    /// Apple has no such file: it was deleted elsewhere.
+    #[must_use]
+    pub fn gone(reason: impl Into<String>) -> Failed {
+        Failed {
+            reason: reason.into(),
+            settled: false,
+            gone: true,
         }
     }
 }
@@ -127,6 +141,7 @@ impl From<String> for Failed {
         Failed {
             reason,
             settled: false,
+            gone: false,
         }
     }
 }

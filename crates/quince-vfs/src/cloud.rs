@@ -266,14 +266,38 @@ impl CloudFolder {
             // unless it holds a change of ours not yet sent, or this computer sent it a moment
             // ago and the listing is behind (#593).
             if !at_apple.contains(id.as_str()) && in_sync(path) && !wrote.just_sent(id) {
-                let _ = if path.is_dir() {
-                    std::fs::remove_dir_all(path)
+                if !path.is_dir() {
+                    let _ = std::fs::remove_file(path);
+                } else if all_in_sync(path) {
+                    let _ = std::fs::remove_dir_all(path);
                 } else {
-                    std::fs::remove_file(path)
-                };
+                    // A folder's own in-sync mark says nothing of what is in it: a file made in
+                    // it and not sent yet is a plain file that exists nowhere else. The folder
+                    // stays, with everything in it, rather than take that file with it.
+                    crate::note_about(
+                        "a folder deleted at Apple was kept here: it holds files not sent yet",
+                        &path.display().to_string(),
+                    );
+                }
             }
         }
     }
+}
+
+/// Whether everything inside `dir`, all the way down, is a placeholder in sync with Apple: only
+/// then is nothing lost by deleting it. A file or folder that can't be read counts as not.
+fn all_in_sync(dir: &Path) -> bool {
+    let Ok(mut entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.all(|entry| {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        let path = entry.path();
+        let synced = placeholder_state(&path).is_some_and(|(s, _)| s == CF_IN_SYNC_STATE_IN_SYNC);
+        synced && (!entry.file_type().is_ok_and(|t| t.is_dir()) || all_in_sync(&path))
+    })
 }
 
 /// What a folder's items are, in one number: their ids, names, sizes and versions.

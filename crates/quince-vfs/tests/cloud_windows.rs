@@ -161,8 +161,16 @@ fn explorer_lists_and_opens_icloud_drive() {
     sub.parent_id = Some(ROOT.into());
     root.push(sub.clone());
     let inner = vec![file("in", "inside", "bin", 70_000)];
-    let tree: HashMap<String, Vec<DriveItem>> =
-        [(ROOT.to_string(), root), (sub.drivewsid.clone(), inner)].into();
+    let mut gone = sub.clone();
+    gone.drivewsid = "FOLDER::com.apple.CloudDocs::gone".into();
+    gone.name = "Gone".into();
+    root.push(gone.clone());
+    let tree: HashMap<String, Vec<DriveItem>> = [
+        (ROOT.to_string(), root),
+        (sub.drivewsid.clone(), inner),
+        (gone.drivewsid.clone(), vec![file("g", "g", "bin", 10)]),
+    ]
+    .into();
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -311,6 +319,33 @@ fn explorer_lists_and_opens_icloud_drive() {
             .unwrap()
             .len(),
         5000
+    );
+
+    // Two folders deleted at Apple: one holding only what Apple has goes from here; one holding
+    // a file made here and not sent yet stays, with that file, which exists nowhere else.
+    assert_eq!(dir(&place.join("Gone")), ["g.bin"]);
+    cmd("echo unsent> Trip\\unsent.txt");
+    library
+        .lock()
+        .unwrap()
+        .get_mut(ROOT)
+        .unwrap()
+        .retain(|i| i.name != "Trip" && i.name != "Gone");
+    folder.refresh(ROOT);
+    let listed = dir(&place);
+    assert!(
+        !listed.contains(&"Gone".to_string()),
+        "Gone still in {listed:?}"
+    );
+    assert!(
+        listed.contains(&"Trip".to_string()),
+        "Trip was deleted with a file not sent yet in it: {listed:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(place.join("Trip").join("unsent.txt"))
+            .unwrap()
+            .trim(),
+        "unsent"
     );
 
     cmd("echo hello> new.txt");

@@ -191,10 +191,12 @@ impl Remote for PhoneRemote {
     fn replace(&self, item: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
         let (item, path) = (item.clone(), path.to_path_buf());
         let me = self.clone();
-        quince_vfs::sends(async move {
+        Box::pin(async move {
             let len = tokio::fs::metadata(&path).await.map_or(0, |m| m.len());
             let was = item.size.and_then(|s| u64::try_from(s).ok()).unwrap_or(0);
-            me.room_for(len.saturating_sub(was)).await?;
+            me.room_for(len.saturating_sub(was))
+                .await
+                .map_err(quince_vfs::Failed::from)?;
             let progress: quince_icloud::drive::Progress = Arc::new(|_, _| {});
             match quince_icloud::drive::replace_contents(
                 &me.http,
@@ -211,7 +213,11 @@ impl Remote for PhoneRemote {
                 Ok(now) => Ok(Some(now)),
                 // Changed on another device first: nothing written; the write-back keeps both.
                 Err(quince_icloud::Error::Conflict) => Ok(None),
-                Err(e) => Err(e.to_string()),
+                // Deleted on another device: Apple's own answer, so the save goes as a new file.
+                Err(e @ quince_icloud::Error::NotFound) => {
+                    Err(quince_vfs::Failed::gone(e.to_string()))
+                }
+                Err(e) => Err(e.to_string().into()),
             }
         })
     }

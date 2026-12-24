@@ -61,6 +61,14 @@ pub fn item(id: &str, name: &str, size: usize, etag: &str) -> DriveItem {
     }
 }
 
+/// The date a file sent is filed under at Apple: the file's own, as add_file and modify_file
+/// take it ("mtime", quince_icloud::drive), in whole seconds as the library lists it.
+fn date_of(path: &Path) -> Option<i64> {
+    let at = std::fs::metadata(path).ok()?.modified().ok()?;
+    let secs = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    i64::try_from(secs).ok()
+}
+
 impl Cloud {
     /// Apple with `doc` holding `BEFORE` (when given), and `Other.txt`, the library in step.
     pub fn with(doc: Option<&str>) -> Arc<Cloud> {
@@ -206,6 +214,7 @@ impl Remote for Apple {
 
     fn upload(&self, _folder: &DriveItem, path: &Path) -> quince_vfs::Sends<DriveItem> {
         let bytes = std::fs::read(path).unwrap();
+        let dated = date_of(path);
         let name = path.file_name().unwrap().to_str().unwrap().to_string();
         let (cloud, slow) = (Arc::clone(&self.0), *self.0.slow.lock().unwrap());
         quince_vfs::sends(async move {
@@ -220,12 +229,13 @@ impl Remote for Apple {
             }
             cloud.said(format!("upload {filed}"));
             let n = cloud.etag();
-            let made = item(
+            let mut made = item(
                 &format!("FILE::com.apple.CloudDocs::up-{n}"),
                 &filed,
                 bytes.len(),
                 &n,
             );
+            made.modified_at = dated;
             cloud.put(made.clone(), &bytes);
             Ok(made)
         })
@@ -235,6 +245,7 @@ impl Remote for Apple {
     /// OP_LOCK_FAILURE) when the file is at another by the time the write lands.
     fn replace(&self, it: &DriveItem, path: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
         let bytes = std::fs::read(path).unwrap();
+        let dated = date_of(path);
         let (cloud, it, slow) = (
             Arc::clone(&self.0),
             it.clone(),
@@ -257,6 +268,7 @@ impl Remote for Apple {
             }
             now.etag = Some(etag);
             now.size = Some(bytes.len() as i64);
+            now.modified_at = dated;
             let now = now.clone();
             drop(files);
             cloud
