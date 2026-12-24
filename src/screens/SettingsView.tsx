@@ -1,6 +1,5 @@
 import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
-import { onWindows } from "../lib/platform";
 import { ConfirmSheet } from "../components/Confirm";
 import { toast, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
@@ -172,7 +171,6 @@ function SignOutSheet({
 function FolderRow({
   app,
   label,
-  off,
   folder,
   busy,
   line,
@@ -183,7 +181,6 @@ function FolderRow({
 }: {
   app: string;
   label: string;
-  off: string;
   folder: DriveFolder | null;
   /** Why the folder's state couldn't be read, when it couldn't: said, never a switch left grey. */
   unread?: string | null;
@@ -204,9 +201,11 @@ function FolderRow({
       <AppMark app={app} />
       <span className="settings-label settings-stack">
         {label}
-        <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on || folder?.chosen ? folder.path : undefined}>
-          {problem ?? (folder?.on ? line(folder) : folder?.chosen ? t("settings.folderGoesIn", { path: folder.path }) : off)}
-        </span>
+        {(problem || folder?.on || folder?.chosen) && (
+          <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on || folder?.chosen ? folder.path : undefined}>
+            {problem ?? (folder?.on ? line(folder) : t("settings.folderGoesIn", { path: folder!.path }))}
+          </span>
+        )}
         {folder?.left && <span className="settings-hint">{t("settings.folderLeftAt", { path: folder.left })}</span>}
       </span>
       <button
@@ -355,7 +354,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
   const driveLine = !state
     ? ""
     : !state.drive
-      ? t("settings.notInBackup")
+      ? ""
       : state.driveRunning
         ? state.driveFilesTotal > 0
           ? t("settings.driveFilesOfTotal", {
@@ -384,9 +383,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
                   {t("common.showInFolder")}
                 </button>
               </>
-            ) : (
-              t("settings.backupHint")
-            )}
+            ) : null}
           </span>
         </span>
         <button className="quiet" onClick={() => void choose()} disabled={!state}>
@@ -418,7 +415,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
           {t("settings.includeShared")}
           <span className="settings-hint" aria-live="polite">
             {!state?.shared
-              ? t("settings.sharedHint")
+              ? null
               : on && state.sharedTotal > 0
                 ? t(`settings.sharedProgress${plural(state.sharedTotal)}`, {
                     copied: state.sharedCopied.toLocaleString(),
@@ -486,15 +483,17 @@ function ExportRow({ onError }: { onError: (m: string) => void }) {
         : t("common.gettingReady")
     : state.phase === "done"
       ? t("settings.exportedTo", { folder: folderName(state.path) })
-      : t("settings.exportCopyHint");
+      : "";
   return (
     <div className="settings-row is-stacked" aria-label={t("settings.exportCopy")} role="group">
       <div className="settings-row-line" style={{ alignItems: "center" }}>
         <span className="settings-label settings-stack">
           {t("settings.exportCopy")}
-          <span className="settings-hint" aria-live="polite" title={state.phase === "done" ? state.path : undefined}>
-            {hint}
-          </span>
+          {hint && (
+            <span className="settings-hint" aria-live="polite" title={state.phase === "done" ? state.path : undefined}>
+              {hint}
+            </span>
+          )}
         </span>
         {state.phase === "done" && !running && (
           <button className="quiet" onClick={() => void exportApi.reveal().catch((e) => onError(messageOf(e)))}>
@@ -965,7 +964,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   <FolderRow
                     app="drivews"
                     label={t("settings.driveFolder")}
-                    off={onWindows ? t("settings.driveFolderExplorerHint") : t("settings.driveFolderFilesHint")}
                     folder={folder}
                     busy={folderBusy}
                     line={(f) => folderState(words, f)}
@@ -982,7 +980,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   <FolderRow
                     app="photos"
                     label={t("settings.photosFolder")}
-                    off={t("settings.photosFolderHint")}
                     folder={photosFolder}
                     busy={photosBusy}
                     line={(f) => f.path}
@@ -1009,9 +1006,11 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <div className="settings-row">
                 <span className="settings-label settings-stack">
                   {t("settings.cachedPictures")}
-                  <span className="settings-hint" aria-live="polite">
-                    {freed != null ? t("settings.clearedHint", { size: size(words, freed) }) : t("settings.cachedPicturesHint")}
-                  </span>
+                  {freed != null && (
+                    <span className="settings-hint" aria-live="polite">
+                      {t("settings.clearedHint", { size: size(words, freed) })}
+                    </span>
+                  )}
                 </span>
                 {local && local.clearable >= MB && <span className="settings-value">{size(words, local.clearable)}</span>}
                 <button className="quiet" onClick={clearPictures} disabled={!local || clearing || local.clearable < MB}>
@@ -1094,13 +1093,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <div className="settings-row">
                   <span className="settings-label settings-stack">
                     {t("settings.openAtLogin")}
-                    <span className="settings-hint">
-                      {login?.elsewhere
-                        ? login.elsewhere
-                        : login?.on && !login.honoured
-                          ? t("settings.openAtLoginUnsupported")
-                          : t("settings.openAtLoginDesc")}
-                    </span>
+                    {(login?.elsewhere || (login?.on && !login.honoured)) && (
+                      <span className="settings-hint">{login.elsewhere ?? t("settings.openAtLoginUnsupported")}</span>
+                    )}
                     {login?.on && !login.honoured && <code className="settings-command">{login.command}</code>}
                   </span>
                   <button
@@ -1132,9 +1127,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <div className="settings-row">
                   <span className="settings-label settings-stack">
                     {t("settings.startInTray")}
-                    <span className="settings-hint">
-                      {login.startInTray !== false ? t("settings.startInTrayDesc") : t("settings.startInTrayOpen")}
-                    </span>
                   </span>
                   <button
                     className="switch"
@@ -1198,7 +1190,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <div className="settings-row">
                 <span className="settings-label settings-stack">
                   {t("report.row")}
-                  <span className="settings-hint">{t("report.rowHint")}</span>
                 </span>
                 <button className="quiet" aria-label={t("report.row")} onClick={() => setReporting(true)}>
                   {t("common.open")}
@@ -1208,7 +1199,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <div className="settings-row">
                 <span className="settings-label settings-stack">
                   {t("settings.githubRepo")}
-                  <span className="settings-hint">{t("settings.githubRepoHint")}</span>
                 </span>
                 <a className="quiet" href="https://github.com/YashwanthKamireddi/Skykeep" target="_blank" rel="noreferrer">
                   {t("common.open")}
@@ -1318,7 +1308,6 @@ function ZoomRow() {
     <div className="settings-row">
       <span className="settings-label settings-stack">
         {t("settings.zoom")}
-        <span className="settings-hint">{t("settings.zoomHint")}</span>
       </span>
       <div className="segmented" role="group" aria-label={t("settings.zoom")}>
         <button className="segment" aria-label={t("settings.zoomOut")} disabled={at <= 0} onClick={() => stepZoom(-1)}>
@@ -1733,7 +1722,6 @@ function UpdatesGroup() {
             <div className="settings-row">
               <span className="settings-label settings-stack">
                 {t("settings.checkUpdatesAuto")}
-                <span className="settings-hint">{t("settings.checkUpdatesAutoHint")}</span>
               </span>
               <button
                 className="switch"

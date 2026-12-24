@@ -110,7 +110,6 @@ export function IPhonePane() {
 
   return (
     <>
-      <p className="phone-intro">{t("phone.subtitle")}</p>
       {/* One column, as System Settings' Bluetooth pane: the switch, then the device under it. */}
       <div className="phone-column">
         <div className="settings-group">
@@ -261,7 +260,6 @@ export function IPhonePane() {
             <div className="settings-row">
               <span className="settings-label settings-stack">
                 {t("phone.previews")}
-                <span className="settings-hint">{t("phone.previewsHint")}</span>
               </span>
               <button
                 className="switch"
@@ -281,7 +279,6 @@ export function IPhonePane() {
           <div className="settings-row">
             <span className="settings-label settings-stack">
               {t("phone.inbox.title")}
-              <span className="settings-hint">{t("phone.inbox.hint")}</span>
             </span>
             <button
               className="switch"
