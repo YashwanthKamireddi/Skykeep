@@ -142,7 +142,7 @@ private sealed interface NPlace {
  * and is sent behind; a note's formatting is kept by the engine whatever is typed.
  */
 @Composable
-fun NotesPage(engine: AccountInterface, ask: AppLaunch? = null, onAsked: () -> Unit = {}) {
+fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var place by rememberSaveable(stateSaver = NPlaceSaver) { mutableStateOf<NPlace>(NPlace.Folders) }

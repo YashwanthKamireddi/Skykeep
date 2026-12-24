@@ -26,25 +26,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.quince_mobile.AccountInterface
-import uniffi.quince_mobile.DItem
-import uniffi.quince_mobile.KCopy
 import uniffi.quince_mobile.KKind
 import uniffi.quince_mobile.KPhoto
 import uniffi.quince_mobile.PSize
 
 /**
- * Copies kept where other apps see them (#590), as iCloud for Windows keeps them on a PC, when
- * the person turns them on (off by default): each photo's and film's original in
- * Pictures/Skykeep, where the gallery and every app's picker find it, and each iCloud Drive file
- * in Download/Skykeep, in its folders. Written through MediaStore as this app's own files, so no
- * storage permission is asked for.
+ * Copies of photos kept where other apps see them (#590), as iCloud for Windows keeps them on a
+ * PC, when the person turns them on (off by default): each photo's and film's original in
+ * Pictures/Skykeep, where the gallery and every app's picker find it. Written through MediaStore
+ * as this app's own files, so no storage permission is asked for.
  *
- * Kept up to date as iCloud changes: new photos after each Photos sync, Drive gone through every
- * few hours (Drive has no sync of its own here), a file changed in iCloud written again in
- * place, one moved or renamed moved with it. Never deleted from here: a copy stays when its photo
- * or file is deleted in iCloud, and one the person deletes on the phone is not made again (until
+ * New photos are copied after each Photos sync. Never deleted from here: a copy stays when its
+ * photo is deleted in iCloud, and one the person deletes on the phone is not made again (until
  * the setting is turned off and on, which brings every missing copy back). The engine keeps the
  * record of what was copied where (keep.rs), so nothing is copied twice.
+ *
+ * iCloud Drive files were once kept here too, in Download/Skykeep. That is gone: the Files app
+ * already opens and saves them both ways (DriveProvider), and a one-way copy wrote over the
+ * person's own edits. Copies made then are the person's files and stay where they are.
  *
  * Its own WorkManager work, on Wi-Fi (or any unmetered network), never with the battery or
  * storage low, and never filling the phone: it stops with [SPARE_BYTES] still free. A run stops
@@ -56,7 +55,7 @@ object KeepCopies {
   /** How long one run copies before it hands over to the next. */
   private const val BUDGET_MS = 9L * 60 * 1000
 
-  /** How often a run comes on its own: iCloud Drive is gone through at most this often. */
+  /** How often a run comes on its own, for photos a run after a sync didn't reach. */
   private const val EVERY_HOURS = 6L
 
   /** Room always left free on the phone: copies stop before they would take it. */
@@ -64,22 +63,17 @@ object KeepCopies {
 
   /** Where the copies go, as MediaStore names folders. */
   private val PICTURES = "${android.os.Environment.DIRECTORY_PICTURES}/Skykeep/"
-  private val DOWNLOADS = "${android.os.Environment.DIRECTORY_DOWNLOADS}/Skykeep/"
 
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-  private fun key(kind: KKind) = if (kind == KKind.PHOTOS) "photos" else "drive"
-
-  fun on(context: Context, kind: KKind) = prefs(context).getBoolean(key(kind), false)
+  fun on(context: Context) = prefs(context).getBoolean("photos", false)
 
   /**
    * Turned on or off. Turned on, every copy the record has that is no longer on the phone is let
    * go of first, so the run makes it again: turning it on means every copy is there.
    */
-  fun set(context: Context, kind: KKind, on: Boolean) {
-    prefs(context).edit().putBoolean(key(kind), on).apply {
-      if (on) putBoolean("recheck-${key(kind)}", true).putLong("drive-walked", 0)
-    }.commit()
+  fun set(context: Context, on: Boolean) {
+    prefs(context).edit().putBoolean("photos", on).apply { if (on) putBoolean("recheck-photos", true) }.commit()
     schedule(context)
     if (on) Work.scope.launch { now(context) }
   }
@@ -96,11 +90,11 @@ object KeepCopies {
     .setRequiresStorageNotLow(true)
     .build()
 
-  /** The work made to match the settings: a run every few hours while either is on; none when both are off. */
+  /** The work made to match the setting: a run every few hours while it is on; none when it is off. */
   fun schedule(context: Context) {
     val tag = tag(context) ?: return
     val manager = WorkManager.getInstance(context)
-    if (!on(context, KKind.PHOTOS) && !on(context, KKind.DRIVE)) {
+    if (!on(context)) {
       for (kind in listOf("keep-copies", "keep-copies-every")) manager.cancelUniqueWork(Work.name(kind, tag))
       return
     }
@@ -115,7 +109,7 @@ object KeepCopies {
 
   /** A run as soon as the conditions allow (after a Photos sync, a setting turned on), once more after one running now. */
   suspend fun now(context: Context) {
-    if (!on(context, KKind.PHOTOS) && !on(context, KKind.DRIVE)) return
+    if (!on(context)) return
     val tag = tag(context) ?: return
     val request = OneTimeWorkRequestBuilder<KeepCopiesWorker>()
       .setInputData(workDataOf("tag" to tag))
@@ -174,19 +168,17 @@ object KeepCopies {
   }
 
   /**
-   * One run: photos first (the newest first), then iCloud Drive when it is due. `online`: whether
-   * copying may go on over the network the phone is on now.
+   * One run, the newest photos first. `online`: whether copying may go on over the network the
+   * phone is on now.
    */
   fun run(context: Context, engine: AccountInterface, until: Long, stopped: () -> Boolean, online: () -> Boolean = { unmetered(context) }): Ended {
     // Copies a run killed part-way left in the cache: let go of before any new one is fetched.
     File(context.cacheDir, "keep").listFiles()?.forEach { it.delete() }
-    // Each kind stops between copies once it is turned off, not at the end of a run of minutes.
-    fun budget(kind: KKind) = Budget(until, { stopped() || !on(context, kind) }, online)
-    val p = prefs(context)
-    val photos = if (on(context, KKind.PHOTOS)) keepPhotos(context, engine, budget(KKind.PHOTOS)) else Ended.Done
-    val drive = if (photos == Ended.Done && on(context, KKind.DRIVE)) keepDrive(context, engine, budget(KKind.DRIVE)) else photos
-    p.edit().putBoolean("full", drive == Ended.Full).apply()
-    return drive
+    if (!on(context)) return Ended.Done
+    // Stops between copies once it is turned off, not at the end of a run of minutes.
+    val ended = keepPhotos(context, engine, Budget(until, { stopped() || !on(context) }, online))
+    prefs(context).edit().putBoolean("full", ended == Ended.Full).apply()
+    return ended
   }
 
   /** The copies made here still on the phone, in `collection` under `folder`: each one's address, with where it is now. */
@@ -206,21 +198,19 @@ object KeepCopies {
 
   private val images get() = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
   private val videos get() = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-  private val downloads get() = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
   /** Copies the record has that the phone no longer does, let go of (once, after the setting is turned on). */
-  private fun recheck(context: Context, engine: AccountInterface, kind: KKind, here: Set<String>) {
+  private fun recheck(context: Context, engine: AccountInterface, here: Set<String>) {
     val p = prefs(context)
-    val flag = "recheck-${key(kind)}"
-    if (!p.getBoolean(flag, false)) return
-    val gone = engine.keepCopies(kind).filter { it.uri !in here }.map { it.item }
-    if (gone.isNotEmpty()) engine.keepForget(kind, gone)
-    p.edit().putBoolean(flag, false).apply()
+    if (!p.getBoolean("recheck-photos", false)) return
+    val gone = engine.keepCopies(KKind.PHOTOS).filter { it.uri !in here }.map { it.item }
+    if (gone.isNotEmpty()) engine.keepForget(KKind.PHOTOS, gone)
+    p.edit().putBoolean("recheck-photos", false).apply()
   }
 
   private fun keepPhotos(context: Context, engine: AccountInterface, budget: Budget): Ended {
     val resolver = context.contentResolver
-    recheck(context, engine, KKind.PHOTOS, owned(resolver, images, PICTURES).keys + owned(resolver, videos, PICTURES).keys)
+    recheck(context, engine, owned(resolver, images, PICTURES).keys + owned(resolver, videos, PICTURES).keys)
     // Photos that couldn't be copied this run (no original at Apple, a moment's failure): left for the next.
     val skip = ArrayList<String>()
     while (true) {
@@ -255,80 +245,8 @@ object KeepCopies {
   }
 
   /**
-   * iCloud Drive gone through, folder by folder from the top, read fresh from Apple: each file
-   * new to the phone copied, each changed in iCloud written again in place, each moved or
-   * renamed moved with it. At most every few hours, unless the last walk was cut short.
-   */
-  private fun keepDrive(context: Context, engine: AccountInterface, budget: Budget): Ended {
-    val p = prefs(context)
-    val walked = p.getLong("drive-walked", 0)
-    if (System.currentTimeMillis() - walked < TimeUnit.HOURS.toMillis(EVERY_HOURS) - TimeUnit.MINUTES.toMillis(15)) return Ended.Done
-    val resolver = context.contentResolver
-    val here = owned(resolver, downloads, DOWNLOADS)
-    recheck(context, engine, KKind.DRIVE, here.keys)
-    val records = engine.keepCopies(KKind.DRIVE).associateBy { it.item }
-    // A walk cut short (out of time) goes on from the folders the last run read from Apple, kept
-    // in the library: only those it never reached are asked for, not the whole Drive again.
-    val resumed = p.getLong("drive-walk-started", 0) > walked
-    if (!resumed) p.edit().putLong("drive-walk-started", System.currentTimeMillis()).apply()
-    val folders = ArrayDeque(listOf(engine.driveRoot() to DOWNLOADS))
-    while (folders.isNotEmpty()) {
-      budget.stop(0)?.let { return it }
-      val (folder, at) = folders.removeFirst()
-      for (item in engine.driveChildren(folder, !resumed)) {
-        if (item.folder) { folders += item.id to "$at${publicName(item.name)}/"; continue }
-        budget.stop(item.size)?.let { return it }
-        try {
-          keepFile(context, engine, item, at, records[item.id], here)
-        } catch (x: Exception) {
-          if (!x.fromEngine() && x !is java.io.IOException && x !is IllegalStateException && x !is SecurityException) throw x
-          android.util.Log.w("Skykeep", "A Drive file's copy wasn't made this time: ${x.javaClass.simpleName}")
-        }
-      }
-    }
-    p.edit().putLong("drive-walked", System.currentTimeMillis()).apply()
-    return Ended.Done
-  }
-
-  /** One Drive file kept: copied when new, written again when changed in iCloud, moved when moved. */
-  private fun keepFile(context: Context, engine: AccountInterface, item: DItem, at: String, kept: KCopy?, here: Map<String, Placed>) {
-    val resolver = context.contentResolver
-    val name = publicName(item.name)
-    if (kept == null) {
-      val staged = staged(context, item.id)
-      try {
-        engine.driveDownload(item.id, staged.path)
-        val uri = insert(resolver, downloads, at, name, mimeOf(name, false), staged, null)
-        engine.keepDone(KKind.DRIVE, item.id, uri.toString(), staged.length(), item.etag)
-      } finally {
-        staged.delete()
-      }
-      return
-    }
-    // Deleted on the phone by the person: left deleted.
-    val placed = here[kept.uri] ?: return
-    val uri = Uri.parse(kept.uri)
-    if (kept.version != item.etag) {
-      val staged = staged(context, item.id)
-      try {
-        engine.driveDownload(item.id, staged.path)
-        resolver.openOutputStream(uri, "wt")?.use { out -> staged.inputStream().use { it.copyTo(out) } } ?: throw java.io.IOException("not writable")
-        engine.keepDone(KKind.DRIVE, item.id, kept.uri, staged.length(), item.etag)
-      } finally {
-        staged.delete()
-      }
-    }
-    if (placed.folder != at || placed.name != name) {
-      resolver.update(uri, ContentValues().apply {
-        put(MediaStore.MediaColumns.RELATIVE_PATH, at)
-        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-      }, null, null)
-    }
-  }
-
-  /**
-   * A name from iCloud (its owner's, or whoever shared it) made one plain, visible name in shared
-   * storage: no slash, never hidden (a leading dot), never empty.
+   * A photo's name from iCloud (its owner's, or whoever shared it) made one plain, visible name in
+   * shared storage: no slash, never hidden (a leading dot), never empty.
    */
   private fun publicName(name: String): String = DriveFiles.safeName(name).trimStart('.').ifEmpty { "file" }
 
@@ -366,6 +284,12 @@ object KeepCopies {
 /** One run of keeping copies, for the account it was asked for only. */
 class KeepCopiesWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
+    // Turned off since (or work left from when iCloud Drive was kept too): the work goes, and
+    // Apple isn't asked anything.
+    if (!KeepCopies.on(applicationContext)) {
+      KeepCopies.schedule(applicationContext)
+      return Result.success()
+    }
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(applicationContext)
     // Signed out, or another Apple Account signed in since: nobody else's iCloud is copied here.
     val tag = inputData.getString("tag")
@@ -382,7 +306,7 @@ class KeepCopiesWorker(context: Context, params: WorkerParameters) : CoroutineWo
         withContext(Dispatchers.IO) { KeepCopies.run(applicationContext, engine, until, { isStopped }) }
       }
     } catch (x: Exception) {
-      // Apple out of reach mid-way (a Drive folder that couldn't be read): tried again later.
+      // Apple out of reach mid-way: tried again later.
       if (!x.fromEngine()) throw x
       return Result.retry()
     }

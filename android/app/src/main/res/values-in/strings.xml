@@ -3,10 +3,6 @@
     <string name="send_to_iphone">Kirim ke iPhone</string>
     <string name="widget_reminders_name">Pengingat</string>
     <string name="widget_reminders_description">Lihat, selesaikan, dan tambahkan pengingat iCloud dari layar utama</string>
-    <string name="widget_quick_add_name">Pengingat Cepat</string>
-    <string name="widget_quick_add_description">Tambahkan pengingat iCloud baru dengan sekali ketuk dan lihat jumlah yang belum selesai</string>
-    <string name="widget_agenda_name">Agenda</string>
-    <string name="widget_agenda_description">Acara mendatang dari kalender iCloud Anda yang disinkronkan</string>
 
     <string name="app_notes">Catatan</string>
     <string name="app_reminders">Pengingat</string>
@@ -46,7 +42,6 @@
     <string name="day_today">Hari Ini</string>
     <string name="day_tomorrow">Besok</string>
     <string name="day_yesterday">Kemarin</string>
-    <string name="all_day">Seharian</string>
 
     <!-- Home, setup, sign-in and settings -->
     <string name="main_sentences">%1$s %2$s</string>
@@ -161,7 +156,6 @@
     <string name="keep_section">Salinan di Ponsel Ini</string>
     <string name="keep_photos">Foto dan Video</string>
     <string name="keep_photos_detail">Setiap file asli di Pictures/Skykeep, tempat galeri dan app lain menemukannya.</string>
-    <string name="keep_drive_detail">Setiap file di Download/Skykeep, dalam foldernya, diperbarui saat berubah di iCloud.</string>
     <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
     <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
     <plurals name="keep_photos_progress">
@@ -484,11 +478,9 @@
     <string name="widget_list_scheduled">Terjadwal</string>
     <string name="widget_list_flagged">Ditandai</string>
     <string name="widget_day_and_time">%1$s, %2$s</string>
-    <string name="widget_event_no_title">(Tanpa judul)</string>
     <string name="widget_new_reminder">Pengingat baru</string>
     <string name="widget_untitled_reminder">Pengingat Baru</string>
     <string name="widget_new_reminder_title">Pengingat Baru</string>
-    <string name="widget_add_reminder">Tambah pengingat</string>
     <string name="widget_reminders_signed_out">Masuk ke Skykeep untuk melihat pengingat iCloud Anda.</string>
     <string name="widget_nothing_due_today">Tidak ada yang jatuh tempo hari ini</string>
     <string name="widget_no_reminders">Tidak ada pengingat</string>
@@ -500,19 +492,6 @@
     <string name="widget_due_repeats">%1$s · Berulang</string>
     <string name="widget_open_skykeep">Buka Skykeep</string>
     <string name="widget_sign_in_title">Masuk ke Skykeep</string>
-    <string name="widget_sign_in_for_reminders">Masuk untuk melihat pengingat</string>
-    <plurals name="widget_open_count">
-    <item quantity="other">%1$d belum selesai</item>
-    </plurals>
-    <plurals name="widget_today_count">
-    <item quantity="other">%1$d hari ini</item>
-    </plurals>
-    <string name="widget_new_event">Acara baru</string>
-    <string name="widget_agenda_signed_out">Acara iCloud Anda yang disinkronkan akan muncul di sini.</string>
-    <string name="widget_calendar_access_title">Perlu akses kalender</string>
-    <string name="widget_calendar_access_text">Izinkan Kalender di Skykeep agar acara Anda muncul di sini.</string>
-    <string name="widget_no_upcoming">Tidak ada acara mendatang</string>
-    <string name="widget_nothing_scheduled">Tidak ada jadwal dalam 7 hari ke depan.</string>
     <string name="widget_choose_list">Pilih Daftar Pengingat</string>
     <string name="widget_smart_lists">Daftar Pintar</string>
     <string name="widget_my_lists">Daftar Saya</string>
@@ -536,16 +515,6 @@
     <string name="widget_preview_project_note">Periksa folder bersama</string>
     <string name="widget_preview_dentist">Telepon dokter gigi</string>
     <string name="widget_preview_due">Hari Ini, 17.30</string>
-    <string name="widget_preview_standup">Rapat pagi</string>
-    <string name="widget_preview_room">Ruang Rapat</string>
-    <string name="widget_preview_work">Kerja</string>
-    <string name="widget_preview_lunch">Istirahat makan siang</string>
-    <string name="widget_preview_personal">Pribadi</string>
-    <string name="widget_preview_milestone">Tonggak proyek</string>
-    <string name="widget_preview_agenda_title">Agenda Hari Ini</string>
-    <string name="widget_preview_standup_time">09.30–10.00</string>
-    <string name="widget_preview_lunch_time">13.00–14.00</string>
-    <string name="widget_preview_open_summary">Semua · 8 belum selesai</string>
 
     <string name="sync_channel_syncing">Sinkronisasi</string>
     <string name="sync_channel_syncing_description">Ditampilkan saat Skykeep menyinkronkan dengan iCloud, hanya jika Android memintanya</string>
@@ -618,14 +587,6 @@
     <string name="sync_event_repeat_refused">%1$s Ubah pengulangannya ke yang dapat disimpan iCloud, lalu acara ini akan dikirim.</string>
     <string name="sync_event_not_icloud">Kalender acara ini bukan kalender iCloud.</string>
     <string name="signout_calendar_copy">%1$s (salinan)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep Catatan</string>
-    <string name="launcher_reminders">Skykeep Pengingat</string>
-    <string name="launcher_photos">Skykeep Foto</string>
-    <string name="launcher_drive">Skykeep Drive</string>
-    <string name="launcher_each">Tampilkan setiap aplikasi di laci aplikasi</string>
-    <string name="launcher_each_detail">Nonaktif: hanya ikon Skykeep yang tersisa, dengan setiap aplikasi di dalamnya.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Laporkan Masalah</string>

@@ -1,15 +1,11 @@
 package io.github.yashwanthkamireddi.skykeep.widgets
 
-import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ContentResolver
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.CalendarContract
 import androidx.compose.ui.graphics.Color
-import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -19,15 +15,9 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import io.github.yashwanthkamireddi.skykeep.Engine
 import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
-import io.github.yashwanthkamireddi.skykeep.sync.ACCOUNT_TYPE
 import io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.ReminderAlerts
 import io.github.yashwanthkamireddi.skykeep.sync.currentAccount
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,7 +36,7 @@ object WidgetPrefs {
   val REVISION = longPreferencesKey("revision")
 }
 
-/** Snapshot rendered by [RemindersWidget] and [QuickAddWidget]. */
+/** Snapshot rendered by [RemindersWidget]. */
 data class RemindersSnapshot(
   val signedIn: Boolean,
   val viewKind: String,
@@ -62,17 +52,8 @@ data class RemindersSnapshot(
   val more: Int = 0,
 )
 
-/** Snapshot rendered by [AgendaWidget]. */
-data class AgendaSnapshot(
-  val signedIn: Boolean,
-  val hasPermission: Boolean,
-  val days: List<AgendaDayGroup>,
-  val todayCount: Int,
-)
-
 /**
- * The widgets' date words in the language Skykeep is shown in: Android's own skeleton gives the
- * short weekday-and-date in that language's order ("Sat, May 16", "Sa., 16. Mai", "5月16日周六").
+ * The widgets' date words in the language Skykeep is shown in, and times on the phone's own clock.
  */
 fun DayWords.Companion.of(context: Context): DayWords {
   val locale = context.resources.configuration.locales[0]
@@ -80,9 +61,7 @@ fun DayWords.Companion.of(context: Context): DayWords {
     today = context.getString(R.string.day_today),
     tomorrow = context.getString(R.string.day_tomorrow),
     yesterday = context.getString(R.string.day_yesterday),
-    allDay = context.getString(R.string.all_day),
     dayAndTime = context.getString(R.string.widget_day_and_time),
-    weekdayDate = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), locale),
     time = Clock.time(context, locale),
   )
 }
@@ -187,120 +166,6 @@ object WidgetData {
       )
     }
   }
-
-  fun requestCalendarSync(context: Context) {
-    currentAccount(context)?.let { account ->
-      ContentResolver.requestSync(
-        account,
-        CalendarContract.AUTHORITY,
-        Bundle().apply {
-          putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
-          putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
-        },
-      )
-    }
-  }
-
-  fun loadAgenda(context: Context): AgendaSnapshot {
-    val engine = Engine.account(context)
-    val account = currentAccount(context)
-    if (!engine.hasSession() || account == null) {
-      return AgendaSnapshot(signedIn = false, hasPermission = false, days = emptyList(), todayCount = 0)
-    }
-    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-      return AgendaSnapshot(signedIn = true, hasPermission = false, days = emptyList(), todayCount = 0)
-    }
-
-    val cr = context.contentResolver
-    val visibleCalendars = HashMap<Long, Pair<String, Int>>()
-    cr.query(
-      CalendarContract.Calendars.CONTENT_URI,
-      arrayOf(
-        CalendarContract.Calendars._ID,
-        CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
-        CalendarContract.Calendars.CALENDAR_COLOR,
-      ),
-      "${CalendarContract.Calendars.ACCOUNT_TYPE}=? AND ${CalendarContract.Calendars.ACCOUNT_NAME}=? AND ${CalendarContract.Calendars.VISIBLE}=1",
-      arrayOf(ACCOUNT_TYPE, account.name),
-      null,
-    )?.use { c ->
-      while (c.moveToNext()) {
-        visibleCalendars[c.getLong(0)] = (c.getString(1) ?: "") to c.getInt(2)
-      }
-    }
-
-    if (visibleCalendars.isEmpty()) {
-      return AgendaSnapshot(signedIn = true, hasPermission = true, days = emptyList(), todayCount = 0)
-    }
-
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-    val lastDay = today.plusDays(6)
-    val nowMs = System.currentTimeMillis()
-    // Pad by a full day on both sides so UTC-midnight all-day instances never fall outside the query.
-    val queryStartMs = today.minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val queryEndMs = lastDay.plusDays(2).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-
-    val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().apply {
-      android.content.ContentUris.appendId(this, queryStartMs)
-      android.content.ContentUris.appendId(this, queryEndMs)
-    }.build()
-
-    val events = ArrayList<AgendaEventItem>()
-    cr.query(
-      uri,
-      arrayOf(
-        CalendarContract.Instances.CALENDAR_ID,
-        CalendarContract.Instances.EVENT_ID,
-        CalendarContract.Instances.TITLE,
-        CalendarContract.Instances.BEGIN,
-        CalendarContract.Instances.END,
-        CalendarContract.Instances.ALL_DAY,
-        CalendarContract.Instances.EVENT_LOCATION,
-        CalendarContract.Instances.DISPLAY_COLOR,
-      ),
-      null,
-      null,
-      "${CalendarContract.Instances.BEGIN} ASC",
-    )?.use { c ->
-      while (c.moveToNext()) {
-        val calId = c.getLong(0)
-        val calInfo = visibleCalendars[calId] ?: continue
-        val eventId = c.getLong(1)
-        val title = c.getString(2)?.takeIf { it.isNotBlank() } ?: context.getString(R.string.widget_event_no_title)
-        val startMs = c.getLong(3)
-        val endMs = c.getLong(4)
-        val allDay = c.getInt(5) != 0
-        val location = c.getString(6)?.takeIf { it.isNotBlank() }
-        val color = if (c.isNull(7)) calInfo.second else c.getInt(7)
-
-        // All-day instances are stored at UTC midnight; timed events end in the past if finished today.
-        val day = if (allDay) {
-          Instant.ofEpochMilli(startMs).atZone(ZoneOffset.UTC).toLocalDate()
-        } else {
-          Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate()
-        }
-        if (day.isBefore(today) || day.isAfter(lastDay)) continue
-        if (!allDay && day == today && endMs < nowMs) continue
-
-        events += AgendaEventItem(
-          eventId = eventId,
-          title = title,
-          startMs = startMs,
-          endMs = endMs,
-          allDay = allDay,
-          location = location,
-          calendarColor = color,
-          calendarName = calInfo.first,
-          day = day,
-        )
-      }
-    }
-
-    val days = groupAgendaByDay(DayWords.of(context), events, today)
-    val todayCount = days.firstOrNull { it.day == today }?.events?.size ?: 0
-    return AgendaSnapshot(signedIn = true, hasPermission = true, days = days, todayCount = todayCount)
-  }
 }
 
 /** Coordinates Glance widget updates, intelligent auto-sync, and Android 15 previews. */
@@ -314,15 +179,8 @@ object WidgetUpdates {
   private val _remindersTick = MutableStateFlow(0L)
   val remindersTick = _remindersTick.asStateFlow()
 
-  private val _agendaTick = MutableStateFlow(0L)
-  val agendaTick = _agendaTick.asStateFlow()
-
   fun bumpRemindersTick() {
     _remindersTick.value = System.nanoTime()
-  }
-
-  fun bumpAgendaTick() {
-    _agendaTick.value = System.nanoTime()
   }
 
   private suspend fun <T : GlanceAppWidget> refreshAll(context: Context, widgetClass: Class<T>, factory: () -> T) {
@@ -340,17 +198,6 @@ object WidgetUpdates {
   suspend fun reminders(context: Context) {
     bumpRemindersTick()
     runCatching { refreshAll(context, RemindersWidget::class.java, ::RemindersWidget) }
-    runCatching { refreshAll(context, QuickAddWidget::class.java, ::QuickAddWidget) }
-  }
-
-  suspend fun agenda(context: Context) {
-    bumpAgendaTick()
-    runCatching { refreshAll(context, AgendaWidget::class.java, ::AgendaWidget) }
-  }
-
-  suspend fun all(context: Context) {
-    reminders(context)
-    agenda(context)
   }
 
   fun scheduleReminders(context: Context) {
@@ -358,37 +205,20 @@ object WidgetUpdates {
     scope.launch { reminders(app) }
   }
 
-  fun scheduleAgenda(context: Context) {
-    val app = context.applicationContext
-    scope.launch { agenda(app) }
-  }
-
-  fun scheduleAll(context: Context) {
-    val app = context.applicationContext
-    scope.launch { all(app) }
-  }
-
   /**
-   * Publishes dynamic Material 3 previews for the Android 15+ widget picker when the system does
-   * not hold one yet. Safe to call on every launch (checked via `generatedPreviewCategories`).
+   * Publishes the dynamic Material 3 preview for the Android 15+ widget picker when the system
+   * does not hold one yet. Safe to call on every launch (checked via `generatedPreviewCategories`).
    */
   suspend fun publishPreviewsIfNeeded(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
     val app = context.applicationContext
     val appWidgetManager = app.getSystemService(AppWidgetManager::class.java) ?: return
-    val glanceManager = GlanceAppWidgetManager(app)
-    val receivers = listOf(
-      RemindersWidgetReceiver::class,
-      QuickAddWidgetReceiver::class,
-      AgendaWidgetReceiver::class,
-    )
-    for (receiver in receivers) {
-      val info = appWidgetManager.installedProviders.firstOrNull {
-        it.provider.packageName == app.packageName && it.provider.className == receiver.java.name
-      }
-      if (info == null || info.generatedPreviewCategories == 0) {
-        runCatching { glanceManager.setWidgetPreviews(receiver) }
-      }
+    val receiver = RemindersWidgetReceiver::class
+    val info = appWidgetManager.installedProviders.firstOrNull {
+      it.provider.packageName == app.packageName && it.provider.className == receiver.java.name
+    }
+    if (info == null || info.generatedPreviewCategories == 0) {
+      runCatching { GlanceAppWidgetManager(app).setWidgetPreviews(receiver) }
     }
   }
 }

@@ -11,10 +11,6 @@
     <!-- Home screen widgets -->
     <string name="widget_reminders_name">Reminders</string>
     <string name="widget_reminders_description">View, complete and add iCloud reminders from your home screen</string>
-    <string name="widget_quick_add_name">Quick Reminder</string>
-    <string name="widget_quick_add_description">Add a new iCloud reminder in one tap and see your open count</string>
-    <string name="widget_agenda_name">Agenda</string>
-    <string name="widget_agenda_description">Upcoming events from your synced iCloud calendars</string>
 
     <!-- Apple's apps and places, by Apple's own name in each language. -->
     <string name="app_notes">Notes</string>
@@ -57,7 +53,6 @@
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
     <string name="day_yesterday">Yesterday</string>
-    <string name="all_day">All day</string>
 
     <!-- Home, setup, sign-in and settings -->
     <!-- Two sentences one after the other: ours, then Apple's own reason when it gave one. -->
@@ -192,7 +187,6 @@
     <string name="keep_section">Copies on This Phone</string>
     <string name="keep_photos">Photos and Videos</string>
     <string name="keep_photos_detail">Each original in Pictures/Skykeep, where your gallery and other apps find it.</string>
-    <string name="keep_drive_detail">Every file in Download/Skykeep, in its folders, updated when it changes in iCloud.</string>
     <string name="keep_footer">Copies are made on Wi‑Fi and use this phone’s storage. Deleting something in iCloud leaves its copy here; a copy you delete comes back only when you turn this off and on again.</string>
     <string name="keep_full">Paused: this phone is almost full.</string>
     <plurals name="keep_photos_progress">
@@ -573,11 +567,9 @@
     <string name="widget_list_flagged">Flagged</string>
     <!-- A due day and its time: "Today, 5:30 PM". -->
     <string name="widget_day_and_time">%1$s, %2$s</string>
-    <string name="widget_event_no_title">(No title)</string>
     <string name="widget_new_reminder">New reminder</string>
     <string name="widget_untitled_reminder">New Reminder</string>
     <string name="widget_new_reminder_title">New Reminder</string>
-    <string name="widget_add_reminder">Add reminder</string>
     <string name="widget_reminders_signed_out">Sign in to Skykeep to view your iCloud reminders.</string>
     <string name="widget_nothing_due_today">Nothing due today</string>
     <string name="widget_no_reminders">No reminders</string>
@@ -592,21 +584,6 @@
     <string name="widget_due_repeats">%1$s · Repeats</string>
     <string name="widget_open_skykeep">Open Skykeep</string>
     <string name="widget_sign_in_title">Sign in to Skykeep</string>
-    <string name="widget_sign_in_for_reminders">Sign in for reminders</string>
-    <plurals name="widget_open_count">
-    <item quantity="one">%1$d open</item>
-    <item quantity="other">%1$d open</item>
-    </plurals>
-    <plurals name="widget_today_count">
-    <item quantity="one">%1$d today</item>
-    <item quantity="other">%1$d today</item>
-    </plurals>
-    <string name="widget_new_event">New event</string>
-    <string name="widget_agenda_signed_out">Your synced iCloud events will appear here.</string>
-    <string name="widget_calendar_access_title">Calendar access needed</string>
-    <string name="widget_calendar_access_text">Allow Calendar in Skykeep so your events show here.</string>
-    <string name="widget_no_upcoming">No upcoming events</string>
-    <string name="widget_nothing_scheduled">Nothing scheduled in the next 7 days.</string>
     <string name="widget_choose_list">Choose Reminders List</string>
     <string name="widget_smart_lists">Smart Lists</string>
     <string name="widget_my_lists">My Lists</string>
@@ -632,16 +609,6 @@
     <string name="widget_preview_project_note">Check shared folder</string>
     <string name="widget_preview_dentist">Call dentist</string>
     <string name="widget_preview_due">Today, 5:30 PM</string>
-    <string name="widget_preview_standup">Morning standup</string>
-    <string name="widget_preview_room">Conference Room</string>
-    <string name="widget_preview_work">Work</string>
-    <string name="widget_preview_lunch">Lunch break</string>
-    <string name="widget_preview_personal">Personal</string>
-    <string name="widget_preview_milestone">Project milestone</string>
-    <string name="widget_preview_agenda_title">Today’s Agenda</string>
-    <string name="widget_preview_standup_time">9:30 – 10:00 AM</string>
-    <string name="widget_preview_lunch_time">1:00 – 2:00 PM</string>
-    <string name="widget_preview_open_summary">All · 8 open</string>
 
     <!-- Notifications and their channels (sync/). -->
     <string name="sync_channel_syncing">Syncing</string>
@@ -737,14 +704,6 @@
     <string name="sync_event_not_icloud">This event\'s calendar isn\'t an iCloud calendar.</string>
     <!-- A calendar kept on the phone at sign-out, named after the iCloud one ("Work (copy)"). -->
     <string name="signout_calendar_copy">%1$s (copy)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep Notes</string>
-    <string name="launcher_reminders">Skykeep Reminders</string>
-    <string name="launcher_photos">Skykeep Photos</string>
-    <string name="launcher_drive">Skykeep Drive</string>
-    <string name="launcher_each">Show each app in the app drawer</string>
-    <string name="launcher_each_detail">Off: only Skykeep’s icon stays, with every app inside it.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Report a Problem</string>

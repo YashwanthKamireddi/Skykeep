@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -30,11 +29,8 @@ data class DayWords(
   val today: String,
   val tomorrow: String,
   val yesterday: String,
-  val allDay: String,
   /** A day and a time together: "%1$s, %2$s" in English. */
   val dayAndTime: String,
-  /** A short weekday, month and day in the language's own order: "Sat, May 16" in English. */
-  val weekdayDate: DateTimeFormatter,
   /** A time on the phone's own clock, 12- or 24-hour as it is set (Clock.kt). */
   val time: DateTimeFormatter,
 ) {
@@ -85,64 +81,4 @@ object WidgetFormat {
     }
     return DueDisplay(text, overdue)
   }
-
-  fun eventTimeRange(
-    words: DayWords,
-    startMs: Long,
-    endMs: Long,
-    allDay: Boolean,
-    zone: ZoneId = ZoneId.systemDefault(),
-  ): String {
-    if (allDay) return words.allDay
-    val fmt = words.time
-    val start = Instant.ofEpochMilli(startMs).atZone(zone).toLocalTime().format(fmt)
-    val end = Instant.ofEpochMilli(endMs).atZone(zone).toLocalTime().format(fmt)
-    return if (endMs > startMs) "$start – $end" else start
-  }
-
-  fun agendaDayLabel(
-    words: DayWords,
-    date: LocalDate,
-    today: LocalDate,
-  ): String = when (date) {
-    today -> words.today
-    today.plusDays(1) -> words.tomorrow
-    else -> date.format(words.weekdayDate)
-  }
 }
-
-/** One calendar event instance shown by the Agenda widget. */
-data class AgendaEventItem(
-  val eventId: Long,
-  val title: String,
-  val startMs: Long,
-  val endMs: Long,
-  val allDay: Boolean,
-  val location: String?,
-  val calendarColor: Int,
-  val calendarName: String,
-  val day: LocalDate,
-)
-
-/** Events grouped under a single calendar day for the Agenda widget. */
-data class AgendaDayGroup(
-  val day: LocalDate,
-  val label: String,
-  val events: List<AgendaEventItem>,
-)
-
-/** Groups chronological events by day, putting all-day events first within each day. */
-fun groupAgendaByDay(
-  words: DayWords,
-  items: List<AgendaEventItem>,
-  today: LocalDate,
-): List<AgendaDayGroup> = items
-  .sortedWith(compareBy<AgendaEventItem> { it.day }.thenByDescending { it.allDay }.thenBy { it.startMs })
-  .groupBy { it.day }
-  .map { (day, dayEvents) ->
-    AgendaDayGroup(
-      day = day,
-      label = WidgetFormat.agendaDayLabel(words, day, today),
-      events = dayEvents,
-    )
-  }

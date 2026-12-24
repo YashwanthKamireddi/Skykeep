@@ -20,7 +20,7 @@ Under `app/src/main/kotlin/io/github/yashwanthkamireddi/skykeep/`:
 | `sync/ContactsSync.kt`, `GroupsSync.kt`, `CalendarSync.kt` | iCloud into Android's own Contacts and Calendar, both ways |
 | `sync/NotesSync.kt`, `RemindersSync.kt`, `PhotosSync.kt` | each service's sync pass; the data stays in the engine's library |
 | `sync/DriveProvider.kt`, `DriveFiles.kt`, `DriveReads.kt`, `DriveWrites.kt` | iCloud Drive in the Files app and every app's pickers: files read in parts as apps read them, saves held in the engine's journal until sent |
-| `sync/PhotoBackup.kt`, `KeepCopies.kt`, `SendToIphone.kt`, `ReminderAlerts.kt` | camera backup, copies of photos and Drive kept in shared storage (Pictures/Skykeep, Download/Skykeep), the Share sheet target, reminder alarms |
+| `sync/PhotoBackup.kt`, `KeepCopies.kt`, `SendToIphone.kt`, `ReminderAlerts.kt` | camera backup, copies of photos kept in shared storage (Pictures/Skykeep), the Share sheet target, reminder alarms |
 | `sync/Account.kt`, `Services.kt`, `SyncWork.kt`, `Work.kt`, `SignOut.kt` | the Android account, its sync adapters (thin triggers), the WorkManager work that syncs, signing out |
 | `ui/` | the screens; `ui/Kit.kt` the parts every screen is built from (bars, large titles, inset groups, empty states, the push transition); `ui/theme/` the palette, Inter type, shapes and motion |
 
