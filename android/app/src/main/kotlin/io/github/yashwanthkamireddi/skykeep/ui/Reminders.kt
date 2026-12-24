@@ -560,11 +560,26 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
         smart("today") to counts?.today, smart("scheduled") to counts?.scheduled, smart("all") to counts?.all,
         smart("flagged") to counts?.flagged, smart("completed") to counts?.completed,
       )
-      Column(Modifier.padding(horizontal = Space.page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (pair in smart.chunked(2)) {
-          Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((p, n) in pair) SmartTile(p, n?.toInt(), p.isOpened(), Modifier.weight(1f)) { open(p) }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+      androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(horizontal = Space.page)) {
+        // Two to a row while every name and count fits a tile whole; one to a row when larger text
+        // would break a word, as iOS lays them out at the largest sizes.
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.titleSmall
+        val countStyle = MaterialTheme.typography.headlineMedium.tabular
+        val labels = smart.map { it.first.label() }
+        val inner = with(androidx.compose.ui.platform.LocalDensity.current) { ((maxWidth - 12.dp) / 2 - TILE_PADDING).toPx() }
+        val glyph = with(androidx.compose.ui.platform.LocalDensity.current) { (TILE_GLYPH + 8).dp.toPx() }
+        val columns = remember(labels, smart.map { it.second }, inner, labelStyle, countStyle) {
+          val fits = labels.all { l -> l.split(' ').all { w -> measurer.measure(w, labelStyle).size.width <= inner } } &&
+            smart.all { (_, n) -> glyph + measurer.measure(n?.toString() ?: "", countStyle).size.width <= inner }
+          if (fits) 2 else 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          for (row in smart.chunked(columns)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              for ((p, n) in row) SmartTile(p, n?.toInt(), p.isOpened(), Modifier.weight(1f)) { open(p) }
+              if (row.size < columns) Spacer(Modifier.weight((columns - row.size).toFloat()))
+            }
           }
         }
       }
@@ -618,9 +633,9 @@ private fun SmartTile(p: Place, n: Int?, chosen: Boolean, modifier: Modifier, on
     onClick = onClick, color = if (chosen) p.colour else MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large,
     modifier = modifier.semantics(mergeDescendants = true) { selected = chosen },
   ) {
-    Column(Modifier.padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
+    Column(Modifier.padding(start = 12.dp, end = TILE_PADDING - 12.dp, top = 12.dp, bottom = 10.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Glyph(p.icon, p.colour, 34, inverse = chosen)
+        Glyph(p.icon, p.colour, TILE_GLYPH, inverse = chosen)
         Spacer(Modifier.weight(1f))
         Text(n?.toString() ?: "", style = MaterialTheme.typography.headlineMedium.tabular, color = if (chosen) Color.White else Color.Unspecified)
       }
@@ -629,6 +644,10 @@ private fun SmartTile(p: Place, n: Int?, chosen: Boolean, modifier: Modifier, on
     }
   }
 }
+
+/** A smart tile's padding either side, together, and its mark's size. */
+private val TILE_PADDING = 26.dp
+private const val TILE_GLYPH = 34
 
 /** Apple's twelve list colours, in its picker's order, by the names Apple stores (the desktop's). */
 private val LIST_COLOURS = listOf(

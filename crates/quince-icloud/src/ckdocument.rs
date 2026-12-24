@@ -1655,7 +1655,11 @@ pub fn keep_their_formatting(
 
 /// `runs`, which describe `from`, laid over `to` — the same text with one stretch changed,
 /// as another device's edit merged in changes it. The stretch that is new takes the setting
-/// of what is just before it.
+/// of what is just before it; at the start of a line, the setting of that line.
+///
+/// A line Return makes takes what Notes gives a new line ([`new_line`]): Return at the end of a
+/// Title, Heading or Subheading gives Body, and a new checklist item is unticked. Return in the
+/// middle of a line keeps both halves as they were.
 #[must_use]
 pub fn carry_runs(from: &str, runs: &[Run], to: &str) -> Vec<Run> {
     // No formatting to carry (a note emptied, say): `to` is plain text, one run over it. Laid
@@ -1684,33 +1688,76 @@ pub fn carry_runs(from: &str, runs: &[Run], to: &str) -> Vec<Run> {
     if at + removed > each.len() {
         return Vec::new();
     }
-    let fill = if at > 0 {
-        each[at - 1]
+    const NEWLINE: u16 = b'\n' as u16;
+    let units: Vec<u16> = to.encode_utf16().collect();
+    // What is typed takes the setting of the character before it. At the start of a line it
+    // takes that line's own (an empty line's is its newline), never an attachment's; on the empty
+    // last line, which has none, the line before's as a new line takes it.
+    let own = each
+        .get(at + removed)
+        .copied()
+        .filter(|&i| runs.get(i).is_some_and(|r| r.attachment.is_none()));
+    let (fill, fill_new) = if at == 0 {
+        (each.get(at + removed).copied().unwrap_or(0), false)
+    } else if units.get(at - 1) == Some(&NEWLINE) {
+        own.map_or((each[at - 1], true), |i| (i, false))
     } else {
-        each.get(at + removed).copied().unwrap_or(0)
+        (each[at - 1], false)
     };
     let mut next: Vec<usize> = each[..at].to_vec();
     next.extend(std::iter::repeat_n(fill, inserted));
     next.extend_from_slice(&each[at + removed..]);
+    let mut new: Vec<bool> = vec![false; next.len()];
+    new[at..at + inserted].fill(fill_new);
+    // Each line a newline typed here starts, when it holds nothing that was there before but its
+    // break: a new line, newline included. Units past `next` (runs short of `to`) are left.
+    let end = at + inserted;
+    for k in at..end {
+        if units.get(k) != Some(&NEWLINE) {
+            continue;
+        }
+        let line_end = units[k + 1..]
+            .iter()
+            .position(|&u| u == NEWLINE)
+            .map_or(units.len(), |p| k + 2 + p);
+        if line_end <= end || units.get(end) == Some(&NEWLINE) {
+            let stop = line_end.min(new.len());
+            if k + 1 < stop {
+                new[k + 1..stop].fill(true);
+            }
+        }
+    }
     let mut out: Vec<Run> = Vec::new();
-    for i in next {
+    for (i, fresh) in next.into_iter().zip(new) {
+        let run = runs.get(i).cloned().unwrap_or_default();
+        let run = if fresh { new_line(run) } else { run };
         match out.last_mut() {
             Some(last)
                 if *last
                     == Run {
                         length: last.length,
-                        ..runs.get(i).cloned().unwrap_or_default()
+                        ..run.clone()
                     } =>
             {
                 last.length += 1
             }
-            _ => out.push(Run {
-                length: 1,
-                ..runs.get(i).cloned().unwrap_or_default()
-            }),
+            _ => out.push(Run { length: 1, ..run }),
         }
     }
     out
+}
+
+/// The setting Notes gives a new line made after one set as `run`: Body after a Title, Heading
+/// or Subheading; an unticked item after a checklist item, ticked or not. Lists, quotes, marks
+/// and the rest go on as they are.
+fn new_line(mut run: Run) -> Run {
+    if matches!(run.style, Some(0..=2)) {
+        run.style = None;
+    }
+    if run.checked == Some(true) {
+        run.checked = Some(false);
+    }
+    run
 }
 
 /// [`set_paragraph`] over the base64 a CloudKit field carries, gzipped as Apple sends it.
@@ -3718,6 +3765,108 @@ mod run_tests {
             out.iter().map(|r| (r.length, r.bold)).collect::<Vec<_>>(),
             [(5, true), (4, false)]
         );
+    }
+
+    /// Each unit's (style, checked) in `runs`, for reading what a line was given.
+    fn each_unit(runs: &[Run]) -> Vec<(Option<u64>, Option<bool>)> {
+        runs.iter()
+            .flat_map(|r| std::iter::repeat_n((r.style, r.checked), r.length as usize))
+            .collect()
+    }
+
+    #[test]
+    fn return_after_a_title_or_heading_makes_body() {
+        for heading in [0, 1, 2] {
+            let set = Run {
+                style: Some(heading),
+                ..body(6)
+            };
+            // Return at the end of the last line, then a word typed on the new one.
+            let returned = carry_runs(
+                "Hello",
+                &[Run {
+                    length: 5,
+                    ..set.clone()
+                }],
+                "Hello\n",
+            );
+            let typed = carry_runs("Hello\n", &returned, "Hello\nWorld");
+            let lines = each_unit(&typed);
+            assert!(lines[..6].iter().all(|u| u.0 == Some(heading)));
+            assert!(lines[6..].iter().all(|u| u.0.is_none()));
+            // The same in the middle of a note, and typed in one save.
+            let runs = [set.clone(), body(4)];
+            let returned = carry_runs("Hello\nNext", &runs, "Hello\n\nNext");
+            assert_eq!(each_unit(&returned)[6], (None, None));
+            let typed = carry_runs("Hello\n\nNext", &returned, "Hello\nWorld\nNext");
+            let at_once = carry_runs("Hello\nNext", &runs, "Hello\nWorld\nNext");
+            assert_eq!(typed, at_once);
+            let lines = each_unit(&typed);
+            assert!(lines[..6].iter().all(|u| u.0 == Some(heading)));
+            assert!(lines[6..].iter().all(|u| u.0.is_none()));
+        }
+        // Return in the middle of a Title keeps both halves Title.
+        let split = carry_runs(
+            "Hello",
+            &[Run {
+                style: Some(0),
+                ..body(5)
+            }],
+            "Hel\nlo",
+        );
+        assert!(each_unit(&split).iter().all(|u| u.0 == Some(0)));
+        // Lists go on.
+        let item = Run {
+            style: Some(100),
+            ..body(4)
+        };
+        let returned = carry_runs("Milk", std::slice::from_ref(&item), "Milk\nEggs");
+        assert!(each_unit(&returned).iter().all(|u| u.0 == Some(100)));
+    }
+
+    #[test]
+    fn a_new_checklist_item_is_unticked() {
+        let done = Run {
+            style: Some(103),
+            checked: Some(true),
+            ..body(4)
+        };
+        let returned = carry_runs("Milk", std::slice::from_ref(&done), "Milk\n");
+        assert_eq!(each_unit(&returned)[4], (Some(103), Some(true)));
+        let typed = carry_runs("Milk\n", &returned, "Milk\nEggs");
+        assert_eq!(each_unit(&typed)[5..], [(Some(103), Some(false)); 4]);
+        // In the middle of a list: the item's break stays ticked, the new item's is not.
+        let runs = [
+            Run {
+                length: 5,
+                ..done.clone()
+            },
+            Run {
+                length: 4,
+                checked: Some(false),
+                ..done.clone()
+            },
+        ];
+        let returned = carry_runs("Milk\nTea\n", &runs, "Milk\n\nTea\n");
+        let units = each_unit(&returned);
+        assert_eq!(units[4], (Some(103), Some(true)));
+        assert_eq!(units[5], (Some(103), Some(false)));
+        let typed = carry_runs("Milk\n\nTea\n", &returned, "Milk\nEggs\nTea\n");
+        assert_eq!(each_unit(&typed)[5..10], [(Some(103), Some(false)); 5]);
+        assert_eq!(typed, carry_runs("Milk\nTea\n", &runs, "Milk\nEggs\nTea\n"));
+    }
+
+    #[test]
+    fn typing_at_the_start_of_a_line_takes_that_lines_setting() {
+        let runs = [
+            Run {
+                style: Some(0),
+                ..body(6)
+            },
+            body(5),
+        ];
+        let typed = carry_runs("Hello\nWorld", &runs, "Hello\nA World");
+        assert!(each_unit(&typed)[6..].iter().all(|u| u.0.is_none()));
     }
 
     #[test]

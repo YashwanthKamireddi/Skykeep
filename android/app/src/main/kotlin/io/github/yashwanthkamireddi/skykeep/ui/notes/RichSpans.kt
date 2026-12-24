@@ -48,19 +48,25 @@ internal object RichSpans {
 
   /**
    * [runs], which set `from`, laid over `to`: the same text with one stretch changed. What is new
-   * takes the setting of the character just before it (the one after, at the very start), as the
-   * engine does: Return at the end of a checklist item makes another item. No formatting at all
-   * (a new note): one plain run over `to`. Runs that don't cover `from` give none, as the engine's.
+   * takes the setting of the character just before it (at the start of a line, that line's; at
+   * the very start, the one after), as the engine does: Return at the end of a checklist item
+   * makes another item. A line Return makes takes what Notes gives a new line ([newLine]); Return
+   * in the middle of a line keeps both halves as they were. No formatting at all (a new note): one
+   * plain run over `to`. Runs that don't cover `from` give none, as the engine's.
    */
   fun carry(from: String, runs: List<NSpan>, to: String): List<NSpan> {
     if (runs.isEmpty()) return if (to.isEmpty()) emptyList() else listOf(plain(to.length))
     val (at, removed, inserted) = change(from, to)
     val total = runs.sumOf { it.length.toInt() }
     if (at + removed > total) return emptyList()
+    // At the start of a line: that line's own setting (an empty line's is its newline), never an
+    // attachment's; on the empty last line, which has none, the line before's as a new line takes it.
+    val own = runAt(runs, at + removed)?.takeIf { runs[it].attachment == null }
     val fill = when {
-      at > 0 -> runAt(runs, at - 1)
-      else -> runAt(runs, at + removed) ?: 0
-    } ?: 0
+      at == 0 -> runs[runAt(runs, at + removed) ?: 0]
+      to[at - 1] == '\n' -> own?.let { runs[it] } ?: newLine(runs[runAt(runs, at - 1) ?: 0])
+      else -> runs[runAt(runs, at - 1) ?: 0]
+    }
     val out = ArrayList<NSpan>(runs.size + 2)
     var start = 0
     for (r in runs) {
@@ -68,7 +74,7 @@ internal object RichSpans {
       if (start < at) out.add(r.copy(length = (minOf(end, at) - start).toUInt()))
       start = end
     }
-    if (inserted > 0) out.add(runs[fill].copy(length = inserted.toUInt()))
+    if (inserted > 0) out.add(fill.copy(length = inserted.toUInt()))
     start = 0
     val tail = at + removed
     for (r in runs) {
@@ -76,7 +82,35 @@ internal object RichSpans {
       if (end > tail) out.add(r.copy(length = (end - maxOf(start, tail)).toUInt()))
       start = end
     }
-    return merged(out)
+    // Each line a newline typed here starts, when it holds nothing that was there before but its
+    // break: a new line, newline included.
+    val stop = at + inserted
+    var each: MutableList<NSpan>? = null
+    for (k in at until stop) {
+      if (to[k] != '\n') continue
+      val lineEnd = lineEnd(to, k + 1)
+      if (lineEnd > stop && to.getOrNull(stop) != '\n') continue
+      val units = each ?: unitsOf(merged(out)).also { each = it }
+      for (i in k + 1 until minOf(lineEnd, units.size)) units[i] = newLine(units[i])
+    }
+    return merged(each ?: out)
+  }
+
+  /**
+   * The setting Notes gives a new line made after one set as [p]: Body after a Title, Heading or
+   * Subheading; an unticked item after a checklist item, ticked or not. Lists, quotes, marks and
+   * the rest go on as they are.
+   */
+  fun newLine(p: NSpan): NSpan = p.copy(
+    style = p.style?.takeIf { it.toInt() !in Para.TITLE..Para.SUBHEADING },
+    checked = if (p.checked == true) false else p.checked,
+  )
+
+  /** One run of length 1 per character. */
+  private fun unitsOf(runs: List<NSpan>): MutableList<NSpan> {
+    val out = ArrayList<NSpan>(runs.sumOf { it.length.toInt() })
+    for (r in runs) repeat(r.length.toInt()) { out.add(r.copy(start = 0u, length = 1u)) }
+    return out
   }
 
   /**
@@ -153,8 +187,7 @@ internal object RichSpans {
     if (total == 0) return emptyList()
     val s = minOf(start, end).coerceIn(0, total)
     val e = maxOf(start, end).coerceIn(0, total)
-    val each = ArrayList<NSpan>(total)
-    for (r in runs) repeat(r.length.toInt()) { each.add(r.copy(start = 0u, length = 1u)) }
+    val each = unitsOf(runs)
     if (formats.any { it !is NFormat.Mark }) {
       val last = if (e > s) e - 1 else s
       var at = lineStart(text, s)
@@ -213,7 +246,7 @@ internal object RichSpans {
    */
   fun tail(text: String, runs: List<NSpan>, typing: Typing): NSpan? {
     if (typing.para.isEmpty()) return null
-    val base = (if (text.isEmpty()) null else runs.lastOrNull())?.copy(start = 0u, length = 1u) ?: plain(1)
+    val base = (if (text.isEmpty()) null else runs.lastOrNull())?.let(::newLine)?.copy(start = 0u, length = 1u) ?: plain(1)
     return format("x", listOf(base), 0, 1, typing.para)?.singleOrNull()
   }
 
@@ -296,8 +329,9 @@ internal fun editLines(text: String, runs: List<NSpan>, tail: NSpan? = null): Li
     val end = if (nl < 0) text.length else nl
     while (ri < runs.size && runStart + runs[ri].length.toInt() <= at) { runStart += runs[ri].length.toInt(); ri++ }
     // An empty last line has no character of its own yet: it shows the setting the first one
-    // typed will take (the break before it), so Return on a checklist item shows the next circle.
-    val para = runs.getOrNull(ri) ?: (if (at == text.length) tail else null) ?: if (at > 0 && at == text.length) runs.lastOrNull() else null
+    // typed will take (the break before it, as a new line takes it), so Return on a checklist
+    // item shows the next, empty circle and Return after a Title shows Body.
+    val para = runs.getOrNull(ri) ?: (if (at == text.length) tail else null) ?: if (at > 0 && at == text.length) runs.lastOrNull()?.let(RichSpans::newLine) else null
     numbered = if (para?.style?.toInt() == Para.NUMBER) numbered + 1 else 0
     out.add(EditLine(at, end, para, numbered))
     if (nl < 0) break
