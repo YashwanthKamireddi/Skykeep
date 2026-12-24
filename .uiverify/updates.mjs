@@ -137,6 +137,7 @@ for (const scheme of ["light", "dark"]) {
   // What Skykeep talks to names GitHub's release servers, for updates.
   // Privacy's list says it; the line under it that repeated it is gone (he asked for less text).
   await openPane(page, "Privacy");
+  await page.locator(".settings-reach summary", { hasText: "Updates" }).click();
   const reach = await page.locator(".settings-reach").innerText();
   ok(/Updates/.test(reach) && reach.includes("github.com") && reach.includes("release-assets.githubusercontent.com"), `${scheme}: GitHub's release servers are listed for updates`);
   await ctx.close();
@@ -154,7 +155,8 @@ for (const scheme of ["light", "dark"]) {
   ok((await group.getByRole("button").count()) === 0 && (await group.getByRole("switch").count()) === 0, "with nothing to check or switch");
   // Privacy's list says it; the line under it that repeated it is gone (he asked for less text).
   await openPane(page, "Privacy");
-  const reach = await page.locator(".settings-reach").innerText();
+  // Read whole, the closed rows' insides too: no GitHub host anywhere in the list.
+  const reach = await page.locator(".settings-reach").evaluate((e) => e.textContent);
   ok(!reach.includes("github.com"), "and lists no GitHub host, since it never contacts one");
   ok((await notice(page).count()) === 0, "and shows no notice");
   await ctx.close();

@@ -1184,7 +1184,8 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <ContactsSortRow />
             </div>
           </Pane>
-        {/* What Skykeep talks to, in plain sight: a statement of trust is not hidden behind a link. */}
+        {/* What Skykeep talks to and what stays here, a fact to a row in plain sight; the hosts and
+            the rest of each open in place, never behind a link to somewhere else. */}
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
             <ReachGroup onConnections={() => choose("connections")} />
           </Pane>
@@ -1575,58 +1576,73 @@ function Hosts({ hosts }: { hosts: string[] }) {
  * client of its own that can reach nothing else.
  */
 function ReachGroup({ onConnections }: { onConnections: () => void }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const reach = useReach();
   if (!reach) return null;
   const apple = reach.apple.filter((d) => !d.endsWith(".cn"));
+  // A count of the servers a list of hosts names, or None: the hosts themselves behind the row.
+  const servers = (hosts: string[]) => (hosts.length === 0 ? t("common.none") : t(`settings.serverCount${plural(hosts.length)}`, { count: hosts.length }));
   return (
     <>
       <h2 className="settings-heading">{t("settings.whatSkykeepTalksTo")}</h2>
-      <section className="settings-group settings-reach" aria-label={t("settings.whatSkykeepTalksTo")}>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.apple")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            <Hosts hosts={apple} /> {t("settings.appleReachDesc")}
-          </span>
-        </div>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.calendarAccounts")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            {reach.accounts.length === 0 ? t("settings.noCalendarAccounts") : <Hosts hosts={reach.accounts} />}
-          </span>
-        </div>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.calendarSubscriptions")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            {reach.subscribed.length === 0 ? t("settings.noCalendarSubscriptions") : <Hosts hosts={reach.subscribed} />}
-          </span>
-        </div>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.updates")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            {reach.updates.length === 0 ? (
-              t("settings.noUpdatesReach")
-            ) : (
-              <>
-                <Hosts hosts={reach.updates} />, {t("settings.githubUpdatesReachDesc")}
-              </>
-            )}
-          </span>
-        </div>
+      <section className="settings-group settings-reach settings-facts" aria-label={t("settings.whatSkykeepTalksTo")}>
+        <Fact label={t("settings.apple")} value={t("settings.reachIcloud")}>
+          <Hosts hosts={apple} /> {t("settings.appleReachDesc")}
+        </Fact>
+        <Fact label={t("settings.calendarAccounts")} value={servers(reach.accounts)}>
+          {reach.accounts.length > 0 && <Hosts hosts={reach.accounts} />}
+        </Fact>
+        <Fact label={t("settings.calendarSubscriptions")} value={servers(reach.subscribed)}>
+          {reach.subscribed.length > 0 && <Hosts hosts={reach.subscribed} />}
+        </Fact>
+        <Fact label={t("settings.updates")} value={reach.updates.length === 0 ? t("common.none") : t("settings.reachGithub")}>
+          {reach.updates.length > 0 && (
+            <>
+              <Hosts hosts={reach.updates} />, {t("settings.githubUpdatesReachDesc")}
+            </>
+          )}
+        </Fact>
         {reach.iphone.length > 0 && (
-          <div className="settings-row is-stacked">
-            <span className="settings-label">{t("settings.iphoneIcons")}</span>
-            <span className="settings-hint settings-hint-wrap">
-              <Hosts hosts={reach.iphone} />, {t("settings.iphoneIconsReachDesc")}
-            </span>
-          </div>
+          <Fact label={t("settings.iphoneIcons")} value={t("settings.reachAppStore")}>
+            <Hosts hosts={reach.iphone} />, {t("settings.iphoneIconsReachDesc")}
+          </Fact>
         )}
         <AppsReachRow onOpen={onConnections} />
+      </section>
+      <h2 className="settings-heading">{t("settings.yourData")}</h2>
+      <section className="settings-group settings-facts" aria-label={t("settings.yourData")}>
+        <Fact label={t("settings.yourCopy")} value={t("settings.onThisComputer")} />
+        <Fact label={t("settings.applePassword")} value={t("settings.neverSent")}>
+          {t("settings.passwordDetail")}
+        </Fact>
+        <Fact label={t("settings.analytics")} value={t("common.none")} />
+        <Fact label={t("settings.skykeepServers")} value={t("common.none")} />
       </section>
     </>
   );
 }
 
+/**
+ * One fact on the Privacy pane, as Apple's privacy screens say one: a label and the fact in a
+ * word or two. Where there is more to it (the hosts, what is sent), that is behind the row,
+ * closed, as a disclosure: the pane reads at a glance and every word of it is still there.
+ */
+function Fact({ label, value, action, children }: { label: string; value: string; action?: React.ReactNode; children?: React.ReactNode }) {
+  const row = (
+    <>
+      <span className="settings-label">{label}</span>
+      <span className="settings-value">{value}</span>
+      {action}
+    </>
+  );
+  if (!children) return <div className="settings-row">{row}</div>;
+  return (
+    <details className="settings-fact">
+      <summary className="settings-row">{row}</summary>
+      <p className="settings-fact-body">{children}</p>
+    </details>
+  );
+}
 
 /**
  * The apps on this computer that use iCloud through Skykeep (Settings › Connections), in the
@@ -1646,22 +1662,24 @@ function AppsReachRow({ onOpen }: { onOpen: () => void }) {
     };
   }, []);
   const live = (list ?? []).filter((c) => c.removedAt === null).map((c) => c.name);
+  const open = (
+    <button
+      className="quiet"
+      onClick={(e) => {
+        // Open goes to Connections; it doesn't open the row it sits in.
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {t("common.open")}
+    </button>
+  );
+  const value = list === null ? "" : live.length === 0 ? t("common.none") : new Intl.ListFormat(lang, { type: "conjunction" }).format(live);
   return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("connections.privacy.label")}
-        <span className="settings-hint settings-hint-wrap">
-          {list === null
-            ? ""
-            : live.length === 0
-              ? t("connections.privacy.none")
-              : t("connections.privacy.some", { names: new Intl.ListFormat(lang, { type: "conjunction" }).format(live) })}
-        </span>
-      </span>
-      <button className="quiet" onClick={onOpen}>
-        {t("common.open")}
-      </button>
-    </div>
+    <Fact label={t("connections.privacy.label")} value={value} action={open}>
+      {live.length > 0 && t("connections.privacy.detail")}
+    </Fact>
   );
 }
 

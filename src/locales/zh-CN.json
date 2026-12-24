@@ -232,11 +232,8 @@
     "iphoneIcons": "iPhone App 图标与封面",
     "iphoneIconsReachDesc": "Apple 的 App Store，用于获取通知会到达这里的每个 iPhone App 的图标，以及 iPhone 正在播放内容的封面。只发送 App 的标识符以及歌曲的标题、艺人和专辑，不发送任何关于你的信息。",
     "calendarAccounts": "日历账户",
-    "noCalendarAccounts": "无。您添加的 Nextcloud 或 CalDAV 账户会在此添加其服务器。",
     "calendarSubscriptions": "日历订阅",
-    "noCalendarSubscriptions": "无。您订阅的日历会在此添加其地址。",
     "updates": "更新",
-    "noUpdatesReach": "无。此 Skykeep 副本通过您安装它的途径更新。",
     "githubUpdatesReachDesc": "GitHub Releases 服务器，用于检查新版本并下载。绝不会发送您的任何个人信息。",
     "openSourceLicences": "开源许可",
     "githubRepo": "GitHub 上的 Skykeep",
@@ -279,7 +276,21 @@
     "driveFilesHeldOne": "1 个文件在另一个应用中打开。该应用关闭它后，它会存储到 iCloud。",
     "driveFilesHeldMany": "{count} 个文件在另一个应用中打开。该应用关闭它们后，它们会存储到 iCloud。",
     "apps": "App",
-    "appleAccount": "Apple 账户"
+    "appleAccount": "Apple 账户",
+    "reachIcloud": "iCloud",
+    "reachGithub": "GitHub",
+    "reachAppStore": "App Store",
+    "serverCountOne": "{count} 台服务器",
+    "serverCountMany": "{count} 台服务器",
+    "yourData": "你的数据",
+    "onThisComputer": "在此电脑上",
+    "applePassword": "Apple 账户密码",
+    "neverSent": "从不发送",
+    "passwordDetail": "Skykeep 无需发送密码即可向 Apple 证明你知道它，并将它与你的会话一起保存在系统钥匙串中。",
+    "analytics": "分析",
+    "skykeepServers": "Skykeep 服务器",
+    "openAtLoginAsk": "登录时打开 Skykeep，以便提醒事项按时提醒、更改保持同步？",
+    "yourCopy": "你的副本"
   },
   "signin": {
     "title": "连接您的 iCloud",
@@ -2275,8 +2286,7 @@
     "waitingBadgeMany": "{count} 项更改等待你处理",
     "privacy": {
       "label": "这台电脑上的应用",
-      "none": "无。在你于“连接”中添加应用之前，任何应用都无法通过 Skykeep 使用你的 iCloud。",
-      "some": "{names}，每个应用只能使用你在“连接”中授予的权限，并通过这台电脑上的私有通道访问。"
+      "detail": "每个 App 仅拥有你在“连接”中授予的权限，通过此电脑上的私有通道。"
     },
     "addSheet": {
       "appTitle": "连接 AI 应用",

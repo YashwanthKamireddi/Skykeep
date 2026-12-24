@@ -70,7 +70,7 @@ const choose = async (page, label, option) => {
     "the pane is its title alone, no line explaining it, naming no maker");
   await shot(page, "empty");
   await openPane(page, "Privacy");
-  ok(await page.locator("#pane-privacy").getByText("None. No app can use your iCloud through Skykeep until you add one in Connections.").isVisible(),
+  ok((await page.locator("#pane-privacy .settings-row", { hasText: "Apps on This Computer" }).innerText()).includes("None"),
     "Privacy: no app connected, said plainly");
   await ctx.close();
 }
@@ -86,7 +86,7 @@ const choose = async (page, label, option) => {
   await shot(page, "read-failed");
   await openPane(page, "Privacy");
   const row = page.locator("#pane-privacy .settings-row", { hasText: "Apps on This Computer" });
-  ok(!(await row.innerText()).includes("None."), "Privacy doesn't say none of a list it couldn't read");
+  ok(!(await row.innerText()).includes("None"), "Privacy doesn't say none of a list it couldn't read");
   await page.evaluate(() => { window.__connListFails = null; });
   await openPane(page, "Connections");
   await pane(page).getByRole("button", { name: "Try Again" }).click();
@@ -141,8 +141,11 @@ const choose = async (page, label, option) => {
   // Privacy names every app connected, and opens Connections.
   await openPane(page, "Privacy");
   const reach = page.locator("#pane-privacy");
-  ok((await reach.innerText()).includes("Apps on This Computer") && (await reach.innerText()).includes("Claude, Cursor, and LM Studio, each with only the access you give it in Connections, over a private channel on this computer."),
-    "Privacy: the apps connected, and what they can reach");
+  const apps = reach.locator(".settings-fact", { hasText: "Apps on This Computer" });
+  ok((await apps.innerText()).includes("Claude, Cursor, and LM Studio"), "Privacy: the apps connected");
+  await apps.locator(".settings-label").click();
+  ok((await apps.innerText()).includes("Each with only the access you give it in Connections, over a private channel on this computer."),
+    "and, opened, what they can reach");
   await shot(page, "privacy");
   await reach.locator(".settings-row", { hasText: "Apps on This Computer" }).getByRole("button", { name: "Open" }).click();
   ok(await page.locator("#pane-connections").isVisible(), "Privacy's Open goes to Connections");

@@ -232,11 +232,8 @@
     "iphoneIcons": "iPhone-App-Symbole und Cover",
     "iphoneIconsReachDesc": "Apples App Store, für das Symbol jeder iPhone-App, deren Mitteilungen hier ankommen, und das Cover dessen, was das iPhone abspielt. Gesendet werden nur die Kennung der App sowie Titel, Künstler und Album des Titels, nichts über dich.",
     "calendarAccounts": "Kalender-Accounts",
-    "noCalendarAccounts": "Keine. Ein Nextcloud- oder CalDAV-Account, den du hinzufügst, trägt hier seinen eigenen Server ein.",
     "calendarSubscriptions": "Kalenderabonnements",
-    "noCalendarSubscriptions": "Keine. Ein Kalender, den du abonnierst, trägt hier seine eigene Adresse ein.",
     "updates": "Updates",
-    "noUpdatesReach": "Keine. Diese Kopie von Skykeep wird auf dem Weg aktualisiert, auf dem du sie installiert hast.",
     "githubUpdatesReachDesc": "Die Release-Server von GitHub, um nach neuen Versionen von Skykeep zu suchen und sie zu laden. Über dich wird nichts gesendet.",
     "openSourceLicences": "Open-Source-Lizenzen",
     "githubRepo": "Skykeep auf GitHub",
@@ -279,7 +276,21 @@
     "driveFilesHeldOne": "1 Datei ist in einer anderen App geöffnet. Sie wird in iCloud gesichert, sobald diese App sie schließt.",
     "driveFilesHeldMany": "{count} Dateien sind in einer anderen App geöffnet. Sie werden in iCloud gesichert, sobald diese App sie schließt.",
     "apps": "Apps",
-    "appleAccount": "Apple Account"
+    "appleAccount": "Apple Account",
+    "reachIcloud": "iCloud",
+    "reachGithub": "GitHub",
+    "reachAppStore": "App Store",
+    "serverCountOne": "{count} Server",
+    "serverCountMany": "{count} Server",
+    "yourData": "Deine Daten",
+    "onThisComputer": "Auf diesem Computer",
+    "applePassword": "Passwort des Apple Accounts",
+    "neverSent": "Wird nie gesendet",
+    "passwordDetail": "Skykeep weist Apple nach, dass du es kennst, ohne es zu senden, und bewahrt es mit deiner Sitzung im Schlüsselbund deines Systems auf.",
+    "analytics": "Analysedaten",
+    "skykeepServers": "Skykeep-Server",
+    "openAtLoginAsk": "Skykeep beim Anmelden öffnen, damit Erinnerungen klingeln und Änderungen synchronisiert werden?",
+    "yourCopy": "Deine Kopie"
   },
   "signin": {
     "title": "iCloud verbinden",
@@ -2275,8 +2286,7 @@
     "waitingBadgeMany": "{count} Änderungen warten auf dich",
     "privacy": {
       "label": "Apps auf diesem Computer",
-      "none": "Keine. Keine App kann deine iCloud über Skykeep nutzen, bis du eine unter Verbindungen hinzufügst.",
-      "some": "{names}, jeweils nur mit dem Zugriff, den du unter Verbindungen gibst, über einen privaten Kanal auf diesem Computer."
+      "detail": "Jede nur mit dem Zugriff, den du ihr in „Verbindungen“ gibst, über einen privaten Kanal auf diesem Computer."
     },
     "addSheet": {
       "appTitle": "KI-App verbinden",

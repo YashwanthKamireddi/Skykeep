@@ -94,6 +94,37 @@ const requests = (page) => page.evaluate(() => window.__codeRequests ?? 0);
   await page.waitForTimeout(200);
   ok(await page.locator(".code").first().isVisible(), "Sign In opens the code screen");
   ok((await requests(page)) === 1, "which asks Apple for the code, once");
+  // The way back: the library is still here, so the code screen has Cancel, and the sign-in
+  // screen "Use a different Apple Account" opens has Not Now.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.waitForTimeout(200);
+  ok(await page.locator(".library").isVisible(), "Cancel on the code screen goes back to the library");
+  ok((await page.locator("body").innerText()).includes(LINE), "where the line to sign in again stays");
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await page.locator(".code").first().waitFor();
+  await page.getByRole("button", { name: "Use a different Apple Account" }).click();
+  await page.locator('input[aria-label="Password"]').waitFor();
+  await page.getByRole("button", { name: "Not Now" }).click();
+  await page.waitForTimeout(200);
+  ok(await page.locator(".library").isVisible(), "Not Now on that sign-in screen goes back to the library too");
+  await ctx.close();
+}
+
+// Signed in with a code here: Open at Login is asked once, as a sheet, and its answer kept.
+{
+  const { ctx, page } = await open("code");
+  await page.evaluate(() => { window.__login = { asked: false }; });
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await page.locator('[aria-label="Digit 1"]').click();
+  await page.keyboard.type("123456");
+  const ask = page.getByRole("alertdialog", { name: "Open Skykeep at login, so reminders ring and changes sync?" });
+  await ask.waitFor({ timeout: 5000 }).catch(() => {});
+  ok(await ask.isVisible(), "after the sign-in, Open at Login is asked once");
+  await ask.getByRole("button", { name: "Open at Login" }).click();
+  await page.waitForTimeout(200);
+  const login = await page.evaluate(() => ({ on: window.__login?.on, asked: window.__login?.asked, answered: window.__loginAnswered }));
+  ok(login.on === true && login.asked === true && login.answered === 1, `Open at Login turns it on and the answer is kept  [${JSON.stringify(login)}]`);
+  ok(!(await ask.isVisible()), "and the sheet goes");
   await ctx.close();
 }
 

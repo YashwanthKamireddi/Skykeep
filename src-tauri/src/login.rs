@@ -120,13 +120,16 @@ fn decide(
     }
 }
 
-/// Start in Tray, kept for this computer in `login.json` beside the library. On unless turned
-/// off.
+/// Start in Tray, kept for this computer in `login.json` beside the library, on unless turned
+/// off; and whether the person has answered the one question about Open at Login.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Prefs {
     #[serde(default = "on")]
     start_in_tray: bool,
+    /// Asked once after the first sign-in, whatever the answer: never asked again.
+    #[serde(default)]
+    asked: bool,
 }
 
 fn on() -> bool {
@@ -137,22 +140,32 @@ fn prefs_path(app: &AppHandle) -> PathBuf {
     crate::state_dir(app).join("login.json")
 }
 
-/// Whether a launch at login keeps its window in the tray. A file that cannot be read is the
-/// default: on.
-pub fn start_in_tray(app: &AppHandle) -> bool {
+/// What `login.json` holds. A file that cannot be read is the defaults: Start in Tray on, and
+/// not asked yet.
+fn prefs(app: &AppHandle) -> Prefs {
     std::fs::read(prefs_path(app))
         .ok()
         .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
-        .is_none_or(|p| p.start_in_tray)
+        .unwrap_or(Prefs {
+            start_in_tray: true,
+            asked: false,
+        })
 }
 
-fn keep_start_in_tray(app: &AppHandle, on: bool) -> Result<(), String> {
+/// Whether a launch at login keeps its window in the tray.
+pub fn start_in_tray(app: &AppHandle) -> bool {
+    prefs(app).start_in_tray
+}
+
+/// `login.json` with one change made, the rest kept as it was.
+fn keep(app: &AppHandle, change: impl FnOnce(&mut Prefs)) -> Result<(), String> {
+    let mut now = prefs(app);
+    change(&mut now);
     let path = prefs_path(app);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let text =
-        serde_json::to_vec_pretty(&Prefs { start_in_tray: on }).map_err(|e| e.to_string())?;
+    let text = serde_json::to_vec_pretty(&now).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
@@ -161,8 +174,15 @@ fn keep_start_in_tray(app: &AppHandle, on: bool) -> Result<(), String> {
 /// Turn Start in Tray on or off; Open at Login as it then is.
 #[tauri::command]
 pub async fn login_start_in_tray_set(on: bool, app: AppHandle) -> Result<LoginItem, String> {
-    keep_start_in_tray(&app, on)?;
+    keep(&app, |p| p.start_in_tray = on)?;
     login_item_status(app).await
+}
+
+/// The question about Open at Login was answered (Open at Login or Not Now): it is not asked
+/// again on this computer.
+#[tauri::command]
+pub async fn login_item_answered(app: AppHandle) -> Result<(), String> {
+    keep(&app, |p| p.asked = true)
 }
 
 /// How long a Skykeep started for a search goes on with no window shown and no search asked
@@ -195,6 +215,8 @@ pub struct LoginItem {
     pub elsewhere: Option<String>,
     /// Whether a launch at login keeps its window in the tray (Start in Tray).
     pub start_in_tray: bool,
+    /// Whether the person has answered the one question about Open at Login after signing in.
+    pub asked: bool,
 }
 
 /// What Windows says of a package's startup task: its `StartupTaskState`.
@@ -419,6 +441,7 @@ fn startup_item(state: Startup, app: &AppHandle) -> LoginItem {
         available: true,
         elsewhere: elsewhere.map(str::to_string),
         start_in_tray: start_in_tray(app),
+        asked: prefs(app).asked,
     }
 }
 
@@ -443,6 +466,7 @@ pub async fn login_item_status(app: AppHandle) -> Result<LoginItem, String> {
         available: true,
         elsewhere: None,
         start_in_tray: start_in_tray(&app),
+        asked: prefs(&app).asked,
     })
 }
 
@@ -486,6 +510,7 @@ pub async fn login_item_status(app: AppHandle) -> Result<LoginItem, String> {
             available: false,
             elsewhere: None,
             start_in_tray: start_in_tray(&app),
+            asked: prefs(&app).asked,
         });
     }
     let on = entry(&app).is_some_and(|p| p.exists());
@@ -499,6 +524,7 @@ pub async fn login_item_status(app: AppHandle) -> Result<LoginItem, String> {
         available: true,
         elsewhere: None,
         start_in_tray: start_in_tray(&app),
+        asked: prefs(&app).asked,
     })
 }
 

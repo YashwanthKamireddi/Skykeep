@@ -3,6 +3,7 @@ import { SignIn, sentence } from "./screens/SignIn";
 import { CodeEntry } from "./screens/CodeEntry";
 import { Library } from "./screens/Library";
 import { ImportSheet } from "./components/ImportSheet";
+import { ConfirmSheet } from "./components/Confirm";
 import { StatusLine } from "./components/StatusLine";
 import { dismissToast, toast } from "./components/Toast";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,6 +27,12 @@ export default function App() {
   const [why, setWhy] = useState<string | null>(null);
   /** Apple signed the session out while the library was open (see NEEDS_SIGNIN below). */
   const [lapsed, setLapsed] = useState(false);
+  // The library is still here behind a lapsed session: the sign-in and code screens offer the
+  // way back to it. Changes made there stay queued until the session is renewed, as before.
+  const kept = lapsed || codeLapse;
+  /** A sign-in completed in this window: the one moment Open at Login is asked about. */
+  const [signedInHere, setSignedInHere] = useState(false);
+  const [askLogin, setAskLogin] = useState(false);
   // The window is shown once the first real screen (the library, or sign-in) is in the page:
   // never the session check before it (see window_ready, lib.rs). Said as soon as React has
   // put it there, not after an animation frame: the window is hidden until then, and a hidden
@@ -157,6 +164,30 @@ export default function App() {
     return () => dismissToast(id);
   }, [codeLapse, phase, t]);
 
+  // Once, after the first sign-in on this computer: without Open at Login nothing runs after a
+  // restart, so reminders don't ring and changes wait until Skykeep is opened. Asked only where
+  // the switch would do what it says: Skykeep keeps the entry itself (not the Flatpak), the
+  // desktop runs it, and nothing else (Task Manager, a policy) holds it.
+  useEffect(() => {
+    if (!signedInHere || phase !== "library") return undefined;
+    let cancelled = false;
+    api.loginItem().then(
+      (l) => {
+        if (!cancelled && !l.asked && !l.on && l.available !== false && l.honoured && !l.elsewhere) setAskLogin(true);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [signedInHere, phase]);
+  const answerLogin = (open: boolean) => {
+    setAskLogin(false);
+    setSignedInHere(false);
+    if (open) void api.loginItemSet(true).catch(() => {});
+    void api.loginItemAnswered().catch(() => {});
+  };
+
   // Signed out, the window starts over: nothing of the account is left in its memory either —
   // no picture, no list, no cached answer — for whoever signs in next.
   async function signOut(keep: boolean) {
@@ -173,6 +204,15 @@ export default function App() {
       <>
         <Library onSignOut={signOut} onShown={libraryShown} />
         <ImportSheet />
+        {askLogin && (
+          <ConfirmSheet
+            title={t("settings.openAtLoginAsk")}
+            choices={[{ label: t("settings.openAtLogin"), value: true, primary: true, focus: true }]}
+            cancelLabel={t("signin.notNow")}
+            onAnswer={() => answerLogin(true)}
+            onCancel={() => answerLogin(false)}
+          />
+        )}
       </>
     );
 
@@ -181,12 +221,13 @@ export default function App() {
       {phase === "checking" && <StatusLine tone="pending">{t("common.checkingSession")}</StatusLine>}
       {phase === "signin" && (
         <SignIn
-          onCancel={lapsed ? () => setPhase("library") : undefined}
+          onCancel={kept ? () => setPhase("library") : undefined}
           notice={why}
           onResult={(r) => {
             setLapsed(false);
             setCodeLapse(false);
             setCodeRequest(undefined);
+            if (r === "complete") setSignedInHere(true);
             setPhase(r === "complete" ? "library" : "code");
           }}
         />
@@ -196,9 +237,11 @@ export default function App() {
           request={codeRequest}
           onVerified={() => {
             setCodeLapse(false);
+            setSignedInHere(true);
             setPhase("library");
           }}
           onCancel={() => setPhase("signin")}
+          onNotNow={kept ? () => setPhase("library") : undefined}
         />
       )}
     </div>

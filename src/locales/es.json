@@ -232,11 +232,8 @@
     "iphoneIcons": "Iconos y portadas del iPhone",
     "iphoneIconsReachDesc": "El App Store de Apple, para el icono de cada app del iPhone cuyas notificaciones llegan aquí y la portada de lo que reproduce el iPhone. Solo se envían el identificador de la app y el título, artista y álbum de la canción, nada sobre ti.",
     "calendarAccounts": "Cuentas de calendario",
-    "noCalendarAccounts": "Ninguna. Cada cuenta de Nextcloud o CalDAV que añadas suma aquí su propio servidor.",
     "calendarSubscriptions": "Suscripciones a calendarios",
-    "noCalendarSubscriptions": "Ninguna. Cada calendario al que te suscribas suma aquí su propia dirección.",
     "updates": "Actualizaciones",
-    "noUpdatesReach": "Ninguno. Esta copia de Skykeep se actualiza por el medio con el que la instalaste.",
     "githubUpdatesReachDesc": "Los servidores de versiones de GitHub, para buscar nuevas versiones de Skykeep y descargarlas. No se envía nada sobre ti.",
     "openSourceLicences": "Licencias de código abierto",
     "githubRepo": "Skykeep en GitHub",
@@ -279,7 +276,21 @@
     "driveFilesHeldOne": "1 archivo está abierto en otra app. Se guardará en iCloud cuando esa app lo cierre.",
     "driveFilesHeldMany": "{count} archivos están abiertos en otra app. Se guardarán en iCloud cuando esa app los cierre.",
     "apps": "Apps",
-    "appleAccount": "Cuenta de Apple"
+    "appleAccount": "Cuenta de Apple",
+    "reachIcloud": "iCloud",
+    "reachGithub": "GitHub",
+    "reachAppStore": "App Store",
+    "serverCountOne": "{count} servidor",
+    "serverCountMany": "{count} servidores",
+    "yourData": "Tus datos",
+    "onThisComputer": "En este ordenador",
+    "applePassword": "Contraseña de la cuenta de Apple",
+    "neverSent": "Nunca se envía",
+    "passwordDetail": "Skykeep demuestra a Apple que la conoces sin enviarla, y la guarda con tu sesión en el llavero del sistema.",
+    "analytics": "Análisis",
+    "skykeepServers": "Servidores de Skykeep",
+    "openAtLoginAsk": "¿Abrir Skykeep al iniciar sesión, para que suenen los recordatorios y se sincronicen los cambios?",
+    "yourCopy": "Tu copia"
   },
   "signin": {
     "title": "Conecta tu iCloud",
@@ -2275,8 +2286,7 @@
     "waitingBadgeMany": "{count} cambios esperan tu respuesta",
     "privacy": {
       "label": "Apps de este ordenador",
-      "none": "Ninguna. Ninguna app puede usar tu iCloud a través de Skykeep hasta que añadas una en Conexiones.",
-      "some": "{names}, cada una solo con el acceso que le des en Conexiones, por un canal privado en este ordenador."
+      "detail": "Cada una solo con el acceso que le das en Conexiones, por un canal privado en este ordenador."
     },
     "addSheet": {
       "appTitle": "Conectar una app de IA",
