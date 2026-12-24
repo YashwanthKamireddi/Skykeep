@@ -2337,6 +2337,9 @@ struct Unsent {
     files: usize,
     /// Photos added and not yet uploaded.
     photos: usize,
+    /// Files in the iCloud Drive folder kept on this computer only (scratch-like names, never
+    /// sent): not waiting for iCloud, but lost all the same if the copy here is removed.
+    local: usize,
 }
 
 #[tauri::command]
@@ -2350,6 +2353,7 @@ async fn account_unsent(app: tauri::AppHandle, data: State<'_, Data>) -> UiResul
         changes,
         photos,
         files: mount::unsent_files(&state_dir(&app)),
+        local: mount::local_only_files(&state_dir(&app)),
     })
 }
 

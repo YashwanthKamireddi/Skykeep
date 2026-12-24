@@ -104,7 +104,9 @@ function size({ t }: Words, bytes: number): string {
  * changes something is here — every switch is one the backend obeys, every figure is read
  * from Apple or from this computer's library.
  */
-type Unsent = { changes: number; files: number; photos: number };
+/** What removing the account's copy here would lose. `unknown`: it couldn't be read, so the
+ *  sheet says that rather than nothing, which read as nothing to lose. */
+type Unsent = { changes: number; files: number; photos: number; local: number; unknown?: boolean };
 
 /** What has not reached iCloud yet, as a sentence's subject: "2 changes and 1 file". */
 function unsentPhrase({ t, plural }: Words, u: Unsent): string | null {
@@ -137,7 +139,7 @@ function SignOutSheet({
   onChoose: (keep: boolean) => void;
 }) {
   const words = useI18n();
-  const { t } = words;
+  const { t, plural } = words;
   const waiting = unsentPhrase(words, unsent);
   const total = unsent.changes + unsent.files + unsent.photos;
   return (
@@ -151,12 +153,16 @@ function SignOutSheet({
       onAnswer={onChoose}
       onCancel={onCancel}
     >
+      {unsent.unknown && <p className="signout-unsent">{t("settings.unsentUnknown")}</p>}
       {waiting && (
         <p className="signout-unsent">
           {total === 1
             ? t("settings.unsentWarning", { waiting })
             : t("settings.unsentWarningPlural", { waiting })}
         </p>
+      )}
+      {unsent.local > 0 && (
+        <p className="signout-unsent">{t(`settings.localOnly${plural(unsent.local)}`, { count: unsent.local })}</p>
       )}
     </ConfirmSheet>
   );
@@ -922,7 +928,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   </button>
                   <button
                     className="quiet"
-                    onClick={() => api.unsent().then(setSigningOut, () => setSigningOut({ changes: 0, files: 0, photos: 0 }))}
+                    onClick={() =>
+                      api.unsent().then(setSigningOut, () => setSigningOut({ changes: 0, files: 0, photos: 0, local: 0, unknown: true }))
+                    }
                   >
                     {t("settings.signOut")}
                   </button>
