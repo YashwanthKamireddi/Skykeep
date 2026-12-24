@@ -4493,7 +4493,7 @@ dependencies = [
 
 [[package]]
 name = "quince-app"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-io",
  "base64 0.22.1",
@@ -4550,7 +4550,7 @@ dependencies = [
 
 [[package]]
 name = "quince-auth"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -4581,7 +4581,7 @@ dependencies = [
 
 [[package]]
 name = "quince-backup"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "icu_normalizer",
@@ -4604,7 +4604,7 @@ dependencies = [
 
 [[package]]
 name = "quince-connect"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "jiff 0.2.37",
  "libc",
@@ -4625,7 +4625,7 @@ dependencies = [
 
 [[package]]
 name = "quince-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "icu_normalizer",
@@ -4639,7 +4639,7 @@ dependencies = [
 
 [[package]]
 name = "quince-desktop"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-io",
  "futures-util",
@@ -4668,7 +4668,7 @@ dependencies = [
 
 [[package]]
 name = "quince-icloud"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -4698,7 +4698,7 @@ dependencies = [
 
 [[package]]
 name = "quince-media"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "fast_image_resize",
@@ -4713,7 +4713,7 @@ dependencies = [
 
 [[package]]
 name = "quince-mobile"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "jiff 0.2.37",
  "quince-auth",
@@ -4731,7 +4731,7 @@ dependencies = [
 
 [[package]]
 name = "quince-phone"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "bluer",
  "dbus",
@@ -4767,7 +4767,7 @@ dependencies = [
 
 [[package]]
 name = "quince-record"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "jiff 0.2.37",
  "serde",
@@ -4778,7 +4778,7 @@ dependencies = [
 
 [[package]]
 name = "quince-sync"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4798,7 +4798,7 @@ dependencies = [
 
 [[package]]
 name = "quince-thumbs"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
@@ -4807,7 +4807,7 @@ dependencies = [
 
 [[package]]
 name = "quince-vfs"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "fuser",
  "image",
