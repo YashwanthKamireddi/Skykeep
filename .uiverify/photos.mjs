@@ -194,7 +194,18 @@ await page.locator(".px-tile").nth(1).dblclick();
 await page.waitForTimeout(600);
 const scaleOf = () => page.locator(".px-pan").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
 await page.locator(".px-pan").dblclick({ position: { x: 40, y: 40 } });
-await page.waitForTimeout(400); // the zoom glides
+// The zoom glides (220 ms, PhotosView's paint), stepped a frame at a time: on a starved runner
+// 400 ms was a quarter of it (×1.81, gate, 24 Dec). Measured once two frames draw the same lens.
+await page.locator(".px-pan").evaluate((el) => new Promise((done) => {
+  const until = performance.now() + 3000;
+  let was = "";
+  const look = () => {
+    const now = el.style.transform;
+    if ((now && now === was) || performance.now() > until) done();
+    else { was = now; requestAnimationFrame(look); }
+  };
+  requestAnimationFrame(look);
+}));
 ok((await scaleOf()) > 2, `double-click zooms in  ×${(await scaleOf()).toFixed(2)}`);
 ok(await page.locator(".px-pan").evaluate((p) => {
   const cs = getComputedStyle(p);

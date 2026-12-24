@@ -1,10 +1,11 @@
-// Settings › Home › Free up iCloud space (components/FreeUp): the line under the storage bar only
-// with a backup and something that can leave; the sheet's bar as the preview (striped, now and
-// after), the age choice, every photo by month and untickable, what stays and why, one button
-// that says what it does; the run, Stop, and the result with what was kept and why. Light and
-// dark, roomy and 800×600, where what stays folds to one line and the sheet fits the window.
+// Settings › Backup › Free up iCloud space (components/FreeUp): the line beside the backup it
+// depends on (#746 moved it from Home), only with a backup and something that can leave; the
+// sheet's bar as the preview (striped, now and after), the age choice, every photo by month and
+// untickable, what stays and why, one button that says what it does; the run, Stop, and the
+// result with what was kept and why. Light and dark, roomy and 800×600, where what stays folds
+// to one line and the sheet fits the window.
 import { engine } from "./engine.mjs";
-import { SERVICES, installStub, openSettings } from "./stub.mjs";
+import { SERVICES, installStub, openPane, openSettings } from "./stub.mjs";
 const b = await engine.launch();
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
@@ -40,6 +41,7 @@ async function open(scheme, width, height, { backup = true, plan = true } = {}) 
   await page.goto(process.env.URL ?? process.env.BASE ?? "http://localhost:4173", { waitUntil: "networkidle" });
   await openSettings(page);
   await page.waitForSelector(".prefs-storage");
+  await openPane(page, "Backup");
   await page.waitForTimeout(300);
   return { ctx, page };
 }
@@ -47,14 +49,16 @@ async function open(scheme, width, height, { backup = true, plan = true } = {}) 
 // No backup, or nothing that can leave: no line at all.
 for (const opts of [{ backup: false }, { plan: false }]) {
   const { ctx, page } = await open("light", 1180, 820, opts);
-  ok((await page.locator(".free-up-entry").count()) === 0, `no way in ${opts.backup === false ? "without a backup" : "with nothing to free"}`);
+  ok(await page.locator("#pane-backup").getByRole("group", { name: "Backup", exact: true }).isVisible() && (await page.locator(".free-up-entry").count()) === 0,
+    `no way in ${opts.backup === false ? "without a backup" : "with nothing to free"}`);
   await ctx.close();
 }
 
 for (const [scheme, width, height] of [["light", 1180, 820], ["dark", 1180, 820], ["light", 800, 600]]) {
   const at = `${scheme} ${width}px`;
   const { ctx, page } = await open(scheme, width, height);
-  const entry = page.locator(".free-up-entry");
+  const entry = page.locator("#pane-backup .free-up-entry");
+  ok((await page.locator("#pane-home .free-up-entry").count()) === 0 && await entry.isVisible(), `${at}: the way in is in Backup, not Home`);
   ok((await entry.innerText()).includes("14.5 GB of photos and videos are in your backup and can leave iCloud"), `${at}: the line says how much can leave`);
   await entry.getByRole("button", { name: "Free Up Space" }).click();
   const sheet = page.getByRole("dialog", { name: "Free up iCloud space" });

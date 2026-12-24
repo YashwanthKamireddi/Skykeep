@@ -37,6 +37,14 @@ async function open(seed, { locale, search = "", before } = {}) {
   return { ctx, page };
 }
 const pane = (page) => page.locator("#pane-connections");
+// A page's head is its back link and its title, and nothing under them: the lines that only
+// explained a page (how long Activity is kept) are gone (#749).
+const headAlone = async (p, title) => {
+  const head = p.locator(".connect-head");
+  await head.getByRole("heading", { name: title, exact: true }).waitFor();
+  const back = await head.locator(".connect-back").innerText();
+  return (await head.innerText()).replace(back, "").trim() === title && !(await p.innerText()).includes("30 days");
+};
 const calls = (page, cmd) => page.evaluate((c) => (window.__connCalls ?? []).filter(([x]) => x === c).map(([, a]) => a), cmd);
 const waitCall = (page, cmd) => page.waitForFunction((c) => (window.__connCalls ?? []).some(([x]) => x === c), cmd, { timeout: 5000 });
 // After a moment: a sheet fades in (lib/fade, 140 ms), and the shot is of it whole.
@@ -56,7 +64,10 @@ const choose = async (page, label, option) => {
   ok(await pane(page).getByText("No apps connected").isVisible(), "empty: the list the apps will be in, saying none are yet");
   ok(await pane(page).getByRole("button", { name: "Add App…" }).isVisible(), "empty: Add App is the one thing to do");
   ok((await pane(page).getByText("Recent Activity").count()) === 0, "empty: no activity to show yet");
-  ok(await pane(page).getByText("AI apps that can use your notes, reminders, calendar and contacts, each with only the access you give it.").isVisible(), "the pane says what it lists, naming no maker");
+  // The pane is its title and its list, as System Settings has it: no line under the title
+  // explaining what Connections are, and so no maker named in one.
+  ok((await pane(page).locator(".connect-head").innerText()).trim() === "Connections" && !/AI apps|Claude|OpenAI|Anthropic/.test(await pane(page).innerText()),
+    "the pane is its title alone, no line explaining it, naming no maker");
   await shot(page, "empty");
   await openPane(page, "Privacy");
   ok(await page.locator("#pane-privacy").getByText("None. No app can use your iCloud through Skykeep until you add one in Connections.").isVisible(),
@@ -117,7 +128,7 @@ const choose = async (page, label, option) => {
   await shot(page, "in-use");
   await page.locator(".prefs-foot .in-use").click();
   await pane(page).getByRole("heading", { name: "Activity", exact: true }).waitFor();
-  ok(await pane(page).getByText("Kept for 30 days, on this computer only.").isVisible(), "the line opens Connections' Activity");
+  ok(await headAlone(pane(page), "Activity"), "the line opens Connections' Activity, its title with no line under it");
   await pane(page).locator(".connect-back").click();
 
   // Resume, on the row.
@@ -334,7 +345,7 @@ const choose = async (page, label, option) => {
   await page.getByRole("tab", { name: "Verbindungen", exact: true }).click();
   const p = page.locator("#pane-connections");
   await p.locator(".connect-row").first().waitFor();
-  ok(await p.getByText("KI-Apps, die deine Notizen, Erinnerungen, Kalender und Kontakte nutzen können, jede nur mit dem Zugriff, den du ihr gibst.").isVisible(), "German: the pane's line");
+  ok((await p.locator(".connect-head").innerText()).trim() === "Verbindungen" && !(await p.innerText()).includes("KI-Apps"), "German: the pane's title, with no line under it");
   ok((await p.locator(".connect-row", { hasText: "Cursor" }).innerText()).includes("Pausiert nach 3 Monaten ohne Nutzung"), "German: a paused row");
   // Activity said from its parts (quince-connect words.rs): every line German, titles in German quotes.
   const recent = await p.locator(".connect-line-text").allInnerTexts();
@@ -394,6 +405,14 @@ async function open(seed = { apps: "three", removedTrying: true }, before, toAct
   return { ctx, page };
 }
 const pane = (page) => page.locator("#pane-connections");
+// A page's head is its back link and its title, and nothing under them: the lines that only
+// explained a page (how long Activity is kept) are gone (#749).
+const headAlone = async (p, title) => {
+  const head = p.locator(".connect-head");
+  await head.getByRole("heading", { name: title, exact: true }).waitFor();
+  const back = await head.locator(".connect-back").innerText();
+  return (await head.innerText()).replace(back, "").trim() === title && !(await p.innerText()).includes("30 days");
+};
 const line = (page, text) => pane(page).locator(".connect-line", { hasText: text });
 const chip = (l) => l.locator(".connect-chip").innerText();
 
@@ -401,7 +420,7 @@ const chip = (l) => l.locator(".connect-chip").innerText();
 {
   const { ctx, page } = await open();
   await line(page, "Buy milk").waitFor();
-  ok(await pane(page).getByText("Kept for 30 days, on this computer only.").isVisible(), "kept 30 days, on this computer only — said");
+  ok(await headAlone(pane(page), "Activity"), "Activity is its title alone: no line under it explaining how long it is kept");
   const days = await pane(page).locator(".connect-day-head").allInnerTexts();
   ok(days[0] === "Today" && days[1] === "Yesterday" && days.length === 3, "grouped by day: Today, Yesterday, then the date");
   ok((await line(page, "Buy milk").locator(".connect-line-text").innerText()) === "Claude added “Buy milk” to Groceries", "one plain sentence, named for the app");
