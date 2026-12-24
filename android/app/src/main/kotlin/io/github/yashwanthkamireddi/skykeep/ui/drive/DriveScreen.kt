@@ -67,6 +67,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.kit.TitledList
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Tone
 import io.github.yashwanthkamireddi.skykeep.ui.kit.contentItems
 import io.github.yashwanthkamireddi.skykeep.ui.kit.colour
+import io.github.yashwanthkamireddi.skykeep.ui.kit.chosen
 import io.github.yashwanthkamireddi.skykeep.ui.rememberKept
 import io.github.yashwanthkamireddi.skykeep.ui.shell.AccountButton
 import io.github.yashwanthkamireddi.skykeep.ui.shell.AppAttention
@@ -76,6 +77,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.shell.ambient
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import androidx.compose.ui.draw.clip
 import io.github.yashwanthkamireddi.skykeep.ui.theme.mark
 import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import kotlinx.coroutines.Dispatchers
@@ -88,8 +90,11 @@ import uniffi.quince_mobile.EngineException
 
 private fun reason(t: Throwable, fallback: String) = (t as? EngineException.Failed)?.reason ?: fallback
 
-/** Tiles per row in Icons, as the Files app sets them on a phone. */
+/** Tiles per row in Icons on a phone, as the Files app sets them; more as the pane widens. */
 private const val ACROSS = 3
+
+/** About how wide a tile in Icons is, as the Files app sizes them on an iPad. */
+private val TILE = 120.dp
 
 /**
  * iCloud Drive inside Skykeep, as the Files app shows it: a folder's items (from the phone's
@@ -232,57 +237,65 @@ fun DrivePage(engine: AccountInterface, key: Key, nav: Nav) {
   val ambient = if (root) ambient(null) else null
   val searching = query.isNotBlank()
   val shown = if (searching) results else sort.order(items.filter { it.id !in hidden })
+  // The folder open beside iCloud Drive's top (a wide window): marked here, and the view options
+  // and + left to its pane, where they act on what is shown.
+  val opened = (io.github.yashwanthkamireddi.skykeep.ui.shell.LocalOpenBeside.current as? Key.DriveFolder)?.id
   PullToRefresh(refreshing, onRefresh = { scope.launch { refreshing = true; load(true).join(); refreshing = false } }) {
-    TitledList(
-      title = title,
-      status = ambient?.first ?: if (!searching && loaded) pluralStringResource(R.plurals.drive_items, shown.size, shown.size) else null,
-      statusTone = ambient?.second ?: Tone.Calm,
-      onBack = if (root) null else nav::back,
-      actions = {
-        ViewOptions(icons, sort, onIcons = { icons = it; DriveView.setIcons(context, it) }, onSort = { sort = it; DriveView.setSort(context, it) })
-        // Drive's one create action, as the Files app has it: Upload or New Folder, from one +.
-        var menu by remember { mutableStateOf(false) }
-        Box {
-          BarButton(R.drawable.ic_add, stringResource(R.string.action_add), { menu = true }, tint = MaterialTheme.colorScheme.primary)
-          DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.drive_upload)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_upload), null, Modifier.size(20.dp)) }, onClick = { menu = false; pick.launch(arrayOf("*/*")) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.new_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_folder_plus), null, Modifier.size(20.dp)) }, onClick = { menu = false; newFolder = true })
+    androidx.compose.foundation.layout.BoxWithConstraints {
+      val across = ((maxWidth - Space.page * 2) / TILE).toInt().coerceAtLeast(ACROSS)
+      TitledList(
+        title = title,
+        status = ambient?.first ?: if (!searching && loaded) pluralStringResource(R.plurals.drive_items, shown.size, shown.size) else null,
+        statusTone = ambient?.second ?: Tone.Calm,
+        onBack = if (root) null else nav::back,
+        actions = {
+          if (opened == null) {
+            ViewOptions(icons, sort, onIcons = { icons = it; DriveView.setIcons(context, it) }, onSort = { sort = it; DriveView.setSort(context, it) })
+            // Drive's one create action, as the Files app has it: Upload or New Folder, from one +.
+            var menu by remember { mutableStateOf(false) }
+            Box {
+              BarButton(R.drawable.ic_add, stringResource(R.string.action_add), { menu = true }, tint = MaterialTheme.colorScheme.primary)
+              DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.drive_upload)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_upload), null, Modifier.size(20.dp)) }, onClick = { menu = false; pick.launch(arrayOf("*/*")) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.new_folder)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_folder_plus), null, Modifier.size(20.dp)) }, onClick = { menu = false; newFolder = true })
+              }
+            }
+          }
+          if (root) AccountButton()
+        },
+      ) {
+        if (root) item(key = "attention") { AppAttention(null, "drive", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
+        item(key = "search") { SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
+        problem?.let {
+          item(key = "problem") {
+            AttentionBanner(it, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3), tone = Tone.Risk) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } }
           }
         }
-        if (root) AccountButton()
-      },
-    ) {
-      if (root) item(key = "attention") { AppAttention(null, "drive", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
-      item(key = "search") { SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
-      problem?.let {
-        item(key = "problem") {
-          AttentionBanner(it, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3), tone = Tone.Risk) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } }
+        val pending = if (searching) emptyList() else uploads
+        if (pending.isNotEmpty()) {
+          contentItems(pending, key = { "up:${it.batch.name}/${it.item.parentFile?.name}" }, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) { up ->
+            UploadRow(up, onTryAgain = { scope.launch(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) } }, onRemove = {
+              scope.launch { withContext(Dispatchers.IO) { SendToIphone.letGo(up) }; uploads = uploads - up }
+            })
+          }
         }
-      }
-      val pending = if (searching) emptyList() else uploads
-      if (pending.isNotEmpty()) {
-        contentItems(pending, key = { "up:${it.batch.name}/${it.item.parentFile?.name}" }, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) { up ->
-          UploadRow(up, onTryAgain = { scope.launch(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) } }, onRemove = {
-            scope.launch { withContext(Dispatchers.IO) { SendToIphone.letGo(up) }; uploads = uploads - up }
-          })
+        when {
+          shown.isEmpty() && (loaded || searching) -> item(key = "empty") {
+            if (pending.isEmpty()) EmptyState(
+              if (searching) R.drawable.ic_search else R.drawable.ic_folder,
+              if (searching) stringResource(R.string.search_no_results, query) else stringResource(R.string.drive_empty_folder),
+              tint = mark(Palette.App.Drive),
+            )
+          }
+          shown.isEmpty() -> item(key = "loading") { Loading() }
+          icons && !searching -> iconRows(shown, downloading, acts, across, opened)
+          else -> contentItems(shown, key = { it.id }, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page)) { item ->
+            DriveRow(item, item.id in downloading, item.id == opened, acts)
+          }
         }
-      }
-      when {
-        shown.isEmpty() && (loaded || searching) -> item(key = "empty") {
-          if (pending.isEmpty()) EmptyState(
-            if (searching) R.drawable.ic_search else R.drawable.ic_folder,
-            if (searching) stringResource(R.string.search_no_results, query) else stringResource(R.string.drive_empty_folder),
-            tint = mark(Palette.App.Drive),
-          )
+        if (root && !searching) space?.let { (used, total) ->
+          item(key = "storage") { StorageFoot(used, total) }
         }
-        shown.isEmpty() -> item(key = "loading") { Loading() }
-        icons && !searching -> iconRows(shown, downloading, acts)
-        else -> contentItems(shown, key = { it.id }, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page)) { item ->
-          DriveRow(item, item.id in downloading, acts)
-        }
-      }
-      if (root && !searching) space?.let { (used, total) ->
-        item(key = "storage") { StorageFoot(used, total) }
       }
     }
   }
@@ -350,13 +363,13 @@ private fun ItemMenu(item: DItem, expanded: Boolean, acts: ItemActs, onDismiss: 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DriveRow(item: DItem, downloading: Boolean, acts: ItemActs) {
+private fun DriveRow(item: DItem, downloading: Boolean, chosen: Boolean, acts: ItemActs) {
   val context = LocalContext.current
   var menu by remember { mutableStateOf(false) }
   SwipeRow(trailing = SwipeAction(R.drawable.ic_trash, stringResource(R.string.action_delete), MaterialTheme.colorScheme.error, removes = true) { acts.delete(item) }) {
     Box {
       Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).chosen(chosen)
           .combinedClickable(onClick = { acts.open(item) }, onLongClick = { menu = true })
           .semantics(mergeDescendants = true) {}
           .heightIn(min = Space.row).padding(start = 14.dp, end = Space.x4, top = 8.dp, bottom = 8.dp),
@@ -375,13 +388,16 @@ private fun DriveRow(item: DItem, downloading: Boolean, acts: ItemActs) {
   }
 }
 
-/** Icons: the folder's items three to a row, each its picture or kind over its name and one line. */
-private fun LazyListScope.iconRows(items: List<DItem>, downloading: Set<String>, acts: ItemActs) {
-  val rows = items.chunked(ACROSS)
+/**
+ * Icons: the folder's items [across] to a row (three on a phone), each its picture or kind over
+ * its name and one line; the folder [opened] beside the list marked.
+ */
+private fun LazyListScope.iconRows(items: List<DItem>, downloading: Set<String>, acts: ItemActs, across: Int, opened: String?) {
+  val rows = items.chunked(across)
   items(rows.size, key = { i -> "icons:${rows[i].first().id}" }) { i ->
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.page).padding(bottom = Space.x4), horizontalArrangement = Arrangement.spacedBy(Space.x3)) {
-      for (item in rows[i]) Box(Modifier.weight(1f)) { DriveTile(item, item.id in downloading, acts) }
-      repeat(ACROSS - rows[i].size) { Spacer(Modifier.weight(1f)) }
+      for (item in rows[i]) Box(Modifier.weight(1f).clip(MaterialTheme.shapes.medium).chosen(item.id == opened)) { DriveTile(item, item.id in downloading, acts) }
+      repeat(across - rows[i].size) { Spacer(Modifier.weight(1f)) }
     }
   }
 }

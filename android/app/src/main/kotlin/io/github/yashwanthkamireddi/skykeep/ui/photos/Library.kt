@@ -259,7 +259,10 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
   var openedFrom by remember { mutableStateOf<Rect?>(null) }
   // The photo out of the grid while it is open (its cell left empty, as Photos does).
   val lifted = remember { mutableStateOf<String?>(null) }
-  var columns by rememberSaveable { mutableIntStateOf(LEVELS[1]) }
+  // The pinch's step, kept as a step so a window made wider or narrower keeps the same one.
+  var level by rememberSaveable { mutableIntStateOf(1) }
+  val levels = gridLevels()
+  val columns = levels[level.coerceIn(levels.indices)]
   var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
   var generation by remember { mutableIntStateOf(0) }
   val snackbar = remember { SnackbarHostState() }
@@ -464,8 +467,8 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
             )
           }
           else -> Grid(
-            engine, shown, columns, selected, spot, lifted, notices, top,
-            onColumns = { columns = it },
+            engine, shown, columns, levels, selected, spot, lifted, notices, top,
+            onColumns = { c -> level = levels.indexOf(c).coerceAtLeast(0) },
             onTap = { i ->
               val id = idx.ids[i]
               if (selected.isNotEmpty()) selected = if (id in selected) selected - id else selected + id

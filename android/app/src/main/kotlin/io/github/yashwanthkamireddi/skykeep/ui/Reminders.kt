@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.Surface
 import android.content.ContentResolver
 import android.content.pm.PackageManager
@@ -542,12 +543,15 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
 @Composable
 private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onAddList: () -> Unit, onNew: () -> Unit, open: (Place) -> Unit) {
   val ambient = ambient(REMINDERS_AUTHORITY)
+  // The list open beside the overview (a wide window), marked here; it has its own New Reminder.
+  val opened = io.github.yashwanthkamireddi.skykeep.ui.shell.LocalOpenBeside.current as? Key.RemindersList
+  fun Place.isOpened() = opened != null && opened.kind == key().kind && opened.listGuid == listGuid
   TitledList(
     title = stringResource(R.string.app_reminders),
     status = ambient?.first, statusTone = ambient?.second ?: Tone.Calm,
     actions = { AccountButton() },
-    bottomExtra = FAB_SPACE,
-    footer = { CreateFab(R.drawable.ic_add, stringResource(R.string.reminders_new_reminder), onNew, Modifier.align(Alignment.BottomEnd)) },
+    bottomExtra = if (opened == null) FAB_SPACE else 0.dp,
+    footer = { if (opened == null) CreateFab(R.drawable.ic_add, stringResource(R.string.reminders_new_reminder), onNew, Modifier.align(Alignment.BottomEnd)) },
   ) {
     item(key = "attention") { AppAttention(REMINDERS_AUTHORITY, "reminders", Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
     problem?.let { item { ProblemLine(it) } }
@@ -559,7 +563,7 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
       Column(Modifier.padding(horizontal = Space.page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (pair in smart.chunked(2)) {
           Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((p, n) in pair) SmartTile(p, n?.toInt(), Modifier.weight(1f)) { open(p) }
+            for ((p, n) in pair) SmartTile(p, n?.toInt(), p.isOpened(), Modifier.weight(1f)) { open(p) }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
           }
         }
@@ -572,6 +576,7 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
           val colour = colourOf(l.colour)
           ListRow(
             l.title, value = "${l.open}", chevron = true,
+            modifier = Modifier.chosen(opened?.kind == "list" && opened.listGuid == l.guid),
             leading = { Glyph(R.drawable.ic_list, colour, Marks.tile.value.toInt()) },
             onClick = { open(Place(l.title, colour, RView.List(l.guid, false), l.guid)) },
           )
@@ -592,29 +597,35 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
   }
 }
 
-/** A mark in a filled circle of [colour] with its glyph in white, as Apple's Reminders draws each list. */
+/**
+ * A mark in a filled circle of [colour] with its glyph in white, as Apple's Reminders draws each
+ * list; [inverse], white with the glyph in [colour] (on a tile filled with it).
+ */
 @Composable
-private fun Glyph(icon: Int, colour: Color, size: Int) {
-  Box(Modifier.size(size.dp).background(colour, CircleShape), contentAlignment = Alignment.Center) {
-    Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size((size * 0.56f).dp))
+private fun Glyph(icon: Int, colour: Color, size: Int, inverse: Boolean = false) {
+  Box(Modifier.size(size.dp).background(if (inverse) Color.White else colour, CircleShape), contentAlignment = Alignment.Center) {
+    Icon(painterResource(icon), contentDescription = null, tint = if (inverse) colour else Color.White, modifier = Modifier.size((size * 0.56f).dp))
   }
 }
 
-/** One smart list as iOS draws it: its mark, the count large and bold, the name under it. */
+/**
+ * One smart list as iOS draws it: its mark, the count large and bold, the name under it. Open
+ * beside the overview ([chosen]), filled with its colour, its words white, as an iPad marks it.
+ */
 @Composable
-private fun SmartTile(p: Place, n: Int?, modifier: Modifier, onClick: () -> Unit) {
+private fun SmartTile(p: Place, n: Int?, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
   Surface(
-    onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large,
-    modifier = modifier.semantics(mergeDescendants = true) {},
+    onClick = onClick, color = if (chosen) p.colour else MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large,
+    modifier = modifier.semantics(mergeDescendants = true) { selected = chosen },
   ) {
     Column(Modifier.padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Glyph(p.icon, p.colour, 34)
+        Glyph(p.icon, p.colour, 34, inverse = chosen)
         Spacer(Modifier.weight(1f))
-        Text(n?.toString() ?: "", style = MaterialTheme.typography.headlineMedium.tabular)
+        Text(n?.toString() ?: "", style = MaterialTheme.typography.headlineMedium.tabular, color = if (chosen) Color.White else Color.Unspecified)
       }
       Spacer(Modifier.height(6.dp))
-      Text(p.label(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(p.label(), style = MaterialTheme.typography.titleSmall, color = if (chosen) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

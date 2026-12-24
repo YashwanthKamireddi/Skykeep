@@ -152,8 +152,12 @@ private fun Collections(
   engine: AccountInterface, albums: List<PAlbum>, shared: List<PSharedAlbum>, library: PLibraryChoice?,
   onBack: () -> Unit, onOpen: (String) -> Unit, onLibrary: (PLibrary) -> Unit,
 ) {
-  val pairs = albums.chunked(2)
-  val sharedPairs = shared.chunked(2)
+  // Two covers to a row on a phone; on a wider window as many as fit at about a phone's size, as
+  // Photos on an iPad lays them out.
+  val window = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
+  val across = (window / COVER_WIDTH).toInt().coerceAtLeast(2)
+  val pairs = albums.chunked(across)
+  val sharedPairs = shared.chunked(across)
   TitledList(stringResource(R.string.photos_collections), onBack = onBack) {
     if (library?.hasShared == true) item {
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.page).padding(bottom = 16.dp)) {
@@ -179,7 +183,7 @@ private fun Collections(
       items(pairs.size) { r ->
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(horizontal = Space.page).padding(bottom = 16.dp)) {
           for (a in pairs[r]) AlbumTile(engine, a, Modifier.weight(1f)) { onOpen("album:${a.id}") }
-          if (pairs[r].size == 1) Spacer(Modifier.weight(1f))
+          repeat(across - pairs[r].size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
@@ -188,12 +192,15 @@ private fun Collections(
       items(sharedPairs.size) { r ->
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(horizontal = Space.page).padding(bottom = 16.dp)) {
           for (a in sharedPairs[r]) SharedAlbumTile(engine, a, Modifier.weight(1f)) { onOpen("$SHARED${a.zone}") }
-          if (sharedPairs[r].size == 1) Spacer(Modifier.weight(1f))
+          repeat(across - sharedPairs[r].size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
   }
 }
+
+/** About how much width an album's cover takes with its gap, as two fill a phone. */
+private val COVER_WIDTH = 190.dp
 
 /** An album's or a shared album's cover: its photo, square, with the cover's corners. */
 @Composable

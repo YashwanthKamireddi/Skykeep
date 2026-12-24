@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -233,6 +234,68 @@ abstract class ScreenShots(private val scheme: String) {
   /** A wide window (a foldable open, a tablet): the tabs on a rail at the side. */
   @Config(qualifiers = "+w700dp-h900dp")
   @Test fun rail() { app(Tab.Notes); waitFor("Recipes"); shot("25-rail") }
+
+  // List and detail side by side: a tablet (840 × 1000 dp), a foldable open (a book's two halves,
+  // 700 × 840 dp), and a large tablet on its side (1280 × 800 dp), where Notes shows all three.
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun notesTablet() {
+    app(Tab.Notes); waitFor("Recipes"); shot("26-notes-tablet-folders")
+    tap(text(R.string.notes_all_icloud)); waitFor("Weeknight dal"); shot("26b-notes-tablet-list")
+    tap("Lisbon in spring"); waitFor("Things to do"); shot("26c-notes-tablet-note")
+  }
+
+  @Config(qualifiers = "+w700dp-h840dp")
+  @Test fun notesFoldable() { app(Tab.Notes); tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("27-notes-foldable") }
+
+  @Config(qualifiers = "+w1280dp-h800dp")
+  @Test fun notesLarge() { app(Tab.Notes); tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("28-notes-large") }
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun remindersTablet() { app(Tab.Reminders); tap("Groceries"); waitFor("Oat milk"); shot("29-reminders-tablet") }
+
+  @Config(qualifiers = "+w700dp-h840dp")
+  @Test fun remindersFoldable() { app(Tab.Reminders); tap(text(R.string.day_today), exact = true); shot("30-reminders-foldable") }
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun driveTablet() { app(Tab.Drive); tap("Documents"); shot("31-drive-tablet") }
+
+  @Config(qualifiers = "+w700dp-h840dp")
+  @Test fun driveFoldable() { app(Tab.Drive); waitFor("Documents"); shot("32-drive-foldable") }
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun photosTablet() { app(Tab.Photos); shot("33-photos-tablet") }
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun photosCollectionsTablet() { app(Tab.Photos); tapLabel(text(R.string.photos_collections)); waitFor("Lisbon"); shot("34-photos-collections-tablet") }
+
+  /**
+   * A note open in a phone-wide window, then the window made wide (a foldable opened): the same
+   * stack, so the note stays open, now beside its folder. Android 15 resizes some windows without
+   * recreating the activity; this is that path (the recreated one restores saved state, as a
+   * rotation does).
+   */
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun resized() {
+    val narrow = androidx.compose.runtime.mutableStateOf(true)
+    show {
+      val real = androidx.compose.ui.platform.LocalWindowInfo.current
+      val phone = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.unit.IntSize(393.dp.roundToPx(), real.containerSize.height) }
+      val window = androidx.compose.runtime.remember(real) {
+        object : androidx.compose.ui.platform.WindowInfo by real {
+          override val containerSize get() = if (narrow.value) phone else real.containerSize
+        }
+      }
+      androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides window) {
+        androidx.compose.foundation.layout.Box(if (narrow.value) Modifier.width(393.dp) else Modifier) {
+          MainScreens(DemoEngine(), start = Tab.Notes, onSignedOut = {})
+        }
+      }
+    }
+    tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do")
+    narrow.value = false
+    waitFor("Weeknight dal"); waitFor("Things to do"); shot("35-resized-wide")
+  }
 
   /**
    * The Reminders widget as the picker shows it (its preview layout), on a wallpaper-grey home

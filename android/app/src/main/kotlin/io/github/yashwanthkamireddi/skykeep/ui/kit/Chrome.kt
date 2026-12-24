@@ -33,6 +33,13 @@ val LocalBottomBar = compositionLocalOf { 0.dp }
 val LocalTopTaps = compositionLocalOf { 0 }
 
 /**
+ * Whether a page sits beside the one it was opened from (list and detail side by side on a tablet
+ * or an open foldable): its bar has no Back then, as an iPad's detail column has none while its
+ * list shows.
+ */
+val LocalBeside = compositionLocalOf { false }
+
+/**
  * Whether a screen is showing something full screen (the photo viewer): the bottom bar steps
  * aside while it does. A screen sets it with [FullScreen].
  */
@@ -60,3 +67,8 @@ fun Modifier.frost(shape: Shape, extras: Extras): Modifier =
   this.shadow(Elevation.floating, shape, ambientColor = extras.shadow, spotColor = extras.shadow)
     .background(extras.frost, shape)
     .border(1.dp, extras.rim, shape)
+
+/** A row chosen in a list whose detail is open beside it: tinted in the app's colour, as an iPad marks it. */
+@Composable
+fun Modifier.chosen(on: Boolean): Modifier =
+  if (on) background(androidx.compose.material3.MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)) else this

@@ -52,6 +52,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.ui.drive.DrivePage
 import io.github.yashwanthkamireddi.skykeep.ui.Kept
@@ -103,9 +104,22 @@ class Nav internal constructor(
   private val stack: MutableList<NavKey>,
   val key: Key,
   private val popped: (Key) -> Unit = {},
+  private val replaced: (Key) -> Unit = {},
   private val tabs: (Tab) -> Unit,
 ) {
-  fun push(to: Key) { if (stack.lastOrNull() != to) stack.add(to) }
+  /**
+   * What this page opens, over it. A page with others already over it is a list with its detail
+   * beside it (Panes.kt): what it opens takes their place, as another row tapped in an iPad's list
+   * does; the same row again leaves them as they are.
+   */
+  fun push(to: Key) {
+    val at = stack.lastIndexOf(key)
+    if (at >= 0 && at < stack.lastIndex) {
+      if (stack[at + 1] == to) return
+      while (stack.size > at + 1) replaced(stack.removeAt(stack.lastIndex) as Key)
+    }
+    if (stack.lastOrNull() != to) stack.add(to)
+  }
   fun back() {
     val at = stack.lastIndexOf(key)
     if (at > 0) {
@@ -205,6 +219,10 @@ fun MainScreens(
       searching = true
     }
   }
+  /** A page another took the place of (a list's row tapped beside it): no way back to Search from it. */
+  fun replaced(t: Tab, k: Key) {
+    if (fromSearch == t to k) fromSearch = null
+  }
 
   // A widget's, an alert's or a shortcut's destination: that tab, its stack made what was asked.
   LaunchedEffect(link?.id) {
@@ -281,24 +299,30 @@ fun MainScreens(
   )
 
   // Each tab's pages, decorated to keep their state (scroll, search, what is typed) while another
-  // page or tab is shown; a page's state goes when it leaves its stack.
-  val entries = Tab.entries.associateWith { t ->
+  // page or tab is shown, or the window changes size; a page's state goes when it leaves its
+  // stack. Each page says which pane it takes on a wide window, and how wide (Panes.kt).
+  val keeps = Tab.entries.associateWith { rememberSaveableStateHolderNavEntryDecorator<NavKey>() }
+  @Composable
+  fun pages(widths: PaneWidths): Map<Tab, List<NavEntry<NavKey>>> = Tab.entries.associateWith { t ->
     val stack = stacks.getValue(t)
-    rememberDecoratedNavEntries(
-      backStack = stack,
-      entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
-      entryProvider = { k: NavKey ->
-        NavEntry(k) {
-          val key = k as Key
-          val nav = remember(stack, key) { Nav(stack, key, popped = { k -> popped(t, k) }) { tab = it } }
+    val made = remember(stack.toList(), widths) {
+      stack.map { k ->
+        val key = k as Key
+        val pane = paneOf(stack, key)
+        NavEntry<NavKey>(k, metadata = paneMetadata(pane, widths)) {
+          val nav = remember(stack, key) { Nav(stack, key, popped = { k -> popped(t, k) }, replaced = { k -> replaced(t, k) }) { tab = it } }
+          val above = stack.getOrNull(stack.lastIndexOf(key) + 1) as? Key
           Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            val app = key.app()
-            if (app != null) AppTheme(app) { Page(engine, key, nav) }
-            else Page(engine, key, nav)
+            PaneFrame(pane, above) {
+              val app = key.app()
+              if (app != null) AppTheme(app) { Page(engine, key, nav) }
+              else Page(engine, key, nav)
+            }
           }
         }
-      },
-    )
+      }
+    }
+    rememberDecoratedNavEntries(made, listOf(keeps.getValue(t)))
   }
 
   // Push and pop as the platform moves screens: the new one in from the trailing edge over the
@@ -318,7 +342,9 @@ fun MainScreens(
       val wide = maxWidth >= RAIL_FROM
       Row(Modifier.fillMaxSize()) {
         if (wide && !full.value) SkyRail(tab.takeUnless { searching }, onSelect = ::select, onSearch = ::search)
-        Box(Modifier.weight(1f).fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxSize()) {
+          val (panes, parts) = rememberPanes()
+          val entries = pages(paneWidths(maxWidth, parts, LocalDensity.current.fontScale))
           // What the floating bar covers at the foot (the bar, its margin, the gesture bar) and a
           // gap: every list pads its end by it (TitledList, the photo grid, a note), so its last
           // row scrolls fully clear of the bar and nothing is ever left under it.
@@ -337,6 +363,8 @@ fun MainScreens(
                 val stack = stacks.getValue(shown)
                 NavDisplay(
                   entries = entries.getValue(shown),
+                  // List and detail side by side where the window is wide enough; pushed pages otherwise.
+                  sceneStrategies = listOf(panes, SinglePaneSceneStrategy()),
                   onBack = { if (stack.size > 1) popped(shown, stack.removeAt(stack.lastIndex) as Key) },
                   transitionSpec = {
                     (slideInHorizontally(slide) { it } + fadeIn(fade, 0.6f)) togetherWith (slideOutHorizontally(slide) { -it / 3 } + fadeOut(fade, 0.4f))
