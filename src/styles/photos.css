@@ -729,7 +729,7 @@
 .px-sheet { width: min(380px, calc(100vw - 32px)); gap: 0; padding: 22px 24px 18px; }
 .px-sheet h2 { margin: 6px 0 12px; text-align: center; }
 .px-dl-go { color: var(--accent-strong); background: var(--fill); }
-.px-date-field { padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.px-date-field { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .px-search { width: 200px; }
 @media (max-width: 1000px) { .px-search { width: 140px; } }
 .px-naming { width: 100%; }

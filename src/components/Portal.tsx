@@ -13,8 +13,9 @@ export function Portal({ children }: { children: React.ReactNode }) {
 /**
  * Whether a press landed in a menu drawn in this top layer. A popover or sheet closes on a
  * press outside itself, but a menu it opened is drawn out here, not inside it: choosing
- * from that menu read as a press elsewhere and closed the popover with the choice.
+ * from that menu read as a press elsewhere and closed the popover with the choice. A date
+ * field's month (components/DateField) is one of these too.
  */
 export function inMenu(target: EventTarget | null): boolean {
-  return Boolean((target as HTMLElement | null)?.closest?.(".picker-menu, .row-menu"));
+  return Boolean((target as HTMLElement | null)?.closest?.(".picker-menu, .row-menu, .day-pop"));
 }

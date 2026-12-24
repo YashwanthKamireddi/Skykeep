@@ -102,20 +102,28 @@
 /* ---- toolbar -------------------------------------------------------------------- */
 
 .cx-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-/* One row, as every app's head is: the title where every other app has its title, at the same
-   size, then the scopes and stepping. The title gives way first, to its short form ("Dec 2026")
-   in a narrow calendar, and only a very narrow one lets the controls drop beneath it. */
+/* One row, as every app's head is, in three parts as Calendar's toolbar: the title and the
+   steps through time at the leading edge, the Day/Week/Month/Year switch centred on the
+   content, and the tools with search last at the trailing edge. The two sides share what is
+   left evenly, so the switch stays centred until a side needs more than its half; then the
+   title gives way first, to its short form ("Dec 2026"), and only a very narrow calendar lets
+   the controls drop beneath it. */
 .cx-bar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 10px 16px;
   padding: 0 18px 12px 0;
 }
+.cx-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+@container cx-page (max-width: 640px) {
+  .cx-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .cx-bar > .segmented { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+}
 /* Under `.cx` so it outranks the app's `.content h1`. The month bold and the year regular, as
    Calendar sets "April 2026". */
 .cx .cx-title {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 8ch;
   margin: 0;
   font-size: var(--title-size);
@@ -163,7 +171,7 @@
 .cx-found-when { color: var(--text-3); font-size: var(--t-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cx-found-none { margin: 0; padding: 10px; color: var(--text-3); font-size: var(--t-13); }
 
-.cx-tools { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.cx-tools { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 
 /* ---- month ---------------------------------------------------------------------- */
 
@@ -613,10 +621,6 @@
   .cx-bar .segment { padding-inline: 7px; }
   .cx-tools { gap: 6px; }
 }
-@container cx-page (max-width: 470px) {
-  .cx-bar { flex-wrap: wrap; }
-  .cx .cx-title { flex-basis: 100%; }
-}
 
 /* ---- the event popover --------------------------------------------------------------- */
 /* Regular glass, as the menus are — and in WebKitGTK frosted to opaque without the live blur:
@@ -704,22 +708,8 @@
 .cx-repeat-pair, .cx-repeat-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .cx-popover .cx-repeat-count { width: 4.5ch; min-height: 24px; padding: 2px 4px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
 .cx-popover .cx-repeat-count:focus-visible { box-shadow: 0 0 0 3px var(--control-accent-ring); }
-.cx-when { display: flex; gap: 6px; min-width: 0; }
-.cx-when input[type="date"] { flex: 1 1 auto; min-width: 0; }
-.cx-when input[type="time"] { flex: 0 0 auto; }
-.cx-pop-row input[type="time"],
-.cx-pop-row input[type="date"] {
-  min-height: 26px;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  font-size: var(--t-13);
-  font-variant-numeric: tabular-nums;
-  color-scheme: light dark;
-}
-.cx-pop-row input[type="time"]:focus-visible,
-.cx-pop-row input[type="date"]:focus-visible { box-shadow: 0 0 0 3px var(--control-accent-ring); }
+/* The day and, beside it, the time: two segmented fields (components/DateField, TimeField). */
+.cx-when { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; margin-left: -6px; }
 /* Drawn, not left to the engine: WebKitGTK paints its own toolkit's white box here. */
 .cx-pop-row input[type="checkbox"] {
   justify-self: start;
@@ -741,6 +731,11 @@
 .cx-pop-row input[type="checkbox"]:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 /* Notes grow with what is written, as in Calendar; no grip in the corner. */
 .cx-popover .cx-pop-notes { min-height: 2.6em; max-height: 9em; padding: 0; font-size: var(--t-13); resize: none; field-sizing: content; }
+/* Its pop-ups are the value's text and a chevron, filled only under the pointer, as the
+   inspector's: one quiet field style through the whole popover, the dates and times included. */
+.cx-popover .picker { justify-self: start; max-width: 100%; }
+.cx-popover .picker-button { width: auto; margin-left: -6px; padding: 2px 6px; background: none; }
+.cx-popover .picker-button:hover:not(:disabled) { background: var(--fill-hover); }
 .cx-pop-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cx-pop-actions > span { display: flex; gap: 6px; }
 
@@ -784,8 +779,9 @@
 .cx-pane-when, .cx-pane-where { color: var(--text-2); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 .cx-pane-reminder { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 10px; font-size: var(--t-13); }
 .cx-pane-reminder .cx-pane-title { font-weight: 400; }
-/* Without room for both, the timeline keeps the window. */
-@container cx-page (max-width: 900px) { .cx-pane { display: none; } }
+/* Without room for both, the timeline keeps the window: at the width the sidebar goes too, so
+   Day never shows its month twice (the rule below) nor loses it while the sidebar is there. */
+@container cx-page (max-width: 860px) { .cx-pane { display: none; } }
 
 .cx-info-url { margin-top: 6px; font-size: var(--t-13); color: var(--sk-blue-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-pane-month { padding-bottom: 14px; margin-bottom: 14px; border-bottom: var(--hairline) solid var(--separator); }
@@ -805,7 +801,7 @@
 
 /* Go to Date… (⇧⌘T): a small date field under Today. Opaque and drawn at once, as the other
    popovers are, because a blurred or animated layer flickers in WebKitGTK. */
-.cx-step { position: relative; }
+.cx-step { position: relative; flex: none; }
 .cx-goto {
   position: absolute;
   top: calc(100% + 6px);
@@ -823,11 +819,11 @@
 
 /* An event's time zone: its city, with the offset quieter beside it; a field that finds one. */
 .cx-zone {
-  display: flex; align-items: baseline; gap: 6px; min-height: 26px; padding: 3px 8px; border: 0;
-  border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: none;
+  display: flex; align-items: baseline; gap: 6px; justify-self: start; min-height: var(--h-mini); margin-left: -6px; padding: 2px 6px;
+  border: 0; border-radius: var(--r-field); background: none; box-shadow: none;
   color: var(--text); font: inherit; font-size: var(--t-13); text-align: start; cursor: default;
 }
-.cx-zone:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.cx-zone:hover:not(:disabled) { background: var(--fill-hover); }
 .cx-zone:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cx-zone:disabled { background: none; padding-inline: 0; }
 .cx-zone-offset { color: var(--text-3); font-variant-numeric: tabular-nums; }

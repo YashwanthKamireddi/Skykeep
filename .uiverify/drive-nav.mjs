@@ -45,7 +45,8 @@ await page.waitForTimeout(1700);
 const after = await page.locator(".drive-name").allInnerTexts();
 ok(after.length === 1 && after[0].startsWith("Ticket"), "and then its own rows arrive", `then: ${JSON.stringify(after)}`);
 // A new folder shows at once, marked as being made, while Apple takes its time.
-await page.locator(".crumb").first().click();
+// Back up to iCloud Drive with the toolbar's back button.
+await page.getByRole("button", { name: "Back", exact: true }).click();
 await page.waitForTimeout(400);
 await page.getByRole("button", { name: "New Folder" }).click();
 await page.keyboard.type("Trips");
@@ -61,7 +62,7 @@ await page.waitForTimeout(2200);
 const inDownloads = await page.locator(".drive-name").allInnerTexts();
 await page.waitForTimeout(500);
 const stayed = await page.locator(".drive-name").allInnerTexts();
-const crumb = await page.locator('.crumb[aria-current="true"]').innerText();
+const crumb = await page.locator(".drive-title h1").innerText();
 ok(crumb === "Downloads" && stayed.some((t) => t.startsWith("Ticket")) && !stayed.includes("Keynote"),
   "a folder made elsewhere finishing does not pull the screen back", `in ${crumb}: ${JSON.stringify(stayed)} (was ${JSON.stringify(inDownloads)})`);
 await b.close();

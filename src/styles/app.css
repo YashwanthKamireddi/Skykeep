@@ -578,16 +578,6 @@
 /* A postal address is several lines and reads as several lines. */
 .contact-address { white-space: pre-line; }
 
-/* A detail this app can show but not safely write: present, plainly not editable. */
-.contact-method-fixed {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: start;
-  font-size: var(--t-13);
-  color: var(--text-2);
-  padding: 4px 0;
-}
 .contact-methods a { color: var(--accent-strong); text-decoration: none; }
 .contact-methods a:hover { text-decoration: underline; }
 
@@ -616,9 +606,6 @@
 }
 
 .crumb:hover { background: var(--fill); color: var(--text); }
-/* The folder open is the pane's title (PaneTitle); the path back sits small above it. */
-.pane-title h1 > .crumb { padding: 0; font: inherit; letter-spacing: inherit; color: var(--text); text-align: start; cursor: default; }
-.pane-title h1 > .crumb:hover { background: none; }
 .crumb:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .crumb-sep { color: var(--text-3); padding: 0 1px; }
 
@@ -739,7 +726,7 @@
 
 .drive-row:hover .drive-row-actions,
 .drive-row-actions:focus-within { opacity: 1; }
-.drive-row-actions.is-shown { opacity: 1; gap: 6px; }
+.drive-row-actions.is-shown { opacity: 1; gap: 6px; width: auto; white-space: nowrap; }
 
 /* Renaming in place, and creating a folder, share the same field treatment. */
 .drive-rename-input,
@@ -771,13 +758,6 @@
   height: 22px;
 }
 
-/* A button whose icon sits with its label rather than replacing it. */
-.with-glyph {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /*
  * Files dragged over the window land in the folder that is open, so the whole surface says so
  * rather than asking the person to find a target.
@@ -802,7 +782,8 @@
 .drive { position: relative; }
 
 .drive-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drive-meta { color: var(--text-2); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
+/* One size of text across the row, the name's; the rest in the secondary colour, as Finder. */
+.drive-meta { color: var(--text-2); font-size: var(--t-13); font-variant-numeric: tabular-nums; }
 
 .content[data-screen="drivews"] { display: flex; flex-direction: column; overflow: hidden; }
 
@@ -813,6 +794,8 @@
  */
 @container (max-width: 560px) {
   .drive-row { position: relative; }
+  /* The line under the name, smaller, as Files sets it. */
+  .drive-row-hit > .drive-meta { font-size: var(--t-12); }
   /* Set as Files on iPhone sets a row: name, then size and date; the kind has no place. */
   .drive-row-hit > .drive-kind { display: none; }
   .drive-row-hit {
@@ -964,101 +947,104 @@
 .picker-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Editing a contact ──────────────────────────────────────────────────────────────────
-   The card and the editor are the same surface: the same measure, the same rhythm, so
-   pressing Edit changes what you can do rather than where you are. */
-.contact-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 460px;
-}
-
-.contact-form h2 { margin: 0; font-size: var(--t-17); }
-
-.contact-names {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px 10px;
-}
-
-.contact-form label,
-.contact-notes-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: var(--t-11);
-  color: var(--text-2);
+   Edited in place on the card, as Contacts on the Mac does: the same head and the same rows,
+   the name and every value turned into borderless fields where they stood, a red ⊖ at each
+   field's leading edge, its label a quiet pop-up in the label column, and Add Field a row of
+   its own. Pressing Edit changes what you can do, not where you are. */
+.contact-form { display: flex; flex-direction: column; container-type: inline-size; }
+.contact-form-head { align-items: flex-start; }
+.contact-name-fields { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.contact-name-line { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+/* Every field: no box, a faint fill so it reads as one, the ring while it is typed in. */
+.contact-form :is(.contact-name-field, .contact-method-value, .contact-method-label, .contact-address-fields input, .contact-address-fields textarea, .date-field input) {
   min-width: 0;
-}
-
-.contact-form input,
-.contact-form textarea {
-  font: inherit;
-  font-size: var(--t-13);
-  color: var(--text);
-  background: var(--field);
-  border: var(--hairline) solid var(--field-edge);
+  padding: 2px 6px;
+  border: 0;
   border-radius: var(--r-field);
-  box-shadow: var(--shadow-field);
-  padding: 5px 7px;
-  min-width: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-15);
+  line-height: 1.35;
   outline: none;
 }
-
-.contact-form input:focus,
-.contact-form textarea:focus {
-  border-color: var(--control-accent-strong);
-  box-shadow: 0 0 0 3px var(--control-accent-ring);
+.contact-form :is(.contact-name-field, .contact-method-value, .contact-method-label, .contact-address-fields input, .contact-address-fields textarea, .date-field input):focus {
+  background: var(--fill);
+  box-shadow: var(--ring);
 }
+.contact-form ::placeholder { color: var(--text-3); opacity: 1; }
+.contact-form .contact-name-field { min-width: 7ch; max-width: 100%; font-size: var(--t-13); field-sizing: content; }
+.contact-form .contact-name-line.is-name .contact-name-field { font-size: var(--t-22); font-weight: 600; letter-spacing: -0.021em; }
+.contact-form .contact-name-line.is-small .contact-name-field { font-size: var(--t-11); }
 
-.contact-form textarea { resize: vertical; }
-
-.contact-method-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* Kind, label, value, remove — the shape of one line of a card. */
-.contact-method-rows li {
+/* The rows: ⊖, label, value. The value column is where the card's values are; the ⊖ sits out
+   in the margin before the labels, and each row's rule starts at its label, as on the card. */
+.contact-method-rows { list-style: none; margin: 0 0 0 -28px; padding: 0; display: flex; flex-direction: column; }
+.contact-method-rows > li {
+  position: relative;
   display: grid;
-  grid-template-columns: 112px 112px minmax(0, 1fr) auto;
-  gap: 6px;
+  grid-template-columns: 16px 92px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
   align-items: center;
+  padding: 6px 0;
 }
+.contact-method-rows > li::before { content: ""; position: absolute; top: 0; left: 28px; right: 0; border-top: var(--hairline) solid var(--separator); }
+.contact-label-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+.contact-label-pick { max-width: 100%; }
+.contact-label-pick .picker-button { width: auto; margin-right: -4px; padding: 2px 4px; background: none; color: var(--text-2); font-size: var(--t-11); }
+.contact-label-pick .picker-button:hover:not(:disabled) { background: var(--fill-hover); color: var(--text); }
+.contact-edit-label { color: var(--text-2); font-size: var(--t-11); text-align: right; }
+.contact-form .contact-method-label { width: 100%; font-size: var(--t-11); text-align: right; }
+.contact-method-fixed { color: var(--text-2); font-size: var(--t-13); }
+.contact-remove, .contact-add-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--danger-deep);
+  color: var(--control-accent-on);
+  cursor: default;
+}
+.contact-remove:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.contact-add-mark { background: var(--sk-green); }
+.contact-add-field {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--t-13);
+  cursor: default;
+}
+.contact-add-field:hover { color: var(--text); }
+.contact-add-field:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--r-field); }
+.contact-note-row { align-items: start; }
+.contact-note-row .contact-edit-label { padding-top: 4px; }
+.contact-form .contact-notes-value { resize: none; overflow: hidden; field-sizing: content; min-height: calc(1lh + 4px); }
+.contact-form-actions { justify-content: flex-end; margin-top: 18px; }
 
-.contact-kind, .contact-label-pick { width: 100%; }
-/* Apple's label picked from a list; a custom one typed under it, in the same column. */
-.contact-label-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-
-/* A postal address being written: its kind and label on the line of every other detail, the
-   parts beneath under the label, as Contacts on the Mac sets them — street over as many lines
+/* A postal address being written: its label in the label column, the parts beneath one
+   another in the value column, as Contacts on the Mac sets them — street over as many lines
    as it takes, then town, region and postcode side by side, then the country. */
-.contact-address-rows { padding-top: 6px; border-top: var(--hairline) solid var(--separator); }
-.contact-method-rows li.contact-address-edit {
-  grid-template-columns: 112px 112px minmax(0, 1fr) auto;
-  row-gap: 6px;
-  align-items: center;
-}
-.contact-address-kind { font-size: var(--t-13); color: var(--text-2); padding-left: 8px; }
-.contact-address-fields {
-  grid-column: 2 / 4;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
+.contact-method-rows > li.contact-address-edit { align-items: start; }
+.contact-address-edit > .contact-remove { margin-top: 4px; }
+.contact-address-fields { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .contact-form .contact-address-street { resize: none; line-height: 1.35; }
 .contact-address-line {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.9fr);
-  gap: 6px;
+  gap: 4px;
 }
-.contact-address-rows li + li { padding-top: 10px; border-top: var(--hairline) solid var(--separator); }
-.contact-form-adds { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 
 /* Under an address, the one way to see it on a map. */
 .contact-maps {
@@ -1285,15 +1271,6 @@
 .screen-failed { max-width: 46ch; margin: 64px auto 0; text-align: center; color: var(--text-2); }
 .screen-failed p { margin: 0 0 12px; font-size: var(--t-13); }
 
-/* The birthday sits on a line of its own shape: its name where a kind goes, the date across
-   the label and value columns. */
-.contact-birthday-field {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: center;
-}
-
 /* File Info: a calm sheet, the mark large, the facts in two aligned columns. */
 .info-sheet { width: min(400px, calc(100vw - 32px)); padding: 0 0 8px; }
 .info-head { display: flex; align-items: center; justify-content: center; position: relative; padding: 14px 16px; border-bottom: var(--hairline) solid var(--separator); }
@@ -1365,7 +1342,8 @@
 .drive-rows:not(.is-grid):not(.is-focused) .drive-row.is-selected .drive-more { color: var(--text); }
 .drive-rows:not(.is-grid):not(.is-focused) .drive-row.is-selected .drive-badge > svg { filter: none; }
 /* Apple's own picture of a file: small in a list, the tile's face in Grid, as icloud.com. */
-.drive-thumb { width: 22px; height: 22px; object-fit: contain; border-radius: 3px; box-shadow: 0 0 0 var(--hairline) rgba(0,0,0,0.25); background: #fff; }
+/* A picture of the file, at the icons' own size, edged as Finder edges one: no white mount. */
+.drive-thumb { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 var(--hairline) var(--separator); }
 .drive-rows.is-grid .drive-badge:has(.drive-thumb) { transform: none; height: 76px; }
 .drive-rows.is-grid .drive-thumb { width: 88px; height: 72px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.35), 0 0 0 var(--hairline) rgba(0,0,0,0.2); }
 .info-mark.has-thumb { background: none; width: auto; height: auto; }
@@ -1376,8 +1354,6 @@
 .drive-rows:not(.is-grid) .drive-row.is-selected .drive-more { color: var(--control-accent-on); }
 /* In Grid the ⋯ sits on its own light or dark disc, so its dots take the text colour. */
 .drive-rows.is-grid .drive-more { color: var(--text); }
-/* A time typed as said: the width of "12:45 PM", right-aligned figures, as macOS's. */
-.time-field { width: 10.5ch; text-align: center; font-variant-numeric: tabular-nums; }
 /* The letter a run of names begins with, as Contacts heads its list. */
 .contact-letter {
   position: sticky; top: 0; z-index: 1; padding: 10px 10px 4px;
@@ -1386,7 +1362,9 @@
   border-bottom: var(--hairline) solid var(--separator);
 }
 /* The column headings, in the rows' own grid, quiet until one is the order. */
-.drive-head { border-bottom: var(--hairline) solid var(--separator); border-radius: 0; }
+/* The headings' rule inset as every row's is, so the lines run down the list as one column. */
+.drive-head { border-radius: 0; }
+.drive-head::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: var(--hairline); background: var(--separator); }
 .drive-head:hover { background: none; }
 .drive-head .drive-row-hit { cursor: default; padding-block: 4px; }
 .drive-col { padding: 0; border: 0; background: none; box-shadow: none; color: var(--text-3); font: inherit; font-size: var(--t-13); text-align: left; cursor: pointer; }
@@ -1396,18 +1374,18 @@
 /* Drive's bar: the title takes what room there is; the controls wrap beneath only when the
    window is too narrow for both. */
 .drive-bar { flex-wrap: wrap; row-gap: 10px; margin-bottom: 10px; }
-.drive-bar .crumbs { display: flex; flex-wrap: wrap; margin-left: -4px; }
 .drive-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-.drive-tools .primary { min-height: var(--h-tool); }
+.drive-tools .segment { padding-inline: 9px; }
+/* The folder's name, which opens its path: the title's own text, lit only under the pointer. */
+.drive-path {
+  margin: 0 -4px; padding: 0 4px; border: 0; border-radius: var(--r-field); background: none;
+  color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: default;
+}
+.drive-path:hover { background: var(--fill-hover); }
+.drive-path:focus-visible { outline: var(--focus-ring); }
 /* Sized by Drive's own width, not the window's: half a screen, a folded sidebar, a wide
    one — each lays out the same for the same room. */
 .drive { container-type: inline-size; }
-@container (max-width: 880px) {
-  /* Too narrow for the named controls beside the name: icons alone, their names kept for
-     anyone who cannot see them (title, aria). */
-  .drive-bar .with-glyph:not(.primary) { font-size: 0; gap: 0; padding-inline: 7px; }
-  .drive-bar .with-glyph:not(.primary) svg { font-size: initial; }
-}
 /* Narrower, the kind column goes (above the narrowest, which sets rows as Files on iPhone). */
 @container (min-width: 561px) and (max-width: 640px) {
   .drive-kind, .drive-col:nth-of-type(2) { display: none; }
@@ -1425,7 +1403,7 @@
 
 /* A folder or a folder up the path with something held over it, as Finder lights one. */
 .drive-row.is-drop { background: color-mix(in srgb, var(--sk-blue) 16%, transparent); box-shadow: inset 0 0 0 2px var(--sk-blue); }
-.crumb.is-drop { background: color-mix(in srgb, var(--sk-blue) 16%, transparent); border-radius: 5px; }
+.tool.is-drop { background: color-mix(in srgb, var(--sk-blue) 16%, transparent); box-shadow: inset 0 0 0 2px var(--sk-blue); }
 
 /* Recents' date headings, as Finder's and icloud.com's group them. */
 .drive-group { margin: 14px 0 4px; padding: 0 10px; color: var(--text); font-size: var(--t-13); font-weight: 700; }
@@ -1576,7 +1554,6 @@
 /* ── Contacts: every field, the photo, duplicates ─────────────────────────────────────────
    The editor grows by what a card holds — a nickname or a job title appears only once it is
    there or asked for — so the common card stays as short as it was. */
-.contact-form-head { display: flex; align-items: center; gap: 14px; }
 .contact-photo-edit {
   position: relative; padding: 0; border: 0; background: none; border-radius: var(--r-pill);
   cursor: pointer; flex: none;
@@ -1588,23 +1565,14 @@
   box-shadow: 0 0 0 var(--hairline) var(--separator), 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 .contact-photo-edit:hover .contact-photo-badge { color: var(--text); }
-.contact-kind-fixed { font-size: var(--t-13); color: var(--text-2); padding-left: 8px; }
-
 .date-field { display: flex; gap: 6px; min-width: 0; }
 .date-field .date-field-month { flex: 1 1 auto; min-width: 0; }
 .contact-form .date-field-day { flex: none; width: 2.9em; }
 .contact-form .date-field-year { flex: none; width: 3.9em; }
-.contact-method-rows li .date-field { grid-column: 3; }
-/* In a narrow pane the value column is what gives way first, so the kind and label columns
-   narrow, and a date — three fields — takes the line under its label, as an address does. */
-.contact-form { container-type: inline-size; }
+.contact-form .date-field .picker-button { background: var(--fill-hover); }
+/* In a narrow pane the label column narrows first. */
 @container (max-width: 440px) {
-  .contact-method-rows li,
-  .contact-method-rows li.contact-address-edit { grid-template-columns: 84px 104px minmax(0, 1fr) auto; }
-  .contact-birthday-field { grid-template-columns: 84px minmax(0, 1fr) auto; }
-  .contact-method-rows li .date-field { grid-column: 2 / 4; grid-row: 2; }
-  .contact-method-rows li > .quiet.danger { grid-column: 4; }
-  .contact-kind-fixed, .contact-address-kind { line-height: 1.2; }
+  .contact-method-rows > li { grid-template-columns: 16px 72px minmax(0, 1fr); }
 }
 
 .contact-phonetic { margin: 0; color: var(--text-3); font-size: var(--t-11); }

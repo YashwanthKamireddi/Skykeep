@@ -24,11 +24,13 @@ const choose = async (picker, option) => {
 const open = async (title) => {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
-  await page.locator(".cx-block", { hasText: title }).first().click();
+  await page.locator(".cx-block", { hasText: title }).first().dblclick();
   await page.waitForTimeout(300);
 };
+// The editor saves as it is changed, as Calendar's inspector does; Escape puts it away, keeping
+// what is left to keep.
 const save = async () => {
-  await pop.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
 };
 // The start's weekday as Apple's code, read on the event's own clock (Asia/Kolkata).
@@ -84,14 +86,18 @@ ok(/Every Week/.test(await pop.getByRole("button", { name: "Repeat", exact: true
 await save();
 s = await lastSave();
 ok(s?.repeat?.freq === "weekly" && s.repeat.count === 3 && !s.repeat.until && !s.repeat.weekDays, `ends after 3 times  ${JSON.stringify(s?.repeat)}`);
-ok((await pop.count()) === 0, "Return in the count field kept it and Save closed the editor");
+ok((await pop.count()) === 0, "Return in the count field kept it and Escape closed the editor");
 
 await open("Dentist");
 await choose("Repeat", "Every Month");
 await choose("End Repeat", "On Date");
 const until = pop.getByLabel("End repeat date");
-ok(/^\d{4}-\d{2}-\d{2}$/.test(await until.inputValue()), "On Date starts from a day a month on");
-await until.fill("2027-03-01");
+ok(/\d{4}$/.test(await until.inputValue()), "On Date starts from a day a month on");
+// Written over, the date field reads a date typed as a person writes one.
+await until.focus();
+await page.keyboard.press("Backspace");
+await page.keyboard.type("2027-03-01");
+await page.keyboard.press("Enter");
 await save();
 s = await lastSave();
 ok(s?.repeat?.freq === "monthly" && s.repeat.until === "2027-03-01" && s.repeat.count === null, `ends on that day  ${JSON.stringify(s?.repeat)}`);
@@ -128,7 +134,7 @@ ok(/Custom/.test(await pop.getByRole("button", { name: "Repeat", exact: true }).
 ok(/On the/.test(await pop.getByRole("button", { name: "Repeat on", exact: true }).innerText())
   && /last/.test(await pop.getByRole("button", { name: "Which in the month", exact: true }).innerText())
   && /Friday/.test(await pop.getByRole("button", { name: "Weekday", exact: true }).innerText()), "with its last Friday filled in");
-ok(/On Date/.test(await pop.getByRole("button", { name: "End Repeat", exact: true }).innerText()) && (await pop.getByLabel("End repeat date").inputValue()) === "2027-06-30", "and its end date");
+ok(/On Date/.test(await pop.getByRole("button", { name: "End Repeat", exact: true }).innerText()) && (await pop.getByLabel("End repeat date").inputValue()) === "Jun 30, 2027", "and its end date");
 // Never: the end goes, the rule stays; a repeat change is for the whole series, unasked.
 await choose("End Repeat", "Never");
 await save();

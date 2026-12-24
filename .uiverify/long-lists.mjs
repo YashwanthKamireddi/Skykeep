@@ -292,7 +292,8 @@ for (const n of SIZES) {
     ok(!!ended && await inView(page, `.rx-row[data-guid="${ended}"]`, ".rx-main"), "Reminders: and shows it");
     // Its details opened, and the list scrolled to the top: its row stays in the page, open.
     await page.keyboard.press("Control+i");
-    await page.locator(".rx-row.is-open .rx-detail").waitFor();
+    await page.locator(".rx-row.is-open").waitFor();
+    await page.locator(".rx-pop.rx-detail").waitFor();
     await page.evaluate(() => { document.querySelector(".rx-main").scrollTop = 0; });
     await settled();
     ok(await page.locator(".rx-row.is-open").count() === 1, "Reminders: the open reminder's row stays in the page, scrolled away");

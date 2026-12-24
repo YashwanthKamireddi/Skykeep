@@ -8,11 +8,13 @@ import { useEffect, useRef, useState } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { X } from "lucide-react";
 import { pictureSrc, type Photo } from "../../lib/ipc";
+import { DateField } from "../../components/DateField";
+import { TimeField } from "../../components/TimeField";
 
-/** A moment as the field takes it, in this computer's own time: 2026-06-30T21:26:54. */
+/** A moment as the fields take it, in this computer's own time: its day and its clock. */
 const local = (seconds: number) => {
   const d = new Date(seconds * 1000);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  return { day: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, h: d.getHours(), m: d.getMinutes(), s: d.getSeconds() };
 };
 /** "GMT+05:30", as icloud.com names the zone. */
 const zone = () => {
@@ -27,7 +29,8 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
   const [value, setValue] = useState(() => local(photo.takenAt));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // A date field's month open takes Escape first.
+      if (e.key !== "Escape" || document.querySelector(".day-pop")) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();
@@ -35,7 +38,10 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [onClose]);
-  const ms = Date.parse(value);
+  const [y, mo, d] = value.day.split("-").map(Number);
+  const at = new Date(2000, mo - 1, d, value.h, value.m, value.s);
+  at.setFullYear(y);
+  const ms = at.getTime();
   const next = Number.isNaN(ms) ? null : Math.floor(ms / 1000);
   const changed = next !== null && next !== photo.takenAt && next > -2_208_988_800 && next < 253_402_300_800;
   const shown = new Date(photo.takenAt * 1000).toLocaleString(dateLocale(), withHourCycle({ dateStyle: "medium", timeStyle: "medium" }));
@@ -63,16 +69,24 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
         <div className="px-date-grid">
           <span>{t("photos.original")}</span>
           <output className="px-date-was">{shown}</output>
-          <label htmlFor="px-adjusted">{t("photos.adjusted")}</label>
-          <input
-            id="px-adjusted"
-            className="field px-date-field"
-            type="datetime-local"
-            step={1}
-            value={value}
-            autoFocus
-            onChange={(e) => setValue(e.target.value)}
-          />
+          <span>{t("photos.adjusted")}</span>
+          <span className="px-date-field">
+            <DateField
+              className="field"
+              label={t("calendar.whenDate", { label: t("photos.adjusted") })}
+              value={value.day}
+              autoFocus
+              onChange={(day) => setValue((v) => ({ ...v, day }))}
+            />
+            <TimeField
+              className="field"
+              label={t("calendar.whenTime", { label: t("photos.adjusted") })}
+              hours={value.h}
+              minutes={value.m}
+              seconds={value.s}
+              onChange={(h, m, s) => setValue((v) => ({ ...v, h, m, s }))}
+            />
+          </span>
         </div>
         <div className="sheet-actions">
           <button type="button" className="quiet" onClick={onClose}>

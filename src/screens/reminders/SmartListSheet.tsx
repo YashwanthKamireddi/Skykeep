@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ListFilter } from "lucide-react";
 import { Portal } from "../../components/Portal";
 import { Picker } from "../../components/Picker";
+import { DateField } from "../../components/DateField";
 import { ListEmblem } from "../../components/Glyph";
 import { useModalFocus } from "../../lib/focus";
 import { composing } from "../../lib/keys";
@@ -144,15 +145,15 @@ export function SmartListSheet({ list, lists, tags, onClose, onSave }: {
         options={DATE_KINDS.map((k) => ({ value: k, label: t(`reminders.smartRules.date.${k}` as Key) }))}
       />
       {"day" in date && (
-        <input type="date" className="field rx-rule-day" aria-label={t("reminders.smartRules.day")} value={date.day}
-          onChange={(e) => e.target.value && set({ date: { ...date, day: e.target.value } })} />
+        <DateField className="field rx-rule-day" label={t("reminders.smartRules.day")} value={date.day}
+          onChange={(day) => set({ date: { ...date, day } })} />
       )}
       {date.kind === "between" && (
         <>
-          <input type="date" className="field rx-rule-day" aria-label={t("reminders.smartRules.from")} value={date.from}
-            onChange={(e) => e.target.value && set({ date: { ...date, from: e.target.value } })} />
-          <input type="date" className="field rx-rule-day" aria-label={t("reminders.smartRules.to")} value={date.to} min={date.from}
-            onChange={(e) => e.target.value && set({ date: { ...date, to: e.target.value } })} />
+          <DateField className="field rx-rule-day" label={t("reminders.smartRules.from")} value={date.from}
+            onChange={(from) => set({ date: { ...date, from } })} />
+          <DateField className="field rx-rule-day" label={t("reminders.smartRules.to")} value={date.to} min={date.from}
+            onChange={(to) => set({ date: { ...date, to } })} />
         </>
       )}
       {"count" in date && (

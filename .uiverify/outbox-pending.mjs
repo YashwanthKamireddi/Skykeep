@@ -107,7 +107,7 @@ for (const scheme of ["light", "dark"]) {
   ok((await page.locator(".unsent").count()) === 0, `${tag} and the notice leaves`);
 
   // ── Waiting to sync, where the event opens ──
-  await page.locator(".cx-block", { hasText: "Design review" }).first().click();
+  await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
   const pop = page.getByRole("dialog", { name: "Design review" });
   await pop.waitFor();
   // The popover grows in (lib/fade.ts grow, drawn frame by frame): measured once it has settled.
@@ -128,7 +128,7 @@ for (const scheme of ["light", "dark"]) {
   const mbox = await marker.boundingBox();
   ok(mbox && actions && mbox.y >= actions.y - 1 && mbox.y + mbox.height <= actions.y + actions.height + 1, `${tag} it sits in the popover's action row`);
   await page.keyboard.press("Escape");
-  await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+  await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
   const other = page.getByRole("dialog", { name: "Dentist" });
   await other.waitFor();
   ok((await other.locator(".sync-waiting").count()) === 0, `${tag} an event Apple has says nothing`);
@@ -137,7 +137,7 @@ for (const scheme of ["light", "dark"]) {
   // ── Sent: the backend says the queue moved, and the marker goes ──
   await page.evaluate(() => { window.__outbox = { waiting: [], refused: [] }; window.__emit("quince://outbox-changed", null); });
   await page.waitForTimeout(300);
-  await page.locator(".cx-block", { hasText: "Design review" }).first().click();
+  await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
   await pop.waitFor();
   ok((await pop.locator(".sync-waiting").count()) === 0, `${tag} once Apple has it, the marker goes`);
   await page.keyboard.press("Escape");

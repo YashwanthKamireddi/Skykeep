@@ -1,5 +1,5 @@
 // Contacts' writes are instant, as every write here is: a card saved shows as saved the moment
-// Save is pressed — the form away, the name in the list — and a card deleted is gone at once,
+// Done is pressed — the form away, the name in the list — and a card deleted is gone at once,
 // however long the library takes behind. Turned down, the card goes back to what it was and
 // the form returns as it was being written. And the list names people as the Mac does, the
 // part they are sorted by in bold; Ctrl+L edits the card and Ctrl+Shift+N makes a list.
@@ -51,13 +51,13 @@ ok((await bold("+91 90000 11111")) === null, "a card with only a number is plain
 // Ctrl+L edits the card open.
 await page.locator(".contact-row", { hasText: "Zoya Ahuja" }).click();
 await page.keyboard.press("Control+l");
-ok(await page.locator(".contact-form h2", { hasText: "Edit contact" }).isVisible(), "Ctrl+L edits the card");
+ok(await page.locator('.contact-form[aria-label="Edit contact"]').isVisible(), "Ctrl+L edits the card");
 
 // Saved with the library slow: shown as saved at once.
 await page.evaluate(() => { window.__slow = 1500; });
 await page.getByLabel("Last", { exact: true }).fill("Rivera");
 const t0 = Date.now();
-await page.getByRole("button", { name: "Save" }).click();
+await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.locator(".contact-row", { hasText: "Zoya Rivera" }).waitFor({ timeout: 1000 });
 const took = Date.now() - t0;
 ok(took < 1000 && (await page.locator(".contact-form").count()) === 0, `an edit shows as saved at once, the form away  (${took} ms)`);
@@ -69,7 +69,7 @@ ok((await names()).includes("Zoya Rivera"), "and it stays once the library has i
 await page.keyboard.press("Control+n");
 await page.getByLabel("First", { exact: true }).fill("Maya");
 await page.getByLabel("Last", { exact: true }).fill("Silva");
-await page.getByRole("button", { name: "Add contact" }).click();
+await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.locator(".contact-row", { hasText: "Maya Silva" }).waitFor({ timeout: 1000 });
 ok((await page.locator(".contact-detail h2").innerText()) === "Maya Silva", "a new card is in the list and open at once");
 await page.waitForTimeout(1700);
@@ -84,7 +84,7 @@ await page.evaluate(() => { window.__slow = 1500; window.__newGuid = "C-new2"; }
 await page.locator(".contact-row", { hasText: "Zoya Rivera" }).click();
 await page.keyboard.press("Control+l");
 await page.getByLabel("Last", { exact: true }).fill("Rao");
-await page.getByRole("button", { name: "Save" }).click();
+await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.locator(".contact-row", { hasText: "Zoya Rao" }).waitFor({ timeout: 1000 });
 await passRead();
 await page.waitForTimeout(400);
@@ -95,7 +95,7 @@ ok((await names()).includes("Zoya Rao"), "and once the library has it");
 await page.keyboard.press("Control+n");
 await page.getByLabel("First", { exact: true }).fill("Ines");
 await page.getByLabel("Last", { exact: true }).fill("Duarte");
-await page.getByRole("button", { name: "Add contact" }).click();
+await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.locator(".contact-row", { hasText: "Ines Duarte" }).waitFor({ timeout: 1000 });
 await passRead();
 await page.waitForTimeout(400);
@@ -127,7 +127,7 @@ await page.evaluate(() => { window.__slow = 300; window.__refuse = true; });
 await page.locator(".contact-row", { hasText: "Northfield University" }).click();
 await page.keyboard.press("Enter");
 await page.getByLabel("Company", { exact: true }).fill("Northfield College");
-await page.getByRole("button", { name: "Save" }).click();
+await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.locator(".contact-row", { hasText: "Northfield College" }).waitFor({ timeout: 1000 });
 await page.locator(".contact-form").waitFor({ timeout: 3000 });
 ok((await page.getByLabel("Company", { exact: true }).inputValue()) === "Northfield College", "turned down, the form comes back as it was being written");
