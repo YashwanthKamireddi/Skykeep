@@ -426,30 +426,37 @@ impl Inner {
         Self::settle_kept(me);
     }
 
-    /// A folder's items for a walk: as stored, or asked of Apple when never listed.
-    fn items_of(&self, folder: &str) -> Vec<DriveItem> {
+    /// A folder's items for a walk: as stored, or asked of Apple when never listed. `None` when
+    /// Apple could not be asked (offline, or no answer in time): not known, which is not empty.
+    fn items_of(&self, folder: &str) -> Option<Vec<DriveItem>> {
         if let Some(stored) = self.store.children(folder).filter(|s| !s.is_empty()) {
-            return stored;
+            return Some(stored);
         }
         let (remote, id) = (Arc::clone(&self.remote), folder.to_string());
         self.rt
             .block_on(async move { tokio::time::timeout(LIST_WAIT, remote.list(&id)).await })
             .ok()
             .and_then(Result::ok)
-            .unwrap_or_default()
     }
 
-    fn walk(&self, folder: &str, files: &mut Vec<DriveItem>, depth: u32) {
+    /// The files in `folder` and every folder in it, into `files`. False when any folder in it
+    /// could not be listed, so `files` is not all of them.
+    fn walk(&self, folder: &str, files: &mut Vec<DriveItem>, depth: u32) -> bool {
         if depth > 64 {
-            return;
+            return false;
         }
-        for item in self.items_of(folder) {
+        let Some(items) = self.items_of(folder) else {
+            return false;
+        };
+        let mut whole = true;
+        for item in items {
             if item.is_container() {
-                self.walk(&item.drivewsid, files, depth + 1);
+                whole &= self.walk(&item.drivewsid, files, depth + 1);
             } else {
                 files.push(item);
             }
         }
+        whole
     }
 
     /// Everything kept made whole, behind everything else: each chosen folder walked for the
@@ -477,7 +484,10 @@ impl Inner {
             let mut unknown = false;
             for id in &chosen {
                 if id.starts_with("FOLDER::") {
-                    me.walk(id, &mut files, 0);
+                    // A folder that could not be listed is not known, so nothing kept in it is
+                    // let go of: taken as empty, a moment offline unkept every file in it and
+                    // the next trim deleted them from this computer.
+                    unknown |= !me.walk(id, &mut files, 0);
                 } else {
                     let found = {
                         let inodes = me
@@ -962,6 +972,107 @@ impl Inner {
         Ok((*ino, item.clone()))
     }
 
+    /// The date a program gives a file it has written here (`rsync -a`, `cp -p`, `touch -d`):
+    /// shown as the file's date from now on, and sent with it, as Apple's upload and write-over
+    /// both take a file's date (quince_icloud::drive, "mtime"). Kept, the file is filed at Apple
+    /// under the date it was copied with, as Finder files it, and the next rsync finds it
+    /// unchanged. Dropped, every copy was dated "now", and every rsync sent everything again.
+    ///
+    /// Only for a file being written here: Apple takes a date only with a file's bytes, so a new
+    /// date for one of Apple's files that isn't being written would mean sending all of it
+    /// again. Answers whether the file now has a date to send and nothing holds it open, so it
+    /// is to be sent; written down, so a restart sends the date too.
+    fn keep_date(&self, ino: u64, when: SystemTime) -> bool {
+        let send = self.with_pending(ino, |p| {
+            p.modified = when;
+            if p.dirty {
+                // A send already on its way with the old date is not counted as this one.
+                p.generation += 1;
+            }
+            p.dirty && p.open == 0
+        });
+        if let Some(w) = &self.writes {
+            w.save();
+        }
+        send == Some(true)
+    }
+
+    /// A file opened that is being written here, or is about to be (`writing`): made writable
+    /// first if it isn't yet, counted open, and cut to nothing for `truncate` (O_TRUNC).
+    fn open_pending(
+        &self,
+        ino: u64,
+        item: &DriveItem,
+        writing: bool,
+        truncate: bool,
+    ) -> Result<(), Errno> {
+        let began = writing && self.pending(ino).is_none();
+        if began {
+            self.begin_writing(ino, item, !truncate, true)?;
+        }
+        let before = self.with_pending(ino, |p| {
+            let before = (p.dirty, p.writing, p.settled, p.failure.clone());
+            if writing && p.cut_off() {
+                // Cut off at a stop and being written again: sent once this program is done.
+                p.settled = false;
+                p.failure = None;
+            }
+            p.open += 1;
+            if truncate {
+                p.dirty = true;
+                p.generation += 1;
+                p.modified = SystemTime::now();
+            }
+            if writing {
+                p.writing = true;
+            }
+            before
+        });
+        let Some(before) = before else {
+            return Ok(());
+        };
+        let marked = writing && !before.1;
+        // Written down as being written before a byte of it changes: a file waiting to go,
+        // opened again to write, is not sent half rewritten after a crash.
+        if let (true, Some(w)) = (marked, &self.writes) {
+            w.save();
+        }
+        // Cut only once the journal says it is being written.
+        let (Some(w), Some(p), true) = (&self.writes, self.pending(ino), truncate) else {
+            return Ok(());
+        };
+        let cut = std::fs::OpenOptions::new()
+            .write(true)
+            .open(w.staging(ino, &p.name))
+            .and_then(|f| f.set_len(0));
+        let Err(e) = cut else {
+            return Ok(());
+        };
+        // Not cut, the program would write its new bytes over the old from the start, and
+        // whatever of the old lies past its end would go to Apple with them as the file. The
+        // open fails with the disk's error instead, and the file is left as it was: this open
+        // uncounted, and, if no one else has it open, its state as before.
+        let unused = self.with_pending(ino, |p| {
+            p.open = p.open.saturating_sub(1);
+            if p.open > 0 {
+                return false;
+            }
+            (p.dirty, p.writing, p.settled, p.failure) = before;
+            true
+        });
+        if unused == Some(true) && began {
+            // Made writable by this open alone, cut to nothing in the making: let go of, or its
+            // empty copy would go to Apple as the file.
+            w.items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&ino);
+            w.drop_staging(ino);
+        }
+        w.save();
+        Err(disk(e))
+    }
+
     /// A file of Apple's made writable: its bytes copied here (unless they are about to be
     /// thrown away), to be sent back in its place. `opening`: a program is opening it to write
     /// (`Pending::writing`).
@@ -1172,6 +1283,9 @@ impl Inner {
                 // may have landed meanwhile and handed it the file it made (`taken_over`).
                 let Some(p) = me.pending(ino) else { return };
                 let generation = p.generation;
+                // Sent with the file's own date: the last write, or the date a program gave it
+                // (`keep_date`), never the moment of the copy below.
+                let modified = p.modified;
                 let ours = writes
                     .sent
                     .lock()
@@ -1204,7 +1318,11 @@ impl Inner {
                 let (from, dir, to) = (writes.staging(ino, &p.name), out_dir.clone(), out.clone());
                 let copied = tokio::task::spawn_blocking(move || {
                     std::fs::create_dir_all(&dir)?;
-                    std::fs::copy(&from, &to).map(|_| ())
+                    std::fs::copy(&from, &to)?;
+                    std::fs::File::options()
+                        .write(true)
+                        .open(&to)?
+                        .set_modified(modified)
                 })
                 .await
                 .unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())));
@@ -2038,7 +2156,7 @@ impl Filesystem for DriveFs {
         _gid: Option<u32>,
         size: Option<u64>,
         _atime: Option<TimeOrNow>,
-        _mtime: Option<TimeOrNow>,
+        mtime: Option<TimeOrNow>,
         _ctime: Option<SystemTime>,
         _fh: Option<FileHandle>,
         _crtime: Option<SystemTime>,
@@ -2052,7 +2170,8 @@ impl Filesystem for DriveFs {
             let Some(item) = inner.item(ino.0) else {
                 return reply.error(Errno::ENOENT);
             };
-            // Only a file's length is Apple's to keep; modes and times are taken as they are.
+            // A file's length is Apple's to keep, and so is the date given to a file being
+            // written here (`keep_date`); modes, and other times, are taken as they are.
             if size.is_some() && inner.read_only {
                 return reply.error(Errno::EROFS);
             }
@@ -2090,6 +2209,15 @@ impl Filesystem for DriveFs {
                     inner.with_pending(ino.0, |p| p.writing = false);
                     w.flush_bytes(ino.0);
                     w.save();
+                    Inner::schedule(inner, ino.0, writes::SETTLE);
+                }
+            }
+            if let (Some(when), false) = (mtime, item.is_container()) {
+                let when = match when {
+                    TimeOrNow::SpecificTime(t) => t,
+                    TimeOrNow::Now => SystemTime::now(),
+                };
+                if inner.keep_date(ino.0, when) {
                     Inner::schedule(inner, ino.0, writes::SETTLE);
                 }
             }
@@ -2164,69 +2292,37 @@ impl Filesystem for DriveFs {
             if writing && (inner.writes.is_none() || inner.read_only) {
                 return reply.error(Errno::EROFS);
             }
-            if inner.pending(ino.0).is_none() {
-                if writing {
-                    if let Err(e) = inner.begin_writing(ino.0, &item, !truncate, true) {
-                        return reply.error(e);
-                    }
-                } else {
-                    // A thumbnailer is not let download a file only to draw it small.
-                    let pid = req.pid();
-                    let comm =
-                        std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
-                    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline"))
-                        .map(|b| String::from_utf8_lossy(&b).into_owned())
-                        .unwrap_or_default();
-                    if is_thumbnailer(&comm, &cmdline)
-                        && !inner.cache.whole(&item)
-                        && !inner.remote.is_local(&item)
-                    {
-                        return reply.error(Errno::EACCES);
-                    }
-                    // A file served at another length than listed (iWork's packages): its length
-                    // asked of Apple before it is read, and read past what the kernel last heard,
-                    // so it is never cut short at the listing's length.
-                    if crate::served_size_differs(&item) && !inner.remote.is_local(&item) {
-                        let (c, r, i) = (
-                            Arc::clone(&inner.cache),
-                            Arc::clone(&inner.remote),
-                            item.clone(),
-                        );
-                        let _ = inner
-                            .rt
-                            .block_on(async move { c.sized(r.as_ref(), &i).await });
-                        return reply.opened(FileHandle(0), FopenFlags::FOPEN_DIRECT_IO);
-                    }
-                    return reply.opened(FileHandle(0), FopenFlags::empty());
+            if inner.pending(ino.0).is_none() && !writing {
+                // A thumbnailer is not let download a file only to draw it small.
+                let pid = req.pid();
+                let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+                let cmdline = std::fs::read(format!("/proc/{pid}/cmdline"))
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                if is_thumbnailer(&comm, &cmdline)
+                    && !inner.cache.whole(&item)
+                    && !inner.remote.is_local(&item)
+                {
+                    return reply.error(Errno::EACCES);
                 }
+                // A file served at another length than listed (iWork's packages): its length
+                // asked of Apple before it is read, and read past what the kernel last heard,
+                // so it is never cut short at the listing's length.
+                if crate::served_size_differs(&item) && !inner.remote.is_local(&item) {
+                    let (c, r, i) = (
+                        Arc::clone(&inner.cache),
+                        Arc::clone(&inner.remote),
+                        item.clone(),
+                    );
+                    let _ = inner
+                        .rt
+                        .block_on(async move { c.sized(r.as_ref(), &i).await });
+                    return reply.opened(FileHandle(0), FopenFlags::FOPEN_DIRECT_IO);
+                }
+                return reply.opened(FileHandle(0), FopenFlags::empty());
             }
-            let marked = inner.with_pending(ino.0, |p| {
-                if writing && p.cut_off() {
-                    // Cut off at a stop and being written again: sent once this program is done.
-                    p.settled = false;
-                    p.failure = None;
-                }
-                p.open += 1;
-                if truncate {
-                    p.dirty = true;
-                    p.generation += 1;
-                    p.modified = SystemTime::now();
-                }
-                writing && !std::mem::replace(&mut p.writing, true)
-            });
-            // Written down as being written before a byte of it changes: a file waiting to go,
-            // opened again to write, is not sent half rewritten after a crash.
-            if let (Some(true), Some(w)) = (marked, &inner.writes) {
-                w.save();
-            }
-            // Cut only once the journal says it is being written.
-            if truncate {
-                if let (Some(w), Some(p)) = (&inner.writes, inner.pending(ino.0)) {
-                    let _ = std::fs::OpenOptions::new()
-                        .write(true)
-                        .open(w.staging(ino.0, &p.name))
-                        .and_then(|f| f.set_len(0));
-                }
+            if let Err(e) = inner.open_pending(ino.0, &item, writing, truncate) {
+                return reply.error(e);
             }
             // The kernel's page cache is not kept for a file being written: every read is ours.
             reply.opened(FileHandle(ino.0), FopenFlags::FOPEN_DIRECT_IO);
@@ -3421,6 +3517,93 @@ mod listing_tests {
         assert_eq!(
             std::fs::read(writes.staging(ino, &p.name)).unwrap(),
             b"our change"
+        );
+    }
+
+    /// A truncating open (O_TRUNC) of a file waiting to go whose copy can't be cut: the open
+    /// fails with the disk's error, and the file stays as it was, uncounted as open. Opened
+    /// anyway, the program's new bytes went over the old from the start and whatever of the old
+    /// lay past their end went to Apple with them.
+    #[test]
+    fn a_truncating_open_that_cannot_cut_fails_and_changes_nothing() {
+        struct One(DriveItem);
+        impl Store for One {
+            fn children(&self, _folder: &str) -> Option<Vec<DriveItem>> {
+                Some(vec![self.0.clone()])
+            }
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (cache, staging) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let fs = DriveFs::new(
+            Arc::new(Apple),
+            Arc::new(One(file(1))),
+            Arc::new(Cache::new(cache.path()).unwrap()),
+            rt.handle().clone(),
+        )
+        .with_writes(staging.path())
+        .unwrap();
+        let (ino, item) = fs.0.child(1, OsStr::new("Scan 1.pdf")).unwrap();
+        let writes = fs.0.writes.clone().unwrap();
+        // A save waiting to go, closed.
+        fs.0.begin_writing(ino, &item, false, false).unwrap();
+        let waiting = fs.0.pending(ino).unwrap();
+        assert!(waiting.dirty && waiting.open == 0 && !waiting.writing);
+        // Its copy can't be opened to cut: a folder in its place.
+        let copy = writes.staging(ino, &waiting.name);
+        std::fs::remove_file(&copy).unwrap();
+        std::fs::create_dir(&copy).unwrap();
+        assert!(matches!(
+            fs.0.open_pending(ino, &item, true, true),
+            Err(Errno::EISDIR)
+        ));
+        let after = fs.0.pending(ino).unwrap();
+        assert_eq!(after.open, 0, "the failed open is not counted");
+        assert!(!after.writing, "no program is writing it");
+        assert!(after.dirty, "the save still waits to go");
+        assert!(copy.is_dir(), "nothing deleted");
+    }
+
+    /// A kept folder that can't be listed (offline, no answer in time) is not known, which is
+    /// not empty: what is kept in it stays kept. Taken as empty, a moment offline let go of every
+    /// file kept in it, and the next trim deleted them from this computer.
+    #[test]
+    fn a_failed_listing_keeps_what_is_kept() {
+        struct Offline;
+        impl Remote for Offline {
+            fn list(&self, _folder: &str) -> Fut<Vec<DriveItem>> {
+                Box::pin(async { Err("offline".to_string()) })
+            }
+            fn read(&self, _item: &DriveItem, _offset: u64, _len: u64) -> Fut<Vec<u8>> {
+                Box::pin(async { Err("offline".to_string()) })
+            }
+        }
+        struct Unlisted;
+        impl Store for Unlisted {
+            fn children(&self, _folder: &str) -> Option<Vec<DriveItem>> {
+                None
+            }
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let fs = DriveFs::new(
+            Arc::new(Offline),
+            Arc::new(Unlisted),
+            Arc::new(Cache::new(cache.path()).unwrap()),
+            rt.handle().clone(),
+        );
+        fs.0.cache.set_kept(|k| {
+            k.chosen.insert("FOLDER::trip".into());
+            k.within.insert("FILE::photo".into());
+        });
+        Inner::settle_kept(&fs.0);
+        let start = std::time::Instant::now();
+        while fs.0.keeping.load(Ordering::SeqCst) && start.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!fs.0.keeping.load(Ordering::SeqCst), "the walk finished");
+        assert!(
+            fs.0.cache.kept().within.contains("FILE::photo"),
+            "still kept"
         );
     }
 
