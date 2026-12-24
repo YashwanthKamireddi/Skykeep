@@ -101,6 +101,16 @@ import uniffi.quince_mobile.AccountInterface
 /** How many photos a row holds: the steps a pinch moves between, as Photos has a few. */
 internal val LEVELS = intArrayOf(3, 5, 8)
 
+/** The steps on a wide window (an open foldable, a tablet), as Photos on an iPad fits more to a row. */
+internal val WIDE_LEVELS = intArrayOf(5, 7, 10)
+
+/** The steps for the window shown in: [WIDE_LEVELS] from a medium window, [LEVELS] on a phone. */
+@OptIn(androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+internal fun gridLevels(): IntArray =
+  if (androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2().windowSizeClass
+      .isWidthAtLeastBreakpoint(androidx.window.core.layout.WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) WIDE_LEVELS else LEVELS
+
 /**
  * Where the grid's cells are on the screen, for a photo opening out of its cell and closing back
  * into it: the grid's place, what its bars cover at the top and foot (pixels), and how many
@@ -151,7 +161,7 @@ internal class GridSpot(val state: LazyGridState) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Grid(
-  engine: AccountInterface, shown: Shown, columns: Int, selected: Set<String>, spot: GridSpot, lifted: State<String?>,
+  engine: AccountInterface, shown: Shown, columns: Int, levels: IntArray, selected: Set<String>, spot: GridSpot, lifted: State<String?>,
   notices: @Composable () -> Unit, top: Dp,
   onColumns: (Int) -> Unit, onTap: (Int) -> Unit, onSelected: (Set<String>) -> Unit, modifier: Modifier,
 ) {
@@ -187,6 +197,7 @@ internal fun Grid(
   val dragBase = remember { arrayOf<Set<String>>(emptySet()) }
   val now by rememberUpdatedState(shown)
   val cols by rememberUpdatedState(columns)
+  val steps by rememberUpdatedState(levels)
   val picked by rememberUpdatedState(selected)
   val setColumns by rememberUpdatedState(onColumns)
   val select by rememberUpdatedState(onSelected)
@@ -224,12 +235,13 @@ internal fun Grid(
     // One step a moment: the grid is laid out at the new count before the next is weighed.
     if (time - stepped[0] < 150) return
     val c = cols
-    val i = LEVELS.indexOf(c).takeIf { it >= 0 } ?: LEVELS.indices.minBy { abs(LEVELS[it] - c) }
+    val at = steps
+    val i = at.indexOf(c).takeIf { it >= 0 } ?: at.indices.minBy { abs(at[it] - c) }
     val wide = c / zoom
     // A little past halfway, so a step just taken isn't undone by the fingers trembling there.
     val next = when {
-      i > 0 && wide < sqrt(c * LEVELS[i - 1].toFloat()) / 1.08f -> LEVELS[i - 1]
-      i < LEVELS.lastIndex && wide > sqrt(c * LEVELS[i + 1].toFloat()) * 1.08f -> LEVELS[i + 1]
+      i > 0 && wide < sqrt(c * at[i - 1].toFloat()) / 1.08f -> at[i - 1]
+      i < at.lastIndex && wide > sqrt(c * at[i + 1].toFloat()) * 1.08f -> at[i + 1]
       else -> return
     }
     stepped[0] = time
@@ -319,7 +331,7 @@ internal fun Grid(
                 }
                 if (pinch) {
                   val c = cols
-                  zoom = (zoom * event.calculateZoom()).coerceIn(c / (LEVELS.last() * 1.3f), c * 1.3f / LEVELS.first())
+                  zoom = (zoom * event.calculateZoom()).coerceIn(c / (steps.last() * 1.3f), c * 1.3f / steps.first())
                   step(event.changes.first().uptimeMillis)
                   event.changes.forEach { it.consume() }
                 } else if (dragFrom != null) {

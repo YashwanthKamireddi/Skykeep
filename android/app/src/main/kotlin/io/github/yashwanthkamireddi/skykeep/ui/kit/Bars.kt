@@ -124,7 +124,7 @@ fun LargeTopBar(
       }
     },
     expandedHeight = maxOf(TopAppBarDefaults.LargeAppBarExpandedHeight, needed),
-    navigationIcon = { if (onBack != null) BackButton(onBack, backIcon, backLabel) },
+    navigationIcon = { if (onBack != null && !LocalBeside.current) BackButton(onBack, backIcon, backLabel) },
     actions = actions,
     colors = barColours(),
     scrollBehavior = scrollBehavior,
@@ -132,8 +132,9 @@ fun LargeTopBar(
 }
 
 /**
- * A pushed page's bar with no large title of its own (an open note): back, then its actions, the
- * title small if it has one. Stays put; the page scrolls under nothing.
+ * A pushed page's bar with no large title of its own (an open note): back (none beside its list,
+ * [LocalBeside]), then its actions, the title small if it has one. Stays put; the page scrolls
+ * under nothing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,7 +146,7 @@ fun PushedTopBar(
 ) {
   TopAppBar(
     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { BackButton(onBack, label = backLabel) },
+    navigationIcon = { if (!LocalBeside.current) BackButton(onBack, label = backLabel) },
     actions = actions,
     colors = barColours(),
   )

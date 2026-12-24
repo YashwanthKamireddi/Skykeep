@@ -243,7 +243,9 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   // New Note, the tab's one create action: in the folder shown, or Notes' own folder from the
   // folders, as on iPhone. Nothing is made yet: a new note is made in iCloud when something is
   // typed in it, so one opened and left empty leaves nothing behind, as in Notes.
-  val creates = !trash
+  // Beside a folder or a note it opened (a wide window), the folders leave New Note to that pane.
+  val opened = io.github.yashwanthkamireddi.skykeep.ui.shell.LocalOpenBeside.current
+  val creates = !trash && (folder != null || opened == null)
   val ambient = if (folder == null) ambient(NOTES_AUTHORITY) else null
   // The folders pull down to fetch Notes from iCloud now.
   PullToSync(if (folder == null) NOTES_AUTHORITY else null) {
@@ -281,9 +283,9 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       }
       (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
       if (folder == null && query.isBlank()) {
-        folderRows(folders) { nav.push(it) }
+        folderRows(folders, opened as? Key.NotesFolder) { nav.push(it) }
       } else {
-        noteRows(notes, grouped = query.isBlank(), res, timeFormat, acts) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
+        noteRows(notes, grouped = query.isBlank(), res, timeFormat, acts, (opened as? Key.Note)?.guid) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
       }
     }
   }
@@ -334,8 +336,11 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   }
 }
 
-/** The folders, as Notes lists them: All iCloud, each folder, Recently Deleted, in one inset group. */
-private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: List<NFolder>, open: (Key.NotesFolder) -> Unit) {
+/**
+ * The folders, as Notes lists them: All iCloud, each folder, Recently Deleted, in one inset group;
+ * the one [opened] beside them marked.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: List<NFolder>, opened: Key.NotesFolder?, open: (Key.NotesFolder) -> Unit) {
   item(key = "folders") {
     val all = folders.filter { !it.trash }.sumOf { it.count.toInt() }
     data class Row(val title: String, val count: Int, val icon: Int, val place: Key.NotesFolder)
@@ -348,6 +353,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: L
     ContentGroup(rows, inset = 54.dp, modifier = Modifier.padding(horizontal = Space.page).padding(top = Space.x2)) { r ->
       ListRow(
         r.title, value = "${r.count}", chevron = true, onClick = { open(r.place) },
+        modifier = Modifier.chosen(opened != null && opened.guid == r.place.guid),
         leading = { Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Marks.icon)) },
       )
     }
@@ -392,10 +398,10 @@ private class NoteRowActions(val pin: (NItem) -> Unit, val move: (NItem) -> Unit
 /**
  * Notes as Notes lists them: grouped by when they changed (Pinned first), each section one inset
  * group under its bold heading, each note its title in bold over its time and first line.
- * Search results are one group.
+ * Search results are one group. The note [opened] beside the list is marked.
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
-  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, open: (NItem) -> Unit,
+  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, opened: String?, open: (NItem) -> Unit,
 ) {
   val today = LocalDate.now()
   val sections = if (grouped) notes.groupBy { bucket(res, it, today) }.toList() else listOf("" to notes)
@@ -403,7 +409,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
   for ((name, list) in sections) {
     if (name.isNotEmpty()) item(key = "h-$name") { SectionHeader(name) }
     contentItems(list, key = { "n-${it.guid}" }, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
-      NoteRow(n, res, timeFormat, acts) { open(n) }
+      NoteRow(n, res, timeFormat, acts, chosen = n.guid == opened) { open(n) }
     }
   }
 }
@@ -414,7 +420,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
  * Recently Deleted: delete for good (asked first) or Recover.
  */
 @Composable
-private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, open: () -> Unit) {
+private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, chosen: Boolean, open: () -> Unit) {
   var menu by remember { mutableStateOf(false) }
   val trash = n.folderGuid == TRASH
   val pinLabel = stringResource(if (n.pinned) R.string.notes_unpin else R.string.notes_pin)
@@ -426,7 +432,7 @@ private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: Da
   ) {
     Box {
       Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).chosen(chosen)
           .combinedClickable(onClick = open, onLongClick = { menu = true })
           .padding(horizontal = Space.x4, vertical = Space.x3),
       ) {

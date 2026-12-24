@@ -164,6 +164,8 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+  // Tablets and foldables: list and detail side by side (a Navigation 3 scene), clear of the hinge.
+  implementation(libs.androidx.compose.material3.adaptive.navigation3)
 }
 
 // The engine, built from the repository's Rust crates before every build: the library for each
