@@ -3,6 +3,7 @@ import { icon } from "./icon";
 import type { RefusedChange } from "../lib/ipc";
 import { changeWords } from "../lib/outbox";
 import { useI18n } from "../lib/i18n";
+import { problemText } from "../lib/problem";
 
 /** Inline, so it sits beside any row or title without a stylesheet of its own. */
 export function Waiting({ shown }: { shown: boolean }) {
@@ -37,6 +38,8 @@ export function Unsent({
   const r = refused[0];
   if (!r) return null;
   const more = refused.length - 1;
+  // Said in the reader's language by its kind; a refusal is Apple's own reason, as it gave it.
+  const reason = problemText({ kind: r.reasonKind, params: { reason: r.reason }, detail: r.reason }, words);
   const preview = r.content.length > 120 ? `${r.content.slice(0, 120)}…` : r.content;
   const copy = () => void navigator.clipboard?.writeText(r.content).catch(() => {});
   return (
@@ -46,8 +49,8 @@ export function Unsent({
       <TriangleAlert {...icon("md")} className="toast-glyph" aria-hidden="true" />
       <div className="unsent-body">
         {/* Apple's reason already says what was not saved; `what` names it for a reader. */}
-        <p aria-label={t("unsent.didntTake", { what: changeWords(words, r) ?? what, reason: r.reason })}>
-          {r.reason}
+        <p aria-label={t("unsent.didntTake", { what: changeWords(words, r) ?? what, reason })}>
+          {reason}
           {more > 0 ? t("unsent.andMore", { count: more }) : ""}
         </p>
         {preview && <p className="unsent-content">“{preview}”</p>}

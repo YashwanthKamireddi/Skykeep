@@ -12,6 +12,7 @@ import {
 import { listen } from "@tauri-apps/api/event";
 import { api, messageOf, SYNCED, type ItemChanges, type Refresh } from "./ipc";
 import { useI18n, type Words } from "./i18n";
+import { problemText } from "./problem";
 
 /**
  * One refresh for the whole account, shared by every screen.
@@ -412,12 +413,13 @@ function arrivingOf({ report, syncing, error }: SyncState, service: string): boo
 type ServiceState = {
   /** Being fetched now — on its own, or as part of a whole-account pass it has not landed from. */
   working: boolean;
-  /** Why it did not update, when it did not. */
+  /** Why it did not update, when it did not, in the reader's language where its kind says. */
   failure: string | null;
+  /** The kind of that failure (quince_core::problem), for a line with room for only a few words. */
+  failureKind: string | null;
   lastSyncedAt: number | null;
   unavailable: boolean;
-  /** What Apple said while it is still preparing the service (Photos), in its words: not
-   * empty, not failed. */
+  /** Said while Apple is still preparing the service (Photos): not empty, not failed. */
   preparing: string | null;
 };
 
@@ -427,8 +429,8 @@ type ServiceState = {
  * Reminders is done long before Photos is.
  */
 export function useServiceState(service: string): ServiceState {
-  const { t } = useI18n();
-  return useSyncSelect((s) => serviceStateOf(s, service, t), sameServiceState);
+  const words = useI18n();
+  return useSyncSelect((s) => serviceStateOf(s, service, words), sameServiceState);
 }
 
 /**
@@ -436,8 +438,8 @@ export function useServiceState(service: string): ServiceState {
  * again each time a pass lands and moves the service's other state on.
  */
 export function usePreparing(service: string): string | null {
-  const { t } = useI18n();
-  return useSyncSelect((s) => serviceStateOf(s, service, t).preparing);
+  const words = useI18n();
+  return useSyncSelect((s) => serviceStateOf(s, service, words).preparing);
 }
 
 const sameServiceState = (a: ServiceState, b: ServiceState) =>
@@ -446,16 +448,20 @@ const sameServiceState = (a: ServiceState, b: ServiceState) =>
 function serviceStateOf(
   { report, syncing, passStartedAt, updating, serviceErrors }: SyncState,
   service: string,
-  t: Words["t"],
+  words: Pick<Words, "t" | "plural">,
 ): ServiceState {
+  const { t } = words;
   const mine = report?.services.find((s) => s.service === service);
   const lastSyncedAt = mine?.lastSyncedAt ?? null;
   const landed = passStartedAt !== null && lastSyncedAt !== null && lastSyncedAt >= passStartedAt;
-  // Said in Apple's own words where the pass brought them, and in ours where it did not.
-  const preparing = mine?.outcome === "preparing" ? (mine.detail ?? t("sync.photosPreparing")) : null;
+  // In the reader's language: the pass's own detail is the English of the same sentence.
+  const preparing = mine?.outcome === "preparing" ? t("sync.photosPreparing") : null;
   const working =
     updating.includes(service) ||
     (syncing && !landed && mine?.outcome !== "unavailable" && mine?.outcome !== "paused" && !preparing);
-  const failure = serviceErrors[service] ?? (mine?.outcome === "failed" ? (mine.detail ?? t("sync.didntUpdate")) : null);
-  return { working, failure, lastSyncedAt, unavailable: mine?.outcome === "unavailable", preparing };
+  const failed = mine?.outcome === "failed";
+  const failure =
+    serviceErrors[service] ?? (failed ? problemText({ kind: mine.kind, params: mine.params, detail: mine.detail }, words) || t("sync.didntUpdate") : null);
+  const failureKind = serviceErrors[service] === undefined && failed ? (mine.kind ?? null) : null;
+  return { working, failure, failureKind, lastSyncedAt, unavailable: mine?.outcome === "unavailable", preparing };
 }

@@ -53,6 +53,7 @@ import { ALTERNATE_CALENDARS, type AlternateCalendar } from "./calendar/alternat
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
 import { useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, type Words, systemLanguage, languageName } from "../lib/i18n";
+import { problemText } from "../lib/problem";
 import { InUse } from "../components/InUse";
 import {
   CHANGED as CONNECTIONS_CHANGED,
@@ -78,10 +79,15 @@ const ConnectionsPane = later(() => import("../components/Connections").then((m)
 const ApprovalHost = later(() => import("../components/ApprovalCard").then((m) => m.ApprovalHost));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
-function folderState({ t, plural }: Words, f: DriveFolder): string {
+function folderState(words: Words, f: DriveFolder): string {
+  const { t, plural } = words;
   const w = f.waiting;
   if (!w || w.files === 0) return t("settings.driveUpToDate", { path: f.path });
-  if (w.failure) return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure: w.failure });
+  if (w.failure) {
+    // In the reader's language by its kind; a refusal is Apple's reason, as it gave it.
+    const failure = problemText({ kind: w.failureKind, params: { reason: w.failure }, detail: w.failure }, words);
+    return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure });
+  }
   // Open in a program that lets no one change them (Word): each goes once it is closed.
   if (w.held && w.held === w.files) return t(`settings.driveFilesHeld${plural(w.held)}`, { count: w.held });
   if (w.sending > 0) return t(`settings.driveFilesUploading${plural(w.files)}`, { count: w.files });

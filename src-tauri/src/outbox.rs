@@ -785,6 +785,8 @@ pub struct RefusedView {
     record: String,
     kind: String,
     reason: String,
+    /// The refusal's kind, for the window to say `reason` in the reader's language.
+    reason_kind: Option<quince_core::problem::Kind>,
     made_at: i64,
     /// What was typed, in words: the note's text, the reminder's title, the person's name.
     content: String,
@@ -817,6 +819,7 @@ pub fn status(library: &Library) -> quince_core::Result<Status> {
                 record: r.change.record,
                 kind: r.change.kind,
                 reason: r.reason,
+                reason_kind: r.kind,
                 made_at: r.made_at,
             })
             .collect(),

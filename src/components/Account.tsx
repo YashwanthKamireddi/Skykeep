@@ -73,7 +73,7 @@ export function SyncTrouble({ onOpen, app }: { onOpen: () => void; app: FooterAp
     was.current = failed;
   }, [failed, full]);
   if (!failed && !notKept) return <span className="visually-hidden" role="status">{said}</span>;
-  const line = failed ? shortFailure(words, own.failure) : t("account.notSaved");
+  const line = failed ? shortFailure(words, own.failureKind, own.failure) : t("account.notSaved");
   return (
     <div className="sync-trouble">
       <span className="visually-hidden" role="status">{said}</span>

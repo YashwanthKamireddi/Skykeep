@@ -1198,6 +1198,7 @@ impl Inner {
                     sending: false,
                     settled: false,
                     failure: None,
+                    failure_kind: None,
                     writing: opening,
                 },
             );
@@ -1360,6 +1361,7 @@ impl Inner {
                         .as_ref()
                         .err()
                         .map(|e| e.reason.chars().take(160).collect());
+                    p.failure_kind = result.as_ref().err().map(|e| e.kind);
                 });
                 match result {
                     Ok(sent) => {
@@ -2438,6 +2440,7 @@ impl Filesystem for DriveFs {
                         sending: false,
                         settled: false,
                         failure: None,
+                        failure_kind: None,
                         writing: true,
                     },
                 );

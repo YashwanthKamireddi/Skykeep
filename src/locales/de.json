@@ -2486,5 +2486,23 @@
     "albumLocked": "Album gesperrt",
     "noCalendars": "Keine Kalender",
     "noApps": "Keine Apps"
+  },
+  "problem": {
+    "offline": "Apple ist nicht erreichbar. Prüfe deine Verbindung.",
+    "busy": "iCloud ist gerade ausgelastet. Es wurde nichts geändert. Versuch es in ein paar Minuten noch einmal.",
+    "busyMinutesOne": "iCloud hat Skykeep gebeten, etwa {count} Minute zu warten. Es wurde nichts geändert. Skykeep versucht es dann erneut.",
+    "busyMinutesMany": "iCloud hat Skykeep gebeten, etwa {count} Minuten zu warten. Es wurde nichts geändert. Skykeep versucht es dann erneut.",
+    "signInAgain": "Apple hat eine neue Anmeldung angefordert. Melde dich erneut an.",
+    "refused": "iCloud hat das nicht angenommen: {reason}",
+    "quotaFull": "Dein iCloud-Speicher ist voll.",
+    "notFound": "Das ist nicht mehr in iCloud.",
+    "diskFull": "Der Speicher dieses Computers ist voll. Gib Speicherplatz frei und versuch es dann noch einmal.",
+    "paused": "Wird synchronisiert, sobald du Skykeep auf deinem iPhone, iPad oder Mac genehmigst.",
+    "conflict": "Das wurde zuerst auf einem anderen Gerät geändert. Aktualisiere und versuch es noch einmal.",
+    "held": "Wartet auf eine frühere Änderung an diesem Objekt, die iCloud nicht angenommen hat. Versuch diese noch einmal, um beide zu senden.",
+    "accountLocked": "Apple hat diesen Apple Account aus Sicherheitsgründen gesperrt. Entsperre ihn auf iforgot.apple.com und melde dich dann hier erneut an.",
+    "badCode": "Dieser Code stimmt nicht. Sieh auf deinem iPhone nach und versuch es noch einmal.",
+    "coolingDownOne": "Zu viele Versuche. Versuch es in {count} Sekunde noch einmal.",
+    "coolingDownMany": "Zu viele Versuche. Versuch es in {count} Sekunden noch einmal."
   }
 }

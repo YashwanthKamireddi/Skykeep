@@ -2486,5 +2486,23 @@
     "albumLocked": "Album Terkunci",
     "noCalendars": "Tidak Ada Kalender",
     "noApps": "Tidak Ada App"
+  },
+  "problem": {
+    "offline": "Tidak dapat menghubungi Apple. Periksa koneksi Anda.",
+    "busy": "iCloud sedang sibuk. Tidak ada yang diubah. Coba lagi dalam beberapa menit.",
+    "busyMinutesOne": "iCloud meminta Skykeep menunggu sekitar {count} menit. Tidak ada yang diubah. Skykeep akan mencoba lagi setelah itu.",
+    "busyMinutesMany": "iCloud meminta Skykeep menunggu sekitar {count} menit. Tidak ada yang diubah. Skykeep akan mencoba lagi setelah itu.",
+    "signInAgain": "Apple meminta Anda masuk lagi. Masuk lagi.",
+    "refused": "iCloud tidak menerimanya: {reason}",
+    "quotaFull": "Penyimpanan iCloud Anda penuh.",
+    "notFound": "Item itu sudah tidak ada di iCloud.",
+    "diskFull": "Disk komputer ini penuh. Kosongkan ruang, lalu coba lagi.",
+    "paused": "Disinkronkan setelah Anda menyetujui Skykeep di iPhone, iPad, atau Mac Anda.",
+    "conflict": "Item ini lebih dulu diubah di perangkat lain. Segarkan, lalu coba lagi.",
+    "held": "Menunggu perubahan sebelumnya pada item ini yang tidak diterima iCloud. Coba lagi perubahan itu untuk mengirim keduanya.",
+    "accountLocked": "Apple mengunci Akun Apple ini demi keamanan. Buka kuncinya di iforgot.apple.com, lalu masuk lagi di sini.",
+    "badCode": "Kode itu tidak cocok. Periksa iPhone Anda, lalu coba lagi.",
+    "coolingDownOne": "Terlalu banyak percobaan. Coba lagi dalam {count} detik.",
+    "coolingDownMany": "Terlalu banyak percobaan. Coba lagi dalam {count} detik."
   }
 }

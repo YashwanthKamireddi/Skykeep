@@ -2486,5 +2486,23 @@
     "albumLocked": "Album verrouillé",
     "noCalendars": "Aucun calendrier",
     "noApps": "Aucune app"
+  },
+  "problem": {
+    "offline": "Impossible de joindre Apple. Vérifiez votre connexion.",
+    "busy": "iCloud est occupé pour le moment. Rien n’a été modifié. Réessayez dans quelques minutes.",
+    "busyMinutesOne": "iCloud a demandé à Skykeep d’attendre environ {count} minute. Rien n’a été modifié. Skykeep réessaiera ensuite.",
+    "busyMinutesMany": "iCloud a demandé à Skykeep d’attendre environ {count} minutes. Rien n’a été modifié. Skykeep réessaiera ensuite.",
+    "signInAgain": "Apple demande une nouvelle connexion. Reconnectez-vous.",
+    "refused": "iCloud ne l’a pas accepté : {reason}",
+    "quotaFull": "Votre stockage iCloud est plein.",
+    "notFound": "Cet élément n’est plus dans iCloud.",
+    "diskFull": "Le disque de cet ordinateur est plein. Libérez de l’espace, puis réessayez.",
+    "paused": "Se synchronise lorsque vous approuvez Skykeep sur votre iPhone, iPad ou Mac.",
+    "conflict": "Cet élément a d’abord été modifié sur un autre appareil. Actualisez et réessayez.",
+    "held": "En attente d’une modification antérieure de cet élément qu’iCloud n’a pas acceptée. Réessayez celle-ci pour envoyer les deux.",
+    "accountLocked": "Apple a verrouillé ce compte Apple par sécurité. Déverrouillez-le sur iforgot.apple.com, puis reconnectez-vous ici.",
+    "badCode": "Ce code ne correspond pas. Vérifiez votre iPhone et réessayez.",
+    "coolingDownOne": "Trop de tentatives. Réessayez dans {count} seconde.",
+    "coolingDownMany": "Trop de tentatives. Réessayez dans {count} secondes."
   }
 }

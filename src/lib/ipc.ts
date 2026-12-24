@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { personName } from "./names.ts";
 import { t, type Key } from "./i18n.ts";
+import { isProblem, problemText, type Problem } from "./problem.ts";
 
 type Status = {
   hasStoredSession: boolean;
@@ -19,6 +20,8 @@ export type RefusedChange = {
   record: string;
   kind: string;
   reason: string;
+  /** The reason's kind (quince_core::problem), for its words in the reader's language. */
+  reasonKind?: string | null;
   madeAt: number;
   /** What was typed: the note's text, the reminder's title, the person's name. */
   content: string;
@@ -49,6 +52,9 @@ export type ServiceReport = {
   outcome: SyncOutcome;
   /** What came back, or what went wrong. */
   detail: string | null;
+  /** What went wrong, or what it waits on, as a kind said in the reader's language. */
+  kind?: Problem["kind"];
+  params?: Problem["params"];
   lastSyncedAt: number | null;
 };
 
@@ -1261,6 +1267,8 @@ const SAID: Record<string, Key> = {
 };
 
 export function messageOf(e: unknown): string {
+  // A command that names its trouble's kind (the sign-in steps) is said in the reader's language.
+  if (isProblem(e)) return problemText(e);
   const said = typeof e === "string" ? e : e instanceof Error ? e.message : null;
   if (said === null) return "Something went wrong. Try again.";
   const key = SAID[said];
@@ -1317,7 +1325,7 @@ export type DriveFolder = {
   path: string;
   problem: string | null;
   /** Files written into the folder and not yet at Apple (the Drive folder only). */
-  waiting?: { files: number; sending: number; failure: string | null; held?: number } | null;
+  waiting?: { files: number; sending: number; failure: string | null; failureKind?: string; held?: number } | null;
   /** False where this system cannot have the folder yet (Windows): the row is not shown. */
   available: boolean;
   /** Whether the person chose its place (not the home folder). */

@@ -982,6 +982,7 @@ fn a_file_cut_off_by_a_stop_is_kept_and_not_sent() {
             sending: false,
             settled: false,
             failure: None,
+            failure_kind: None,
             writing: true,
         });
     }

@@ -77,11 +77,19 @@ fn failed(e: quince_icloud::Error) -> quince_vfs::Failed {
     }
     let settled =
         matches!(e, quince_icloud::Error::Refused(_)) && !quince_icloud::drive::transient(&e);
-    if settled {
+    let failed = if settled {
         quince_vfs::Failed::settled(e.to_string())
     } else {
-        e.to_string().into()
-    }
+        quince_vfs::Failed::from(e.to_string())
+    };
+    failed.of_kind(e.kind())
+}
+
+/// iCloud with no room for a file: said as that, in the reader's language, and tried again as
+/// the folder retries.
+fn icloud_full() -> quince_vfs::Failed {
+    quince_vfs::Failed::from("Your iCloud storage is full. It uploads when there's room.")
+        .of_kind(quince_core::problem::Kind::QuotaFull)
 }
 
 pub(crate) async fn uploads(app: &AppHandle) -> reqwest::Client {
@@ -173,7 +181,7 @@ impl Remote for AppRemote {
                 .to_string();
             if let Ok(s) = quince_icloud::drive::storage(&http, &setup, params.clone()).await {
                 if s.total_bytes > 0 && s.used_bytes.saturating_add(len) > s.total_bytes {
-                    return Err("Your iCloud storage is full. It uploads when there's room.".into());
+                    return Err(icloud_full());
                 }
             }
             let progress: quince_icloud::drive::Progress = Arc::new(|_, _| {});
@@ -209,9 +217,7 @@ impl Remote for AppRemote {
                     .to_string();
                 if let Ok(s) = quince_icloud::drive::storage(&http, &setup, params.clone()).await {
                     if s.total_bytes > 0 && s.used_bytes.saturating_add(grows) > s.total_bytes {
-                        return Err(
-                            "Your iCloud storage is full. It uploads when there's room.".into()
-                        );
+                        return Err(icloud_full());
                     }
                 }
             }

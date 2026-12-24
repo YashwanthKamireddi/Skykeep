@@ -3782,7 +3782,7 @@ pub async fn upload(
 }
 
 /// What a busy Drive is said to be, in one place so a retry can know it.
-const BUSY: &str = "iCloud Drive is busy right now — try this one again in a minute.";
+pub(crate) const BUSY: &str = "iCloud Drive is busy right now — try this one again in a minute.";
 
 #[allow(clippy::too_many_arguments)]
 async fn upload_once(
