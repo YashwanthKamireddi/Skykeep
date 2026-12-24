@@ -1,17 +1,3 @@
-.app-ground {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  /* Painted once, on a layer of its own that never moves: behind a scrolling page, WebKit
-     otherwise painted both gradients again on every frame. (A still layer, never animated.) */
-  transform: translateZ(0);
-  contain: strict;
-  background:
-    radial-gradient(110% 80% at 8% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 58%),
-    radial-gradient(90% 70% at 100% 108%, color-mix(in srgb, var(--text) 5%, transparent), transparent 52%);
-}
-
 /* ---- shell ------------------------------------------------------------------ */
 
 /*
