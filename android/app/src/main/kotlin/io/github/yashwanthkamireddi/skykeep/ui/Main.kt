@@ -1,6 +1,5 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -18,10 +17,16 @@ import io.github.yashwanthkamireddi.skykeep.ui.theme.AppTheme
 import androidx.compose.foundation.Image
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.produceState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.style.TextOverflow
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Motion
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import io.github.yashwanthkamireddi.skykeep.ui.theme.fading
+import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import android.accounts.Account
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -183,7 +188,7 @@ fun MainScreens(
       androidx.compose.runtime.CompositionLocalProvider(LocalBottomBar provides barSpace) {
         // Tabs change in place, with a short fade, each back where it was left, as iOS's tabs are
         // (`tabs` keeps its place); a page from Home slides over it and back.
-        androidx.compose.animation.Crossfade(tab, animationSpec = io.github.yashwanthkamireddi.skykeep.ui.theme.finite(io.github.yashwanthkamireddi.skykeep.ui.theme.Motion.fade()), label = "tab") { shown ->
+        androidx.compose.animation.Crossfade(tab, animationSpec = fading(Motion.effectsDefault()), label = "tab") { shown ->
           tabs.SaveableStateProvider(shown.name) {
             when (shown) {
               Tab.Notes -> AppTheme(Palette.App.Notes) { NotesPage(engine, notesAsk) { notesAsk = null } }
@@ -224,8 +229,8 @@ private val TAB_BAR_HEIGHT = 64.dp
  */
 @Composable
 private fun TabBar(selected: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
-  val extras = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current
-  val shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
+  val extras = LocalExtras.current
+  val shape = CircleShape
   Row(
     modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 8.dp)
       .fillMaxWidth().height(TAB_BAR_HEIGHT).frost(shape, extras).padding(horizontal = 6.dp)
@@ -235,9 +240,9 @@ private fun TabBar(selected: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
     for (t in Tab.entries) {
       val on = t == selected
       val colour = t.app?.let { mark(it) } ?: MaterialTheme.colorScheme.primary
-      val lozenge by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, io.github.yashwanthkamireddi.skykeep.ui.theme.motion(io.github.yashwanthkamireddi.skykeep.ui.theme.Motion.effect()), label = "tab-on")
+      val lozenge by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, fading(Motion.effectsFast()), label = "tab-on")
       Column(
-        Modifier.weight(1f).height(54.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(27.dp))
+        Modifier.weight(1f).height(54.dp).clip(CircleShape)
           .background(colour.copy(alpha = 0.13f * lozenge))
           .selectable(selected = on, role = Role.Tab, onClick = { onSelect(t) }),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -288,19 +293,10 @@ private fun Home(
   val now by produceState(System.currentTimeMillis()) {
     while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() }
   }
-  val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
   val refreshing = asked > 0 && sync.busy
-  // Home pulls down to sync (the same as its Sync button); the indicator shows only for a sync
-  // asked for here, until each service has answered.
-  PullToRefreshBox(
-    isRefreshing = refreshing, onRefresh = onSync, state = pull, modifier = Modifier.fillMaxSize(),
-    indicator = {
-      androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-        state = pull, isRefreshing = refreshing,
-        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.bar),
-      )
-    },
-  ) {
+  // Home pulls down to sync (the same as its Sync button); the mark shows only for a sync asked
+  // for here, until each service has answered.
+  PullToRefresh(refreshing, onRefresh = onSync) {
     TitledList(
       title = stringResource(R.string.app_name),
       actions = {
@@ -310,32 +306,30 @@ private fun Home(
     ) {
       // The account, as iOS's Settings opens with it: a tap opens Settings.
       item(key = "account") {
-        Group {
-          Box(Modifier.fillMaxWidth().clickable { onOpen(Page.Settings) }.padding(16.dp)) {
-            // Read again after each sync: the session (name, address) is open by then, and
-            // Contacts brings the person's own card and its picture.
-            AccountRow(engine, account, key = sync.last.values.maxOfOrNull { it?.at ?: 0L }, size = 56) {
-              Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+        InsetGroup {
+          row {
+            Box(Modifier.fillMaxWidth().clickable { onOpen(Page.Settings) }.padding(Space.x4)) {
+              // Read again after each sync: the session (name, address) is open by then, and
+              // Contacts brings the person's own card and its picture.
+              AccountRow(engine, account, key = sync.last.values.maxOfOrNull { it?.at ?: 0L }, size = 56) {
+                Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+              }
             }
           }
         }
       }
       item(key = "notices") {
-        Column(Modifier.padding(horizontal = Space.page).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          if (!online) {
-            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              Icon(painterResource(R.drawable.ic_cloud_off), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-              Text(stringResource(R.string.main_offline), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-          }
+        Column(Modifier.padding(horizontal = Space.page).padding(top = Space.x3), verticalArrangement = Arrangement.spacedBy(Space.x3)) {
+          // Offline passes by itself: amber, with its own mark, never red.
+          if (!online) StatusLine(stringResource(R.string.main_offline), Modifier.padding(horizontal = Space.x1), tone = Tone.Caution, icon = R.drawable.ic_cloud_off, maxLines = 3)
           val access = rememberAccess { given -> if (given) onSync() }
           if (!access.allowed) {
-            Notice(stringResource(R.string.main_allow_access)) {
+            AttentionBanner(stringResource(R.string.main_allow_access)) {
               SecondaryButton(stringResource(R.string.action_allow), access.ask)
             }
           }
           if (sync.held > 0 && !sync.busy) {
-            Notice(pluralStringResource(R.plurals.main_held, sync.held, sync.held)) {
+            AttentionBanner(pluralStringResource(R.plurals.main_held, sync.held, sync.held), tone = Tone.Caution) {
               SecondaryButton(stringResource(R.string.main_apply_them), {
                 AUTHORITIES.forEach { Outcome.confirmMassRemoval(context, it) }
                 onSync()
@@ -347,7 +341,7 @@ private fun Home(
           // calmly, and read again after each sync.
           val notSent = rememberNotSent(engine, sync.last.values.maxOfOrNull { it?.at ?: 0L })
           if (notSent.isNotEmpty()) {
-            Notice(pluralStringResource(R.plurals.main_not_sent, notSent.size, notSent.size)) {
+            AttentionBanner(pluralStringResource(R.plurals.main_not_sent, notSent.size, notSent.size), tone = Tone.Risk) {
               SecondaryButton(stringResource(R.string.main_review), { onOpen(Page.Settings) })
             }
           }
@@ -357,7 +351,7 @@ private fun Home(
           // synced before, and not because Apple ended the session (Outcome.pausedByPhone).
           if (Outcome.pausedByPhone(sync.last.values, System.currentTimeMillis())) {
             val brand = android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
-            Notice(stringResource(R.string.main_battery_notice, brand), warning = true) {
+            AttentionBanner(stringResource(R.string.main_battery_notice, brand), tone = Tone.Caution) {
               SecondaryButton(stringResource(R.string.main_battery_settings), {
                 runCatching {
                   context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -371,11 +365,11 @@ private fun Home(
         }
       }
       item(key = "services") {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Space.x5))
         // Problems float up; otherwise the order people use them in.
         val shown = SERVICES.sortedBy { if (sync.last[it.authority].needsYou()) 0 else 1 }
-        Group {
-          shown.forEachIndexed { i, s ->
+        InsetGroup {
+          for (s in shown) row {
             val open: () -> Unit = when (s.authority) {
               ContactsContract.AUTHORITY -> { { onOpen(Page.Contacts) } }
               CalendarContract.AUTHORITY -> { { onOpen(Page.Calendar) } }
@@ -385,12 +379,11 @@ private fun Home(
             }
             val last = sync.last[s.authority]
             Health(s, last, syncing = s.authority in sync.active, firstRun = sync.busy, now = now, onClick = if (last?.asksSignIn() == true) onSignIn else open)
-            if (i < shown.lastIndex) RowDivider(70.dp)
           }
         }
       }
       item(key = "drive") {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Space.x5))
         DriveCard(engine, online) { onTab(Tab.Drive) }
       }
     }
@@ -409,30 +402,32 @@ private fun DriveCard(engine: uniffi.quince_mobile.AccountInterface, online: Boo
   val space by produceState<List<ULong>?>(null, online) {
     if (online) value = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { engine.driveSpace() } }.getOrNull()
   }
-  Group {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) {}.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Image(painterResource(R.drawable.app_drive), contentDescription = null, modifier = Modifier.size(40.dp))
-        Column(Modifier.weight(1f)) {
-          Text(stringResource(R.string.app_drive), style = MaterialTheme.typography.titleMedium)
-          Text(
+  InsetGroup {
+    row {
+      Column(Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) {}.padding(Space.x4), verticalArrangement = Arrangement.spacedBy(Space.x3)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          Image(painterResource(R.drawable.app_drive), contentDescription = null, modifier = Modifier.size(Marks.avatar))
+          Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.app_drive), style = MaterialTheme.typography.titleMedium)
+            // How much of iCloud is used, once Apple has said; nothing in its place before.
             space?.let { (used, total) ->
-              stringResource(
-                R.string.main_drive_used,
-                android.text.format.Formatter.formatShortFileSize(context, used.toLong()),
-                android.text.format.Formatter.formatShortFileSize(context, total.toLong()),
+              Text(
+                stringResource(
+                  R.string.main_drive_used,
+                  android.text.format.Formatter.formatShortFileSize(context, used.toLong()),
+                  android.text.format.Formatter.formatShortFileSize(context, total.toLong()),
+                ),
+                style = MaterialTheme.typography.bodyMedium.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-            } ?: stringResource(R.string.main_drive_files_open),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+            }
+          }
+          Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
         }
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+        space?.let { (used, total) ->
+          val fraction = if (total > 0u) (used.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+          StorageBar(fraction, mark(Palette.App.Drive))
+        }
       }
-      space?.let { (used, total) ->
-        val fraction = if (total > 0u) (used.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
-        StorageBar(fraction, mark(Palette.App.Drive))
-      }
-      Text(stringResource(R.string.main_drive_files_app), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
@@ -440,7 +435,7 @@ private fun DriveCard(engine: uniffi.quince_mobile.AccountInterface, online: Boo
 /** iCloud's storage meter: a rounded track, the used part filled, no stop mark. */
 @Composable
 internal fun StorageBar(fraction: Float, colour: Color) {
-  val track = io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current.fill
+  val track = LocalExtras.current.fill
   Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(track)) {
     Box(Modifier.fillMaxWidth(fraction).height(8.dp).clip(CircleShape).background(colour))
   }
@@ -488,7 +483,8 @@ private fun DataProtection(engine: uniffi.quince_mobile.AccountInterface, last: 
   }
   // Apple's own reason, when it gave one, follows as its own sentence.
   val text = n.problem?.let { stringResource(R.string.main_sentences, said, it) } ?: said
-  Notice(text) {
+  // Waiting on the person's approval is passing trouble; Apple holding the account is too.
+  AttentionBanner(text, tone = Tone.Caution) {
     if (n.state !in setOf(
         uniffi.quince_mobile.DataState.WEB_ACCESS_OFF, uniffi.quince_mobile.DataState.TERMS, uniffi.quince_mobile.DataState.REPAIR,
       )
@@ -517,24 +513,22 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
   val colours = MaterialTheme.colorScheme
   val context = LocalContext.current
   val signIn = last?.asksSignIn() == true
-  val (status, trouble) = when {
-    syncing -> stringResource(R.string.main_syncing) to false
-    last == null && firstRun -> stringResource(R.string.main_setting_up) to false
-    last == null -> stringResource(R.string.main_not_synced_yet) to false
+  // Amber for what passes or waits on the person; red only where changes can't reach iCloud
+  // until they act (Sign in again).
+  val (status, tone) = when {
+    syncing -> stringResource(R.string.main_syncing) to Tone.Calm
+    last == null && firstRun -> stringResource(R.string.main_setting_up) to Tone.Calm
+    last == null -> stringResource(R.string.main_not_synced_yet) to Tone.Calm
     // Advanced Data Protection: waiting on the person, not failing (the approval is above).
-    last.paused -> stringResource(R.string.main_waiting_for_your_approval) to false
-    last.ok -> stringResource(R.string.main_up_to_date, ago(context, last.at, now)) to false
-    signIn -> stringResource(R.string.main_sign_in_again) to true
-    else -> stringResource(R.string.main_will_try_again) to true
+    last.paused -> stringResource(R.string.main_waiting_for_your_approval) to Tone.Caution
+    last.ok -> stringResource(R.string.main_up_to_date, ago(context, last.at, now)) to Tone.Calm
+    signIn -> stringResource(R.string.main_sign_in_again) to Tone.Risk
+    else -> stringResource(R.string.main_will_try_again) to Tone.Caution
   }
+  // A second line only for why a sync failed: the status above already says what is happening.
   val detail = when {
-    last == null && firstRun -> stringResource(R.string.main_first_sync)
     last == null -> null
-    last.paused ->
-      if (last.okAt > 0) stringResource(R.string.main_paused_detail_last, ago(context, last.okAt, now))
-      else stringResource(R.string.main_paused_detail)
-    last.ok -> null
-    signIn -> stringResource(R.string.main_sign_in_expired)
+    last.ok || last.paused || signIn -> null
     // What failed, as the engine said it (#374: every failure read "Apple didn't answer", whatever
     // it was, so a report could never say which); Apple's own silence only when there are no words.
     else -> Outcome.readable(last.said)?.let { why ->
@@ -553,18 +547,14 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-      Image(painterResource(s.icon), contentDescription = null, modifier = Modifier.size(40.dp))
+      Image(painterResource(s.icon), contentDescription = null, modifier = Modifier.size(Marks.avatar))
       Column(Modifier.weight(1f)) {
         Text(stringResource(s.name), style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (trouble) Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = colours.error, modifier = Modifier.size(14.dp))
-          else if (syncing) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = colours.onSurfaceVariant)
-          Text(
-            status, style = MaterialTheme.typography.bodyMedium,
-            color = if (trouble) colours.error else colours.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
-          )
+          if (syncing) CircularProgressIndicator(Modifier.size(Space.x3), strokeWidth = 1.5.dp, color = colours.onSurfaceVariant)
+          StatusLine(status, tone = tone)
         }
-        counts?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        counts?.let { Text(it, style = MaterialTheme.typography.bodySmall.tabular, color = colours.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       }
       Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = colours.outline, modifier = Modifier.size(18.dp))
     }
@@ -575,6 +565,7 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
         last.onlyHere, last.onlyHere,
       )
       Row(Modifier.padding(start = 54.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Only on this phone: data at risk, the one red line here.
         Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = colours.error, modifier = Modifier.padding(top = 2.dp).size(14.dp))
         Text(
           last.why?.let { stringResource(R.string.main_sentences, only, it) } ?: only,
@@ -589,15 +580,7 @@ private fun Health(s: Service, last: Outcome.Last?, syncing: Boolean, firstRun: 
 @Composable
 private fun SubPage(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
   androidx.activity.compose.BackHandler(onBack = onBack)
-  TitledList(title = title, onBack = onBack, backLabel = stringResource(R.string.home), content = content)
-}
-
-/** A page's opening paragraph, under its title. */
-private fun androidx.compose.foundation.lazy.LazyListScope.lede(text: @Composable () -> String) = item(key = "lede") {
-  Text(
-    text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    modifier = Modifier.padding(start = Space.page + 4.dp, end = Space.page + 4.dp, bottom = 20.dp),
-  )
+  TitledList(title = title, onBack = onBack, content = content)
 }
 
 /**
@@ -605,10 +588,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lede(text: @Composabl
  * without it (the access can be taken back in the phone's settings at any time).
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.allowNotice(access: Access) = item(key = "allow") {
-  Box(Modifier.padding(horizontal = Space.page).padding(bottom = Space.group)) {
-    Notice(stringResource(R.string.main_allow_access)) {
-      SecondaryButton(stringResource(R.string.action_allow), access.ask)
-    }
+  AttentionBanner(stringResource(R.string.main_allow_access), Modifier.padding(horizontal = Space.page).padding(bottom = Space.group)) {
+    SecondaryButton(stringResource(R.string.action_allow), access.ask)
   }
 }
 
@@ -632,16 +613,13 @@ private fun ContactsPage(account: Account?, onBack: () -> Unit) {
     }
   }
   SubPage(stringResource(R.string.app_contacts), onBack) {
-    lede { stringResource(R.string.main_contacts_lede) }
     if (!allowed) allowNotice(access)
     item {
-      Group {
-        if (allowed) {
-          SyncSwitch(account, ContactsContract.AUTHORITY, stringResource(R.string.main_sync_contacts), pluralStringResource(R.plurals.main_contacts_on_phone, count, count))
-          RowDivider()
-        }
-        ListRow(stringResource(R.string.main_open_contacts), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = true) })
+      InsetGroup {
+        if (allowed) row { SyncSwitch(account, ContactsContract.AUTHORITY, stringResource(R.string.main_sync_contacts), pluralStringResource(R.plurals.main_contacts_on_phone, count, count)) }
+        row { ListRow(stringResource(R.string.main_open_contacts), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = true) }) }
       }
+      // Kept: a contact made in another account never reaches iCloud, and nothing else says so.
       GroupFooter(stringResource(R.string.main_contacts_new_account))
     }
   }
@@ -662,43 +640,37 @@ private fun CalendarPage(account: Account?, onBack: () -> Unit) {
     calendars += withContext(Dispatchers.IO) { account?.let { runCatching { phoneCalendars(context, it) }.getOrNull() } ?: emptyList() }
   }
   SubPage(stringResource(R.string.app_calendar), onBack) {
-    lede { stringResource(R.string.main_calendar_lede) }
     if (!allowed) allowNotice(access)
     item {
-      Group {
-        if (allowed) {
-          SyncSwitch(account, CalendarContract.AUTHORITY, stringResource(R.string.main_sync_calendars), stringResource(R.string.main_calendar_range))
-          RowDivider()
-        }
-        ListRow(stringResource(R.string.main_open_calendar), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = false) })
+      InsetGroup {
+        if (allowed) row { SyncSwitch(account, CalendarContract.AUTHORITY, stringResource(R.string.main_sync_calendars)) }
+        row { ListRow(stringResource(R.string.main_open_calendar), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = false) }) }
       }
     }
     if (calendars.isNotEmpty()) item {
       GroupLabel(stringResource(R.string.main_shown_on_phone))
-      Group {
-        for ((i, k) in calendars.withIndex()) {
+      InsetGroup {
+        for ((i, k) in calendars.withIndex()) row {
           ListRow(
             k.name,
             detail = if (k.readOnly) stringResource(R.string.main_read_only) else null,
-            leading = { Box(Modifier.size(12.dp).background(Color(k.colour), CircleShape)) },
+            leading = { Box(Modifier.size(Space.x3).background(Color(k.colour), CircleShape)) },
             modifier = Modifier.toggleable(k.visible, role = Role.Switch) { on ->
               calendars[i] = k.copy(visible = on)
               showCalendar(context, account!!, k.id, on)
             },
           ) { Switch(checked = k.visible, onCheckedChange = null) }
-          if (i < calendars.lastIndex) RowDivider(42.dp)
         }
       }
-      GroupFooter(stringResource(R.string.main_calendar_footer))
     }
   }
 }
 
 /** Whether Android syncs this authority on its own (and on a change made on the phone). */
 @Composable
-private fun SyncSwitch(account: Account?, authority: String, title: String, detail: String) {
+private fun SyncSwitch(account: Account?, authority: String, title: String, detail: String? = null) {
   var on by remember { mutableStateOf(account?.let { ContentResolver.getSyncAutomatically(it, authority) } ?: false) }
-  SwitchRow(title, detail, on, enabled = account != null) { v ->
+  SwitchRow(title, on, detail = detail, enabled = account != null) { v ->
     on = v
     account?.let { ContentResolver.setSyncAutomatically(it, authority, v) }
   }
@@ -767,148 +739,137 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
     recording?.let { since ->
       item(key = "recording") {
         val left = ((ProblemReport.RECORD_FOR_MS - (System.currentTimeMillis() - since)) / 60_000 + 1).toInt().coerceAtLeast(1)
-        Group {
-          ListRow(
-            stringResource(R.string.report_recording),
-            detail = pluralStringResource(R.plurals.report_minutes_left, left, left),
-            trailing = { SecondaryButton(stringResource(R.string.report_stop), onClick = { ProblemReport.stopRecording(context); recording = null }) },
-          )
+        InsetGroup {
+          row {
+            ListRow(
+              stringResource(R.string.report_recording),
+              detail = pluralStringResource(R.plurals.report_minutes_left, left, left),
+              trailing = { SecondaryButton(stringResource(R.string.report_stop), onClick = { ProblemReport.stopRecording(context); recording = null }) },
+            )
+          }
         }
         Spacer(Modifier.height(Space.group))
       }
     }
     item(key = "account") {
-      Group { Box(Modifier.fillMaxWidth().padding(16.dp)) { AccountRow(engine, account, size = 56) } }
+      InsetGroup { row { Box(Modifier.fillMaxWidth().padding(Space.x4)) { AccountRow(engine, account, size = 56) } } }
     }
     item(key = "photos") {
       GroupLabel(stringResource(R.string.app_photos))
-      Group {
-        SwitchRow(
-          stringResource(R.string.main_back_up_photos),
-          stringResource(if (all) R.string.main_back_up_all_detail else R.string.main_back_up_new_detail),
-          backup,
-        ) { on ->
-          if (on) askMedia.launch(media) else { backup = false; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, false) }
+      InsetGroup {
+        row {
+          // How many are still to go is the one line under it: live, and only while backing up.
+          val n = left?.takeIf { backup && it > 0 }
+          SwitchRow(
+            stringResource(R.string.main_back_up_photos), backup,
+            detail = n?.let { pluralStringResource(R.plurals.main_left_to_back_up, it, it) },
+          ) { on ->
+            if (on) askMedia.launch(media) else { backup = false; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.set(context, false) }
+          }
         }
         if (backup) {
-          left?.takeIf { it > 0 }?.let { n ->
-            Text(
-              pluralStringResource(R.plurals.main_left_to_back_up, n, n),
-              style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-            )
-          }
-          if (!all) {
-            RowDivider()
-            ListRow(stringResource(R.string.main_back_up_existing), titleColor = MaterialTheme.colorScheme.primary, onClick = { askAll = true })
-          }
-          RowDivider()
-          SwitchRow(stringResource(R.string.main_mobile_data), stringResource(R.string.main_mobile_data_detail), cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) }
-          RowDivider()
-          SwitchRow(stringResource(R.string.main_while_charging), stringResource(R.string.main_while_charging_detail), charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) }
+          if (!all) row { ListRow(stringResource(R.string.main_back_up_existing), titleColor = MaterialTheme.colorScheme.primary, onClick = { askAll = true }) }
+          row { SwitchRow(stringResource(R.string.main_mobile_data), cellular) { cellular = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setMobileData(context, it) } }
+          row { SwitchRow(stringResource(R.string.main_while_charging), charging) { charging = it; io.github.yashwanthkamireddi.skykeep.sync.PhotoBackup.setWhileCharging(context, it) } }
         }
       }
     }
     item(key = "keep") {
       GroupLabel(stringResource(R.string.keep_section))
-      Group {
-        SwitchRow(stringResource(R.string.keep_photos), stringResource(R.string.keep_photos_detail), keepPhotos) {
-          keepPhotos = it; keep.set(context, it)
-        }
-        if (keepPhotos) kept.first?.takeIf { it.total > 0u }?.let { n ->
-          Text(
-            pluralStringResource(R.plurals.keep_photos_progress, n.total.toInt(), n.kept.toInt(), n.total.toInt()),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-          )
-        }
-        if (kept.second) {
-          Text(
-            stringResource(R.string.keep_full),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
-          )
+      InsetGroup {
+        row {
+          // How far the copies have got, or that the phone is too full to go on: live state only.
+          val n = kept.first?.takeIf { keepPhotos && it.total > 0u }
+          SwitchRow(
+            stringResource(R.string.keep_photos), keepPhotos,
+            detail = if (kept.second) stringResource(R.string.keep_full)
+            else n?.let { pluralStringResource(R.plurals.keep_photos_progress, it.total.toInt(), it.kept.toInt(), it.total.toInt()) },
+            detailTone = if (kept.second) Tone.Risk else Tone.Calm,
+          ) {
+            keepPhotos = it; keep.set(context, it)
+          }
         }
       }
+      // Kept: what a deleted copy or a deletion in iCloud does here is a choice's cost, said nowhere else.
       GroupFooter(stringResource(R.string.keep_footer))
     }
     item(key = "sync") {
       GroupLabel(stringResource(R.string.main_section_sync))
-      Group {
-        Column(Modifier.selectableGroup()) {
-          choices.forEachIndexed { i, (seconds, label) ->
-            Row(
-              Modifier.fillMaxWidth().selectable(selected = every == seconds, role = Role.RadioButton, onClick = {
-                every = seconds
-                setSyncEvery(context, account, seconds)
-              }).heightIn(min = Space.row).padding(horizontal = 16.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-              // A tick beside the one chosen, as iOS marks a choice in a list.
-              if (every == seconds) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            }
-            if (i < choices.lastIndex) RowDivider()
+      InsetGroup(Modifier.selectableGroup()) {
+        for ((seconds, label) in choices) row {
+          Row(
+            Modifier.fillMaxWidth().selectable(selected = every == seconds, role = Role.RadioButton, onClick = {
+              every = seconds
+              setSyncEvery(context, account, seconds)
+            }).heightIn(min = Space.row).padding(horizontal = Space.x4),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            // A tick beside the one chosen, as iOS marks a choice in a list.
+            if (every == seconds) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Space.x5))
           }
         }
       }
-      GroupFooter(stringResource(R.string.main_sync_footer))
     }
     item(key = "not-sent") { NotSentSection(engine, account) }
     item(key = "privacy") {
       GroupLabel(stringResource(R.string.main_section_privacy))
-      Group {
-        Text(stringResource(R.string.main_privacy_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+      InsetGroup {
+        row { Text(stringResource(R.string.main_privacy_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Space.x4)) }
       }
     }
     item(key = "about") {
       GroupLabel(stringResource(R.string.main_section_about))
-      Group {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          Image(painterResource(R.drawable.skykeep_logo), contentDescription = null, modifier = Modifier.size(52.dp))
-          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Skykeep${version?.let { " $it" } ?: ""}", style = MaterialTheme.typography.titleMedium)
-            UpdateRow()
+      InsetGroup {
+        row {
+          Row(Modifier.padding(Space.x4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Image(painterResource(R.drawable.skykeep_logo), contentDescription = null, modifier = Modifier.size(Space.row))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text("Skykeep${version?.let { " $it" } ?: ""}", style = MaterialTheme.typography.titleMedium)
+              UpdateRow()
+            }
           }
+          // The licence and that Skykeep isn't Apple's: what the app must say, not an explanation.
+          Text(
+            stringResource(R.string.main_about_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = Space.x4, end = Space.x4, bottom = 14.dp),
+          )
         }
-        Text(
-          stringResource(R.string.main_about_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-        )
-        RowDivider()
-        ListRow(stringResource(R.string.main_source_code), chevron = true, onClick = {
-          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YashwanthKamireddi/Skykeep")))
-        })
-        RowDivider()
-        ListRow(stringResource(R.string.report_title), chevron = true, onClick = onReport)
-        RowDivider()
-        ListRow(stringResource(R.string.licences_title), chevron = true, onClick = onLicences)
+        row {
+          ListRow(stringResource(R.string.main_source_code), chevron = true, onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/YashwanthKamireddi/Skykeep")))
+          })
+        }
+        row { ListRow(stringResource(R.string.report_title), chevron = true, onClick = onReport) }
+        row { ListRow(stringResource(R.string.licences_title), chevron = true, onClick = onLicences) }
       }
     }
     item(key = "sign-out") {
       Spacer(Modifier.height(Space.group))
-      Group {
-        Box(
-          Modifier.fillMaxWidth().clickable(enabled = !working) {
-            scope.launch {
-              // Everything not yet at Apple: the phone's contacts and calendars, and the notes,
-              // reminders and photo changes waiting in the engine's library.
-              unsent = withContext(Dispatchers.IO) {
-                (account?.let { SignOut.unsent(context.contentResolver, it) } ?: 0) +
-                  (runCatching { engine.unsentChanges().toInt() }.getOrDefault(0))
+      InsetGroup {
+        row {
+          Box(
+            Modifier.fillMaxWidth().clickable(enabled = !working) {
+              scope.launch {
+                // Everything not yet at Apple: the phone's contacts and calendars, and the notes,
+                // reminders and photo changes waiting in the engine's library.
+                unsent = withContext(Dispatchers.IO) {
+                  (account?.let { SignOut.unsent(context.contentResolver, it) } ?: 0) +
+                    (runCatching { engine.unsentChanges().toInt() }.getOrDefault(0))
+                }
+                leaving = true
               }
-              leaving = true
-            }
-          }.heightIn(min = Space.row),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            stringResource(R.string.main_sign_out), style = MaterialTheme.typography.bodyLarge,
-            color = if (working) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-          )
+            }.heightIn(min = Space.row),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              stringResource(R.string.main_sign_out), style = MaterialTheme.typography.bodyLarge,
+              color = if (working) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            )
+          }
         }
       }
-      trouble?.let { GroupFooter(it) }
+      trouble?.let { GroupFooter(it, tone = Tone.Risk) }
     }
   }
   if (askAll) {
@@ -966,26 +927,6 @@ private fun SettingsPage(engine: uniffi.quince_mobile.AccountInterface, account:
         }
       },
     )
-  }
-}
-
-/** A setting that is on or off: its name, what it means, and Android's switch; the whole row toggles. */
-@Composable
-private fun SwitchRow(title: String, detail: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-  Row(
-    Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = { v ->
-      haptics.performHapticFeedback(if (v) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
-      onChange(v)
-    }).heightIn(min = Space.row).padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.bodyLarge)
-      Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Spacer(Modifier.width(12.dp))
-    androidx.compose.material3.Switch(on, onCheckedChange = null, enabled = enabled)
   }
 }
 

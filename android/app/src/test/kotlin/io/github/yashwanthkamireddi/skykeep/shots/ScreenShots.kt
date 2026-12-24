@@ -9,11 +9,13 @@ import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -110,7 +112,20 @@ abstract class ScreenShots(private val scheme: String) {
 
   private fun text(id: Int) = app.getString(id)
   private fun waitFor(text: String) = rule.waitUntil(10_000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
-  private fun tap(text: String) { waitFor(text); rule.onAllNodes(hasText(text, substring = true)).onFirst().performClick() }
+  private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+  /**
+   * Taps [text], scrolling the screen's list to it first if it is below the fold (a lazy list
+   * hasn't composed it yet): the large bar and 200% text push rows down past the first screen.
+   */
+  private fun tap(text: String) {
+    // The library is read off the main thread: give it a moment to land before looking further down.
+    runCatching { rule.waitUntil(3_000) { shown(text) } }
+    if (!shown(text)) rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text, substring = true))
+    waitFor(text)
+    // A row inside a composed item can still sit below the screen's edge, where a tap lands nowhere.
+    runCatching { rule.onAllNodes(hasText(text, substring = true)).onFirst().performScrollTo() }
+    rule.onAllNodes(hasText(text, substring = true)).onFirst().performClick()
+  }
   private fun tapLabel(label: String) {
     rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty() }
     rule.onAllNodes(hasContentDescription(label)).onFirst().performClick()
@@ -197,6 +212,7 @@ abstract class ScreenShots(private val scheme: String) {
   @Test fun report() {
     show { io.github.yashwanthkamireddi.skykeep.ui.ReportPage {} }
     tap(text(R.string.report_area_drive))
+    rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasSetTextAction())
     rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("A folder with spaces won't open")
     shot("22-report")
     // Review sits below the fold; the list composes it once scrolled to.
@@ -245,3 +261,7 @@ class LightShots : ScreenShots("light")
 
 @Config(qualifiers = "w393dp-h852dp-night-xxhdpi", sdk = [34], shadows = [QuietSyncStatus::class])
 class DarkShots : ScreenShots("dark")
+
+// Text at 200%, the largest Android offers: every title and row must still read whole there.
+@Config(qualifiers = "w393dp-h852dp-notnight-xxhdpi", sdk = [34], fontScale = 2.0f, shadows = [QuietSyncStatus::class])
+class LargeTextShots : ScreenShots("text200")

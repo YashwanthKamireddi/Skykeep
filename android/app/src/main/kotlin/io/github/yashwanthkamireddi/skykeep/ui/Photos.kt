@@ -58,7 +58,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -114,7 +113,9 @@ import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.SendToIphone
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.mark
 import java.io.File
 import java.time.Instant
@@ -549,42 +550,71 @@ fun PhotosPage(engine: AccountInterface) {
     return
   }
 
-  val collapse = rememberCollapse(grid)
-  Box(Modifier.fillMaxSize()) {
-    val header: @Composable () -> Unit = {
-      Column {
-        Spacer(Modifier.statusBarsPadding().height(Space.bar))
-        LargeTitle(
-          place.title(),
-          idx?.let { i ->
-            val n = i.ids.size
-            listOfNotNull(span(i, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · ")
-          },
-        )
-        if (selected.isEmpty() && key == "library") uploads.forEach { up ->
-          Box(Modifier.padding(horizontal = Space.page).padding(bottom = 12.dp)) {
-            UploadPanel(
-              up,
-              onTryAgain = {
-                scope.launch {
-                  withContext(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) }
-                  uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
-                }
-              },
-              onDismiss = {
-                uploads = uploads - up
-                scope.launch(Dispatchers.IO) { SendToIphone.dismiss(up.batch) }
-              },
-            )
-          }
+  // The uploads under way, above the grid in the library.
+  val header: @Composable () -> Unit = {
+    Column {
+      if (selected.isEmpty() && key == "library") uploads.forEach { up ->
+        Box(Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) {
+          UploadPanel(
+            up,
+            onTryAgain = {
+              scope.launch {
+                withContext(Dispatchers.IO) { SendToIphone.tryAgain(context, up.batch) }
+                uploads = withContext(Dispatchers.IO) { SendToIphone.uploads(context) }
+              }
+            },
+            onDismiss = {
+              uploads = uploads - up
+              scope.launch(Dispatchers.IO) { SendToIphone.dismiss(up.batch) }
+            },
+          )
         }
       }
     }
-    // The library pulls down to fetch Photos from iCloud now.
-    PullToSync(if (key == "library") PHOTOS_AUTHORITY else null) {
+  }
+  val picking = selected.isNotEmpty()
+  // The library pulls down to fetch Photos from iCloud now.
+  PullToSync(if (key == "library") PHOTOS_AUTHORITY else null) {
+    TitledPage(
+      title = if (picking) pluralStringResource(R.plurals.photos_selected, selected.size, selected.size) else place.title(),
+      status = if (picking) null else idx?.let { i ->
+        val n = i.ids.size
+        listOfNotNull(span(i, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · ")
+      },
+      // A selection is left with its close mark, as Photos cancels one; an album goes back to the library.
+      onBack = when {
+        picking -> ({ selected = emptySet() })
+        key != "library" -> ({ key = "library" })
+        else -> null
+      },
+      backIcon = if (picking) R.drawable.ic_close else R.drawable.ic_back,
+      backLabel = if (picking) stringResource(R.string.photos_cancel_selection) else null,
+      actions = {
+        if (!picking) {
+          // Upload, in the library only: what is picked goes to the library (not to an album).
+          if (key == "library") BarButton(R.drawable.ic_add, stringResource(R.string.photos_upload), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, tint = mark(Palette.App.Photos))
+          BarButton(R.drawable.ic_albums, stringResource(R.string.photos_collections), { collections = true }, tint = mark(Palette.App.Photos))
+        }
+      },
+      footer = {
+        if (picking) SelectionBar(
+          key, selected.size, readOnly, Modifier.align(Alignment.BottomCenter),
+          onShare = { val ids = selected.toList(); selected = emptySet(); scope.launch { share(context, engine, ids) } },
+          onFavorite = { flag(selected.toList(), PFlag.FAVORITE, true) },
+          onHide = { flag(selected.toList(), PFlag.HIDDEN, key != "hidden", if (key != "hidden") R.string.photos_hidden else R.string.photos_shown_again) },
+          onDelete = {
+            if (key == "deleted") flag(selected.toList(), PFlag.EXPUNGED, true)
+            else flag(selected.toList(), PFlag.DELETED, true, R.string.photos_moved_to_deleted)
+          },
+          onRecover = { flag(selected.toList(), PFlag.DELETED, false) },
+        )
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBar.current + if (picking) 72.dp else Space.x2))
+      },
+    ) { inner ->
+      val top = inner.calculateTopPadding()
       when {
-        idx == null -> Column { header(); Loading() }
-        idx.ids.isEmpty() -> Column {
+        idx == null -> Column(Modifier.padding(top = top)) { header(); Loading() }
+        idx.ids.isEmpty() -> Column(Modifier.padding(top = top)) {
           header()
           EmptyState(
             if (key == "deleted") R.drawable.ic_trash else if (key == "favorites") R.drawable.ic_heart else R.drawable.ic_photos,
@@ -593,7 +623,7 @@ fun PhotosPage(engine: AccountInterface) {
           )
         }
         else -> Grid(
-          engine, idx, shown?.rows ?: emptyList(), columns, selected, grid, header,
+          engine, idx, shown?.rows ?: emptyList(), columns, selected, grid, header, top,
           onColumns = { columns = it },
           onTap = { i ->
             val id = idx.ids[i]
@@ -604,30 +634,6 @@ fun PhotosPage(engine: AccountInterface) {
         )
       }
     }
-    if (selected.isNotEmpty()) {
-      TopBar(pluralStringResource(R.plurals.photos_selected, selected.size, selected.size), collapse, alwaysTitled = true, onBack = { selected = emptySet() }, backLabel = stringResource(R.string.photos_cancel_selection))
-    } else {
-      TopBar(
-        place.title(), collapse,
-        onBack = if (key != "library") ({ key = "library" }) else null, backLabel = stringResource(R.string.photos_library),
-      ) {
-        // Upload, in the library only: what is picked goes to the library (not to an album).
-        if (key == "library") BarButton(R.drawable.ic_add, stringResource(R.string.photos_upload), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, tint = mark(Palette.App.Photos))
-        BarButton(R.drawable.ic_albums, stringResource(R.string.photos_collections), { collections = true }, tint = mark(Palette.App.Photos))
-      }
-    }
-    if (selected.isNotEmpty()) SelectionBar(
-      key, selected.size, readOnly, Modifier.align(Alignment.BottomCenter),
-      onShare = { val ids = selected.toList(); selected = emptySet(); scope.launch { share(context, engine, ids) } },
-      onFavorite = { flag(selected.toList(), PFlag.FAVORITE, true) },
-      onHide = { flag(selected.toList(), PFlag.HIDDEN, key != "hidden", if (key != "hidden") R.string.photos_hidden else R.string.photos_shown_again) },
-      onDelete = {
-        if (key == "deleted") flag(selected.toList(), PFlag.EXPUNGED, true)
-        else flag(selected.toList(), PFlag.DELETED, true, R.string.photos_moved_to_deleted)
-      },
-      onRecover = { flag(selected.toList(), PFlag.DELETED, false) },
-    )
-    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBar.current + if (selected.isNotEmpty()) 72.dp else 8.dp))
   }
 }
 
@@ -679,7 +685,7 @@ private fun UploadPanel(up: SendToIphone.Upload, onTryAgain: () -> Unit, onDismi
 @Composable
 private fun Grid(
   engine: AccountInterface, idx: PIndex, rows: List<Cell>, columns: Int, selected: Set<String>,
-  state: androidx.compose.foundation.lazy.grid.LazyGridState, header: @Composable () -> Unit,
+  state: androidx.compose.foundation.lazy.grid.LazyGridState, header: @Composable () -> Unit, top: androidx.compose.ui.unit.Dp,
   onColumns: (Int) -> Unit, onTap: (Int) -> Unit, onHold: (Int) -> Unit, modifier: Modifier,
 ) {
   val months = remember(rows) { rows.withIndex().filter { it.value is Cell.Month }.map { it.index to (it.value as Cell.Month).label } }
@@ -693,7 +699,7 @@ private fun Grid(
     LazyVerticalGrid(
       GridCells.Fixed(columns), state = state,
       horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
-      contentPadding = PaddingValues(bottom = LocalBottomBar.current + 16.dp),
+      contentPadding = PaddingValues(top = top, bottom = LocalBottomBar.current + Space.x4),
       modifier = Modifier.fillMaxSize().pointerInput(columns) {
         // Two fingers only: one finger still scrolls the grid.
         awaitEachGesture {
@@ -726,7 +732,7 @@ private fun Grid(
         when (val c = rows[i]) {
           is Cell.Month -> Text(
             c.label, style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(start = Space.page + 4.dp, top = if (c.first == 0) 4.dp else 24.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = Space.inset, top = if (c.first == 0) 4.dp else 24.dp, bottom = 10.dp),
           )
           is Cell.Photo -> {
             val id = idx.ids[c.at]
@@ -794,7 +800,7 @@ private fun Thumb(engine: AccountInterface, id: String, px: Int, video: Boolean,
 /** What a selection can do, at the bottom: Share, Favorite, Hide (Show), Delete; Recover in Recently Deleted. */
 @Composable
 private fun SelectionBar(key: String, n: Int, readOnly: Boolean, modifier: Modifier, onShare: () -> Unit, onFavorite: () -> Unit, onHide: () -> Unit, onDelete: () -> Unit, onRecover: () -> Unit) {
-  val shape = RoundedCornerShape(28.dp)
+  val shape = CircleShape
   Box(modifier.padding(horizontal = 14.dp).padding(bottom = LocalBottomBar.current + 4.dp).fillMaxWidth().frost(shape, io.github.yashwanthkamireddi.skykeep.ui.theme.LocalExtras.current)) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
       if (readOnly) {
@@ -828,7 +834,7 @@ private fun Collections(
   BackHandler(onBack = onBack)
   val pairs = albums.chunked(2)
   val sharedPairs = shared.chunked(2)
-  TitledList(stringResource(R.string.photos_collections), onBack = onBack, backLabel = stringResource(R.string.photos_library)) {
+  TitledList(stringResource(R.string.photos_collections), onBack = onBack) {
     if (library?.hasShared == true) item {
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.page).padding(bottom = 16.dp)) {
         LIBRARIES.forEachIndexed { i, (which, label) ->
@@ -840,7 +846,7 @@ private fun Collections(
       }
     }
     item {
-      GroupCard(PLACES.drop(1), inset = 56, modifier = Modifier.padding(horizontal = Space.page)) { p ->
+      ContentGroup(PLACES.drop(1), inset = 56.dp, modifier = Modifier.padding(horizontal = Space.page)) { p ->
         ListRow(
           p.title(), chevron = true, onClick = { onOpen(p.key) },
           leading = { Icon(painterResource(p.icon), contentDescription = null, tint = mark(Palette.App.Photos), modifier = Modifier.size(24.dp)) },
@@ -914,7 +920,7 @@ private fun Viewer(engine: AccountInterface, idx: PIndex, start: Int, readOnly: 
   FullScreen()
   val pager = rememberPagerState(initialPage = start) { idx.ids.size }
   var bars by remember { mutableStateOf(true) }
-  Box(Modifier.fillMaxSize().background(Color.Black)) {
+  Box(Modifier.fillMaxSize().background(Color(Palette.VIEWER))) {
     HorizontalPager(pager, key = { idx.ids[it] }, beyondViewportPageCount = 1) { page ->
       Page(engine, idx.ids[page], video = (idx.marks[page].toInt() and 3) == 1, current = pager.currentPage == page) { bars = !bars }
     }

@@ -2,7 +2,11 @@ package io.github.yashwanthkamireddi.skykeep.ui
 
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import android.content.ContentResolver
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -32,7 +36,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -240,9 +243,8 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
         PullToSync(if (folder == null) NOTES_AUTHORITY else null) {
           TitledList(
             title = title,
-            subtitle = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else null,
+            status = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else null,
             onBack = folder?.let { { place = NPlace.Folders; query = "" } },
-            backLabel = stringResource(R.string.notes_folders),
             actions = {
               if (folder == null) BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
               if (own != null) {
@@ -263,7 +265,7 @@ fun NotesPage(engine: AccountInterface, ask: NotesLaunch? = null, onAsked: () ->
             },
           ) {
             item(key = "search") {
-              SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 8.dp), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
+              SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x2), cursor = MaterialTheme.colorScheme.primary, focus = searchFocus)
               if (searching && folder == null) LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() }; searching = false }
             }
             (problem ?: unreadable)?.let { item(key = "problem") { ProblemLine(it) } }
@@ -317,10 +319,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.folderRows(folders: L
       folders.filter { !it.trash }.forEach { add(Row(it.title, it.count.toInt(), R.drawable.ic_folder, NPlace.Folder(it.guid, it.title))) }
       folders.firstOrNull { it.trash }?.let { add(Row(stringResource(R.string.recently_deleted), it.count.toInt(), R.drawable.ic_trash, NPlace.Folder(it.guid, ""))) }
     }
-    GroupCard(rows, inset = 54, modifier = Modifier.padding(horizontal = Space.page).padding(top = 8.dp)) { r ->
+    ContentGroup(rows, inset = 54.dp, modifier = Modifier.padding(horizontal = Space.page).padding(top = Space.x2)) { r ->
       ListRow(
         r.title, value = "${r.count}", chevron = true, onClick = { open(r.place) },
-        leading = { Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp)) },
+        leading = { Icon(painterResource(r.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Marks.icon)) },
       )
     }
   }
@@ -370,12 +372,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
   val sections = if (grouped) notes.groupBy { bucket(res, it, today) }.toList() else listOf("" to notes)
   if (notes.isEmpty()) item(key = "empty") { EmptyState(R.drawable.ic_notes, stringResource(R.string.notes_none)) }
   for ((name, list) in sections) {
-    if (name.isNotEmpty()) item(key = "h-$name") { SectionLabel(name, Modifier.padding(horizontal = Space.page)) }
-    groupItems(list, key = { "n-${it.guid}" }, inset = 16, modifier = Modifier.padding(horizontal = Space.page)) { n ->
-      Column(Modifier.fillMaxWidth().clickable { open(n) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+    if (name.isNotEmpty()) item(key = "h-$name") { SectionHeader(name) }
+    contentItems(list, key = { "n-${it.guid}" }, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
+      Column(Modifier.fillMaxWidth().clickable { open(n) }.padding(horizontal = Space.x4, vertical = Space.x3)) {
         Text(n.title.ifBlank { stringResource(R.string.notes_new_note) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 2.dp)) {
-          Text(changed(res, timeFormat, n.modifiedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+          Text(changed(res, timeFormat, n.modifiedAt), style = MaterialTheme.typography.bodyMedium.tabular, color = MaterialTheme.colorScheme.onSurface)
           Spacer(Modifier.width(8.dp))
           if (n.locked) Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp, end = 4.dp).size(14.dp))
           Text(
@@ -519,7 +521,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     // The desktop's note toolbar as phone actions: back; pin, delete (recover in Recently
     // Deleted); Done while typing. Each a mark in Notes' colour, named for TalkBack.
     val accent = MaterialTheme.colorScheme.primary
-    TopBar("", collapse = { 0f }, onBack = { save { onBack() } }, backLabel = stringResource(R.string.action_back)) {
+    PushedTopBar("", onBack = { save { onBack() } }) {
       val g = guid
       // In Recently Deleted a note is recovered or deleted for good, as in Notes; not pinned or edited.
       val trashed = d.folderGuid == TRASH
@@ -874,7 +876,7 @@ private fun NoteAttachmentView(id: String, engine: AccountInterface) {
     }.onFailure { problem = context.getString(R.string.notes_attachment_not_downloaded) }
   }
   val a = info
-  val shape = RoundedCornerShape(12.dp)
+  val shape = MaterialTheme.shapes.medium
   Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
     when {
       a == null && problem == null -> Box(Modifier.fillMaxWidth().size(height = 56.dp, width = 0.dp).background(MaterialTheme.colorScheme.surfaceVariant, shape))
@@ -897,7 +899,7 @@ private fun NoteAttachmentView(id: String, engine: AccountInterface) {
         val p = picture
         if (p != null) androidx.compose.foundation.Image(
           p, contentDescription = null,
-          modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)),
+          modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.small),
           contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         ) else Icon(
           painterResource(attachmentIcon(a)), contentDescription = null,

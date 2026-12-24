@@ -120,8 +120,6 @@
     <string name="main_how_on">How on %1$s</string>
     <!-- %1$s used, %2$s the whole iCloud storage, e.g. "12 GB of 50 GB used". -->
     <string name="main_drive_used">%1$s of %2$s used</string>
-    <string name="main_drive_files_open">Files open as you need them</string>
-    <string name="main_drive_files_app">Also in the Files app</string>
     <!-- Advanced Data Protection. %1$s: the services it holds, as a list ("Notes and Photos"). -->
     <string name="main_your_data">Your data</string>
     <string name="main_adp_waiting">Check your iPhone, iPad or Mac and allow Skykeep. %1$s will sync as soon as you do.</string>
@@ -142,10 +140,6 @@
     <string name="main_sign_in_again">Sign in again</string>
     <string name="main_will_try_again">Will try again</string>
     <string name="main_just_now">just now</string>
-    <string name="main_first_sync">The first sync can take a little while. You can keep using your phone.</string>
-    <string name="main_paused_detail">What\'s on this phone stays, and changes you make here wait to be sent.</string>
-    <string name="main_paused_detail_last">What\'s on this phone stays, and changes you make here wait to be sent. Last synced %1$s.</string>
-    <string name="main_sign_in_expired">Your Apple sign-in has expired. Nothing is lost, and changes waiting to send are kept.</string>
     <string name="main_no_answer">Apple didn\'t answer. Skykeep will try again on its own.</string>
     <string name="main_no_answer_last">Apple didn\'t answer. Skykeep will try again on its own. Last synced %1$s.</string>
     <string name="main_try_again_own">Skykeep will try again on its own.</string>
@@ -159,7 +153,6 @@
     <item quantity="other">%1$d events are only on this phone.</item>
     </plurals>
     <!-- Contacts -->
-    <string name="main_contacts_lede">Your iCloud contacts are in this phone\'s Contacts app, under Skykeep. Change them there, and the change reaches iCloud and your other devices.</string>
     <string name="main_sync_contacts">Sync contacts</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="one">%1$d contact on this phone</item>
@@ -168,17 +161,12 @@
     <string name="main_contacts_new_account">New contacts you create may go to a different account. In your contacts app, choose Skykeep as where new contacts are saved, so they reach iCloud.</string>
     <string name="main_open_contacts">Open Contacts</string>
     <!-- Calendar -->
-    <string name="main_calendar_lede">Your iCloud calendars are in this phone\'s Calendar app. Events you add or change there reach iCloud and your other devices.</string>
     <string name="main_sync_calendars">Sync calendars</string>
-    <string name="main_calendar_range">A month back and a year ahead</string>
     <string name="main_shown_on_phone">Shown on this phone</string>
     <string name="main_read_only">Read only</string>
-    <string name="main_calendar_footer">Which calendars show is set here for this phone. Colours come from iCloud.</string>
     <string name="main_open_calendar">Open Calendar</string>
     <!-- Settings: photo backup -->
     <string name="main_back_up_photos">Back up photos</string>
-    <string name="main_back_up_all_detail">Every photo and video on this phone goes to iCloud Photos, and each new one as you take it.</string>
-    <string name="main_back_up_new_detail">Photos and videos you take on this phone from now on go to iCloud Photos.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="one">%1$d photo or video left to back up.</item>
     <item quantity="other">About %1$d photos and videos left to back up.</item>
@@ -186,7 +174,6 @@
     <string name="main_back_up_existing">Back Up Photos Already on This Phone</string>
     <string name="keep_section">Copies on This Phone</string>
     <string name="keep_photos">Photos and Videos</string>
-    <string name="keep_photos_detail">Each original in Pictures/Skykeep, where your gallery and other apps find it.</string>
     <string name="keep_footer">Copies are made on Wi‑Fi and use this phone’s storage. Deleting something in iCloud leaves its copy here; a copy you delete comes back only when you turn this off and on again.</string>
     <string name="keep_full">Paused: this phone is almost full.</string>
     <plurals name="keep_photos_progress">
@@ -194,9 +181,7 @@
         <item quantity="other">%1$d of %2$d photos copied</item>
     </plurals>
     <string name="main_mobile_data">Use mobile data</string>
-    <string name="main_mobile_data_detail">Off: photos wait for Wi-Fi.</string>
     <string name="main_while_charging">Only while charging</string>
-    <string name="main_while_charging_detail">Photos wait until this phone is charging.</string>
     <string name="main_back_up_existing_title">Back up the photos already on this phone?</string>
     <string name="main_back_up_existing_body">They go to iCloud Photos a few at a time, oldest first, on Wi-Fi unless you allow mobile data. Photos iCloud already has aren\'t uploaded again.</string>
     <string name="main_back_up_all">Back Up All</string>
@@ -208,7 +193,6 @@
     <string name="main_every_6_hours">About every 6 hours</string>
     <string name="main_every_12_hours">About every 12 hours</string>
     <string name="main_once_a_day">About once a day</string>
-    <string name="main_sync_footer">Android picks the exact moment, to save battery. A change made on this phone is sent at once, whatever this is set to.</string>
     <!-- Settings: privacy, about, sign out -->
     <string name="main_section_privacy">Privacy</string>
     <string name="main_privacy_body">Skykeep talks only to Apple, and to GitHub about once a day to see whether a newer Skykeep is out (nothing about you is sent). No Skykeep account, no ads, no analytics, no crash reports. It signs in the way Apple\'s own sign-in does (SRP), proving your password to Apple without sending it. To stay signed in, it keeps your password and session sealed with a key in this phone\'s Android Keystore, left out of backups, and erases them when you sign out. Your library is stored in this app\'s own storage on this phone.</string>
@@ -237,8 +221,6 @@
 
     <!-- Open-source licences -->
     <string name="licences_title">Open-source licences</string>
-    <string name="licences_short">Licences</string>
-    <string name="licences_lede">Skykeep is free software under the GPL-3.0. It is built on the work below, each under its own licence.</string>
     <!-- %1$s: the names under one licence, comma-separated. -->
     <string name="licences_engine">Engine: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
@@ -251,7 +233,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">Notes couldn\'t be read.</string>
     <string name="notes_not_saved">This note couldn\'t be saved.</string>
-    <string name="notes_folders">Folders</string>
     <string name="notes_new_note">New Note</string>
     <string name="notes_folder_options">Folder options</string>
     <string name="notes_rename_folder">Rename Folder</string>

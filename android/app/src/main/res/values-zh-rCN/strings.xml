@@ -99,8 +99,6 @@
     <string name="main_battery_settings">电池设置</string>
     <string name="main_how_on">%1$s 手机上的设置方法</string>
     <string name="main_drive_used">已使用 %1$s，共 %2$s</string>
-    <string name="main_drive_files_open">文件在需要时打开</string>
-    <string name="main_drive_files_app">也可在“文件”App 中查看</string>
     <string name="main_your_data">您的数据</string>
     <string name="main_adp_waiting">请在您的 iPhone、iPad 或 Mac 上允许 Skykeep。允许后，%1$s将立即同步。</string>
     <string name="main_adp_web_off">“高级数据保护”已打开，且“在网页端访问 iCloud 数据”已关闭。请在 iPhone 的 iCloud 设置中将其打开，以便在此同步。</string>
@@ -118,10 +116,6 @@
     <string name="main_sign_in_again">请重新登录</string>
     <string name="main_will_try_again">稍后将重试</string>
     <string name="main_just_now">刚刚</string>
-    <string name="main_first_sync">首次同步可能需要一些时间。您可以继续使用手机。</string>
-    <string name="main_paused_detail">这部手机上的内容会保留，您在这里做的更改会等待发送。</string>
-    <string name="main_paused_detail_last">这部手机上的内容会保留，您在这里做的更改会等待发送。上次同步：%1$s。</string>
-    <string name="main_sign_in_expired">您的 Apple 登录已过期。不会丢失任何内容，等待发送的更改都会保留。</string>
     <string name="main_no_answer">Apple 没有响应。Skykeep 会自动重试。</string>
     <string name="main_no_answer_last">Apple 没有响应。Skykeep 会自动重试。上次同步：%1$s。</string>
     <string name="main_try_again_own">Skykeep 会自动重试。</string>
@@ -132,39 +126,30 @@
     <plurals name="main_only_here_events">
     <item quantity="other">有 %1$d 个日程仅在这部手机上。</item>
     </plurals>
-    <string name="main_contacts_lede">您的 iCloud 通讯录在这部手机的“通讯录”App 中，位于 Skykeep 下。在那里更改，更改会同步到 iCloud 和您的其他设备。</string>
     <string name="main_sync_contacts">同步通讯录</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="other">这部手机上有 %1$d 位联系人</item>
     </plurals>
     <string name="main_contacts_new_account">新建的联系人可能会存到其他账户。请在通讯录 App 中将 Skykeep 设为新联系人的保存位置，这样它们才会同步到 iCloud。</string>
     <string name="main_open_contacts">打开通讯录</string>
-    <string name="main_calendar_lede">您的 iCloud 日历在这部手机的“日历”App 中。您在那里添加或更改的日程会同步到 iCloud 和您的其他设备。</string>
     <string name="main_sync_calendars">同步日历</string>
-    <string name="main_calendar_range">过去一个月和未来一年</string>
     <string name="main_shown_on_phone">在这部手机上显示</string>
     <string name="main_read_only">只读</string>
-    <string name="main_calendar_footer">在这里设置这部手机上显示哪些日历。颜色来自 iCloud。</string>
     <string name="main_open_calendar">打开日历</string>
     <string name="main_back_up_photos">备份照片</string>
-    <string name="main_back_up_all_detail">这部手机上的每张照片和每个视频都会存入 iCloud 照片，新拍的也会随拍随存。</string>
-    <string name="main_back_up_new_detail">从现在起用这部手机拍摄的照片和视频会存入 iCloud 照片。</string>
     <plurals name="main_left_to_back_up">
     <item quantity="other">还有约 %1$d 张照片和视频待备份。</item>
     </plurals>
     <string name="main_back_up_existing">备份这部手机上已有的照片</string>
     <string name="keep_section">此手机上的副本</string>
     <string name="keep_photos">照片和视频</string>
-    <string name="keep_photos_detail">每个原始文件都保存在 Pictures/Skykeep 中，图库和其他应用都能找到。</string>
     <string name="keep_footer">副本通过无线局域网创建，并占用此手机的存储空间。在 iCloud 中删除的项目会在此保留副本；你删除的副本只有在关闭后重新打开此选项时才会恢复。</string>
     <string name="keep_full">已暂停：此手机存储空间快满了。</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">已复制 %1$d/%2$d 张照片</item>
     </plurals>
     <string name="main_mobile_data">使用移动数据</string>
-    <string name="main_mobile_data_detail">关闭时：照片等待 Wi-Fi。</string>
     <string name="main_while_charging">仅在充电时</string>
-    <string name="main_while_charging_detail">照片会等到这部手机充电时再备份。</string>
     <string name="main_back_up_existing_title">要备份这部手机上已有的照片吗？</string>
     <string name="main_back_up_existing_body">照片会分批存入 iCloud 照片，最早的优先，使用 Wi-Fi，除非您允许使用移动数据。iCloud 中已有的照片不会重复上传。</string>
     <string name="main_back_up_all">全部备份</string>
@@ -175,7 +160,6 @@
     <string name="main_every_6_hours">大约每 6 小时</string>
     <string name="main_every_12_hours">大约每 12 小时</string>
     <string name="main_once_a_day">大约每天一次</string>
-    <string name="main_sync_footer">为节省电量，具体时间由 Android 决定。无论这里如何设置，在这部手机上做的更改都会立即发送。</string>
     <string name="main_section_privacy">隐私</string>
     <string name="main_privacy_body">Skykeep 只与 Apple 通信，另外大约每天一次联系 GitHub，查看是否有更新版本的 Skykeep（不会发送任何关于您的信息）。无需 Skykeep 账户，无广告，无分析，无崩溃报告。它采用与 Apple 自己的登录相同的方式（SRP）登录，向 Apple 证明您的密码而不发送密码本身。为保持登录，它用这部手机 Android Keystore 中的密钥密封保存您的密码和会话，不纳入备份，并在您退出登录时将其清除。您的资料库存储在这部手机上此 App 自己的存储空间中。</string>
     <string name="main_section_about">关于</string>
@@ -197,8 +181,6 @@
     <string name="notsent_footer">iCloud 未接受这些更改。“重试”会按您做出时的样子再次发送；“放弃”则保留 iCloud 中的内容。</string>
 
     <string name="licences_title">开源许可</string>
-    <string name="licences_short">许可证</string>
-    <string name="licences_lede">Skykeep 是基于 GPL-3.0 的自由软件。它建立在以下作品之上，每个作品都有自己的许可证。</string>
     <string name="licences_engine">引擎：%1$s</string>
     <string name="licences_android">Android：%1$s</string>
     <string name="licences_font">字体：%1$s</string>
@@ -209,7 +191,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">无法读取备忘录。</string>
     <string name="notes_not_saved">无法存储这条备忘录。</string>
-    <string name="notes_folders">文件夹</string>
     <string name="notes_new_note">新建备忘录</string>
     <string name="notes_folder_options">文件夹选项</string>
     <string name="notes_rename_folder">重新命名文件夹</string>

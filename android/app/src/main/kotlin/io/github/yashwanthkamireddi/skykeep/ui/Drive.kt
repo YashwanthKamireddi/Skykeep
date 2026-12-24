@@ -1,7 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.background
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -38,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +60,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.DriveFiles
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import io.github.yashwanthkamireddi.skykeep.ui.theme.mark
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -205,33 +206,20 @@ fun DrivePage(engine: AccountInterface) {
     }
   }
 
-  val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-  PullToRefreshBox(
-    isRefreshing = refreshing,
-    onRefresh = { scope.launch { refreshing = true; load(true).join(); refreshing = false } },
-    state = pull,
-    modifier = Modifier.fillMaxSize(),
-    indicator = {
-      androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-        state = pull, isRefreshing = refreshing,
-        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.bar),
-      )
-    },
-  ) {
+  PullToRefresh(refreshing, onRefresh = { scope.launch { refreshing = true; load(true).join(); refreshing = false } }) {
     TitledList(
       title = here.label(),
-      subtitle = if (query.isBlank() && loaded) pluralStringResource(R.plurals.drive_items, items.size, items.size) else null,
+      status = if (query.isBlank() && loaded) pluralStringResource(R.plurals.drive_items, items.size, items.size) else null,
       onBack = if (path.size > 1) ({ path.removeAt(path.lastIndex) }) else null,
-      backLabel = if (path.size > 1) path[path.lastIndex - 1].label() else null,
       actions = {
         BarButton(R.drawable.ic_folder_plus, stringResource(R.string.new_folder), { newFolder = true }, tint = MaterialTheme.colorScheme.primary)
         BarButton(R.drawable.ic_upload, stringResource(R.string.drive_upload), { pick.launch(arrayOf("*/*")) }, tint = MaterialTheme.colorScheme.primary)
       },
     ) {
-      item(key = "search") { SearchPill(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = 12.dp)) }
+      item(key = "search") { SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3)) }
       problem?.let {
         item(key = "problem") {
-          Box(Modifier.padding(horizontal = Space.page).padding(bottom = 12.dp)) { Notice(it, warning = true) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } } }
+          AttentionBanner(it, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x3), tone = Tone.Risk) { TextButton(onClick = { problem = null }) { Text(stringResource(R.string.action_ok)) } }
         }
       }
       if (path.size == 1 && query.isBlank()) space?.let { (used, total) ->
@@ -249,7 +237,7 @@ fun DrivePage(engine: AccountInterface) {
       }
       if (shown.isEmpty() && pending.isEmpty() && !loaded && query.isBlank()) item(key = "loading") { Loading() }
       if (shown.isNotEmpty() || pending.isNotEmpty()) item(key = "items") {
-        GroupCard(pending.map { null to it } + shown.map { it to it.name }, inset = 62, modifier = Modifier.padding(horizontal = Space.page)) { (item, name) ->
+        ContentGroup(pending.map { null to it } + shown.map { it to it.name }, inset = 62.dp, modifier = Modifier.padding(horizontal = Space.page)) { (item, name) ->
           if (item == null) UploadingRow(name)
           else DriveRow(
             item,
@@ -286,13 +274,15 @@ fun DrivePage(engine: AccountInterface) {
 private fun Storage(used: ULong, total: ULong) {
   val context = LocalContext.current
   val fraction = if (total > 0u) (used.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
-  Group(Modifier.padding(bottom = 20.dp)) {
-    Column(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(
-        stringResource(R.string.drive_storage_used, Formatter.formatShortFileSize(context, used.toLong()), Formatter.formatShortFileSize(context, total.toLong())),
-        style = MaterialTheme.typography.bodyMedium,
-      )
-      StorageBar(fraction, mark(Palette.App.Drive))
+  InsetGroup(Modifier.padding(bottom = Space.x5)) {
+    row {
+      Column(Modifier.fillMaxWidth().padding(Space.x4).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          stringResource(R.string.drive_storage_used, Formatter.formatShortFileSize(context, used.toLong()), Formatter.formatShortFileSize(context, total.toLong())),
+          style = MaterialTheme.typography.bodyMedium.tabular,
+        )
+        StorageBar(fraction, mark(Palette.App.Drive))
+      }
     }
   }
 }
@@ -318,7 +308,7 @@ private fun DriveRow(item: DItem, onOpen: () -> Unit, onRename: () -> Unit, onDe
         item.modifiedAt?.let { DateUtils.getRelativeTimeSpanString(it * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() },
         item.size?.let { Formatter.formatShortFileSize(context, it) },
       ).joinToString(" · ").ifEmpty { null }
-      detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     Box {
       IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.drive_more_for, item.name), tint = MaterialTheme.colorScheme.onSurfaceVariant) }

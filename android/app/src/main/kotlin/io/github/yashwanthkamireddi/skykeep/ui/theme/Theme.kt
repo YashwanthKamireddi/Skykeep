@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.dp
 internal fun Palette.Roles.toColorScheme(dark: Boolean): ColorScheme {
   fun c(v: Long) = Color(v)
   // Skykeep has no third hue: tertiary takes the secondary roles. No surface tint, so tonal
-  // elevation never washes a surface blue. Bright and dim: the plain surface.
+  // elevation never washes a surface blue. Bright and dim are real ends of the range: the
+  // Expressive bars and toolbars read them.
   val s = if (dark) darkColorScheme() else lightColorScheme()
   return s.copy(
     primary = c(primary), onPrimary = c(onPrimary),
@@ -33,7 +34,7 @@ internal fun Palette.Roles.toColorScheme(dark: Boolean): ColorScheme {
     inverseSurface = c(inverseSurface), inverseOnSurface = c(inverseOnSurface),
     error = c(error), onError = c(onError), errorContainer = c(errorContainer), onErrorContainer = c(onErrorContainer),
     outline = c(outline), outlineVariant = c(outlineVariant), scrim = Color.Black,
-    surfaceBright = c(surface), surfaceDim = c(surface),
+    surfaceBright = c(surfaceBright), surfaceDim = c(surfaceDim),
     surfaceContainerLowest = c(surfaceContainerLowest), surfaceContainerLow = c(surfaceContainerLow),
     surfaceContainer = c(surfaceContainer), surfaceContainerHigh = c(surfaceContainerHigh),
     surfaceContainerHighest = c(surfaceContainerHighest),
@@ -44,43 +45,52 @@ internal fun Palette.Roles.toColorScheme(dark: Boolean): ColorScheme {
 val LocalAccent = staticCompositionLocalOf { Color(Palette.SKY) }
 
 /**
- * Corners that nest, as the desktop's do (an inner radius is the outer one less the gap between):
- * 8 a chip or thumbnail, 10 a field or tile glyph, 14 a button's square cousins and album
- * covers, 18 an inset group or card, 28 a sheet's top and dialogs.
+ * Material 3 Expressive's corner scale, the steps nesting as the desktop's do (an inner radius is
+ * the outer one less the gap between): 4 the inner corners of a segmented group and selection
+ * checks, 8 chips and thumbnails in lists, 12 fields, the search field, album covers and menus,
+ * 16 cards and notices, 20 ([GroupShape]) an inset group's outer corners and floating bars, 28
+ * sheets and dialogs. Buttons are pills (CircleShape). A photo in the grid has none, as Apple
+ * draws them.
  */
-private val SkykeepShapes = Shapes(
-  extraSmall = RoundedCornerShape(8.dp),
-  small = RoundedCornerShape(10.dp),
-  medium = RoundedCornerShape(14.dp),
-  large = RoundedCornerShape(18.dp),
+internal val SkykeepShapes = Shapes(
+  extraSmall = RoundedCornerShape(4.dp),
+  small = RoundedCornerShape(8.dp),
+  medium = RoundedCornerShape(12.dp),
+  large = RoundedCornerShape(16.dp),
   extraLarge = RoundedCornerShape(28.dp),
 )
 
 /**
+ * Expressive's largeIncreased step, 20: an inset group's outer corners and floating bars. Its own
+ * token because the Material 3 in use (1.4) keeps that step internal; it becomes
+ * MaterialTheme.shapes.largeIncreased once the Compose BOM moves to Material 3 1.5.
+ */
+val GroupShape = RoundedCornerShape(20.dp)
+
+/**
  * The few colours Material's roles don't name, from the desktop's tokens: the hairline between
  * rows (--separator), the quiet fill a control sits on at rest (--fill), and the frost chrome is
- * drawn in while content scrolls under it (--veil-frost: nearly opaque, never a live blur).
+ * drawn in while content scrolls under it (--veil-frost: nearly opaque, never a live blur); and
+ * [caution], amber for passing trouble (Palette.Roles.caution), so red keeps meaning real risk.
  */
-data class Extras(val separator: Color, val fill: Color, val frost: Color, val rim: Color, val shadow: Color)
-
-val LocalExtras = staticCompositionLocalOf {
-  Extras(Color(0x1C151A22), Color(0x12151A22), Color(0xF5F6F8FC), Color(0x14151A22), Color(0x22000000))
-}
+data class Extras(val separator: Color, val fill: Color, val frost: Color, val rim: Color, val shadow: Color, val caution: Color)
 
 private val lightExtras = Extras(
   separator = Color(0x1C151A22), fill = Color(0x12151A22), frost = Color(0xFAF6F8FC),
-  rim = Color(0x14151A22), shadow = Color(0x26000000),
+  rim = Color(0x14151A22), shadow = Color(0x26000000), caution = Color(Palette.light.caution),
 )
 private val darkExtras = Extras(
   separator = Color(0x21EEF2F7), fill = Color(0x1AEEF2F7), frost = Color(0xF71E242E),
-  rim = Color(0x1FEEF2F7), shadow = Color(0x66000000),
+  rim = Color(0x1FEEF2F7), shadow = Color(0x66000000), caution = Color(Palette.dark.caution),
 )
 
+val LocalExtras = staticCompositionLocalOf { lightExtras }
+
 /**
- * Skykeep's look: Material 3 underneath (Android's own navigation, sheets, switches and back),
- * the fixed brand palette on top, the same on every phone so a status colour always means the
- * same thing; Inter for every word, as on the desktop. Material 3's standard motion scheme, the
- * calm one meant for utilities; the one expressive moment (a reminder ticked) uses Motion.tick.
+ * Skykeep's look: Material 3 underneath (Android's own bars, sheets, switches and back), the
+ * fixed brand palette on top, the same on every phone so a status colour always means the same
+ * thing; Inter for every word, as on the desktop. Material's standard motion, the calm one meant
+ * for utilities; the few expressive moments (a reminder ticked) use Motion's own springs.
  */
 @Composable
 fun SkykeepTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {

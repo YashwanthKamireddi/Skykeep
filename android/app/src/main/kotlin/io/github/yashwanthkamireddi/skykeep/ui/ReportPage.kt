@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -129,24 +131,23 @@ internal fun ReportPage(onBack: () -> Unit) {
 
   TitledList(
     title = stringResource(if (step == Step.Review) R.string.report_review_title else R.string.report_title),
-    onBack = onBack, backLabel = stringResource(R.string.settings),
+    onBack = onBack,
   ) {
     when (step) {
       Step.Describe -> {
         item(key = "area") {
           GroupLabel(stringResource(R.string.report_area))
-          Group {
-            Column(Modifier.selectableGroup()) {
-              AREA_LABELS.forEachIndexed { i, label ->
+          InsetGroup(Modifier.selectableGroup()) {
+            AREA_LABELS.forEachIndexed { i, label ->
+              row {
                 Row(
                   Modifier.fillMaxWidth().selectable(selected = area == i, role = Role.RadioButton, onClick = { area = i })
-                    .heightIn(min = Space.row).padding(horizontal = 16.dp),
+                    .heightIn(min = Space.row).padding(horizontal = Space.x4),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                  if (area == i) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                  if (area == i) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Space.x5))
                 }
-                if (i < AREA_LABELS.lastIndex) RowDivider()
               }
             }
           }
@@ -161,19 +162,21 @@ internal fun ReportPage(onBack: () -> Unit) {
         }
         item(key = "record") {
           Spacer(Modifier.height(Space.group))
-          Group {
-            ListRow(
-              stringResource(R.string.report_record_title),
-              detail = stringResource(R.string.report_record_hint),
-              trailing = {
-                val s = since
-                if (s == null) {
-                  SecondaryButton(stringResource(R.string.report_record), onClick = { ProblemReport.startRecording(context); since = ProblemReport.recordingSince(context) })
-                } else {
-                  SecondaryButton(stringResource(R.string.report_stop), onClick = { ProblemReport.stopRecording(context); since = null })
-                }
-              },
-            )
+          InsetGroup {
+            row {
+              ListRow(
+                stringResource(R.string.report_record_title),
+                detail = stringResource(R.string.report_record_hint),
+                trailing = {
+                  val s = since
+                  if (s == null) {
+                    SecondaryButton(stringResource(R.string.report_record), onClick = { ProblemReport.startRecording(context); since = ProblemReport.recordingSince(context) })
+                  } else {
+                    SecondaryButton(stringResource(R.string.report_stop), onClick = { ProblemReport.stopRecording(context); since = null })
+                  }
+                },
+              )
+            }
           }
           since?.let { s ->
             val left = ((ProblemReport.RECORD_FOR_MS - (System.currentTimeMillis() - s)) / 60_000 + 1).toInt().coerceAtLeast(1)
@@ -192,16 +195,18 @@ internal fun ReportPage(onBack: () -> Unit) {
         item(key = "hint") {
           Text(
             stringResource(R.string.report_review_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Space.page + 4.dp).padding(bottom = 12.dp),
+            modifier = Modifier.padding(horizontal = Space.inset).padding(bottom = 12.dp),
           )
         }
         parts.forEach { p ->
           item(key = "part-${p.name}") {
             GroupLabel(p.name)
-            Group {
-              Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
-                // Long logs are shown whole; the newest lines are at the end, as in the file.
-                Text(p.text.trimEnd(), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+            InsetGroup {
+              row {
+                Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(Space.x3)) {
+                  // Long logs are shown whole; the newest lines are at the end, as in the file.
+                  Text(p.text.trimEnd(), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                }
               }
             }
           }
@@ -247,30 +252,33 @@ internal fun ReportPage(onBack: () -> Unit) {
                 }
               }
             })
-            trouble?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            trouble?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.Risk.colour()) }
             SecondaryButton(stringResource(R.string.report_back), onClick = { step = Step.Describe }, modifier = Modifier.fillMaxWidth())
           }
         }
       }
       Step.Saved -> {
         item(key = "saved") {
-          Group {
-            Text(
-              stringResource(R.string.report_saved_android, saved), style = MaterialTheme.typography.bodyLarge,
-              modifier = Modifier.padding(16.dp),
-            )
+          InsetGroup {
+            row {
+              Text(
+                stringResource(R.string.report_saved_android, saved), style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(Space.x4),
+              )
+            }
           }
-          trouble?.let { GroupFooter(it) }
+          trouble?.let { GroupFooter(it, tone = Tone.Risk) }
         }
         item(key = "again") {
           Spacer(Modifier.height(Space.group))
-          Group {
-            ListRow(stringResource(R.string.report_share_again), titleColor = MaterialTheme.colorScheme.primary, onClick = {
-              val file = java.io.File(java.io.File(context.cacheDir, "share"), saved)
-              if (file.isFile) runCatching { share(file) }
-            })
-            if (form.isNotEmpty()) {
-              RowDivider()
+          InsetGroup {
+            row {
+              ListRow(stringResource(R.string.report_share_again), titleColor = MaterialTheme.colorScheme.primary, onClick = {
+                val file = java.io.File(java.io.File(context.cacheDir, "share"), saved)
+                if (file.isFile) runCatching { share(file) }
+              })
+            }
+            if (form.isNotEmpty()) row {
               ListRow(stringResource(R.string.report_open_form), titleColor = MaterialTheme.colorScheme.primary, onClick = { trouble = null; openForm() })
             }
           }
