@@ -389,30 +389,56 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-kids.is-open svg { transform: rotate(90deg); }
 .rx-kids-count { font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 
-.rx-detail {
+/* A reminder's Info popover (RemindersView, ReminderInfo), as Reminders on the Mac draws it: the
+   title, notes and link as plain text that is edited where it stands, then rows of a quiet
+   label and its switch, field or pop-up beside it. Nothing boxed. */
+.rx-pop {
+  position: fixed;
+  z-index: 60;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  gap: 6px;
+  width: 340px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 10px;
 }
 .rx-field {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
-  min-height: 28px;
+  min-height: var(--h-control);
 }
-.rx-field > span:first-child { color: var(--text-2); font-size: var(--t-11); }
-.rx-field-notes { align-items: start; }
-/* The link: typed in the field, opened with Open beside it — as the phone's link is tapped. */
-.rx-field-url { grid-template-columns: 96px minmax(0, 1fr) auto; }
-.rx-url-open { font-size: var(--t-12); color: var(--accent); text-decoration: none; }
+.rx-field > span:first-child { color: var(--text-2); font-size: var(--t-13); text-align: right; line-height: 1.25; }
+.rx-pop-notes, .rx-pop-line {
+  width: 100%;
+  min-width: 0;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-13);
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+}
+.rx-pop-notes::placeholder, .rx-pop-line::placeholder, .rx-detail-title::placeholder { color: var(--text-3); }
+/* The link: typed where it stands, opened with Open beside it — as the phone's link is tapped. */
+.rx-pop-url { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rx-url-open { flex: none; font-size: var(--t-12); color: var(--accent-strong); text-decoration: none; }
 .rx-url-open:hover { text-decoration: underline; }
-.rx-field-notes > span:first-child { padding-top: 6px; }
-.rx-field textarea.field { resize: vertical; min-height: 44px; }
+/* Its pop-ups are the value's text with a chevron, filled only under the pointer, and its
+   fields a soft fill rather than a box: the popover is the surface, as on the Mac. */
+.rx-pop .picker { justify-self: start; max-width: 100%; }
+.rx-pop .picker-button { width: auto; margin-left: -6px; padding: 2px 6px; background: none; }
+.rx-pop .picker-button:hover:not(:disabled) { background: var(--fill-hover); }
+.rx-pop .field { border: 0; background: var(--fill); box-shadow: none; }
+.rx-pop .field:focus { box-shadow: var(--ring); }
+.rx-pop :is(.day-field, .time-field) { margin-left: -6px; }
 /* A reminder's pictures, as the phone lists them: a row of even squares, each cropped to fill
    its tile with a hairline edge so a white picture still reads as one. */
 .rx-images {
@@ -442,7 +468,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-url:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Between the panel's groups — what it says, when it is due, how it is filed — as Apple
    separates them in its info popover. */
-.rx-detail-rule { height: var(--hairline); margin: 2px 0; background: var(--separator); }
+.rx-detail-rule { flex: none; height: var(--hairline); margin: 2px 0; background: var(--separator); }
 .rx-hint { margin: -4px 0 0 106px; color: var(--text-3); font-size: var(--t-11); line-height: 1.35; }
 /* A second, quieter part of a value: the offset beside a zone, Arriving beside a place. */
 .rx-quiet { margin-left: 8px; color: var(--text-3); }
@@ -506,7 +532,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-tag-entry { display: flex; flex: 1; min-width: 6ch; }
 .rx-tag-suggest { min-width: 140px; }
 .rx-tag-suggest li { padding: 0 12px 0 8px; }
-.rx-detail-actions { display: flex; justify-content: space-between; margin-top: 2px; }
+.rx-detail-actions { display: flex; justify-content: space-between; margin-top: 2px; font-size: var(--t-13); }
 
 /* The last row: where a new reminder is typed. */
 .rx-add {
@@ -578,12 +604,9 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-info-swatch { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; cursor: pointer; transition: transform 120ms ease; }
 .rx-info-swatch.is-on { box-shadow: 0 0 0 2px var(--sheet, var(--bg)), 0 0 0 4px var(--text-3); }
 
-/* Date, then the Time switch, then the time once it is on — the phone's order, on one line.
-   Where the details are too narrow for all three (an 800 px window, a long German date), what
-   doesn't fit goes under the date rather than squeezing it: squeezed, the date lost its year. */
-.rx-due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
-.rx-field .rx-due .rx-due-day { width: auto; flex: 0 1 11em; }
-.rx-field .rx-due .time-field { width: 10.5ch; flex: none; }
+/* A switch, then its field once it is on, on one line; what doesn't fit goes under it rather
+   than squeezing the date (squeezed, it lost its year). */
+.rx-due { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 /* The kit's switch, drawn for a checkbox: the input itself out of sight, still there to reach. */
 .rx-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--text-2); font-size: var(--t-13); cursor: pointer; }
 .rx-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -649,19 +672,12 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 /* A section's own field at its foot (SectionAdd): a line of the list, laid out as the add field
    above the list rather than as a reminder's row. */
 .rx-row.rx-section-add { display: block; margin-bottom: 10px; }
-.rx-detail-head {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding-bottom: 6px; border-bottom: var(--hairline) solid var(--separator);
+.rx-detail-head { display: flex; align-items: flex-start; gap: 10px; }
+.rx-detail-title {
+  flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--text);
+  font: inherit; font-size: var(--t-15); font-weight: 700; line-height: 1.35;
+  resize: none; overflow: hidden; outline: none;
 }
-textarea.rx-detail-title {
-  flex: 1; min-width: 0; resize: none; overflow: hidden;
-  font-size: var(--t-17); font-weight: 700; line-height: 1.35;
-}
-.rx-detail-close {
-  border: 0; border-radius: 6px; background: none;
-  color: var(--text-3); padding: 4px 6px; cursor: pointer;
-}
-.rx-detail-close:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 /* Suggestions while a new reminder is typed: what this list has had done, to bring back. */
 .rx-add { position: relative; }
 .rx-suggest { position: absolute; left: 28px; right: 0; top: calc(100% + 2px); z-index: 30; display: flex; flex-direction: column;
@@ -691,7 +707,7 @@ textarea.rx-detail-title {
 .rx-rule-name { font-weight: 500; }
 .rx-rule-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 9px 0 2px 46px; }
 .rx-rule-body .picker { width: auto; }
-.rx-rule-day { width: auto; flex: 0 1 11em; }
+.rx-rule-day { flex: none; }
 .rx-rule-count { width: 7ch; text-align: center; }
 .rx-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--t-13); }
 .rx-rule-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }

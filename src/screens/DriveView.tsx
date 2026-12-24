@@ -35,9 +35,8 @@ import { UploadTray, Uploads } from "../components/UploadTray";
 import { DownloadTray } from "../components/DownloadTray";
 import { startDownload } from "../lib/downloads";
 import { listen } from "@tauri-apps/api/event";
-import { Picker } from "../components/Picker";
 import { RowMenu } from "../components/RowMenu";
-import { Clock, Cloud, Trash2 } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronLeft, Clock, Cloud, LayoutGrid, List, Trash2 } from "lucide-react";
 import { reveal, useReveal } from "../lib/reveal";
 import { SearchField } from "../components/SearchField";
 import { keepSame } from "../lib/same";
@@ -227,15 +226,21 @@ function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered
   return (
     <div className="drive drive-trash">
       <header className="pane-head drive-bar">
-        <PaneTitle before={<nav className="crumbs" aria-label={t("drive.folderPath")}><button className="crumb" onClick={onClose}>{t("drive.icloudDrive")}</button></nav>}>
-          <button className="crumb" aria-current>{t("drive.recentlyDeleted")}</button>
-        </PaneTitle>
-        {rows && rows.length > 0 && (
-          <div className="toolbar-group">
-            <button className="tool has-label is-accent" onClick={() => void recover(rows)}>{t("ui.recoverAll")}</button>
-            <button className="tool has-label danger" onClick={() => destroy(rows)}>{t("ui.deleteAll")}</button>
-          </div>
-        )}
+        <PaneTitle>{t("drive.recentlyDeleted")}</PaneTitle>
+        <div className="drive-tools">
+          {/* Back to iCloud Drive, where the folder view has its enclosing folder. */}
+          <span className="toolbar-group">
+            <button className="tool cx-icon" aria-label={t("ui.back")} title={t("drive.icloudDrive")} onClick={onClose}>
+              <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+          {rows && rows.length > 0 && (
+            <div className="toolbar-group">
+              <button className="tool has-label is-accent" onClick={() => void recover(rows)}>{t("ui.recoverAll")}</button>
+              <button className="tool has-label danger" onClick={() => destroy(rows)}>{t("ui.deleteAll")}</button>
+            </div>
+          )}
+        </div>
       </header>
       {rows === null && <EmptyState busy>{t("drive.loading")}</EmptyState>}
       {rows && rows.length === 0 && !error && <EmptyState title={t("empty.noItems")} />}
@@ -457,9 +462,14 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
   return (
     <div className="drive drive-recents">
       <header className="pane-head drive-bar">
-        <PaneTitle before={<nav className="crumbs" aria-label={t("drive.folderPath")}><button className="crumb" onClick={onClose}>{t("drive.icloudDrive")}</button></nav>}>
-          <button className="crumb" aria-current>{t("drive.recents")}</button>
-        </PaneTitle>
+        <PaneTitle>{t("drive.recents")}</PaneTitle>
+        <div className="drive-tools">
+          <span className="toolbar-group">
+            <button className="tool cx-icon" aria-label={t("ui.back")} title={t("drive.icloudDrive")} onClick={onClose}>
+              <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        </div>
       </header>
       {rows === null && <EmptyState busy>{t("drive.loading")}</EmptyState>}
       {rows && rows.length === 0 && !error && <EmptyState title={t("empty.noRecents")}>{t("drive.recentsEmpty")}</EmptyState>}
@@ -1419,6 +1429,9 @@ export function DriveView() {
    * name and the rest still land.
    */
   const [uploadMenu, setUploadMenu] = useState(false);
+  /** The folder's path, opened from its name; and Sort By, from the toolbar. */
+  const [pathMenu, setPathMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
+  const [sortMenu, setSortMenu] = useState<{ x: number; y: number; alignRight: boolean } | null>(null);
   // What is kept on this computer — null while the iCloud Drive folder is off.
   const [kept, setKept] = useState<Set<string> | null>(null);
   useEffect(() => {
@@ -2025,30 +2038,32 @@ export function DriveView() {
   if (inTrash) return frame(<DriveTrash onClose={() => setInTrash(false)} onRecovered={recovered} />);
   if (inRecents) return frame(<DriveRecents onClose={() => setInRecents(false)} />);
 
-  /** A step of the path: the folder open is the title; one further up goes back to it, and takes
-      a dragged item, as Finder's path bar does. */
-  const crumbButton = (crumb: (typeof trail)[number], i: number) => (
+  /** Back up to the enclosing folder (⌘↑), the toolbar's first button, as Finder's back button
+   *  sits first; it takes a dragged item into that folder, as the path bar's folders did. */
+  const up = trail.length > 1 ? trail[trail.length - 2] : null;
+  const upButton = (
     <button
-      className={`crumb${dropOn === crumb.id ? " is-drop" : ""}`}
-      aria-current={i === trail.length - 1}
-      onClick={() => setTrail((t) => t.slice(0, i + 1))}
-      // A folder further up the path takes a dragged item too, as Finder's path bar does.
+      className={`tool cx-icon${up && dropOn === up.id ? " is-drop" : ""}`}
+      aria-label={t("ui.back")}
+      title={up ? up.name : t("ui.back")}
+      disabled={!up || searching}
+      onClick={() => setTrail((x) => x.slice(0, -1))}
       onDragOver={(e) => {
-        if (!dragItem.current || i === trail.length - 1) return;
+        if (!dragItem.current || !up) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
-        if (dropOn !== crumb.id) setDropOn(crumb.id);
+        if (dropOn !== up.id) setDropOn(up.id);
       }}
-      onDragLeave={() => setDropOn((d) => (d === crumb.id ? null : d))}
+      onDragLeave={() => setDropOn((d) => (up && d === up.id ? null : d))}
       onDrop={(e) => {
         e.preventDefault();
         const moving = dragItem.current;
         dragItem.current = null;
         setDropOn(null);
-        if (moving && i < trail.length - 1) void moveAll(moving, crumb.id);
+        if (moving && up) void moveAll(moving, up.id);
       }}
     >
-      {crumb.name}
+      <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
     </button>
   );
 
@@ -2077,24 +2092,14 @@ export function DriveView() {
     >
       <header className="pane-head drive-bar">
         {/* The folder's name with what is in it under it, as icloud.com writes them: one block
-            whose size never depends on when the count arrives, so the bar is laid out once. */}
+            whose size never depends on when the count arrives, so the bar is laid out once. Its
+            path is not a row above it, which pushed the title and the list down inside a
+            folder: the name opens the path as a menu, as a Finder window's title does. */}
         <PaneTitle
           className="drive-title"
-          before={
-            !searching && trail.length > 1 && (
-              <nav className="crumbs" aria-label={t("drive.folderPath")}>
-                {trail.slice(0, -1).map((crumb, i) => (
-                  <span key={crumb.id}>
-                    {i > 0 && <span className="crumb-sep" aria-hidden="true">›</span>}
-                    {crumbButton(crumb, i)}
-                  </span>
-                ))}
-              </nav>
-            )
-          }
           count={
             // How much is in it; its line is kept while it loads, so nothing moves when it comes.
-(() => {
+            (() => {
               const said = searching
                 ? foundCount === null
                   ? "\u00a0"
@@ -2115,78 +2120,112 @@ export function DriveView() {
           }
         >
           {searching ? (
-            <span className="crumb" aria-current>{t("drive.resultsFor", { query: query.trim() })}</span>
+            t("drive.resultsFor", { query: query.trim() })
+          ) : trail.length > 1 ? (
+            <button
+              className="drive-path"
+              aria-haspopup="menu"
+              aria-label={t("drive.folderPath")}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPathMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
+              }}
+            >
+              {here.name}
+            </button>
           ) : (
-            crumbButton(trail[trail.length - 1], trail.length - 1)
+            here.name
           )}
         </PaneTitle>
+        {pathMenu && (
+          <RowMenu
+            at={pathMenu}
+            onClose={() => setPathMenu(null)}
+            entries={trail.slice(0, -1).reverse().map((crumb, back) => ({
+              label: crumb.name,
+              run: () => setTrail((x) => x.slice(0, x.length - 1 - back)),
+            }))}
+          />
+        )}
+        {/* Finder's toolbar: glyphs alone, each named in its tooltip; nothing filled. */}
         <div className="drive-tools">
-          <span className="toolbar-group">
-          <Picker
-            pullDown
-            className="drive-view"
-            label={t("drive.viewAs")}
-            value={grid ? "grid" : "list"}
-            onChange={(v) => chooseView(v === "grid")}
-            options={[{ value: "grid", label: t("drive.grid") }, { value: "list", label: t("drive.list") }]}
-          />
-          <Picker
-            pullDown
-            className="drive-sort"
-            label={t("drive.sortBy")}
-            value={sortBy}
-            onChange={(v) => chooseSort(v as SortKey)}
-            options={SORTS.map((o) => ({ value: o.key, label: t("drive.byOption", { name: t(o.label) }) }))}
-          />
-          </span>
-          <span className="toolbar-group">
-          <button
-            className="tool has-label with-glyph"
-            title={t("drive.newFolder")}
-            onClick={() => setCreatingFolder(true)}
-            // While results show, the folder it would go in is out of sight.
-            disabled={creatingFolder || searching}
-          >
-            <ActionGlyph name="newFolder" />
-            {t("drive.newFolder")}
-          </button>
-          {/* What is selected, saved to Downloads — a file, a folder as its whole tree, or
-              several — as icloud.com's toolbar offers it; nothing selected, nothing to save. */}
-          <button
-            className="tool has-label with-glyph"
-            title={pickedItems.length ? t("drive.downloadSelected") : t("drive.selectToDownload")}
-            onClick={() => downloadItems(pickedItems)}
-            disabled={pickedItems.length === 0 || searching}
-          >
-            <ActionGlyph name="download" />
-            {t("drive.download")}
-          </button>
-          </span>
-          <span className="upload-menu-wrap">
-            <button
-              className="primary with-glyph"
-              aria-haspopup="menu"
-              aria-expanded={uploadMenu}
-              onClick={() => setUploadMenu((open) => !open)}
-            >
-              <ActionGlyph name="upload" />
-              {t("drive.upload")}
+          <span className="toolbar-group">{upButton}</span>
+          <span className="segmented toolbar-group" role="group" aria-label={t("drive.viewAs")}>
+            <button className="segment cx-icon" aria-pressed={grid} aria-label={t("drive.grid")} title={t("drive.grid")} onClick={() => chooseView(true)}>
+              <LayoutGrid size={16} strokeWidth={1.75} aria-hidden="true" />
             </button>
-            {uploadMenu && (
-              <span
-                className="popover upload-menu"
-                role="menu"
-                onKeyDown={(e) => e.key === "Escape" && setUploadMenu(false)}
-              >
-                <button role="menuitem" autoFocus onClick={() => void chooseAndUpload(false)}>
-                  {t("drive.files")}
-                </button>
-                <button role="menuitem" onClick={() => void chooseAndUpload(true)}>
-                  {t("drive.folderOption")}
-                </button>
-              </span>
-            )}
+            <button className="segment cx-icon" aria-pressed={!grid} aria-label={t("drive.list")} title={t("drive.list")} onClick={() => chooseView(false)}>
+              <List size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
           </span>
+          <span className="toolbar-group">
+            <button
+              className="tool cx-icon"
+              aria-label={t("drive.sortBy")}
+              title={t("drive.sortBy")}
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setSortMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
+              }}
+            >
+              <ArrowDownWideNarrow size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <button
+              className="tool cx-icon"
+              aria-label={t("drive.newFolder")}
+              title={t("drive.newFolder")}
+              onClick={() => setCreatingFolder(true)}
+              // While results show, the folder it would go in is out of sight.
+              disabled={creatingFolder || searching}
+            >
+              <ActionGlyph name="newFolder" />
+            </button>
+            {/* What is selected, saved to Downloads — a file, a folder as its whole tree, or
+                several — as icloud.com's toolbar offers it; nothing selected, nothing to save. */}
+            <button
+              className="tool cx-icon"
+              aria-label={t("drive.download")}
+              title={pickedItems.length ? t("drive.downloadSelected") : t("drive.selectToDownload")}
+              onClick={() => downloadItems(pickedItems)}
+              disabled={pickedItems.length === 0 || searching}
+            >
+              <ActionGlyph name="download" />
+            </button>
+            <span className="upload-menu-wrap">
+              <button
+                className="tool cx-icon"
+                aria-label={t("drive.upload")}
+                title={t("drive.upload")}
+                aria-haspopup="menu"
+                aria-expanded={uploadMenu}
+                onClick={() => setUploadMenu((open) => !open)}
+              >
+                <ActionGlyph name="upload" />
+              </button>
+              {uploadMenu && (
+                <span
+                  className="popover upload-menu"
+                  role="menu"
+                  onKeyDown={(e) => e.key === "Escape" && setUploadMenu(false)}
+                >
+                  <button role="menuitem" autoFocus onClick={() => void chooseAndUpload(false)}>
+                    {t("drive.files")}
+                  </button>
+                  <button role="menuitem" onClick={() => void chooseAndUpload(true)}>
+                    {t("drive.folderOption")}
+                  </button>
+                </span>
+              )}
+            </span>
+          </span>
+          {sortMenu && (
+            <RowMenu
+              at={sortMenu}
+              onClose={() => setSortMenu(null)}
+              entries={SORTS.map((o) => ({ label: t(o.label), checked: sortBy === o.key, run: () => chooseSort(o.key as SortKey) }))}
+            />
+          )}
           <SearchField
             ref={searchRef}
             inToolbar

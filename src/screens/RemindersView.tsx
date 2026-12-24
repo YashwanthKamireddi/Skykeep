@@ -17,6 +17,7 @@ import { EmptyState } from "../components/EmptyState";
 import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
 import { Portal } from "../components/Portal";
+import { DateField } from "../components/DateField";
 import { TimeField } from "../components/TimeField";
 import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Link2, ListFilter, MapPin, MessageCircle, X } from "lucide-react";
 import {
@@ -1730,15 +1731,13 @@ export function RemindersView() {
   // A press anywhere outside the reminder whose details are open closes them, as a click away
   // closes the info popover on the Mac (Escape is in the keys above). A press that dismisses a
   // menu, a picker's list or a sheet is used up by that, and leaves the details open. They close
-  // as the press ends, not as it begins: drawn in the list, not over it, they take their height
-  // with them, and gone at the press's start they moved what was under the pointer (Add Section,
-  // the next reminder) before the press ended, and it never landed.
+  // as the press ends, not as it begins, so the press lands where it was aimed first.
   useEffect(() => {
     if (!openGuid) return undefined;
     let away = false;
     const down = (e: MouseEvent) => {
       const at = e.target as Element | null;
-      away = !!at && !overlayOpen() && !at.closest?.(`.rx-row[data-guid="${CSS.escape(openGuid)}"]`);
+      away = !!at && !overlayOpen() && !at.closest?.(`.rx-row[data-guid="${CSS.escape(openGuid)}"], .rx-pop`);
     };
     const up = () => {
       if (!away) return;
@@ -2481,7 +2480,7 @@ export function RemindersView() {
       }
       const active = document.activeElement;
       setOpenGuid(null);
-      if (!active || active === document.body || row?.contains(active)) row?.focus();
+      if (!active || active === document.body || row?.contains(active) || active.closest(".rx-pop")) row?.focus();
       return;
     }
     if (typing || command || e.altKey) return;
@@ -3756,20 +3755,19 @@ const ReminderRow = memo(function ReminderRow({
         )}
 
         {isOpen && (
-          <div className="rx-detail" role="group" aria-label={t("reminders.infoFor", { title: reminder.title })}>
+          <ReminderInfo guid={reminder.guid} label={t("reminders.infoFor", { title: reminder.title })}>
             <div className="rx-detail-head">
               {/* The title, edited here too: Return or leaving the field saves it. */}
               <textarea
-                className="field rx-detail-title"
+                className="rx-detail-title"
                 rows={1}
                 defaultValue={reminder.title}
                 key={reminder.title}
                 placeholder={t("reminders.newReminder")}
                 aria-label={t("reminders.renameItem", { title: reminder.title })}
-                onInput={(e) => {
-                  const el = e.currentTarget;
-                  el.style.height = "auto";
-                  el.style.height = `${el.scrollHeight}px`;
+                onInput={(e) => grow(e.currentTarget)}
+                ref={(el) => {
+                  if (el) grow(el);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
@@ -3787,21 +3785,20 @@ const ReminderRow = memo(function ReminderRow({
                   if (typed && typed !== reminder.title) void act.current.rename(reminder, typed);
                 }}
               />
-              <button type="button" className="rx-detail-close" aria-label={t("common.close")} onClick={() => act.current.setOpenGuid(null)}>
-                ✕
-              </button>
             </div>
-            <label className="rx-field rx-field-notes">
-              <span>{t("reminders.notes")}</span>
-              <textarea
-                className="field"
-                defaultValue={reminder.notes ?? ""}
-                key={`n${reminder.guid}`}
-                rows={2}
-                placeholder={t("reminders.addNote")}
-                onBlur={(e) => void act.current.setNotes(reminder, e.target.value)}
-              />
-            </label>
+            <textarea
+              className="rx-pop-notes"
+              defaultValue={reminder.notes ?? ""}
+              key={`n${reminder.guid}`}
+              rows={1}
+              placeholder={t("reminders.notes")}
+              aria-label={t("reminders.notes")}
+              onInput={(e) => grow(e.currentTarget)}
+              ref={(el) => {
+                if (el) grow(el);
+              }}
+              onBlur={(e) => void act.current.setNotes(reminder, e.target.value)}
+            />
             {isICloud(reminder.listGuid) && (
               <UrlField
                 reminder={reminder}
@@ -3941,13 +3938,12 @@ const ReminderRow = memo(function ReminderRow({
               <button
                 className="link danger"
                 aria-label={t("reminders.deleteItem", { title: reminder.title })}
-                
                 onClick={() => void act.current.askRemove(reminder)}
               >
                 {t("reminders.delete")}
               </button>
             </div>
-          </div>
+          </ReminderInfo>
         )}
       </div>
 
@@ -3966,7 +3962,7 @@ const ReminderRow = memo(function ReminderRow({
           </button>
         )}
         <button
-          className="icon-button small rx-icon-button"
+          className="icon-button small rx-icon-button rx-info-button"
           aria-label={
             isOpen ? t("reminders.closeDetailsFor", { title: reminder.title }) : t("reminders.detailsFor", { title: reminder.title })
           }
@@ -3990,6 +3986,67 @@ const ReminderRow = memo(function ReminderRow({
     </li>
   );
 });
+
+/** A field of several lines as tall as what is in it, as a Mac's grows: no grip, no scroll. */
+function grow(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
+/**
+ * A reminder's details as Reminders on the Mac shows them: an Info popover from its (i), beside
+ * the row rather than in it, so the list under it never moves. Placed to the left of the (i) —
+ * which sits at the list's trailing edge — and under it where the window is too narrow; kept on
+ * screen as the list scrolls. A group, not a dialog: the list's keys go on working with it open,
+ * and Escape or a click elsewhere closes it (RemindersView, above).
+ */
+function ReminderInfo({ guid, label, children }: { guid: string; label: string; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const put = () => {
+      const button = document.querySelector(`.rx-row[data-guid="${CSS.escape(guid)}"] .rx-info-button`);
+      const at = button?.getBoundingClientRect();
+      if (!at) return;
+      const pad = 8;
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      let left = at.left - 10 - width;
+      let top = at.top + at.height / 2 - 40;
+      if (left < pad) {
+        left = Math.max(pad, Math.min(at.right - width, window.innerWidth - pad - width));
+        top = at.bottom + 6;
+      }
+      top = Math.max(pad, Math.min(top, window.innerHeight - pad - height));
+      setPlace((p) => (p && p.left === left && p.top === top ? p : { left, top }));
+    };
+    put();
+    const grown = new ResizeObserver(put);
+    grown.observe(el);
+    window.addEventListener("resize", put);
+    window.addEventListener("scroll", put, true);
+    return () => {
+      grown.disconnect();
+      window.removeEventListener("resize", put);
+      window.removeEventListener("scroll", put, true);
+    };
+  }, [guid]);
+  return (
+    <Portal>
+      <div
+        ref={box}
+        className="popover rx-detail rx-pop"
+        role="group"
+        aria-label={label}
+        style={place ? { left: place.left, top: place.top } : { left: 0, top: 0, visibility: "hidden" }}
+      >
+        {children}
+      </div>
+    </Portal>
+  );
+}
 
 /**
  * The next reminder, being typed right below the one Return was pressed on. Return adds it and
@@ -4220,42 +4277,61 @@ function DueField({ reminder, onChange }: { reminder: Reminder; onChange: (day: 
   const w = reminder.dueAt === null ? null : reminder.allDay ? localWall(reminder.dueAt) : wallIn(zoneOf(reminder), reminder.dueAt);
   const day = w ? `${w.y}-${pad2(w.m)}-${pad2(w.d)}` : "";
   const time = w && !reminder.allDay ? `${pad2(w.h)}:${pad2(w.min)}` : null;
+  const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  };
+  // Date and Time each a switch with its field beside it, as the Mac's info popover has them:
+  // a first date is today, a first time 9:00, and Time turned on with no date gives it today.
   return (
-    <div className="rx-field">
-      <span>{t("reminders.date")}</span>
-      <div className="rx-due">
-        <input
-          type="date"
-          className="field rx-due-day"
-          aria-label={t("reminders.dateFor", { title: reminder.title })}
-          defaultValue={day}
-          key={`d${reminder.dueAt}`}
-          // A new date keeps the time already set; a first date is a day, as on the phone.
-          onBlur={(e) => e.target.value !== day && onChange(e.target.value, e.target.value ? time : null)}
-        />
-        <label className="rx-switch">
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label={t("reminders.timeFor", { title: reminder.title })}
-            checked={time !== null}
-            disabled={!day}
-            onChange={(e) => onChange(day, e.target.checked ? "09:00" : null)}
-          />
-          <span className="switch" aria-hidden="true" />
-          <span>{t("reminders.time")}</span>
-        </label>
-        {time !== null && w && (
-          <TimeField
-            className="field"
-            label={t("reminders.timeOfDayFor", { title: reminder.title })}
-            hours={w.h}
-            minutes={w.min}
-            onChange={(h, m) => onChange(day, `${pad2(h)}:${pad2(m)}`)}
-          />
-        )}
+    <>
+      <div className="rx-field">
+        <span>{t("reminders.date")}</span>
+        <div className="rx-due">
+          <label className="rx-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={t("reminders.date")}
+              checked={day !== ""}
+              onChange={(e) => onChange(e.target.checked ? today() : "", null)}
+            />
+            <span className="switch" aria-hidden="true" />
+          </label>
+          {day && (
+            <DateField
+              label={t("reminders.dateFor", { title: reminder.title })}
+              value={day}
+              // A new date keeps the time already set.
+              onChange={(next) => onChange(next, time)}
+            />
+          )}
+        </div>
       </div>
-    </div>
+      <div className="rx-field">
+        <span>{t("reminders.time")}</span>
+        <div className="rx-due">
+          <label className="rx-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={t("reminders.timeFor", { title: reminder.title })}
+              checked={time !== null}
+              onChange={(e) => onChange(day || today(), e.target.checked ? "09:00" : null)}
+            />
+            <span className="switch" aria-hidden="true" />
+          </label>
+          {time !== null && w && (
+            <TimeField
+              label={t("reminders.timeOfDayFor", { title: reminder.title })}
+              hours={w.h}
+              minutes={w.min}
+              onChange={(h, m) => onChange(day, `${pad2(h)}:${pad2(m)}`)}
+            />
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -4284,14 +4360,13 @@ function UrlField({ reminder, url, onSave }: { reminder: Reminder; url: string |
     );
   }
   return (
-    <label className="rx-field rx-field-url">
-      <span>URL</span>
+    <span className="rx-pop-url">
       <input
-        className="field"
+        className="rx-pop-line"
         type="url"
         key={`${reminder.guid}-${url ?? ""}`}
         defaultValue={url ?? ""}
-        placeholder={t("reminders.addUrl")}
+        placeholder={t("reminders.url")}
         aria-label={t("reminders.urlFor", { title: reminder.title })}
         onBlur={(e) => {
           const typed = e.target.value.trim();
@@ -4311,7 +4386,7 @@ function UrlField({ reminder, url, onSave }: { reminder: Reminder; url: string |
           {t("reminders.open")}
         </a>
       )}
-    </label>
+    </span>
   );
 }
 
@@ -4730,14 +4805,11 @@ function RepeatField({ reminder, rule, onChange }: {
               }}
             />
             {endAt !== null && (
-              <input
-                type="date"
-                className="field rx-due-day"
-                aria-label={t("reminders.endRepeatDateFor", { title: reminder.title })}
-                defaultValue={endDay}
-                key={`e${endAt}`}
+              <DateField
+                label={t("reminders.endRepeatDateFor", { title: reminder.title })}
+                value={endDay}
                 min={due ? `${due.y}-${pad2(due.m)}-${pad2(due.d)}` : undefined}
-                onBlur={(e) => e.target.value && e.target.value !== endDay && onChange({ frequency, interval }, endOfDayIn(e.target.value, zone), days)}
+                onChange={(day) => day !== endDay && onChange({ frequency, interval }, endOfDayIn(day, zone), days)}
               />
             )}
           </div>

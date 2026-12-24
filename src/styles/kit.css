@@ -242,7 +242,60 @@
 .field::placeholder { color: var(--text-3); opacity: 1; }
 .field:hover:not(:disabled):not(:focus) { border-color: var(--field-edge-hover); }
 .field:focus { border-color: var(--control-accent-strong); box-shadow: var(--shadow-field), var(--ring); }
-textarea.field { padding-block: 5px; resize: vertical; }
+/* A field of several lines grows with what is written, as a Mac's does: no grip in its corner. */
+textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-height: calc(var(--h-control) + 1lh); max-height: 12lh; }
+
+/* ---- date and time fields (components/DateField, TimeField) ------------------------------- */
+
+/* Text whose segments a click lights, as a Mac's date and time fields are: borderless, a faint
+   fill only on hover and while in use, the lit segment in the selection's colour. In a boxed
+   form (a sheet's rules) they take `.field`'s box instead. */
+:is(.day-field, .time-field):not(.field) {
+  min-width: 0;
+  min-height: var(--h-mini);
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-field);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-13);
+  outline: none;
+}
+.day-field, .time-field { font-variant-numeric: tabular-nums; field-sizing: content; cursor: default; }
+:is(.day-field, .time-field):not(.field):hover:not(:disabled) { background: var(--fill-hover); }
+:is(.day-field, .time-field):not(.field):focus, .day-field:not(.field)[aria-expanded="true"] { background: var(--fill); }
+:is(.day-field, .time-field):not(.field):focus-visible { box-shadow: var(--ring); }
+:is(.day-field, .time-field)::selection { background: var(--control-accent-fill); color: var(--control-accent-on); }
+:is(.day-field, .time-field):disabled { color: var(--text-2); }
+
+/* The month a date field opens: Calendar's own small month, the chosen day in the control
+   accent, today's number in it. */
+.day-pop { position: fixed; z-index: 120; width: 236px; padding: 10px 10px 8px; }
+.day-pop-head { display: flex; align-items: center; gap: 2px; margin: 0 0 4px 6px; }
+.day-pop-title { flex: 1; min-width: 0; font-size: var(--t-13); font-weight: 600; }
+.day-pop-today::before { content: ""; width: 7px; height: 7px; background: currentColor; -webkit-mask: var(--mask-disc) center/100% no-repeat; mask: var(--mask-disc) center/100% no-repeat; }
+.day-pop-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; }
+.day-pop-wd { color: var(--text-3); font-size: var(--t-10); font-weight: 600; line-height: 22px; text-align: center; }
+.day-pop-day {
+  justify-self: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-12);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.day-pop-day:hover:not(:disabled) { background: var(--fill-hover); }
+.day-pop-day.is-out { color: var(--text-3); }
+.day-pop-day.is-today { color: var(--control-accent-strong); font-weight: 600; }
+.day-pop-day.is-chosen { background: var(--control-accent-fill); color: var(--control-accent-on); font-weight: 600; }
+.day-pop-day:disabled { opacity: 0.35; }
 
 /* ---- source lists: an app's own sidebar of folders, lists, albums, calendars -------------- */
 

@@ -1,5 +1,6 @@
 /**
- * What a row in Drive is, drawn rather than typed.
+ * What a row in Drive is, drawn rather than typed: one family of solid shapes at one size, as
+ * Finder's list draws its icons — a folder, a page, an app's tile — told apart by colour.
  *
  * A folder used to be the character "▸" and a file was its extension in capitals inside a
  * grey box. Both render at whatever weight and baseline the font feels like, so a list of
@@ -66,27 +67,20 @@ const FOLDER = (
   />
 );
 
-/** A sheet of paper with the corner turned, which is what every file browser means by a file. */
+/** A sheet of paper with the corner turned, which is what every file browser means by a file:
+ *  solid in its family's colour like the folder beside it, the fold a lighter shade. */
 const PAGE = (
   <>
-    <path
-      d="M4 2.6h5.1L14 7.4v7.1c0 .6-.5 1.1-1.1 1.1H4c-.6 0-1.1-.5-1.1-1.1V3.7c0-.6.5-1.1 1.1-1.1z"
-      fill="currentColor"
-      fillOpacity="0.16"
-      stroke="currentColor"
-      strokeWidth="1.2"
-    />
-    <path d="M9 2.7v3.6c0 .6.5 1.1 1.1 1.1h3.6" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M4.3 2h5l4.9 4.9v8c0 .6-.5 1.1-1.1 1.1H4.3c-.6 0-1.1-.5-1.1-1.1V3.1c0-.6.5-1.1 1.1-1.1z" fill="currentColor" stroke="none" />
+    <path d="M9.3 2v3.8c0 .6.5 1.1 1.1 1.1h3.8z" fill="white" fillOpacity="0.55" stroke="none" />
   </>
 );
 
-/** A stack of panes, for a bundle the phone treats as one app's store. */
+/** A bundle the phone treats as one app's store: a solid tile, its panes cut out of it. */
 const APP = (
   <>
-    <rect x="2.6" y="2.6" width="5.4" height="5.4" rx="1.5" fill="currentColor" stroke="none" />
-    <rect x="10" y="2.6" width="5.4" height="5.4" rx="1.5" fill="currentColor" fillOpacity="0.55" stroke="none" />
-    <rect x="2.6" y="10" width="5.4" height="5.4" rx="1.5" fill="currentColor" fillOpacity="0.55" stroke="none" />
-    <rect x="10" y="10" width="5.4" height="5.4" rx="1.5" fill="currentColor" fillOpacity="0.3" stroke="none" />
+    <rect x="2.4" y="2.4" width="13.2" height="13.2" rx="3.2" fill="currentColor" stroke="none" />
+    <path d="M5.6 5.6h2.6v2.6H5.6zM9.8 5.6h2.6v2.6H9.8zM5.6 9.8h2.6v2.6H5.6zM9.8 9.8h2.6v2.6H9.8z" fill="white" fillOpacity="0.85" stroke="none" />
   </>
 );
 

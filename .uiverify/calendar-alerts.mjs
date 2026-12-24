@@ -18,7 +18,7 @@ await page.waitForTimeout(300);
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
 
-await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
 await page.waitForTimeout(300);
 const shown = await page.getByRole("button", { name: "Alert", exact: true }).innerText();
 ok(/15 minutes before/.test(shown), `an event opens with the alert Apple holds  [${shown.trim()}]`);
@@ -32,7 +32,7 @@ ok(JSON.stringify(sent?.alerts) === "[60]", `a changed alert is written  ${JSON.
 
 // More alerts, as Calendar keeps them (up to five): each new one gets its own row, named for
 // its place, and five is the last row offered.
-await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
 await page.waitForTimeout(300);
 for (const [name, pick] of [["Second alert", "5 minutes before"], ["Third alert", "30 minutes before"], ["Fourth alert", "1 day before"], ["Fifth alert", "2 days before"]]) {
   const row = page.getByRole("button", { name, exact: true });
@@ -47,7 +47,7 @@ await page.waitForTimeout(300);
 sent = await page.evaluate(() => window.__eventSaves?.at(-1));
 ok(JSON.stringify(sent?.alerts) === "[15,5,30,1440,2880]", `all five are written, in their rows' order  ${JSON.stringify(sent?.alerts)}`);
 
-await page.locator(".cx-block", { hasText: "Design review" }).first().click();
+await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
 await page.waitForTimeout(300);
 await page.locator('input[placeholder="New Event"]').first().fill("Design review, again");
 await page.locator('input[placeholder="New Event"]').first().press("Enter");
@@ -59,7 +59,7 @@ ok(sent && !("alerts" in sent), `an edit that leaves the alerts alone sends none
 await page.keyboard.press("Escape");
 await page.keyboard.press("Control+3");
 await page.waitForTimeout(300);
-await page.getByText("Flight to Hyderabad").first().click();
+await page.getByText("Flight to Hyderabad").first().dblclick();
 await page.waitForTimeout(300);
 await page.getByRole("button", { name: "Alert", exact: true }).click();
 const offered = await page.getByRole("option").allInnerTexts();
@@ -95,7 +95,7 @@ const lastSave = () => page.evaluate(() => window.__eventSaves?.at(-1));
 const title = () => page.locator('input[placeholder="New Event"]').first();
 
 // Apple holds Dentist as free.
-await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
 await page.waitForTimeout(300);
 ok((await shownAs()) === "Free", `an event opens showing as Apple holds it  [${await shownAs()}]`);
 await showAs().click();
@@ -108,7 +108,7 @@ let sent = await lastSave();
 ok(sent?.free === false, `a change to Busy is written  ${JSON.stringify(sent?.free)}`);
 
 // Design review is busy; renamed, Show As is left as Apple holds it.
-await page.locator(".cx-block", { hasText: "Design review" }).first().click();
+await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
 await page.waitForTimeout(300);
 ok((await shownAs()) === "Busy", `an event Apple sends without it is busy  [${await shownAs()}]`);
 await title().fill("Design review, again");
@@ -118,7 +118,7 @@ sent = await lastSave();
 ok(sent && !("free" in sent), `an edit that leaves Show As alone sends none  ${JSON.stringify(Object.keys(sent ?? {}))}`);
 
 // Set to Free and put away by a click elsewhere: kept, as the popover keeps any change.
-await page.locator(".cx-block", { hasText: "Design review" }).first().click();
+await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
 await page.waitForTimeout(300);
 await showAs().click();
 await page.getByRole("option", { name: "Free" }).click();

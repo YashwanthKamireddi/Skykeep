@@ -2,7 +2,7 @@ import { Fragment, createElement, useSyncExternalStore, type ReactNode } from "r
 // Its shape only, for `Key`: the strings themselves are read as every other language is.
 import type en from "../locales/en.json";
 import { onHourCycle, said as clockSaid, twelveHour, withHourCycle } from "./hourCycle.ts";
-import { dateLocale, dateText, rangeText, timeText, twelveHourClock } from "./when.ts";
+import { dateLocale, dateParts, dateText, rangeText, timeText, twelveHourClock } from "./when.ts";
 
 /**
  * Every language the interface speaks, by BCP 47 tag, with its own name for the picker. Adding
@@ -248,6 +248,7 @@ export type Words = {
   plural: (n: number) => "One" | "Many";
   appName: (key: string) => string | null;
   dateText: typeof dateText;
+  dateParts: typeof dateParts;
   timeText: typeof timeText;
   rangeText: typeof rangeText;
   withHourCycle: typeof withHourCycle;
@@ -280,6 +281,7 @@ function wordsAt(at: string): Words {
         plural: (n) => plural(n),
         appName: (key) => appName(key),
         dateText: (date, options) => dateText(date, options),
+        dateParts: (date, options) => dateParts(date, options),
         timeText: (date, options) => timeText(date, options),
         rangeText: (start, end, options) => rangeText(start, end, options),
         withHourCycle: (options) => withHourCycle(options),
