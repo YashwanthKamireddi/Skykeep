@@ -7,6 +7,7 @@ import { useI18n } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { X } from "lucide-react";
+import { icon } from "../../components/icon";
 import { pictureSrc, type Photo } from "../../lib/ipc";
 import { DateField } from "../../components/DateField";
 import { TimeField } from "../../components/TimeField";
@@ -59,7 +60,7 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
         }}
       >
         <button type="button" className="icon-button small round sheet-close" aria-label={t("ui.close")} onClick={onClose}>
-          <X size={16} strokeWidth={2.2} aria-hidden="true" />
+          <X {...icon("md")} aria-hidden="true" />
         </button>
         <h2>{t("photos.adjustDateTime")}</h2>
         <div className="px-dl-pics" aria-hidden="true">

@@ -1,4 +1,5 @@
 import { ChevronRight, UsersRound } from "lucide-react";
+import { icon } from "../../components/icon";
 import { useI18n, type Key, type Words } from "../../lib/i18n";
 import { displayName, type Contact, type Duplicates } from "../../lib/ipc";
 
@@ -27,14 +28,14 @@ export function DuplicatesBanner({ count, onOpen }: { count: number; onOpen: () 
   const { plural, t } = useI18n();
   return (
     <button type="button" className="dupes-banner" onClick={onOpen}>
-      <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" />
+      <UsersRound {...icon("lg")} aria-hidden="true" />
       <span className="dupes-banner-text">
         <span className="dupes-banner-title">{t("ui.duplicatesFound")}</span>
         <span className="dupes-banner-sub">
           {t(`contacts.duplicates${plural(count)}`, { count })}
         </span>
       </span>
-      <ChevronRight size={16} strokeWidth={2} aria-hidden="true" className="dupes-banner-go" />
+      <ChevronRight {...icon("md")} aria-hidden="true" className="dupes-banner-go" />
     </button>
   );
 }
@@ -61,7 +62,7 @@ export function DuplicatesView({ groups, book, Face, onMerge, onMergeAll, onShow
   if (shown.length === 0) {
     return (
       <div className="dupes-done">
-        <UsersRound size={28} strokeWidth={1.5} aria-hidden="true" />
+        <UsersRound {...icon("xl")} aria-hidden="true" />
         <p>{t("contacts.dupes.allOne")}</p>
       </div>
     );

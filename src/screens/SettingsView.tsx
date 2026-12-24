@@ -5,6 +5,7 @@ import { toast, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Archive, ArrowDownCircle, Bell, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { icon } from "../components/icon";
 import { IPhonePane } from "../components/IPhonePane";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -1266,7 +1267,7 @@ const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
 
 function NavTile({ pane }: { pane: Exclude<PaneId, "home"> }) {
   const Icon = TILES[pane];
-  return <Icon className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />;
+  return <Icon className="prefs-icon" {...icon("md")} aria-hidden="true" />;
 }
 
 /** One section's pane: its title, then its groups. */

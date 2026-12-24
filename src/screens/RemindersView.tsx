@@ -20,6 +20,7 @@ import { Portal } from "../components/Portal";
 import { DateField } from "../components/DateField";
 import { TimeField } from "../components/TimeField";
 import { AlarmClock, ChevronDown, ChevronLeft, ChevronRight, Link2, ListFilter, MapPin, MessageCircle, X } from "lucide-react";
+import { icon } from "../components/icon";
 import {
   api,
   MOST_AT_ONCE,
@@ -2591,7 +2592,7 @@ export function RemindersView() {
                   }}
                 >
                   <span className="rx-badge" style={{ background: smartColour(smart) }}>
-                    {smart.emblem ? <ListEmblem emblem={smart.emblem} /> : <ListFilter aria-hidden="true" strokeWidth={2.25} />}
+                    {smart.emblem ? <ListEmblem emblem={smart.emblem} /> : <ListFilter aria-hidden="true" {...icon("md")} />}
                   </span>
                   <span className="source-name rx-list-name">{title}</span>
                   <span className="count">{customCounts.get(smart.guid) ?? 0}</span>
@@ -2676,7 +2677,7 @@ export function RemindersView() {
               title={t("reminders.smartRules.newSmartList")}
               onClick={() => setSmartEdit({ list: null })}
             >
-              <ListFilter size={15} strokeWidth={2} aria-hidden="true" />
+              <ListFilter {...icon("md")} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -2685,7 +2686,7 @@ export function RemindersView() {
 
       <section className="rx-main" ref={mainRef}>
         <button className="compact-back" onClick={() => setDetail(false)}>
-          <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+          <ChevronLeft {...icon("lg")} aria-hidden="true" />
           <span>{t("reminders.lists")}</span>
         </button>
         <header className="pane-head rx-head">
@@ -2942,7 +2943,7 @@ export function RemindersView() {
                           }}
                           onDoubleClick={(event) => event.stopPropagation()}
                         >
-                          <ChevronDown size={16} aria-hidden="true" />
+                          <ChevronDown {...icon("md")} aria-hidden="true" />
                         </button>
                       )}
                     </h2>
@@ -3710,7 +3711,7 @@ const ReminderRow = memo(function ReminderRow({
                 )}
                 {rowMarks?.urgent && (
                   <span className="rx-urgent" role="img" aria-label={t("ui.urgent")} title={t("ui.urgent")}>
-                    <AlarmClock aria-hidden="true" size={13} strokeWidth={2} />
+                    <AlarmClock {...icon("sm")} aria-hidden="true" />
                   </span>
                 )}
                 {rowTags.map((name) => (
@@ -3733,21 +3734,21 @@ const ReminderRow = memo(function ReminderRow({
           <span className="rx-chips">
             {chips.location && (
               <span className="rx-chip">
-                <MapPin aria-hidden="true" size={12} strokeWidth={2.2} className="rx-chip-place" />
+                <MapPin {...icon("sm")} aria-hidden="true" className="rx-chip-place" />
                 {chips.location.proximity && <b>{chips.location.proximity === "arriving" ? t("reminders.arrivingColon") : t("reminders.leavingColon")}</b>}
                 {chips.location.title ?? "A place"}
               </span>
             )}
             {chips.messaging && (
               <span className="rx-chip">
-                <MessageCircle aria-hidden="true" size={12} strokeWidth={2.2} />
+                <MessageCircle {...icon("sm")} aria-hidden="true" />
                 <b>{t("reminders.messaging")}</b>
                 {chips.messaging}
               </span>
             )}
             {chips.url && outsideHref(chips.url) && (
               <a className="rx-chip rx-chip-link" href={outsideHref(chips.url)!} target="_blank" rel="noreferrer" tabIndex={-1} title={chips.url}>
-                <Link2 aria-hidden="true" size={12} strokeWidth={2.2} />
+                <Link2 {...icon("sm")} aria-hidden="true" />
                 {hostOf(chips.url)}
               </a>
             )}
@@ -3958,7 +3959,7 @@ const ReminderRow = memo(function ReminderRow({
             onClick={() => act.current.foldSubtasks(reminder.guid)}
           >
             {kidsHidden && <span className="rx-kids-count">{kids}</span>}
-            <ChevronRight size={14} strokeWidth={2.25} aria-hidden="true" />
+            <ChevronRight {...icon("sm")} aria-hidden="true" />
           </button>
         )}
         <button
@@ -4252,7 +4253,7 @@ function ListInfo({ list, onClose, onDone }: {
                   pickAt(to);
                 }}
               >
-                <Icon size={17} strokeWidth={2.1} aria-hidden="true" />
+                <Icon {...icon("md")} aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -4516,7 +4517,7 @@ function TagsField({ reminder, tags, known, onOpen, onAdd, onRemove }: {
             </button>
             {REMINDER_DETAIL_WRITES && (
               <button type="button" className="rx-tag-remove" aria-label={t("reminders.removeTag", { tag: name })} onClick={() => onRemove(name)}>
-                <X aria-hidden="true" size={11} strokeWidth={2.5} />
+                <X {...icon("sm")} aria-hidden="true" />
               </button>
             )}
           </span>

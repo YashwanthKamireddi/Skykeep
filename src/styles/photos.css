@@ -68,7 +68,7 @@
 
 /* Time left on a deleted photo's tile; red in its last days. */
 .px-badge.px-left { left: 6px; right: auto; }
-.px-badge.px-left.is-soon { color: #ff6961; }
+.px-badge.px-left.is-soon { color: var(--media-warn); }
 .px-viewer-when .is-soon { color: var(--danger); }
 
 .px-tally {
@@ -130,7 +130,7 @@
   position: absolute;
   z-index: 2;
   border: 1px solid var(--control-accent);
-  border-radius: 2px;
+  border-radius: var(--r-tiny);
   background: color-mix(in srgb, var(--control-accent) 14%, transparent);
   pointer-events: none;
 }
@@ -185,7 +185,7 @@
   margin: 0;
   /* Its words under the pane's title, past the scroller's own 2px. */
   padding: 12px 16px 8px calc(var(--pane-inset) - 2px);
-  font-size: var(--t-17, 17px);
+  font-size: var(--t-17);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -251,15 +251,15 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: #fff;
+  color: var(--media-text);
   font-size: var(--t-11);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 0 3px var(--media-shade);
 }
 /* The stack a burst is marked with: shadowed as the count beside it is, to read on any photo. */
-.px-burst svg { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
-.px-heart { position: absolute; left: 6px; bottom: 6px; color: #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
+.px-burst svg { filter: drop-shadow(0 0 2px var(--media-shade)); }
+.px-heart { position: absolute; left: 6px; bottom: 6px; color: var(--media-text); filter: drop-shadow(0 0 2px var(--media-shade)); }
 
 /* ---- the viewer: a dark stage, the photo fitted to it -------------------------------------- */
 /* A photo opened: the window's own background behind it, as Photos has it in light and in
@@ -278,7 +278,7 @@
 }
 /* The background is its own layer, so it can come up while the photo stays solid. */
 .px-backdrop { position: absolute; inset: 0; z-index: -1; background: var(--bg); }
-:root[data-ground="dark"] .px-backdrop { background: #0b0b0c; }
+:root[data-ground="dark"] .px-backdrop { background: var(--media-dim); }
 .px-viewer-bar {
   position: absolute;
   inset: 0 0 auto 0;
@@ -333,7 +333,7 @@
   padding: 0;
   border: 0;
   /* A rounded square, as icloud.com's viewer has them. */
-  border-radius: 10px;
+  border-radius: var(--r-plateau);
   /* Clear glass: a glyph alone over the photo, which shows through it. */
   background: var(--veil-sheer);
   -webkit-backdrop-filter: var(--veil-sheer-filter);
@@ -381,7 +381,7 @@
 .px-info-when { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .px-info-when > div, .px-info-file { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .px-info-when strong, .px-info-file strong { font-weight: 600; overflow-wrap: anywhere; }
-.px-info-when span, .px-info-file span { color: var(--text-2); font-size: var(--t-12, 12px); font-variant-numeric: tabular-nums; }
+.px-info-when span, .px-info-file span { color: var(--text-2); font-size: var(--t-12); font-variant-numeric: tabular-nums; }
 .px-facts { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .px-fact dt { color: var(--text-2); font-size: var(--t-11); font-weight: 600; }
 .px-fact dd { margin: 3px 0 0; overflow-wrap: anywhere; }
@@ -406,10 +406,10 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
+  background: var(--media-scrim);
+  color: var(--media-text);
 }
-.px-video:hover .px-play { background: rgba(0, 0, 0, 0.65); }
+.px-video:hover .px-play { background: var(--media-shade); }
 .px-video-hold { position: relative; display: grid; place-items: center; max-width: 100%; max-height: 100%; }
 .px-video-note {
   position: absolute;
@@ -419,10 +419,10 @@
   max-width: min(440px, calc(100% - 32px));
   margin: 0;
   padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(28, 28, 30, 0.78);
-  color: rgba(255, 255, 255, 0.92);
-  font-size: var(--t-12, 12px);
+  border-radius: var(--r-window);
+  background: var(--media-chrome);
+  color: var(--media-text-2);
+  font-size: var(--t-12);
   line-height: 1.4;
   text-align: center;
   pointer-events: none;
@@ -430,7 +430,7 @@
 
 /* What is dragged: the photo, with how many when it is more than one. */
 .px-ghost { position: fixed; top: -200px; left: -200px; width: 72px; height: 72px; }
-.px-ghost img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.px-ghost img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r-field); box-shadow: 0 6px 18px var(--shadow-ink-3); }
 .px-ghost span {
   position: absolute;
   top: -6px;
@@ -438,15 +438,15 @@
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: var(--sk-red-deep);
-  color: #fff;
-  font: 600 12px/22px var(--font-ui);
+  color: var(--media-text);
+  font: 600 var(--t-12)/22px var(--font-ui);
   text-align: center;
 }
 
 /* ---- slideshow: black, each photo easing larger while it shows and fading into the next --- */
-.px-show { position: fixed; inset: 0; z-index: 80; background: #000; color: #fff; overflow: hidden; cursor: none; }
+.px-show { position: fixed; inset: 0; z-index: 80; background: var(--media-ground); color: var(--media-text); overflow: hidden; cursor: none; }
 .px-show.is-awake { cursor: default; }
 .px-slide {
   position: absolute;
@@ -470,16 +470,16 @@
   bottom: 28px;
   transform: translateX(-50%);
   align-items: center;
-  background: rgba(40, 40, 44, 0.62);
-  box-shadow: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.18), 0 10px 30px rgba(0, 0, 0, 0.5);
-  color: #fff;
+  background: var(--media-chrome);
+  box-shadow: inset 0 var(--hairline) 0 var(--media-fill), 0 10px 30px var(--shadow-ink-3);
+  color: var(--media-text);
   opacity: 0;
   transition: none;
 }
 .px-show.is-awake .px-show-bar { opacity: 1; }
-.px-show-bar .px-cap { color: #fff; }
-.px-show-bar .px-cap:hover { background: rgba(255, 255, 255, 0.14); }
-.px-show-count { padding: 0 10px; font-size: var(--t-13); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.75); }
+.px-show-bar .px-cap { color: var(--media-text); }
+.px-show-bar .px-cap:hover { background: var(--media-fill); }
+.px-show-count { padding: 0 10px; font-size: var(--t-13); font-variant-numeric: tabular-nums; color: var(--media-text-2); }
 
 /* The caption, typed in place at the head of Info, as Photos has it. */
 .px-caption-row { display: flex; flex-direction: column; margin: -4px 0 0; }
@@ -489,11 +489,11 @@
   margin: 0 -8px;
   width: calc(100% + 16px);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: var(--t-15, 15px);
+  font-size: var(--t-15);
   font-weight: 600;
   outline: none;
 }
@@ -509,9 +509,9 @@
   top: 6px;
   left: 6px;
   padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  border-radius: var(--r-tiny);
+  background: var(--media-scrim);
+  color: var(--media-text);
   font-size: var(--t-10);
   font-weight: 600;
   line-height: 15px;
@@ -526,7 +526,7 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: transparent;
   color: var(--text-3);
   cursor: default;
@@ -547,7 +547,7 @@
 .px-children { display: flex; flex-direction: column; gap: 1px; }
 .px-children .px-source, .px-children .px-naming { padding-left: 30px; }
 /* An album's cover in the sidebar, where a symbol stands for the others. */
-.px-cover { flex: none; width: 18px; height: 18px; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 var(--hairline) color-mix(in srgb, var(--text) 18%, transparent); }
+.px-cover { flex: none; width: 18px; height: 18px; border-radius: var(--r-tiny); object-fit: cover; box-shadow: 0 0 0 var(--hairline) color-mix(in srgb, var(--text) 18%, transparent); }
 
 /* ---- uploads: a panel at the right, as icloud.com shows them --------------------------------- */
 .px-up {
@@ -561,23 +561,23 @@
   flex-direction: column;
   /* Solid, as icloud.com's: the toolbar's controls must not show through the words. */
   background: var(--sheet);
-  box-shadow: inset var(--hairline) 0 0 var(--separator), -18px 0 40px rgba(0, 0, 0, 0.18);
+  box-shadow: inset var(--hairline) 0 0 var(--separator), -18px 0 40px var(--shadow-ink-2);
 }
 .px-up-head { padding: 12px 16px 0; }
 .px-up-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 22px 16px; text-align: center; }
 .px-up-icon { color: var(--accent-strong); }
-.px-up-title { margin: 0; font-size: var(--t-15, 15px); font-weight: 700; }
+.px-up-title { margin: 0; font-size: var(--t-15); font-weight: 700; }
 .px-up-rows { flex: 1; min-height: 0; margin: 0; padding: 0 8px 12px; list-style: none; overflow-y: auto; }
-.px-up-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
+.px-up-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--r-plateau); }
 /* An import of thousands lists thousands of rows: those out of sight are neither laid out nor
    painted (each is 44px of picture and 8px of padding either side). */
 .px-up-row { content-visibility: auto; contain-intrinsic-size: auto 60px; }
-.px-up-thumb { flex: none; width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.px-up-thumb { flex: none; width: 44px; height: 44px; border-radius: var(--r-field); object-fit: cover; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .px-up-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .px-up-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-13); }
 .px-up-sub { color: var(--text-2); font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 .px-up-row.is-failed .px-up-sub { color: var(--text-2); }
-.px-up-end { flex: none; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--t-12, 12px); }
+.px-up-end { flex: none; display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--t-12); }
 .px-up-ok { color: var(--sk-green); }
 .px-up-why { color: var(--text-3); }
 
@@ -605,7 +605,7 @@
   width: 100%;
   aspect-ratio: 1;
   margin-bottom: 6px;
-  border-radius: 10px;
+  border-radius: var(--r-plateau);
   overflow: hidden;
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text-3);
@@ -613,12 +613,12 @@
 }
 .px-card-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .px-card-pic .px-glyph { width: 36px; height: 36px; }
-.px-card:hover .px-card-pic { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.px-card:hover .px-card-pic { box-shadow: 0 6px 18px var(--shadow-ink-2); }
 .px-card:active .px-card-pic { transform: scale(0.985); }
 .px-card:focus-visible { outline: none; }
 .px-card:focus-visible .px-card-pic, .px-card[data-drop] .px-card-pic { box-shadow: 0 0 0 3px var(--accent); }
 .px-card-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-13); font-weight: 600; }
-.px-card-count { color: var(--text-2); font-size: var(--t-12, 12px); }
+.px-card-count { color: var(--text-2); font-size: var(--t-12); }
 /* The chevron beside Albums: its own small button, apart from the row that opens the page. */
 .px-twisty {
   position: absolute;
@@ -662,7 +662,7 @@
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-tiny);
   overflow: hidden;
   background: color-mix(in srgb, var(--text) 10%, transparent);
   pointer-events: auto;
@@ -681,7 +681,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--shadow-ink-3);
   pointer-events: none;
 }
 
@@ -695,9 +695,9 @@
   align-items: center;
   gap: 4px;
   padding: 2px 6px 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: color-mix(in srgb, var(--text) 9%, transparent);
-  font-size: var(--t-12, 12px);
+  font-size: var(--t-12);
 }
 .px-chip button {
   display: grid;
@@ -717,11 +717,11 @@
   min-width: 90px;
   padding: 3px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: var(--t-12, 12px);
+  font-size: var(--t-12);
   outline: none;
 }
 .px-keyword-field:focus { box-shadow: 0 0 0 2px var(--control-accent-ring); }
@@ -738,22 +738,22 @@
 .px-unlock .px-unlock-hello { width: 100%; margin-top: 8px; }
 .px-unlock .px-unlock-problem { color: var(--danger); font-size: var(--t-13); margin: 6px 0 0; }
 .px-dl-pics { display: flex; justify-content: center; gap: 4px; }
-.px-dl-pics img { width: 58px; height: 58px; border-radius: 8px; object-fit: cover; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.px-dl-pics img { width: 58px; height: 58px; border-radius: var(--r-field); object-fit: cover; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .px-dl-count { margin: 6px 0 14px; text-align: center; font-size: var(--t-13); font-weight: 600; }
 .px-dl-head { margin: 12px 0 2px; padding-top: 12px; border-top: var(--hairline) solid var(--separator); font-size: var(--t-13); font-weight: 700; }
 .px-dl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
 .px-dl-row span { display: flex; flex-direction: column; }
 .px-dl-row strong { font-size: var(--t-13); font-weight: 600; }
-.px-dl-row small { color: var(--text-2); font-size: var(--t-12, 12px); }
+.px-dl-row small { color: var(--text-2); font-size: var(--t-12); }
 
 /* Adjust Date and Time. */
-.px-adjust { flex: none; font-size: var(--t-12, 12px); }
-.px-date-zone { margin: 8px 0 14px; text-align: center; color: var(--text-2); font-size: var(--t-12, 12px); }
+.px-adjust { flex: none; font-size: var(--t-12); }
+.px-date-zone { margin: 8px 0 14px; text-align: center; color: var(--text-2); font-size: var(--t-12); }
 .px-date-grid { display: grid; grid-template-columns: auto 1fr; gap: 10px 10px; align-items: center; font-size: var(--t-13); }
 .px-date-grid > span, .px-date-grid > label { text-align: right; }
 .px-date-was {
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: var(--field, transparent);
   box-shadow: inset 0 0 0 1px var(--field-edge, var(--separator));
   color: var(--text);
@@ -785,9 +785,9 @@
   height: 28px;
   margin: -14px 0 0 -14px;
   border-radius: 50%;
-  border: 2.5px solid rgba(255, 255, 255, 0.28);
-  border-top-color: #fff;
-  box-shadow: 0 0 12px rgba(0, 0, 0, 0.35);
+  border: 2.5px solid var(--media-fill-strong);
+  border-top-color: var(--media-text);
+  box-shadow: 0 0 12px var(--shadow-ink-3);
   animation: px-spin 800ms linear infinite;
   pointer-events: none;
 }
@@ -804,7 +804,7 @@
   gap: 4px;
   height: 40px;
   padding: 0 6px;
-  border-radius: 20px;
+  border-radius: var(--r-pill);
   opacity: 0;
   transition: none;
   pointer-events: none;
@@ -814,15 +814,15 @@
 .px-player-time {
   flex: none;
   min-width: 44px;
-  font-size: var(--t-12, 12px);
+  font-size: var(--t-12);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
   text-align: center;
 }
 .px-scrub { position: relative; flex: 1; height: 28px; display: flex; align-items: center; cursor: default; touch-action: none; }
-.px-scrub:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 6px; }
-.px-scrub-track { position: relative; width: 100%; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--text) 20%, transparent); transition: height 160ms ease; }
+.px-scrub:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--r-field); }
+.px-scrub-track { position: relative; width: 100%; height: 4px; border-radius: var(--r-tiny); overflow: hidden; background: color-mix(in srgb, var(--text) 20%, transparent); transition: height 160ms ease; }
 .px-scrub:hover .px-scrub-track { height: 6px; }
 .px-scrub-fill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); background: var(--text); }
 .px-scrub-knob {
@@ -834,7 +834,7 @@
   margin: -6px 0 0 -6px;
   border-radius: 50%;
   background: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px var(--shadow-ink-3);
   scale: 0;
   transition: scale 160ms ease;
 }
@@ -844,8 +844,8 @@
   bottom: 30px;
   translate: -50% 0;
   padding: 2px 7px;
-  border-radius: 6px;
-  font-size: var(--t-11, 11px);
+  border-radius: var(--r-field);
+  font-size: var(--t-11);
   font-variant-numeric: tabular-nums;
   color: var(--text);
   background: var(--sheet);
@@ -856,13 +856,13 @@
 @media (prefers-reduced-motion: reduce) { .px-player-bar, .px-scrub-track, .px-scrub-knob { transition: none; } }
 /* Over the film the controls are dark glass in light and dark alike, as QuickTime and Photos
    draw them: they sit on the picture, not on the page. */
-.px-player-bar { background: rgba(28, 28, 30, 0.74); box-shadow: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.35); }
-.px-player-bar .px-cap { color: #fff; }
-.px-player-bar .px-cap:hover { background: rgba(255, 255, 255, 0.14); }
-.px-player-bar .px-player-time { color: rgba(255, 255, 255, 0.78); }
-.px-player-bar .px-scrub-track { background: rgba(255, 255, 255, 0.24); }
-.px-player-bar .px-scrub-fill, .px-player-bar .px-scrub-knob { background: #fff; }
-.px-player-bar .px-scrub-tip { color: #fff; background: rgba(28, 28, 30, 0.9); }
+.px-player-bar { background: var(--media-chrome); box-shadow: inset 0 var(--hairline) 0 var(--media-fill), 0 8px 24px var(--shadow-ink-3); }
+.px-player-bar .px-cap { color: var(--media-text); }
+.px-player-bar .px-cap:hover { background: var(--media-fill); }
+.px-player-bar .px-player-time { color: var(--media-text-2); }
+.px-player-bar .px-scrub-track { background: var(--media-fill-strong); }
+.px-player-bar .px-scrub-fill, .px-player-bar .px-scrub-knob { background: var(--media-text); }
+.px-player-bar .px-scrub-tip { color: var(--media-text); background: var(--media-chrome-hover); }
 
 /* Behind a photo at rest the grid is kept, laid out and decoded, but not painted (see
    gridBehind in PhotosView) — never while a photo opens or closes. */
@@ -882,15 +882,15 @@
   height: 24px;
   padding: 0 10px;
   border: 0;
-  border-radius: 12px;
-  font: 600 11px/1 var(--font-ui, system-ui);
+  border-radius: var(--r-window);
+  font: 600 var(--t-11)/1 var(--font-ui);
   letter-spacing: 0.04em;
-  color: #fff;
-  background: rgba(28, 28, 30, 0.62);
-  box-shadow: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.14);
+  color: var(--media-text);
+  background: var(--media-chrome);
+  box-shadow: inset 0 var(--hairline) 0 var(--media-fill);
   cursor: default;
 }
-.px-mark:hover, .px-mark.is-on { background: rgba(28, 28, 30, 0.82); }
+.px-mark:hover, .px-mark.is-on { background: var(--media-chrome); }
 .px-mark-count { font-weight: 500; opacity: 0.7; letter-spacing: 0; }
 .px-mark.is-burst { letter-spacing: 0; font-weight: 600; padding-right: 4px; top: 62px; left: 64px; }
 .px-mark-done {
@@ -898,9 +898,9 @@
   height: 18px;
   padding: 0 9px;
   border: 0;
-  border-radius: 9px;
-  font: 600 11px/1 var(--font-ui, system-ui);
-  color: #fff;
+  border-radius: var(--r-pill);
+  font: 600 var(--t-11)/1 var(--font-ui);
+  color: var(--media-text);
   background: var(--accent-deep);
 }
 /* A Live Photo's moving part, exactly over its still. */
@@ -929,8 +929,8 @@
 .px-jump-year {
   height: 30px;
   border: 0;
-  border-radius: 8px;
-  font: 500 var(--t-13, 13px)/1 var(--font-ui, system-ui);
+  border-radius: var(--r-field);
+  font: 500 var(--t-13)/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--text);
   background: transparent;
@@ -938,14 +938,14 @@
 .px-jump-year:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .px-jump-year.is-on { background: color-mix(in srgb, var(--text) 12%, transparent); font-weight: 600; }
 .px-jump-body { padding: 12px 14px 14px; overflow-y: auto; }
-.px-jump-title { margin: 0 0 10px; font-size: var(--t-17, 17px); font-weight: 700; }
+.px-jump-title { margin: 0 0 10px; font-size: var(--t-17); font-weight: 700; }
 .px-jump-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .px-jump-month {
   position: relative;
   aspect-ratio: 1.12;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   overflow: hidden;
   background: color-mix(in srgb, var(--text) 8%, transparent);
 }
@@ -954,11 +954,11 @@
   position: absolute;
   left: 7px;
   bottom: 5px;
-  font: 600 12px/1 var(--font-ui, system-ui);
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  font: 600 var(--t-12)/1 var(--font-ui);
+  color: var(--media-text);
+  text-shadow: 0 1px 3px var(--media-shade);
 }
-.px-jump-month::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(0, 0, 0, 0.38)); }
+.px-jump-month::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, var(--media-scrim-soft)); }
 .px-jump-month span { z-index: 1; }
 .px-jump-month:hover img { filter: brightness(1.08); }
 .px-jump-month.is-here { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -975,8 +975,8 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
 /* Full screen: the photo alone, black to every edge, over the whole window — as icloud.com's.
    Its bar lies over the top and is out of sight until the pointer goes there; the thumbnails,
    when asked for, take a band along the bottom and the photo fits above them. */
-.px-viewer.is-full { position: fixed; inset: 0; z-index: 40; color: #eef2f7; }
-.px-viewer.is-full .px-backdrop { background: #000; }
+.px-viewer.is-full { position: fixed; inset: 0; z-index: 40; color: var(--media-text); }
+.px-viewer.is-full .px-backdrop { background: var(--media-ground); }
 .px-viewer.is-full .px-stage { padding: 0; }
 .px-viewer.is-full.has-thumbs { grid-template-rows: minmax(0, 1fr) 64px; }
 .px-viewer.is-full .px-strip {
@@ -984,8 +984,8 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
   bottom: auto;
   grid-row: 2;
   height: 64px;
-  background: #151a22;
-  border-top: var(--hairline) solid rgba(255, 255, 255, 0.08);
+  background: var(--media-bar);
+  border-top: var(--hairline) solid var(--media-fill);
 }
 .px-viewer.is-full .px-strip-run { top: 10px; }
 .px-full-bar {
@@ -999,13 +999,13 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
   height: 44px;
   padding: 0 10px;
   /* Solid, not a live blur (WebKitGTK repaints a blur every frame under it). */
-  background: rgba(40, 36, 34, 0.92);
-  border-bottom: var(--hairline) solid rgba(255, 255, 255, 0.06);
+  background: var(--media-chrome-hover);
+  border-bottom: var(--hairline) solid var(--media-fill);
 }
 /* Away: out of sight at once (an animated hide is the compositor's, and flickered). */
 .px-full-bar.is-away { visibility: hidden; }
-.px-full-bar .px-viewer-when strong { color: #eef2f7; }
-.px-full-bar .px-viewer-when span { color: rgba(245, 245, 247, 0.6); }
+.px-full-bar .px-viewer-when strong { color: var(--media-text); }
+.px-full-bar .px-viewer-when span { color: var(--media-text-2); }
 .px-full-side { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .px-full-side.is-end { justify-content: flex-end; }
 .px-full-btn {
@@ -1015,26 +1015,26 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
   height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r-field);
   background: none;
-  color: #eef2f7;
+  color: var(--media-text);
   cursor: pointer;
 }
-.px-full-btn:hover { background: rgba(255, 255, 255, 0.1); }
-.px-full-btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.16); }
+.px-full-btn:hover { background: var(--media-fill); }
+.px-full-btn[aria-pressed="true"] { background: var(--media-fill); }
 .px-full-btn:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.px-full-btn.is-small { width: 22px; height: 24px; color: rgba(245, 245, 247, 0.75); }
+.px-full-btn.is-small { width: 22px; height: 24px; color: var(--media-text-2); }
 .px-zoom { display: flex; align-items: center; gap: 2px; margin-left: 6px; }
 .px-zoom input[type="range"] {
   width: 84px;
   height: 16px;
   margin: 0;
   background: none;
-  accent-color: #eef2f7;
+  accent-color: var(--media-text);
   cursor: pointer;
 }
-.px-viewer.is-full .px-nav { background: rgba(52, 60, 72, 0.85); color: #eef2f7; }
-.px-viewer.is-full .px-nav:hover { background: rgba(80, 80, 86, 0.95); }
+.px-viewer.is-full .px-nav { background: var(--media-chrome); color: var(--media-text); }
+.px-viewer.is-full .px-nav:hover { background: var(--media-chrome-hover); }
 .px-viewer.is-full .px-info { top: 54px; }
 .px-viewer.is-full.has-info .px-stage { margin-right: 282px; }
 
@@ -1106,7 +1106,7 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
   border-radius: var(--r-plateau);
   overflow: hidden;
   background: color-mix(in srgb, var(--text) 7%, transparent);
-  color: #fff;
+  color: var(--media-text);
   font: inherit;
   text-align: left;
   cursor: default;
@@ -1133,13 +1133,13 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
   flex-direction: column;
   gap: 1px;
   padding: 12px 14px 28px;
-  background: linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.18) 60%, transparent);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(var(--media-scrim-soft), var(--shadow-ink-2) 60%, transparent);
+  text-shadow: 0 1px 2px var(--media-shade);
   pointer-events: none;
 }
-.px-period-words strong { font-size: var(--t-17, 17px); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
-.px-period-words span { font-size: var(--t-12, 12px); font-weight: 500; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.px-period-words strong { font-size: var(--t-17); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.px-period-words span { font-size: var(--t-12); font-weight: 500; opacity: 0.9; font-variant-numeric: tabular-nums; }
 .px-periods[data-level="years"] .px-period-words { padding: 16px 18px 40px; }
-.px-periods[data-level="years"] .px-period-words strong { font-size: 30px; letter-spacing: -0.02em; }
+.px-periods[data-level="years"] .px-period-words strong { font-size: var(--t-28); letter-spacing: -0.02em; }
 .px-period:hover img { filter: brightness(1.06); }
 .px-period:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }

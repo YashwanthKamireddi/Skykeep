@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
+import { icon } from "./icon";
 import { fadeIn, fadeOut } from "../lib/fade";
 import { api, messageOf } from "../lib/ipc";
 import { t as translate, useI18n } from "../lib/i18n";
@@ -185,9 +186,9 @@ function ToastCard({ toast: t }: { toast: Toast }) {
       }}
     >
       {t.tone === "error" ? (
-        <TriangleAlert className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />
+        <TriangleAlert {...icon("md")} className="toast-glyph" aria-hidden="true" />
       ) : t.tone === "done" ? (
-        <CircleCheck className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />
+        <CircleCheck {...icon("md")} className="toast-glyph" aria-hidden="true" />
       ) : null}
       <p>{t.message}</p>
       {t.action && (
@@ -202,7 +203,7 @@ function ToastCard({ toast: t }: { toast: Toast }) {
         </button>
       )}
       <button className="icon-button small toast-close" aria-label={words.t("ui.dismiss")} title={words.t("ui.dismiss")} onClick={dismiss}>
-        <X size={13} strokeWidth={2.25} aria-hidden="true" />
+        <X {...icon("sm")} aria-hidden="true" />
       </button>
     </div>
   );

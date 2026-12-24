@@ -9,6 +9,7 @@ import { PaneTitle } from "../components/PaneTitle";
 import { Unsent, Waiting } from "../components/Unsent";
 import { useOutbox } from "../lib/outbox";
 import { AppWindow, ArrowDownUp, ChevronLeft, ChevronRight, Folder, FolderOpen, FolderPlus, ListChecks, LockKeyhole, LockKeyholeOpen, Paperclip, Pin, PinOff, Share, SquarePen, Trash2, Users } from "lucide-react";
+import { icon } from "../components/icon";
 import { pickOpen, pickSave } from "../lib/pick";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
@@ -400,7 +401,7 @@ const NoteRow = memo(function NoteRow({
     >
       <span className="note-row-title">
         {note.locked && (
-          <LockKeyhole className="note-row-lock" size={12} strokeWidth={2.4} aria-label={t("notes.locked")} />
+          <LockKeyhole {...icon("sm")} className="note-row-lock" aria-label={t("notes.locked")} />
         )}
         <span className="note-row-name"><Found text={wordsOnly(note.title) || t("notes.newNote")} words={found} /></span>
       </span>
@@ -2026,7 +2027,7 @@ export function NotesView() {
       <aside className={`notes-folders${folderTree ? " is-tree" : ""}`} aria-label={t("notes.foldersAria")} ref={foldersRef}>
         <div className="notes-folders-scroll">
         <button className="source-row notes-folder" aria-current={folder === ALL} onClick={() => setFolder(ALL)}>
-          <FolderOpen className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
+          <FolderOpen {...icon("md")} className="notes-folder-glyph" aria-hidden="true" />
           <span className="source-name notes-folder-name">{t("notes.allICloud")}</span>
           <span className="count notes-folder-count">{counts.all || ""}</span>
         </button>
@@ -2076,7 +2077,7 @@ export function NotesView() {
                     aria-expanded={!closedFolders.has(f.guid)}
                     onClick={(e) => toggleFolder(f.guid, undefined, e.altKey)}
                   >
-                    <ChevronRight size={12} strokeWidth={2.4} aria-hidden="true" />
+                    <ChevronRight {...icon("sm")} aria-hidden="true" />
                   </button>
                 )}
                 <button
@@ -2093,9 +2094,9 @@ export function NotesView() {
                   }}
                 >
                   {sharedAs ? (
-                    <Users className="notes-folder-glyph" size={16} strokeWidth={2} aria-label={sharedAs} />
+                    <Users {...icon("md")} className="notes-folder-glyph" aria-label={sharedAs} />
                   ) : (
-                    <Folder className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
+                    <Folder {...icon("md")} className="notes-folder-glyph" aria-hidden="true" />
                   )}
                   <span className="source-name notes-folder-name" title={sharedAs ? `${f.title} (${sharedAs})` : f.title}>{f.title}</span>
                   <span className="count notes-folder-count">{counts.per.get(f.guid) || ""}</span>
@@ -2122,14 +2123,14 @@ export function NotesView() {
             aria-current={folder === TRASH_FOLDER}
             onClick={() => setFolder(TRASH_FOLDER)}
           >
-            <Trash2 className="notes-folder-glyph" size={16} strokeWidth={2} aria-hidden="true" />
+            <Trash2 {...icon("md")} className="notes-folder-glyph" aria-hidden="true" />
             <span className="source-name notes-folder-name">{t("notes.recentlyDeleted")}</span>
             <span className="count notes-folder-count">{counts.per.get(TRASH_FOLDER) || ""}</span>
           </button>
         )}
         </div>
         <button className="side-add" onClick={() => void newFolder(null)}>
-          <FolderPlus size={15} strokeWidth={2} aria-hidden="true" />
+          <FolderPlus {...icon("md")} aria-hidden="true" />
           {t("notes.newFolder")}
         </button>
         {folderMenu && (
@@ -2161,7 +2162,7 @@ export function NotesView() {
               setViewMenu({ x: r.right, y: r.bottom + 4, alignRight: true });
             }}
           >
-            <ArrowDownUp size={17} strokeWidth={2} aria-hidden="true" />
+            <ArrowDownUp {...icon("md")} aria-hidden="true" />
           </button>
           {viewMenu && (
             <RowMenu
@@ -2184,7 +2185,7 @@ export function NotesView() {
             onClick={() => void create()}
             disabled={busy || folder === TRASH_FOLDER || sharedFolder}
           >
-            <SquarePen size={18} strokeWidth={2} aria-hidden="true" />
+            <SquarePen {...icon("lg")} aria-hidden="true" />
           </button>
         </header>
         <SearchField
@@ -2279,11 +2280,11 @@ export function NotesView() {
               {scoped ? t("notes.nothingMatchesInFolder", { query: query.trim() }) : t("notes.nothingMatches", { query: query.trim() })}
             </EmptyState>
           ) : folder === TRASH_FOLDER ? (
-            <EmptyState className="notes-empty" icon={<Trash2 size={28} strokeWidth={1.5} />} title={t("empty.noNotes")}>
+            <EmptyState className="notes-empty" icon={<Trash2 {...icon("xl")} />} title={t("empty.noNotes")}>
               {t("notes.trashEmpty")}
             </EmptyState>
           ) : (
-            <EmptyState className="notes-empty" icon={<SquarePen size={28} strokeWidth={1.5} />} title={t("empty.noNotes")}>
+            <EmptyState className="notes-empty" icon={<SquarePen {...icon("xl")} />} title={t("empty.noNotes")}>
               {t("notes.emptyHint")}
             </EmptyState>
           )
@@ -2304,7 +2305,7 @@ export function NotesView() {
                 setDetail(false);
               }}
             >
-              <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+              <ChevronLeft {...icon("lg")} aria-hidden="true" />
               <span>{heading}</span>
             </button>
             <p
@@ -2331,7 +2332,7 @@ export function NotesView() {
                     title={t("notes.openInWindow")}
                     onClick={() => openInWindow(open.guid)}
                   >
-                    <AppWindow size={17} strokeWidth={2} aria-hidden="true" />
+                    <AppWindow {...icon("md")} aria-hidden="true" />
                   </button>
                 )}
                 {!inTrash && open.editable && (
@@ -2361,7 +2362,7 @@ export function NotesView() {
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => void pickAttachment()}
                       >
-                        <Paperclip size={17} strokeWidth={2} aria-hidden="true" />
+                        <Paperclip {...icon("md")} aria-hidden="true" />
                       </button>
                     )}
                     <button
@@ -2373,7 +2374,7 @@ export function NotesView() {
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => editorRef.current?.toggleChecklist()}
                     >
-                      <ListChecks size={18} strokeWidth={2} aria-hidden="true" />
+                      <ListChecks {...icon("lg")} aria-hidden="true" />
                     </button>
                     {formatAt && (
                       <FormatPanel
@@ -2407,7 +2408,7 @@ export function NotesView() {
                     onClick={() => void exportNote()}
                     disabled={body === null}
                   >
-                    <Share size={17} strokeWidth={2} aria-hidden="true" />
+                    <Share {...icon("md")} aria-hidden="true" />
                   </button>
                 )}
                 {!inTrash && !shared && (
@@ -2420,9 +2421,9 @@ export function NotesView() {
                     disabled={busy}
                   >
                     {open.pinned ? (
-                      <PinOff size={17} strokeWidth={2} aria-hidden="true" />
+                      <PinOff {...icon("md")} aria-hidden="true" />
                     ) : (
-                      <Pin size={17} strokeWidth={2} aria-hidden="true" />
+                      <Pin {...icon("md")} aria-hidden="true" />
                     )}
                   </button>
                 )}
@@ -2442,7 +2443,7 @@ export function NotesView() {
                     title={t("common.delete")}
                     onClick={() => void remove()}
                   >
-                    <Trash2 size={17} strokeWidth={2} aria-hidden="true" />
+                    <Trash2 {...icon("md")} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -2450,7 +2451,7 @@ export function NotesView() {
             {!composing && open?.locked && opened && (
               <div className="toolbar-group note-bar-actions">
                 <button className="tool has-label note-lock-now" onClick={lockNow} title={t("notes.lockNowHint")}>
-                  <LockKeyholeOpen size={16} strokeWidth={2} aria-hidden="true" />
+                  <LockKeyholeOpen {...icon("md")} aria-hidden="true" />
                   {t("notes.lockNow")}
                 </button>
               </div>
@@ -2504,7 +2505,7 @@ export function NotesView() {
                       <img className="note-adding-thumb" src={f.src} alt="" draggable={false} />
                     ) : (
                       <span className="note-adding-thumb is-file" aria-hidden="true">
-                        <Paperclip size={18} strokeWidth={2} />
+                        <Paperclip {...icon("lg")} />
                       </span>
                     )}
                     <span className="note-adding-name">{f.name}</span>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
+import { icon } from "./icon";
 import { Face } from "./Face";
 import { api, contactPhotoSrc, type AccountInfo } from "../lib/ipc";
 
@@ -77,7 +78,7 @@ export function SyncTrouble({ onOpen, app }: { onOpen: () => void; app: FooterAp
     <div className="sync-trouble">
       <span className="visually-hidden" role="status">{said}</span>
       <button className="sync-trouble-line" onClick={onOpen} title={failed ? full : t("account.notKeptNotice")}>
-        <TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" />
+        <TriangleAlert {...icon("sm")} aria-hidden="true" />
         <span>{line}</span>
       </button>
       {failed && app && (
@@ -87,7 +88,7 @@ export function SyncTrouble({ onOpen, app }: { onOpen: () => void; app: FooterAp
           title={t("library.tryAgain")}
           aria-label={`${t("library.tryAgain")}. ${full}`}
         >
-          <RotateCw size={13} strokeWidth={2.2} aria-hidden="true" />
+          <RotateCw {...icon("sm")} aria-hidden="true" />
         </button>
       )}
     </div>

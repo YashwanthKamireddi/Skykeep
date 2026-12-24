@@ -81,6 +81,7 @@ import {
   Triangle,
   Diamond,
 } from "lucide-react";
+import { icon } from "./icon";
 
 /** The icons the app's screens mark things with, by what they mean rather than how drawn. */
 export type GlyphName =
@@ -219,7 +220,7 @@ export function ListEmblem({ emblem }: { emblem: string | null | undefined }) {
 /** The glyph for Apple's named icon, drawn as every list's icon is. */
 function emblemGlyph(emblem: string | null | undefined) {
   const Icon = emblemIcon(emblem);
-  return <Icon size={16} strokeWidth={2.1} fill="none" aria-hidden="true" focusable="false" />;
+  return <Icon {...icon("md")} fill="none" aria-hidden="true" focusable="false" />;
 }
 
 export function Glyph({ name, className }: { name: GlyphName; className?: string }) {
@@ -227,8 +228,7 @@ export function Glyph({ name, className }: { name: GlyphName; className?: string
   return (
     <Icon
       className={className}
-      size={16}
-      strokeWidth={2.1}
+      {...icon("md")}
       absoluteStrokeWidth={false}
       fill={filled ? "currentColor" : "none"}
       aria-hidden="true"

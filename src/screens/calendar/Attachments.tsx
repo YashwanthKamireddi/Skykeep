@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { icon } from "../../components/icon";
 import { FileGlyph } from "../../components/FileGlyph";
 import { Spinner } from "../../components/Spinner";
 import { toast } from "../../components/Toast";
@@ -102,7 +103,7 @@ export function Attachments({ guid, editable }: {
                   title={t("calendar.attachments.remove", { name: a.name })}
                   onClick={() => remove(a)}
                 >
-                  <X size={13} strokeWidth={2} aria-hidden="true" />
+                  <X {...icon("sm")} aria-hidden="true" />
                 </button>
               )}
             </li>

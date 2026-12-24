@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { icon } from "./icon";
 import { useI18n } from "../lib/i18n";
 import { pad2, useClock } from "../lib/when";
 import { firstDayNow, onWeekStart } from "../lib/week";
@@ -238,7 +239,7 @@ export function DateField({
             <div className="day-pop-head">
               <span className="day-pop-title">{dateText(first, { month: "long", year: "numeric" })}</span>
               <button type="button" tabIndex={-1} className="icon-button small" aria-label={t("calendar.previousMonth")} onClick={() => page(-1)}>
-                <ChevronLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+                <ChevronLeft {...icon("sm")} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -249,7 +250,7 @@ export function DateField({
                 onClick={() => setMonth(null)}
               />
               <button type="button" tabIndex={-1} className="icon-button small" aria-label={t("calendar.nextMonth")} onClick={() => page(1)}>
-                <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
+                <ChevronRight {...icon("sm")} aria-hidden="true" />
               </button>
             </div>
             <div className="day-pop-grid" role="grid">
