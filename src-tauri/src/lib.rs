@@ -7642,12 +7642,6 @@ fn end(app: &tauri::AppHandle, code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
-/// What Skykeep downloaded from Apple and why, a day at a time, newest first (quince_record).
-#[tauri::command]
-fn download_record() -> Vec<quince_record::Day> {
-    quince_record::RECORD.days()
-}
-
 /// What ending Skykeep does first, however it ends — Quit, a signal, or an update restarting
 /// it: once, however many of them arrive.
 fn wind_down(app: &tauri::AppHandle) {
@@ -8431,7 +8425,6 @@ macro_rules! with_commands {
                 auth_submit_sms_code,
                 auth_sign_out,
                 account_unsent,
-                download_record,
                 search_everything,
                 apps::app_open,
                 apps::settings_open,
