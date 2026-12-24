@@ -171,7 +171,6 @@ export default function App() {
   if (phase === "library")
     return (
       <>
-        <div className="app-ground" aria-hidden="true" />
         <Library onSignOut={signOut} onShown={libraryShown} />
         <ImportSheet />
       </>
@@ -179,7 +178,6 @@ export default function App() {
 
   return (
     <div className="shell">
-      <div className="app-ground" aria-hidden="true" />
       {phase === "checking" && <StatusLine tone="pending">{t("common.checkingSession")}</StatusLine>}
       {phase === "signin" && (
         <SignIn
