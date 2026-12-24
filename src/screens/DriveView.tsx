@@ -2143,7 +2143,7 @@ export function DriveView() {
             onClose={() => setPathMenu(null)}
             entries={trail.slice(0, -1).reverse().map((crumb, back) => ({
               label: crumb.name,
-              run: () => setTrail((x) => x.slice(0, x.length - 1 - (back + 1))),
+              run: () => setTrail((x) => x.slice(0, x.length - 1 - back)),
             }))}
           />
         )}

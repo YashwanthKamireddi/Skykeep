@@ -1704,14 +1704,6 @@ export function ContactsView() {
               e.preventDefault();
               void saveDraft();
             }}
-            onKeyDown={(e) => {
-              // Escape puts the card back as it was, as Cancel does. A menu or sheet opened from
-              // here (drawn elsewhere in the page) keeps its own Escape.
-              if (e.key === "Escape" && !composing(e) && !e.defaultPrevented && e.currentTarget.contains(e.target as Node)) {
-                e.preventDefault();
-                setDraft(null);
-              }
-            }}
           >
             {/* The card's own head, its name now fields where the name was, as Contacts on
                 the Mac edits a card in place. */}

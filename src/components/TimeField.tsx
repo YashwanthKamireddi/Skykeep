@@ -80,11 +80,12 @@ export function TimeField({
       },
       letter: (type, typed) => {
         if (type !== "dayPeriod") return false;
-        const c = typed.slice(-1).toLowerCase();
-        const am = dayPeriodWord(dateParts, 9);
-        const pm = dayPeriodWord(dateParts, 21);
-        const toPm = c === "p" || pm.toLowerCase().startsWith(c);
-        const toAm = c === "a" || am.toLowerCase().startsWith(c);
+        // "p", "pm" or the clock's own word for it, as far as it is typed.
+        const want = typed.toLowerCase();
+        const am = dayPeriodWord(dateParts, 9).toLowerCase();
+        const pm = dayPeriodWord(dateParts, 21).toLowerCase();
+        const toPm = "pm".startsWith(want) || pm.startsWith(want);
+        const toAm = "am".startsWith(want) || am.startsWith(want);
         if (toPm === toAm) return false;
         keep(toPm ? (h % 12) + 12 : h % 12, m);
         return true;

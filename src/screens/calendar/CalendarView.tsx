@@ -2233,6 +2233,8 @@ export function CalendarView() {
           onCommit={commit}
           onClose={() => setDraft(null)}
           onDismiss={dismiss}
+          // Return keeps it: a new event is made even with nothing typed, "New Event", as Save made it.
+          onKeep={() => (draft.guid ? dismiss() : void save(draft, true))}
           waiting={Boolean(draft.guid && outbox.waiting.has(draft.guid))}
           // Delete, with Undo after it (iCloud keeps no bin), as Calendar's Delete key.
           onDelete={draft.guid ? () => void remove(draft.guid as string) : undefined}
@@ -4305,6 +4307,7 @@ function EventPopover({
   onCommit,
   onClose,
   onDismiss,
+  onKeep,
   onDelete,
   onNudge,
   view,
@@ -4321,6 +4324,8 @@ function EventPopover({
   onClose: () => void;
   /** Put away, keeping what was changed: Escape, Return in the title or a click outside it. */
   onDismiss: () => void;
+  /** Return in a line of text: kept and put away. */
+  onKeep: () => void;
   /** Delete pressed outside its fields. */
   onDelete?: () => void;
   onNudge?: (by: { days: number } | { minutes: number }) => void;
@@ -4455,14 +4460,14 @@ function EventPopover({
       // Return in a field keeps the event and closes the popover, as in Calendar.
       onSubmit={(e) => {
         e.preventDefault();
-        onDismiss();
+        onKeep();
       }}
       // Return in a line of text, the same: with no Save button there is nothing for the form
       // to submit by itself.
       onKeyDown={(e) => {
         if (e.key === "Enter" && !composing(e) && (e.target as HTMLElement).matches("input.cx-pop-title, input.cx-pop-line")) {
           e.preventDefault();
-          onDismiss();
+          onKeep();
         }
       }}
       // Leaving a field that was typed in finishes that change.
