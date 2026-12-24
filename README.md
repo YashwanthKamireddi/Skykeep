@@ -101,7 +101,7 @@ Or a package file from the [latest release](https://github.com/YashwanthKamiredd
 | `.rpm` (Fedora, openSUSE) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm) | `sudo dnf install ./Skykeep-linux-x86_64.rpm` |
 | AppImage (any distribution) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
 
-The AppImage updates itself; for a `.deb` or `.rpm`, install the new one over the old.
+The AppImage updates itself. A `.deb` or `.rpm` tells you when a new version is out; install the new one over the old.
 
 <details>
 <summary>Notes for Ubuntu, Fedora, openSUSE and Arch</summary>

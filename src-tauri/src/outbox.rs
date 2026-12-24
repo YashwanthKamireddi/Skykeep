@@ -277,6 +277,40 @@ fn tell_refused(app: &AppHandle, service: &'static str, report: &Report) {
             },
         );
     }
+    if !report.refused.is_empty() && !shown(app, service) {
+        notify_refused(app, service);
+    }
+}
+
+/// Whether `service`'s own window is on screen: the only place its refused changes are shown
+/// (src/lib/outbox.ts). Put away, minimised or in the tray, it is not.
+fn shown(app: &AppHandle, service: &str) -> bool {
+    app.get_webview_window(&crate::apps::label(service))
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+/// One desktop notice for a pass's refusals of `service`, opening its app. Without it, an edit
+/// Apple turned down while its window was closed, or Skykeep sat in the tray, was found only
+/// on opening that app: the person thought it saved.
+fn notify_refused(app: &AppHandle, service: &'static str) {
+    use crate::alerts::Sender;
+    use crate::words;
+    let (from, name) = match service {
+        NOTES => (Sender::Notes, &words::NOTES),
+        REMINDERS => (Sender::Reminders, &words::REMINDERS),
+        PHOTOS => (Sender::Photos, &words::PHOTOS),
+        CONTACTS => (Sender::Contacts, &words::CONTACTS),
+        CALENDAR => (Sender::Calendar, &words::CALENDAR),
+        _ => return,
+    };
+    let say = |w: &words::Word| w.get().replace("{app}", name.get());
+    crate::alerts::tell_app(
+        app,
+        from,
+        service,
+        &say(&words::NOT_SAVED_TO_ICLOUD),
+        &say(&words::OPEN_TO_TRY_AGAIN),
+    );
 }
 
 /// Whether anything waits for `service` — the answer when Apple can't be asked yet.

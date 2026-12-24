@@ -175,7 +175,9 @@ pub enum Error {
     CodeAgain,
     // A bare 503 can also mean Apple changed its sign-in requirements (#631): which step met
     // it is in [`Error::detail`], for a report.
-    #[error("Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update.")]
+    // "Check for a Skykeep update" was a dead end where Skykeep can't check (a package
+    // manager's copy): said as what the person can do wherever it came from.
+    #[error("Apple’s sign-in service is unavailable. Try again later. If this continues, Apple may have changed how sign-in works: install the newest Skykeep.")]
     SignInUnavailable { stage: &'static str },
     #[error(
         "Apple asked to wait before signing in again. Try again in a few minutes: trying \

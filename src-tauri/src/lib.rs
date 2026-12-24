@@ -3497,7 +3497,10 @@ async fn network_reach(
         accounts,
         apple: quince_auth::reachable_domains(),
         subscribed,
-        updates: if updates::this_install(&app) == updates::Install::Here {
+        updates: if matches!(
+            updates::this_install(&app),
+            updates::Install::Here | updates::Install::Download
+        ) {
             quince_auth::releases::RELEASE_HOSTS.to_vec()
         } else {
             Vec::new()
@@ -8446,6 +8449,7 @@ macro_rules! with_commands {
                 updates::update_status,
                 updates::update_check,
                 updates::update_apply,
+                updates::update_open_release,
                 updates::update_later,
                 updates::update_auto_set,
                 updates::update_typing,
