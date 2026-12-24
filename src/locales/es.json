@@ -250,7 +250,6 @@
     "updates": "Actualizaciones",
     "noUpdatesReach": "Ninguno. Esta copia de Skykeep se actualiza por el medio con el que la instalaste.",
     "githubUpdatesReachDesc": "Los servidores de versiones de GitHub, para buscar nuevas versiones de Skykeep y descargarlas. No se envía nada sobre ti.",
-    "saveDiagnosticReport": "Guardar informe de diagnóstico",
     "openSourceLicences": "Licencias de código abierto",
     "githubRepo": "Skykeep en GitHub",
     "githubRepoHint": "El código fuente, las incidencias y los debates",
@@ -291,17 +290,10 @@
     "lastName": "Apellidos",
     "manually": "Manualmente",
     "automatically": "Automáticamente",
-    "openItems": "Abrir elementos",
-    "singleClick": "Un clic",
-    "doubleClick": "Doble clic",
-    "openItemsSingle": "En Drive y Fotos, un clic abre. Ctrl + clic selecciona.",
-    "openItemsDouble": "En Drive y Fotos, un clic selecciona y un doble clic abre.",
-    "openItemsExplorerSingle": "Según la configuración del Explorador de archivos: un clic abre.",
-    "openItemsExplorerDouble": "Según la configuración del Explorador de archivos: un doble clic abre.",
-    "openItemsPlasmaSingle": "Según la configuración de Plasma: un clic abre.",
-    "openItemsPlasmaDouble": "Según la configuración de Plasma: un doble clic abre.",
     "driveFilesHeldOne": "1 archivo está abierto en otra app. Se guardará en iCloud cuando esa app lo cierre.",
-    "driveFilesHeldMany": "{count} archivos están abiertos en otra app. Se guardarán en iCloud cuando esa app los cierre."
+    "driveFilesHeldMany": "{count} archivos están abiertos en otra app. Se guardarán en iCloud cuando esa app los cierre.",
+    "apps": "Apps",
+    "appleAccount": "Cuenta de Apple"
   },
   "signin": {
     "title": "Conecta tu iCloud",

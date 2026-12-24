@@ -250,7 +250,6 @@
     "updates": "Updates",
     "noUpdatesReach": "None. This copy of Skykeep is updated by the way you installed it.",
     "githubUpdatesReachDesc": "GitHub’s release servers, to check for new versions of Skykeep and download them. Nothing about you is sent.",
-    "saveDiagnosticReport": "Save Diagnostic Report",
     "openSourceLicences": "Open-Source Licences",
     "githubRepo": "Skykeep on GitHub",
     "githubRepoHint": "The source code, issues and discussions",
@@ -291,17 +290,10 @@
     "lastName": "Last Name",
     "manually": "Manually",
     "automatically": "Automatically",
-    "openItems": "Open Items",
-    "singleClick": "Single-Click",
-    "doubleClick": "Double-Click",
-    "openItemsSingle": "In Drive and Photos, one click opens. Ctrl-click selects.",
-    "openItemsDouble": "In Drive and Photos, a click selects and a double-click opens.",
-    "openItemsExplorerSingle": "As File Explorer is set: one click opens.",
-    "openItemsExplorerDouble": "As File Explorer is set: a double-click opens.",
-    "openItemsPlasmaSingle": "As Plasma is set: one click opens.",
-    "openItemsPlasmaDouble": "As Plasma is set: a double-click opens.",
     "driveFilesHeldOne": "1 file is open in another app. It’s saved to iCloud once that app closes it.",
-    "driveFilesHeldMany": "{count} files are open in another app. They’re saved to iCloud once that app closes them."
+    "driveFilesHeldMany": "{count} files are open in another app. They’re saved to iCloud once that app closes them.",
+    "apps": "Apps",
+    "appleAccount": "Apple Account"
   },
   "signin": {
     "title": "Connect your iCloud",

@@ -250,7 +250,6 @@
     "updates": "Pembaruan",
     "noUpdatesReach": "Tidak ada. Salinan Skykeep ini diperbarui sesuai cara Anda memasangnya.",
     "githubUpdatesReachDesc": "Server rilis GitHub digunakan untuk memeriksa dan mengunduh versi baru Skykeep. Tidak ada informasi tentang Anda yang dikirim.",
-    "saveDiagnosticReport": "Simpan Laporan Diagnostik",
     "openSourceLicences": "Lisensi Sumber Terbuka",
     "githubRepo": "Skykeep di GitHub",
     "githubRepoHint": "Kode sumber, laporan masalah, dan diskusi",
@@ -291,17 +290,10 @@
     "lastName": "Nama Belakang",
     "manually": "Secara Manual",
     "automatically": "Secara Otomatis",
-    "openItems": "Buka Item",
-    "singleClick": "Klik Tunggal",
-    "doubleClick": "Klik Ganda",
-    "openItemsSingle": "Di Drive dan Foto, satu klik membuka. Ctrl-klik memilih.",
-    "openItemsDouble": "Di Drive dan Foto, satu klik memilih dan klik ganda membuka.",
-    "openItemsExplorerSingle": "Mengikuti File Explorer: satu klik membuka.",
-    "openItemsExplorerDouble": "Mengikuti File Explorer: klik ganda membuka.",
-    "openItemsPlasmaSingle": "Mengikuti Plasma: satu klik membuka.",
-    "openItemsPlasmaDouble": "Mengikuti Plasma: klik ganda membuka.",
     "driveFilesHeldOne": "1 file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya.",
-    "driveFilesHeldMany": "{count} file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya."
+    "driveFilesHeldMany": "{count} file terbuka di app lain. File akan disimpan ke iCloud setelah app itu menutupnya.",
+    "apps": "Aplikasi",
+    "appleAccount": "Akun Apple"
   },
   "signin": {
     "title": "Hubungkan akun iCloud Anda",
