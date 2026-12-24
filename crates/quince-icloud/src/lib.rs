@@ -69,6 +69,7 @@ pub mod markdown;
 pub mod mergeable;
 pub mod nextcloud;
 pub mod note_media;
+pub mod note_style;
 pub mod notes;
 pub mod occasions;
 pub mod photos;

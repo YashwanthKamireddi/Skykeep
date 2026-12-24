@@ -235,6 +235,22 @@
     <string name="notes_no_browser">Tidak ada app di ponsel ini yang dapat membuka halaman web.</string>
     <string name="notes_table">Tabel</string>
     <string name="notes_table_opens_elsewhere">Dibuka di Catatan pada iPhone, iPad, atau Mac</string>
+    <string name="notes_format">Format</string>
+    <string name="notes_style_title">Judul</string>
+    <string name="notes_style_heading">Judul bagian</string>
+    <string name="notes_style_subheading">Subjudul</string>
+    <string name="notes_style_body">Isi</string>
+    <string name="notes_style_mono">Monospace</string>
+    <string name="notes_list_bulleted">Daftar Berpoin</string>
+    <string name="notes_list_dashed">Daftar Bertanda Hubung</string>
+    <string name="notes_list_numbered">Daftar Bernomor</string>
+    <string name="notes_checklist">Daftar centang</string>
+    <string name="notes_bold">Tebal</string>
+    <string name="notes_italic">Miring</string>
+    <string name="notes_underline">Garis Bawah</string>
+    <string name="notes_strikethrough">Coret</string>
+    <string name="notes_indent">Tambah Indentasi</string>
+    <string name="notes_outdent">Kurangi Indentasi</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">Pengingat tidak dapat dibaca.</string>

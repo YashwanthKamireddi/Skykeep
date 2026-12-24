@@ -106,8 +106,8 @@ private const val EN = '\u2002'
  * drawn over that room ([Mark]); a line holding attachments is made tall enough for their cards.
  * The room is not the note's: [Room] maps every cursor position across it.
  */
-private fun noteView(text: String, runs: List<NSpan>, s: NoteStyles, cards: Map<String, Int>, density: Density): NoteView {
-  val lines = editLines(text, runs)
+private fun noteView(text: String, runs: List<NSpan>, tail: NSpan?, s: NoteStyles, cards: Map<String, Int>, density: Density): NoteView {
+  val lines = editLines(text, runs, tail)
   val at = ArrayList<Int>(); val width = ArrayList<Int>()
   val marks = ArrayList<Mark>()
   val b = AnnotatedString.Builder(text.length + 16)
@@ -210,12 +210,14 @@ private fun noteView(text: String, runs: List<NSpan>, s: NoteStyles, cards: Map<
  * A note open to read and type in at once, as Notes opens one: no switch between reading and
  * editing, so headings, lists, checklists and formatting stay as they are while typing.
  * Checklist circles tick in place; attachments show as their cards in the text. What is typed
- * takes the setting of what is just before it, as the engine saves it ([RichSpans.carry]).
+ * takes the setting of what is just before it, as the engine saves it ([RichSpans.carry]);
+ * [tail] is what the empty last line is set as when a style was chosen there before typing.
  */
 @Composable
 internal fun NoteEditor(
   value: TextFieldValue,
   runs: List<NSpan>,
+  tail: NSpan?,
   engine: AccountInterface,
   focus: FocusRequester,
   onValueChange: (TextFieldValue) -> Unit,
@@ -236,7 +238,7 @@ internal fun NoteEditor(
   val density = LocalDensity.current
   // Each attachment card's height once drawn, so its line makes exactly that much room.
   val cards = remember { mutableStateMapOf<String, Int>() }
-  val view = remember(value.text, runs, styles, cards.toMap(), density) { noteView(value.text, runs, styles, cards, density) }
+  val view = remember(value.text, runs, tail, styles, cards.toMap(), density) { noteView(value.text, runs, tail, styles, cards, density) }
   var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
   val transformation = remember(view) {
     VisualTransformation {

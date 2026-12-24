@@ -281,6 +281,22 @@
     <string name="notes_no_browser">No app on this phone opens web pages.</string>
     <string name="notes_table">Table</string>
     <string name="notes_table_opens_elsewhere">Opens in Notes on an iPhone, iPad or Mac</string>
+    <string name="notes_format">Format</string>
+    <string name="notes_style_title">Title</string>
+    <string name="notes_style_heading">Heading</string>
+    <string name="notes_style_subheading">Subheading</string>
+    <string name="notes_style_body">Body</string>
+    <string name="notes_style_mono">Monostyled</string>
+    <string name="notes_list_bulleted">Bulleted List</string>
+    <string name="notes_list_dashed">Dashed List</string>
+    <string name="notes_list_numbered">Numbered List</string>
+    <string name="notes_checklist">Checklist</string>
+    <string name="notes_bold">Bold</string>
+    <string name="notes_italic">Italic</string>
+    <string name="notes_underline">Underline</string>
+    <string name="notes_strikethrough">Strikethrough</string>
+    <string name="notes_indent">Increase Indent</string>
+    <string name="notes_outdent">Decrease Indent</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">Reminders couldn\'t be read.</string>

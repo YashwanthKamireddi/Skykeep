@@ -253,6 +253,22 @@
     <string name="notes_no_browser">Ninguna app de este teléfono abre páginas web.</string>
     <string name="notes_table">Tabla</string>
     <string name="notes_table_opens_elsewhere">Se abre en Notas en un iPhone, iPad o Mac</string>
+    <string name="notes_format">Formato</string>
+    <string name="notes_style_title">Título</string>
+    <string name="notes_style_heading">Encabezamiento</string>
+    <string name="notes_style_subheading">Subtítulo</string>
+    <string name="notes_style_body">Cuerpo</string>
+    <string name="notes_style_mono">Monoespaciado</string>
+    <string name="notes_list_bulleted">Lista con viñetas</string>
+    <string name="notes_list_dashed">Lista con guiones</string>
+    <string name="notes_list_numbered">Lista numerada</string>
+    <string name="notes_checklist">Lista de comprobación</string>
+    <string name="notes_bold">Negrita</string>
+    <string name="notes_italic">Cursiva</string>
+    <string name="notes_underline">Subrayado</string>
+    <string name="notes_strikethrough">Tachado</string>
+    <string name="notes_indent">Aumentar sangría</string>
+    <string name="notes_outdent">Disminuir sangría</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">No se han podido leer los recordatorios.</string>

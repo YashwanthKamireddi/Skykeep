@@ -3,6 +3,8 @@ package io.github.yashwanthkamireddi.skykeep.ui.notes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.quince_mobile.NFormat
+import uniffi.quince_mobile.NMark
 import uniffi.quince_mobile.NSpan
 
 /**
@@ -11,10 +13,12 @@ import uniffi.quince_mobile.NSpan
  * jump the moment the save was read back, or the screen would show a note that isn't the one saved.
  */
 class RichSpansTest {
-  private fun run(length: Int, style: Int? = null, checked: Boolean? = null, bold: Boolean = false) = NSpan(
-    start = 0u, length = length.toUInt(), style = style?.toUInt(), indent = 0u, checked = checked,
-    bold = bold, italic = false, underline = false, strike = false, link = null, attachment = null, quote = false, emphasis = null,
+  private fun run(length: Int, style: Int? = null, checked: Boolean? = null, bold: Boolean = false, indent: Int = 0, attachment: String? = null, link: String? = null) = NSpan(
+    start = 0u, length = length.toUInt(), style = style?.toUInt(), indent = indent.toUInt(), checked = checked,
+    bold = bold, italic = false, underline = false, strike = false, link = link, attachment = attachment, quote = false, emphasis = null,
   )
+
+  private fun style(s: Int?) = listOf(NFormat.Style(s?.toUInt()))
 
   /** Each character's (style, checked, bold), for comparing what sets what. */
   private fun each(runs: List<NSpan>) = runs.flatMap { r -> List(r.length.toInt()) { Triple(r.style?.toInt(), r.checked, r.bold) } }
@@ -78,5 +82,89 @@ class RichSpansTest {
     val room = Room(intArrayOf(0, 2), intArrayOf(2, 2))
     assertEquals(listOf(2, 3, 6, 7), (0..3).map(room::shown))
     assertEquals(listOf(0, 0, 0, 1, 2, 2, 2, 3), (0..7).map(room::original))
+  }
+
+  // The format bar's changes, set on screen exactly as the engine sets them
+  // (quince-icloud note_style::restyle; the same cases as its tests).
+
+  @Test fun aStyleSetsTheWholeLineWithItsNewlineAndOnlyIt() {
+    val out = RichSpans.format("Groceries\nMilk\nEggs", listOf(run(19)), 12, 12, style(Para.CHECK))!!
+    val units = each(out)
+    assertTrue(units.subList(0, 10).all { it.first == null })
+    assertTrue(units.subList(10, 15).all { it == Triple(Para.CHECK, false, false) })
+    assertTrue(units.subList(15, 19).all { it.first == null })
+    startsCounted(out)
+  }
+
+  @Test fun aSelectionEndingPastANewlineStopsAtThatLine() {
+    val units = each(RichSpans.format("One\nTwo\nThree", listOf(run(13)), 0, 4, style(Para.TITLE))!!)
+    assertTrue(units.subList(0, 4).all { it.first == Para.TITLE })
+    assertTrue(units.subList(4, 13).all { it.first == null })
+  }
+
+  @Test fun aTickIsKeptThroughAChecklistRestyleAndDroppedOutOfOne() {
+    val item = run(5, style = Para.CHECK, checked = true, indent = 2)
+    assertEquals(listOf(item), RichSpans.format("Milk\n", listOf(item), 0, 0, style(Para.CHECK)))
+    val bulleted = RichSpans.format("Milk\n", listOf(item), 0, 0, style(Para.BULLET))!!.single()
+    assertEquals(Triple(Para.BULLET, null as Boolean?, 2u), Triple(bulleted.style?.toInt(), bulleted.checked, bulleted.indent))
+    val body = RichSpans.format("Milk\n", listOf(item), 0, 0, style(null))!!.single()
+    assertEquals(Triple(null as Int?, null as Boolean?, 0u), Triple(body.style?.toInt(), body.checked, body.indent))
+  }
+
+  @Test fun marksReachLettersOnlyAndLeaveAttachmentsAsTheyWere() {
+    val text = "ab\u2028c\uFFFC\nd"
+    val picture = run(1, attachment = "Media/1")
+    val runs = listOf(run(4), picture, run(2))
+    val out = RichSpans.format(text, runs, 0, 7, listOf(NFormat.Mark(NMark.BOLD, true)))!!
+    assertEquals(listOf(true, true, false, true, false, false, true), each(out).map { it.third })
+    assertEquals(listOf("Media/1"), out.mapNotNull { it.attachment })
+    assertEquals(1u, out.single { it.attachment != null }.length)
+    val back = RichSpans.format(text, out, 0, 7, listOf(NFormat.Mark(NMark.BOLD, false)))!!
+    assertEquals(runs.map { it.copy(start = 0u) }, back.map { it.copy(start = 0u) })
+  }
+
+  @Test fun indentStaysBetweenNoneAndTheMost() {
+    val line = listOf(run(3, style = Para.BULLET))
+    assertEquals(0u, RichSpans.format("Ada", line, 1, 1, listOf(NFormat.Indent(-1)))!!.single().indent)
+    assertEquals(Para.MAX_INDENT.toUInt(), RichSpans.format("Ada", line, 1, 1, listOf(NFormat.Indent(20)))!!.single().indent)
+  }
+
+  @Test fun theEmptyLastLineWaitsForWhatIsTyped() {
+    assertEquals(listOf(run(5)), RichSpans.format("Milk\n", listOf(run(5)), 5, 5, style(Para.CHECK)))
+    assertTrue(RichSpans.onEmptyLastLine("Milk\n", 5, 5))
+    assertTrue(RichSpans.onEmptyLastLine("", 0, 0))
+    // A checklist chosen there shows its circle before anything is typed, and the bar says so.
+    val typing = Typing(para = style(Para.CHECK))
+    val tail = RichSpans.tail("Milk\n", listOf(run(5)), typing)
+    assertEquals(Para.CHECK, editLines("Milk\n", listOf(run(5)), tail).last().para?.style?.toInt())
+    assertEquals(Para.CHECK, RichSpans.formatAt("Milk\n", listOf(run(5)), 5, 5, typing).style)
+  }
+
+  @Test fun theBarShowsTheFormatAtTheCursor() {
+    // "Plan" a title; "Buy milk" a checklist item with "milk" bold.
+    val runs = listOf(run(5, style = Para.TITLE), run(4, style = Para.CHECK, checked = false), run(4, style = Para.CHECK, checked = false, bold = true), run(1, style = Para.CHECK, checked = false))
+    val text = "Plan\nBuy milk\n"
+    assertEquals(Para.TITLE, RichSpans.formatAt(text, runs, 2, 2, Typing()).style)
+    val inMilk = RichSpans.formatAt(text, runs, 11, 11, Typing())
+    assertEquals(Para.CHECK, inMilk.style)
+    assertTrue(inMilk.bold)
+    // Just after "Buy ": what is typed there is not bold.
+    assertTrue(!RichSpans.formatAt(text, runs, 9, 9, Typing()).bold)
+    // B tapped with nothing selected: kept for what is typed next.
+    assertTrue(RichSpans.formatAt(text, runs, 9, 9, Typing(marks = mapOf(NMark.BOLD to true))).bold)
+    // A selection is bold only when all its letters are.
+    assertTrue(RichSpans.formatAt(text, runs, 9, 13, Typing()).bold)
+    assertTrue(!RichSpans.formatAt(text, runs, 5, 13, Typing()).bold)
+  }
+
+  /** Text typed with a mark kept for it: carried as the engine carries it, then the mark set on just what was typed. */
+  @Test fun typingWithAKeptMarkSetsItOnWhatIsTyped() {
+    val before = "Hi "
+    val runs = listOf(run(3))
+    val after = "Hi there"
+    val carried = RichSpans.carry(before, runs, after)
+    val (at, _, inserted) = RichSpans.change(before, after)
+    val out = RichSpans.format(after, carried, at, at + inserted, Typing(marks = mapOf(NMark.BOLD to true)).formats)!!
+    assertEquals(listOf(false, false, false, true, true, true, true, true), each(out).map { it.third })
   }
 }

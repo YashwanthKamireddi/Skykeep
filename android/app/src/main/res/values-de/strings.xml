@@ -244,6 +244,22 @@
     <string name="notes_no_browser">Keine App auf diesem Telefon öffnet Webseiten.</string>
     <string name="notes_table">Tabelle</string>
     <string name="notes_table_opens_elsewhere">Öffnet sich in Notizen auf einem iPhone, iPad oder Mac</string>
+    <string name="notes_format">Format</string>
+    <string name="notes_style_title">Titel</string>
+    <string name="notes_style_heading">Überschrift</string>
+    <string name="notes_style_subheading">Unterüberschrift</string>
+    <string name="notes_style_body">Textkörper</string>
+    <string name="notes_style_mono">Nichtproportional</string>
+    <string name="notes_list_bulleted">Aufzählungsliste</string>
+    <string name="notes_list_dashed">Strichliste</string>
+    <string name="notes_list_numbered">Nummerierte Liste</string>
+    <string name="notes_checklist">Checkliste</string>
+    <string name="notes_bold">Fett</string>
+    <string name="notes_italic">Kursiv</string>
+    <string name="notes_underline">Unterstrichen</string>
+    <string name="notes_strikethrough">Durchgestrichen</string>
+    <string name="notes_indent">Einzug vergrößern</string>
+    <string name="notes_outdent">Einzug verkleinern</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">Erinnerungen konnten nicht gelesen werden.</string>

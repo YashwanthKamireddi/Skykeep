@@ -1,5 +1,7 @@
 package io.github.yashwanthkamireddi.skykeep.ui.notes
 
+import uniffi.quince_mobile.NFormat
+import uniffi.quince_mobile.NMark
 import uniffi.quince_mobile.NSpan
 
 /** Notes' paragraph styles, as the engine numbers them (NSpan.style). */
@@ -7,11 +9,16 @@ internal object Para {
   const val TITLE = 0
   const val HEADING = 1
   const val SUBHEADING = 2
+  /** Body as Apple sometimes stores it; none is body too. */
+  const val BODY = 3
   const val MONO = 4
   const val BULLET = 100
   const val DASH = 101
   const val NUMBER = 102
   const val CHECK = 103
+
+  /** How far in a line goes, as the engine allows (note_style::MAX_INDENT). */
+  const val MAX_INDENT = 8
 
   fun isList(style: Int?) = style == BULLET || style == DASH || style == NUMBER || style == CHECK
 }
@@ -133,6 +140,121 @@ internal object RichSpans {
     return out.map { r -> r.copy(start = at).also { at += r.length } }
   }
 
+  /**
+   * [runs] over [text] with [formats] set over `start..end`, as the engine sets them
+   * (quince-icloud `note_style::restyle`), shown at once before the engine's own answer is read
+   * back. Paragraph changes reach every line the stretch touches, newline included; marks reach
+   * its letters only, never a newline, a line break or an attachment. Null when [runs] don't
+   * cover [text].
+   */
+  fun format(text: String, runs: List<NSpan>, start: Int, end: Int, formats: List<NFormat>): List<NSpan>? {
+    val total = text.length
+    if (runs.sumOf { it.length.toInt() } != total) return null
+    if (total == 0) return emptyList()
+    val s = minOf(start, end).coerceIn(0, total)
+    val e = maxOf(start, end).coerceIn(0, total)
+    val each = ArrayList<NSpan>(total)
+    for (r in runs) repeat(r.length.toInt()) { each.add(r.copy(start = 0u, length = 1u)) }
+    if (formats.any { it !is NFormat.Mark }) {
+      val last = if (e > s) e - 1 else s
+      var at = lineStart(text, s)
+      val to = if (last < total) lineEnd(text, last) else total
+      while (at < to) {
+        val stop = lineEnd(text, at)
+        // A line's setting is its last character's (its newline), as Apple reads it.
+        var p = each[stop - 1]
+        for (f in formats) p = when (f) {
+          is NFormat.Style -> restyled(p, f.style?.toInt())
+          is NFormat.Indent -> p.copy(indent = (p.indent.toInt() + f.by).coerceIn(0, Para.MAX_INDENT).toUInt())
+          is NFormat.Mark -> p
+        }
+        for (i in at until stop) each[i] = each[i].copy(style = p.style, indent = p.indent, checked = p.checked, quote = p.quote)
+        at = stop
+      }
+    }
+    for (f in formats) {
+      if (f !is NFormat.Mark) continue
+      for (i in s until e) {
+        if (!isLetter(text[i])) continue
+        each[i] = when (f.mark) {
+          NMark.BOLD -> each[i].copy(bold = f.on)
+          NMark.ITALIC -> each[i].copy(italic = f.on)
+          NMark.UNDERLINE -> each[i].copy(underline = f.on)
+          NMark.STRIKE -> each[i].copy(strike = f.on)
+        }
+      }
+    }
+    return merged(each)
+  }
+
+  /** A line set in [style]: a checklist item keeps its tick (a new one is unticked); out of a list it is not indented. */
+  private fun restyled(p: NSpan, style: Int?) = p.copy(
+    style = style?.toUInt(),
+    checked = if (style == Para.CHECK) (if (p.style?.toInt() == Para.CHECK) p.checked ?: false else false) else null,
+    indent = if (Para.isList(style)) p.indent else 0u,
+  )
+
+  /** A character marks reach: not a newline, a line break or an attachment's. */
+  private fun isLetter(c: Char) = c != '\n' && c != '\u2028' && c != ATTACHMENT
+
+  /** Where the line holding [at] starts. */
+  fun lineStart(text: String, at: Int) = if (at <= 0) 0 else text.lastIndexOf('\n', at - 1) + 1
+
+  /** Where the line holding [at] ends: just past its newline, or at the end of the text. */
+  fun lineEnd(text: String, at: Int) = text.indexOf('\n', at).let { if (it < 0) text.length else it + 1 }
+
+  /** Whether the cursor is on an empty last line, which has no character to hold a style until one is typed. */
+  fun onEmptyLastLine(text: String, start: Int, end: Int) =
+    start == end && start == text.length && (text.isEmpty() || text.last() == '\n')
+
+  /**
+   * The setting the empty last line shows, and what is typed there takes, with [typing]'s line
+   * changes laid on: none when there are none (it shows the line before's, as typing carries it).
+   */
+  fun tail(text: String, runs: List<NSpan>, typing: Typing): NSpan? {
+    if (typing.para.isEmpty()) return null
+    val base = (if (text.isEmpty()) null else runs.lastOrNull())?.copy(start = 0u, length = 1u) ?: plain(1)
+    return format("x", listOf(base), 0, 1, typing.para)?.singleOrNull()
+  }
+
+  /** The lines the stretch `start..end` touches, as [format] reaches them. */
+  fun linesTouched(text: String, runs: List<NSpan>, start: Int, end: Int, tail: NSpan? = null): List<EditLine> {
+    val s = minOf(start, end); val e = maxOf(start, end)
+    val from = lineStart(text, s)
+    val to = lineStart(text, if (e > s) e - 1 else s)
+    return editLines(text, runs, tail).filter { it.start in from..to }
+  }
+
+  /** The formatting where the cursor is, or across what is selected, as the format bar shows it. */
+  fun formatAt(text: String, runs: List<NSpan>, start: Int, end: Int, typing: Typing): FormatAt {
+    val s = minOf(start, end).coerceIn(0, text.length)
+    val e = maxOf(start, end).coerceIn(0, text.length)
+    val tail = tail(text, runs, typing)
+    val para = linesTouched(text, runs, s, s, tail).firstOrNull()?.para
+    fun has(mark: NMark, of: NSpan) = when (mark) { NMark.BOLD -> of.bold; NMark.ITALIC -> of.italic; NMark.UNDERLINE -> of.underline; NMark.STRIKE -> of.strike }
+    fun on(mark: NMark): Boolean {
+      if (s == e) {
+        typing.marks[mark]?.let { return it }
+        // What is typed takes the setting just before it, as the engine carries it.
+        val r = runAt(runs, if (s > 0) s - 1 else 0)?.let { runs[it] } ?: return false
+        return has(mark, r)
+      }
+      var any = false
+      var at = 0
+      for (r in runs) {
+        val from = maxOf(at, s); val to = minOf(at + r.length.toInt(), e)
+        for (i in from until to) if (isLetter(text[i])) { if (!has(mark, r)) return false; any = true }
+        at += r.length.toInt()
+      }
+      return any
+    }
+    return FormatAt(
+      style = para?.style?.toInt()?.takeIf { it != Para.BODY },
+      indent = para?.indent?.toInt() ?: 0,
+      bold = on(NMark.BOLD), italic = on(NMark.ITALIC), underline = on(NMark.UNDERLINE), strike = on(NMark.STRIKE),
+    )
+  }
+
   private fun alike(a: NSpan, b: NSpan) = a.copy(start = 0u, length = 0u) == b.copy(start = 0u, length = 0u)
 
   private fun plain(length: Int) = NSpan(
@@ -141,11 +263,29 @@ internal object RichSpans {
   )
 }
 
+/**
+ * What is typed next takes when nothing is selected, as Notes keeps it: B, I, U or S tapped with
+ * the cursor in the text, and a style chosen on the empty last line, which has no character to
+ * hold one yet. Let go of when the cursor moves.
+ */
+internal data class Typing(val marks: Map<NMark, Boolean> = emptyMap(), val para: List<NFormat> = emptyList()) {
+  val isEmpty get() = marks.isEmpty() && para.isEmpty()
+  val formats: List<NFormat> get() = para + marks.map { (m, on) -> NFormat.Mark(m, on) }
+}
+
+/** The formatting at the cursor, as the format bar shows it: the line's style (none is body), its indent, the marks. */
+internal data class FormatAt(val style: Int?, val indent: Int, val bold: Boolean, val italic: Boolean, val underline: Boolean, val strike: Boolean) {
+  fun has(mark: NMark) = when (mark) { NMark.BOLD -> bold; NMark.ITALIC -> italic; NMark.UNDERLINE -> underline; NMark.STRIKE -> strike }
+}
+
 /** One line of a note as the editor draws it: where it is, its paragraph's setting, its list number. */
 internal class EditLine(val start: Int, val end: Int, val para: NSpan?, val number: Int)
 
-/** A note's lines, each with the run that sets its first character (its paragraph's setting). */
-internal fun editLines(text: String, runs: List<NSpan>): List<EditLine> {
+/**
+ * A note's lines, each with the run that sets its first character (its paragraph's setting).
+ * [tail]: what the empty last line is set as, when a style was chosen there before typing.
+ */
+internal fun editLines(text: String, runs: List<NSpan>, tail: NSpan? = null): List<EditLine> {
   val out = ArrayList<EditLine>()
   var ri = 0
   var runStart = 0
@@ -157,7 +297,7 @@ internal fun editLines(text: String, runs: List<NSpan>): List<EditLine> {
     while (ri < runs.size && runStart + runs[ri].length.toInt() <= at) { runStart += runs[ri].length.toInt(); ri++ }
     // An empty last line has no character of its own yet: it shows the setting the first one
     // typed will take (the break before it), so Return on a checklist item shows the next circle.
-    val para = runs.getOrNull(ri) ?: if (at > 0 && at == text.length) runs.lastOrNull() else null
+    val para = runs.getOrNull(ri) ?: (if (at == text.length) tail else null) ?: if (at > 0 && at == text.length) runs.lastOrNull() else null
     numbered = if (para?.style?.toInt() == Para.NUMBER) numbered + 1 else 0
     out.add(EditLine(at, end, para, numbered))
     if (nl < 0) break
