@@ -145,7 +145,7 @@ await page.waitForTimeout(200);
 const calls = await page.evaluate(() => window.__trashCalls);
 ok(JSON.stringify(calls) === JSON.stringify([["drive_put_back", "FILE::t1"], ["drive_delete_forever", "FILE::t2"]]),
   `each went to Apple once, as asked  ${JSON.stringify(calls)}`);
-ok((await page.getByText("Nothing in Recently Deleted.").count()) === 1, "and an empty Recently Deleted says so");
+ok((await page.locator(".empty-state-title", { hasText: "No Items" }).count()) === 1, "and an empty Recently Deleted says so");
 await b.close();
 return failures;
 }

@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { RotateCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { RotateCw, TriangleAlert } from "lucide-react";
 import { Face } from "./Face";
 import { api, contactPhotoSrc, type AccountInfo } from "../lib/ipc";
 
@@ -19,10 +19,9 @@ export function useNotKept(): boolean {
   }, [report]);
   return notKept;
 }
-import { freshness, useServiceState, useSync } from "../lib/sync";
+import { useServiceState, useSync } from "../lib/sync";
 import { useI18n } from "../lib/i18n";
 import { shortFailure } from "../lib/failureWords";
-import { useTick } from "../lib/inUse";
 
 /** "Asha Rao" → "AR"; an address → its first letter. */
 function initialsOf(name: string): string {
@@ -45,116 +44,52 @@ export function AccountAvatar({ account, large }: { account: AccountInfo | null;
   );
 }
 
-/** The app in front, as the account's footer speaks for it: its sync service and its name. */
+/** The app whose window this is: its sync service and its name. */
 type FooterApp = { service: string; name: string };
 
 /**
- * The account at the foot of the sidebar — who is signed in and how fresh their iCloud is —
- * and the way into Settings, as System Settings puts the account at the head of its list.
- *
- * With an app in front it speaks for that app, as Mail's footer does for its mailboxes: how
- * fresh that app is, and a quiet control to update it alone. In Settings it speaks for the
- * whole account.
+ * What goes wrong with an app's sync, said at the foot of its sidebar only while it is wrong, as
+ * a Mac's apps say nothing of their account until something needs attention. The account
+ * footer that stood there in every app repeated "Updated just now" six times; this is what is
+ * left of it: the app's update that failed, in red, with a button to try again, or a sign-in
+ * that no keyring keeps. Its words open Settings in Skykeep's window, where the whole account
+ * is. A session Apple signed out is said by a toast over the content (App.tsx).
  */
-export function AccountCard({ current, onOpen, app }: { current: boolean; onOpen: () => void; app?: FooterApp | null }) {
+export function SyncTrouble({ onOpen, app }: { onOpen: () => void; app: FooterApp | null }) {
   const words = useI18n();
   const { t } = words;
-  const [account, setAccount] = useState<AccountInfo | null>(null);
-  const { report, syncing, error, refreshService, refresh: refreshAll } = useSync();
+  const { refreshService } = useSync();
   const notKept = useNotKept();
   const own = useServiceState(app?.service ?? "");
-  // "Updated just now" has to become "2 min ago" without anything else happening. Only while
-  // the window can be seen: hidden, it moves on once, as it comes back.
-  const now = useTick(30_000);
-  useEffect(() => {
-    api.accountInfo().then(setAccount, () => {});
-  }, []);
-  let failed: boolean;
-  let working: boolean;
-  let status: string;
-  // The whole sentence, naming the app: the sidebar has room for its short form only, as
-  // Mail's footer says "Updated Just Now" under the mailbox it is plainly about.
-  let full: string | undefined;
-  if (app) {
-    failed = own.failure !== null && !own.working;
-    working = own.working;
-    status = working
-      ? t("common.updating")
-      : failed
-        ? shortFailure(words, own.failure)
-        : own.unavailable
-          ? t("sync.notAvailable")
-          : freshness(words, own.lastSyncedAt, now);
-    full = working
-      ? t("sync.appUpdating", { name: app.name })
-      : failed
-        ? t("sync.appFailed", { name: app.name, reason: own.failure ?? "" })
-        : own.unavailable
-          ? t("sync.appUnavailable", { name: app.name })
-          : `${app.name} ${status.replace(/^\w/, (c) => c.toLowerCase())}`;
-  } else {
-    failed = !!(error || report?.services.some((s) => s.outcome === "failed"));
-    working = syncing;
-    status = syncing ? t("sync.syncing") : failed ? t("sync.someThingsFailed") : freshness(words, report?.asOf ?? null, now);
-  }
-  // Nothing synced yet, or the service is not there: the dot does not say all is well.
-  const idle = app ? own.unavailable || own.lastSyncedAt === null : !report?.asOf;
-  // The first name, as the menu bar greets someone: a full name did not fit the sidebar and
-  // ended in "…". Settings shows it whole.
-  const name = account?.name?.split(/\s+/)[0] ?? account?.email ?? t("account.settings");
-  // Two quiet lines, each one thing, as Mail's sidebar ends: how fresh this app is — the line
-  // itself the control that updates it, its dot turning while it does — and below it who is
-  // signed in, the way into Settings.
-  const asked = useRef(false);
-  const refresh = () => {
-    asked.current = true;
-    void (app ? refreshService(app.service, true) : refreshAll(true));
-  };
-  // Said aloud, politely: how an update someone asked for ended, and any update that newly
-  // failed. The routine updates in the background are left unsaid — a line every few minutes
-  // would talk over whatever is being read.
+  const failed = app !== null && own.failure !== null && !own.working;
+  const full = failed && app ? t("sync.appFailed", { name: app.name, reason: own.failure ?? "" }) : "";
+  // Said aloud, politely, the moment an update newly fails; the routine updates that pass are
+  // left unsaid, so a line every few minutes never talks over what is being read.
   const [said, setSaid] = useState("");
-  const was = useRef({ working, failed });
-  // The words of the moment it ended.
-  const sayEnded = useEffectEvent((before: { working: boolean; failed: boolean }) => {
-    if ((before.working && asked.current) || (failed && !before.failed)) {
-      asked.current = false;
-      setSaid(full ?? status);
-    }
-  });
+  const was = useRef(failed);
   useEffect(() => {
-    const before = was.current;
-    was.current = { working, failed };
-    if (!working) sayEnded(before);
-  }, [working, failed]);
-  // One card, as a Mac draws the account at the foot of a sidebar: the picture, the name, and
-  // under it how fresh this app is. The card opens Settings; the round button beside it
-  // updates now. Updating, a thin ring turns around the picture (a transform only, drawn by
-  // the compositor); in trouble, the line says what went wrong in red and a badge sits on the
-  // picture.
-  const state = failed ? "trouble" : working ? "working" : idle ? "idle" : "clean";
+    if (failed && !was.current) setSaid(full);
+    was.current = failed;
+  }, [failed, full]);
+  if (!failed && !notKept) return <span className="visually-hidden" role="status">{said}</span>;
+  const line = failed ? shortFailure(words, own.failure) : t("account.notSaved");
   return (
-    <div className={`account-card is-${state}`}>
+    <div className="sync-trouble">
       <span className="visually-hidden" role="status">{said}</span>
-      <button className="sidebar-account" aria-current={current} onClick={onOpen} title={notKept ? t("account.notKeptNotice") : `${full ?? status} · Skykeep`}>
-        <span className="account-ring" aria-hidden="true">
-          <AccountAvatar account={account} />
-        </span>
-        <span className="account-lines">
-          <span className="sidebar-account-name">{name}</span>
-          <span className="account-status">{notKept ? t("account.notSaved") : status}</span>
-        </span>
+      <button className="sync-trouble-line" onClick={onOpen} title={failed ? full : t("account.notKeptNotice")}>
+        <TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" />
+        <span>{line}</span>
       </button>
-      <button
-        className="account-update"
-        onClick={refresh}
-        disabled={working}
-        aria-busy={working}
-        title={working ? full ?? status : t("common.updateNow")}
-        aria-label={working ? full ?? status : `${t("common.updateNow")}. ${full ?? status}`}
-      >
-        <RotateCw size={14} strokeWidth={2.2} aria-hidden="true" />
-      </button>
+      {failed && app && (
+        <button
+          className="icon-button small round"
+          onClick={() => void refreshService(app.service, true)}
+          title={t("library.tryAgain")}
+          aria-label={`${t("library.tryAgain")}. ${full}`}
+        >
+          <RotateCw size={13} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

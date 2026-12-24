@@ -6,7 +6,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--folders-w, var(--source-w)) var(--list-w, minmax(250px, 320px)) minmax(0, 1fr);
+  grid-template-columns: calc(var(--folders-w, var(--source-w)) + var(--split-gutter)) var(--list-w, minmax(250px, 320px)) minmax(0, 1fr);
   position: relative;
 }
 /* The folders' edge, dragged to make them wider or narrower, as on the Mac; a double-click
@@ -38,7 +38,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 0 10px;
+  padding: 0 10px 0 0;
   border-right: var(--hairline) solid var(--separator);
 }
 
@@ -69,7 +69,7 @@
   border: 0; background: none; font-family: inherit; line-height: inherit; letter-spacing: inherit;
   text-align: left; cursor: default;
 }
-.notes-section-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.notes-section-fold:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: 6px; }
 .notes-section-name { flex: 1; min-width: 0; }
 .notes-section-chevron { width: 12px; height: 12px; color: var(--text-3); transition: transform var(--motion-small) var(--motion-ease-out); }
 .notes-section-fold[aria-expanded="true"] .notes-section-chevron { transform: rotate(90deg); }
@@ -85,7 +85,7 @@
   width: 100%;
   padding: 8px 10px 9px;
   border: 0;
-  border-radius: calc(var(--r-row) + 1px);
+  border-radius: calc(var(--r-field) + 1px);
   background: none;
   color: var(--text);
   font: inherit;
@@ -96,16 +96,16 @@
    below it, as in Notes. */
 .note-row + .note-row:not([aria-selected="true"], [aria-selected="true"] + .note-row) {
   box-shadow: inset 0 1px 0 var(--separator);
-  border-radius: 0 0 calc(var(--r-row) + 1px) calc(var(--r-row) + 1px);
+  border-radius: 0 0 calc(var(--r-field) + 1px) calc(var(--r-field) + 1px);
 }
 .note-row:hover { background: var(--fill-hover); }
-/* The selection, as Notes draws it: the whole row in the Notes yellow, its words in ink, while
-   the list has focus; the neutral fill once focus is elsewhere — in the note being written, say.
+/* The selection: the whole row in the control accent, its words in white, while the list has
+   focus (Notes' yellow is for its glyphs and checklist marks); the neutral fill once focus is elsewhere — in the note being written, say.
    A bar at the row's leading edge is no part of the Mac's look. */
 .note-row[aria-selected="true"] { background: var(--fill-selected); box-shadow: none; }
-.note-rows:focus-within .note-row[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
-.note-rows:focus-within .note-row[aria-selected="true"] :is(.note-row-when, .note-row-lock) { color: var(--on-accent); }
-.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: var(--on-accent-2); }
+.note-rows:focus-within .note-row[aria-selected="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
+.note-rows:focus-within .note-row[aria-selected="true"] :is(.note-row-when, .note-row-lock) { color: var(--control-accent-on); }
+.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: color-mix(in srgb, var(--control-accent-on) 88%, transparent); }
 .note-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .note-row-title {
   display: flex;
@@ -278,7 +278,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 /* A ticked item: an amber disc, its check in the ink (9.4:1; white on amber is 2:1). */
 .nf-check.is-done .nf-circle {
-  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5 9.3l2.7 2.7L13 6.6' fill='none' stroke='%23151a22' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/18px 18px no-repeat, var(--accent);
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5 9.3l2.7 2.7L13 6.6' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/18px 18px no-repeat, var(--accent);
   -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><circle cx='9' cy='9' r='9'/></svg>"); mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><circle cx='9' cy='9' r='9'/></svg>");
 }
 .nf-check.is-done > span:last-child { color: var(--text-3); }
@@ -346,7 +346,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
   cursor: pointer;
 }
 .note-rich .nf-p[data-style="103"][data-checked="true"]::before {
-  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5 9.3l2.7 2.7L13 6.6' fill='none' stroke='%23151a22' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/18px 18px no-repeat, var(--accent);
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5 9.3l2.7 2.7L13 6.6' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/18px 18px no-repeat, var(--accent);
   -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><circle cx='9' cy='9' r='9'/></svg>"); mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><circle cx='9' cy='9' r='9'/></svg>");
 }
 .note-rich .nf-p[data-style="103"][data-checked="true"] { color: var(--text-3); }
@@ -462,7 +462,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 /* A table's cells, edited in place: a typed cell is a quiet field that lights when it is the
    one being typed in; one Apple refused flashes red while it goes back. */
 .nf-cell-edit { outline: none; min-height: 1.4em; border-radius: 3px; cursor: text; }
-.nf-cell-edit:focus { box-shadow: 0 0 0 2px var(--accent-ring); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.nf-cell-edit:focus { box-shadow: 0 0 0 2px var(--control-accent-ring); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .nf-cell-edit.is-saving { opacity: 0.7; }
 .nf-cell-edit.is-refused { box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 55%, transparent); }
 .nf-cell-empty { color: var(--text-3); height: 1.4em; }
@@ -549,12 +549,12 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .note-rich .ProseMirror-selectednode { outline: none; }
 .note-rich .nf-attachment.ProseMirror-selectednode:not(.is-image):not(.is-table) > *,
 .note-rich .nf-attachment.ProseMirror-selectednode.is-image img {
-  outline: 2px solid var(--accent-strong); outline-offset: 2px; border-radius: 6px;
+  outline: 2px solid var(--control-accent-strong); outline-offset: 2px; border-radius: 6px;
 }
 /* A table chosen whole: its own frame takes the accent, as the phone rings a chosen table —
    drawn on the frame itself, so the scroll box round it can never cut it to one edge. */
 .note-rich .nf-attachment.is-table.ProseMirror-selectednode > .nf-table {
-  box-shadow: inset 0 0 0 var(--hairline) var(--accent-strong), 0 0 0 1px var(--accent-strong);
+  box-shadow: inset 0 0 0 var(--hairline) var(--control-accent-strong), 0 0 0 1px var(--control-accent-strong);
 }
 .nf-file-meta.is-trouble { color: var(--danger); white-space: normal; }
 /* Opening: answered at once, dimmed in place (no motion), until the other app has it. */
@@ -623,7 +623,6 @@ textarea.note-title::placeholder { color: var(--text-3); }
 
 /* An empty list says so in the middle of the pane, not under an empty scroller at its foot. */
 .note-rows:empty { display: none; }
-.notes-list > .notes-empty { flex: 1; justify-content: center; padding-bottom: 18vh; }
 /* A note pane too narrow for the date beside its tools leaves the date out rather than cut it
    to "Septe…"; the list beside it says when, too. "Saving…" and "Waiting to sync" always show. */
 .note-body { container-type: inline-size; }

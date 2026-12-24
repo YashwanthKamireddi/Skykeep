@@ -3312,6 +3312,34 @@ export function PhotosView() {
   useLayoutEffect(() => {
     awayRef.current = away;
   });
+  /** The order's choices, as the Sort button and the narrow window's More menu offer them. */
+  const sortEntries = (now: Sort): MenuEntry[] => [
+    { label: t("photos.dateCaptured"), checked: now.by === "taken", run: () => chooseSort({ ...now, by: "taken" }) },
+    { label: t("photos.dateAdded"), checked: now.by === "added", run: () => chooseSort({ ...now, by: "added" }) },
+    null,
+    // Both open on the newest photos: the second line says which end they are at, as the names
+    // alone read like what is shown first (#187).
+    { label: t("photos.newestFirst"), detail: t("photos.newestAtTop"), checked: !now.oldest, run: () => chooseSort({ ...now, oldest: false }) },
+    { label: t("photos.oldestFirst"), detail: t("photos.newestAtBottom"), checked: now.oldest, run: () => chooseSort({ ...now, oldest: true }) },
+  ];
+  /** The toolbar's controls a narrow window has no room for, in its More menu: the same ones,
+   *  in the same order, each offered only where its button would be. Go to a Month opens its
+   *  picker under the More button (`from`). */
+  const overflowEntries = (from: DOMRect): MenuEntry[] => {
+    const out: MenuEntry[] = [];
+    if (!away) out.push({ label: fit ? t("photos.showSquare") : t("photos.showWhole"), run: toggleFit });
+    if (sort) out.push({ label: t("photos.sort"), submenu: sortEntries(sort) });
+    if (monthCovers.length > 1 && !away) out.push({ label: t("photos.goToMonth"), run: () => setJumping(from) });
+    const zooms: MenuEntry[] = [];
+    if (!away && zoom < ACROSS.length - 1) zooms.push({ label: t("ui.zoomIn"), run: () => zoomBy(1) });
+    if (!away && zoom > 0) zooms.push({ label: t("ui.zoomOut"), run: () => zoomBy(-1) });
+    for (const group of [zooms, !viewOnly || addsHere ? [{ label: t("ui.addPhotos"), run: () => void choose() }] : []]) {
+      if (group.length === 0) continue;
+      if (out.length > 0) out.push(null);
+      out.push(...group);
+    }
+    return out;
+  };
   // The library's months, with their counts and key photos, asked of the library whenever Years
   // or Months is shown and again whenever the library changes under them.
   const [periodMonths, setPeriodMonths] = useState<PhotoMonth[] | null>(null);
@@ -4011,7 +4039,7 @@ export function PhotosView() {
                     </div>
                   </header>
                   {here.length === 0 ? (
-                    <EmptyState className="px-empty" icon={folder ? <FolderIcon size={28} strokeWidth={1.6} /> : <AlbumGlyph />}>
+                    <EmptyState className="px-empty" icon={folder ? <FolderIcon size={28} strokeWidth={1.6} /> : <AlbumGlyph />} title={t("empty.noAlbums")}>
                       {folder ? t("photos.emptyFolderAlbums") : t("photos.emptyAlbums")}
                     </EmptyState>
                   ) : (
@@ -4131,7 +4159,7 @@ export function PhotosView() {
               )}
             </div>
           )}
-          {!away && <div className="toolbar-group">
+          {!away && <div className="toolbar-group px-wide">
             <button
               className="tool px-cap is-glyph-state"
               aria-label={fit ? t("photos.showSquare") : t("photos.showWhole")}
@@ -4143,7 +4171,7 @@ export function PhotosView() {
             </button>
           </div>}
           {sort && (
-            <div className="toolbar-group">
+            <div className="toolbar-group px-wide">
               <button
                 className="tool px-cap"
                 aria-label={t("photos.sort")}
@@ -4151,18 +4179,7 @@ export function PhotosView() {
                 title={t("photos.sort")}
                 onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect();
-                  setMenu({
-                    at: { x: box.right, y: box.bottom + 6, alignRight: true },
-                    entries: [
-                      { label: t("photos.dateCaptured"), checked: sort.by === "taken", run: () => chooseSort({ ...sort, by: "taken" }) },
-                      { label: t("photos.dateAdded"), checked: sort.by === "added", run: () => chooseSort({ ...sort, by: "added" }) },
-                      null,
-                      // Both open on the newest photos: the second line says which end they are at,
-                      // as the names alone read like what is shown first (#187).
-                      { label: t("photos.newestFirst"), detail: t("photos.newestAtTop"), checked: !sort.oldest, run: () => chooseSort({ ...sort, oldest: false }) },
-                      { label: t("photos.oldestFirst"), detail: t("photos.newestAtBottom"), checked: sort.oldest, run: () => chooseSort({ ...sort, oldest: true }) },
-                    ],
-                  });
+                  setMenu({ at: { x: box.right, y: box.bottom + 6, alignRight: true }, entries: sortEntries(sort) });
                 }}
               >
                 <ArrowDownUp size={16} strokeWidth={1.9} aria-hidden="true" />
@@ -4170,7 +4187,7 @@ export function PhotosView() {
             </div>
           )}
           {monthCovers.length > 1 && !away && (
-            <div className="toolbar-group">
+            <div className="toolbar-group px-wide">
               <button
                 className="tool px-cap"
                 aria-label={t("photos.goToMonthAria")}
@@ -4184,7 +4201,7 @@ export function PhotosView() {
             </div>
           )}
           {jumping && <JumpTo months={monthCovers} at={jumping} current={here ?? monthCovers[0]?.label ?? null} onPick={goToMonth} onClose={() => setJumping(null)} />}
-          {!away && <div className="toolbar-group" role="group" aria-label={t("ui.zoom")}>
+          {!away && <div className="toolbar-group px-wide" role="group" aria-label={t("ui.zoom")}>
             <button className="tool px-cap" aria-label={t("ui.zoomOut")} title={t("ui.zoomOutCtrl")} disabled={zoom === 0} onClick={() => zoomBy(-1)}>
               <Minus size={15} strokeWidth={2.2} aria-hidden="true" />
             </button>
@@ -4195,9 +4212,28 @@ export function PhotosView() {
           {/* Adds to the library — so not offered in a shared album someone else made, where it
               would read as adding to the album; in one this account made, adds to that album. */}
           {(!viewOnly || addsHere) && (
-            <div className="toolbar-group">
+            <div className="toolbar-group px-wide">
               <button className="tool px-cap px-add" onClick={() => void choose()} title={t("ui.addPhotosAndVideos")} aria-label={t("ui.addPhotos")}>
                 <ImagePlus size={16} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {/* A narrow window: the controls above that no longer fit, in one menu, as a Mac's
+              toolbar gathers its overflow behind », never wrapped onto rows over the photos.
+              Shown only where they are hidden (photos.css). */}
+          {(!away || sort || !viewOnly || addsHere) && (
+            <div className="toolbar-group px-overflow">
+              <button
+                className="tool px-cap"
+                aria-label={t("ui.more")}
+                aria-haspopup="menu"
+                title={t("ui.more")}
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  setMenu({ at: { x: box.right, y: box.bottom + 6, alignRight: true }, entries: overflowEntries(box) });
+                }}
+              >
+                <Ellipsis size={17} strokeWidth={1.9} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -4229,6 +4265,7 @@ export function PhotosView() {
           <EmptyState
             className="px-empty px-locked"
             icon={<Lock size={28} strokeWidth={1.6} />}
+            title={t("empty.albumLocked")}
             action={{ label: t("photos.viewHidden"), run: () => setUnlocking(true) }}
           >
             {t("photos.enterPasswordAlbum")}
@@ -4259,6 +4296,7 @@ export function PhotosView() {
               const Icon = drawn.query ? null : drawn.album ? null : [...VIEWS, ...MEDIA, ...UTILITIES].find((v) => v.key === drawn.view)?.Icon;
               return drawn.album ? <AlbumGlyph /> : Icon ? <Icon size={28} strokeWidth={1.6} /> : undefined;
             })()}
+            title={drawn.query ? t("empty.noResults") : t("empty.noPhotos")}
           >
             {drawn.query
               ? t("photos.noneMatch", { query: drawn.query })

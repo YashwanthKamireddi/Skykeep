@@ -26,11 +26,11 @@ export interface AccentShades {
 
 /** The surfaces accent text sits on, as tokens.css draws them: the window and a sheet. */
 const SURFACES: Record<Scheme, Rgb[]> = {
-  light: [hexRgb("#eef2f7"), hexRgb("#ffffff")],
-  dark: [hexRgb("#151a22"), hexRgb("#1e242e")],
+  light: [hexRgb("#f0f0f0"), hexRgb("#ffffff")],
+  dark: [hexRgb("#1e1e1e"), hexRgb("#2b2b2b")],
 };
 const WHITE: Rgb = [255, 255, 255];
-const INK: Rgb = hexRgb("#151a22");
+const INK: Rgb = hexRgb("#1d1d1f");
 
 export function hexRgb(hex: string): Rgb {
   const h = hex.replace(/^#/, "");
@@ -146,6 +146,6 @@ export function accentShades(
     strong: rgbHex(strong),
     deep: rgbHex(deep),
     on: onWhite ? "#ffffff" : rgbHex(INK),
-    on2: onWhite ? "rgba(255, 255, 255, 0.92)" : "rgba(21, 26, 34, 0.72)",
+    on2: onWhite ? "rgba(255, 255, 255, 0.92)" : "rgba(29, 29, 31, 0.72)",
   };
 }

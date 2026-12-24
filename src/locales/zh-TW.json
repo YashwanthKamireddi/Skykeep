@@ -527,7 +527,6 @@
     "sharedReadOnlyAnyone": "已與你共享。目前在 Skykeep 中僅能唯讀：請在 iPhone、iPad 或 Mac 上的「備忘錄」中編輯。",
     "sharedBy": "由 {name} 共享",
     "sharedWithYou": "與你共享",
-    "selectNote": "選擇一則備忘錄。",
     "lockedAria": "{name}，已鎖定",
     "lockedTitle": "這則備忘錄已鎖定",
     "lockedLede": "輸入備忘錄的密碼即可閱讀。",
@@ -1074,7 +1073,6 @@
       "deleted": "已刪除「{title}」",
       "undo": "還原"
     },
-    "noneMatch": "沒有符合的提醒事項。",
     "nothingInList": "此列表中尚無內容。",
     "allDoneHere": "這裡已全部完成。",
     "capped": "顯示前 {shown} 個。此列表中還有 {more} 個。",
@@ -1632,9 +1630,7 @@
     "mergeUndone": "已還原合併。",
     "arriving": "正在從 iCloud 取得你的聯絡人…",
     "under": "{letter} 開頭的聯絡人",
-    "noMatches": "沒有符合的結果。",
     "noneInList": "此列表中還沒有聯絡人。",
-    "noneYet": "還沒有聯絡人。",
     "detailKind": "第 {n} 項的類型",
     "detailService": "第 {n} 項的服務",
     "detailLabel": "第 {n} 項的標籤",
@@ -1718,7 +1714,6 @@
     "cantUndo": "你無法還原此動作。",
     "delete": "刪除",
     "loading": "正在載入…",
-    "deletedEmpty": "「最近刪除」中沒有任何項目。",
     "searchAria": "搜尋 iCloud 雲碟",
     "resultsFor": "「{query}」的結果",
     "noResults": "沒有符合「{query}」的項目。",
@@ -1767,7 +1762,6 @@
     "sortByName": "依{name}排序",
     "untitledFolder": "未命名檔案夾",
     "newFolderName": "新檔案夾名稱",
-    "emptyFolder": "此檔案夾是空的。",
     "keepBoth": "兩者都保留",
     "replace": "取代",
     "downloadCopies": "下載 {count} 個副本",
@@ -1908,7 +1902,6 @@
       "resetZoom": "重設縮放",
       "playAVideoOrLivePhoto": "播放影片或原況照片",
       "closeTheViewer": "關閉檢視器",
-      "floatOnTop": "讓視窗浮在最上層",
       "undoTheLastDeletion": "還原上一次的刪除"
     }
   },
@@ -2118,7 +2111,6 @@
     "remove": "移除",
     "removeFromAlbum": "從相簿中移除",
     "removeFromAlbumDelete": "從相簿中移除（Delete）",
-    "selectAContact": "選擇一位聯絡人。",
     "server": "伺服器",
     "setOnYourIPhoneAndKeptJustAsItIsWhenYouEditHere": "在你的 iPhone 上設定，在這裡編輯時會保持原樣。",
     "setOnYourIPhoneItRingsAsAnAlarmEvenInAFocusOrOnS": "在你的 iPhone 上設定。即使在「專注模式」或靜音模式下，也會像鬧鐘一樣響鈴。",
@@ -2152,7 +2144,6 @@
     "zoomInCtrl": "放大（Ctrl +）",
     "zoomOut": "縮小",
     "zoomOutCtrl": "縮小（Ctrl −）",
-    "floatOnTop": "浮在最上層",
     "hideSidebar": "隱藏側邊欄",
     "showSidebar": "顯示側邊欄",
     "alreadyInCalendar": "已在你的行事曆中",
@@ -2518,5 +2509,21 @@
     "unsupported": "此系統尚不支援回覆。",
     "failed": "無法傳送：{why}",
     "maybeSent": "你的 iPhone 沒有確認，但可能已經傳送。再次傳送前，請先在 iPhone 上查看「訊息」。"
+  },
+  "empty": {
+    "noResults": "沒有結果",
+    "noNotes": "沒有備忘錄",
+    "noNoteSelected": "未選取備忘錄",
+    "noItems": "沒有項目",
+    "noRecents": "沒有最近使用的檔案",
+    "noContacts": "沒有聯絡人",
+    "noContactSelected": "未選取聯絡人",
+    "noLists": "沒有列表",
+    "noPhotos": "沒有照片",
+    "noAlbums": "沒有相簿",
+    "noSharedAlbums": "沒有共享相簿",
+    "albumLocked": "相簿已鎖定",
+    "noCalendars": "沒有行事曆",
+    "noApps": "沒有 App"
   }
 }

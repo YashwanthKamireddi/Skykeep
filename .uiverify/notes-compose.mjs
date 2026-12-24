@@ -2,7 +2,7 @@ import { openScreen } from "./stub.mjs";
 // Writing a new note the way a person does: New Note, type, pause, keep typing.
 //
 // The pause is where it went wrong. The box being typed into was swapped for another when
-// the note was created, so for a moment nothing was open ("Select a note"), focus fell onto
+// the note was created, so for a moment nothing was open ("No Note Selected"), focus fell onto
 // the window, and the box that went away could create the note a second time — three
 // "Untitled" notes from one. This runs it in a real browser against a slow create.
 import { engine as chromium } from "./engine.mjs";
@@ -65,7 +65,7 @@ await page.evaluate(() => {
   window.__blank = 0;
   window.__lostFocus = 0;
   new MutationObserver(() => {
-    if (document.querySelector(".note-body .note-pick")?.textContent?.includes("Select a note")) {
+    if (document.querySelector(".note-body .note-pick")) {
       window.__blank++;
     }
   }).observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -99,7 +99,7 @@ const ok = (pass, yes, no) => {
 };
 ok(result.creates === 1, "one note is created, not several", `${result.creates} notes were created`);
 ok(after.focused, "typing stays in the note throughout", "focus fell out of the note");
-ok(result.blank === 0, "the note never disappears into “Select a note”", `“Select a note” showed ${result.blank} time(s)`);
+ok(result.blank === 0, "the note never disappears into “No Note Selected”", `“No Note Selected” showed ${result.blank} time(s)`);
 ok(after.title === "Shopping" && after.rest === "milk and bread",
   "the first line is the title and Enter carries on into the body",
   `title ${JSON.stringify(after.title)}, body ${JSON.stringify(after.rest)}`);

@@ -527,7 +527,6 @@
     "sharedReadOnlyAnyone": "Dibagikan kepada Anda. Untuk saat ini hanya dapat dibaca di Skykeep: edit di Catatan pada iPhone, iPad, atau Mac Anda.",
     "sharedBy": "Dibagikan oleh {name}",
     "sharedWithYou": "Dibagikan kepada Anda",
-    "selectNote": "Pilih catatan.",
     "lockedAria": "{name}, terkunci",
     "lockedTitle": "Catatan ini terkunci",
     "lockedLede": "Masukkan kata sandi catatan untuk membacanya.",
@@ -1074,7 +1073,6 @@
       "deleted": "“{title}” dihapus",
       "undo": "Urungkan"
     },
-    "noneMatch": "Tidak ada pengingat yang cocok.",
     "nothingInList": "Belum ada apa pun di daftar ini.",
     "allDoneHere": "Semua sudah selesai di sini.",
     "capped": "Menampilkan {shown} pertama. {more} lainnya ada di daftar ini.",
@@ -1632,9 +1630,7 @@
     "mergeUndone": "Penggabungan diurungkan.",
     "arriving": "Mengambil kontak Anda dari iCloud…",
     "under": "Kontak dengan awalan huruf {letter}",
-    "noMatches": "Tidak ada yang cocok.",
     "noneInList": "Belum ada kontak dalam daftar ini.",
-    "noneYet": "Belum ada kontak.",
     "detailKind": "Jenis detail {n}",
     "detailService": "Layanan untuk detail {n}",
     "detailLabel": "Label untuk detail {n}",
@@ -1718,7 +1714,6 @@
     "cantUndo": "Anda tidak dapat mengurungkan ini.",
     "delete": "Hapus",
     "loading": "Memuat…",
-    "deletedEmpty": "Tidak ada item di Baru Dihapus.",
     "searchAria": "Cari di iCloud Drive",
     "resultsFor": "Hasil untuk “{query}”",
     "noResults": "Tidak ada yang cocok dengan “{query}”.",
@@ -1767,7 +1762,6 @@
     "sortByName": "Urutkan menurut {name}",
     "untitledFolder": "Folder Tanpa Judul",
     "newFolderName": "Nama folder baru",
-    "emptyFolder": "Folder ini kosong.",
     "keepBoth": "Simpan Keduanya",
     "replace": "Ganti",
     "downloadCopies": "Unduh {count} Salinan",
@@ -1908,7 +1902,6 @@
       "resetZoom": "Atur ulang zoom",
       "playAVideoOrLivePhoto": "Putar video atau Live Photo",
       "closeTheViewer": "Tutup penampil",
-      "floatOnTop": "Selalu tampilkan jendela di atas",
       "undoTheLastDeletion": "Urungkan penghapusan terakhir"
     }
   },
@@ -2118,7 +2111,6 @@
     "remove": "Hapus",
     "removeFromAlbum": "Keluarkan dari Album",
     "removeFromAlbumDelete": "Keluarkan dari Album (Delete)",
-    "selectAContact": "Pilih kontak.",
     "server": "Server",
     "setOnYourIPhoneAndKeptJustAsItIsWhenYouEditHere": "Diatur di iPhone Anda, dan tetap seperti apa adanya saat Anda mengedit di sini.",
     "setOnYourIPhoneItRingsAsAnAlarmEvenInAFocusOrOnS": "Diatur di iPhone Anda. Pengingat ini akan berbunyi seperti alarm, bahkan saat mode Fokus atau mode senyap aktif.",
@@ -2152,7 +2144,6 @@
     "zoomInCtrl": "Perbesar (Ctrl +)",
     "zoomOut": "Perkecil",
     "zoomOutCtrl": "Perkecil (Ctrl −)",
-    "floatOnTop": "Selalu di Atas",
     "hideSidebar": "Sembunyikan Bilah Samping",
     "showSidebar": "Tampilkan Bilah Samping",
     "alreadyInCalendar": "Sudah ada di kalender Anda",
@@ -2518,5 +2509,21 @@
     "unsupported": "Membalas belum tersedia di sistem ini.",
     "failed": "Tidak bisa mengirim: {why}",
     "maybeSent": "iPhone Anda tidak mengonfirmasinya, tapi mungkin sudah mengirimnya. Periksa Pesan di iPhone sebelum mengirim lagi."
+  },
+  "empty": {
+    "noResults": "Tidak Ada Hasil",
+    "noNotes": "Tidak Ada Catatan",
+    "noNoteSelected": "Tidak Ada Catatan Dipilih",
+    "noItems": "Tidak Ada Item",
+    "noRecents": "Tidak Ada File Terbaru",
+    "noContacts": "Tidak Ada Kontak",
+    "noContactSelected": "Tidak Ada Kontak Dipilih",
+    "noLists": "Tidak Ada Daftar",
+    "noPhotos": "Tidak Ada Foto",
+    "noAlbums": "Tidak Ada Album",
+    "noSharedAlbums": "Tidak Ada Album Bersama",
+    "albumLocked": "Album Terkunci",
+    "noCalendars": "Tidak Ada Kalender",
+    "noApps": "Tidak Ada App"
   }
 }

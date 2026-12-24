@@ -2,25 +2,30 @@ import { useArriving } from "../lib/sync";
 import { Spinner } from "./Spinner";
 
 /**
- * What a pane says when it has nothing to show, said one way in every app: a symbol, one line,
- * and the one thing to do next when there is one — centred in the pane. While something is on
- * its way it turns into the same line with a spinner, in the same place, so nothing jumps
- * when it lands.
+ * What a pane says when it has nothing to show, said one way in every app, as a Mac's
+ * ContentUnavailableView: a symbol, a short title ("No Notes"), a line saying more when there is
+ * more to say, and the one thing to do next when there is one, centred in the pane it is in.
+ * While something is on its way it turns into a line with a spinner, in the same place, so
+ * nothing jumps when it lands.
  */
 export function EmptyState({
   icon,
+  title,
   busy,
   action,
   className,
   children,
 }: {
   icon?: React.ReactNode;
+  /** A few words, title case, no full stop: what is missing. */
+  title?: React.ReactNode;
   /** On its way: a spinner, announced politely. */
   busy?: boolean;
   action?: { label: string; run: () => void; disabled?: boolean };
-  /** A screen's own hook for it (tests, layout), never its look. */
+  /** A screen's own hook for it (tests), never its look or its place. */
   className?: string;
-  children: React.ReactNode;
+  /** The line under the title. */
+  children?: React.ReactNode;
 }) {
   return (
     <div
@@ -29,7 +34,8 @@ export function EmptyState({
       aria-live={busy ? "polite" : undefined}
     >
       {busy ? <Spinner /> : icon && <span className="empty-state-icon" aria-hidden="true">{icon}</span>}
-      <p>{children}</p>
+      {title && <h2 className="empty-state-title">{title}</h2>}
+      {children && <p>{children}</p>}
       {action && (
         <button className="primary" onClick={action.run} disabled={action.disabled}>
           {action.label}

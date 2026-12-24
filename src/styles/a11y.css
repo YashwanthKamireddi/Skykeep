@@ -26,8 +26,8 @@
   --veil-thick: var(--sheet);
   --veil-blur: none;
   --veil-frost: var(--sheet); --plate: var(--sheet); --veil-filter: none; --veil-sheer-filter: none; --veil-sheer: var(--sheet);
-  --text-2: #333c4a;
-  --text-3: #414b59;
+  --text-2: #333336;
+  --text-3: #434346;
   --separator: rgba(0, 0, 0, 0.42);
   --field-edge: rgba(0, 0, 0, 0.6);
   --field-edge-hover: rgba(0, 0, 0, 0.75);
@@ -38,26 +38,27 @@
   --fill-press: color-mix(in srgb, var(--text) 18%, transparent);
   --fill-raised-hover: color-mix(in srgb, var(--text) 18%, transparent);
   --fill-raised-press: color-mix(in srgb, var(--text) 24%, transparent);
-  --accent-ring: var(--accent-strong);
-  --ring: 0 0 0 2px var(--accent-strong);
+  --control-accent-ring: var(--control-accent-strong);
+  --ring: 0 0 0 2px var(--control-accent-strong);
   --focus-ring: 2px solid var(--text);
   /* The accent's text a step deeper, 4.5:1 or better on the firmer quiet fill. */
   --accent-strong: #0055ad;
+  --control-accent-strong: #0055ad;
 }
 :root:root:root[data-contrast="more"][data-app="calendar"] { --accent-strong: #a4222b; }
 :root:root:root[data-contrast="more"][data-app="notes"] { --accent-strong: #6a4a00; }
 /* A dark window under Increase Contrast (data-ground, look.ts): the same, lifted toward white. */
 :root:root:root[data-contrast="more"][data-ground="dark"] {
-  --text-2: #d3dae3;
-  --text-3: #c2cad5;
+  --text-2: #dadade;
+  --text-3: #c6c6ca;
   --separator: rgba(255, 255, 255, 0.45);
   --field-edge: rgba(255, 255, 255, 0.6);
   --field-edge-hover: rgba(255, 255, 255, 0.75);
   --veil-edge: rgba(255, 255, 255, 0.45);
-  /* Opaque here, a sheet is #1e242e and a quiet button on it lighter still: the accent's
-     text and the danger red are lifted to 4.5:1 on both (the blue and red read 3.8 and
-     4.0 on the button). */
+  /* Opaque here, a sheet is #2b2b2b and a quiet button on it lighter still: the accent's
+     text and the danger red are lifted to 4.5:1 on both. */
   --accent-strong: #5ab0ff;
+  --control-accent-strong: #5ab0ff;
   --danger: #ff9999;
 }
 :root:root:root[data-contrast="more"][data-ground="dark"][data-app="calendar"] { --accent-strong: #ff8a8e; }
@@ -93,7 +94,7 @@
     border: 1px solid CanvasText;
   }
   .field-group input, .search-field input { border: 0; }
-  :is(.source-row, .sidebar-account, .note-row, .contact-row, .rx-tile, .rx-tag-chip, .segment, .px-source, .crumb):is([aria-current="true"], [aria-selected="true"], [aria-pressed="true"], .is-at), :is(.row-menu-item, .picker-option, [role="option"], [role="menuitem"], [role="menuitemradio"]):is(.is-active, .is-at, [aria-selected="true"]), :is(.drive-row, .cx-day).is-selected, :is(.icon-button, .tool):is([aria-pressed="true"], .is-on) {
+  :is(.source-row, .note-row, .contact-row, .rx-tile, .rx-tag-chip, .segment, .px-source, .crumb):is([aria-current="true"], [aria-selected="true"], [aria-pressed="true"], .is-at), :is(.row-menu-item, .picker-option, [role="option"], [role="menuitem"], [role="menuitemradio"]):is(.is-active, .is-at, [aria-selected="true"]), :is(.drive-row, .cx-day).is-selected, :is(.icon-button, .tool):is([aria-pressed="true"], .is-on) {
     background: Highlight;
     color: HighlightText;
   }

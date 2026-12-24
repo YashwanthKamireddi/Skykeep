@@ -1,41 +1,54 @@
 /* Skykeep's design tokens.
    Skykeep's own palette: a clear sky blue for graphics, a deeper blue under white text and
-   for accent text, and cool blue-grey neutrals, in light and dark. Each app takes its own
-   accent — Notes amber, Calendar red, the rest the sky blue — set on <html data-app> by the
-   window, so a menu or popover drawn over an app takes its colour too. The sky blue is the
-   brand: the app icon and the sign-in. */
+   for accent text, and neutral greys near the Mac's own window colours, in light and dark.
+   Blue lives only in the accents, never in the greys.
+
+   Two accents, kept apart as Apple keeps them. The control accent (`--control-accent…`) is the
+   system's colour in every app: primary buttons, focus rings, selections, switches and
+   checkboxes. The app tint (`--accent…`) is each app's own colour, set on <html data-app> by
+   the window (Notes amber, Calendar red, the rest the sky blue): its glyphs, titles and
+   checkmarks only. A menu or popover drawn over an app takes both. The desktop's accent, where
+   it has one, replaces the control accent everywhere and the tint in the blue apps (look.ts). */
 
 :root {
   color-scheme: light dark;
 
-  /* The accent: `--accent` fills, tints and rings; `-strong` is accent text and glyphs on the
-     window, at 4.5:1 or better; `-deep` a filled control under white text, also 4.5:1. The
-     sky blue (#2F9BFF) is 2.6:1 on the light window, so in light it never carries text or a
-     glyph alone: those take the deep shade (#0068D6, 4.7:1 on the window, 5.3:1 under white). */
+  /* The app tint: `--accent` fills and tints; `-strong` is tinted text, titles and glyphs on
+     the window, at 4.5:1 or better; `-deep` a tinted fill under white text, also 4.5:1 (Calendar's
+     today). The sky blue (#2F9BFF) is 2.5:1 on the light window, so in light it never carries
+     text or a glyph alone: those take the deep shade (#0068D6, 4.7:1 on the window). Light and
+     dark keep `-strong` and `-deep` apart: in dark the text is the bright shade. */
   --accent: #2f9bff;
   --accent-strong: #0068d6;
   --accent-deep: #0068d6;
   --accent-tint: color-mix(in srgb, var(--accent) 14%, transparent);
-  --accent-ring: color-mix(in srgb, var(--accent) 34%, transparent);
-  /* A selection drawn in the accent, under --on-accent: the deep shade, which carries white
-     text at 4.5:1 — on the bright blue a selected row's name would read at 2.9:1. */
-  --accent-fill: var(--accent-deep);
-  /* Text on a filled accent — white, or on Notes' amber the ink. */
+  /* Text on the bright tint itself: white, or on Notes' amber the ink. */
   --on-accent: #fff;
-  /* Secondary text on a fill: 0.82 white read at 4.1:1 on the deep blue and red. */
   --on-accent-2: rgba(255, 255, 255, 0.92);
 
-  --bg: #eef2f7;
+  /* The control accent, the same in every app (see the top of this file). `-strong` is its
+     text and the focus ring on the window (4.5:1, and 3:1 as a ring); `-deep` a filled control
+     under `-on` (5.3:1 under white); `-fill` a selection, in the filled control's shade so a
+     selected row's name reads at 4.5:1; `-ring` the soft ring round a field being typed in. */
+  --control-accent: #2f9bff;
+  --control-accent-strong: #0068d6;
+  --control-accent-deep: #0068d6;
+  --control-accent-fill: var(--control-accent-deep);
+  --control-accent-ring: color-mix(in srgb, var(--control-accent) 34%, transparent);
+  --control-accent-on: #fff;
+
+  /* The window and a sheet: neutral greys, as the Mac's window background, never tinted. */
+  --bg: #f0f0f0;
   --sheet: #ffffff;
-  --text: #151a22;
-  /* Secondary and tertiary text at 4.5:1 or better on the window, a sheet and a selected
-     row (WCAG AA): 7.1:1 and 5.6:1 on the window, 4.5:1 for the tertiary on a selected row. */
-  --text-2: #475161;
-  --text-3: #556070;
-  --separator: rgba(21, 26, 34, 0.11);
+  --text: #1d1d1f;
+  /* Three real steps of text, each at 4.5:1 or better on the window, a sheet and a selected
+     row (WCAG AA): 14.8, 9.6 and 5.7:1 on the window; the tertiary 4.6:1 on a selected row. */
+  --text-2: #3c3c41;
+  --text-3: #5e5e62;
+  --separator: rgba(0, 0, 0, 0.11);
   --field: #ffffff;
-  --field-edge: rgba(21, 26, 34, 0.17);
-  --field-edge-hover: rgba(21, 26, 34, 0.28);
+  --field-edge: rgba(0, 0, 0, 0.17);
+  --field-edge-hover: rgba(0, 0, 0, 0.28);
   --danger: #c1121f;
   /* The colours a note's text can carry in iCloud (purple, pink, orange, mint, blue), drawn
      as the note was written in them: data, not the theme. */
@@ -66,9 +79,15 @@
   /* A source list (an app's own column of folders, lists, albums, calendars): its inset, and
      the space above each section's heading after the first. */
   --source-pad: 2px 12px 12px;
-  /* Every app's own sidebar is this wide, all alike: room for Reminders' tiles two across,
-     and for the account's name and freshness at its foot. */
+  /* The split view every app's window is, one geometry for all seven (app.css, "An app's own
+     window"): the sidebar's plate is exactly --source-w wide, room for Reminders' tiles two
+     across; --split-gutter parts it from the content; and every pane's title, and the text of
+     a list's rows, starts --pane-inset in from the content's edge. --side-col is the grid
+     column the plate and its gutter take, worked out here once. */
   --source-w: 236px;
+  --split-gutter: 10px;
+  --pane-inset: 10px;
+  --side-col: calc(var(--source-w) + var(--split-gutter));
   --source-gap: 14px;
 
 
@@ -81,7 +100,7 @@
      and a lit rim — a hairline of light all round with a brighter edge on top, where the
      light catches it. The rim is what makes it read as a material and not as a translucent
      rectangle. */
-  --veil: rgba(246, 248, 252, 0.58);
+  --veil: rgba(248, 248, 248, 0.58);
   --veil-blur: blur(30px) saturate(190%);
 
   /* Three weights, each a fill and the live blur laid under it, the third standing in for
@@ -106,7 +125,7 @@
      blur (measured on his machine: sharp text through a menu) — so there Thick and Sheer
      are frosted too, as Reduce Transparency draws them. lib/engine.ts marks the window
      `data-engine="gtk"`; a block below does the rest, changing only the alphas. */
-  --veil-rgb: 246 248 252;
+  --veil-rgb: 248 248 248;
   --veil-thick-a: 0.9;
   --veil-thick: rgb(var(--veil-rgb) / var(--veil-thick-a));
   --veil-frost: rgb(var(--veil-rgb) / 0.96);
@@ -116,7 +135,7 @@
   --veil-sheer: rgb(var(--veil-sheer-rgb) / var(--veil-sheer-a));
   --veil-sheer-filter: blur(14px) saturate(170%);
   --veil-rim: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.9), inset 0 0 0 var(--hairline) rgba(255, 255, 255, 0.45);
-  --veil-edge: rgba(21, 26, 34, 0.08);
+  --veil-edge: rgba(0, 0, 0, 0.08);
   /* A floating veil casts a soft, wide shadow — it sits above the window, not on it. */
   --veil-lift: 0 8px 30px rgba(0, 0, 0, 0.13), 0 1px 3px rgba(0, 0, 0, 0.08);
   /* A menu, popover or sheet: the thick veil, rim, edge and lift — the whole recipe. In
@@ -132,7 +151,7 @@
                 now over Calendar's hours, a reminder's line over the hour lines, the ring that
                 parts overlapping faces. The window's colour.
        --scrim  what a header lays over what scrolls under it: Photos' header. The window's
-                colour. */
+                colour, so on the flat window no edge of it shows. */
   --plate-rgb: var(--veil-rgb);
   --plate: rgb(var(--plate-rgb) / 0.96);
   /* A plate's edge: the lit rim, and a hairline that parts it from a solid window. */
@@ -148,9 +167,10 @@
   --motion-hover: 100ms;
   /* Arriving: fast out of the gate, settling gently (decelerate). */
   --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
-  /* Keyboard focus, the same ring on everything in the shell: the accent itself, at 3:1 or
-     better against the window (WCAG 1.4.11). The translucent accent it was measured 1.5:1. */
-  --focus-ring: 2px solid var(--accent-strong);
+  /* Keyboard focus, the same ring on everything in every app: the control accent, at 3:1 or
+     better against the window (WCAG 1.4.11), never an app's tint — Calendar's red read as an
+     error. The translucent accent it was measured 1.5:1. */
+  --focus-ring: 2px solid var(--control-accent-strong);
 
   /* One device pixel, whatever the scale: a separator, a rim, a grid line. A CSS 1px at
      Hyprland's 1.25 is 1.25 device pixels — smeared over two rows — and a 0.5px edge at 1×
@@ -181,22 +201,20 @@
   --motion-thumb: 160ms;
 
   /* Windows have 12px corners, and radii nest concentrically: an inner radius is the outer
-     radius minus the gap between them. */
+     radius minus the gap between them. A menu, popover, toast or sheet takes the window's;
+     a field and a row's highlight the same 7px. */
   --r-window: 12px;
   --r-plateau: 10px;
   --r-field: 7px;
   --r-pill: 999px;
-  /* A menu, popover or toast: the floating surfaces, all one radius. */
-  --r-float: 12px;
-  /* A row of a list or a sidebar: its highlight's corner. */
-  --r-row: 7px;
   /* Buttons, chips, segments and search: capsules. --r-group is what holds them 2px round
      (a toolbar's capsule, a segmented control's track), concentric with them. */
   --r-button: var(--r-pill);
   --r-group: var(--r-pill);
 
-  /* A Settings card: a faint fill of the text colour with an edge. */
-  --card-fill: color-mix(in srgb, var(--text) 4%, transparent);
+  /* A Settings card: lighter than the window in light, as a Mac's grouped form is (a near-white
+     box on the grey), and a faint lift of the text colour in dark. */
+  --card-fill: rgb(255 255 255 / 0.62);
   --card-edge: color-mix(in srgb, var(--text) 8%, transparent);
   /* The hairline between a card's rows. */
   --card-line: color-mix(in srgb, var(--text) 7%, transparent);
@@ -204,8 +222,7 @@
   --seg-track: var(--fill);
   --seg-cap: var(--sheet);
   --seg-cap-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 var(--hairline) var(--veil-edge);
-  /* A switch that is on, and its knob. */
-  --switch-on: var(--accent-deep);
+  /* A switch's knob when on; the switch itself takes --control-accent-deep. */
   --switch-knob-on: #fff;
   /* A pane's title, and the words of a row (a sidebar's, a Settings row's label). */
   --title-size: var(--t-22);
@@ -231,7 +248,7 @@
      hover and press, a step up from --fill. */
   --fill-raised-hover: color-mix(in srgb, var(--text) 11%, transparent);
   --fill-raised-press: color-mix(in srgb, var(--text) 16%, transparent);
-  --ring: 0 0 0 3px var(--accent-ring);
+  --ring: 0 0 0 3px var(--control-accent-ring);
   /* Filled red, under white text at 4.5:1 in either appearance. */
   --danger-deep: #c1121f;
   /* A toolbar's capsules (kit.css .toolbar-group): nearly solid, a rim, a short lift. */
@@ -246,17 +263,13 @@
   --sk-blue: #2f9bff;
   --sk-blue-strong: #0068d6;
   --sk-blue-deep: #0068d6;
-  /* Text on the accent's deep fill (--accent-fill, --accent-deep): white in every app, Notes'
-     deep amber included. --on-accent is for text on the bright --accent itself. */
+  /* Text on the tint's deep fill (--accent-deep): white in every app, Notes' deep amber
+     included. --on-accent is for text on the bright --accent itself. */
   --on-accent-fill: #fff;
-  /* The highlight in menus and pickers, and the text on it: the system blue in every app, as
-     on the Mac, not each app's accent. */
-  --selection: var(--sk-blue-deep);
-  --on-selection: #fff;
   --sk-red: #c8323a;
   /* Red filled under white text, 5.3:1 in either appearance. */
   --sk-red-deep: #c8323a;
-  --sk-gray: #7a8796;
+  --sk-gray: #8e8e93;
   --sk-orange: #b86e00;
   /* The orange as small text on its own pale tint: 4.9:1 in light, 5.7:1 in dark. */
   --sk-orange-strong: #7f4c00;
@@ -278,39 +291,42 @@
   --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", monospace;
 }
 
-/* Notes: amber. Text and glyphs on the light window take its deep shade (#7A5600, 5.9:1),
-   and a filled control the same under white (6.7:1); on the amber itself, the ink (9.4:1). */
-:root[data-app="notes"] { --accent: #f2b33d; --accent-strong: #7a5600; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
-/* Calendar: red, its text and filled controls a deeper red (4.7:1 on the window, 5.3:1
-   under white). */
+/* Notes: amber. Text and glyphs on the light window take its deep shade (#7A5600, 5.8:1),
+   a tinted fill the same under white (6.7:1); on the amber itself, the ink (9.4:1). Its
+   buttons, rings and selections stay the control accent. */
+:root[data-app="notes"] { --accent: #f2b33d; --accent-strong: #7a5600; --accent-deep: #7a5600; --on-accent: #1d1d1f; --on-accent-2: rgba(29, 29, 31, 0.72); }
+/* Calendar: red, its text and today's fill a deeper red (4.6:1 on the window, 5.3:1 under
+   white). */
 :root[data-app="calendar"] { --accent: #e0313f; --accent-strong: #c8323a; --accent-deep: #c8323a; }
 
 /* Dark: drawn on a dark window, data-ground (look.ts): the appearance, which theme.ts sets from
    the choice in Settings or, for Automatic, from the system's. The engine's own controls
    (date fields, scrollbars) follow it too. */
 :root[data-ground="light"] { color-scheme: light; }
-:root[data-ground="dark"] { color-scheme: dark; --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; }
-:root[data-ground="dark"][data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #151a22; --on-accent-2: rgba(21, 26, 34, 0.72); }
+:root[data-ground="dark"] { color-scheme: dark; --accent: #2f9bff; --accent-strong: #2f9bff; --accent-deep: #0068d6; --control-accent-strong: #2f9bff; }
+:root[data-ground="dark"][data-app="notes"] { --accent: #f2b33d; --accent-strong: #f2b33d; --accent-deep: #7a5600; --on-accent: #1d1d1f; --on-accent-2: rgba(29, 29, 31, 0.72); }
 :root[data-ground="dark"][data-app="calendar"] { --accent: #ff6b70; --accent-strong: #ff6b70; --accent-deep: #c8323a; }
 :root[data-ground="dark"] {
-    --bg: #151a22;
-    --sheet: #1e242e;
-    --text: #eef2f7;
-    --text-2: #b4bdc9;
-    --text-3: #9aa4b2;
-    --separator: rgba(238, 242, 247, 0.13);
-    --field: #10141a;
-    --field-edge: rgba(238, 242, 247, 0.16);
-    --field-edge-hover: rgba(238, 242, 247, 0.28);
+    /* 14.6, 10.0 and 6.5:1 on the window; the tertiary 4.8:1 on a selected row. */
+    --bg: #1e1e1e;
+    --sheet: #2b2b2b;
+    --text: #f0f0f0;
+    --text-2: #c8c8cc;
+    --text-3: #a1a1a6;
+    --separator: rgba(255, 255, 255, 0.13);
+    --field: #171717;
+    --field-edge: rgba(255, 255, 255, 0.16);
+    --field-edge-hover: rgba(255, 255, 255, 0.28);
+    --card-fill: color-mix(in srgb, var(--text) 4%, transparent);
     --danger: #ff6b6b;
     --note-c1: #bf5af2; --note-c2: #ff375f; --note-c3: #ff9f0a; --note-c4: #63e6e2; --note-c5: #0a84ff;
     --sk-blue-strong: #2f9bff; --sk-red: #ff6b70; --sk-orange-strong: #f0a23a; --sk-amber-strong: #f2b33d;
     --tool-drop: 0 2px 10px rgba(0, 0, 0, 0.4);
     --shadow-sheet: 0 18px 50px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
     --shadow-field: inset 0 1px 1px rgba(0, 0, 0, 0.25);
-    --veil: rgba(34, 40, 50, 0.56);
-    --veil-rgb: 34 40 50;
-    --veil-sheer-rgb: 26 31 40;
+    --veil: rgba(42, 42, 42, 0.56);
+    --veil-rgb: 42 42 42;
+    --veil-sheer-rgb: 30 30 30;
     --veil-rim: inset 0 var(--hairline) 0 rgba(255, 255, 255, 0.2), inset 0 0 0 var(--hairline) rgba(255, 255, 255, 0.1);
     --veil-edge: rgba(0, 0, 0, 0.5);
     --veil-lift: 0 10px 36px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.35);

@@ -10,11 +10,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { api, DATA_ACCESS, messageOf, NEW_EVENT, SYNCED, type AccountInfo, type DataAccess } from "../lib/ipc";
 import { ApprovalNotice, ApprovalScreen, awaitsApproval } from "../components/DeviceApproval";
 import { SyncProvider, serviceOf, useSync, useSyncActions } from "../lib/sync";
-import { AccountCard } from "../components/Account";
+import { SyncTrouble } from "../components/Account";
 import { InUse } from "../components/InUse";
 import { openActivityElsewhere } from "../lib/inUse";
 import { AppFootContext } from "../components/AppFoot";
-import { useFloatOnTop } from "../components/FloatOnTop";
 import { useSidePane } from "../components/SidePane";
 import { reveal, revealInAddress, takeWaiting, type Reveal } from "../lib/reveal";
 import { rich, useI18n } from "../lib/i18n";
@@ -499,18 +498,14 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
 
   // The sidebar button: in an app's own window, over an app (not a notice in its place).
   const side = useSidePane(SOLO !== "settings" && !NOTE_WINDOW && !icloudNotice && webAccess !== false ? SOLO : null);
-  // Float on Top, beside the sidebar button (#40); in a note's own window at the top left, and
-  // remembered for note windows apart from Notes' own.
-  const float = useFloatOnTop(SOLO !== "settings" && !icloudNotice && webAccess !== false ? (NOTE_WINDOW ? "note" : SOLO) : null);
 
-  // An app's own window: the account and sync status at the foot of the app's own sidebar,
-  // opening Settings in the main window (see `choose`); above it, while an app connected
-  // through Skykeep is at work, the line that says so, opening Connections' Activity there.
+  // An app's own window: at the foot of the app's own sidebar, only while there is something to
+  // say, an app connected through Skykeep at work (opening Connections' Activity in the main
+  // window) and this app's sync gone wrong (opening Settings there, see `choose`).
   const soloFoot = SOLO !== "settings" ? (
     <>
       <InUse onOpen={openActivityElsewhere} />
-      <AccountCard
-        current={false}
+      <SyncTrouble
         onOpen={() => choose("settings")}
         app={(() => {
           const app = SCREENS.find((s) => s.key === SOLO);
@@ -528,7 +523,6 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
       <AppFootContext.Provider value={soloFoot}>
       <div className={`library enter-library is-solo${side.className}${NOTE_WINDOW ? " is-note-window" : ""}`} data-app={SOLO}>
         {side.button}
-        {float}
 
         {/* Which screen is in front, for its layout (each screen's CSS keys on it): asked with
             :has() across the whole content instead, WebKit checked it again on every change
@@ -578,7 +572,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
             </>
           )}
           {ready && services.length === 0 && (
-            <EmptyState>
+            <EmptyState title={t("empty.noApps")}>
               {t("library.emptyServices")}
             </EmptyState>
           )}

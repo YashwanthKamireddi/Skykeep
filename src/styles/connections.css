@@ -134,12 +134,7 @@
 
 /* ---- Add Connection ---------------------------------------------------------------------- */
 
-/* Solid, not glass, as the shortcuts sheet is: steps and a setup to copy over the pane's list
-   and activity read as two. */
-.modal-sheet.connect-add {
-  width: min(500px, 94vw); max-height: min(680px, 88vh);
-  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
-}
+.modal-sheet.connect-add { width: min(500px, 94vw); max-height: min(680px, 88vh); }
 .connect-add h2 { white-space: normal; line-height: 1.3; text-wrap: balance; }
 .connect-add h2:focus { outline: none; }
 /* Only the middle scrolls: the title and the answers stay. */
@@ -198,13 +193,8 @@
 
 /* ---- the card a waiting change is answered on ------------------------------------------- */
 
-/* An alert, a size up from a question's (components/Confirm): the items need the room. Solid,
-   as the add sheet is: a change is read word for word before it is allowed, and the window's
-   tiles and text showing through the card read as part of it. */
-.modal-sheet.confirm.connect-card {
-  width: min(390px, 94vw); max-height: min(640px, 90vh); gap: 8px;
-  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none;
-}
+/* An alert, a size up from a question's (components/Confirm): the items need the room. */
+.modal-sheet.confirm.connect-card { width: min(390px, 94vw); max-height: min(640px, 90vh); gap: 8px; }
 .connect-card-icon { width: 40px; height: 40px; margin-bottom: 2px; -webkit-user-drag: none; }
 .connect-card-body { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 0; overflow-y: auto; }
 /* What it touches, each on its own line, read left to right as a list is. */
@@ -239,7 +229,7 @@
   transition: background-color 120ms var(--ease);
 }
 .connect-check-box:checked {
-  border-color: var(--selection); background-color: var(--selection);
+  border-color: var(--control-accent-fill); background-color: var(--control-accent-fill);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.3 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .connect-check-box:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
