@@ -4456,6 +4456,66 @@ pub async fn create_reminder_asked(
     Ok(made)
 }
 
+/// Edit a reminder another program asked to change (`--edit-reminder`), through the same outbox
+/// path Reminders uses. A move validates that the destination list is in use and on the same
+/// account.
+pub async fn edit_reminder_asked(
+    app: &tauri::AppHandle,
+    edit: &apps::EditReminder,
+) -> UiResult<()> {
+    if edit.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
+        return Err("A reminder needs a title.".into());
+    }
+    let data = app.state::<Data>();
+    {
+        let mut library = data.0.lock().await;
+        let reminder = reminder_to_write(&library, &edit.id)?;
+        if let Some(to) = edit.list.as_deref() {
+            let lists = library.reminder_lists().map_err(|e| e.to_string())?;
+            if !lists.iter().any(|l| l.enabled && l.guid == to) {
+                return Err(format!("No list in use has the id {to}."));
+            }
+            let account = |list: &str| quince_core::dav::account_of(list).map(str::to_string);
+            if account(to) != account(&reminder.list_guid) {
+                return Err("A reminder can only move to another list of the same account.".into());
+            }
+        }
+        let patch = quince_icloud::reminders::ReminderEdit {
+            title: edit.title.clone(),
+            notes: edit.notes.clone(),
+            due_at: edit.due_at,
+            all_day: edit.all_day,
+            flagged: edit.flagged,
+            completed: None,
+            priority: edit.priority,
+            list_guid: edit.list.clone(),
+            parent_guid: None,
+        };
+        outbox::record_reminder_edit(&mut library, &reminder, &patch).map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    alerts::changed();
+    let report = refresh::status_changed(&data.0, &["reminders"]).await;
+    app.emit(SYNCED, &report).ok();
+    Ok(())
+}
+
+/// Delete a reminder another program asked to remove (`--delete-reminder`), through the same
+/// outbox path Reminders uses.
+pub async fn delete_reminder_asked(app: &tauri::AppHandle, id: &str) -> UiResult<()> {
+    let data = app.state::<Data>();
+    {
+        let mut library = data.0.lock().await;
+        let reminder = reminder_to_write(&library, id)?;
+        outbox::record_reminder_delete_kept(&mut library, &reminder).map_err(|e| e.to_string())?;
+    }
+    outbox::kick();
+    alerts::changed();
+    let report = refresh::status_changed(&data.0, &["reminders"]).await;
+    app.emit(SYNCED, &report).ok();
+    Ok(())
+}
+
 #[tauri::command]
 async fn reminder_delete(
     guid: String,

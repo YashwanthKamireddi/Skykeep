@@ -64,6 +64,8 @@ be added, so ignore any you don't know.
 | `--create-event <title> --start <time> [--end <time>] [--calendar <id>] [--all-day]` | Adds an event. It lasts an hour unless `--end` is given. Without `--calendar`, it goes in your default calendar. An all-day event covers each day from the start to the end. |
 | `--create-note <text> [--folder <id>]` | Adds a note. Its first line is the title, as in Notes. Without `--folder`, it goes in Notes. |
 | `--complete-reminder <id>`, `--uncomplete-reminder <id>` | Ticks a reminder off, or puts it back. |
+| `--edit-reminder <id> [--title <text>] [--notes <text>\|--clear-notes] [--due <time>\|--clear-due] [--all-day\|--no-all-day] [--flagged\|--unflagged] [--priority <0\|1\|5\|9>] [--list <id>]` | Changes the given fields of a reminder and leaves the rest alone. |
+| `--delete-reminder <id>` | Deletes a reminder (its subtasks with it) through the same path as Reminders. |
 
 Each of these also takes the `--flag=value` form, which lets a title or text start with `--`
 (`--create-note=--draft`). Times are seconds since 1970, for example `date -d 'tomorrow 9:00' +%s`.
