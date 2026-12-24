@@ -53,7 +53,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
-import io.github.yashwanthkamireddi.skykeep.ui.DrivePage
+import io.github.yashwanthkamireddi.skykeep.ui.drive.DrivePage
 import io.github.yashwanthkamireddi.skykeep.ui.Kept
 import io.github.yashwanthkamireddi.skykeep.ui.LicencesPage
 import io.github.yashwanthkamireddi.skykeep.ui.NotesPage

@@ -75,6 +75,8 @@ fun ensureAccount(context: Context, appleId: String, tag: String): Account {
   SyncWork.every(context, account, tag, syncEvery(context))
   // New photos noticed as they are taken, when backup is on.
   PhotoBackup.schedule(context)
+  // The Files app shows this account's iCloud Drive now.
+  DriveProvider.rootsChanged(context)
   return account
 }
 

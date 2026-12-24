@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import io.github.yashwanthkamireddi.skykeep.R
-import io.github.yashwanthkamireddi.skykeep.ui.driveIcon
+import io.github.yashwanthkamireddi.skykeep.ui.drive.driveIcon
 import io.github.yashwanthkamireddi.skykeep.ui.kit.AttentionBanner
 import io.github.yashwanthkamireddi.skykeep.ui.kit.EmptyState
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Loading
@@ -56,7 +56,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.kit.TitledList
 import io.github.yashwanthkamireddi.skykeep.ui.kit.ListRow
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Tone
 import io.github.yashwanthkamireddi.skykeep.ui.kit.contentItems
-import io.github.yashwanthkamireddi.skykeep.ui.openDriveFile
+import io.github.yashwanthkamireddi.skykeep.ui.drive.openDriveFile
 import io.github.yashwanthkamireddi.skykeep.ui.photos.Pictures
 import io.github.yashwanthkamireddi.skykeep.ui.photos.rememberThumb
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key

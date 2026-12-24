@@ -352,11 +352,24 @@
     <string name="drive_no_app_ext">No app on this phone opens %1$s files.</string>
     <string name="drive_no_app_kind">No app on this phone opens this kind of file.</string>
     <!-- The name a file picked to upload gets when the app it came from gave it none. -->
-    <string name="drive_untitled">Untitled</string>
     <!-- %1$s is the file's name. -->
-    <string name="drive_upload_failed">%1$s couldn\'t be uploaded.</string>
     <string name="drive_upload">Upload</string>
     <string name="drive_uploading">Uploading</string>
+    <string name="drive_uploaded">Uploaded to iCloud Drive</string>
+    <string name="drive_uploading_one">Uploading to iCloud Drive</string>
+    <string name="drive_uploading_progress">Uploading %1$d of %2$d to iCloud Drive</string>
+    <string name="drive_not_uploaded">Couldn\'t upload</string>
+    <string name="drive_view_options">View Options</string>
+    <string name="drive_view_list">List</string>
+    <string name="drive_view_icons">Icons</string>
+    <string name="drive_sort_name">Name</string>
+    <string name="drive_sort_date">Date</string>
+    <string name="drive_sort_size">Size</string>
+    <string name="drive_sort_kind">Kind</string>
+    <string name="drive_move">Move</string>
+    <string name="drive_download">Download</string>
+    <string name="drive_move_failed">Moving %1$s didn\'t reach iCloud.</string>
+    <string name="drive_download_failed">%1$s couldn\'t be downloaded.</string>
     <plurals name="drive_items">
     <item quantity="one">%1$d item</item>
     <item quantity="other">%1$d items</item>
@@ -371,7 +384,6 @@
     <!-- %1$s is how much is used, %2$s how much there is, such as 12 GB of 50 GB used. -->
     <string name="drive_storage_used">%1$s of %2$s used</string>
     <!-- TalkBack: the menu button of one file or folder; %1$s is its name. -->
-    <string name="drive_more_for">More for %1$s</string>
     <string name="drive_name">Name</string>
 
     <!-- Photos, Send to iPhone and updates -->

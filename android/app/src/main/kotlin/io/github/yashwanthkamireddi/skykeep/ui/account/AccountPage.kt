@@ -379,6 +379,8 @@ private fun SignOutButton(shell: Shell) {
                       // as the desktop's Remove does; nothing of it is left in the app's storage.
                       if (!keep) { engine.forgetAccount(); SignOut.forgetHere(context) }
                       engine.signOut()
+                      // iCloud Drive leaves the Files app at once.
+                      io.github.yashwanthkamireddi.skykeep.sync.DriveProvider.rootsChanged(context)
                       io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.scheduleReminders(context)
                     }
                   }

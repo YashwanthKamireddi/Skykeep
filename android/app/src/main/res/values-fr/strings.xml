@@ -308,10 +308,23 @@
     <string name="drive_unreadable">Impossible de lire iCloud Drive.</string>
     <string name="drive_no_app_ext">Aucune app de ce téléphone n’ouvre les fichiers %1$s.</string>
     <string name="drive_no_app_kind">Aucune app de ce téléphone n’ouvre ce type de fichier.</string>
-    <string name="drive_untitled">Sans titre</string>
-    <string name="drive_upload_failed">Impossible d’envoyer « %1$s ».</string>
     <string name="drive_upload">Envoyer</string>
     <string name="drive_uploading">Envoi</string>
+    <string name="drive_uploaded">Téléversé sur iCloud Drive</string>
+    <string name="drive_uploading_one">Téléversement sur iCloud Drive</string>
+    <string name="drive_uploading_progress">Téléversement de %1$d sur %2$d sur iCloud Drive</string>
+    <string name="drive_not_uploaded">Échec du téléversement</string>
+    <string name="drive_view_options">Options d\'affichage</string>
+    <string name="drive_view_list">Liste</string>
+    <string name="drive_view_icons">Icônes</string>
+    <string name="drive_sort_name">Nom</string>
+    <string name="drive_sort_date">Date</string>
+    <string name="drive_sort_size">Taille</string>
+    <string name="drive_sort_kind">Type</string>
+    <string name="drive_move">Déplacer</string>
+    <string name="drive_download">Télécharger</string>
+    <string name="drive_move_failed">Le déplacement de %1$s n\'a pas atteint iCloud.</string>
+    <string name="drive_download_failed">Impossible de télécharger %1$s.</string>
     <plurals name="drive_items">
     <item quantity="one">%1$d élément</item>
     <item quantity="other">%1$d éléments</item>
@@ -322,7 +335,6 @@
     <string name="drive_rename_failed">Impossible de renommer « %1$s » dans iCloud.</string>
     <string name="drive_make_failed">Impossible de créer « %1$s » dans iCloud.</string>
     <string name="drive_storage_used">%1$s utilisés sur %2$s</string>
-    <string name="drive_more_for">Plus pour « %1$s »</string>
     <string name="drive_name">Nom</string>
 
     <!-- Photos, Send to iPhone and updates -->
