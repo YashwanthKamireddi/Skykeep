@@ -297,12 +297,26 @@ fn lay_note_move(l: &mut Library, guid: &str, m: &NoteMove) -> quince_core::Resu
 }
 
 /// A note deleted: to Recently Deleted, or from there for good.
+///
+/// Asked again while its move to Recently Deleted is still waiting to be sent (a second tap on
+/// Delete before the editor closed, a swipe row that fired twice), it is the same delete, not
+/// "Delete Now": the note is in Recently Deleted only because of the first one, and deleting it
+/// for good from there is a choice made in Recently Deleted. Recorded as a second delete, it was
+/// sent after the first, found the note in Recently Deleted, and removed it from every device.
 pub fn record_note_delete(
     library: &mut Library,
     note: &quince_core::notes::Note,
 ) -> quince_core::Result<()> {
     refuse_shared(&[Some(note.guid.as_str())])?;
     library.atomically(|l| {
+        if note.folder_guid.as_deref() == Some(quince_core::notes::TRASH_FOLDER)
+            && l.outbox_waiting(NOTES, &note.guid, "delete")?
+                .iter()
+                .filter_map(|p| serde_json::from_str::<NoteDelete>(&p.payload).ok())
+                .any(|d| d.from_folder.as_deref() != Some(quince_core::notes::TRASH_FOLDER))
+        {
+            return Ok(());
+        }
         let d = NoteDelete {
             from_folder: note.folder_guid.clone(),
             title: note.title.clone(),
@@ -524,7 +538,117 @@ async fn send_save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quince_core::notes::{shared_zone_key, Note, SHARED_READ_ONLY};
+    use quince_core::notes::{shared_zone_key, Note, NoteFolder, SHARED_READ_ONLY, TRASH_FOLDER};
+    use serde_json::{json, Value};
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn library_with_note() -> Library {
+        let mut l = Library::in_memory().unwrap();
+        let folders: Vec<NoteFolder> = ["DefaultFolder-CloudKit", TRASH_FOLDER]
+            .iter()
+            .map(|g| NoteFolder {
+                guid: (*g).into(),
+                title: (*g).into(),
+                sort_order: 0,
+                parent_guid: None,
+                shared_by: None,
+            })
+            .collect();
+        l.put_note_folders(&folders).unwrap();
+        l.put_notes(&[Note {
+            guid: "Note/A".into(),
+            folder_guid: Some("DefaultFolder-CloudKit".into()),
+            title: "Milk".into(),
+            snippet: None,
+            body: Some("Milk".into()),
+            locked: false,
+            pinned: false,
+            created_at: None,
+            modified_at: None,
+            editable: true,
+            etag: Some("t1".into()),
+            runs: None,
+            shared_by: None,
+        }])
+        .unwrap();
+        l
+    }
+
+    /// Delete asked twice before it was sent (a double tap on Delete; on the phone, a swipe row
+    /// that fired twice) sends one move to Recently Deleted and nothing else. Before, the second
+    /// was recorded as Delete Now: Apple was sent the move and then `Deleted`, and the note was
+    /// gone from Recently Deleted on every device (24 Dec, four notes on the Android emulator).
+    #[tokio::test]
+    async fn delete_asked_twice_before_it_is_sent_only_moves_to_recently_deleted() {
+        let mut l = library_with_note();
+        let note = l.note("Note/A").unwrap().unwrap();
+        record_note_delete(&mut l, &note).unwrap();
+        // The second ask sees the note as the first left it: in Recently Deleted.
+        let again = l.note("Note/A").unwrap().unwrap();
+        assert_eq!(again.folder_guid.as_deref(), Some(TRASH_FOLDER));
+        record_note_delete(&mut l, &again).unwrap();
+
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/lookup$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "records": [{
+                "recordName": "Note/A", "recordType": "Note", "recordChangeTag": "t2",
+                "fields": { "Folders": { "type": "REFERENCE_LIST", "value": [{ "recordName": TRASH_FOLDER }] } }
+            }] })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "records": [{ "recordName": "Note/A", "recordChangeTag": "t3" }] }),
+            ))
+            .mount(&server)
+            .await;
+        let lib = crate::library_lock::LibraryLock::new(l, None);
+        let http = reqwest::Client::new();
+        let root = server.uri();
+        let report = crate::queue::drain(&lib, NOTES, &tokio::sync::Mutex::new(()), |p| {
+            send(&lib, &http, &root, vec![], p)
+        })
+        .await;
+        assert!(report.refused.is_empty());
+
+        let sent: Vec<Value> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path().ends_with("/records/modify"))
+            .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+            .collect();
+        assert_eq!(sent.len(), 1, "one write: the move");
+        let fields = &sent[0]["operations"][0]["record"]["fields"];
+        assert_eq!(fields["Folders"]["value"][0]["recordName"], TRASH_FOLDER);
+        assert!(
+            fields.get("Deleted").is_none(),
+            "never marked deleted for good"
+        );
+        let kept = lib.lock().await.note("Note/A").unwrap().unwrap();
+        assert_eq!(
+            kept.folder_guid.as_deref(),
+            Some(TRASH_FOLDER),
+            "still in Recently Deleted"
+        );
+    }
+
+    /// Delete Now from Recently Deleted, for a note that was already there, still deletes it.
+    #[test]
+    fn delete_now_from_recently_deleted_still_deletes() {
+        let mut l = library_with_note();
+        l.set_note_folder("Note/A", Some(TRASH_FOLDER)).unwrap();
+        let note = l.note("Note/A").unwrap().unwrap();
+        record_note_delete(&mut l, &note).unwrap();
+        assert!(l.note("Note/A").unwrap().is_none());
+        let queued = l.outbox_pending(NOTES).unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].kind, "delete");
+    }
 
     /// A change to a note someone shares with this account is refused as it is made — said in
     /// words, nothing queued, nothing on screen changed — on the desktop and the phone alike,
