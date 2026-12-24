@@ -417,8 +417,6 @@
     <string name="share_sent">Envoyé vers votre iPhone</string>
     <string name="share_nothing_could_be_sent">Rien n’a pu être envoyé</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Envois et téléchargements</string>
-    <string name="share_channel_description">Les fichiers envoyés vers votre iPhone et le résultat</string>
     <string name="share_uploading_one">Envoi vers Photos iCloud</string>
     <string name="share_uploading_progress">Envoi de %1$d sur %2$d vers Photos iCloud</string>
     <string name="share_sending_one">Envoi vers votre iPhone</string>
@@ -490,14 +488,8 @@
     <string name="widget_new_reminder">Nouveau rappel</string>
     <string name="widget_untitled_reminder">Nouveau rappel</string>
     <string name="widget_new_reminder_title">Nouveau rappel</string>
-    <string name="widget_reminders_signed_out">Connectez-vous à Skykeep pour voir vos rappels iCloud.</string>
     <string name="widget_nothing_due_today">Rien de prévu aujourd’hui</string>
     <string name="widget_no_reminders">Aucun rappel</string>
-    <string name="widget_tap_plus">Touchez + pour en ajouter un.</string>
-    <plurals name="widget_more">
-    <item quantity="one">%1$d de plus</item>
-    <item quantity="other">%1$d de plus</item>
-    </plurals>
     <string name="widget_complete_reminder">Terminer %1$s</string>
     <string name="widget_due_repeats">%1$s · Répétition</string>
     <string name="widget_open_skykeep">Ouvrir Skykeep</string>
@@ -524,12 +516,11 @@
     <string name="widget_preview_project">Relire les notes du projet</string>
     <string name="widget_preview_project_note">Vérifier le dossier partagé</string>
     <string name="widget_preview_dentist">Appeler le dentiste</string>
-    <string name="widget_preview_due">Aujourd’hui, 17:30</string>
 
     <string name="sync_channel_syncing">Synchronisation</string>
     <string name="sync_channel_syncing_description">Affichée pendant que Skykeep se synchronise avec iCloud, seulement quand Android le demande</string>
-    <string name="sync_channel_transfers">Envois et téléchargements</string>
-    <string name="sync_channel_transfers_description">Les fichiers envoyés vers votre iPhone, et comment cela s’est passé</string>
+    <string name="sync_channel_transfers">Envois</string>
+    <string name="sync_channel_transfers_description">Photos et fichiers en cours d’envoi vers iCloud</string>
     <string name="sync_channel_account">Votre compte</string>
     <string name="sync_channel_account_description">Quand Skykeep a besoin que vous vous reconnectiez pour continuer à synchroniser</string>
     <string name="sync_signed_out_title">Reconnectez-vous à Skykeep pour continuer la synchronisation</string>

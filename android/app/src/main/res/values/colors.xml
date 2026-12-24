@@ -2,12 +2,12 @@
 <resources>
     <!-- The window behind the screens and the start window: the theme's background (Palette). -->
     <color name="window_background">#FFEEF2F7</color>
+    <!-- The widget before Android 12 (no wallpaper colours), its picker preview and loading view;
+         values-v31 takes them from the wallpaper. -->
     <color name="widget_surface">#FFEEF2F7</color>
-    <color name="widget_surface_container">#FFFFFFFF</color>
     <color name="widget_on_surface">#FF151A22</color>
     <color name="widget_on_surface_variant">#FF475161</color>
     <color name="widget_primary">#FF0068D6</color>
-    <color name="widget_primary_container">#FFD7E6FA</color>
-    <color name="widget_on_primary_container">#FF002E5F</color>
     <color name="widget_outline">#FF6F7987</color>
+    <color name="widget_accent_all">#FF7A8796</color>
 </resources>

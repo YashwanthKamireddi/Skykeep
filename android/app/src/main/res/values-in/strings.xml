@@ -399,8 +399,6 @@
     <string name="share_sent">Terkirim ke iPhone Anda</string>
     <string name="share_nothing_could_be_sent">Tidak ada yang dapat dikirim</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Unggahan dan unduhan</string>
-    <string name="share_channel_description">File yang dikirim ke iPhone Anda, dan hasilnya</string>
     <string name="share_uploading_one">Mengunggah ke Foto iCloud</string>
     <string name="share_uploading_progress">Mengunggah %1$d dari %2$d ke Foto iCloud</string>
     <string name="share_sending_one">Mengirim ke iPhone Anda</string>
@@ -465,13 +463,8 @@
     <string name="widget_new_reminder">Pengingat baru</string>
     <string name="widget_untitled_reminder">Pengingat Baru</string>
     <string name="widget_new_reminder_title">Pengingat Baru</string>
-    <string name="widget_reminders_signed_out">Masuk ke Skykeep untuk melihat pengingat iCloud Anda.</string>
     <string name="widget_nothing_due_today">Tidak ada yang jatuh tempo hari ini</string>
     <string name="widget_no_reminders">Tidak ada pengingat</string>
-    <string name="widget_tap_plus">Ketuk + untuk menambahkan.</string>
-    <plurals name="widget_more">
-    <item quantity="other">%1$d lainnya</item>
-    </plurals>
     <string name="widget_complete_reminder">Selesaikan %1$s</string>
     <string name="widget_due_repeats">%1$s · Berulang</string>
     <string name="widget_open_skykeep">Buka Skykeep</string>
@@ -498,12 +491,11 @@
     <string name="widget_preview_project">Tinjau catatan proyek</string>
     <string name="widget_preview_project_note">Periksa folder bersama</string>
     <string name="widget_preview_dentist">Telepon dokter gigi</string>
-    <string name="widget_preview_due">Hari Ini, 17.30</string>
 
     <string name="sync_channel_syncing">Sinkronisasi</string>
     <string name="sync_channel_syncing_description">Ditampilkan saat Skykeep menyinkronkan dengan iCloud, hanya jika Android memintanya</string>
-    <string name="sync_channel_transfers">Unggahan dan unduhan</string>
-    <string name="sync_channel_transfers_description">File yang dikirim ke iPhone Anda, dan hasilnya</string>
+    <string name="sync_channel_transfers">Unggahan</string>
+    <string name="sync_channel_transfers_description">Foto dan file yang sedang dikirim ke iCloud</string>
     <string name="sync_channel_account">Akun Anda</string>
     <string name="sync_channel_account_description">Saat Skykeep perlu Anda masuk lagi agar tetap tersinkron</string>
     <string name="sync_signed_out_title">Masuk lagi ke Skykeep agar sinkronisasi berlanjut</string>

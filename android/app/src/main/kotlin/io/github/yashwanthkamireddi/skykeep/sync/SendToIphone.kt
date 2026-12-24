@@ -1,6 +1,5 @@
 package io.github.yashwanthkamireddi.skykeep.sync
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.job.JobInfo
 import android.app.job.JobParameters
@@ -53,7 +52,7 @@ import uniffi.quince_mobile.PBackup
  * until Photos has shown how it ended ([uploads]).
  */
 object SendToIphone {
-  private const val CHANNEL = "transfers"
+  private const val CHANNEL = Channels.TRANSFERS
   private const val NOTE = 7101
   private const val SENDING = 7103
 
@@ -326,15 +325,8 @@ object SendToIphone {
   }
 
   private fun channel(context: Context): NotificationManager {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    if (manager.getNotificationChannel(CHANNEL) == null) {
-      manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, context.getString(R.string.share_channel), NotificationManager.IMPORTANCE_LOW).apply {
-          description = context.getString(R.string.share_channel_description)
-        },
-      )
-    }
-    return manager
+    Channels.ensure(context)
+    return context.getSystemService(NotificationManager::class.java)
   }
 
   /** The notification while it sends: how many have gone of how many. */

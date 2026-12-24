@@ -435,8 +435,6 @@
     <string name="share_sent">Enviado a tu iPhone</string>
     <string name="share_nothing_could_be_sent">No se ha podido enviar nada</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Subidas y descargas</string>
-    <string name="share_channel_description">Los archivos enviados a tu iPhone y cómo ha ido</string>
     <string name="share_uploading_one">Subiendo a Fotos en iCloud</string>
     <string name="share_uploading_progress">Subiendo %1$d de %2$d a Fotos en iCloud</string>
     <string name="share_sending_one">Enviando a tu iPhone</string>
@@ -515,15 +513,8 @@
     <string name="widget_new_reminder">Nuevo recordatorio</string>
     <string name="widget_untitled_reminder">Nuevo recordatorio</string>
     <string name="widget_new_reminder_title">Nuevo recordatorio</string>
-    <string name="widget_reminders_signed_out">Inicia sesión en Skykeep para ver tus recordatorios de iCloud.</string>
     <string name="widget_nothing_due_today">Nada para hoy</string>
     <string name="widget_no_reminders">Sin recordatorios</string>
-    <string name="widget_tap_plus">Toca + para añadir uno.</string>
-    <plurals name="widget_more">
-    <item quantity="one">%1$d más</item>
-    <item quantity="many">%1$d más</item>
-    <item quantity="other">%1$d más</item>
-    </plurals>
     <string name="widget_complete_reminder">Completar %1$s</string>
     <string name="widget_due_repeats">%1$s · Se repite</string>
     <string name="widget_open_skykeep">Abrir Skykeep</string>
@@ -550,12 +541,11 @@
     <string name="widget_preview_project">Revisar las notas del proyecto</string>
     <string name="widget_preview_project_note">Comprobar la carpeta compartida</string>
     <string name="widget_preview_dentist">Llamar al dentista</string>
-    <string name="widget_preview_due">Hoy, 17:30</string>
 
     <string name="sync_channel_syncing">Sincronización</string>
     <string name="sync_channel_syncing_description">Se muestra mientras Skykeep se sincroniza con iCloud, solo cuando Android lo pide</string>
-    <string name="sync_channel_transfers">Subidas y descargas</string>
-    <string name="sync_channel_transfers_description">Los archivos enviados a tu iPhone y cómo ha ido</string>
+    <string name="sync_channel_transfers">Subidas</string>
+    <string name="sync_channel_transfers_description">Fotos y archivos de camino a iCloud</string>
     <string name="sync_channel_account">Tu cuenta</string>
     <string name="sync_channel_account_description">Cuando Skykeep necesita que vuelvas a iniciar sesión para seguir sincronizando</string>
     <string name="sync_signed_out_title">Vuelve a iniciar sesión en Skykeep para seguir sincronizando</string>
