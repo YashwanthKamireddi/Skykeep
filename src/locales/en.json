@@ -2486,5 +2486,23 @@
     "albumLocked": "Album Locked",
     "noCalendars": "No Calendars",
     "noApps": "No Apps"
+  },
+  "problem": {
+    "offline": "Couldn’t reach Apple. Check your connection.",
+    "busy": "iCloud is busy right now. Nothing was changed. Try again in a few minutes.",
+    "busyMinutesOne": "iCloud asked Skykeep to wait about {count} minute. Nothing was changed. Skykeep tries again then.",
+    "busyMinutesMany": "iCloud asked Skykeep to wait about {count} minutes. Nothing was changed. Skykeep tries again then.",
+    "signInAgain": "Apple asked for a fresh sign-in. Sign in again.",
+    "refused": "{reason}",
+    "quotaFull": "Your iCloud storage is full.",
+    "notFound": "That is no longer in iCloud.",
+    "diskFull": "This computer’s disk is full. Free up space, then try again.",
+    "paused": "Syncs when you approve Skykeep on your iPhone, iPad or Mac.",
+    "conflict": "This changed on another device first. Refresh and try again.",
+    "held": "Waiting for an earlier change to this item that iCloud didn’t take. Try that one again to send both.",
+    "accountLocked": "Apple has locked this Apple Account for security. Unlock it at iforgot.apple.com, then sign in here again.",
+    "badCode": "That code didn’t match. Check your iPhone and try again.",
+    "coolingDownOne": "Too many attempts. Try again in {count} second.",
+    "coolingDownMany": "Too many attempts. Try again in {count} seconds."
   }
 }

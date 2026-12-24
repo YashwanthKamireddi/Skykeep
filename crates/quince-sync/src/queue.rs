@@ -6,6 +6,7 @@
 use crate::library_lock::LibraryLock;
 use futures_util::FutureExt;
 use quince_core::outbox::Pending;
+use quince_core::problem::{Kind, Problem};
 use quince_core::Library;
 use quince_icloud::Error;
 use serde::Serialize;
@@ -64,13 +65,13 @@ fn settled(e: &std::io::Error) -> bool {
 
 /// Why a change is held as refused, said to the person: Apple's own words, or — when this
 /// computer could not read or save what it needed — that nothing reached iCloud and the change
-/// is kept for Try Again.
-fn refused_words(e: &Error) -> String {
+/// is kept for Try Again. With its kind, for the window to say in the reader's language.
+fn refused_words(e: &Error) -> Problem {
     match e {
-        Error::Io(_) | Error::Storage(_) => format!(
+        Error::Io(_) | Error::Storage(_) => Problem::new(e.kind(), format!(
             "This computer couldn\u{2019}t read or save what this change needs ({e}), so nothing was changed in iCloud. Your change is kept here: Try Again once that is fixed."
-        ),
-        _ => e.to_string(),
+        )),
+        _ => e.problem(),
     }
 }
 
@@ -214,7 +215,7 @@ where
             // Held as refused, kept for Try Again, and out of the way of what follows it.
             Err(e) => {
                 let why = refused_words(&e);
-                if let Err(e) = library.lock().await.outbox_refuse(id, &why) {
+                if let Err(e) = library.lock().await.outbox_refuse(id, why.clone()) {
                     // Not held: still first in the queue, it is tried again next pass.
                     crate::quiet!("outbox: a refused {service} change was not held ({e})");
                     report.outcome = Outcome::Later;
@@ -227,14 +228,14 @@ where
                     if let Err(e) = library
                         .lock()
                         .await
-                        .outbox_hold_after(id, HELD_WITH_EARLIER)
+                        .outbox_hold_after(id, Problem::new(Kind::Held, HELD_WITH_EARLIER))
                     {
                         crate::quiet!(
                             "outbox: changes after a refused {service} item were not held ({e})"
                         );
                     }
                 }
-                report.refused.push((record, why));
+                report.refused.push((record, why.detail));
             }
         }
     }

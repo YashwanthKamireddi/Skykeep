@@ -28,6 +28,7 @@
 use crate::library_lock::LibraryLock;
 use futures_util::FutureExt;
 use quince_core::changes::Items;
+use quince_core::problem::{Kind, Params};
 use quince_core::Library;
 use quince_icloud::photos::Links;
 use serde::Serialize;
@@ -88,6 +89,14 @@ pub struct Report {
     pub outcome: Outcome,
     /// A sentence for the person: what came back, or what went wrong.
     pub detail: Option<String>,
+    /// What went wrong, or what it waits on, as a kind the window says in the reader's
+    /// language (`quince_core::problem`); `detail` is then the English, for a report. `None`
+    /// where the pass went well, or failed in a way only the detail can say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
+    /// What the kind's sentence fills in (a wait in minutes, Apple's reason).
+    #[serde(skip_serializing_if = "Params::is_empty")]
+    pub params: Params,
     pub last_synced_at: Option<i64>,
     /// It stored something a screen shows — not only where it got to. Told to the screens with
     /// the pass, never sent with the report itself.
@@ -114,6 +123,13 @@ impl Report {
             label: label(service),
             outcome,
             detail,
+            // Waiting on an approval, or on Apple, is a state the window names in its own words.
+            kind: match outcome {
+                Outcome::Paused => Some(Kind::Paused),
+                Outcome::Preparing => Some(Kind::Preparing),
+                Outcome::Ok | Outcome::Unavailable | Outcome::Failed => None,
+            },
+            params: Params::new(),
             last_synced_at: None,
             changed: false,
             items: None,
@@ -435,15 +451,17 @@ where
             }
         }
         Err(e) => {
-            let message = e.to_string();
-            library.mark_sync_failed(service, &message).ok();
+            let problem = e.problem();
+            library.mark_sync_failed(service, &problem.detail).ok();
             Report {
                 last_synced_at,
                 passing: matches!(
                     e,
                     quince_icloud::Error::Network(_) | quince_icloud::Error::Stalled
                 ),
-                ..Report::of(service, Outcome::Failed, Some(message))
+                kind: Some(problem.kind),
+                params: problem.params,
+                ..Report::of(service, Outcome::Failed, Some(problem.detail))
             }
         }
     }

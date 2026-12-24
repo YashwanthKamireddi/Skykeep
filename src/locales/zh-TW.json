@@ -2486,5 +2486,23 @@
     "albumLocked": "相簿已鎖定",
     "noCalendars": "沒有行事曆",
     "noApps": "沒有 App"
+  },
+  "problem": {
+    "offline": "無法連線至 Apple。請檢查你的網路連線。",
+    "busy": "iCloud 目前忙碌中。未做任何變更。請過幾分鐘再試一次。",
+    "busyMinutesOne": "iCloud 要求 Skykeep 等待約 {count} 分鐘。未做任何變更。屆時 Skykeep 會再試一次。",
+    "busyMinutesMany": "iCloud 要求 Skykeep 等待約 {count} 分鐘。未做任何變更。屆時 Skykeep 會再試一次。",
+    "signInAgain": "Apple 要求重新登入。請重新登入。",
+    "refused": "iCloud 未接受：{reason}",
+    "quotaFull": "你的 iCloud 儲存空間已滿。",
+    "notFound": "該項目已不在 iCloud 中。",
+    "diskFull": "這台電腦的磁碟已滿。請釋放空間後再試一次。",
+    "paused": "在你的 iPhone、iPad 或 Mac 上核准 Skykeep 後即會同步。",
+    "conflict": "此項目已先在另一部裝置上變更。請重新整理後再試一次。",
+    "held": "正在等待 iCloud 未接受的此項目較早變更。重試該項變更即可一併傳送。",
+    "accountLocked": "基於安全考量，Apple 已鎖定此 Apple 帳號。請在 iforgot.apple.com 解鎖，然後在這裡重新登入。",
+    "badCode": "驗證碼不符。請查看你的 iPhone 後再試一次。",
+    "coolingDownOne": "嘗試次數過多。請在 {count} 秒後再試一次。",
+    "coolingDownMany": "嘗試次數過多。請在 {count} 秒後再試一次。"
   }
 }

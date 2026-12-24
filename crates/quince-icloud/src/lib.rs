@@ -87,6 +87,8 @@ pub mod vcard;
 pub mod vtodo;
 pub mod zones;
 
+use quince_core::problem::{Kind, Problem};
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Said in words, never with the address: an address carries the account's id and this
@@ -120,6 +122,10 @@ pub enum Error {
     /// Apple has no such record — it was deleted elsewhere, or never kept.
     #[error("that is no longer in iCloud")]
     NotFound,
+    /// The person's iCloud storage is full (CloudKit's `QUOTA_EXCEEDED`): nothing was saved.
+    /// Not tried again by itself, as a quota does not clear in a minute; kept for Try Again.
+    #[error("Your iCloud storage is full, so this wasn’t saved in iCloud.")]
+    QuotaFull,
     /// CloudKit would not read the cursor we held. Handled where the walk happens by starting
     /// over, so this should never reach a person.
     #[error("iCloud no longer recognises where we had got to")]
@@ -135,6 +141,46 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    /// The kind of this error, for the window to say in the reader's language
+    /// (`quince_core::problem`). Drive's busy and shared-item refusals are its own sentences,
+    /// matched whole: they are said as the kind they are.
+    #[must_use]
+    pub fn kind(&self) -> Kind {
+        match self {
+            Error::Network(_) | Error::Stalled => Kind::Offline,
+            Error::Busy(_) => Kind::Busy,
+            Error::ReauthRequired => Kind::SignInAgain,
+            Error::NeedsDeviceApproval => Kind::Paused,
+            Error::Conflict => Kind::Conflict,
+            Error::NotFound => Kind::NotFound,
+            Error::QuotaFull => Kind::QuotaFull,
+            Error::Refused(why) if why == drive::BUSY => Kind::Busy,
+            Error::Refused(why) if why == quince_core::drive::SHARED_READ_ONLY => Kind::ReadOnly,
+            Error::Refused(_) => Kind::Refused,
+            Error::Storage(e) => quince_core::problem::of_storage(e),
+            Error::Io(e) => quince_core::problem::of_io(e),
+            Error::Protocol(_) | Error::StaleCursor => Kind::Unknown,
+        }
+    }
+
+    /// This error as it crosses to the window: its kind, what the kind's sentence fills in, and
+    /// the English sentence as the detail.
+    #[must_use]
+    pub fn problem(&self) -> Problem {
+        let problem = Problem::new(self.kind(), self.to_string());
+        match self {
+            Error::Busy(Some(wait)) if wait.as_secs().div_ceil(60) > 1 => {
+                problem.with("minutes", wait.as_secs().div_ceil(60))
+            }
+            Error::Refused(why) if problem.kind == Kind::Refused => {
+                problem.with("reason", why.as_str())
+            }
+            _ => problem,
+        }
+    }
+}
 
 /// What [`Error::Busy`] says: the wait Apple asked for, in whole minutes, once it is longer
 /// than a minute. Every CloudKit request waits it out (`cloudkit`'s hold), and the app's own
@@ -394,5 +440,56 @@ mod approval_tests {
             "<html>Service Unavailable</html>"
         ));
         assert!(approval_needed(reqwest::StatusCode::LOCKED, "{}").is_ok());
+    }
+}
+
+#[cfg(test)]
+mod problem_tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// Each error reaches the window as the kind it is, with what its sentence needs; the
+    /// English stays as the detail.
+    #[test]
+    fn each_error_crosses_as_its_kind() {
+        let kind = |e: Error| e.problem().kind;
+        assert_eq!(kind(Error::ReauthRequired), Kind::SignInAgain);
+        assert_eq!(kind(Error::NeedsDeviceApproval), Kind::Paused);
+        assert_eq!(kind(Error::Conflict), Kind::Conflict);
+        assert_eq!(kind(Error::NotFound), Kind::NotFound);
+        assert_eq!(kind(Error::QuotaFull), Kind::QuotaFull);
+        assert_eq!(kind(Error::Stalled), Kind::Offline);
+        assert_eq!(kind(Error::Protocol("odd".into())), Kind::Unknown);
+        assert_eq!(kind(Error::Refused(drive::BUSY.into())), Kind::Busy);
+        assert_eq!(
+            kind(Error::Refused(quince_core::drive::SHARED_READ_ONLY.into())),
+            Kind::ReadOnly
+        );
+        assert_eq!(
+            kind(Error::Io(std::io::ErrorKind::StorageFull.into())),
+            Kind::DiskFull
+        );
+
+        let refused = Error::Refused("That address is no longer on this card.".into()).problem();
+        assert_eq!(refused.kind, Kind::Refused);
+        assert_eq!(
+            refused.params.get("reason"),
+            Some(&"That address is no longer on this card.".into())
+        );
+        assert_eq!(refused.detail, "That address is no longer on this card.");
+    }
+
+    /// A wait Apple asked for is passed on in whole minutes once it is longer than one; a
+    /// shorter one is plain busy, as the English says.
+    #[test]
+    fn a_long_wait_carries_its_minutes() {
+        let long = Error::Busy(Some(Duration::from_secs(1_200))).problem();
+        assert_eq!(long.kind, Kind::Busy);
+        assert_eq!(long.params.get("minutes"), Some(&20.into()));
+        assert!(Error::Busy(Some(Duration::from_secs(30)))
+            .problem()
+            .params
+            .is_empty());
+        assert!(Error::Busy(None).problem().params.is_empty());
     }
 }

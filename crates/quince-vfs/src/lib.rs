@@ -29,6 +29,7 @@ mod vacated;
 pub mod writes;
 
 use quince_core::drive::DriveItem;
+use quince_core::problem::Kind;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -107,6 +108,8 @@ pub type Fut<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failed {
     pub reason: String,
+    /// What kind of trouble it was, for the window to say `reason` in the reader's language.
+    pub kind: Kind,
     pub settled: bool,
     /// Apple answered that the file is not there (deleted on another device): its own answer,
     /// never a guess from a request that failed on the way.
@@ -114,11 +117,19 @@ pub struct Failed {
 }
 
 impl Failed {
+    /// The same failure, said as the kind it is.
+    #[must_use]
+    pub fn of_kind(mut self, kind: Kind) -> Failed {
+        self.kind = kind;
+        self
+    }
+
     /// Apple's last word on these bytes.
     #[must_use]
     pub fn settled(reason: impl Into<String>) -> Failed {
         Failed {
             reason: reason.into(),
+            kind: Kind::Unknown,
             settled: true,
             gone: false,
         }
@@ -129,6 +140,7 @@ impl Failed {
     pub fn gone(reason: impl Into<String>) -> Failed {
         Failed {
             reason: reason.into(),
+            kind: Kind::NotFound,
             settled: false,
             gone: true,
         }
@@ -140,6 +152,7 @@ impl From<String> for Failed {
     fn from(reason: String) -> Failed {
         Failed {
             reason,
+            kind: Kind::Unknown,
             settled: false,
             gone: false,
         }

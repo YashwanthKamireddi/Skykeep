@@ -12,6 +12,7 @@
 
 use crate::Remote;
 use quince_core::drive::DriveItem;
+use quince_core::problem::Kind;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -56,6 +57,9 @@ pub struct Pending {
     /// Why the last try did not go, said once it has failed (cleared when it goes).
     #[serde(skip)]
     pub failure: Option<String>,
+    /// The kind of that failure, for the window's words in the reader's language.
+    #[serde(skip)]
+    pub failure_kind: Option<Kind>,
     /// A program has it open to write: set as it is opened for writing (or made), cleared once
     /// the last one closes it. Kept across restarts, unlike `open`: still set at a start, the
     /// app was stopped part way through it (killed during a copy of a large file, or a second
@@ -86,6 +90,9 @@ pub struct Waiting {
     pub files: u32,
     pub sending: u32,
     pub failure: Option<String>,
+    /// The kind of `failure`, for the window to say it in the reader's language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_kind: Option<Kind>,
     /// Of `files`, those Apple refused for good (`Pending::settled`): not on their way, so no
     /// restart waits for them, and still shown with why.
     pub settled: u32,
@@ -504,6 +511,7 @@ impl Writes {
             w.settled += u32::from(p.settled);
             if w.failure.is_none() {
                 w.failure.clone_from(&p.failure);
+                w.failure_kind = p.failure_kind;
             }
         }
         w
@@ -803,6 +811,7 @@ impl Writes {
                         dirty: true,
                         settled: cut_off,
                         failure: cut_off.then(|| CUT_OFF.to_string()),
+                        failure_kind: None,
                         ..pending.clone()
                     },
                 );
@@ -1747,6 +1756,7 @@ mod send_tests {
             sending: false,
             settled: false,
             failure: None,
+            failure_kind: None,
             writing: false,
         });
         let at = writes.staging(key, "Passwords.kdbx");
@@ -2058,6 +2068,7 @@ mod tests {
             sending: false,
             settled: false,
             failure: None,
+            failure_kind: None,
             writing: false,
         };
         // A file to send; a scratch-named file someone made here ("clip.part"), never sent; and
@@ -2126,6 +2137,7 @@ mod tests {
             sending: false,
             settled: false,
             failure: None,
+            failure_kind: None,
             writing: false,
         }
     }

@@ -699,6 +699,9 @@ pub async fn status(data: &LibraryLock) -> Refresh {
                     Outcome::Ok
                 },
                 detail: error,
+                // Kept as words alone: the next pass, moments away, says it in its kind.
+                kind: None,
+                params: quince_core::problem::Params::new(),
                 last_synced_at: found.and_then(|h| h.last_synced_at),
                 changed: false,
                 items: None,

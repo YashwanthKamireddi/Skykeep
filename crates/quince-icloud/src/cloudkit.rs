@@ -1439,6 +1439,9 @@ impl ZoneClient<'_> {
             if zone_was_busy(code, reason) {
                 return Err(Error::Busy(None));
             }
+            if code == "QUOTA_EXCEEDED" {
+                return Err(Error::QuotaFull);
+            }
             // Apple signals a stale change tag as CONFLICT, and sometimes as an "oplock"
             // message with a different code; both mean the same thing.
             let stale = code == "CONFLICT" || reason.to_ascii_lowercase().contains("oplock");
@@ -2117,10 +2120,10 @@ mod modify_tests {
         assert_eq!(sent["zoneID"]["zoneName"], "Reminders");
     }
 
-    /// A refusal that is not a stale tag must surface Apple's own words, and must not be
-    /// retried — retrying a quota or permission error just asks twice for the same refusal.
+    /// A full iCloud is said as that, and is not retried: retrying a quota asks twice for the
+    /// same refusal.
     #[tokio::test]
-    async fn a_refusal_that_is_not_a_conflict_is_reported_verbatim() {
+    async fn a_full_icloud_is_said_as_full_and_not_retried() {
         let server = server_returning(json!({
             "records": [{ "reason": "quota exceeded", "serverErrorCode": "QUOTA_EXCEEDED" }]
         }))
@@ -2138,7 +2141,7 @@ mod modify_tests {
             )
             .await
             .unwrap_err();
-        assert!(err.to_string().contains("quota exceeded"), "got: {err}");
+        assert!(matches!(err, Error::QuotaFull), "got: {err}");
 
         let requests = server.received_requests().await.unwrap();
         assert_eq!(

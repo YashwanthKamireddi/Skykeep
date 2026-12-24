@@ -21,6 +21,7 @@ pub mod health;
 pub mod notes;
 pub mod outbox;
 pub mod photos;
+pub mod problem;
 pub mod reminders;
 pub mod schema;
 pub mod search;

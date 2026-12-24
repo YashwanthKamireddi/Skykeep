@@ -708,6 +708,7 @@ impl Account {
             sending: false,
             settled: false,
             failure: None,
+            failure_kind: None,
             writing: false,
         });
         Ok(staged.to_string_lossy().into_owned())

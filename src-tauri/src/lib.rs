@@ -103,6 +103,7 @@ use quince_auth::{Client, SignInOutcome, TwoFactorOptions};
 use quince_core::calendar::{Calendar, Event};
 use quince_core::drive::DriveItem;
 use quince_core::notes::{Note, NoteFolder};
+use quince_core::problem::{Kind, Problem};
 use quince_core::reminders::{Reminder, ReminderList, SmartList};
 use quince_core::Library;
 use serde::Serialize;
@@ -1451,7 +1452,7 @@ async fn auth_status(auth: State<'_, Auth>, data: State<'_, Data>) -> UiResult<S
 
 /// Try the stored session. `false` just means a sign-in is needed — not an error.
 #[tauri::command]
-async fn auth_resume(app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<&'static str> {
+async fn auth_resume(app: tauri::AppHandle, auth: State<'_, Auth>) -> SignInResult<&'static str> {
     timing::mark("auth_resume asked");
     if LIVE.load(Ordering::SeqCst) {
         return Ok("library");
@@ -1479,7 +1480,7 @@ async fn auth_resume(app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<&
     Ok(outcome)
 }
 
-async fn resume_session(client: &mut Client) -> UiResult<&'static str> {
+async fn resume_session(client: &mut Client) -> SignInResult<&'static str> {
     // Offline with a session kept opens the library (quince_auth::Client::reopen).
     Ok(match client.reopen().await.map_err(said)? {
         quince_auth::Reopen::Library => "library",
@@ -1487,7 +1488,7 @@ async fn resume_session(client: &mut Client) -> UiResult<&'static str> {
         // Apple saying why (the account locked, say) is said in the window's sign-in notice,
         // never "Apple signed you out".
         quince_auth::Reopen::SignIn => match client.ended_because() {
-            Some(why) => return Err(why.to_string()),
+            Some(why) => return Err(why.into()),
             None => "signin",
         },
     })
@@ -2119,16 +2120,42 @@ async fn signed_in_as(
 /// diagnostic report, whether or not the diagnostics log was on.
 static SIGN_IN_PROBLEM: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-/// A sign-in step's error as the person reads it, its detail kept for the log and Report a
-/// Problem.
-fn said(e: quince_auth::Error) -> String {
+/// A sign-in step's error as the person reads it — its kind, for the window's words in their
+/// language — its detail kept for the log and Report a Problem.
+fn said(e: quince_auth::Error) -> Problem {
     let detail = e.detail();
     quiet!("sign-in: {detail}");
     *SIGN_IN_PROBLEM
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(detail);
-    e.to_string()
+    sign_in_problem(&e)
 }
+
+/// The kind of a sign-in step's error. The ones a person meets most have their own words in
+/// every language; the rarer ones (an account Apple wants repaired, a region move) say what to
+/// do in a sentence only the English has, and go as that.
+fn sign_in_problem(e: &quince_auth::Error) -> Problem {
+    use quince_auth::Error as E;
+    let kind = match e {
+        E::BadCredentials => Kind::BadCredentials,
+        E::AccountLocked => Kind::AccountLocked,
+        E::BadCode => Kind::BadCode,
+        E::NoTrustToken | E::ReauthRequired => Kind::SignInAgain,
+        E::Network(_) => Kind::Offline,
+        E::Unavailable(_) => Kind::Busy,
+        E::CoolingDown { .. } => Kind::CoolingDown,
+        _ => Kind::Unknown,
+    };
+    let problem = Problem::new(kind, e.to_string());
+    match e {
+        E::CoolingDown { seconds } => problem.with("seconds", *seconds),
+        _ => problem,
+    }
+}
+
+/// What a command that reaches the sign-in screens fails with: a [`Problem`], which the window
+/// says in the reader's language (`messageOf`).
+type SignInResult<T> = Result<T, Problem>;
 
 /// The client held for a step that changes whose session this is: a sign-in, a code, a
 /// sign-out, a resume. Taken after the session's look lock ([`Client::looking`]), so a look
@@ -2172,7 +2199,7 @@ async fn auth_sign_in(
     password: String,
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
-) -> UiResult<&'static str> {
+) -> SignInResult<&'static str> {
     // Reject rather than queue. A second attempt would mean a second code sent to the
     // user's devices and another step toward Apple's rate limit.
     if auth.signing_in.swap(true, Ordering::AcqRel) {
@@ -2198,7 +2225,7 @@ async fn auth_submit_code(
     code: String,
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
-) -> UiResult<()> {
+) -> SignInResult<()> {
     let mut client = changing_session(&auth.client).await;
     client.submit_two_factor(&code).await.map_err(said)?;
     signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
@@ -2211,7 +2238,7 @@ async fn auth_submit_code(
 /// the sign-in lock, and for no longer than the key's own wait (or until Cancel), so nothing
 /// else queues behind a key nobody touches.
 #[tauri::command]
-async fn auth_use_security_key(app: tauri::AppHandle, auth: State<'_, Auth>) -> UiResult<()> {
+async fn auth_use_security_key(app: tauri::AppHandle, auth: State<'_, Auth>) -> SignInResult<()> {
     let req = auth
         .client
         .lock()
@@ -2242,7 +2269,7 @@ fn auth_cancel_security_key() {
 /// Where Apple can send a code, and whether it already pushed one.
 /// A `trustedDeviceCount` of zero means nothing was sent and waiting is pointless.
 #[tauri::command]
-async fn auth_two_factor_options(auth: State<'_, Auth>) -> UiResult<TwoFactorOptions> {
+async fn auth_two_factor_options(auth: State<'_, Auth>) -> SignInResult<TwoFactorOptions> {
     let mut client = auth.client.lock().await;
     client.two_factor_options().await.map_err(said)
 }
@@ -2251,19 +2278,19 @@ async fn auth_two_factor_options(auth: State<'_, Auth>) -> UiResult<TwoFactorOpt
 /// (the person typed their password a moment ago). A lapse mended in the background leaves it
 /// unasked, so nothing reaches the person's phone until they are here for it.
 #[tauri::command]
-async fn auth_request_code(auth: State<'_, Auth>) -> UiResult<()> {
+async fn auth_request_code(auth: State<'_, Auth>) -> SignInResult<()> {
     let mut client = auth.client.lock().await;
     client.request_code().await.map_err(said)
 }
 
 #[tauri::command]
-async fn auth_resend_code(auth: State<'_, Auth>) -> UiResult<()> {
+async fn auth_resend_code(auth: State<'_, Auth>) -> SignInResult<()> {
     let mut client = auth.client.lock().await;
     client.resend_to_devices().await.map_err(said)
 }
 
 #[tauri::command]
-async fn auth_send_sms(phone_id: u64, auth: State<'_, Auth>) -> UiResult<()> {
+async fn auth_send_sms(phone_id: u64, auth: State<'_, Auth>) -> SignInResult<()> {
     let mut client = auth.client.lock().await;
     client.send_sms(phone_id).await.map_err(said)
 }
@@ -2274,7 +2301,7 @@ async fn auth_submit_sms_code(
     code: String,
     app: tauri::AppHandle,
     auth: State<'_, Auth>,
-) -> UiResult<()> {
+) -> SignInResult<()> {
     let mut client = changing_session(&auth.client).await;
     client
         .submit_sms_code(phone_id, &code)
@@ -9445,6 +9472,27 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
 
 #[cfg(test)]
 mod tests {
+
+    /// The sign-in errors a person meets most go to the window as kinds, said in their
+    /// language; a wait carries its seconds for the countdown. The rest keep their English.
+    #[test]
+    fn sign_in_errors_cross_as_their_kinds() {
+        use super::{sign_in_problem, Kind};
+        use quince_auth::Error as E;
+        let kind = |e: E| sign_in_problem(&e).kind;
+        assert_eq!(kind(E::BadCredentials), Kind::BadCredentials);
+        assert_eq!(kind(E::AccountLocked), Kind::AccountLocked);
+        assert_eq!(kind(E::BadCode), Kind::BadCode);
+        assert_eq!(kind(E::ReauthRequired), Kind::SignInAgain);
+        assert_eq!(kind(E::NoTrustToken), Kind::SignInAgain);
+        assert_eq!(kind(E::Unavailable(503)), Kind::Busy);
+        assert_eq!(kind(E::RateLimited), Kind::Unknown);
+        assert_eq!(kind(E::Moved), Kind::Unknown);
+        let wait = sign_in_problem(&E::CoolingDown { seconds: 30 });
+        assert_eq!(wait.kind, Kind::CoolingDown);
+        assert_eq!(wait.params.get("seconds"), Some(&30.into()));
+        assert_eq!(wait.detail, E::CoolingDown { seconds: 30 }.to_string());
+    }
 
     /// A contact's picture Apple no longer has, or one that cannot be drawn, is not asked for
     /// again after every sync; one lost to the network or a lapsed session is.

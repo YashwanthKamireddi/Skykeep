@@ -3,6 +3,7 @@ import { Mark } from "../components/Mark";
 import { Spinner } from "../components/Spinner";
 import { StatusLine } from "../components/StatusLine";
 import { api, messageOf, type SignInResult } from "../lib/ipc";
+import { isProblem } from "../lib/problem";
 import { onWindows } from "../lib/platform";
 import { t as translate, useI18n } from "../lib/i18n";
 
@@ -26,7 +27,7 @@ export function sentence(message: string) {
   const s = message.trim();
   if (!s) return translate("common.somethingWentWrong");
   const capped = s[0].toUpperCase() + s.slice(1);
-  return /[.!?]$/.test(capped) ? capped : `${capped}.`;
+  return /[.!?。！？]$/.test(capped) ? capped : `${capped}.`;
 }
 
 export function SignIn({
@@ -70,18 +71,15 @@ export function SignIn({
     setError(null);
     // The fields come back however the try ended, as it is told.
     await api.signIn(appleId.trim(), password).then(onResult).catch((err: unknown) => {
-      const message = messageOf(err);
-      const seconds = /Try again in (\d+) seconds/.exec(message);
-      if (seconds) {
-        setWait(Number(seconds[1]));
+      // A wait Apple's limits ask for is counted down on the button rather than said.
+      const seconds = isProblem(err) && err.kind === "cooling-down" ? Number(err.params?.seconds) : NaN;
+      if (Number.isFinite(seconds)) {
+        setWait(seconds);
         setError(null);
       } else {
-        // Apple's refusal names no field, so neither can this; it can say what to do.
-        setError(
-          /Apple (ID|Account) or password/.test(message)
-            ? t("signin.accountOrPasswordIncorrect")
-            : sentence(message),
-        );
+        // Said by its kind in the reader's language (messageOf): a wrong password as "Apple
+        // Account or password is incorrect", since Apple's refusal names no field.
+        setError(sentence(messageOf(err)));
       }
     });
     setPassword("");
