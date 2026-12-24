@@ -464,7 +464,7 @@ async fn a_sign_in_503_names_the_step_and_waits_only_briefly() {
     // The step is for a report; the screen says it plainly.
     assert_eq!(
         err.to_string(),
-        "Apple’s sign-in service is unavailable. Try again later. If this continues, check for a Skykeep update."
+        "Apple’s sign-in service is unavailable. Try again later. If this continues, Apple may have changed how sign-in works: install the newest Skykeep."
     );
     assert_eq!(
         err.detail(),

@@ -1,9 +1,12 @@
 //! Skykeep's own updates, from the project's GitHub Releases.
 //!
 //! Only a copy installed from the AppImage, the Windows installer (.exe) or the .msi updates
-//! itself. A .deb, an .rpm, the AUR, a distribution's own package, Scoop or the Flatpak is
-//! updated by its package manager and is never offered an update here ([`install_kind`]); nor
-//! is the Microsoft Store's MSIX package, which the Store updates (package.rs).
+//! itself. A .deb or .rpm from the release page is told of a new version, with its release
+//! page to download it from, and installs nothing: no apt or dnf repository serves those, so
+//! nothing else would ever tell it. The AUR, a distribution's own package, the Snap, Scoop or
+//! the Flatpak is updated by its package manager and is never offered an update here
+//! ([`install_kind`]); nor is the Microsoft Store's MSIX package, which the Store updates
+//! (package.rs).
 //!
 //! Shortly after launch, and about once a day after that, the latest release's `latest.json`
 //! is read through a client that can reach GitHub's release servers and nothing else
@@ -55,8 +58,11 @@ const WAIT_STEP: Duration = Duration::from_secs(2);
 pub enum Install {
     /// The AppImage, the Windows installer or the .msi: updated here.
     Here,
-    /// A .deb, an .rpm, the AUR, a distribution's package or Scoop: its package manager
-    /// updates it.
+    /// A .deb or an .rpm from the release page: told of a new version, which the person
+    /// downloads and installs over this one. Nothing is installed here.
+    Download,
+    /// The AUR (its `skykeep-bin` is the release's .deb, unpacked by pacman), a distribution's
+    /// package, the Snap or Scoop: its package manager updates it.
     PackageManager,
     /// Flatpak updates it.
     Flatpak,
@@ -70,14 +76,18 @@ pub enum Install {
 
 /// Who updates this copy. `bundle` is what Tauri's bundler wrote into the program when it
 /// packaged it (none for a `cargo build`, which is how the AUR and the Flatpak build it);
+/// `dpkg` whether dpkg installed the program (a .deb's bundle type is also the AUR's
+/// `skykeep-bin` and the Snap's, which unpack the same .deb and are updated by their own);
 /// `appimage` whether it runs as an AppImage now, which is the file the update replaces;
 /// `msix` whether it is an MSIX package's — whatever bundle its program was taken from, a
 /// package's files are Windows' to replace, never this program's; `scoop` whether Scoop
 /// unpacked it (packaging/scoop): its installer, run here, would put a second copy beside
 /// Scoop's.
+#[allow(clippy::too_many_arguments)]
 pub fn install_kind(
     os: &str,
     bundle: Option<BundleType>,
+    dpkg: bool,
     appimage: bool,
     flatpak: bool,
     msix: bool,
@@ -100,6 +110,8 @@ pub fn install_kind(
         ("linux", Some(BundleType::AppImage)) if appimage => Install::Here,
         // Packaged as an AppImage but not run as one (extracted by hand): no file to replace.
         ("linux", Some(BundleType::AppImage)) => Install::Manual,
+        ("linux", Some(BundleType::Deb)) if dpkg => Install::Download,
+        ("linux", Some(BundleType::Rpm)) => Install::Download,
         ("linux", _) => Install::PackageManager,
         ("windows", Some(BundleType::Nsis | BundleType::Msi)) => Install::Here,
         _ => Install::Manual,
@@ -119,6 +131,7 @@ pub fn this_install(app: &AppHandle) -> Install {
     install_kind(
         std::env::consts::OS,
         tauri::utils::platform::bundle_type(),
+        dpkg_installed(),
         appimage,
         flatpak,
         crate::package::packaged(),
@@ -136,10 +149,37 @@ pub fn install_before_start() -> Install {
         tauri::utils::platform::bundle_type(),
         false,
         false,
+        false,
         crate::package::packaged(),
         scooped(),
         cfg!(debug_assertions),
     )
+}
+
+/// Whether dpkg installed this program: a file list of a package of Skykeep's in dpkg's
+/// database names it. The Snap (`SNAP` set) and pacman (`skykeep-bin`) unpack the same .deb
+/// without dpkg, so neither is taken for one installed from the release page.
+fn dpkg_installed() -> bool {
+    if !cfg!(target_os = "linux") || std::env::var_os("SNAP").is_some() {
+        return false;
+    }
+    let Some(exe) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.to_str().map(str::to_string))
+    else {
+        return false;
+    };
+    let Ok(lists) = std::fs::read_dir("/var/lib/dpkg/info") else {
+        return false;
+    };
+    lists.flatten().any(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        name.starts_with("skykeep")
+            && name.ends_with(".list")
+            && std::fs::read_to_string(entry.path())
+                .is_ok_and(|list| list.lines().any(|line| line == exe))
+    })
 }
 
 /// Whether Scoop unpacked this copy: it records the install in the folder it unpacks an app to,
@@ -412,6 +452,11 @@ struct Inner {
     attempt: u64,
     /// This copy's random number for a phased release ([`bucket`]), made at its first check.
     ticket: Option<u64>,
+    /// For a copy told of updates ([`Install::Download`]): the newer release found, and its
+    /// notes. No [`Update`]: the plugin makes one only for a kind of install it can replace.
+    found: Option<(String, Option<String>)>,
+    /// The newest version a desktop notice has been shown for, so each is told once.
+    told: Option<String>,
 }
 
 impl Updates {
@@ -432,6 +477,8 @@ impl Updates {
             typing: HashMap::new(),
             attempt: 0,
             ticket: prefs.ticket,
+            found: None,
+            told: prefs.told.clone(),
         }))
     }
 
@@ -472,6 +519,9 @@ pub struct Prefs {
     /// This copy's random number for a phased release ([`bucket`]): never sent anywhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticket: Option<u64>,
+    /// The newest version a .deb or .rpm copy has shown a desktop notice for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
 }
 
 fn on() -> bool {
@@ -484,6 +534,7 @@ impl Default for Prefs {
             auto: true,
             checked_at: None,
             ticket: None,
+            told: None,
         }
     }
 }
@@ -517,6 +568,7 @@ fn remember(app: &AppHandle, i: &Inner) {
             auto: i.auto,
             checked_at: i.checked_at,
             ticket: i.ticket,
+            told: i.told.clone(),
         },
     );
 }
@@ -631,6 +683,9 @@ fn restore(app: &AppHandle) {
 /// is kept quiet. Answers whether the check reached GitHub.
 async fn check(app: &AppHandle, asked: bool) -> bool {
     let updates = app.state::<Updates>();
+    if updates.lock().install == Install::Download {
+        return check_release(app, asked).await;
+    }
     let before = {
         let mut i = updates.lock();
         if i.install != Install::Here || matches!(i.phase, Phase::Checking) || i.phase.applying() {
@@ -723,6 +778,127 @@ async fn check(app: &AppHandle, asked: bool) -> bool {
     drop(i);
     changed(app);
     reached
+}
+
+/// [`check`] for a .deb or .rpm copy: the same latest.json, through the same client that
+/// reaches GitHub's release servers and nothing else, read for its version alone. A newer one
+/// is said in Settings, and once in a desktop notice that opens its release page; nothing is
+/// downloaded. The plugin isn't asked: it finds no file of this kind in latest.json, and said
+/// that as no update at all.
+async fn check_release(app: &AppHandle, asked: bool) -> bool {
+    let updates = app.state::<Updates>();
+    let before = {
+        let mut i = updates.lock();
+        if matches!(i.phase, Phase::Checking) {
+            return true;
+        }
+        let before = i.phase;
+        i.phase = Phase::Checking;
+        i.problem = None;
+        before
+    };
+    changed(app);
+    let read = latest_release(app).await;
+    let current = app.package_info().version.clone();
+    let mut i = updates.lock();
+    let ticket = *i.ticket.get_or_insert_with(new_ticket);
+    let mut tell = None;
+    let reached = match read {
+        Ok(raw) => {
+            i.checked_at = Some(unix_now());
+            let version = raw
+                .get("version")
+                .and_then(serde_json::Value::as_str)
+                .map(|v| v.trim_start_matches('v'))
+                .and_then(|v| semver::Version::parse(v).ok());
+            let published = raw
+                .get("pub_date")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|d| d.parse::<jiff::Timestamp>().ok())
+                .map(jiff::Timestamp::as_second);
+            match version {
+                Some(v)
+                    if is_update(&current, &v)
+                        && offered(
+                            rollout_of(&raw),
+                            published,
+                            unix_now(),
+                            bucket(Some(ticket), &v.to_string()),
+                            asked,
+                        ) =>
+                {
+                    let version = v.to_string();
+                    let notes = raw
+                        .get("notes")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string);
+                    if i.told.as_deref() != Some(version.as_str()) {
+                        i.told = Some(version.clone());
+                        tell = Some(version.clone());
+                    }
+                    i.found = Some((version, notes));
+                    i.phase = Phase::Available;
+                }
+                _ => {
+                    i.found = None;
+                    i.phase = Phase::Current;
+                }
+            }
+            true
+        }
+        Err(e) => {
+            if asked {
+                i.problem = Some(e);
+                i.phase = Phase::Failed { notice: false };
+            } else {
+                i.phase = before;
+            }
+            false
+        }
+    };
+    remember(app, &i);
+    drop(i);
+    changed(app);
+    if let Some(version) = tell {
+        tell_of(app, &version);
+    }
+    reached
+}
+
+/// The latest release's latest.json, from the updater's own endpoint (tauri.conf.json).
+async fn latest_release(app: &AppHandle) -> Result<serde_json::Value, String> {
+    const UNREACHED: &str = "Couldn't reach GitHub to check for updates. Try again later.";
+    let endpoint = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.pointer("/endpoints/0"))
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| UNREACHED.to_string())?
+        .to_string();
+    quince_auth::releases::read_latest(&endpoint)
+        .await
+        .ok_or_else(|| UNREACHED.to_string())
+}
+
+/// The release page of `version`, where its .deb and .rpm are.
+fn release_page(version: &str) -> String {
+    format!("{RELEASES}/tag/v{version}")
+}
+
+/// The project's releases on GitHub.
+const RELEASES: &str = "https://github.com/YashwanthKamireddi/Skykeep/releases";
+
+/// A desktop notice that `version` is out, opening its release page when clicked. Once for
+/// each version: a copy nobody opens Settings in still hears of it.
+fn tell_of(app: &AppHandle, version: &str) {
+    let title = crate::words::UPDATE_AVAILABLE
+        .get()
+        .replace("{version}", version);
+    let body = crate::words::DOWNLOAD_FROM_RELEASES.get();
+    let page = release_page(version);
+    crate::alerts::tell_link(app, crate::alerts::Sender::Skykeep, &title, body, &page);
 }
 
 /// Whether this copy is offered `update` now (`asked`: from Settings): never a version this PC
@@ -1031,12 +1207,15 @@ async fn network_allows(app: &AppHandle) -> bool {
 /// Take up a download kept from before, then check shortly after launch and about once a day.
 /// Only a copy that updates itself does any of it.
 pub fn spawn(app: AppHandle) {
-    if app.state::<Updates>().lock().install != Install::Here {
+    let install = app.state::<Updates>().lock().install;
+    if !matches!(install, Install::Here | Install::Download) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let restoring = app.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || restore(&restoring)).await;
+        if install == Install::Here {
+            let restoring = app.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || restore(&restoring)).await;
+        }
         tokio::time::sleep(FIRST_CHECK).await;
         // No check is allowed now (a metered connection): a kept download is offered as it is.
         if !network_allows(&app).await {
@@ -1089,15 +1268,18 @@ fn status(app: &AppHandle, window: &tauri::Window) -> Status {
         .is_some_and(|w| w.is_visible().unwrap_or(false));
     let asker_shown = window.is_visible().unwrap_or(false);
     let mut i = updates.lock();
-    let offers = match i.phase {
-        Phase::Available | Phase::Ready => {
-            let version = i.update.as_ref().map(|u| u.version.as_str());
-            version.is_some() && i.put_off.as_deref() != version
-        }
-        Phase::Downloading | Phase::Waiting(_) | Phase::Installing => true,
-        Phase::Failed { notice } => notice,
-        _ => false,
-    };
+    // A .deb or .rpm copy has nothing to install: the notice's Update and Restart is not its.
+    // It is told in Settings and by a desktop notice ([`tell_of`]).
+    let offers = i.install != Install::Download
+        && match i.phase {
+            Phase::Available | Phase::Ready => {
+                let version = i.update.as_ref().map(|u| u.version.as_str());
+                version.is_some() && i.put_off.as_deref() != version
+            }
+            Phase::Downloading | Phase::Waiting(_) | Phase::Installing => true,
+            Phase::Failed { notice } => notice,
+            _ => false,
+        };
     let prompt = if offers {
         i.holder = claim(
             i.holder.as_deref(),
@@ -1111,15 +1293,18 @@ fn status(app: &AppHandle, window: &tauri::Window) -> Status {
         false
     };
     let update = i.update.as_ref();
+    let (version, notes) = match (update, &i.found) {
+        (Some(u), _) => (Some(u.version.clone()), u.body.clone()),
+        (None, Some((v, n))) => (Some(v.clone()), n.clone()),
+        (None, None) => (None, None),
+    };
     Status {
         install: i.install,
         auto: i.auto,
         current: app.package_info().version.to_string(),
         phase: i.phase.name(),
-        version: update.map(|u| u.version.clone()),
-        notes: update
-            .and_then(|u| u.body.clone())
-            .filter(|n| !n.trim().is_empty()),
+        version,
+        notes: notes.filter(|n| !n.trim().is_empty()),
         received: i.received,
         total: i.total,
         waiting_for: match i.phase {
@@ -1141,7 +1326,9 @@ pub async fn update_status(app: AppHandle, window: tauri::Window) -> Result<Stat
 /// Check for Updates, from Settings: always reaches out, whatever the automatic setting.
 #[tauri::command]
 pub async fn update_check(app: AppHandle, window: tauri::Window) -> Result<Status, String> {
-    refuse_unless_here(&app)?;
+    if app.state::<Updates>().lock().install != Install::Download {
+        refuse_unless_here(&app)?;
+    }
     check(&app, true).await;
     Ok(status(&app, &window))
 }
@@ -1152,6 +1339,25 @@ pub async fn update_apply(app: AppHandle) -> Result<(), String> {
     refuse_unless_here(&app)?;
     tauri::async_runtime::spawn(apply(app));
     Ok(())
+}
+
+/// Download, for a .deb or .rpm copy: the newer release's page on GitHub, where its files are.
+#[tauri::command]
+pub async fn update_open_release(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let updates = app.state::<Updates>();
+    let page = {
+        let i = updates.lock();
+        if i.install != Install::Download {
+            return Err("This copy of Skykeep updates itself.".into());
+        }
+        i.found
+            .as_ref()
+            .map_or_else(|| RELEASES.to_string(), |(v, _)| release_page(v))
+    };
+    app.opener()
+        .open_url(page, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// Later: the notice goes, in every window; a download is kept, and a restart waiting for its
@@ -1206,6 +1412,10 @@ pub async fn update_typing(typing: bool, app: AppHandle, window: tauri::Window) 
 fn refuse_unless_here(app: &AppHandle) -> Result<(), String> {
     match app.state::<Updates>().lock().install {
         Install::Here => Ok(()),
+        Install::Download => Err(
+            "Download the new version from Skykeep’s releases page and install it over this one."
+                .into(),
+        ),
         Install::PackageManager => Err("Updates come through your package manager.".into()),
         Install::Flatpak => Err("Updates come through Flatpak.".into()),
         Install::Store => Err("Updates come through the Microsoft Store.".into()),
@@ -1268,12 +1478,18 @@ mod tests {
     #[test]
     fn who_updates_each_kind_of_install() {
         use BundleType::*;
-        // Arguments after `appimage`: flatpak, msix, scoop, debug.
-        let here = |os, b, ai| install_kind(os, b, ai, false, false, false, false);
+        // Arguments: dpkg, appimage, flatpak, msix, scoop, debug.
+        let here = |os, b, ai| install_kind(os, b, false, ai, false, false, false, false);
         assert_eq!(here("linux", Some(AppImage), true), Install::Here);
         assert_eq!(here("linux", Some(AppImage), false), Install::Manual);
+        // A .deb not installed by dpkg is the AUR's `skykeep-bin` or the Snap's: theirs.
         assert_eq!(here("linux", Some(Deb), false), Install::PackageManager);
-        assert_eq!(here("linux", Some(Rpm), false), Install::PackageManager);
+        // From the release page: told of updates, with nothing installed here.
+        assert_eq!(
+            install_kind("linux", Some(Deb), true, false, false, false, false, false),
+            Install::Download
+        );
+        assert_eq!(here("linux", Some(Rpm), false), Install::Download);
         // The AUR and distribution packages are built with cargo: no bundle type.
         assert_eq!(here("linux", None, false), Install::PackageManager);
         // Even a .deb's program started with APPIMAGE set by something else is not replaced.
@@ -1283,24 +1499,60 @@ mod tests {
         assert_eq!(here("windows", None, false), Install::Manual);
         // Unpacked by Scoop, which updates it; the same files seen on Linux mean nothing.
         assert_eq!(
-            install_kind("windows", Some(Nsis), false, false, false, true, false),
+            install_kind(
+                "windows",
+                Some(Nsis),
+                false,
+                false,
+                false,
+                false,
+                true,
+                false
+            ),
             Install::PackageManager
         );
         assert_eq!(
-            install_kind("linux", Some(AppImage), true, false, false, true, false),
+            install_kind(
+                "linux",
+                Some(AppImage),
+                false,
+                true,
+                false,
+                false,
+                true,
+                false
+            ),
             Install::Here
         );
         assert_eq!(here("macos", Some(App), false), Install::Manual);
         assert_eq!(
-            install_kind("linux", Some(AppImage), true, true, false, false, false),
+            install_kind(
+                "linux",
+                Some(AppImage),
+                false,
+                true,
+                true,
+                false,
+                false,
+                false
+            ),
             Install::Flatpak
         );
         assert_eq!(
-            install_kind("linux", None, false, true, false, false, false),
+            install_kind("linux", None, false, false, true, false, false, false),
             Install::Flatpak
         );
         assert_eq!(
-            install_kind("windows", Some(Nsis), false, false, false, false, true),
+            install_kind(
+                "windows",
+                Some(Nsis),
+                false,
+                false,
+                false,
+                false,
+                false,
+                true
+            ),
             Install::Development
         );
         // The Store's package never updates itself: its program is the .msi's, bundle type and
@@ -1308,11 +1560,11 @@ mod tests {
         for bundle in [Some(Msi), Some(Nsis), None] {
             let bundle = || bundle.clone();
             assert_eq!(
-                install_kind("windows", bundle(), false, false, true, false, false),
+                install_kind("windows", bundle(), false, false, false, true, false, false),
                 Install::Store
             );
             assert_eq!(
-                install_kind("windows", bundle(), false, false, true, true, false),
+                install_kind("windows", bundle(), false, false, false, true, true, false),
                 Install::Store
             );
         }

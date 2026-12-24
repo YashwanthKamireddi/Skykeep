@@ -321,6 +321,14 @@ pub enum Asked {
         calendar: String,
         at: i64,
     },
+    /// A click on a notice about one app ([`tell_app`]): the app's key.
+    App(&'static str),
+}
+
+/// The address a click on a notice about app `key` opens (Windows).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn app_uri(key: &str) -> String {
+    format!("{SCHEME}:app?a={}", escape_uri(key))
 }
 
 /// The address a click on an event's alert opens (Windows): the event, in Calendar.
@@ -344,6 +352,14 @@ pub fn asked(args: &[String]) -> Option<Asked> {
             .and_then(|_| a.get(prefix.len()..))?;
         let (action, query) = rest.split_once('?')?;
         let action = action.trim_end_matches('/');
+        if action == "app" {
+            // Only an app there is: the address is anyone's to make.
+            let named = query.strip_prefix("a=")?;
+            return crate::apps::APPS
+                .iter()
+                .find(|(key, _)| *key == named)
+                .map(|(key, _)| Asked::App(key));
+        }
         if !matches!(
             action,
             "complete" | "snooze" | "snooze-tomorrow" | "default" | "event"
@@ -389,6 +405,7 @@ pub fn on_asked(app: &AppHandle, asked: Asked, this_launch: bool) {
             calendar,
             at,
         } => open_event(&app, &event, &calendar, at),
+        Asked::App(key) => crate::apps::open(&app, key),
     });
 }
 
@@ -526,6 +543,32 @@ fn event_toast_xml(
 /// Send to iPhone, a lapsed sign-in from Skykeep), opening Skykeep's window when clicked where
 /// the desktop allows it.
 pub fn tell(app: &AppHandle, from: Sender, title: &str, body: &str) {
+    notice(app, from, Click::Skykeep, title, body);
+}
+
+/// [`tell`], opening the app `key` names (src-tauri's `apps::APPS`) when clicked rather than
+/// Skykeep's window: a change that app couldn't save to iCloud (outbox.rs) is seen and settled
+/// there. On Windows the click is a launch of the scheme (`skykeep-alert:app?a=<key>`), so it
+/// opens the app after Skykeep quit too.
+pub fn tell_app(app: &AppHandle, from: Sender, key: &'static str, title: &str, body: &str) {
+    notice(app, from, Click::App(key), title, body);
+}
+
+/// [`tell`], opening `url` (one of Skykeep's own, never one from elsewhere) in the browser when
+/// clicked: a new version's release page for a copy that doesn't install it (updates.rs).
+pub fn tell_link(app: &AppHandle, from: Sender, title: &str, body: &str, url: &str) {
+    notice(app, from, Click::Link(url.to_string()), title, body);
+}
+
+/// What a click on a plain notice opens.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+enum Click {
+    Skykeep,
+    App(&'static str),
+    Link(String),
+}
+
+fn notice(app: &AppHandle, from: Sender, opens: Click, title: &str, body: &str) {
     let app = app.clone();
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
@@ -536,13 +579,35 @@ pub fn tell(app: &AppHandle, from: Sender, title: &str, body: &str) {
             let app = app.clone();
             crate::notices::show(&notice, move |action| {
                 if action == "default" {
-                    crate::apps::open_skykeep(&app);
+                    match opens {
+                        Click::Skykeep => crate::apps::open_skykeep(&app),
+                        Click::App(key) => crate::apps::open(&app, key),
+                        Click::Link(url) => {
+                            use tauri_plugin_opener::OpenerExt;
+                            let _ = app.opener().open_url(url, None::<&str>);
+                        }
+                    }
                 }
             });
         }
         #[cfg(windows)]
         {
-            let xml = plain_toast_xml(&title, &body, icon, from, None);
+            let mut xml = plain_toast_xml(&title, &body, icon, from, None);
+            let launch = match opens {
+                Click::Skykeep => None,
+                Click::App(key) => Some(app_uri(key)),
+                Click::Link(url) => Some(url),
+            };
+            if let Some(launch) = launch {
+                xml = xml.replacen(
+                    "<toast>",
+                    &format!(
+                        r#"<toast activationType="protocol" launch="{}">"#,
+                        attr(&launch)
+                    ),
+                    1,
+                );
+            }
             let id = crate::taskbar::own_id(&app.config().identifier);
             if let Err(e) = windows_toast::show_plain(&xml, &id) {
                 quiet!("a notice could not be shown: {e}");
@@ -556,6 +621,8 @@ pub fn tell(app: &AppHandle, from: Sender, title: &str, body: &str) {
             .icon(icon.unwrap_or("quince"))
             .show()
             .ok();
+        #[cfg(target_os = "macos")]
+        let _ = opens;
     });
 }
 

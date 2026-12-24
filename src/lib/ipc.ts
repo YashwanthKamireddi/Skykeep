@@ -143,8 +143,8 @@ type UnfinishedDownload = { key: string; title: string; items: DriveItem[]; save
 /** Told whenever Skykeep's own update moves on; each window asks for its status again. */
 export const UPDATE = "quince://update";
 
-/** Who updates this copy of Skykeep: itself, or the package manager it came from. */
-type UpdateInstall = "here" | "packageManager" | "flatpak" | "store" | "development" | "manual";
+/** Who updates this copy of Skykeep: itself, the person (a .deb or .rpm, told of a new version), or the package manager it came from. */
+type UpdateInstall = "here" | "download" | "packageManager" | "flatpak" | "store" | "development" | "manual";
 export type UpdateStatus = {
   install: UpdateInstall;
   /** Check for Updates Automatically. */
@@ -228,6 +228,8 @@ export const api = {
   updateCheck: () => invoke<UpdateStatus>("update_check"),
   /** Update and Restart: download, wait until nothing would be lost, install, restart. */
   updateApply: () => invoke<void>("update_apply"),
+  /** Download, for a .deb or .rpm copy: the new version's release page on GitHub. */
+  updateOpenRelease: () => invoke<void>("update_open_release"),
   /** Later: the notice goes from every window; a download is kept. */
   updateLater: () => invoke<void>("update_later"),
   updateAutoSet: (on: boolean) => invoke<void>("update_auto_set", { on }),

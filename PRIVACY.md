@@ -63,10 +63,11 @@ Apple's password reset page, open in your browser. On Windows and Linux:
   in step. Their passwords stay in your system's secure store. Nothing of your iCloud is sent
   to them, except an event you put in one of their calendars yourself.
 - **Updates:** a copy installed with the Windows installer,
-  the `.msi` or the AppImage asks GitHub for the latest version about once a day, sending
-  nothing about you. You can turn this off in Settings ▸ Software Update. Copies from the
-  Microsoft Store, the Snap Store, COPR, the AUR, Flatpak, a `.deb` or an `.rpm` are
-  updated by those and never contact GitHub themselves. GitHub, like any website, sees the
+  the `.msi`, the AppImage, or a `.deb` or `.rpm` from the release page asks GitHub for the
+  latest version about once a day, sending nothing about you. A `.deb` or `.rpm` copy only
+  says a new version is out; you download and install it. You can turn this off in Settings ▸
+  Software Update. Copies from the Microsoft Store, the Snap Store, COPR, the AUR and Flatpak
+  are updated by those and never contact GitHub themselves. GitHub, like any website, sees the
   request come from your network address. A new version can reach copies a few at a time over
   a week; which day it reaches yours is worked out on your computer, from a random number that
   never leaves it. If an update to a copy from the Windows installer or the `.msi` can't start,
@@ -123,4 +124,4 @@ Privacy questions: open an issue at https://github.com/YashwanthKamireddi/Skykee
 anything you would rather not post in public, use a private report:
 https://github.com/YashwanthKamireddi/Skykeep/security/advisories/new
 
-Last updated: 12 December 2026
+Last updated: 24 December 2026

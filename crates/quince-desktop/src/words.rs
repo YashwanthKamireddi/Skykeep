@@ -223,6 +223,14 @@ words! {
     AGREE_TERMS = ["Agree to Apple's new iCloud terms", "Den neuen iCloud-Bedingungen von Apple zustimmen", "同意 Apple 的新 iCloud 条款", "Setujui ketentuan iCloud baru dari Apple", "Acceptez les nouvelles conditions d’iCloud d’Apple", "同意 Apple 的新 iCloud 條款", "Acepta las nuevas condiciones de iCloud"];
     AGREE_AT_ICLOUD = ["Sign in at icloud.com and agree to them.", "Melde dich bei icloud.com an und stimme ihnen zu.", "登录 icloud.com 并同意这些条款。", "Masuk di icloud.com dan setujui ketentuannya.", "Connectez-vous sur icloud.com et acceptez-les.", "登入 icloud.com 並同意這些條款。", "Inicia sesión en icloud.com y acéptalas."];
     FINISH_SETUP = ["Finish setting up iCloud", "iCloud fertig einrichten", "完成 iCloud 设置", "Selesaikan penyiapan iCloud", "Terminez la configuration d’iCloud", "完成 iCloud 設定", "Termina de configurar iCloud"];
+    // A change Apple turned down while its app's window wasn't showing (outbox.rs): said once
+    // for the pass, opening the app, where it can be tried again or discarded.
+    NOT_SAVED_TO_ICLOUD = ["A change to {app} couldn’t be saved to iCloud", "Eine Änderung in {app} konnte nicht in iCloud gesichert werden", "“{app}”中的一项更改无法存储到 iCloud", "Perubahan di {app} tidak dapat disimpan ke iCloud", "Une modification dans {app} n’a pas pu être enregistrée sur iCloud", "「{app}」中的一項更改無法儲存到 iCloud", "Un cambio en {app} no se pudo guardar en iCloud"];
+    OPEN_TO_TRY_AGAIN = ["Open {app} to try again or discard it.", "Öffne {app}, um es erneut zu versuchen oder die Änderung zu verwerfen.", "打开“{app}”以重试或放弃此更改。", "Buka {app} untuk mencoba lagi atau membuangnya.", "Ouvrez {app} pour réessayer ou l’abandonner.", "打開「{app}」以重試或捨棄此更改。", "Abre {app} para volver a intentarlo o descartarlo."];
+    // A newer Skykeep for a .deb or .rpm copy, which doesn't install it itself (updates.rs).
+    // The window's own words: settings.updateAvailable.
+    UPDATE_AVAILABLE = ["Skykeep {version} is available", "Skykeep {version} ist verfügbar", "Skykeep {version} 现已可用", "Skykeep {version} tersedia", "Skykeep {version} est disponible", "已推出 Skykeep {version}", "Skykeep {version} está disponible"];
+    DOWNLOAD_FROM_RELEASES = ["Download it from its release page and install it over this one.", "Lade es von der Release-Seite und installiere es über diese Version.", "从发布页面下载，然后覆盖安装此版本。", "Unduh dari halaman rilisnya dan pasang di atas versi ini.", "Téléchargez-la depuis sa page de version et installez-la par-dessus celle-ci.", "從發佈頁面下載，然後覆蓋安裝此版本。", "Descárgala de su página de versión e instálala sobre esta."];
     FINISH_AT_ICLOUD = ["Sign in at icloud.com to finish.", "Melde dich bei icloud.com an, um fertig zu werden.", "登录 icloud.com 以完成设置。", "Masuk di icloud.com untuk menyelesaikan.", "Connectez-vous sur icloud.com pour terminer.", "登入 icloud.com 以完成設定。", "Inicia sesión en icloud.com para terminar."];
 }
 
@@ -235,14 +243,14 @@ mod tests {
     #[test]
     fn every_word_is_in_every_language_with_its_placeholders() {
         for (name, word) in EVERY {
-            let holes = |s: &str| s.matches("{n}").count();
+            let holes = |s: &str| ["{n}", "{app}", "{version}"].map(|hole| s.matches(hole).count());
             for lang in Lang::ALL {
                 let said = word.in_lang(lang);
                 assert!(!said.trim().is_empty(), "{name} in {lang:?}");
                 assert_eq!(
                     holes(said),
                     holes(word.in_lang(Lang::En)),
-                    "{name} in {lang:?} keeps {{n}}"
+                    "{name} in {lang:?} keeps its placeholders"
                 );
             }
         }

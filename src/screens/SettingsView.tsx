@@ -1668,7 +1668,8 @@ function UpdatesGroup() {
   const [status, setStatus] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
   if (!status) return null;
-  const here = status.install === "here";
+  // A .deb or .rpm copy checks as one that updates itself does; what it finds it downloads by hand.
+  const here = status.install === "here" || status.install === "download";
   const elsewhere: Record<string, string> = {
     packageManager: t("settings.packageManagerUpdate"),
     flatpak: t("settings.flatpakUpdate"),
@@ -1741,7 +1742,11 @@ function UpdatesGroup() {
               <span className={`settings-label settings-hint settings-hint-wrap${trouble ? " is-trouble" : ""}`} aria-live="polite">
                 {line}
               </span>
-              {offered ? (
+              {offered && status.install === "download" ? (
+                <button className="quiet" onClick={() => void api.updateOpenRelease().catch(() => {})}>
+                  {t("ui.download")}
+                </button>
+              ) : offered ? (
                 <button className="quiet" onClick={() => void api.updateApply().catch(() => {})}>
                   {t("settings.updateAndRestart")}
                 </button>
