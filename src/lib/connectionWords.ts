@@ -32,6 +32,9 @@ const SAID: Record<string, Key> = {
   "This request is no longer waiting: it was answered, it timed out, or the AI app stopped it.": "connections.said.notWaiting",
   "A connection needs a name of 1 to 60 characters.": "connections.said.nameLength",
   "That connection was removed.": "connections.said.removed",
+  "Only AI apps and CalDAV apps can be connected so far.": "connections.said.davOnly",
+  "CalDAV connections only access Reminders.": "connections.said.davRemindersOnly",
+  "Choose a port between 1024 and 65535.": "connections.said.davPortRange",
 };
 
 /** A backend answer or refusal, in the reader's language where it is one the screen knows. */
@@ -42,6 +45,8 @@ export function said(e: unknown): string {
   // A partly done undo names what stopped the rest.
   const partly = /^Partly undone\. (.*)$/s.exec(text);
   if (partly) return t("connections.said.partly", { reason: said(partly[1]) });
+  const portTaken = /^Port (\d+) is already in use by another program\. Choose another port\.$/.exec(text);
+  if (portTaken) return t("connections.said.davPortInUse", { port: portTaken[1] });
   return text;
 }
 

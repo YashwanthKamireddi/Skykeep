@@ -241,3 +241,13 @@
   .connect-chip { border: 1px solid CanvasText; }
   .connect-mark { border: 1px solid CanvasText; }
 }
+
+/* ---- Local CalDAV server ---------------------------------------------------------------- */
+
+.connect-dav-row { gap: 8px; }
+.connect-dav-value {
+  color: var(--text-2); font-family: var(--font-mono); font-size: var(--t-12);
+  line-height: 1.4; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+}
+.connect-port-field { width: 96px; flex: none; font-variant-numeric: tabular-nums; }
+.connect-dav-error { color: var(--danger); }

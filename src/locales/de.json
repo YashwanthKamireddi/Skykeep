@@ -2177,6 +2177,7 @@
     "title": "Verbindungen",
     "empty": "Keine Apps verbunden",
     "add": "App hinzufügen …",
+    "addDav": "CalDAV-App hinzufügen …",
     "footer": "Skykeep startet im Hintergrund, wenn eine verbundene App es braucht.",
     "waitingHeading": "Wartet auf dich",
     "review": "Prüfen",
@@ -2409,6 +2410,34 @@
       },
       "why": "{name} hat Folgendes gelesen: {what}. Text, den jemand anderes geschrieben hat, könnte {name} lenken. Diese Änderung erlauben?"
     },
+    "dav": {
+      "addTitle": "CalDAV-App verbinden",
+      "thunderbird": "Thunderbird",
+      "other": "Andere CalDAV-App",
+      "otherHint": "Jede App mit Unterstützung für CalDAV-Aufgaben (VTODO)",
+      "accessNote": "Nur iCloud-Erinnerungen werden auf diesem Computer (127.0.0.1) bereitgestellt. Externe CalDAV-Konten in Skykeep werden ausgeschlossen. Änderungen werden direkt ohne Rückfrage durchgesetzt.",
+      "readOnlyNote": "Diese Version stellt Erinnerungen schreibgeschützt bereit; Schreib- und Löschanfragen werden abgelehnt.",
+      "meaningFull": "Kann ohne Rückfrage ansehen, hinzufügen, ändern und löschen.",
+      "remindersOnly": "CalDAV-Verbindungen geben nur Erinnerungen frei (keine Notizen, Kalender oder Kontakte). Externe CalDAV-Konten in Skykeep werden ausgeschlossen.",
+      "serverHeading": "Lokaler CalDAV-Server",
+      "url": "Server-URL",
+      "username": "Benutzername",
+      "password": "Passwort",
+      "port": "Port",
+      "savePort": "Speichern",
+      "status": "Status",
+      "running": "Läuft auf diesem Computer",
+      "stopped": "Gestoppt",
+      "loopbackNote": "Lauscht nur auf 127.0.0.1 und lehnt fremde Browser-Origins ab. Jede verbundene App hat ein eigenes Passwort.",
+      "invalidPort": "Wähle einen Port zwischen 1024 und 65535.",
+      "tb1": "Öffne in Thunderbird den Kalender, klicke auf „Neuer Kalender…“ und wähle „Im Netzwerk“.",
+      "tb2": "Gib oben Benutzername und Server-URL ein, wähle Basis-Authentifizierung und füge bei Aufforderung das Passwort ein.",
+      "tb3": "Wähle die Erinnerungslisten aus, die in Thunderbird angezeigt werden sollen.",
+      "other1": "Öffne die CalDAV-Kontoeinstellungen deiner App.",
+      "other2": "Gib oben Server-URL, Benutzername und Einmalpasswort ein.",
+      "other3": "Aktualisiere das Konto, um deine Erinnerungslisten zu laden.",
+      "waitingHint": "Aktualisiere oder synchronisiere anschließend in {app}, um die Verbindung herzustellen."
+    },
     "said": {
       "undoneBeforeSent": "Widerrufen, bevor es gesendet wurde: iCloud hatte es nie.",
       "undoneOnItsWay": "Widerrufen: Die Gegenänderung ist unterwegs zu iCloud.",
@@ -2424,7 +2453,11 @@
       "notWaiting": "Diese Anfrage wartet nicht mehr: Sie wurde beantwortet, ist abgelaufen oder wurde von der App abgebrochen.",
       "nameLength": "Eine Verbindung braucht einen Namen mit 1 bis 60 Zeichen.",
       "removed": "Diese Verbindung wurde entfernt.",
-      "partly": "Teilweise widerrufen. {reason}"
+      "partly": "Teilweise widerrufen. {reason}",
+      "davOnly": "Bisher können nur KI-Apps und CalDAV-Apps verbunden werden.",
+      "davRemindersOnly": "CalDAV-Verbindungen haben nur Zugriff auf Erinnerungen.",
+      "davPortRange": "Wähle einen Port zwischen 1024 und 65535.",
+      "davPortInUse": "Port {port} wird bereits von einem anderen Programm verwendet. Wähle einen anderen Port."
     }
   },
   "phone": {

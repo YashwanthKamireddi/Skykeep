@@ -2177,6 +2177,7 @@
     "title": "Koneksi",
     "empty": "Tidak ada app yang terhubung",
     "add": "Tambah App…",
+    "addDav": "Tambah App CalDAV…",
     "footer": "Skykeep terbuka di latar belakang saat app yang terhubung membutuhkannya.",
     "waitingHeading": "Menunggu Anda",
     "review": "Tinjau",
@@ -2409,6 +2410,34 @@
       },
       "why": "{name} membaca {what}. Teks yang ditulis orang lain bisa mengarahkan {name}. Izinkan perubahan ini?"
     },
+    "dav": {
+      "addTitle": "Hubungkan App CalDAV",
+      "thunderbird": "Thunderbird",
+      "other": "App CalDAV Lainnya",
+      "otherHint": "Aplikasi apa pun yang mendukung tugas CalDAV (VTODO)",
+      "accessNote": "Hanya Pengingat iCloud yang dibuka di komputer ini (127.0.0.1). Akun CalDAV eksternal yang Anda tambahkan ke Skykeep dikecualikan. Perubahan diterapkan langsung tanpa kartu persetujuan.",
+      "readOnlyNote": "Versi ini menyajikan Pengingat secara baca-saja; permintaan tulis dan hapus ditolak.",
+      "meaningFull": "Dapat melihat, menambah, mengubah, dan menghapus tanpa bertanya.",
+      "remindersOnly": "Koneksi CalDAV hanya membuka Pengingat (bukan Catatan, Kalender, atau Kontak). Akun CalDAV eksternal yang ditambahkan ke Skykeep dikecualikan.",
+      "serverHeading": "Server CalDAV Lokal",
+      "url": "URL Server",
+      "username": "Nama pengguna",
+      "password": "Kata sandi",
+      "port": "Port",
+      "savePort": "Simpan",
+      "status": "Status",
+      "running": "Berjalan di komputer ini",
+      "stopped": "Dihentikan",
+      "loopbackNote": "Hanya mendengarkan di 127.0.0.1 dan menolak permintaan lintas-asal. Setiap aplikasi yang terhubung memiliki kata sandi sendiri.",
+      "invalidPort": "Pilih port antara 1024 dan 65535.",
+      "tb1": "Di Thunderbird, buka Kalender, klik Kalender Baru… lalu pilih Di Jaringan.",
+      "tb2": "Masukkan nama pengguna dan URL server di atas, pilih autentikasi dasar, lalu tempel kata sandi saat diminta.",
+      "tb3": "Pilih daftar pengingat yang ingin ditampilkan di Thunderbird.",
+      "other1": "Buka pengaturan akun CalDAV di aplikasi Anda.",
+      "other2": "Masukkan URL server, nama pengguna, dan kata sandi sekali pakai di atas.",
+      "other3": "Segarkan akun untuk memuat daftar pengingat Anda.",
+      "waitingHint": "Lalu segarkan atau sinkronkan di {app} untuk terhubung."
+    },
     "said": {
       "undoneBeforeSent": "Diurungkan sebelum terkirim: iCloud tidak pernah menerimanya.",
       "undoneOnItsWay": "Diurungkan: perubahan kebalikannya sedang dikirim ke iCloud.",
@@ -2424,7 +2453,11 @@
       "notWaiting": "Permintaan ini tidak lagi menunggu: sudah dijawab, waktunya habis, atau app menghentikannya.",
       "nameLength": "Koneksi memerlukan nama sepanjang 1 hingga 60 karakter.",
       "removed": "Koneksi itu telah dihapus.",
-      "partly": "Sebagian diurungkan. {reason}"
+      "partly": "Sebagian diurungkan. {reason}",
+      "davOnly": "Sejauh ini hanya app AI dan app CalDAV yang dapat dihubungkan.",
+      "davRemindersOnly": "Koneksi CalDAV hanya mengakses Pengingat.",
+      "davPortRange": "Pilih port antara 1024 dan 65535.",
+      "davPortInUse": "Port {port} sudah digunakan oleh program lain. Pilih port lain."
     }
   },
   "phone": {

@@ -2177,6 +2177,7 @@
     "title": "連線",
     "empty": "沒有已連接的 App",
     "add": "加入 App…",
+    "addDav": "加入 CalDAV App…",
     "footer": "已連線的 App 需要時，Skykeep 會在背景開啟。",
     "waitingHeading": "等待你回應",
     "review": "查看",
@@ -2409,6 +2410,34 @@
       },
       "why": "{name} 讀取了{what}。他人寫下的文字可能會左右 {name}。要允許這項更改嗎？"
     },
+    "dav": {
+      "addTitle": "連接 CalDAV App",
+      "thunderbird": "Thunderbird",
+      "other": "其他 CalDAV App",
+      "otherHint": "任何支援 CalDAV 任務（VTODO）的 App",
+      "accessNote": "僅在此電腦（127.0.0.1）上開放 iCloud 提醒事項，不包含你加入 Skykeep 的外部 CalDAV 帳號。變更會依權限直接生效，不會跳出核准卡片。",
+      "readOnlyNote": "目前版本僅提供唯讀提醒事項；寫入與刪除請求會被拒絕。",
+      "meaningFull": "可以檢視、新增、更改與刪除，不會跳出詢問。",
+      "remindersOnly": "CalDAV 連線僅開放提醒事項（不包含備忘錄、行事曆或聯絡人），並排除你加入 Skykeep 的外部 CalDAV 帳號。",
+      "serverHeading": "本機 CalDAV 服務",
+      "url": "伺服器 URL",
+      "username": "使用者名稱",
+      "password": "密碼",
+      "port": "連接埠",
+      "savePort": "儲存",
+      "status": "狀態",
+      "running": "正在此電腦上執行",
+      "stopped": "已停止",
+      "loopbackNote": "僅監聽 127.0.0.1 並拒絕跨來源請求。每個已連線的 App 都有獨立密碼。",
+      "invalidPort": "請選擇 1024 到 65535 之間的連接埠。",
+      "tb1": "在 Thunderbird 中開啟「行事曆」，點選「新增行事曆…」，選擇「在網路上」。",
+      "tb2": "填入上方的使用者名稱與伺服器 URL，選擇基本驗證，並在提示時貼上密碼。",
+      "tb3": "勾選你想在 Thunderbird 中顯示的提醒事項列表。",
+      "other1": "開啟該 App 的 CalDAV 帳號設定。",
+      "other2": "填入上方的伺服器 URL、使用者名稱與一次性密碼。",
+      "other3": "重新整理帳號以載入你的提醒事項列表。",
+      "waitingHint": "接著在 {app} 中重新整理或同步即可完成連線。"
+    },
     "said": {
       "undoneBeforeSent": "已在傳送前還原：iCloud 從未收到它。",
       "undoneOnItsWay": "已還原：相反的更改正在傳送到 iCloud。",
@@ -2424,7 +2453,11 @@
       "notWaiting": "此要求已不再等待：它已被回應、已逾時，或已被 App 停止。",
       "nameLength": "連線名稱需要 1 到 60 個字元。",
       "removed": "該連線已被移除。",
-      "partly": "已部分還原。{reason}"
+      "partly": "已部分還原。{reason}",
+      "davOnly": "目前僅支援連接 AI App 和 CalDAV App。",
+      "davRemindersOnly": "CalDAV 連線僅可存取提醒事項。",
+      "davPortRange": "請選擇 1024 到 65535 之間的連接埠。",
+      "davPortInUse": "連接埠 {port} 已被其他程式使用，請選擇其他連接埠。"
     }
   },
   "phone": {

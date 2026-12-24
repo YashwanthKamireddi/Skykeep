@@ -10,7 +10,7 @@
  * change it refuses goes back to what it was, with its reason.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Lock, TriangleAlert } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Lock, TriangleAlert } from "lucide-react";
 import { icon } from "./icon";
 import { listen } from "@tauri-apps/api/event";
 import { ConfirmSheet } from "./Confirm";
@@ -21,6 +21,7 @@ import { servicesSaid } from "./InUse";
 import { useI18n, type Words } from "../lib/i18n";
 import { api, SYNCED } from "../lib/ipc";
 import { useInUse, useTick } from "../lib/inUse";
+import { copyText } from "../lib/clipboard";
 import {
   CHANGED,
   LEVELS,
@@ -33,6 +34,7 @@ import {
   type ActivityLine,
   type Connection,
   type ConnectionsPage,
+  type DavStatus,
   type Level,
   type Service,
 } from "../lib/connections";
@@ -104,7 +106,7 @@ export function ConnectionsPane({ asked }: { asked: { page: ConnectionsPage; at:
   useErrorToast(error, () => setError(null));
   const [pages, setPages] = useState<ConnectionsPage[]>([{ kind: "list" }]);
   const page = pages[pages.length - 1];
-  const [adding, setAdding] = useState<{ name?: string } | null>(null);
+  const [adding, setAdding] = useState<{ name?: string; kind?: "mcp" | "dav" } | null>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
   /** The row a page was opened from, to come back to. */
@@ -208,7 +210,7 @@ export function ConnectionsPane({ asked }: { asked: { page: ConnectionsPage; at:
           readFailed={readFailed}
           onRetry={() => void read()}
           onOpen={open}
-          onAdd={(name) => setAdding(name ? { name } : {})}
+          onAdd={(name, kind) => setAdding({ ...(name ? { name } : {}), kind: kind ?? "mcp" })}
           onResume={(c) => change(c, { ...c, pausedAt: null, pausedWhy: null }, () => connectionsApi.resume(c.id))}
           onShowAll={() => go({ kind: "activity", client: null })}
         />
@@ -228,6 +230,7 @@ export function ConnectionsPane({ asked }: { asked: { page: ConnectionsPage; at:
       )}
       {adding && (
         <AddSheet
+          kind={adding.kind ?? "mcp"}
           initialName={adding.name}
           connections={list ?? []}
           onClose={() => {
@@ -264,7 +267,7 @@ function ListPage({
   readFailed: string | null;
   onRetry: () => void;
   onOpen: (id: string) => void;
-  onAdd: (name?: string) => void;
+  onAdd: (name?: string, kind?: "mcp" | "dav") => void;
   onResume: (c: Connection) => void;
   onShowAll: () => void;
 }) {
@@ -337,7 +340,10 @@ function ListPage({
             </div>
           </div>
           <div className="connect-actions">
-            <button className="quiet" onClick={() => onAdd()}>
+            <button className="quiet" onClick={() => onAdd(undefined, "dav")}>
+              {t("connections.addDav")}
+            </button>
+            <button className="quiet" onClick={() => onAdd(undefined, "mcp")}>
               {t("connections.add")}
             </button>
           </div>
@@ -369,14 +375,17 @@ function ListPage({
                     {t("connections.oldSetup", { when: t("connections.dayTime", { day: daySaid(words, c.oldKeyAt!, now), time: timeSaid(words, c.oldKeyAt!) }) })}
                   </span>
                 </span>
-                <button className="quiet" onClick={() => onAdd(c.name)}>
+                <button className="quiet" onClick={() => onAdd(c.name, c.kind === "dav" ? "dav" : "mcp")}>
                   {t("connections.addAgain")}
                 </button>
               </div>
             ))}
           </div>
           <div className="connect-actions">
-            <button className="quiet" onClick={() => onAdd()}>
+            <button className="quiet" onClick={() => onAdd(undefined, "dav")}>
+              {t("connections.addDav")}
+            </button>
+            <button className="quiet" onClick={() => onAdd(undefined, "mcp")}>
               {t("connections.add")}
             </button>
           </div>
@@ -503,6 +512,8 @@ function DetailPage({
       : c.pausedWhy === "unused"
         ? t("connections.pausedBy.unused")
         : t("connections.pausedBy.you", { name: c.name });
+  const isDav = c.kind === "dav";
+  const shownServices: readonly Service[] = isDav ? ["reminders"] : SERVICES;
   const limits = LIMITS.includes(c.changeLimit) ? LIMITS : [...LIMITS.slice(0, -1), c.changeLimit, 0].sort((a, b) => (a || 1e9) - (b || 1e9));
   return (
     <>
@@ -536,7 +547,7 @@ function DetailPage({
         </h4>
         <div className="settings-group">
           <NameRow c={c} rename={(name) => change(c, { ...c, name }, () => connectionsApi.rename(c.id, name))} />
-          {SERVICES.map((s) => {
+          {shownServices.map((s) => {
             const level = levelOf(c, s);
             const service = appName(s) ?? s;
             return (
@@ -544,7 +555,11 @@ function DetailPage({
                 <img className="prefs-app-icon" src={SERVICE_ICONS[s]} alt="" draggable={false} />
                 <span className="settings-label settings-stack">
                   {service}
-                  <span className="settings-hint">{t(`connections.meaning.${level}`, { things: t(`connections.things.${s}`) })}</span>
+                  <span className="settings-hint">
+                    {isDav && level === "full"
+                      ? t("connections.dav.meaningFull")
+                      : t(`connections.meaning.${level}`, { things: t(`connections.things.${s}`) })}
+                  </span>
                 </span>
                 <Picker
                   className="connect-level"
@@ -557,8 +572,10 @@ function DetailPage({
             );
           })}
         </div>
-        <p className="connect-note">{t("connections.lockedNotes")}</p>
+        <p className="connect-note">{t(isDav ? "connections.dav.remindersOnly" : "connections.lockedNotes")}</p>
       </section>
+      {isDav && <DavServerSection />}
+      {!isDav && (
       <section className="connect-block" aria-labelledby="connect-ask">
         <h4 className="settings-heading" id="connect-ask">
           {t("connections.askHeading")}
@@ -582,6 +599,7 @@ function DetailPage({
           </div>
         </div>
       </section>
+      )}
       <section className="connect-block" aria-labelledby="connect-limits">
         <h4 className="settings-heading" id="connect-limits">
           {t("connections.limitsHeading")}
@@ -626,6 +644,124 @@ function DetailPage({
         </button>
       </div>
     </>
+  );
+}
+
+function DavServerSection() {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<DavStatus | null>(null);
+  const [draft, setDraft] = useState("");
+  const lastPort = useRef<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const load = useCallback(() => {
+    connectionsApi.davStatus().then(
+      (s) => {
+        setStatus(s);
+        // Only sync the input when the backend port actually changed so background activity
+        // refreshes don't overwrite a port the user is typing.
+        if (lastPort.current !== s.port) {
+          lastPort.current = s.port;
+          setDraft(String(s.port));
+        }
+        setError(s.error ? said(s.error) : null);
+      },
+      (e) => setError(said(e)),
+    );
+  }, []);
+  useEffect(() => {
+    load();
+    const off = listen(CHANGED, coalesced(load));
+    return () => {
+      void off.then((f) => f()).catch(() => {});
+    };
+  }, [load]);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const id = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+
+  const savePort = () => {
+    const port = Number(draft.trim());
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      setError(t("connections.dav.invalidPort"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    connectionsApi
+      .setDavPort(port)
+      .then(
+        (s) => {
+          setStatus(s);
+          lastPort.current = s.port;
+          setDraft(String(s.port));
+          setError(s.error ? said(s.error) : null);
+        },
+        (e) => setError(said(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <section className="connect-block" aria-labelledby="connect-dav">
+      <h4 className="settings-heading" id="connect-dav">
+        {t("connections.dav.serverHeading")}
+      </h4>
+      <div className="settings-group">
+        <div className="settings-row">
+          <span className="settings-label">{t("connections.dav.status")}</span>
+          <span className={`settings-value${status?.error ? " is-trouble" : ""}`}>
+            {status?.running ? t("connections.dav.running") : t("connections.dav.stopped")}
+          </span>
+        </div>
+        {status && (
+          <div className="settings-row connect-dav-row">
+            <span className="settings-label settings-stack">
+              {t("connections.dav.url")}
+              <span className="connect-dav-value">{status.url}</span>
+            </span>
+            <button
+              type="button"
+              className={`connect-copy-button${copied ? " is-done" : ""}`}
+              onClick={() => void copyText(status.url).then((done) => done && setCopied(true))}
+            >
+              {copied ? <Check {...icon("sm")} aria-hidden="true" /> : <Copy {...icon("sm")} aria-hidden="true" />}
+              <span>{copied ? t("connections.addSheet.copied") : t("connections.addSheet.copy")}</span>
+            </button>
+          </div>
+        )}
+        <div className="settings-row connect-dav-row">
+          <label className="settings-label" htmlFor="connect-dav-port">
+            {t("connections.dav.port")}
+          </label>
+          <input
+            id="connect-dav-port"
+            type="number"
+            min={1024}
+            max={65535}
+            className="field connect-port-field"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") savePort();
+            }}
+          />
+          <button type="button" className="quiet" disabled={busy || !status} onClick={savePort}>
+            {t("connections.dav.savePort")}
+          </button>
+        </div>
+      </div>
+      {error && (
+        <p className="connect-note connect-dav-error" role="alert">
+          {error}
+        </p>
+      )}
+      <p className="connect-note">{t("connections.dav.loopbackNote")}</p>
+    </section>
   );
 }
 
