@@ -35,7 +35,7 @@
 - **Back up iCloud.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current.
 - **Send to iPhone.** Right-click any file and send it to your phone.
 - **Connections.** AI apps that speak MCP, such as Claude, can read and change your Notes, Reminders and Calendar, with your approval for anything shared.
-- **Scriptable.** A [`skykeep` command](docs/cli.md) and, on Linux, [D-Bus](docs/dbus.md) for launchers, status bars and scripts.
+- **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts.
 
 ## On Android
 

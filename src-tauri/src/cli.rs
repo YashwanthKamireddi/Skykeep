@@ -194,11 +194,11 @@ pub(crate) fn read(
     json.map_err(|e| e.to_string())
 }
 
-/// How many days of events may be asked for at once (`--events --days`, the bus's `Events`).
+/// How many days of events may be asked for at once (`--events --days`).
 pub(crate) const DAYS: std::ops::RangeInclusive<i64> = 1..=366;
 
-// The answers other programs read, one function each, so every way of asking (this command
-// line, the session bus in today_bus.rs) writes the very same JSON and never a second shape.
+// The answers other programs read, one function each, so every answer of the same kind has the
+// same JSON shape.
 
 /// `--reminder-lists`: the lists in use.
 pub(crate) fn reminder_lists(library: &Library) -> Result<String, String> {
