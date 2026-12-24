@@ -164,18 +164,19 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
         TextButton(onClick = {
           runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://iforgot.apple.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }) { Text(stringResource(R.string.signin_forgot), style = MaterialTheme.typography.labelLarge) }
-        // What happens to the password, each part literally true of this build.
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = GroupShape, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            io.github.yashwanthkamireddi.skykeep.ui.kit.IconTile(R.drawable.ic_lock, MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.titleSmall)
-              Text(
-                stringResource(R.string.signin_how_body),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
+        // What happens to the password, each part literally true of this build: one quiet line,
+        // opened on a tap, as Apple's own sign-in links to how it handles data. Shown in full,
+        // a paragraph under the form was the most text on the screen.
+        var how by remember { mutableStateOf(false) }
+        TextButton(onClick = { how = !how }) {
+          Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.labelLarge)
+        }
+        if (how) {
+          Text(
+            stringResource(R.string.signin_how_body),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
         }
         Text(stringResource(R.string.signin_not_apple), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
       }

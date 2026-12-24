@@ -72,8 +72,8 @@
     <string name="signin_hide">Sembunyikan</string>
     <string name="signin_show">Tampilkan</string>
     <string name="signin_sign_in">Masuk</string>
-    <string name="signin_forgot">Lupa kata sandi? (membuka halaman Apple)</string>
-    <string name="signin_how_title">Bagaimana kata sandi Anda ditangani</string>
+    <string name="signin_forgot">Lupa kata sandi?</string>
+    <string name="signin_how_title">Cara Skykeep melindungi privasi Anda</string>
     <string name="signin_how_body">Skykeep masuk dengan cara yang sama seperti proses masuk Apple sendiri (SRP): kata sandi Anda dibuktikan ke Apple tanpa dikirim. Agar Anda tetap masuk, kata sandi dan sesi Anda disimpan tersegel dengan kunci di Android Keystore ponsel ini, tidak ikut dicadangkan, dan dihapus saat Anda keluar. Kata sandi dan data Anda hanya dikirim ke Apple.</string>
     <string name="signin_not_apple">Skykeep bukan buatan Apple dan tidak berafiliasi dengan Apple.</string>
     <string name="signin_code_title">Masukkan kode</string>

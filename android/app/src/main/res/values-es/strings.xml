@@ -72,8 +72,8 @@
     <string name="signin_hide">Ocultar</string>
     <string name="signin_show">Mostrar</string>
     <string name="signin_sign_in">Iniciar sesión</string>
-    <string name="signin_forgot">¿Has olvidado la contraseña? (abre la página de Apple)</string>
-    <string name="signin_how_title">Qué se hace con tu contraseña</string>
+    <string name="signin_forgot">¿Has olvidado la contraseña?</string>
+    <string name="signin_how_title">Cómo protege Skykeep tu privacidad</string>
     <string name="signin_how_body">Skykeep inicia sesión igual que el propio inicio de sesión de Apple (SRP): demuestra tu contraseña a Apple sin enviarla. Para mantener la sesión iniciada, guarda tu contraseña y tu sesión selladas con una clave en el Android Keystore de este teléfono, fuera de las copias de seguridad, y las borra cuando cierras sesión. Tu contraseña y tus datos solo van a Apple.</string>
     <string name="signin_not_apple">Skykeep no lo ha creado Apple ni tiene relación con Apple.</string>
     <string name="signin_code_title">Introduce el código</string>

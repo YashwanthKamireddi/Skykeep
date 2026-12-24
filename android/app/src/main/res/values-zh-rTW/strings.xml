@@ -72,8 +72,8 @@
     <string name="signin_hide">隱藏</string>
     <string name="signin_show">顯示</string>
     <string name="signin_sign_in">登入</string>
-    <string name="signin_forgot">忘記密碼？（打開 Apple 的網頁）</string>
-    <string name="signin_how_title">你的密碼如何處理</string>
+    <string name="signin_forgot">忘記密碼？</string>
+    <string name="signin_how_title">Skykeep 如何保護你的隱私</string>
     <string name="signin_how_body">Skykeep 以與 Apple 自家登入相同的方式（SRP）登入：向 Apple 證明你的密碼，而不傳送密碼本身。為了保持登入，它用這支手機 Android Keystore 中的金鑰密封保存你的密碼和工作階段，不納入備份，並在你登出時將其清除。你的密碼和資料只會傳給 Apple。</string>
     <string name="signin_not_apple">Skykeep 並非由 Apple 製作，與 Apple 無關。</string>
     <string name="signin_code_title">輸入驗證碼</string>
