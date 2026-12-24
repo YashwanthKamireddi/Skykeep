@@ -754,6 +754,10 @@ pub struct Client {
     pcs: pcs::Pcs,
     /// What the passes' session checks remember between them (see [`keep`]).
     keeping: keep::Keeping,
+    /// Held by a look at the session that asks Apple with the client unlocked
+    /// ([`keep::ensure_session`]), and by whatever changes whose session this is: one look in
+    /// flight at a time, and no sign-in or sign-out in the middle of one.
+    looking: Arc<tokio::sync::Mutex<()>>,
     /// Why Apple last turned down the kept sign-in, when it said more than "sign in again": a
     /// locked account, a step to finish at account.apple.com (see [`Client::ended_because`]).
     ended_because: Option<String>,
@@ -917,14 +921,29 @@ fn apple_builder(endpoints: &Endpoints, jar: &Arc<CookieStoreMutex>) -> reqwest:
         .tcp_keepalive(std::time::Duration::from_secs(30))
 }
 
-/// How a resume first looks at the session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Look {
-    /// `/validate`, and nothing more when it answers.
-    Validate,
-    /// Straight to trading the tokens for new cookies, and nothing more: a service refused the
-    /// session.
-    Renew,
+/// An answer from Apple read whole, apart from the client: what [`Client::capture`] and the
+/// request's own reading need. A look at the session sends its request and reads this with the
+/// client's lock let go (see [`keep::ensure_session`]).
+pub(crate) struct Answer {
+    url: reqwest::Url,
+    status: StatusCode,
+    headers: HeaderMap,
+    text: String,
+}
+
+impl Answer {
+    /// `request` sent, and its answer read to the end.
+    pub(crate) async fn of(request: reqwest::RequestBuilder) -> Result<Self> {
+        let r = request.send().await?;
+        let (url, status, headers) = (r.url().clone(), r.status(), r.headers().clone());
+        let text = r.text().await.unwrap_or_default();
+        Ok(Self {
+            url,
+            status,
+            headers,
+            text,
+        })
+    }
 }
 
 impl Client {
@@ -1015,6 +1034,7 @@ impl Client {
             key_request: None,
             pcs: pcs::Pcs::default(),
             keeping: keep::Keeping::default(),
+            looking: Arc::default(),
             ended_because: None,
         })
     }
@@ -1085,13 +1105,14 @@ impl Client {
     // ---- persistence ----------------------------------------------------------------
 
     fn capture(&mut self, response: &Response) {
-        diag::answer(response.url(), response.status());
+        self.capture_parts(response.url(), response.status(), response.headers());
+    }
+
+    /// [`Self::capture`] for an answer already read off the wire ([`Answer`]).
+    fn capture_parts(&mut self, url: &reqwest::Url, status: StatusCode, headers: &HeaderMap) {
+        diag::answer(url, status);
         for (header, field) in CAPTURED_HEADERS {
-            if let Some(v) = response
-                .headers()
-                .get(*header)
-                .and_then(|v| v.to_str().ok())
-            {
+            if let Some(v) = headers.get(*header).and_then(|v| v.to_str().ok()) {
                 self.session.set(*field, v.to_string());
             }
         }
@@ -1289,7 +1310,11 @@ impl Client {
     /// product promises. `Ok(false)` means Apple rejected it and a full sign-in is needed;
     /// that is an expected outcome (roughly every 60 days), not a failure.
     pub async fn resume(&mut self) -> Result<bool> {
-        self.resume_from(Look::Validate).await
+        self.ready_to_resume()?;
+        if !self.session.is_resumable() {
+            return Ok(false);
+        }
+        self.resume_asking().await
     }
 
     /// For a session a service has just refused: `/validate` can go on answering 200 while every
@@ -1298,10 +1323,36 @@ impl Client {
     /// fresh cookies (`accountLogin`), and that is all. `Ok(false)` when there is nothing to renew
     /// from (no session kept); `Err` with Apple's answer otherwise.
     pub async fn renew(&mut self) -> Result<bool> {
-        self.resume_from(Look::Renew).await
+        let Some(request) = self.renew_request()? else {
+            return Ok(false);
+        };
+        self.renewed(Answer::of(request).await).await
     }
 
-    async fn resume_from(&mut self, look: Look) -> Result<bool> {
+    /// [`Self::renew`] up to asking Apple: the request to send, or `None` when there is nothing
+    /// to renew from. Made under the client's lock and sent without it ([`keep::ensure_session`]).
+    fn renew_request(&mut self) -> Result<Option<reqwest::RequestBuilder>> {
+        self.ready_to_resume()?;
+        Ok(self
+            .session
+            .is_resumable()
+            .then(|| self.account_login_request()))
+    }
+
+    /// [`Self::renew`] from Apple's answer on. Renewing after a refused pass, only the cookies
+    /// are traded: whatever Apple answers otherwise goes back as it is, and nothing here signs
+    /// in with the password or ends the session; the look every pass makes goes on deciding
+    /// that, as it always has.
+    async fn renewed(&mut self, answer: Result<Answer>) -> Result<bool> {
+        let data = self.account_login_answered(answer?).await?;
+        self.absorb(&data);
+        self.keep();
+        Ok(true)
+    }
+
+    /// What every resume does before it asks Apple anything: a sign-out still owed to the
+    /// keyring finished, a keyring that would not answer asked again, cookies left unread read.
+    fn ready_to_resume(&mut self) -> Result<()> {
         // A sign-out the keyring was locked for is never undone by resuming: its entries are
         // erased now if it answers, and until they are, `try_load` (below, and at startup)
         // reads nothing stored. A session signed in since lives in memory and stays.
@@ -1325,16 +1376,14 @@ impl Client {
             }
         }
         self.read_cookies_again();
-        if !self.session.is_resumable() {
-            return Ok(false);
-        }
+        Ok(())
+    }
+
+    /// [`Self::resume`] once there is a session to resume: Apple asked.
+    async fn resume_asking(&mut self) -> Result<bool> {
         // Cheap path: the cookies are still good, so nothing needs re-establishing. Not for a
         // session a service has just refused (`renew`): `/validate` vouches for it regardless.
-        let validated = match if look == Look::Validate {
-            self.validate().await
-        } else {
-            Err(Error::Protocol("a service refused the session".into()))
-        } {
+        let validated = match self.validate().await {
             Ok(data) => {
                 self.absorb(&data);
                 self.keep();
@@ -1375,12 +1424,6 @@ impl Client {
         // Offline, or Apple down for a while: the session is not dead, only unreachable — it
         // is kept and tried again, rather than a sign-in that ends in "Apple signed you out".
         let away = |e: &Error| matches!(e, Error::Network(_) | Error::Unavailable(_));
-        // Renewing after a refused pass, only the cookies are traded: whatever Apple answers
-        // otherwise goes back as it is, and nothing here signs in with the password or ends the
-        // session; the look every pass makes goes on deciding that, as it always has.
-        if look == Look::Renew {
-            return Err(logged_in);
-        }
         if away(&validated) && away(&logged_in) {
             return Err(logged_in);
         }
@@ -1440,16 +1483,22 @@ impl Client {
     ///
     /// Not proof the services will take the session: see [`Self::renew`].
     async fn validate(&mut self) -> Result<Value> {
-        let r = self
-            .http
+        let answer = Answer::of(self.validate_request()).await?;
+        self.validated(answer)
+    }
+
+    /// The `/validate` request, made under the client's lock and sent without it.
+    fn validate_request(&self) -> reqwest::RequestBuilder {
+        self.http
             .post(format!("{}/validate", self.endpoints.setup))
             .header("content-type", "application/json")
             .body("null")
-            .send()
-            .await?;
-        self.capture(&r);
-        let status = r.status();
-        let body = r.text().await.unwrap_or_default();
+    }
+
+    /// What `/validate`'s answer says, its headers kept as every answer's are.
+    fn validated(&mut self, answer: Answer) -> Result<Value> {
+        self.capture_parts(&answer.url, answer.status, &answer.headers);
+        let (status, body) = (answer.status, answer.text);
         if !status.is_success() {
             return Err(transient(status)
                 .unwrap_or_else(|| Error::Protocol(format!("validate returned {status}"))));
@@ -1464,7 +1513,14 @@ impl Client {
     /// Apple resets auth cookies on long idle gaps; icloudpd's field experience is that
     /// roughly hourly contact keeps them alive. Cheap enough to run on a timer.
     pub async fn heartbeat(&mut self) -> Result<bool> {
-        match self.validate().await {
+        let answer = Answer::of(self.validate_request()).await;
+        self.heartbeat_answered(answer).await
+    }
+
+    /// [`Self::heartbeat`] from `/validate`'s answer on: the request is
+    /// [`Self::validate_request`], sent without the client's lock by [`keep::ensure_session`].
+    async fn heartbeat_answered(&mut self, answer: Result<Answer>) -> Result<bool> {
+        match answer.and_then(|a| self.validated(a)) {
             Ok(_) => {
                 self.keep();
                 Ok(true)
@@ -2273,22 +2329,29 @@ impl Client {
 
     /// Exchange the session token for Apple's per-account service URL map.
     async fn account_login(&mut self) -> Result<Value> {
+        let answer = Answer::of(self.account_login_request()).await?;
+        self.account_login_answered(answer).await
+    }
+
+    /// The `accountLogin` request, made under the client's lock and sent without it.
+    fn account_login_request(&self) -> reqwest::RequestBuilder {
         let body = json!({
             "accountCountryCode": self.session.account_country.clone().unwrap_or_default(),
             "dsWebAuthToken": self.session.session_token.clone().unwrap_or_default(),
             "extended_login": true,
             "trustToken": self.session.trust_token.clone().unwrap_or_default(),
         });
-        let r = self
-            .http
+        self.http
             .post(format!("{}/accountLogin", self.endpoints.setup))
             .header("content-type", "application/json")
             .body(body.to_string())
-            .send()
-            .await?;
-        self.capture(&r);
-        let status = r.status();
-        let text = r.text().await.unwrap_or_default();
+    }
+
+    /// What `accountLogin`'s answer says. An account Apple sends to its regional servers is
+    /// asked again there, with the lock held: that is rare, and the servers change under it.
+    async fn account_login_answered(&mut self, answer: Answer) -> Result<Value> {
+        self.capture_parts(&answer.url, answer.status, &answer.headers);
+        let (status, text) = (answer.status, answer.text);
         // An account Apple keeps on its regional servers: answered `302` with only
         // `{"domainToUse": "iCloud.com.cn"}` (issue #10; rclone#8257). Asked again there, with
         // the sign-in this session has; an answer naming where it already is goes on below.

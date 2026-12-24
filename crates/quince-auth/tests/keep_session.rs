@@ -893,3 +893,121 @@ async fn the_phones_one_service_passes_renew_a_session_every_service_refuses() {
     client.ensure_session().await;
     assert_eq!(logins(&server.received_requests().await.unwrap()), 1);
 }
+
+/// Apple slow to answer `/validate` (here a second; on a bad network up to a minute): the
+/// session alive, and Apple's answer the one at `path` with `delay`.
+async fn slow(server: &MockServer, at: &str, delay: std::time::Duration) {
+    Mock::given(method("POST"))
+        .and(path(at))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(delay)
+                .set_body_json(json!({
+                    "dsInfo": { "dsid": "1234567890" },
+                    "webservices": {
+                        "ckdatabasews": { "url": "https://p00-ckdatabasews.test.invalid:443", "status": "active" }
+                    }
+                })),
+        )
+        .mount(server)
+        .await;
+}
+
+/// The session's lock was held across the heartbeat and a renewal (15 s to connect, a minute to
+/// read), so every command, note opened and Drive-folder listing waited behind a slow Apple.
+/// Looked at through `keep::ensure_session`, the client is free while Apple answers, and the
+/// look still ends as it did: alive.
+#[tokio::test]
+async fn the_client_is_free_while_apple_answers_a_look() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+    let server = MockServer::start().await;
+    slow(&server, "/setup/ws/1/validate", Duration::from_secs(1)).await;
+    slow(&server, "/setup/ws/1/accountLogin", Duration::from_secs(1)).await;
+    let client = Arc::new(tokio::sync::Mutex::new(client_for(&server, dir.path())));
+
+    for renewing in [false, true] {
+        if renewing {
+            let mut c = client.lock().await;
+            let g = c.session_generation();
+            c.session_refused(g);
+        }
+        let looking = tokio::spawn({
+            let client = Arc::clone(&client);
+            async move { quince_auth::keep::ensure_session(&client).await.0 }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!looking.is_finished(), "Apple hasn't answered yet");
+        let took = tokio::time::timeout(Duration::from_millis(100), client.lock()).await;
+        assert!(
+            took.is_ok(),
+            "the client waited on Apple (renewing: {renewing})"
+        );
+        drop(took);
+        assert_eq!(looking.await.unwrap(), Kept::Alive);
+    }
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(requests_to(&reqs, "/validate").len(), 1);
+    assert_eq!(requests_to(&reqs, "/accountLogin").len(), 1, "renewed once");
+}
+
+/// Passes starting together still cost Apple one look: the second waits for the first, not on
+/// the client, and is answered from what the first found.
+#[tokio::test]
+async fn looks_started_together_ask_apple_once() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+    let server = MockServer::start().await;
+    slow(&server, "/setup/ws/1/validate", Duration::from_millis(500)).await;
+    slow(
+        &server,
+        "/setup/ws/1/accountLogin",
+        Duration::from_millis(500),
+    )
+    .await;
+    let client = Arc::new(tokio::sync::Mutex::new(client_for(&server, dir.path())));
+    {
+        let mut c = client.lock().await;
+        let g = c.session_generation();
+        c.session_refused(g);
+    }
+    let looks: Vec<_> = (0..4)
+        .map(|_| {
+            let client = Arc::clone(&client);
+            tokio::spawn(async move { quince_auth::keep::ensure_session(&client).await.0 })
+        })
+        .collect();
+    for look in looks {
+        assert_eq!(look.await.unwrap(), Kept::Alive);
+    }
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(requests_to(&reqs, "/accountLogin").len(), 1, "one renewal");
+    assert!(requests_to(&reqs, "/validate").is_empty(), "alive by it");
+}
+
+/// A sign-out made while a look waits on Apple: the look's answer is not taken into whatever
+/// the client holds now, so a session signed out stays signed out, nothing of it written back.
+#[tokio::test]
+async fn an_answer_for_a_session_signed_out_meanwhile_is_not_taken() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+    let server = MockServer::start().await;
+    slow(&server, "/setup/ws/1/validate", Duration::from_millis(500)).await;
+    let client = Arc::new(tokio::sync::Mutex::new(client_for(&server, dir.path())));
+    let looking = tokio::spawn({
+        let client = Arc::clone(&client);
+        async move { quince_auth::keep::ensure_session(&client).await.0 }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    client.lock().await.sign_out().unwrap();
+    assert_eq!(looking.await.unwrap(), Kept::Away, "nothing known of it");
+    let c = client.lock().await;
+    assert!(c.session().webservices.is_none() && c.session().session_token.is_none());
+    assert!(!c.has_stored_session(), "the sign-out stands");
+}
