@@ -4,7 +4,7 @@ import { ConfirmSheet } from "../components/Confirm";
 import { toast, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, ChevronLeft, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
 import { icon } from "../components/icon";
 import { IPhonePane } from "../components/IPhonePane";
 import { getVersion } from "@tauri-apps/api/app";
@@ -669,8 +669,12 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   const navRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   // A section is opened at its top, never somewhere down the last one's scroll.
+  // In a narrow window Settings is a list of sections, each opened in full with a way back, as
+  // Settings on an iPhone; `atList` is which of the two is shown. Wide, both are always shown.
+  const [atList, setAtList] = useState(false);
   const choose = (next: PaneId) => {
     setPane(next);
+    setAtList(false);
     mainRef.current?.scrollTo({ top: 0 });
   };
   // Connections asked for — by the in-use line, or by another window's — on the page asked.
@@ -830,7 +834,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   };
 
   return (
-    <div className="settings prefs">
+    <div className="settings prefs" data-at={atList ? "list" : "pane"}>
       <h1 className="visually-hidden">Skykeep</h1>
       <nav className="prefs-side" ref={navRef} onKeyDown={onNavKey}>
         {/* The sections, as tabs; the line under them (an app at work) is not one of them. */}
@@ -896,6 +900,11 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
       </nav>
       <div className="prefs-main" ref={mainRef}>
         <div className="prefs-column">
+        {/* Only drawn in a narrow window (app.css): back to the list of sections. */}
+        <button className="prefs-back link" onClick={() => setAtList(true)}>
+          <ChevronLeft {...icon("md")} aria-hidden="true" />
+          {t("sidebar.settings")}
+        </button>
         {recording?.on && (
           <RecordingBanner
             status={recording}

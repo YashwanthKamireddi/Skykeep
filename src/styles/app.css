@@ -1974,30 +1974,18 @@
 .home-hit-picture { flex: none; width: 32px; height: 32px; border-radius: var(--r-field); object-fit: cover; background: var(--fill); }
 .home-results-none { margin: 40px 0; text-align: center; font-size: var(--t-15); color: var(--text-2); }
 
-/* Narrow: the sections in one row along the top. Each is its symbol, the one open is its symbol
-   and its name, so all eight fit a window a third of a screen wide with nothing cut off at the
-   edge (they were all named, and the row ran out of the window: "G…"). The names stay for screen
-   readers and as each one's tooltip. */
+/* Narrow: as Settings on an iPhone. The sections are a list of their own, full width; choosing
+   one opens it in full, with "‹ Settings" at its top to go back (SettingsView's `atList`). A
+   row of symbols along the top ran out of the window in a tiled half-screen, every name hidden. */
+.prefs-back { display: none; }
 @container settings-page (max-width: 700px) {
-  .settings.prefs { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .prefs-side {
-    flex-direction: row; gap: 2px; overflow-x: auto; overflow-y: hidden;
-    margin: 8px 8px 0; padding: 6px; scrollbar-width: none;
-  }
-  /* Centred by margins, not justify-content: in a window too narrow even for the symbols, a
-     centred row cut its first ones off out of reach; auto margins give way and it scrolls. */
-  .prefs-tabs { flex: 1 0 auto; }
-  .prefs-foot { display: none; }
-  .prefs-tabs > .prefs-group:first-child { margin-inline-start: auto; }
-  .prefs-tabs > .prefs-group:last-child { margin-inline-end: auto; }
-  .prefs-tabs, .prefs-group { flex-direction: row; gap: 2px; }
-  .prefs-side .source-row { width: auto; flex: none; }
-  .prefs-side .source-row:not([aria-selected="true"]) { padding-inline: 8px; }
-  .prefs-side .source-row:not([aria-selected="true"]) .source-name {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .prefs-main { padding: 16px 16px 32px; }
+  .settings.prefs { grid-template-columns: minmax(0, 1fr); }
+  .settings.prefs[data-at="list"] .prefs-main { display: none; }
+  .settings.prefs[data-at="pane"] .prefs-side { display: none; }
+  .prefs-side { margin: 8px; }
+  .prefs-back { display: inline-flex; align-items: center; gap: 2px; margin: 0 0 8px -4px; font-size: var(--t-13); }
+  .prefs-main { padding: 12px 16px 32px; }
   .prefs-hero { flex-wrap: wrap; }
-  /* Flush along the top, its hairline under it. */
 }
 
 /* Free up iCloud space (components/FreeUp): the storage bar as the preview, the photos that
