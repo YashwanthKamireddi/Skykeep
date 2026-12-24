@@ -525,11 +525,11 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           BarButton(R.drawable.ic_folder, stringResource(R.string.notes_move_to_folder), { moving = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trashed) {
-          TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g) } }; syncNotes(context); onBack() } }) {
+          TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }; syncNotes(context); onBack() } }) {
             Text(stringResource(R.string.notes_delete_now), color = MaterialTheme.colorScheme.error)
           }
         } else {
-          BarButton(R.drawable.ic_trash, stringResource(R.string.action_delete), { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g) } }; syncNotes(context); onBack() } }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          BarButton(R.drawable.ic_trash, stringResource(R.string.action_delete), { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }; syncNotes(context); onBack() } }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       if (!d.locked && editing) BarText(stringResource(R.string.action_done), { save { editing = false; load() } })

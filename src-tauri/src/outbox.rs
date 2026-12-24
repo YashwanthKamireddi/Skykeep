@@ -68,11 +68,11 @@ pub use quince_sync::contacts::{
 /// Notes' changes: recorded, laid, sent and refreshed by the code the phone's engine runs too
 /// (crates/quince-sync).
 pub use quince_sync::notes::{
-    record_note_create, record_note_delete, record_note_move, record_note_pin, record_note_save,
-    NOTES,
+    record_note_create, record_note_delete_shown, record_note_move, record_note_pin,
+    record_note_save, NOTES,
 };
 #[cfg(test)]
-use quince_sync::notes::{send as send_note, NoteDelete, NoteMove, NoteSave};
+use quince_sync::notes::{record_note_delete, send as send_note, NoteDelete, NoteMove, NoteSave};
 /// Photos' flag changes (Favorite, Hide, Delete, Recover, Delete for good): recorded, laid and
 /// sent by the code the phone's engine runs too (crates/quince-sync).
 pub use quince_sync::photos::PHOTOS;

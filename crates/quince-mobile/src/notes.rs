@@ -391,11 +391,13 @@ impl Account {
         self.with_notes(|l| shared::record_note_pin(l, &guid, pinned))
     }
 
-    /// Deleted: to Recently Deleted, or from there for good, as Notes does it.
-    pub fn note_delete(&self, guid: String) -> Result<(), EngineError> {
+    /// Deleted: to Recently Deleted, or from there for good, as Notes does it. `shown_in` is the
+    /// folder the note was listed or opened in when Delete was pressed (none for Notes' own):
+    /// deleted for good only when that was Recently Deleted, so a second tap never is.
+    pub fn note_delete(&self, guid: String, shown_in: Option<String>) -> Result<(), EngineError> {
         self.with_notes(|l| {
             let n = l.note(&guid)?.ok_or_else(gone)?;
-            shared::record_note_delete(l, &n)
+            shared::record_note_delete_shown(l, &n, shown_in.as_deref())
         })
     }
 
