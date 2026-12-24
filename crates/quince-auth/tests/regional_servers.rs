@@ -240,7 +240,7 @@ async fn an_unknown_domain_opens_nothing() {
         .await
         .unwrap();
     let err = client.submit_two_factor("111111").await.unwrap_err();
-    assert!(err.to_string().contains("can't open"), "{err}");
+    assert!(err.detail().contains("can't open"), "{}", err.detail());
     assert_eq!(client.session().domain, None);
     assert!(!is_apple_host("setup.icloud.com.cn"));
     assert!(!is_apple_host("icloud.example"));

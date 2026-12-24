@@ -2966,6 +2966,8 @@ fn say(
 
 /// One worker at a time drains the queue, [`SENDERS`] files at once.
 static WORKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A [`work`] asked for while the worker ran: it looks at the queue again before it stops.
+static WORK_AGAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Batches, and single uploads, asked to stop.
 static CANCELLED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The uploads on their way (up to [`SENDERS`]), so Cancel can stop each mid-file rather than
@@ -3319,11 +3321,14 @@ pub async fn photos_upload_cancel(
 pub fn work(app: AppHandle) {
     // Photos sent before a quit, still being made: asked about again, never sent twice.
     confirm(app.clone());
-    if WORKING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if WORKING.swap(true, SeqCst) {
+        WORK_AGAIN.store(true, SeqCst);
         return;
     }
     tauri::async_runtime::spawn(async move {
         loop {
+            WORK_AGAIN.store(false, SeqCst);
             let next: Vec<_> = {
                 let data = app.state::<Data>();
                 let library = data.0.lock().await;
@@ -3343,7 +3348,13 @@ pub fn work(app: AppHandle) {
                 break;
             }
         }
-        WORKING.store(false, std::sync::atomic::Ordering::SeqCst);
+        WORKING.store(false, SeqCst);
+        // An upload queued between the empty read above and the store: its `work` found the
+        // worker still running and left it to this one, so it is looked at now rather than
+        // waiting for the next upload or sync to ask (as photo_cache's `request` does).
+        if WORK_AGAIN.swap(false, SeqCst) {
+            work(app);
+        }
     });
 }
 

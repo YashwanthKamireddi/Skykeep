@@ -27,18 +27,54 @@ pub const ASK_LIST: &str = "--send-to-iphone-list";
 pub fn asked(args: &[String], cwd: &Path) -> Option<Vec<PathBuf>> {
     if let Some(at) = args.iter().position(|a| a == ASK_LIST) {
         let list = PathBuf::from(args.get(at + 1)?);
-        let text = std::fs::read_to_string(&list).unwrap_or_default();
-        let _ = std::fs::remove_file(&list);
-        return Some(
-            text.lines()
-                .filter(|l| !l.trim().is_empty())
-                .map(PathBuf::from)
-                .collect(),
-        );
+        return Some(read_list(&std::env::temp_dir(), &list));
     }
     args.iter()
         .any(|a| a == ASK)
         .then(|| crate::apps::paths_asked(args, cwd))
+}
+
+/// The paths in a list File Explorer's Send to iPhone wrote (quince-thumbs' `menu.rs`), and the
+/// list deleted. Only a list of the kind it writes, where it writes them, is read or deleted:
+/// any program can launch Skykeep with any path after `--send-to-iphone-list`, and deleting
+/// whatever was named, or sending every file it listed, would do that program's bidding.
+/// Anything else is refused untouched and nothing is sent.
+fn read_list(temp: &Path, list: &Path) -> Vec<PathBuf> {
+    if !list_is_ours(temp, list) {
+        quiet!("send to iPhone: refused a list that is not one of ours");
+        return Vec::new();
+    }
+    let text = std::fs::read_to_string(list).unwrap_or_default();
+    let _ = std::fs::remove_file(list);
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// Whether `list` is one Explorer's menu wrote: a plain file (never a link, which would point
+/// anywhere) named `skykeep-send-<process>-<time>.txt`, directly in the temporary folder.
+fn list_is_ours(temp: &Path, list: &Path) -> bool {
+    let named = list
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_prefix("skykeep-send-"))
+        .and_then(|n| n.strip_suffix(".txt"))
+        .and_then(|n| n.split_once('-'))
+        .is_some_and(|(process, time)| {
+            [process, time]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        });
+    let plain = std::fs::symlink_metadata(list).is_ok_and(|m| m.file_type().is_file());
+    let in_temp = match (
+        list.parent().map(std::fs::canonicalize),
+        std::fs::canonicalize(temp),
+    ) {
+        (Some(Ok(parent)), Ok(temp)) => parent == temp,
+        _ => false,
+    };
+    named && plain && in_temp
 }
 
 /// Where a file goes: Photos takes photos and videos it accepts; everything else, a video too
@@ -892,22 +928,76 @@ mod tests {
 
     #[test]
     fn a_long_selection_comes_as_a_list_read_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let list = dir.path().join("send.txt");
+        let temp = tempfile::tempdir().unwrap();
+        let list = temp
+            .path()
+            .join("skykeep-send-4242-1766500000000000000.txt");
         std::fs::write(&list, "/a/one.jpg\n/b/two words.pdf\n\n").unwrap();
-        let args = vec![
-            "skykeep".to_string(),
-            ASK_LIST.to_string(),
-            list.display().to_string(),
-        ];
         assert_eq!(
-            asked(&args, Path::new("/")),
-            Some(vec![
+            read_list(temp.path(), &list),
+            vec![
                 PathBuf::from("/a/one.jpg"),
                 PathBuf::from("/b/two words.pdf")
-            ])
+            ]
         );
         assert!(!list.exists(), "deleted once read");
+    }
+
+    /// `--send-to-iphone-list` deleted whatever file it was given, and sent every path in it:
+    /// only a list Explorer's menu wrote, in the temporary folder, is read and deleted now.
+    #[test]
+    fn a_list_skykeep_did_not_write_is_neither_read_nor_deleted() {
+        let temp = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let refused = |list: &Path| {
+            assert!(
+                read_list(temp.path(), list).is_empty(),
+                "{}",
+                list.display()
+            );
+        };
+        // Someone's own file, named anything.
+        let thesis = elsewhere.path().join("thesis.txt");
+        std::fs::write(&thesis, "/home/a/secret.pdf\n").unwrap();
+        refused(&thesis);
+        assert!(thesis.exists());
+        // Named as ours, but not in the temporary folder.
+        let named = elsewhere.path().join("skykeep-send-1-2.txt");
+        std::fs::write(&named, "/home/a/secret.pdf\n").unwrap();
+        refused(&named);
+        assert!(named.exists());
+        // In the temporary folder, but not named as ours.
+        let other = temp.path().join("notes.txt");
+        std::fs::write(&other, "/home/a/secret.pdf\n").unwrap();
+        refused(&other);
+        assert!(other.exists());
+        for name in [
+            "skykeep-send-.txt",
+            "skykeep-send-1-x.txt",
+            "skykeep-send-1-2.txt.bak",
+        ] {
+            let near = temp.path().join(name);
+            std::fs::write(&near, "/home/a/secret.pdf\n").unwrap();
+            refused(&near);
+            assert!(near.exists(), "{name}");
+        }
+        // Reached through the temporary folder by a step back out of it.
+        let sub = temp.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        let back = sub
+            .join("..")
+            .join("..")
+            .join(elsewhere.path().file_name().unwrap());
+        refused(&back.join("skykeep-send-1-2.txt"));
+        assert!(named.exists());
+        // A link named as ours, pointing at someone's file.
+        #[cfg(unix)]
+        {
+            let link = temp.path().join("skykeep-send-3-4.txt");
+            std::os::unix::fs::symlink(&thesis, &link).unwrap();
+            refused(&link);
+            assert!(thesis.exists() && link.exists());
+        }
     }
 
     #[test]
