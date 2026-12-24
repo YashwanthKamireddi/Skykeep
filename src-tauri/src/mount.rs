@@ -1123,6 +1123,33 @@ pub fn unsent_files(data_dir: &std::path::Path) -> usize {
     drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes")
 }
 
+/// Files made in the iCloud Drive folder under a scratch-like name ("clip.part", "notes~"),
+/// which never go to Apple and are kept on this computer only: lost if the account's copy here
+/// is removed, so a sign-out says so.
+pub fn local_only_files(data_dir: &std::path::Path) -> usize {
+    let live = WRITES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .map(|w| w.local_only());
+    live.unwrap_or_else(|| {
+        let dir = data_dir.join("drive-writes");
+        if !dir.exists() {
+            return 0;
+        }
+        quince_vfs::writes::Writes::new(&dir)
+            .map(|w| {
+                w.load()
+                    .iter()
+                    .filter(|(_, p)| {
+                        quince_vfs::writes::stays_local(&p.name) && p.replaces.is_none()
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    })
+}
+
 /// Every thumbnail the folders left where file managers look for them, removed — with the
 /// account they pictured, on a sign-out that keeps nothing. Only Quince's own; no other app's.
 pub fn forget_thumbnails(app: &AppHandle) {

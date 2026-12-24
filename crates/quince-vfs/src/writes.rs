@@ -478,6 +478,18 @@ impl Writes {
         let _ = std::fs::remove_dir_all(self.dir.join(ino.to_string()));
     }
 
+    /// Files made here under a scratch-like name ("clip.part", "notes~"): never sent, kept on
+    /// this computer only (`kept`), so gone if the account's copy here is removed.
+    #[must_use]
+    pub fn local_only(&self) -> usize {
+        self.items
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .filter(|p| kept(p) && !goes(p))
+            .count()
+    }
+
     /// What is waiting to go: scratch files, which never go, are not counted.
     #[must_use]
     pub fn waiting(&self) -> Waiting {

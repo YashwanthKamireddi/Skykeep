@@ -217,7 +217,7 @@ export const api = {
     invoke<void>("auth_submit_sms_code", { phoneId, code }),
   signOut: (keep: boolean) => invoke<void>("auth_sign_out", { keep }),
   /** What of the account has not reached iCloud yet: asked before a sign-out. */
-  unsent: () => invoke<{ changes: number; files: number; photos: number }>("account_unsent"),
+  unsent: () => invoke<{ changes: number; files: number; photos: number; local: number }>("account_unsent"),
   /** What waits to reach Apple, and what Apple turned down. */
   outboxStatus: () => invoke<OutboxStatus>("outbox_status"),
   /** What the network lock lets Skykeep reach: Apple's domains, and each subscribed calendar's host. */
