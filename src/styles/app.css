@@ -20,11 +20,9 @@
 
   /* Signing in is Skykeep's own moment, so it takes the brand's sky blue whichever app's
      window it appears in. The one filled control is the deep blue under white, 5.3:1 in
-     either appearance; a custom property resolves where it is declared, so the ring is
-     re-derived here too. */
+     either appearance; its rings are the control accent's, as everywhere. */
   --accent: var(--sk-blue);
   --accent-strong: var(--sk-blue-strong);
-  --accent-ring: color-mix(in srgb, var(--sk-blue) 34%, transparent);
   --go: var(--sk-blue-deep);
   --go-text: #fff;
 }
@@ -93,8 +91,8 @@
 .field-group:hover { border-color: var(--field-edge-hover); }
 
 .field-group:focus-within {
-  border-color: var(--accent-strong);
-  box-shadow: var(--shadow-field), 0 0 0 3px var(--accent-ring);
+  border-color: var(--control-accent-strong);
+  box-shadow: var(--shadow-field), 0 0 0 3px var(--control-accent-ring);
 }
 
 .field-group.is-invalid { border-color: var(--danger); }
@@ -251,8 +249,8 @@
 .code input:hover:not(:disabled) { border-color: var(--field-edge-hover); }
 
 .code input:focus {
-  border-color: var(--accent-strong);
-  box-shadow: var(--shadow-field), 0 0 0 3px var(--accent-ring);
+  border-color: var(--control-accent-strong);
+  box-shadow: var(--shadow-field), 0 0 0 3px var(--control-accent-ring);
 }
 
 .code.is-invalid input { border-color: var(--danger); }
@@ -379,7 +377,7 @@
 .contacts {
   display: grid;
   /* The lists' column is the other apps' source list: the same inset either side of its rows. */
-  grid-template-columns: var(--source-w) minmax(230px, 300px) minmax(0, 1fr);
+  grid-template-columns: var(--side-col) minmax(230px, 300px) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
@@ -391,7 +389,6 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--source-pad);
-  margin-right: 14px;
   border-right: var(--hairline) solid var(--separator);
 }
 .contacts-list-glyph { flex: none; color: var(--text-2); }
@@ -445,10 +442,8 @@
 
 /* The list and the letter index beside it share what is left of the column's height. */
 .contact-rows-wrap { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
-/* With no one to show, the line saying so takes the column, centred as Notes centres its own —
-   after the rows' wrapper, which otherwise took the height and left it at the foot. */
+/* With no one to show, the rows' wrapper gives the column's height to the empty state after it. */
 .contact-rows-wrap:has(~ .empty-state) { flex: none; }
-.contacts-list > .empty-state { flex: 1; justify-content: center; padding-bottom: 18vh; }
 .contact-rows { position: relative; flex: 1 1 auto; min-width: 0; list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; }
 /* A long address book draws only the rows in view (lib/windowed; .list-skip holds the rest). */
 /* The letters ride the list's own trailing edge, as the phone and icloud.com draw them: one
@@ -482,14 +477,14 @@
   font-size: var(--t-13);
   text-align: left;
   padding: 6px 9px;
-  border-radius: var(--r-row);
+  border-radius: var(--r-field);
   cursor: pointer;
 }
 
 .contact-row:hover { background: var(--fill-hover); }
 /* A selection: the accent with white text while the list has focus, grey after. */
 .contact-row[aria-selected="true"] { background: var(--fill-selected); }
-.contact-rows.is-focused .contact-row[aria-selected="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.contact-rows.is-focused .contact-row[aria-selected="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .contact-rows.is-focused .contact-row[aria-selected="true"] .avatar:not(:has(img)) { background: rgba(255, 255, 255, 0.28); color: #fff; }
 .contact-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .contact-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -501,7 +496,7 @@
 .contact-many h2 { margin: 0; font-size: var(--t-17); }
 /* "me" beside this person's own card, as Contacts marks it. */
 .contact-me { margin-left: auto; color: var(--text-3); font-size: var(--t-11); }
-.contact-rows.is-focused .contact-row[aria-selected="true"] .contact-me { color: var(--on-accent-2); }
+.contact-rows.is-focused .contact-row[aria-selected="true"] .contact-me { color: color-mix(in srgb, var(--control-accent-on) 88%, transparent); }
 
 .avatar {
   width: 26px;
@@ -754,11 +749,11 @@
   font-size: var(--t-13);
   color: var(--text);
   background: var(--field);
-  border: 1px solid var(--accent-strong);
-  border-radius: var(--r-row);
+  border: 1px solid var(--control-accent-strong);
+  border-radius: var(--r-field);
   padding: 4px 8px;
   outline: none;
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: 0 0 0 3px var(--control-accent-ring);
 }
 
 .drive-row-new {
@@ -795,7 +790,7 @@
   display: grid;
   place-items: center;
   border-radius: var(--r-plateau);
-  border: 2px dashed var(--accent-ring);
+  border: 2px dashed var(--control-accent-ring);
   /* A tint, not a blur: a window-sized backdrop blur is WebKitGTK's costliest frame. */
   background: color-mix(in srgb, var(--accent-tint) 80%, transparent);
   color: var(--accent-strong);
@@ -917,7 +912,7 @@
   margin: 0;
   padding: 5px;
   list-style: none;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -942,8 +937,8 @@
 }
 
 /* A menu's highlight is Skykeep's blue, whichever app it is in. */
-.picker-menu li.is-active { background: var(--selection); color: var(--on-selection); }
-.picker-menu li.is-active .picker-check { color: var(--on-selection); }
+.picker-menu li.is-active { background: var(--control-accent-fill); color: var(--control-accent-on); }
+.picker-menu li.is-active .picker-check { color: var(--control-accent-on); }
 /* A rule between groups of choices, as Reminders' Repeat menu sets Never and Custom apart. */
 .picker-menu li.has-divider { position: relative; margin-top: 11px; }
 .picker-menu li.is-disabled { color: var(--text-3); cursor: default; }
@@ -1012,8 +1007,8 @@
 
 .contact-form input:focus,
 .contact-form textarea:focus {
-  border-color: var(--accent-strong);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  border-color: var(--control-accent-strong);
+  box-shadow: 0 0 0 3px var(--control-accent-ring);
 }
 
 .contact-form textarea { resize: vertical; }
@@ -1090,19 +1085,6 @@
   padding: 7px 9px;
 }
 
-/*
- * What Reminders says on an account with no lists — a new one, or one emptied out.
- *
- * Before this the add field simply vanished and the pane sat blank, which reads as broken
- * rather than as a thing with an obvious next step.
- */
-.rem-nolists {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 18px 2px 10px;
-}
 
 
 /* Read aloud but not drawn — the full wording of a repeat, where the row shows the short one. */
@@ -1201,7 +1183,7 @@
   flex-direction: column;
   min-width: 150px;
   padding: 5px;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -1220,7 +1202,7 @@
   cursor: default;
 }
 .upload-menu button:hover,
-.upload-menu button:focus-visible { background: var(--accent-fill); color: var(--on-accent); outline: none; }
+.upload-menu button:focus-visible { background: var(--control-accent-fill); color: var(--control-accent-on); outline: none; }
 
 /* The corner list of files going up, like a browser's downloads. */
 .upload-tray {
@@ -1233,7 +1215,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--veil-edge);
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   /* Frosted, never blurred: it stays up over Drive's list as it scrolls (tokens.css). */
   background: var(--veil-frost);
   box-shadow: var(--shadow-sheet), var(--veil-rim);
@@ -1256,7 +1238,7 @@
 .upload-row {
   padding: 6px 8px;
   /* Concentric with the tray: its 12px corner less the list's 6px inset. */
-  border-radius: calc(var(--r-float) - 6px);
+  border-radius: calc(var(--r-window) - 6px);
 }
 /* A file, or a whole folder counted as one: glyph, name over its bar, how far, and its
    controls — the folder's ▸ to see what in it did not upload, and ✕ while it can stop. */
@@ -1332,7 +1314,7 @@
 .row-menu {
   position: fixed; z-index: 120; min-width: 200px; padding: 5px;
   display: flex; flex-direction: column; outline: none;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -1354,8 +1336,8 @@
 /* The check column: a Mac menu marks a choice that is on with a check before its name. */
 .row-menu-check { flex: none; width: 12px; margin: 0 -6px 0 -4px; font-size: var(--t-12); font-weight: 600; text-align: center; }
 .row-menu-chevron { flex: none; margin-right: -4px; font-size: var(--t-15); line-height: 1; color: var(--text-2); }
-.row-menu-item.is-active { background: var(--selection); color: var(--on-selection); }
-.row-menu-item.is-active .row-menu-chevron { color: var(--on-selection); }
+.row-menu-item.is-active { background: var(--control-accent-fill); color: var(--control-accent-on); }
+.row-menu-item.is-active .row-menu-chevron { color: var(--control-accent-on); }
 /* The danger red that reads on a menu at 4.5:1; the system red read at 3.6:1. */
 .row-menu-item.is-danger { color: var(--danger); }
 .row-menu-item.is-danger.is-active { background: var(--danger-deep, #c1121f); color: #fff; }
@@ -1365,14 +1347,14 @@
 .drive-row.is-menu .drive-row-actions { opacity: 1; }
 /* Selected, as Finder marks it: the accent behind the row, its text in white. */
 /* The deep accent: white names on the system blue read at 3.5:1. */
-.drive-row.is-selected { background: var(--accent-fill); }
-.drive-row.is-selected .drive-name, .drive-row.is-selected .drive-meta { color: var(--on-accent-fill); }
+.drive-row.is-selected { background: var(--control-accent-fill); }
+.drive-row.is-selected .drive-name, .drive-row.is-selected .drive-meta { color: var(--control-accent-on); }
 /* In Grid, as Finder's icon view marks it: a grey round the picture and the name in a capsule of
    the accent, grey too while the focus is elsewhere. Never a blue ring round the tile, which no
    Mac view draws. */
 .drive-rows.is-grid .drive-row.is-selected { background: var(--fill-selected); }
 .drive-rows.is-grid .drive-row.is-selected .drive-name { margin-inline: -5px; padding-inline: 5px; border-radius: 4px; background: var(--fill-selected); color: var(--text); }
-.drive-rows.is-grid.is-focused .drive-row.is-selected .drive-name { background: var(--accent-fill); color: var(--on-accent-fill); }
+.drive-rows.is-grid.is-focused .drive-row.is-selected .drive-name { background: var(--control-accent-fill); color: var(--control-accent-on); }
 /* With focus elsewhere the selection stays, quietly — grey, the text its own colour. */
 /* "Focused" is a class the list sets as the focus comes into it and leaves, not :focus-within:
    WebKit restyled every row under a :focus-within ancestor at each move of the focus between
@@ -1391,7 +1373,7 @@
 .info-mark.has-thumb img { max-width: 160px; max-height: 140px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
 /* On the selection's blue an icon turns white, as Finder's do; a blue folder on blue vanished. */
 .drive-rows:not(.is-grid) .drive-row.is-selected .drive-badge > svg { filter: brightness(0) invert(1); }
-.drive-rows:not(.is-grid) .drive-row.is-selected .drive-more { color: var(--on-accent-fill); }
+.drive-rows:not(.is-grid) .drive-row.is-selected .drive-more { color: var(--control-accent-on); }
 /* In Grid the ⋯ sits on its own light or dark disc, so its dots take the text colour. */
 .drive-rows.is-grid .drive-more { color: var(--text); }
 /* A time typed as said: the width of "12:45 PM", right-aligned figures, as macOS's. */
@@ -1449,17 +1431,6 @@
 .drive-group { margin: 14px 0 4px; padding: 0 10px; color: var(--text); font-size: var(--t-13); font-weight: 700; }
 .drive-recents section:first-of-type .drive-group { margin-top: 4px; }
 
-/* ── The account, at the foot of the sidebar ──────────────────────────────────────────── */
-.sidebar-account {
-  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px;
-  padding: 6px 8px; border: 0; border-radius: var(--r-row); background: none;
-  color: var(--text); font: inherit; text-align: left; cursor: pointer;
-}
-.sidebar-account:hover { background: var(--fill-hover); transition: background-color var(--motion-hover) var(--motion-ease-out); }
-.sidebar-account:active:not([aria-current="true"]) { background: var(--fill-press); transition: none; }
-.sidebar-account[aria-current="true"] { background: var(--fill-selected); transition: none; }
-.sidebar-account:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
-.sidebar-account-name { font-size: var(--t-13); font-weight: 590; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A monogram: initials on a slate gradient disc (white on it at 4.6:1 or better). */
 .account-avatar {
   flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
@@ -1582,50 +1553,19 @@
 .lapsed { position: fixed; top: 10px; left: 0; right: 0; width: fit-content; margin-inline: auto; z-index: 50; max-width: calc(100vw - 32px); padding-right: 5px; }
 .lapsed > button { min-height: 26px; padding-inline: 12px; }
 
-/* ---- the sidebar's foot: one account card ------------------------------------- */
-/* The picture, the name and how fresh the app is, as one card that opens Settings; a round
-   button beside it updates now. Quiet at rest, like the rows above it: no fill until the
-   pointer is on it. */
-.account-card { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.account-card .sidebar-account { flex: 1; min-width: 0; min-height: 46px; padding: 6px 6px 6px 6px; gap: 10px; border-radius: 12px; }
-.account-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.account-lines .sidebar-account-name { line-height: 1.2; }
-.account-status {
-  color: var(--text-2); font-size: var(--t-11); line-height: 1.25;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* ---- the sidebar's foot: only what is wrong ------------------------------------ */
+/* An app's sync that failed (components/Account SyncTrouble): its words in red, opening
+   Settings, and a small round button beside them to try again. */
+.sync-trouble { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 8px; }
+.sync-trouble-line {
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: var(--h-mini);
+  padding: 2px 8px; border: 0; border-radius: var(--r-field); background: none;
+  color: var(--danger); font: inherit; font-size: var(--t-12); text-align: left; cursor: pointer;
 }
-.account-card.is-trouble .account-status { color: var(--danger); }
-/* The picture, inside a ring that is only drawn while updating. */
-.account-ring { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; }
-.account-ring .account-avatar { width: 28px; height: 28px; }
-.account-ring::after {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  border: 1.5px solid transparent; opacity: 0;
-}
-.account-card.is-working .account-ring::after {
-  opacity: 1; border-color: color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent);
-  animation: sync-spin 900ms linear infinite;
-}
-/* In trouble: a small badge on the picture, as a Mac marks an account that needs attention. */
-.account-card.is-trouble .account-ring::before {
-  content: "!"; position: absolute; z-index: 1; right: -1px; bottom: -1px; width: 13px; height: 13px;
-  display: grid; place-items: center; border-radius: 50%;
-  background: var(--danger); color: #fff; font-size: 9px; font-weight: 800; line-height: 1;
-  box-shadow: 0 0 0 2px var(--plate);
-}
-/* Update now: a round glass button, always there, quiet until the pointer reaches it. */
-.account-update {
-  flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
-  border: 0; border-radius: 50%; background: none; color: var(--text-2); cursor: pointer;
-}
-.account-update:hover:not(:disabled) { background: var(--fill-hover); color: var(--text); }
-.account-update:active:not(:disabled) { background: var(--fill-press); }
-.account-update:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.account-update:disabled { cursor: default; opacity: 0.45; }
-.account-card.is-trouble .account-update { color: var(--danger); }
-@media (prefers-reduced-motion: reduce) {
-  .account-card.is-working .account-ring::after { animation: none; border-color: var(--accent); }
-}
+.sync-trouble-line > svg { flex: none; }
+.sync-trouble-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-trouble-line:hover { background: var(--fill-hover); }
+.sync-trouble-line:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .drive-bar .drive-title { flex: 1 1 14ch; min-width: 0; }
 /* The count keeps one line: "4 items, 5.19 GB available" wrapped under a narrow title and the
    bar grew 19 px when it arrived (700 px wide), moving everything below. Cut short instead,
@@ -1738,9 +1678,13 @@
 
 /*
  * An app's own window (Library's SOLO): no switcher of the six. The app's own list (Notes'
- * folders, Photos' library, Reminders' lists, Calendar's calendars, Contacts' lists) is the
- * window's sidebar, drawn as the main window's is: a frosted card 8px in from the window's
- * edges, the content beside it. Drive, with no list of its own, takes the whole window.
+ * folders, Photos' library, Reminders' lists, Calendar's calendars, Contacts' lists, Drive's
+ * places) is the window's sidebar: a frosted card 8px in from the window's edges, the content
+ * beside it. One split-view geometry for every app, from tokens.css: each app's grid gives its
+ * sidebar the --side-col column; the card fills it but for --split-gutter on its right, so it is
+ * exactly --source-w wide; and every pane's first row starts its title --pane-inset in from the
+ * content's edge. No app sets a margin or an inset of its own here: that was how seven screens
+ * drifted apart, the sidebar's edge jumping up to 24px from one app to the next.
  */
 .library.is-solo { --side: 0px; }
 .library.is-solo > main.content { padding-left: 8px; }
@@ -1751,14 +1695,16 @@
      top and bottom padding. */
   margin-top: calc(8px - var(--pane-top));
   margin-bottom: -20px;
+  margin-right: var(--split-gutter);
   padding-top: 14px;
   background: var(--plate);
   box-shadow: var(--plate-edge);
   border-radius: var(--r-plateau);
   border-right: 0;
 }
-/* Photos' grid and Calendar's month run to their column's edge: a gutter from the card. */
-.library.is-solo :is(.px-side, .cx-side, .dx-side) { margin-right: 12px; }
+/* Every pane's first row, its title at the one leading inset (Reminders' pane takes it whole,
+   so its ticks line up under the title). */
+.library.is-solo :is(.notes-list-head, .contacts-head, .drive-bar, .cx-bar, .px-bar) { padding-left: var(--pane-inset); }
 
 /*
  * The sidebar button (components/SidePane): the same place in every app's window, at its top
@@ -1770,10 +1716,9 @@
 .side-toggle {
   position: absolute;
   z-index: 35;
-  /* A round glass button, as the toolbar's own controls are (kit.css .toolbar-group), centred
-     on the first line beside it: a pane's title (Notes, Reminders, Contacts) or a toolbar of
-     32px groups (Calendar, Photos, below). */
-  top: 14px;
+  /* A round glass button, as the toolbar's own controls are (kit.css .toolbar-group), on the
+     first line beside it: every pane's head is a row as tall as it, its title centred in it. */
+  top: var(--pane-top);
   left: 16px;
   width: var(--h-tool);
   height: var(--h-tool);
@@ -1784,34 +1729,7 @@
 }
 .side-toggle:hover:not(:disabled) { background: var(--tool-bg); color: var(--text); }
 .side-toggle:active:not(:disabled) { background: var(--fill-press); }
-.library.is-solo:is([data-app="calendar"], [data-app="photos"]) > .side-toggle { top: 18px; }
 .side-toggle:focus-visible { outline: var(--focus-ring); }
-/* Float on Top (components/FloatOnTop): beside the sidebar button, in the row its sidebar keeps
-   for it; with the sidebar hidden or folded there is no room beside it, and Ctrl+Shift+P stays. */
-.float-toggle {
-  position: absolute;
-  z-index: 35;
-  top: 14px;
-  left: calc(16px + var(--h-tool) + 8px);
-  width: var(--h-tool);
-  height: var(--h-tool);
-  border-radius: 50%;
-  background: var(--tool-bg);
-  box-shadow: var(--tool-lift);
-  color: var(--text-2);
-}
-.float-toggle:hover:not(:disabled) { background: var(--tool-bg); color: var(--text); }
-.float-toggle:active:not(:disabled) { background: var(--fill-press); }
-.float-toggle[aria-pressed="true"] { color: var(--accent); }
-.float-toggle:focus-visible { outline: var(--focus-ring); }
-.library.is-solo:is([data-app="calendar"], [data-app="photos"]) > .float-toggle { top: 18px; }
-.library.is-solo:is(.side-hidden, .side-folded):not(.side-peek) > .float-toggle { display: none; }
-@media (max-width: 1000px) { .library.is-solo:is([data-app="notes"], [data-app="contacts"]):not(.is-note-window) > .float-toggle { display: none; } }
-/* A note's own window has no sidebar button: the pin takes its place, at the top left. */
-.library.is-solo.is-note-window > .float-toggle { left: 16px; }
-/* Below 720 px Reminders' sidebar is a column of its own with its search field on top, where the
-   pin lay over the field, as the sidebar button would have. Ctrl+Shift+P stays. */
-@media (max-width: 720px) { .library.is-solo[data-app="reminders"] > .float-toggle { display: none; } }
 .library.is-solo :is(.cx-side, .dx-side) { padding-top: 52px; }
 @media (min-width: 1001px) { .library.is-solo :is(.notes-folders, .contacts-lists) { padding-top: 52px; } }
 @media (min-width: 721px) { .library.is-solo :is(.rx-side, .px-side) { padding-top: 52px; } }
@@ -1823,7 +1741,7 @@
    neither seen, reached by Tab nor read aloud, and Notes' edge for widening it goes too. */
 /* Only where the window holds a sidebar at all: where its width folds it, the app's own narrow
    layout rules, and the button's choice waits for the window to widen. */
-.library.is-solo.side-hidden:not(.side-folded, .side-peek) { --source-w: 0px; }
+.library.is-solo.side-hidden:not(.side-folded, .side-peek) { --source-w: 0px; --split-gutter: 0px; --side-col: 0px; }
 .library.is-solo.side-hidden:not(.side-folded, .side-peek) .notes { --folders-w: 0px !important; }
 .library.is-solo.side-hidden:not(.side-folded, .side-peek) :is(.notes-folders, .contacts-lists, .rx-side, .px-side, .cx-side, .dx-side) {
   visibility: hidden;
@@ -1859,13 +1777,12 @@
 }
 .app-foot {
   margin-top: auto;
-  padding-top: 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-/* A sidebar whose add button already keeps to the foot (New Folder, Add List, New List): the
-   account sits right under it, not splitting the free space with it. */
+/* A sidebar whose add button already keeps to the foot (New Folder, Add List, New List): what
+   the foot has to say sits right under it, not splitting the free space with it. */
 .library.is-solo :is(.notes-folders, .contacts-lists, .rx-side):has(.side-add) > .app-foot { margin-top: 0; }
 /* Narrow: no hub sidebar to bring back, so no band for its button; the foot the card reaches
    past stays as wide. */
@@ -1942,7 +1859,7 @@
 
 /* Drive's own window: its sidebar (iCloud Drive, Recents, Recently Deleted, the account at its
    foot) beside the folder, as every app's is. Folded away in a narrow window, as Photos'. */
-.dx { display: grid; grid-template-columns: var(--source-w) minmax(0, 1fr); height: 100%; min-height: 0; }
+.dx { display: grid; grid-template-columns: var(--side-col) minmax(0, 1fr); height: 100%; min-height: 0; }
 .dx-side {
   display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow-y: auto;
   padding: var(--source-pad);
@@ -1997,7 +1914,7 @@
    pulse: motion on a line that can stay for minutes is noise) and the words, which say it. */
 .in-use {
   display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; min-height: 26px; padding: 3px 8px;
-  border: 0; border-radius: var(--r-row); background: none; color: var(--text-2);
+  border: 0; border-radius: var(--r-field); background: none; color: var(--text-2);
   font: inherit; font-size: var(--t-12); text-align: left; cursor: default;
 }
 .in-use:hover { background: var(--fill-hover); color: var(--text); }
@@ -2075,16 +1992,16 @@
 .home-hit + .home-hit { border-top: var(--hairline) solid var(--separator); }
 /* Selected, as Spotlight and Finder mark it: the accent behind the row, its text in white; the
    hairlines either side step back so the fill reads as one shape. */
-.home-hit.is-at { background: var(--accent-fill); color: var(--on-accent); border-top-color: transparent; }
+.home-hit.is-at { background: var(--control-accent-fill); color: var(--control-accent-on); border-top-color: transparent; }
 .home-hit.is-at + .home-hit { border-top-color: transparent; }
 .home-hit-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .home-hit-title, .home-hit-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .home-hit-title { font-weight: 510; }
 .home-hit-detail { font-size: var(--t-12); color: var(--text-2); }
 .home-hit-when { flex: none; font-size: var(--t-12); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.home-hit.is-at :is(.home-hit-detail, .home-hit-when) { color: var(--on-accent-2); }
+.home-hit.is-at :is(.home-hit-detail, .home-hit-when) { color: color-mix(in srgb, var(--control-accent-on) 88%, transparent); }
 .home-hit mark { border-radius: 2px; background: color-mix(in srgb, var(--sk-amber) 35%, transparent); color: inherit; }
-.home-hit.is-at mark { background: color-mix(in srgb, var(--on-accent) 24%, transparent); }
+.home-hit.is-at mark { background: color-mix(in srgb, var(--control-accent-on) 24%, transparent); }
 .home-hit-face { flex: none; width: 28px; height: 28px; }
 .home-hit-picture { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--fill); }
 .home-results-none { margin: 40px 0; text-align: center; font-size: var(--t-15); color: var(--text-2); }
@@ -2120,9 +2037,7 @@
 .free-up-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px;
   font-size: var(--t-12); color: var(--text-2); }
 .free-up-entry .quiet { flex: none; }
-/* Solid, not glass: a sheet this size over Settings put the page behind its words. */
-.modal-sheet.free-up { width: min(720px, 94vw); max-height: min(760px, 92vh); padding: 0; gap: 0; overflow: hidden;
-  background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal-sheet.free-up { width: min(720px, 94vw); max-height: min(760px, 92vh); padding: 0; gap: 0; overflow: hidden; }
 .free-up-head { padding: 20px 24px 12px; }
 .free-up-head h2 { font-size: var(--t-20); font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; white-space: normal; }
 .free-up-head p { margin: 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; max-width: 62ch; }
@@ -2145,11 +2060,11 @@
   background: var(--fill); cursor: pointer; }
 .free-up-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .free-up-tile::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 14px; height: 14px; border-radius: 50%;
-  box-shadow: 0 0 0 1.5px #fff; background: var(--accent-fill) center / 14px no-repeat
+  box-shadow: 0 0 0 1.5px #fff; background: var(--control-accent-fill) center / 14px no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .free-up-tile[aria-checked="false"] img { opacity: 0.45; }
 .free-up-tile[aria-checked="false"]::after { background: rgba(0, 0, 0, 0.35); }
-.free-up-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.free-up-tile:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .free-up-stays { padding: 16px 18px; border-left: 1px solid var(--separator); overflow: auto; font-size: var(--t-12); color: var(--text-2); }
 .free-up-stays h3 { margin: 0 0 8px; font-size: var(--t-13); font-weight: 600; color: var(--text); }
 .free-up-stays-sum { display: none; }
@@ -2165,8 +2080,8 @@
   column-gap: 10px; align-items: center; padding: 7px 8px; border: 0; border-radius: 6px; background: none;
   color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .free-up-file:hover { background: var(--fill); }
-.free-up-file:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.free-up-file::before { content: ""; grid-row: 1 / 3; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-fill) center / 16px no-repeat
+.free-up-file:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.free-up-file::before { content: ""; grid-row: 1 / 3; width: 16px; height: 16px; border-radius: 50%; background: var(--control-accent-fill) center / 16px no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 7.2l2 2 4-4.4' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .free-up-file[aria-checked="false"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--field-edge); }
 .free-up-file[aria-checked="false"] > span { opacity: 0.55; }

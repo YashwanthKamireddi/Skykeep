@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accentShades, contrast, hexRgb, readableAgainst } from "../src/lib/palette.ts";
 
-const SURFACES = { light: ["#eef2f7", "#ffffff"], dark: ["#151a22", "#1e242e"] };
+const SURFACES = { light: ["#f0f0f0", "#ffffff"], dark: ["#1e1e1e", "#2b2b2b"] };
 const SEEDS = ["#2f9bff", "#74e3ff", "#f2b33d", "#e0313f", "#3584e4", "#2ec27e", "#c4a7e7", "#ffffff", "#000000", "#808080", "#ffff00", "#0000ff", "#ff00ff", "#00ffaa", "#7a5600"];
 
 for (const seed of SEEDS) {
@@ -16,7 +16,7 @@ for (const seed of SEEDS) {
           assert.ok(contrast(hexRgb(s.strong), hexRgb(bg)) >= target - 0.01, `strong ${s.strong} on ${bg}: ${contrast(hexRgb(s.strong), hexRgb(bg)).toFixed(2)}`);
         }
         assert.ok(contrast(hexRgb(s.deep), [255, 255, 255]) >= 4.49, `white on deep ${s.deep}`);
-        assert.ok(contrast(hexRgb(s.on), hexRgb(s.accent)) >= Math.min(4.5, Math.max(contrast([255, 255, 255], hexRgb(seed)), contrast(hexRgb("#151a22"), hexRgb(seed)))) - 0.01, `on ${s.on} on ${s.accent}`);
+        assert.ok(contrast(hexRgb(s.on), hexRgb(s.accent)) >= Math.min(4.5, Math.max(contrast([255, 255, 255], hexRgb(seed)), contrast(hexRgb("#1d1d1f"), hexRgb(seed)))) - 0.01, `on ${s.on} on ${s.accent}`);
         assert.equal(s.accent, seed);
       });
     }
@@ -31,13 +31,13 @@ test("a colour that already reads is kept as it is", () => {
 test("Skykeep's own blue comes out near the shades tokens.css chose by hand", () => {
   const s = accentShades(hexRgb("#2f9bff"), "light");
   // tokens.css: #0068d6, 4.7:1 on the window. Derived: the nearest shade that reads, so a touch lighter.
-  assert.ok(contrast(hexRgb(s.strong), hexRgb("#eef2f7")) >= 4.5 && contrast(hexRgb(s.strong), hexRgb("#eef2f7")) < 4.9, s.strong);
-  assert.equal(s.on, "#ffffff".replace("#ffffff", contrast([255, 255, 255], hexRgb("#2f9bff")) >= 4.5 ? "#ffffff" : "#151a22"));
+  assert.ok(contrast(hexRgb(s.strong), hexRgb("#f0f0f0")) >= 4.5 && contrast(hexRgb(s.strong), hexRgb("#f0f0f0")) < 4.9, s.strong);
+  assert.equal(s.on, "#ffffff".replace("#ffffff", contrast([255, 255, 255], hexRgb("#2f9bff")) >= 4.5 ? "#ffffff" : "#1d1d1f"));
 });
 
 test("a light accent like Kestrel's cyan carries the ink, not white", () => {
   const s = accentShades(hexRgb("#74e3ff"), "dark");
-  assert.equal(s.on, "#151a22");
+  assert.equal(s.on, "#1d1d1f");
   assert.equal(s.strong, "#74e3ff", "and reads on the dark window as it is");
 });
 

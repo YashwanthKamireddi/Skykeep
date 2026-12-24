@@ -52,7 +52,7 @@ export function SharedAlbums({ onError, onOpen }: { onError: (message: string) =
         </PaneTitle>
       </header>
       {albums !== null && n === 0 ? (
-        <EmptyState className="px-empty px-shared-empty" icon={<Users size={28} strokeWidth={1.6} />}>
+        <EmptyState className="px-empty px-shared-empty" icon={<Users size={28} strokeWidth={1.6} />} title={t("empty.noSharedAlbums")}>
           {t("photos.sharedAlbumsEmpty")}
         </EmptyState>
       ) : (

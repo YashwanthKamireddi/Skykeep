@@ -31,13 +31,11 @@
   text-decoration: none;
   cursor: pointer;
 }
-/*
- * White on the plain quince gold measures 2.8:1 — well under the 4.5:1 white text needs. The
- * deeper shade of each accent is the same hue at 4.5:1 or better.
- */
-.primary { background: var(--accent-deep); color: var(--on-accent-fill); font-weight: 550; padding-inline: 16px; }
+/* The default button is the control accent in every app, as on the Mac: Notes' amber and
+   Calendar's red tint their glyphs, never their buttons (a brown Done in Notes). */
+.primary { background: var(--control-accent-deep); color: var(--control-accent-on); font-weight: 550; padding-inline: 16px; }
 /* A Mac button keeps its colour under the pointer; pressing darkens its own colour. */
-.primary:active:not(:disabled) { background: color-mix(in srgb, var(--accent-deep) 84%, #000); }
+.primary:active:not(:disabled) { background: color-mix(in srgb, var(--control-accent-deep) 84%, #000); }
 .primary.danger { background: var(--danger-deep); }
 .primary.danger:active:not(:disabled) { background: color-mix(in srgb, var(--danger-deep) 84%, #000); }
 .primary:disabled { background: var(--fill-selected); color: var(--text-3); cursor: default; }
@@ -143,10 +141,11 @@
 /* A pop-up button in a toolbar is one more of its controls: no fill of its own. */
 .toolbar-group .picker-button { min-height: var(--h-control); border-radius: var(--r-button); padding-inline: 10px; background: none; }
 .toolbar-group .picker-button:hover:not(:disabled) { background: var(--fill); }
-/* A segmented control in a toolbar is one more group: its chosen segment the same fill. */
-.toolbar-group.segmented { padding: 0 2px; gap: 0; }
+/* A segmented control in a toolbar is the same control as anywhere else: its track's tone
+   laid over the capsule's solid ground (still opaque over photos), the chosen segment the
+   same raised cap. */
+.toolbar-group.segmented { padding: 0 2px; gap: 0; background: linear-gradient(var(--seg-track), var(--seg-track)), var(--tool-bg); }
 .toolbar-group .segment { height: var(--h-control); padding: 0 12px; border-radius: var(--r-button); font-size: var(--t-13); }
-.toolbar-group .segment[aria-pressed="true"] { background: var(--fill-selected); box-shadow: none; }
 
 /* A pane's head (components/PaneTitle): the title with its column's whole width and the count
    on its own line beneath; the controls beside it keep their size and never squeeze it. A long
@@ -154,7 +153,12 @@
    is the last resort. */
 .pane-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; }
 .pane-head > :not(.pane-title) { flex: none; }
-.pane-title { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+/* Its first line is as tall as a toolbar's capsule, the title centred in it, so a title, the
+   sidebar button and the toolbars beside them share one centre line in every app. */
+.pane-title {
+  display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0;
+  padding-top: calc((var(--h-tool) - 1.2 * var(--title-size)) / 2);
+}
 :root .pane-title h1 {
   margin: 0;
   font-size: var(--title-size);
@@ -237,7 +241,7 @@
 }
 .field::placeholder { color: var(--text-3); opacity: 1; }
 .field:hover:not(:disabled):not(:focus) { border-color: var(--field-edge-hover); }
-.field:focus { border-color: var(--accent-strong); box-shadow: var(--shadow-field), var(--ring); }
+.field:focus { border-color: var(--control-accent-strong); box-shadow: var(--shadow-field), var(--ring); }
 textarea.field { padding-block: 5px; resize: vertical; }
 
 /* ---- source lists: an app's own sidebar of folders, lists, albums, calendars -------------- */
@@ -252,7 +256,7 @@ textarea.field { padding-block: 5px; resize: vertical; }
   height: var(--h-row);
   padding: 0 8px;
   border: 0;
-  border-radius: var(--r-row);
+  border-radius: var(--r-field);
   background: none;
   box-shadow: none;
   color: var(--text);
@@ -341,26 +345,35 @@ textarea.field { padding-block: 5px; resize: vertical; }
 
 /* ---- empty and waiting ------------------------------------------------------------------- */
 
+/* Centred in whatever holds it, every app alike: it takes the free height of a column it sits in
+   (flex), and auto margins centre it in a grid's cell. No screen moves it on its own. */
 .empty-state {
+  flex: 1 1 auto;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  max-width: 40ch;
-  margin: 0 auto;
-  padding: 48px 20px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 0;
+  margin: auto;
+  padding: 32px 20px;
   color: var(--text-3);
   text-align: center;
 }
-.empty-state p { margin: 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; text-wrap: balance; }
-.empty-state-icon { display: grid; place-items: center; color: var(--text-3); }
-.empty-state .primary { margin-top: 4px; }
+.empty-state > * { max-width: 40ch; }
+.empty-state-title { margin: 0; color: var(--text-2); font-size: var(--t-17); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.empty-state p { margin: 0; color: var(--text-3); font-size: var(--t-13); line-height: 1.45; text-wrap: balance; }
+/* A line alone, with no title over it (a wait, a first sync): the title's colour. */
+.empty-state:not(:has(.empty-state-title)) p { color: var(--text-2); }
+.empty-state-icon { display: grid; place-items: center; margin-bottom: 4px; color: var(--text-3); }
+.empty-state .primary { margin-top: 8px; }
 
 /* ---- floating surfaces -------------------------------------------------------------------- */
 
 /* Menus, pop-ups, popovers: regular glass, rim, edge and lift — the whole recipe, one radius. */
 .popover {
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -402,7 +415,7 @@ textarea.field { padding-block: 5px; resize: vertical; }
   max-width: min(520px, 100%);
   min-height: 38px;
   padding: 5px 6px 5px 14px;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   /* Frosted, never blurred: it stays up over lists that scroll (tokens.css "The two tiers"). */
   background: var(--veil-frost);
   box-shadow: var(--veil-float);
@@ -455,7 +468,7 @@ textarea.field { padding-block: 5px; resize: vertical; }
   gap: 8px;
   margin: 6px 10px 0;
   padding: 10px 12px;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: color-mix(in srgb, var(--danger) 8%, var(--sheet));
   box-shadow: 0 0 0 var(--hairline) var(--veil-edge);
   font-size: var(--t-13);
@@ -481,6 +494,10 @@ textarea.field { padding-block: 5px; resize: vertical; }
   place-items: center;
   background: rgba(0, 0, 0, 0.2);
 }
+/* One material for every sheet, question and alert: solid, a step off the window, never glass.
+   Five sheets had each turned their glass solid on their own (a list of shortcuts, licences or
+   a setup to copy over the window's text read as two), so solid is the rule rather than the
+   exception, as a Mac's sheets are. */
 .modal-sheet {
   position: relative;
   width: min(440px, 92vw);
@@ -490,9 +507,7 @@ textarea.field { padding-block: 5px; resize: vertical; }
   gap: 12px;
   padding: 20px 22px;
   border-radius: var(--r-window);
-  background: var(--veil-thick);
-  -webkit-backdrop-filter: var(--veil-filter);
-  backdrop-filter: var(--veil-filter);
+  background: var(--sheet);
   box-shadow: var(--veil-float);
   color: var(--text);
 }
@@ -524,9 +539,8 @@ textarea.field { padding-block: 5px; resize: vertical; }
 /* Keyboard Shortcuts (Ctrl+/): each app a quiet heading over its rows, the action, then its
    keys as small caps of the system's keycaps. Sections sit in a grid that scrolls as one: laid
    out in CSS columns inside a scrolling box, a short window poured the overflow into columns
-   off the right edge, rows cut mid-line and out of reach. Solid, not glass: a sheet of text
-   over a note's text read as two. */
-.shortcuts-sheet { width: min(760px, 94vw); max-height: min(640px, 88vh); background: var(--bg); }
+   off the right edge, rows cut mid-line and out of reach. */
+.shortcuts-sheet { width: min(760px, 94vw); max-height: min(640px, 88vh); }
 .shortcuts-sheet.is-one { width: min(460px, 94vw); }
 .shortcuts-groups {
   min-height: 0; overflow-y: auto; margin: 0 -22px; padding: 2px 22px 4px;
@@ -559,7 +573,7 @@ textarea.field { padding-block: 5px; resize: vertical; }
 /* Open-Source Licences (Settings): the Keyboard Shortcuts sheet's form, a quiet heading for
    each licence over what is shipped under each of its texts. A row unfolds its text in place,
    set as written (line breaks kept) in a recessed box, and can be selected and copied. */
-.licences-sheet { width: min(620px, 94vw); max-height: min(640px, 88vh); background: var(--bg); }
+.licences-sheet { width: min(620px, 94vw); max-height: min(640px, 88vh); }
 .licences-intro { margin: 0; color: var(--text-2); font-size: var(--t-13); line-height: 1.45; }
 /* Only the list scrolls: the title, the line under it and Done keep their height. */
 .licences-sheet > :not(.licences-list) { flex: none; }
@@ -646,9 +660,8 @@ textarea.field { padding-block: 5px; resize: vertical; }
   box-shadow: var(--seg-cap-shadow);
   pointer-events: none;
 }
-.toolbar-group.segmented.is-sliding::before { background: var(--fill-selected); box-shadow: none; }
 
-/* The switch: a capsule in the accent when on, the knob sliding on the
+/* The switch: a capsule in the control accent when on, the knob sliding on the
    snappy spring (a small thing moving a short way, its own layer only). */
 .switch {
   position: relative;
@@ -662,7 +675,7 @@ textarea.field { padding-block: 5px; resize: vertical; }
   cursor: pointer;
   transition: background-color 160ms ease;
 }
-.switch[aria-checked="true"], input:checked + .switch { background: var(--switch-on); }
+.switch[aria-checked="true"], input:checked + .switch { background: var(--control-accent-deep); }
 .switch-knob, .switch::after {
   position: absolute;
   top: 2px;

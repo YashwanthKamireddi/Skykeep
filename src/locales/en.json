@@ -524,7 +524,6 @@
     "sharedReadOnlyAnyone": "Shared with you. Read-only in Skykeep for now: edit it in Notes on your iPhone, iPad or Mac.",
     "sharedBy": "Shared by {name}",
     "sharedWithYou": "Shared with you",
-    "selectNote": "Select a note.",
     "lockedAria": "{name}, locked",
     "lockedTitle": "This note is locked",
     "lockedLede": "Enter the note’s password to read it.",
@@ -1067,7 +1066,6 @@
       "deleted": "Deleted “{title}”",
       "undo": "Undo"
     },
-    "noneMatch": "No reminders match.",
     "nothingInList": "Nothing in this list yet.",
     "allDoneHere": "All done here.",
     "capped": "Showing the first {shown}. {more} more are in this list.",
@@ -1625,9 +1623,7 @@
     "mergeUndone": "Merge undone.",
     "arriving": "Getting your contacts from iCloud…",
     "under": "Contacts under {letter}",
-    "noMatches": "No matches.",
     "noneInList": "No one in this list yet.",
-    "noneYet": "No contacts yet.",
     "detailKind": "Kind of detail {n}",
     "detailService": "Service for detail {n}",
     "detailLabel": "Label for detail {n}",
@@ -1710,7 +1706,6 @@
     "cantUndo": "You can’t undo this.",
     "delete": "Delete",
     "loading": "Loading…",
-    "deletedEmpty": "Nothing in Recently Deleted.",
     "searchAria": "Search iCloud Drive",
     "resultsFor": "Results for “{query}”",
     "noResults": "Nothing matches “{query}”.",
@@ -1759,7 +1754,6 @@
     "sortByName": "Sort by {name}",
     "untitledFolder": "Untitled Folder",
     "newFolderName": "New folder name",
-    "emptyFolder": "This folder is empty.",
     "keepBoth": "Keep Both",
     "replace": "Replace",
     "downloadCopies": "Download {count} Copies",
@@ -1900,7 +1894,6 @@
       "resetZoom": "Reset zoom",
       "playAVideoOrLivePhoto": "Play a video or Live Photo",
       "closeTheViewer": "Close the viewer",
-      "floatOnTop": "Float the window on top",
       "undoTheLastDeletion": "Undo the last deletion"
     }
   },
@@ -2110,7 +2103,6 @@
     "remove": "Remove",
     "removeFromAlbum": "Remove from Album",
     "removeFromAlbumDelete": "Remove from Album (Delete)",
-    "selectAContact": "Select a contact.",
     "server": "Server",
     "setOnYourIPhoneAndKeptJustAsItIsWhenYouEditHere": "Set on your iPhone, and kept just as it is when you edit here.",
     "setOnYourIPhoneItRingsAsAnAlarmEvenInAFocusOrOnS": "Set on your iPhone. It rings as an alarm, even in a Focus or on silent.",
@@ -2144,7 +2136,6 @@
     "zoomInCtrl": "Zoom In (Ctrl +)",
     "zoomOut": "Zoom Out",
     "zoomOutCtrl": "Zoom Out (Ctrl −)",
-    "floatOnTop": "Float on Top",
     "hideSidebar": "Hide Sidebar",
     "showSidebar": "Show Sidebar",
     "alreadyInCalendar": "Already in your calendar",
@@ -2510,5 +2501,21 @@
     "unsupported": "Replying isn't available on this system yet.",
     "failed": "Couldn't send: {why}",
     "maybeSent": "Your iPhone didn't confirm it, but it may have sent it. Check Messages on your iPhone before sending it again."
+  },
+  "empty": {
+    "noResults": "No Results",
+    "noNotes": "No Notes",
+    "noNoteSelected": "No Note Selected",
+    "noItems": "No Items",
+    "noRecents": "No Recent Files",
+    "noContacts": "No Contacts",
+    "noContactSelected": "No Contact Selected",
+    "noLists": "No Lists",
+    "noPhotos": "No Photos",
+    "noAlbums": "No Albums",
+    "noSharedAlbums": "No Shared Albums",
+    "albumLocked": "Album Locked",
+    "noCalendars": "No Calendars",
+    "noApps": "No Apps"
   }
 }

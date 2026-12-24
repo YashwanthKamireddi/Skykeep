@@ -59,6 +59,7 @@ import { carryLabel } from "../lib/dragPicture";
 import { keepPlace, keptPlace } from "../lib/place";
 import { useWindowed } from "../lib/windowed";
 import { LIST_COLOURS, SmartListSheet } from "./reminders/SmartListSheet";
+import { accentShades, hexRgb } from "../lib/palette";
 
 /** The built-in views, in iCloud's order, each with its glyph and Skykeep's colour for it (the
  *  same as the Android app's). Each carries white glyphs at 3.5:1 or better. */
@@ -2158,6 +2159,14 @@ export function RemindersView() {
         : selection.type === "tag"
           ? "var(--sk-blue)"
           : (smartOpen?.colour ?? "var(--sk-blue)");
+  /**
+   * The view's title in its own colour, as Reminders titles every list: the list's colour at
+   * the nearest shade that reads as text (4.5:1) on the window, for each appearance, the
+   * stylesheet taking the one drawn (reminders.css). A colour named by the theme keeps the tint.
+   */
+  const titleShades = /^#[0-9a-f]{6}$/i.test(accent)
+    ? { "--list-strong-light": accentShades(hexRgb(accent), "light").strong, "--list-strong-dark": accentShades(hexRgb(accent), "dark").strong }
+    : {};
 
   /**
    * The sidebar in Apple's order: a list or group at the top level wherever it was walked,
@@ -2495,7 +2504,7 @@ export function RemindersView() {
   return (
     <div
       className={`rx${detail && !searching ? " is-detail" : ""}${searching ? " is-searching" : ""}`}
-      style={{ "--accent": accent } as React.CSSProperties}
+      style={{ "--accent": accent, ...titleShades } as unknown as React.CSSProperties}
     >
       <aside className="rx-side" aria-label={t("ui.reminderLists")}>
         <SearchField
@@ -2744,6 +2753,7 @@ export function RemindersView() {
         {lists.length === 0 && loaded && !arriving && (
           <EmptyState
             className="rem-nolists"
+            title={t("empty.noLists")}
             action={{ label: t("reminders.createList"), run: () => void makeFirstList(), disabled: syncing }}
           >
             {t("reminders.emptyLists")}
@@ -2976,16 +2986,11 @@ export function RemindersView() {
         )}
 
         {loaded && items.length === 0 && !error && lists.length > 0 && (
-          <EmptyState className="rx-empty">
-            {searching
-              ? t("reminders.noneMatch")
-              : inList
-                ? showDone
-                  ? t("reminders.nothingInList")
-                  : t("reminders.allDoneHere")
-                : smartKind === "completed"
-                  ? t("reminders.noCompleted")
-                  : t("reminders.noReminders")}
+          <EmptyState
+            className="rx-empty"
+            title={searching ? t("empty.noResults") : smartKind === "completed" && !inList ? t("reminders.noCompleted") : t("reminders.noReminders")}
+          >
+            {!searching && inList ? (showDone ? t("reminders.nothingInList") : t("reminders.allDoneHere")) : null}
           </EmptyState>
         )}
       </section>

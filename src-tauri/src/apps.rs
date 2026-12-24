@@ -883,7 +883,7 @@ fn note_window_label(guid: &str) -> Option<String> {
 /// A note opened in a window of its own, as Notes on a Mac opens one: a note double-clicked in
 /// the list "opens in its own window" (support.apple.com/guide/notes/apd8b73d28be/mac), and
 /// Window > Open Note in New Window does it for the selected one. The note alone, with its
-/// bar; kept in front only when the person asks (the page's Keep on Top). One per note: asked
+/// bar. One per note: asked
 /// again, the one there comes forward. Made as an app's window is (`make`): hidden until drawn,
 /// then put back at the size and place the last note window was left (lib.rs: the window-state
 /// plugin knows them all as one, outside its window-ready hook, #62). Closed, it is closed for
@@ -900,18 +900,11 @@ pub async fn note_window_open(app: AppHandle, guid: String) -> Result<(), String
         show(&w);
         return Ok(());
     }
-    // Kept in front is asked of the window manager; a Wayland session has no way to ask it, so
-    // the page offers it only where it can be done.
-    let top = if crate::wayland_session() {
-        ""
-    } else {
-        "&top=1"
-    };
     make_as(
         &app,
         "notes",
         &label,
-        &format!("&float={guid}{top}"),
+        &format!("&float={guid}"),
         (460.0, 580.0),
         (300.0, 240.0),
     );

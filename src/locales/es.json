@@ -524,7 +524,6 @@
     "sharedReadOnlyAnyone": "Compartida contigo. Por ahora es de solo lectura en Skykeep: edítala en Notas en tu iPhone, iPad o Mac.",
     "sharedBy": "Compartida por {name}",
     "sharedWithYou": "Compartida contigo",
-    "selectNote": "Selecciona una nota.",
     "lockedAria": "{name}, bloqueada",
     "lockedTitle": "Esta nota está bloqueada",
     "lockedLede": "Introduce la contraseña de la nota para leerla.",
@@ -1066,7 +1065,6 @@
       "deleted": "Se ha eliminado “{title}”",
       "undo": "Deshacer"
     },
-    "noneMatch": "Ningún recordatorio coincide.",
     "nothingInList": "Esta lista está vacía.",
     "allDoneHere": "Todo hecho.",
     "capped": "Se muestran los primeros {shown}. Hay {more} más en esta lista.",
@@ -1625,9 +1623,7 @@
     "mergeUndone": "Fusión deshecha.",
     "arriving": "Obteniendo tus contactos de iCloud…",
     "under": "Contactos con la letra {letter}",
-    "noMatches": "Sin coincidencias.",
     "noneInList": "Aún no hay nadie en esta lista.",
-    "noneYet": "Aún no hay contactos.",
     "detailKind": "Tipo del dato {n}",
     "detailService": "Servicio del dato {n}",
     "detailLabel": "Etiqueta del dato {n}",
@@ -1710,7 +1706,6 @@
     "cantUndo": "No puedes deshacer esto.",
     "delete": "Eliminar",
     "loading": "Cargando…",
-    "deletedEmpty": "No hay nada en “Eliminado recientemente”.",
     "searchAria": "Buscar en iCloud Drive",
     "resultsFor": "Resultados de “{query}”",
     "noResults": "Nada coincide con “{query}”.",
@@ -1759,7 +1754,6 @@
     "sortByName": "Ordenar por {name}",
     "untitledFolder": "Carpeta sin título",
     "newFolderName": "Nombre de la carpeta nueva",
-    "emptyFolder": "Esta carpeta está vacía.",
     "keepBoth": "Conservar ambos",
     "replace": "Reemplazar",
     "downloadCopies": "Descargar {count} copias",
@@ -1900,7 +1894,6 @@
       "resetZoom": "Restablecer zoom",
       "playAVideoOrLivePhoto": "Reproducir un vídeo o Live Photo",
       "closeTheViewer": "Cerrar el visor",
-      "floatOnTop": "Mantener la ventana encima",
       "undoTheLastDeletion": "Deshacer la última eliminación"
     }
   },
@@ -2110,7 +2103,6 @@
     "remove": "Quitar",
     "removeFromAlbum": "Quitar del álbum",
     "removeFromAlbumDelete": "Quitar del álbum (Supr)",
-    "selectAContact": "Selecciona un contacto.",
     "server": "Servidor",
     "setOnYourIPhoneAndKeptJustAsItIsWhenYouEditHere": "Configurado en tu iPhone, y se conserva tal cual cuando editas aquí.",
     "setOnYourIPhoneItRingsAsAnAlarmEvenInAFocusOrOnS": "Configurado en tu iPhone. Suena como una alarma, incluso con un modo de concentración o en silencio.",
@@ -2144,7 +2136,6 @@
     "zoomInCtrl": "Ampliar (Ctrl +)",
     "zoomOut": "Reducir",
     "zoomOutCtrl": "Reducir (Ctrl −)",
-    "floatOnTop": "Mantener encima",
     "hideSidebar": "Ocultar barra lateral",
     "showSidebar": "Mostrar barra lateral",
     "alreadyInCalendar": "Ya está en tu calendario",
@@ -2510,5 +2501,21 @@
     "unsupported": "Responder aún no está disponible en este sistema.",
     "failed": "No se pudo enviar: {why}",
     "maybeSent": "Tu iPhone no lo confirmó, pero puede que lo haya enviado. Revisa Mensajes en el iPhone antes de volver a enviarlo."
+  },
+  "empty": {
+    "noResults": "Sin resultados",
+    "noNotes": "No hay notas",
+    "noNoteSelected": "Ninguna nota seleccionada",
+    "noItems": "No hay elementos",
+    "noRecents": "No hay archivos recientes",
+    "noContacts": "No hay contactos",
+    "noContactSelected": "Ningún contacto seleccionado",
+    "noLists": "No hay listas",
+    "noPhotos": "No hay fotos",
+    "noAlbums": "No hay álbumes",
+    "noSharedAlbums": "No hay álbumes compartidos",
+    "albumLocked": "Álbum bloqueado",
+    "noCalendars": "No hay calendarios",
+    "noApps": "No hay apps"
   }
 }

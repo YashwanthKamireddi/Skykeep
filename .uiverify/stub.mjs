@@ -282,8 +282,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "auth_submit_code": window.__codeVia = "devices"; return null;
         case "account_services": return services;
         // Float on Top (#40): possible unless a suite says this is Wayland; each ask recorded.
-        case "window_float_possible": return window.__floatPossible ?? true;
-        case "window_float": (window.__floatAsks ??= []).push(args.on); return args.on;
         // The windows' own title bars (appearance.rs): each appearance asked for, recorded.
         case "window_theme": (window.__themeAsks ??= []).push(args.theme); return null;
         case "window_zoom": (window.__zoomAsks ??= []).push(args.scale); return null;

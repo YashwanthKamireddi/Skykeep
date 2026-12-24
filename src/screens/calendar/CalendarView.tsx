@@ -1799,7 +1799,7 @@ export function CalendarView() {
               );
             })}
           {loaded && calendars.length === 0 && (
-            <EmptyState className="cal-empty">{t("ui.thereAreNoCalendarsOnThisAccountYet")}</EmptyState>
+            <EmptyState className="cal-empty" title={t("empty.noCalendars")}>{t("ui.thereAreNoCalendarsOnThisAccountYet")}</EmptyState>
           )}
           {adding?.kind === "nextcloud" && (
             <NextcloudForm

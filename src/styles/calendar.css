@@ -13,7 +13,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--source-w) minmax(0, 1fr);
+  grid-template-columns: var(--side-col) minmax(0, 1fr);
   gap: 0;
 }
 
@@ -102,34 +102,33 @@
 /* ---- toolbar -------------------------------------------------------------------- */
 
 .cx-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-/* Title, then the scopes, then stepping — wrapping onto a second line in a narrow window
-   rather than running into each other. */
-/* One row, as Calendar's toolbar is: the title gives way first, and only a very narrow
-   calendar lets the controls drop beneath it. */
+/* One row, as every app's head is: the title where every other app has its title, at the same
+   size, then the scopes and stepping. The title gives way first, to its short form ("Dec 2026")
+   in a narrow calendar, and only a very narrow one lets the controls drop beneath it. */
 .cx-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-  padding: 0 18px 12px;
+  padding: 0 18px 12px 0;
 }
-/* Under `.cx` so it outranks the app's `.content h1`, which had set it at 28px.
-   On its own line under the controls, large, as macOS 27's Calendar sets "April 2026":
-   sharing the row with them, it was cut to "Octobe…" in an ordinary laptop window. */
+/* Under `.cx` so it outranks the app's `.content h1`. The month bold and the year regular, as
+   Calendar sets "April 2026". */
 .cx .cx-title {
-  order: 9;
-  flex: 1 1 100%;
-  min-width: 0;
-  margin: 2px 0 0;
-  font-size: var(--t-28);
+  flex: 1 1 0;
+  min-width: 8ch;
+  margin: 0;
+  font-size: var(--title-size);
   font-weight: 400;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.016em;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cx-title strong { font-weight: 700; }
+.cx-title strong { font-weight: var(--title-weight); }
 .cx-title-brief { display: none; }
+@container cx-page (max-width: 1000px) { .cx-title-full { display: none; } .cx-title-brief { display: inline; } }
 .cx-search { width: 168px; }
 @container cx-page (max-width: 860px) { .cx-search { width: 120px; } }
 @container cx-page (max-width: 560px) { .cx-search { width: 34px; padding: 0 9px; } .cx-search:focus-within { width: 150px; } }
@@ -610,9 +609,6 @@
   .cx { grid-template-columns: 1fr; }
   .cx-side { display: none; }
   .cal-year { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cx .cx-title { font-size: var(--t-22); }
-  .cx-title-full { display: none; }
-  .cx-title-brief { display: inline; }
   .cx-bar { gap: 10px 12px; padding-inline: 0; }
   .cx-bar .segment { padding-inline: 7px; }
   .cx-tools { gap: 6px; }
@@ -642,7 +638,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 14px 14px 12px;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -707,7 +703,7 @@
 .cx-repeat-custom .rx-days.is-year { grid-template-columns: repeat(4, 52px); }
 .cx-repeat-pair, .cx-repeat-end { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .cx-popover .cx-repeat-count { width: 4.5ch; min-height: 24px; padding: 2px 4px; border-radius: 7px; background: color-mix(in srgb, var(--text) 6%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
-.cx-popover .cx-repeat-count:focus-visible { box-shadow: 0 0 0 3px var(--accent-ring); }
+.cx-popover .cx-repeat-count:focus-visible { box-shadow: 0 0 0 3px var(--control-accent-ring); }
 .cx-when { display: flex; gap: 6px; min-width: 0; }
 .cx-when input[type="date"] { flex: 1 1 auto; min-width: 0; }
 .cx-when input[type="time"] { flex: 0 0 auto; }
@@ -723,7 +719,7 @@
   color-scheme: light dark;
 }
 .cx-pop-row input[type="time"]:focus-visible,
-.cx-pop-row input[type="date"]:focus-visible { box-shadow: 0 0 0 3px var(--accent-ring); }
+.cx-pop-row input[type="date"]:focus-visible { box-shadow: 0 0 0 3px var(--control-accent-ring); }
 /* Drawn, not left to the engine: WebKitGTK paints its own toolkit's white box here. */
 .cx-pop-row input[type="checkbox"] {
   justify-self: start;
@@ -738,8 +734,8 @@
   transition: background-color 120ms var(--ease);
 }
 .cx-pop-row input[type="checkbox"]:checked {
-  border-color: var(--selection);
-  background-color: var(--selection);
+  border-color: var(--control-accent-fill);
+  background-color: var(--control-accent-fill);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.3 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .cx-pop-row input[type="checkbox"]:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
@@ -838,7 +834,7 @@
 .cx-zone-find { position: relative; display: block; min-width: 0; }
 .cx-popover .cx-zone-find input {
   width: 100%; min-height: 26px; padding: 3px 8px; border-radius: 8px;
-  background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: 0 0 0 3px var(--accent-ring);
+  background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: 0 0 0 3px var(--control-accent-ring);
   font-size: var(--t-13);
 }
 .cx-zones {
@@ -851,7 +847,7 @@
 }
 .cx-zone-option > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-zone-region { color: var(--text-3); font-size: var(--t-11); }
-.cx-zone-option.is-lit { background: var(--accent-fill); color: var(--on-accent-fill); }
+.cx-zone-option.is-lit { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .cx-zone-option.is-lit .cx-zone-region, .cx-zone-option.is-lit .cx-zone-offset { color: inherit; opacity: 0.8; }
 
 /* ---- sidebar groups: iCloud, Subscriptions, Other — each folds away -------------------- */

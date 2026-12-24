@@ -12,7 +12,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--source-w) minmax(0, 1fr);
+  grid-template-columns: var(--side-col) minmax(0, 1fr);
 }
 
 /* ---- sidebar: the library's views, as Photos lists them ---------------------------------- */
@@ -33,25 +33,37 @@
 .px-library .picker-button { flex: 1; justify-content: space-between; }
 
 /* ---- the library ------------------------------------------------------------------------- */
-.px-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* The library's column, measured for its toolbar (below): the sidebar takes a share of the
+   window, so a window-sized rule came in at the wrong width. */
+.px-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: px-main / inline-size; }
 .px-bar {
   position: absolute;
   inset: 0 0 auto 0;
   z-index: 4;
   display: flex;
-  /* A narrow window puts the controls on a row of their own, under the title, rather than
-     squeezing the title to a letter and folding its dates down over the photos. */
-  flex-wrap: wrap;
+  /* One row, always: the controls never wrap onto rows over the photos. What does not fit
+     goes into the More menu (.px-overflow), and the title gives way to the rest. */
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 8px;
-  padding: 0 16px 0 18px;
+  padding: 0 16px 0 0;
   pointer-events: none;
 }
 .px-bar > * { pointer-events: auto; }
-.px-heading { margin-right: auto; min-width: 0; flex: 1 1 200px; }
-/* The controls, as one: beside the title in a wide window, all together under it in a narrow
-   one — never split between the two rows. */
-.px-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 8px; max-width: 100%; }
+.px-heading { margin-right: auto; min-width: 0; flex: 1 1 auto; }
+.px-tools { display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: flex-start; gap: 8px; flex: none; }
+/* The More menu stands in for the controls marked .px-wide once the column is too narrow for
+   all of them beside the title; below that, search folds to its magnifier and opens as it is
+   typed in, as Calendar's does. */
+.px-overflow { display: none; }
+@container px-main (max-width: 860px) {
+  .px-tools > .px-wide { display: none; }
+  .px-tools > .px-overflow { display: inline-flex; }
+}
+@container px-main (max-width: 600px) {
+  .px-tools .px-search { width: 34px; padding: 0 9px; }
+  .px-tools .px-search:focus-within, .px-tools .px-search:has(input:not(:placeholder-shown)) { width: 170px; }
+}
 .px-span { font-weight: 500; }
 
 /* Time left on a deleted photo's tile; red in its last days. */
@@ -79,7 +91,7 @@
   display: grid;
   place-items: center;
   border-radius: var(--r-plateau);
-  border: 2px dashed var(--accent-ring);
+  border: 2px dashed var(--control-accent-ring);
   background: color-mix(in srgb, var(--accent-tint) 80%, transparent);
   color: var(--accent-strong);
   font-size: var(--t-13);
@@ -117,9 +129,9 @@
 .px-sweep {
   position: absolute;
   z-index: 2;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--control-accent);
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in srgb, var(--control-accent) 14%, transparent);
   pointer-events: none;
 }
 .px-sweep[hidden] { display: none; }
@@ -171,7 +183,8 @@
 .px-scroll[data-fit] .px-later + .px-grid { margin-top: 14px; }
 .px-month-title {
   margin: 0;
-  padding: 12px 16px 8px;
+  /* Its words under the pane's title, past the scroller's own 2px. */
+  padding: 12px 16px 8px calc(var(--pane-inset) - 2px);
   font-size: var(--t-17, 17px);
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -348,7 +361,7 @@
   max-height: calc(100% - 58px - 68px);
   margin: 0;
   padding: 14px 16px 16px;
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -487,7 +500,7 @@
 .px-caption { resize: none; overflow: hidden; font-size: var(--t-13); font-weight: 400; line-height: 1.4; color: var(--text-2); }
 .px-title-field::placeholder, .px-caption::placeholder { color: var(--text-3); font-weight: 500; }
 .px-title-field:hover:not(:read-only), .px-caption:hover:not(:read-only) { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.px-title-field:focus, .px-caption:focus { background: var(--field, transparent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.px-title-field:focus, .px-caption:focus { background: var(--field, transparent); box-shadow: 0 0 0 2px var(--control-accent-ring); }
 .px input, .px textarea { -webkit-user-select: text; user-select: text; }
 
 /* A rated photo's stars on its tile, as icloud.com marks them: a small dark chip, top left. */
@@ -711,7 +724,7 @@
   font-size: var(--t-12, 12px);
   outline: none;
 }
-.px-keyword-field:focus { box-shadow: 0 0 0 2px var(--accent-ring); }
+.px-keyword-field:focus { box-shadow: 0 0 0 2px var(--control-accent-ring); }
 
 .px-sheet { width: min(380px, calc(100vw - 32px)); gap: 0; padding: 22px 24px 18px; }
 .px-sheet h2 { margin: 6px 0 12px; text-align: center; }
@@ -902,7 +915,7 @@
   grid-template-columns: 84px 1fr;
   width: 400px;
   max-height: min(460px, 70vh);
-  border-radius: var(--r-float);
+  border-radius: var(--r-window);
   background: var(--veil-thick);
   -webkit-backdrop-filter: var(--veil-filter);
   backdrop-filter: var(--veil-filter);
@@ -1050,14 +1063,9 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
 }
 
 
-/* An empty view: its line in the middle of the pane, below the floating header — before, it sat
-   at the top, its symbol under the toolbar. The photos' own scroller, empty, stays under it. */
-.px-main > .px-empty {
-  position: absolute;
-  inset: var(--bar, 68px) 0 var(--bar, 68px) 0;
-  z-index: 1;
-  justify-content: center;
-}
+/* An empty view lies over the whole pane, as the floating header does: the photos' own scroller,
+   empty, stays in the column beneath it. Centred as every empty state is (kit.css). */
+.px-main > .empty-state { position: absolute; inset: 0; z-index: 1; }
 
 /* ---- Years and Months: the Library a tile a year, or a tile a month, over the grid ---------- */
 /* The grid stays beneath, built and kept current, but out of the page's layout (see PhotosView's

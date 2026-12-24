@@ -238,7 +238,7 @@ function DriveTrash({ onClose, onRecovered }: { onClose: () => void; onRecovered
         )}
       </header>
       {rows === null && <EmptyState busy>{t("drive.loading")}</EmptyState>}
-      {rows && rows.length === 0 && !error && <EmptyState>{t("drive.deletedEmpty")}</EmptyState>}
+      {rows && rows.length === 0 && !error && <EmptyState title={t("empty.noItems")} />}
       {confirmSheet}
       {rows && rows.length > 0 && (
         <ul className="drive-rows">
@@ -367,7 +367,7 @@ function DriveSearch({ query, onShow, onCount }: {
   return (
     <div className="drive-results">
       {found === null && <EmptyState busy>{t("drive.loading")}</EmptyState>}
-      {found && found.length === 0 && !error && <EmptyState>{t("drive.noResults", { query: query.trim() })}</EmptyState>}
+      {found && found.length === 0 && !error && <EmptyState title={t("empty.noResults")}>{t("drive.noResults", { query: query.trim() })}</EmptyState>}
       {found && found.length > 0 && (
         <ul className="drive-rows" aria-label={t("drive.resultsFor", { query: query.trim() })}>
           {found.map((f) => (
@@ -462,7 +462,7 @@ function DriveRecents({ onClose }: { onClose: () => void }) {
         </PaneTitle>
       </header>
       {rows === null && <EmptyState busy>{t("drive.loading")}</EmptyState>}
-      {rows && rows.length === 0 && !error && <EmptyState>{t("drive.recentsEmpty")}</EmptyState>}
+      {rows && rows.length === 0 && !error && <EmptyState title={t("empty.noRecents")}>{t("drive.recentsEmpty")}</EmptyState>}
       {groups.map((g) => (
         <section key={g.heading} aria-label={g.heading}>
           <h2 className="drive-group">{g.heading}</h2>
@@ -2319,7 +2319,7 @@ export function DriveView() {
         <EmptyState busy>{t("drive.openingFolder", { name: here.name })}</EmptyState>
       )}
       {loaded && !loading && items.length === 0 && !creatingFolder && !error && (
-        <EmptyState>{t("drive.emptyFolder")}</EmptyState>
+        <EmptyState title={t("empty.noItems")} />
       )}
 
       {moving && (

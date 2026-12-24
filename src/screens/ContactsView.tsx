@@ -1657,7 +1657,7 @@ export function ContactsView() {
 
         {shown.length === 0 && !query && <Arriving service="contacts" text={t("contacts.arriving")} />}
         {loaded && shown.length === 0 && !error && !(arriving && !query) && (
-          <EmptyState className="contact-empty">{query ? t("contacts.noMatches") : openList ? t("contacts.noneInList") : t("contacts.noneYet")}</EmptyState>
+          <EmptyState className="contact-empty" title={query ? t("empty.noResults") : t("empty.noContacts")}>{!query && openList ? t("contacts.noneInList") : null}</EmptyState>
         )}
         {deleting && openList && (
           <ConfirmSheet<"list" | "card">
@@ -2210,7 +2210,7 @@ export function ContactsView() {
             </div>
           </>
         ) : (
-          loaded && <EmptyState className="contact-pick">{t("ui.selectAContact")}</EmptyState>
+          loaded && <EmptyState className="contact-pick" title={t("empty.noContactSelected")} />
         )}
       </article>
     </div>

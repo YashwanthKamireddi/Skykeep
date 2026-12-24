@@ -519,7 +519,6 @@
     "sharedReadOnlyAnyone": "已与你共享。目前在 Skykeep 中为只读：请在 iPhone、iPad 或 Mac 上的“备忘录”中编辑。",
     "sharedBy": "由 {name} 共享",
     "sharedWithYou": "与你共享",
-    "selectNote": "选择一条备忘录。",
     "lockedAria": "{name}，已锁定",
     "lockedTitle": "这条备忘录已锁定",
     "lockedLede": "输入备忘录的密码以阅读它。",
@@ -1066,7 +1065,6 @@
       "deleted": "已删除“{title}”",
       "undo": "撤销"
     },
-    "noneMatch": "没有匹配的提醒事项。",
     "nothingInList": "此列表中还没有内容。",
     "allDoneHere": "这里已全部完成。",
     "capped": "显示前 {shown} 个。此列表中还有 {more} 个。",
@@ -1624,9 +1622,7 @@
     "mergeUndone": "已撤销合并。",
     "arriving": "正在从 iCloud 获取你的联系人…",
     "under": "{letter} 开头的联系人",
-    "noMatches": "无匹配结果。",
     "noneInList": "此列表中还没有联系人。",
-    "noneYet": "还没有联系人。",
     "detailKind": "第 {n} 项的类型",
     "detailService": "第 {n} 项的服务",
     "detailLabel": "第 {n} 项的标签",
@@ -1710,7 +1706,6 @@
     "cantUndo": "此操作无法撤销。",
     "delete": "删除",
     "loading": "正在载入…",
-    "deletedEmpty": "“最近删除”中没有内容。",
     "searchAria": "搜索 iCloud 云盘",
     "resultsFor": "“{query}”的结果",
     "noResults": "没有与“{query}”匹配的结果。",
@@ -1759,7 +1754,6 @@
     "sortByName": "按{name}排序",
     "untitledFolder": "未命名文件夹",
     "newFolderName": "新文件夹名称",
-    "emptyFolder": "此文件夹为空。",
     "keepBoth": "两者都保留",
     "replace": "替换",
     "downloadCopies": "下载 {count} 个副本",
@@ -1900,7 +1894,6 @@
       "resetZoom": "重置缩放",
       "playAVideoOrLivePhoto": "播放视频或实况照片",
       "closeTheViewer": "关闭查看器",
-      "floatOnTop": "窗口置顶",
       "undoTheLastDeletion": "撤销上一次删除"
     }
   },
@@ -2110,7 +2103,6 @@
     "remove": "移除",
     "removeFromAlbum": "从相簿中移除",
     "removeFromAlbumDelete": "从相簿中移除（Delete）",
-    "selectAContact": "选择一位联系人。",
     "server": "服务器",
     "setOnYourIPhoneAndKeptJustAsItIsWhenYouEditHere": "在你的 iPhone 上设置，在这里编辑时会原样保留。",
     "setOnYourIPhoneItRingsAsAnAlarmEvenInAFocusOrOnS": "在你的 iPhone 上设置。即使在专注模式或静音时，它也会像闹钟一样响铃。",
@@ -2144,7 +2136,6 @@
     "zoomInCtrl": "放大（Ctrl +）",
     "zoomOut": "缩小",
     "zoomOutCtrl": "缩小（Ctrl −）",
-    "floatOnTop": "窗口置顶",
     "hideSidebar": "隐藏边栏",
     "showSidebar": "显示边栏",
     "alreadyInCalendar": "已在你的日历中",
@@ -2510,5 +2501,21 @@
     "unsupported": "此系统暂不支持回复。",
     "failed": "无法发送：{why}",
     "maybeSent": "你的 iPhone 没有确认，但可能已经发送。再次发送前，请先在 iPhone 上查看“信息”。"
+  },
+  "empty": {
+    "noResults": "无结果",
+    "noNotes": "没有备忘录",
+    "noNoteSelected": "未选择备忘录",
+    "noItems": "没有项目",
+    "noRecents": "没有最近使用的文件",
+    "noContacts": "没有联系人",
+    "noContactSelected": "未选择联系人",
+    "noLists": "没有列表",
+    "noPhotos": "没有照片",
+    "noAlbums": "没有相簿",
+    "noSharedAlbums": "没有共享相簿",
+    "albumLocked": "相簿已锁定",
+    "noCalendars": "没有日历",
+    "noApps": "没有应用"
   }
 }

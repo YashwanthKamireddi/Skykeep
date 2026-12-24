@@ -2005,8 +2005,11 @@ export function NotesView() {
         }}
         onPointerMove={(event) => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-          const pane = foldersRef.current?.getBoundingClientRect();
-          if (pane) setListWidth(clampList(event.clientX - pane.right));
+          const folders = foldersRef.current;
+          if (!folders) return;
+          // The list starts past the folders' card and the gutter its margin keeps beside it.
+          const start = folders.getBoundingClientRect().right + (parseFloat(getComputedStyle(folders).marginRight) || 0);
+          setListWidth(clampList(event.clientX - start));
         }}
         onLostPointerCapture={() => {
           if (listWidth !== null) keepListWidth(listWidth);
@@ -2272,15 +2275,15 @@ export function NotesView() {
 
         {loaded && notes.length === 0 && !error && !(arriving && !searching) && (
           searching ? (
-            <EmptyState className="notes-empty">
+            <EmptyState className="notes-empty" title={t("empty.noResults")}>
               {scoped ? t("notes.nothingMatchesInFolder", { query: query.trim() }) : t("notes.nothingMatches", { query: query.trim() })}
             </EmptyState>
           ) : folder === TRASH_FOLDER ? (
-            <EmptyState className="notes-empty" icon={<Trash2 size={28} strokeWidth={1.5} />}>
+            <EmptyState className="notes-empty" icon={<Trash2 size={28} strokeWidth={1.5} />} title={t("empty.noNotes")}>
               {t("notes.trashEmpty")}
             </EmptyState>
           ) : (
-            <EmptyState className="notes-empty" icon={<SquarePen size={28} strokeWidth={1.5} />}>
+            <EmptyState className="notes-empty" icon={<SquarePen size={28} strokeWidth={1.5} />} title={t("empty.noNotes")}>
               {t("notes.emptyHint")}
             </EmptyState>
           )
@@ -2568,7 +2571,7 @@ export function NotesView() {
             )}
           </div>
         ) : (
-          loaded && <EmptyState className="note-pick">{t("notes.selectNote")}</EmptyState>
+          loaded && <EmptyState className="note-pick" title={t("empty.noNoteSelected")} />
         )}
       </article>
       {confirmSheet}
