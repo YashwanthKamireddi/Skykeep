@@ -21,6 +21,7 @@ pub mod args;
 pub mod broker;
 pub mod channel;
 pub mod dav_proto;
+pub mod dav_server;
 pub mod guard;
 pub mod mcp;
 pub mod policy;

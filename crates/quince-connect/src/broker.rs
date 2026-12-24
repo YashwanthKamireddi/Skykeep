@@ -19,13 +19,14 @@
 
 use crate::args::Args;
 use crate::channel::{Listener, Stream};
-use crate::policy::{decide, level_for, level_name, Decision, Verb};
+use crate::policy::{decide, decide_for_kind, level_for, level_name, Decision, Verb};
 use crate::protocol::{self, Answer, Call, Request, Response, ToolError};
-use crate::words::{service_name, AllowFor, Line, Others, Shared};
+use crate::words::{service_name, AllowFor, Line, Noun, Others, Shared};
 use crate::writes::{self, Item, Plan};
 use crate::{guard, reads, times, tools};
 use jiff::tz::TimeZone;
-use quince_core::connections::{Client, Level, NewActivity, NewApproval, NewChange, Paused};
+use quince_core::connections::{Client, Kind, Level, NewActivity, NewApproval, NewChange, Paused};
+use quince_core::reminders::{Reminder, ReminderList};
 use quince_core::Library;
 use quince_sync::library_lock::LibraryLock;
 use serde::Serialize;
@@ -64,6 +65,22 @@ pub const WAITING_PER_CLIENT: usize = 3;
 const IN_FLIGHT: usize = 8;
 /// "Last used" is written at most this often (seconds): a read must not write each time.
 const USED_EVERY: i64 = 60;
+/// Default loopback port for the local CalDAV server (`Kind::Dav`).
+pub const DEFAULT_DAV_PORT: u16 = 5232;
+/// `app_state` key storing the configured loopback CalDAV port (matches `settings.%` in core).
+pub const DAV_PORT_STATE_KEY: &str = "settings.dav_port";
+/// `Retry-After` seconds sent with `503 Service Unavailable` when a DAV client is paused.
+pub const DAV_RETRY_AFTER_SECS: u64 = 600;
+
+/// Why a CalDAV request could not proceed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DavAuthError {
+    Unauthorized,
+    Removed,
+    Paused { retry_after: u64, message: String },
+    Forbidden(String),
+    Library,
+}
 
 /// What the broker needs of the app, and tells it.
 pub trait Host: Send + Sync + 'static {
@@ -1571,6 +1588,204 @@ impl<H: Host> Broker<H> {
         if !paused.is_empty() {
             self.host.activity();
         }
+    }
+
+    // --- CalDAV (`Kind::Dav`) access, enforcing `Level` and `change_limit` directly.
+
+    /// Check a Basic Auth key for a `Kind::Dav` client. Rejects MCP/CLI keys and paused/removed clients.
+    pub async fn dav_authenticate(self: &Arc<Self>, key: &str) -> Result<Client, DavAuthError> {
+        let Some(id) = key_id(key).map(str::to_string) else {
+            return Err(DavAuthError::Unauthorized);
+        };
+        let at = now();
+        let hash = key_hash(key);
+        let client = self
+            .reading(move |l| l.connection(&id))
+            .await
+            .map_err(|_| DavAuthError::Library)?
+            .filter(|c| crate::dav_proto::same_bytes(c.key_hash.as_bytes(), hash.as_bytes()))
+            .filter(|c| c.kind == Kind::Dav);
+        let Some(client) = client else {
+            return Err(DavAuthError::Unauthorized);
+        };
+        if client.removed_at.is_some() {
+            let id = client.id.clone();
+            self.record(move |l| {
+                let _ = l.connection_old_key(&id, at);
+            });
+            self.host.activity();
+            return Err(DavAuthError::Removed);
+        }
+        if client.paused_at.is_some() {
+            return Err(DavAuthError::Paused {
+                retry_after: DAV_RETRY_AFTER_SECS,
+                message: paused_error(&client).message,
+            });
+        }
+        Ok(client)
+    }
+
+    /// Check that a `Kind::Dav` client may read Reminders and is within its read limit.
+    pub async fn dav_authorize_read(self: &Arc<Self>, client: &Client) -> Result<(), DavAuthError> {
+        let at = now();
+        if decide_for_kind(Kind::Dav, client.level("reminders"), Verb::Read, false)
+            != Decision::Allow
+        {
+            let reason = Self::not_allowed(client, "reminders", Verb::Read).message;
+            let line = Line::TriedRead {
+                service: "reminders".to_string(),
+            };
+            return Err(self.dav_turned_down(client, &line, &reason, at).await);
+        }
+        {
+            let mut state = lock(&self.state);
+            let reads = &mut state.entry(client.id.clone()).or_default().reads;
+            if reads.count(at, 60) >= READS_PER_MINUTE {
+                return Err(DavAuthError::Paused {
+                    retry_after: 60,
+                    message: format!("More than {READS_PER_MINUTE} reads in a minute."),
+                });
+            }
+            reads.add(at, 1);
+        }
+        self.used(&client.id, at);
+        self.host.using(client, "reminders");
+        Ok(())
+    }
+
+    /// Record a refused CalDAV request and pause the client if it crosses `TURNED_DOWN_LIMIT`.
+    pub async fn dav_deny_write(
+        self: &Arc<Self>,
+        client: &Client,
+        verb: Verb,
+        reason: Option<String>,
+    ) -> DavAuthError {
+        let at = now();
+        let why = reason.unwrap_or_else(|| Self::not_allowed(client, "reminders", verb).message);
+        let line = Line::TriedChange {
+            service: "reminders".to_string(),
+        };
+        self.dav_turned_down(client, &line, &why, at).await
+    }
+
+    async fn dav_turned_down(
+        self: &Arc<Self>,
+        client: &Client,
+        said: &Line,
+        reason: &str,
+        at: i64,
+    ) -> DavAuthError {
+        let (client_id, sentence, words, reason_owned) = (
+            client.id.clone(),
+            said.english(),
+            said.json(),
+            reason.to_string(),
+        );
+        let _ = self
+            .changing(move |l| {
+                let line = l.activity_add(&NewActivity {
+                    client_id: &client_id,
+                    at,
+                    service: "reminders",
+                    tool: "caldav",
+                    what: "denied",
+                    sentence: &sentence,
+                    words: Some(&words),
+                    items: "[]",
+                    count: 0,
+                    reason: Some(&reason_owned),
+                    request_id: None,
+                });
+                if let Ok(line) = line {
+                    let error = json!({ "error": { "reason": reason_owned } });
+                    let _ = l.activity_set_answer(line, &error.to_string());
+                }
+            })
+            .await;
+        let over = {
+            let mut state = lock(&self.state);
+            let window = &mut state.entry(client.id.clone()).or_default().turned_down;
+            window.add(at, 1);
+            window.count(at, 600) >= TURNED_DOWN_LIMIT
+        };
+        if over {
+            if let Some(paused) = self.pause_for_limit(&client.id, at).await {
+                self.host.activity();
+                return DavAuthError::Paused {
+                    retry_after: DAV_RETRY_AFTER_SECS,
+                    message: paused_error(&paused).message,
+                };
+            }
+        }
+        self.host.activity();
+        DavAuthError::Forbidden(reason.to_string())
+    }
+
+    /// Enabled iCloud reminder lists only; external `quince:dav:` collections are excluded so
+    /// accounts added to Skykeep are never served back out in a loop.
+    pub async fn dav_read_lists(self: &Arc<Self>) -> Result<Vec<ReminderList>, DavAuthError> {
+        let lists = self
+            .reading(Library::reminder_lists)
+            .await
+            .map_err(|_| DavAuthError::Library)?;
+        Ok(lists
+            .into_iter()
+            .filter(|l| l.enabled && !quince_core::dav::is_dav(&l.guid))
+            .collect())
+    }
+
+    /// All reminders (including completed) in one iCloud list, excluding `quince:dav:` entries.
+    pub async fn dav_read_reminders(
+        self: &Arc<Self>,
+        list_guid: String,
+    ) -> Result<Vec<Reminder>, DavAuthError> {
+        if quince_core::dav::is_dav(&list_guid) {
+            return Ok(Vec::new());
+        }
+        let rems = self
+            .reading(move |l| l.reminders_in(&list_guid, true))
+            .await
+            .map_err(|_| DavAuthError::Library)?;
+        Ok(rems
+            .into_iter()
+            .filter(|r| !quince_core::dav::is_dav(&r.guid))
+            .collect())
+    }
+
+    /// One reminder in `list_guid`, excluding `quince:dav:` entries.
+    pub async fn dav_read_reminder(
+        self: &Arc<Self>,
+        list_guid: String,
+        guid: String,
+    ) -> Result<Option<Reminder>, DavAuthError> {
+        if quince_core::dav::is_dav(&list_guid) || quince_core::dav::is_dav(&guid) {
+            return Ok(None);
+        }
+        let rem = self
+            .reading(move |l| l.reminder(&guid))
+            .await
+            .map_err(|_| DavAuthError::Library)?;
+        Ok(rem.filter(|r| r.list_guid == list_guid && !quince_core::dav::is_dav(&r.guid)))
+    }
+
+    /// Record reminders handed over over CalDAV in Activity.
+    pub fn dav_record_read(self: &Arc<Self>, client: &Client, items: Vec<(String, String)>) {
+        if items.is_empty() {
+            return;
+        }
+        let at = now();
+        let client_id = client.id.clone();
+        self.record(move |l| {
+            let _ = l.activity_read(&client_id, at, "reminders", "caldav", &items, |n| {
+                let line = Line::Read {
+                    noun: Some(Noun::Reminder),
+                    count: n,
+                    title: None,
+                };
+                (line.english(), line.json())
+            });
+        });
+        self.host.activity();
     }
 }
 
