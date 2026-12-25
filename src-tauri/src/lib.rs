@@ -4851,69 +4851,6 @@ async fn note_runs(guid: String, data: State<'_, Data>) -> UiResult<serde_json::
         .unwrap_or(serde_json::Value::Array(Vec::new())))
 }
 
-/// A table's cells, row by row, as the last pass read them — `None` when none are known.
-/// Whether Quince writes to Notes tables.
-///
-/// Cells: ON. On 2026-10-21 cell, row and column writes showed on his iPhone but left two
-/// conflict copies with the text doubled — this app's writer had been appended to the table's
-/// writer list out of uuid order. With the list kept sorted, a cell written here (2026-10-22,
-/// supervised, on his account) showed once on his iPhone with no conflict copy.
-///
-/// Rows and columns: still OFF. Only a cell write was tried live after the fix; adding or
-/// removing a row or column has not been watched on a phone since.
-const TABLE_CELL_WRITES: bool = true;
-const TABLE_LINE_WRITES: bool = false;
-const TABLE_WRITES_OFF: &str =
-    "Tables are read-only in Skykeep for now: edits made here didn’t merge cleanly on iPhone yet.";
-
-/// Add an empty row to a Notes table at `at` (0 is the top), as Notes does, and keep the
-/// table as Apple now holds it.
-#[tauri::command]
-async fn note_table_add_row(
-    id: String,
-    at: usize,
-    column: Option<bool>,
-    auth: State<'_, Auth>,
-    data: State<'_, Data>,
-) -> UiResult<Vec<Vec<String>>> {
-    if !TABLE_LINE_WRITES {
-        return Err(TABLE_WRITES_OFF.into());
-    }
-    let (http, root, params) = cloudkit_context(&auth).await?;
-    let table = quince_icloud::notes::add_table_line_cloudkit_raw(
-        &http,
-        &root,
-        params,
-        &id,
-        column.unwrap_or(false),
-        at,
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    keep_table(&data, &id, &table).await
-}
-
-/// Delete a row (or, with `column`, a column) of a Notes table, and keep the table as Apple
-/// now holds it.
-#[tauri::command]
-async fn note_table_remove(
-    id: String,
-    at: usize,
-    column: bool,
-    auth: State<'_, Auth>,
-    data: State<'_, Data>,
-) -> UiResult<Vec<Vec<String>>> {
-    if !TABLE_LINE_WRITES {
-        return Err(TABLE_WRITES_OFF.into());
-    }
-    let (http, root, params) = cloudkit_context(&auth).await?;
-    let table =
-        quince_icloud::notes::remove_table_line_cloudkit_raw(&http, &root, params, &id, column, at)
-            .await
-            .map_err(|e| e.to_string())?;
-    keep_table(&data, &id, &table).await
-}
-
 /// Change one cell of a Notes table, and keep the table as Apple now holds it.
 #[tauri::command]
 async fn note_table_set_cell(
@@ -4924,9 +4861,6 @@ async fn note_table_set_cell(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Vec<Vec<String>>> {
-    if !TABLE_CELL_WRITES {
-        return Err(TABLE_WRITES_OFF.into());
-    }
     let (http, root, params) = cloudkit_context(&auth).await?;
     let table = quince_icloud::notes::set_table_cell_cloudkit_raw(
         &http, &root, params, &id, row, column, &text,
@@ -4948,6 +4882,7 @@ async fn keep_table(data: &Data, id: &str, table: &str) -> UiResult<Vec<Vec<Stri
     Ok(cells)
 }
 
+/// A table's cells, row by row, as the last pass read them — `None` when none are known.
 #[tauri::command]
 async fn note_table(
     id: String,
@@ -7458,19 +7393,14 @@ fn enough_open_files() {}
 /// - drawn on the GPU, handed over in shared memory (`WEBKIT_DMABUF_RENDERER_FORCE_SHM`):
 ///   58 / 59 fps, and the frames reach the window in order.
 ///
-/// The last, unless the person has chosen: any WebKit setting of their own is left alone, and
-/// `QUINCE_DMABUF=1` keeps GPU buffers, `QUINCE_DMABUF=0` turns the GPU hand-off off.
+/// The last, unless the person has chosen: any WebKit setting of their own is left alone.
 fn steady_drawing() {
     let set = |k: &str| std::env::var_os(k).is_some();
     if set("WEBKIT_DISABLE_DMABUF_RENDERER") || set("WEBKIT_DMABUF_RENDERER_FORCE_SHM") {
         return;
     }
     // Before any thread starts: nothing else can be reading the environment yet.
-    match std::env::var("QUINCE_DMABUF").as_deref() {
-        Ok("1") => {}
-        Ok("0") => std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
-        _ => std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1"),
-    }
+    std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1");
 }
 
 /// Who paints the page's pixels when there is no GPU to paint them. WebKitGTK paints on the GPU
@@ -8653,8 +8583,6 @@ macro_rules! with_commands {
                 photos::photo_set_date,
                 photos::photo_download,
                 photos::photo_copy,
-                note_table_add_row,
-                note_table_remove,
                 note_attachment_info,
                 note_pictures,
                 note_attachment_open,

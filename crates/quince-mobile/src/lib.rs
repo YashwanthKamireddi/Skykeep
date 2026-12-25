@@ -76,34 +76,11 @@ pub enum Reopened {
     SignIn,
 }
 
-#[uniffi::export]
-pub fn engine_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
-}
-
 /// Hands the engine Android's secret store. Once per process, before anything signs in.
 #[uniffi::export]
 pub fn start(secrets: std::sync::Arc<dyn SecretStore>) -> Result<(), EngineError> {
     quince_auth::use_platform_secrets(Box::new(Bridged(secrets)))
         .map_err(|reason| EngineError::Failed { reason })
-}
-
-/// Whether Apple's sign-in service can be reached from this phone, through the engine's own
-/// Apple-only client: the network, DNS and TLS checked before a sign-in is offered.
-#[uniffi::export]
-pub fn apple_reachable() -> Result<bool, EngineError> {
-    runtime().block_on(async {
-        let http = quince_auth::apple_only()
-            .build()
-            .map_err(|e| EngineError::Failed {
-                reason: e.to_string(),
-            })?;
-        Ok(http
-            .get("https://setup.icloud.com/setup/ws/1/validate")
-            .send()
-            .await
-            .is_ok())
-    })
 }
 
 /// What signing in decided.

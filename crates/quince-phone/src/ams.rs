@@ -11,8 +11,6 @@ pub const SERVICE: u128 = 0x89d3502b_0f36_433a_8ef4_c502ad55f8dc;
 pub const REMOTE_COMMAND: u128 = 0x9b3c81d8_57b1_4a8a_b8df_0e56f7ca51c2;
 /// Written an entity and the attributes wanted of it; notifies each one as it changes.
 pub const ENTITY_UPDATE: u128 = 0x2f7cabce_808d_411f_9a0c_bb92ba96c102;
-/// Where a value cut short in a notification is read whole.
-pub const ENTITY_ATTRIBUTE: u128 = 0xc6b2f38c_23ab_46d8_a6ab_a3a870bbd5d7;
 
 const PLAYER: u8 = 0;
 const QUEUE: u8 = 1;

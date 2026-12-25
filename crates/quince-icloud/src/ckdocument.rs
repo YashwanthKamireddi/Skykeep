@@ -781,35 +781,6 @@ fn rebuild_note_with(
     Some(out)
 }
 
-/// A text object rewritten as a device would edit it — the merge records edited in step and
-/// every other field copied through — for one edit at a known place: `removed` characters
-/// from character `at` replaced by `inserted`. The same message shape serves a note's body
-/// and a Notes table's texts (its rows' and columns' ordered sets).
-pub(crate) fn rewrite_text_object_at(
-    object: &[u8],
-    old_text: &str,
-    at: usize,
-    removed: usize,
-    inserted: &str,
-) -> Option<Vec<u8>> {
-    let chars: Vec<char> = old_text.chars().collect();
-    if at + removed > chars.len() {
-        return None;
-    }
-    let units = |cs: &[char]| cs.iter().map(|c| c.len_utf16() as u64).sum::<u64>();
-    let from = units(&chars[..at]);
-    let gone = units(&chars[at..at + removed]);
-    let mut new_text: String = chars[..at].iter().collect();
-    new_text.push_str(inserted);
-    new_text.extend(&chars[at + removed..]);
-    rebuild_note_with(
-        object,
-        old_text,
-        &new_text,
-        &[(from, gone, utf16_len(inserted))],
-    )
-}
-
 /// What to change about one paragraph's setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParagraphChange {
@@ -1386,18 +1357,6 @@ fn attachment_run(id: &str, uti: &str, stamp: u64, paragraph: &[u8]) -> Vec<u8> 
     run.extend(length_delimited(ATTACHMENT_INFO, &info));
     run.extend(varint_field(13, stamp));
     run
-}
-
-/// A note with an attachment placed at UTF-16 offset `at`. See [`insert_attachment_placed`].
-#[must_use]
-pub fn insert_attachment(
-    original: &[u8],
-    at: u64,
-    id: &str,
-    uti: &str,
-    stamp: u64,
-) -> Option<Vec<u8>> {
-    insert_attachment_placed(original, at, id, uti, stamp).map(|(d, _)| d)
 }
 
 /// A note with an attachment placed at UTF-16 offset `at`, as a phone places one: on a
@@ -2006,14 +1965,6 @@ pub fn is_rewritable(original: &[u8]) -> bool {
 #[must_use]
 pub fn debug_run_length(run: &[u8]) -> u64 {
     run_length(run)
-}
-
-/// The merge graph of a note document, for looking at one that will not edit.
-#[must_use]
-pub fn debug_merge_graph(original: &[u8]) -> Vec<String> {
-    inflate(original)
-        .and_then(|plain| field_at(&plain, &TEXT_PATH[..2]).map(crate::topotext::debug_graph))
-        .unwrap_or_default()
 }
 
 /// Why [`is_rewritable`] says what it says, for looking at a note that will not edit.

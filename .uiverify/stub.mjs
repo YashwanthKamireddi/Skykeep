@@ -1194,20 +1194,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
               window.__emit?.("quince://photo-upload", { ...u, batch: u.id.split(":")[0], within: "", sent: 0, total: 1000, folder: false, error: null, state: "cancelled" });
           return null;
         }
-        case "note_table_add_row": {
-          const t = (window.__table ??= [["Item", "Qty"], ["Milk", "2"], ["", ""]]);
-          if (args.column) t.forEach((r) => r.splice(args.at, 0, ""));
-          else t.splice(args.at, 0, t[0].map(() => ""));
-          (window.__rowAdds ??= []).push(args);
-          return t.map((r) => r.slice());
-        }
-        case "note_table_remove": {
-          const t = (window.__table ??= [["Item", "Qty"], ["Milk", "2"], ["", ""]]);
-          if (args.column) t.forEach((r) => r.splice(args.at, 1));
-          else t.splice(args.at, 1);
-          (window.__removes ??= []).push(args);
-          return t.map((r) => r.slice());
-        }
         case "note_table_set_cell": {
           (window.__cellWrites ??= []).push(args);
           await new Promise((r) => setTimeout(r, 300));

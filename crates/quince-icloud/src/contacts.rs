@@ -688,19 +688,6 @@ pub async fn fetch_with_tokens(
     ))
 }
 
-/// Every card as Apple wrote it, with the tokens a write needs, in one read of the book: what
-/// a run of queued changes is sent from, rather than the whole book read again for each one.
-pub async fn cards_with_tokens(
-    http: &reqwest::Client,
-    root: &str,
-    params: Vec<(String, String)>,
-) -> Result<(Vec<Value>, Tokens)> {
-    let (cards, _, tokens) = cards_and_lists_with_tokens(http, root, params).await?;
-    Ok((cards, tokens))
-}
-
-/// [`cards_with_tokens`] with the lists too, from the same read: a run that changes lists as
-/// well as cards sends both from one read of the book.
 pub async fn cards_and_lists_with_tokens(
     http: &reqwest::Client,
     root: &str,
