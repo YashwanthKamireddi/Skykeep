@@ -27,6 +27,32 @@ pub struct PhoneEvent {
     /// Whether `base` says what the event's link was. A base kept before links were has none to
     /// say: the link is read from Apple before the change is queued, so it isn't lost.
     pub base_has_url: bool,
+    /// The alerts set on the phone, minutes before the start (`0` at its time, an all-day
+    /// event's from its day's midnight, negative after it); `None` leaves Apple's.
+    pub alerts: Option<Vec<i64>>,
+    /// Whether an edit set the repeat (to `repeat`, `None` for never) or left Apple's. A new
+    /// event's repeat is always `repeat`.
+    pub repeat_changed: bool,
+    /// For one occurrence of a repeating event, which events the change is for, as an iPhone
+    /// asks; `None` is this one alone.
+    pub scope: Option<EventScope>,
+}
+
+/// Which events of a series a change to one occurrence is for: "This Event", "All Future
+/// Events", or the whole series.
+#[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EventScope {
+    This,
+    Future,
+    All,
+}
+
+/// How an event repeats and the alerts it has, as Apple holds them now: the phone's rows keep
+/// neither, so its editor asks.
+#[derive(uniffi::Record)]
+pub struct EventExtras {
+    pub repeat: Option<Repeat>,
+    pub alerts: Vec<i64>,
 }
 
 /// What sending came to: where each change is, and Apple's own version of each event it saved,
@@ -66,9 +92,32 @@ fn repeat_of(r: &Repeat) -> EventRepeat {
     }
 }
 
-/// One occurrence of a repeating event is changed alone, as "This Event" on an iPhone.
-fn scope_of(guid: &str) -> Option<Scope> {
-    is_occurrence(guid).then_some(Scope::This)
+/// Which events a change to `c` is for: one occurrence of a repeating event alone ("This
+/// Event") unless the phone asked for the rest of the series. A repeat can't be set on one
+/// occurrence alone, so a repeat changed there is for it and the ones after it, as on an iPhone.
+fn scope_of(c: &PhoneEvent) -> Option<Scope> {
+    if !is_occurrence(&c.guid) {
+        return None;
+    }
+    Some(match c.scope {
+        Some(EventScope::Future) => Scope::Future,
+        Some(EventScope::All) => Scope::All,
+        _ if c.repeat_changed && c.kind == ChangeKind::Update => Scope::Future,
+        _ => Scope::This,
+    })
+}
+
+fn repeat_back(r: EventRepeat) -> Repeat {
+    Repeat {
+        freq: r.freq,
+        interval: r.interval,
+        count: r.count,
+        week_days: r.week_days,
+        position: r.position,
+        month_days: r.month_days,
+        months: r.months,
+        until: r.until,
+    }
 }
 
 /// The change as the desktop's outbox holds one. `base` is the phone's base with its link
@@ -87,7 +136,7 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
             event,
             base: None,
             create: true,
-            alerts: None,
+            alerts: c.alerts.clone(),
             repeat_changed: repeat.is_some(),
             repeat,
             scope: None,
@@ -108,16 +157,38 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
         event,
         base,
         create: false,
-        alerts: None,
-        repeat_changed: false,
-        repeat: None,
-        scope: scope_of(&c.guid),
+        alerts: c.alerts.clone(),
+        repeat_changed: c.repeat_changed,
+        repeat: if c.repeat_changed {
+            c.repeat.as_ref().map(repeat_of)
+        } else {
+            None
+        },
+        scope: scope_of(c),
         free: None,
     })
 }
 
 #[uniffi::export]
 impl Account {
+    /// How `event` repeats and its alerts, asked of Apple (the phone's rows keep neither): what
+    /// the editor shows, so an edit that leaves them is never taken for one that clears them.
+    pub fn event_extras(&self, event: Ev) -> Result<EventExtras, EngineError> {
+        let (http, root, params) = self
+            .service("calendar")
+            .ok_or_else(|| failed("Apple hasn't offered a calendar service for this account."))?;
+        let client = CalendarClient::new(&http, &root, params);
+        let e = event_of(&event, &event.guid, event.etag.clone());
+        runtime().block_on(async {
+            let repeat = client.repeat_of(&e).await.map_err(failed)?;
+            let alerts = client.alerts(&e).await.map_err(failed)?;
+            Ok(EventExtras {
+                repeat: repeat.map(repeat_back),
+                alerts,
+            })
+        })
+    }
+
     /// The phone's changes to events sent to iCloud, as the desktop sends its own: each queued
     /// in the engine's outbox, then sent by id, merged with what changed elsewhere. Where each
     /// is now, in the order given, and what Apple kept of each saved.
@@ -162,7 +233,7 @@ impl Account {
                             match was {
                                 Some(e) => {
                                     let event = event_of(e, &c.guid, e.etag.clone());
-                                    shared::queue_phone_delete(l, &event, scope_of(&c.guid))
+                                    shared::queue_phone_delete(l, &event, scope_of(c))
                                         .map(|_| ())
                                         .map_err(|e| e.to_string())
                                 }
@@ -281,6 +352,9 @@ mod tests {
             base: Some(base.clone()),
             repeat: None,
             base_has_url: true,
+            alerts: None,
+            repeat_changed: false,
+            scope: None,
         };
         let s = save_of(&c, c.base.as_ref()).unwrap();
         assert_eq!(s.event.etag.as_deref(), Some("v1"));
@@ -296,9 +370,61 @@ mod tests {
             base: None,
             repeat: None,
             base_has_url: true,
+            alerts: Some(vec![15]),
+            repeat_changed: false,
+            scope: None,
         };
         let s = save_of(&made, None).unwrap();
         assert!(s.create && s.base.is_none() && s.event.etag.is_none());
         assert_eq!(s.event.guid, "NEW");
+        assert_eq!(s.alerts, Some(vec![15]));
+    }
+
+    /// "All Future Events" from the phone is Apple's own split of the series, a repeat changed on
+    /// one occurrence is for it and the ones after it, and alerts go only when the phone set them.
+    #[test]
+    fn a_phone_change_for_future_events_splits_the_series() {
+        let base = ev("S__1900000000", "work", "Standup");
+        let mut c = PhoneEvent {
+            kind: ChangeKind::Update,
+            guid: base.guid.clone(),
+            event: Some(ev("S__1900000000", "work", "Standup, later")),
+            base: Some(base.clone()),
+            repeat: None,
+            base_has_url: true,
+            alerts: None,
+            repeat_changed: false,
+            scope: Some(EventScope::Future),
+        };
+        let s = save_of(&c, c.base.as_ref()).unwrap();
+        assert_eq!(s.scope, Some(Scope::Future));
+        assert_eq!(s.alerts, None);
+        assert!(!s.repeat_changed);
+
+        c.scope = None;
+        c.repeat_changed = true;
+        c.alerts = Some(vec![]);
+        let s = save_of(&c, c.base.as_ref()).unwrap();
+        assert_eq!(s.scope, Some(Scope::Future));
+        assert!(s.repeat_changed && s.repeat.is_none());
+        assert_eq!(s.alerts, Some(vec![]));
+
+        let one = PhoneEvent {
+            kind: ChangeKind::Delete,
+            guid: "ONE".into(),
+            event: None,
+            base: Some(ev("ONE", "work", "Lunch")),
+            repeat: None,
+            base_has_url: true,
+            alerts: None,
+            repeat_changed: false,
+            scope: Some(EventScope::Future),
+        };
+        assert_eq!(scope_of(&one), None);
+        let series = PhoneEvent {
+            guid: base.guid.clone(),
+            ..one
+        };
+        assert_eq!(scope_of(&series), Some(Scope::Future));
     }
 }

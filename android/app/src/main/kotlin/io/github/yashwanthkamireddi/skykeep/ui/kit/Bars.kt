@@ -142,11 +142,14 @@ fun PushedTopBar(
   title: String,
   onBack: () -> Unit,
   backLabel: String? = null,
+  backIcon: Int = R.drawable.ic_back,
+  /** A cancel (an editor's ✕): shown beside the list too, as it leaves without saving. */
+  cancel: Boolean = false,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
   TopAppBar(
     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { if (!LocalBeside.current) BackButton(onBack, label = backLabel) },
+    navigationIcon = { if (cancel || !LocalBeside.current) BackButton(onBack, backIcon, backLabel) },
     actions = actions,
     colors = barColours(),
   )

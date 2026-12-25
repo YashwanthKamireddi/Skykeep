@@ -50,6 +50,21 @@ sealed interface Key : NavKey {
    */
   @Serializable data class PhotosPlace(val key: String, val open: String? = null) : Key
 
+  /** Calendar: the month, week or day shown. */
+  @Serializable data object CalendarHome : Key
+  /** An event open, at one of its occurrences ([begin] to [end], milliseconds). */
+  @Serializable data class CalendarEvent(val id: Long, val begin: Long, val end: Long) : Key
+  /**
+   * An event being edited ([id]), or a new one (`id` null) on the day [day] (epoch day), at
+   * [hour] when one was chosen; [begin] is the occurrence edited. `ask` keeps two new ones apart.
+   */
+  @Serializable data class EventEdit(val id: Long? = null, val day: Long = 0, val hour: Int? = null, val begin: Long = 0, val ask: Long = 0) : Key
+
+  /** Contacts: everyone, by name. */
+  @Serializable data object ContactsHome : Key
+  /** A contact's card, by its row (`rawId` null: a new one, being made). `ask` keeps two new ones apart. */
+  @Serializable data class Contact(val rawId: Long?, val ask: Long = 0) : Key
+
   /** iCloud Drive's top. */
   @Serializable data object DriveHome : Key
   /** A folder in iCloud Drive. */
@@ -76,16 +91,20 @@ sealed interface Key : NavKey {
 }
 
 /**
- * The four apps on the bar, in the desktop's order without Calendar and Contacts (they live in the
- * phone's own apps), Photos before Drive as phones open it far more. Each is the root of its own
- * back stack. Search sits apart, at the bar's end. Each has its glyph from one set (Material
- * Symbols), outlined, and filled when it is the one shown, as iOS and Material mark the tab shown.
+ * The apps, each the root of its own back stack: Notes, Reminders, Calendar, Photos and Drive on
+ * a phone's bar (five, the most a bar holds; Photos before Drive as phones open it far more), and
+ * Contacts too on a wide window's rail. On a phone Contacts opens from Account and from Search,
+ * as iPhone's Contacts sits apart from its dock. Search sits apart, at the bar's end. Each has its
+ * glyph from one set (Material Symbols), outlined, and filled when it is the one shown, as iOS
+ * and Material mark the tab shown.
  */
-enum class Tab(@StringRes val label: Int, val icon: Int, val selectedIcon: Int, val app: Palette.App, val root: Key) {
+enum class Tab(@StringRes val label: Int, val icon: Int, val selectedIcon: Int, val app: Palette.App, val root: Key, val onBar: Boolean = true) {
   Notes(R.string.app_notes, R.drawable.tab_notes, R.drawable.tab_notes_filled, Palette.App.Notes, Key.NotesHome),
   Reminders(R.string.app_reminders, R.drawable.tab_reminders, R.drawable.tab_reminders_filled, Palette.App.Reminders, Key.RemindersHome),
+  Calendar(R.string.app_calendar, R.drawable.tab_calendar, R.drawable.tab_calendar_filled, Palette.App.Calendar, Key.CalendarHome),
   Photos(R.string.app_photos, R.drawable.tab_photos, R.drawable.tab_photos_filled, Palette.App.Photos, Key.PhotosHome),
   Drive(R.string.app_drive, R.drawable.tab_drive, R.drawable.tab_drive_filled, Palette.App.Drive, Key.DriveHome),
+  Contacts(R.string.app_contacts, R.drawable.tab_contacts, R.drawable.tab_contacts_filled, Palette.App.Contacts, Key.ContactsHome, onBar = false),
 }
 
 /** The app a key belongs to, for its accent; the Account pages have none (Skykeep's own blue). */
@@ -94,5 +113,7 @@ internal fun Key.app(): Palette.App? = when (this) {
   Key.RemindersHome, is Key.RemindersList -> Palette.App.Reminders
   Key.PhotosHome, Key.PhotosCollections, is Key.PhotosPlace -> Palette.App.Photos
   Key.DriveHome, is Key.DriveFolder -> Palette.App.Drive
+  Key.CalendarHome, is Key.CalendarEvent, is Key.EventEdit -> Palette.App.Calendar
+  Key.ContactsHome, is Key.Contact -> Palette.App.Contacts
   else -> null
 }

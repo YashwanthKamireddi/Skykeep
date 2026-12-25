@@ -63,7 +63,7 @@ private fun Modifier.barSurface(shape: Shape): Modifier {
 }
 
 /**
- * The tabs on a phone: a floating capsule of the four apps above the gesture bar, each app's glyph
+ * The tabs on a phone: a floating capsule of the five apps above the gesture bar, each app's glyph
  * over its name, the one shown filled and in Skykeep's accent (the same on every tab), the rest
  * outlined and quiet; Search apart at its end, a circle of the same surface, as iOS 26 and Google
  * Photos draw a search beside their tabs.
@@ -81,19 +81,26 @@ internal fun SkyNavBar(selected: Tab?, modifier: Modifier, onSelect: (Tab) -> Un
       Modifier.weight(1f).height(BAR_HEIGHT).barSurface(CircleShape).padding(horizontal = 6.dp).selectableGroup(),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      for (t in Tab.entries) {
+      for (t in Tab.entries.filter { it.onBar }) {
         val on = t == selected
         val tint by animateColorAsState(if (on) accent else quiet, fading(Motion.effectsFast()), label = "tab-tint")
         Column(
-          Modifier.weight(1f).height(54.dp).clip(CircleShape)
+          Modifier.weight(1f).height(54.dp).clip(MaterialTheme.shapes.large)
             .selectable(selected = on, role = Role.Tab, onClick = { onSelect(t) }),
           horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
           Icon(painterResource(if (on) t.selectedIcon else t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(Marks.icon))
           Spacer(Modifier.height(2.dp))
-          Text(
-            stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+          // Five names in a phone's width: a long one ("Reminders", "Erinnerungen") steps down a
+          // little to fit whole rather than being cut.
+          // As iOS's tab bar, whose names don't grow with the text size: up to 120% here.
+          val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+          val base = MaterialTheme.typography.labelSmall
+          val label = base.copy(fontSize = base.fontSize * (scale.coerceAtMost(1.2f) / scale), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
+          androidx.compose.foundation.text.BasicText(
+            stringResource(t.label), maxLines = 1, style = label,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = label.fontSize * 0.7f, maxFontSize = label.fontSize),
+            modifier = Modifier.padding(horizontal = 4.dp),
           )
         }
       }
@@ -112,7 +119,7 @@ internal fun SkyNavBar(selected: Tab?, modifier: Modifier, onSelect: (Tab) -> Un
 
 /**
  * The tabs on a wide window (a foldable open, a tablet, a desktop window): Material's rail at the
- * start edge, Search at its head, the four apps under it, marked as on the phone's bar.
+ * start edge, Search at its head, all six apps under it (Contacts too), marked as on the phone's bar.
  */
 @Composable
 internal fun SkyRail(selected: Tab?, onSelect: (Tab) -> Unit, onSearch: () -> Unit) {

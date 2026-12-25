@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press Skykeep's icon › New Event: Calendar's "calendar-plus" mark (Lucide, ISC; the
+     desktop's New Event) in Calendar's colour on the launcher icon's porcelain, masked to the
+     launcher's shape. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground>
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <group android:translateX="34" android:translateY="34" android:scaleX="1.6667" android:scaleY="1.6667">
+                <path android:pathData="M16 18h6" android:strokeColor="#FFE0313F" android:strokeWidth="2"
+                    android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+                <path android:pathData="M16 2v3" android:strokeColor="#FFE0313F" android:strokeWidth="2"
+                    android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+                <path android:pathData="M19 15v6" android:strokeColor="#FFE0313F" android:strokeWidth="2"
+                    android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+                <path android:pathData="M21 11.5V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h8.3" android:strokeColor="#FFE0313F" android:strokeWidth="2"
+                    android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+                <path android:pathData="M3 9h18" android:strokeColor="#FFE0313F" android:strokeWidth="2"
+                    android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+                <path android:pathData="M8 2v3" android:strokeColor="#FFE0313F" android:strokeWidth="2"
+                    android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+            </group>
+        </vector>
+    </foreground>
+</adaptive-icon>

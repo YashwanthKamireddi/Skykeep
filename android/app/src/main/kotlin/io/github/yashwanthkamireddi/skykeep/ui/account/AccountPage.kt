@@ -59,6 +59,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.shell.DataProtection
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
 import io.github.yashwanthkamireddi.skykeep.ui.shell.LocalShell
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Tab
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Shell
 import io.github.yashwanthkamireddi.skykeep.ui.shell.rememberMinute
 import io.github.yashwanthkamireddi.skykeep.ui.shell.serviceStatus
@@ -82,7 +83,7 @@ private val ICLOUD = listOf(
   Service(PHOTOS_AUTHORITY, R.string.app_photos, R.drawable.app_photos),
 )
 
-/** The services the phone's own apps show: Skykeep keeps them in step, they do the showing. */
+/** The services kept in Android's own Contacts and Calendar, which the phone's apps show too. */
 private val PHONE = listOf(
   Service(ContactsContract.AUTHORITY, R.string.app_contacts, R.drawable.app_contacts),
   Service(CalendarContract.AUTHORITY, R.string.app_calendar, R.drawable.app_calendar),
@@ -96,8 +97,8 @@ internal fun SubPage(title: String, nav: Nav, content: LazyListScope.() -> Unit)
 
 /**
  * Account, which replaces Home and Settings, as iOS's Settings opens with the Apple Account: the
- * person, anything that needs them (in the order it matters), each iCloud app's sync in one line,
- * Contacts and Calendar (which live in the phone's own apps) with their switches, iCloud's
+ * person and Contacts, anything that needs them (in the order it matters), each iCloud app's sync
+ * in one line, Contacts and Calendar (kept in the phone's own too) with their switches, iCloud's
  * storage, Settings, and Sign Out alone at the foot. Pulls down to sync everything, as the bar's
  * Sync does.
  */
@@ -123,6 +124,14 @@ fun AccountPage(nav: Nav) {
             Box(Modifier.fillMaxWidth().padding(Space.x4)) {
               AccountRow(shell.engine, shell.account, key = shell.sync.last.values.maxOfOrNull { it?.at ?: 0L }, size = 56)
             }
+          }
+          // Contacts, which has no place on a phone's bar, opens here, as iPhone's sits apart.
+          row {
+            ListRow(
+              stringResource(R.string.app_contacts), chevron = true,
+              leading = { Image(painterResource(R.drawable.app_contacts), contentDescription = null, modifier = Modifier.size(Marks.tile)) },
+              onClick = { shell.show(Tab.Contacts) },
+            )
           }
         }
       }

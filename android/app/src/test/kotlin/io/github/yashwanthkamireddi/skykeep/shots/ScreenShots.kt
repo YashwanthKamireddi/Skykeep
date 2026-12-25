@@ -132,7 +132,12 @@ abstract class ScreenShots(private val scheme: String) {
   }
 
   /** The signed-in app as it opens, on [tab], with the made-up library (empty, or full). */
-  private fun app(tab: Tab, empty: Boolean = false) = show { MainScreens(DemoEngine(empty = empty), start = tab, onSignedOut = {}) }
+  private fun app(tab: Tab, empty: Boolean = false) = show {
+    androidx.compose.runtime.CompositionLocalProvider(
+      io.github.yashwanthkamireddi.skykeep.ui.calendar.LocalCalendarSource provides DemoCalendar(),
+      io.github.yashwanthkamireddi.skykeep.ui.contacts.LocalContactsSource provides DemoContacts(),
+    ) { MainScreens(DemoEngine(empty = empty), start = tab, onSignedOut = {}) }
+  }
 
   /** Account, from the avatar on a tab's root. */
   private fun openAccount() { app(Tab.Notes); tapLabel(text(R.string.account_title)); waitFor("Alex Morgan") }
@@ -151,7 +156,13 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun about() { openAccount(); tap(text(R.string.main_section_about), exact = true); waitFor(text(R.string.main_source_code)); shot("05-about") }
 
-  @Test fun contacts() { openAccount(); tap(text(R.string.app_contacts)); waitFor(text(R.string.main_open_contacts)); shot("06-contacts") }
+  @Test fun contacts() {
+    openAccount()
+    // The second Contacts row: the first (under the person) opens Contacts itself.
+    rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text(R.string.app_calendar)))
+    rule.onAllNodes(hasText(text(R.string.app_contacts))).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+    waitFor(text(R.string.main_open_contacts)); shot("06-contacts")
+  }
 
   @Test fun calendar() { openAccount(); tap(text(R.string.app_calendar)); waitFor(text(R.string.main_open_calendar)); shot("07-calendar") }
 
@@ -230,6 +241,33 @@ abstract class ScreenShots(private val scheme: String) {
     waitFor("Lisbon itinerary")
     shot("22-search")
   }
+
+  @Test fun calendarMonth() { app(Tab.Calendar); waitFor("Design review"); shot("40-calendar-month") }
+
+  @Test fun calendarWeek() { app(Tab.Calendar); waitFor("Design review"); tap(text(R.string.calendar_week), exact = true); waitFor("Standup"); shot("41-calendar-week") }
+
+  @Test fun calendarDay() { app(Tab.Calendar); waitFor("Design review"); tap(text(R.string.calendar_day), exact = true); waitFor("Lunch with Priya"); shot("42-calendar-day") }
+
+  @Test fun calendarEvent() { app(Tab.Calendar); tap("Design review"); waitFor("Bring the new"); shot("43-calendar-event") }
+
+  @Test fun calendarEdit() {
+    app(Tab.Calendar); tap("Design review"); waitFor("Bring the new")
+    tap(text(R.string.action_edit), exact = true); waitFor(text(R.string.calendar_starts)); shot("44-calendar-edit")
+  }
+
+  @Test fun calendarNew() { app(Tab.Calendar); waitFor("Design review"); tapLabel(text(R.string.calendar_new_event)); waitFor(text(R.string.calendar_starts)); shot("45-calendar-new") }
+
+  @Test fun contactsList() { app(Tab.Contacts); waitFor("Ahuja"); shot("46-contacts") }
+
+  @Test fun contactCard() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); shot("47-contact-card") }
+
+  @Test fun contactEdit() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); tap(text(R.string.action_edit), exact = true); waitFor(text(R.string.contacts_add_phone)); shot("48-contact-edit") }
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun calendarTablet() { app(Tab.Calendar); waitFor("Design review"); shot("49-calendar-tablet"); tap("Design review"); waitFor("Bring the new"); shot("49b-calendar-tablet-event") }
+
+  @Config(qualifiers = "+w840dp-h1000dp")
+  @Test fun contactsTablet() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); shot("50-contacts-tablet") }
 
   /** A wide window (a foldable open, a tablet): the tabs on a rail at the side. */
   @Config(qualifiers = "+w700dp-h900dp")

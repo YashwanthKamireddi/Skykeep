@@ -1,6 +1,5 @@
 package io.github.yashwanthkamireddi.skykeep.ui.search
 
-import android.content.ActivityNotFoundException
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.text.format.DateUtils
@@ -77,7 +76,7 @@ import uniffi.quince_mobile.AccountInterface
  * events, contacts, Drive and photos), found as the person types, grouped by app in the desktop's
  * order, the first few of each with Show All, as Spotlight searches inside an iPhone app. A result
  * opens in its own tab, pushed onto that tab's stack (Back returns here, the search as it was);
- * a contact or an event opens in the phone's own app, a file in the app for its kind. Nothing
+ * a contact or an event too (Contacts, on a phone, off the bar); a file in the app for its kind. Nothing
  * typed: the recent searches, kept on the phone. [ask] changes each time Search is opened, and
  * brings the keyboard up.
  */
@@ -127,9 +126,10 @@ internal fun SearchScreen(engine: AccountInterface, ask: Long, onOpen: (Tab, Key
         if (item.folder) onOpen(Tab.Drive, Key.DriveFolder(item.id, item.name))
         else problem = openDriveFile(context, item)
       }
-      SearchApp.Contacts, SearchApp.Calendar -> {
-        val intent = if (app == SearchApp.Contacts) PhoneSearch.openContact(hit) else PhoneSearch.openEvent(hit)
-        try { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
+      // Inside Skykeep, as every other result opens: the card, or the event at its time.
+      SearchApp.Contacts -> hit.id.toLongOrNull()?.let { onOpen(Tab.Contacts, Key.Contact(it)) }
+      SearchApp.Calendar -> hit.id.toLongOrNull()?.let { id ->
+        onOpen(Tab.Calendar, Key.CalendarEvent(id, (hit.at ?: 0) * 1000, (hit.end ?: hit.at ?: 0) * 1000))
       }
     }
   }
