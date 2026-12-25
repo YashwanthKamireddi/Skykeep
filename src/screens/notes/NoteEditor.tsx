@@ -58,12 +58,6 @@ export function refreshTables() {
   liveTables.forEach((read) => read());
 }
 
-/** Whether tables can be edited here. Mirrors `TABLE_CELL_WRITES` / `TABLE_LINE_WRITES` in
- * src-tauri/src/lib.rs. Cells are on: a cell written here showed once on his iPhone with no
- * conflict copy (2026-10-22). Rows and columns stay off until one is watched on a phone. */
-const TABLE_CELL_WRITES = true;
-const TABLE_LINE_WRITES = false;
-
 /** A table's right-click menu: drawn by the editor that holds the table, opened by a cell. */
 type CellMenu = { at: { x: number; y: number; alignRight: boolean }; entries: MenuEntry[] };
 let openCellMenu: ((menu: CellMenu) => void) | null = null;
@@ -330,44 +324,11 @@ function attachmentView(node: PMNode) {
       row.forEach((cell, c) => {
         const td = tr.insertCell();
         const was = cell.trimEnd();
-        if (!id || !TABLE_CELL_WRITES) {
+        if (!id) {
           td.textContent = was;
           td.className = was ? "nf-cell" : "nf-cell-empty";
           return;
         }
-        // Right-click, as in Notes: a row added above or below this one.
-        td.addEventListener("contextmenu", (e) => {
-          if (!TABLE_LINE_WRITES) return;
-          e.preventDefault();
-          const add = (at: number, column = false) => () => {
-            dom.classList.add("is-saving");
-            (column ? api.noteTableAddColumn(id, at) : api.noteTableAddRow(id, at)).then(
-              (next) => { dom.classList.remove("is-saving"); draw(next); },
-              (err) => { dom.classList.remove("is-saving"); dom.title = String(err); },
-            );
-          };
-          const remove = (at: number, column: boolean) => () => {
-            dom.classList.add("is-saving");
-            api.noteTableRemove(id, at, column).then(
-              (next) => { dom.classList.remove("is-saving"); draw(next); },
-              (err) => { dom.classList.remove("is-saving"); dom.title = String(err); },
-            );
-          };
-          openCellMenu?.({
-            at: { x: e.clientX, y: e.clientY, alignRight: false },
-            entries: [
-              { label: t("notes.addRowAbove"), run: add(r) },
-              { label: t("notes.addRowBelow"), run: add(r + 1) },
-              null,
-              { label: t("notes.addColumnBefore"), run: add(c, true) },
-              { label: t("notes.addColumnAfter"), run: add(c + 1, true) },
-              null,
-              // A table keeps at least one row and one column, as Notes does.
-              ...(cells.length > 1 ? [{ label: t("notes.deleteRow"), danger: true, run: remove(r, false) }] : []),
-              ...((cells[0]?.length ?? 0) > 1 ? [{ label: t("notes.deleteColumn"), danger: true, run: remove(c, true) }] : []),
-            ],
-          });
-        });
         const field = document.createElement("div");
         field.className = "nf-cell-edit";
         field.contentEditable = "plaintext-only";

@@ -21,7 +21,7 @@ fn an_empty_table_reads_as_two_by_two() {
 /// it — the empty one left exactly as it was.
 #[test]
 fn a_table_after_an_empty_version_is_read_and_written_where_it_lives() {
-    use quince_icloud::table::{cells, with_cell, with_column, with_row, without_row};
+    use quince_icloud::table::{cells, with_cell};
     let one = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/data/table-empty-2x2.bin"
@@ -41,13 +41,4 @@ fn a_table_after_an_empty_version_is_read_and_written_where_it_lives() {
         "the empty version is kept as it was"
     );
     assert_eq!(cells(&typed).unwrap()[0][1], "Hi");
-
-    let grown = with_row(&typed, 2).expect("a row added in the live version");
-    assert_eq!(&grown[..10], &two[..10]);
-    assert_eq!(cells(&grown).unwrap().len(), 3);
-    let wider = with_column(&grown, 0).expect("a column added");
-    assert_eq!(cells(&wider).unwrap()[0], vec!["", "", "Hi"]);
-    let back = without_row(&wider, 2).expect("a row removed");
-    assert_eq!(cells(&back).unwrap().len(), 2);
-    assert_eq!(&back[..10], &two[..10]);
 }

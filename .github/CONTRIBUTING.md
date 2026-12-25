@@ -266,9 +266,8 @@ change.
 - **Nothing real is committed.** No names, emails, phone numbers, note text, account ids,
   record names or tokens in code, tests, fixtures, logs or screenshots. Use `example.invalid`
   or `example.com` addresses and 555-01xx numbers. CI runs gitleaks over every commit.
-- **Writes not yet proven on real devices** sit behind a `const …: bool = false` (today
-  `TABLE_LINE_WRITES` in `src-tauri/src/lib.rs`). Don't turn one on without showing the change
-  appearing correctly on an iPhone and a second device.
+- **Writes not yet proven on real devices** aren't merged, not even switched off. Show the
+  change appearing correctly on an iPhone and a second device first.
 
 ## CI
 

@@ -13,7 +13,6 @@ description = "The desktop app's own parts that need nothing of its state: the c
 quince-auth = { path = "../quince-auth" }
 quince-core = { path = "../quince-core" }
 quince-icloud = { path = "../quince-icloud" }
-quince-sync = { path = "../quince-sync" }
 quince-vfs = { path = "../quince-vfs" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 jiff = "0.2.37"

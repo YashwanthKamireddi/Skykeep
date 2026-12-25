@@ -40,7 +40,6 @@ const ATTACHMENT: u8 = 0x0A;
 const SUBJECT_LENGTH: u8 = 0x13;
 const CHARSET: u8 = 0x14;
 const UTF8: u8 = 1;
-const NOTIFICATION_STATUS: u8 = 0x0E;
 
 /// The largest packet this side takes; the iPhone says its own at connect.
 const OUR_MOST: u16 = 0x2000;
@@ -430,31 +429,6 @@ impl<L: Link> Client<L> {
             }
         }
         Err(Error::Garbled("no answer to the last part"))
-    }
-
-    /// The iPhone told to report each new message (and other changes) to this computer's
-    /// Message Notification Server while this session lasts (`on`), or to stop.
-    pub async fn notify(&mut self, on: bool) -> Result<()> {
-        let request = self
-            .request(PUT | FINAL)
-            .kind("x-bt/MAP-NotificationRegistration")
-            .seq(
-                APP_PARAMETERS,
-                &params(&[(NOTIFICATION_STATUS, &[u8::from(on)])]),
-            )
-            // MAP's filler: a PUT must carry a body, and this one has nothing else to say.
-            .seq(END_OF_BODY, b"0")
-            .done();
-        // The iPhone may first open this computer's server before it answers.
-        self.link.patient(true);
-        let answer = self.link.exchange(request).await;
-        self.link.patient(false);
-        let r = parse(&answer?, false)?;
-        if r.code == SUCCESS {
-            Ok(())
-        } else {
-            Err(Error::Refused(r.code))
-        }
     }
 
     /// Said goodbye; the link can close.

@@ -4495,7 +4495,6 @@ dependencies = [
 name = "quince-app"
 version = "0.3.0"
 dependencies = [
- "async-io",
  "base64 0.22.1",
  "core-foundation 0.9.4",
  "crc32fast",
@@ -4651,7 +4650,6 @@ dependencies = [
  "quince-auth",
  "quince-core",
  "quince-icloud",
- "quince-sync",
  "quince-vfs",
  "serde",
  "tauri",

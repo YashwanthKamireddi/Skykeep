@@ -685,17 +685,8 @@ impl Writes {
         *flushed = now;
     }
 
-    /// Everything waiting written whole as the list, the log emptied: once at start, after
-    /// what waited has moved to the inodes it has now.
-    pub fn save_all(&self) {
-        if let Err(e) = self.try_save_all() {
-            crate::note(&format!(
-                "the list of changes still to send could not be saved: {e}"
-            ));
-        }
-    }
-
-    /// [`Writes::save_all`], saying whether the list reached the disk.
+    /// Everything waiting written whole as the list, the log emptied; whether the list reached
+    /// the disk.
     fn try_save_all(&self) -> std::io::Result<()> {
         let upto = {
             let mut journal = self.lock_journal();
