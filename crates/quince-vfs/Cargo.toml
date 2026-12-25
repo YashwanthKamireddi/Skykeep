@@ -42,7 +42,7 @@ windows = { version = "0.62", features = [
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tempfile = "3"
 libc = "0.2"
-tokio = { workspace = true, features = ["sync", "rt", "macros", "rt-multi-thread", "net", "io-util"] }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "rt-multi-thread", "net", "io-util", "test-util"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 quince-thumbs = { path = "../quince-thumbs" }

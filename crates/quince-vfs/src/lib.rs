@@ -22,6 +22,7 @@ mod downloads;
 mod failing;
 #[cfg(target_os = "linux")]
 pub mod fuse;
+pub mod ops;
 pub mod transfer;
 // Used by the Windows folder; tested everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -305,6 +306,17 @@ pub trait Remote: Send + Sync + 'static {
     /// An item deleted — into Apple's Recently Deleted, where it can be put back for 30 days.
     fn delete(&self, _item: &DriveItem) -> Fut<()> {
         Box::pin(async { Err("read-only".to_string()) })
+    }
+    /// Whether Apple says `item` is no longer where it was: not in its folder's listing. Asked
+    /// after a delete or rename failed, so one of an item deleted on another device, or with its
+    /// folder, ends rather than waiting for good (`ops`). Only Apple's own answer counts: a
+    /// listing that fails on the way says nothing (`Err`), and the change is tried again.
+    fn absent(&self, item: &DriveItem) -> Fut<bool> {
+        let id = item.drivewsid.clone();
+        let Some(listed) = item.parent_id.as_deref().map(|f| self.list(f)) else {
+            return Box::pin(async { Err("no folder".to_string()) });
+        };
+        Box::pin(async move { Ok(!listed.await?.iter().any(|i| i.drivewsid == id)) })
     }
     /// Where a file's whole bytes are kept on this computer by the app, read from there, not
     /// copied into the folder's own cache: here already, or landing as its download goes (see

@@ -265,6 +265,21 @@ impl Remote for AppRemote {
         })
     }
 
+    /// Apple's own word that `item` is gone: missing from its folder, or the folder itself gone
+    /// (a file deleted with its folder, here or on another device). Anything else is unknown.
+    fn absent(&self, item: &DriveItem) -> Fut<bool> {
+        let (app, item) = (self.app.clone(), item.clone());
+        Box::pin(async move {
+            let folder = item.parent_id.clone().ok_or("no folder")?;
+            let (http, root, params) = context(&app, "drivews").await?;
+            match quince_icloud::drive::fetch_folder(&http, &root, params, &folder).await {
+                Ok(items) => Ok(!items.iter().any(|i| i.drivewsid == item.drivewsid)),
+                Err(quince_icloud::Error::NotFound) => Ok(true),
+                Err(e) => Err(e.to_string()),
+            }
+        })
+    }
+
     fn thumbnails(&self, folder: &str) -> Fut<HashMap<String, Vec<u8>>> {
         let (app, folder) = (self.app.clone(), folder.to_string());
         Box::pin(async move { crate::folder_thumbnails(&app, &folder).await })
@@ -1106,7 +1121,10 @@ fn try_up(app: &AppHandle, which: Which) -> bool {
 }
 
 /// Files written in the iCloud Drive folder and not yet sent: from the folder while it is up,
-/// from what it wrote down when it went away while it is not.
+/// from what it wrote down when it went away while it is not. With them, the deletes and renames
+/// made in the folders and not yet at Apple (quince_vfs::ops), read from what they wrote down,
+/// which is current whether or not a folder is up: Linux keeps them beside the files written,
+/// Windows in the folder's sending place.
 pub fn unsent_files(data_dir: &std::path::Path) -> usize {
     let journal = |name: &str| {
         let dir = data_dir.join(name);
@@ -1129,7 +1147,16 @@ pub fn unsent_files(data_dir: &std::path::Path) -> usize {
         .map(|w| w.waiting().files as usize);
     // The Photos folder's are counted from what it wrote down; once sending, they are in
     // Photos' upload queue as well, and counted there.
-    drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes")
+    let changes: usize = [
+        "drive-writes",
+        "photos-folder-writes",
+        "drive-sending",
+        "photos-sending",
+    ]
+    .iter()
+    .map(|dir| quince_vfs::ops::Ops::count_in(&data_dir.join(dir)))
+    .sum();
+    drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes") + changes
 }
 
 /// Files made in the iCloud Drive folder under a scratch-like name ("clip.part", "notes~"),
