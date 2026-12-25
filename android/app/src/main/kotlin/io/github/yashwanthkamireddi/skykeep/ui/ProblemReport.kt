@@ -63,7 +63,7 @@ object ProblemReport {
   fun facts(context: Context): List<Pair<String, String>> {
     val pm = context.packageManager
     val info = runCatching { pm.getPackageInfo(context.packageName, 0) }.getOrNull()
-    val code = info?.let { if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong() }
+    val code = info?.longVersionCode
     val installer = runCatching {
       if (android.os.Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(context.packageName).installingPackageName
       else @Suppress("DEPRECATION") pm.getInstallerPackageName(context.packageName)

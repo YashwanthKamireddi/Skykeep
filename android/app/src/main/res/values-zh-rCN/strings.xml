@@ -18,12 +18,10 @@
     <string name="action_done">完成</string>
     <string name="action_try_again">重试</string>
     <string name="action_discard">放弃</string>
-    <string name="action_open">打开</string>
     <string name="action_save">存储</string>
     <string name="action_add">添加</string>
     <string name="action_remove">移除</string>
     <string name="action_undo">撤销</string>
-    <string name="action_edit">编辑</string>
     <string name="action_search">搜索</string>
     <string name="search_recent">最近搜索</string>
     <string name="search_clear">清除</string>
@@ -31,7 +29,6 @@
     <string name="search_show_less">收起</string>
     <string name="action_back">返回</string>
     <string name="action_close">关闭</string>
-    <string name="action_continue">继续</string>
     <string name="action_not_now">以后</string>
     <string name="action_ok">好</string>
     <string name="action_allow">允许</string>

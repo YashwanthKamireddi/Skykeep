@@ -9,7 +9,6 @@ import androidx.compose.ui.text.style.TextAlign
 import io.github.yashwanthkamireddi.skykeep.ui.theme.LocalAccent
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Row
@@ -23,7 +22,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.yashwanthkamireddi.skykeep.R
@@ -35,9 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,7 +106,7 @@ fun rememberAccess(onAnswer: (given: Boolean) -> Unit = {}): Access {
       missing.none { activity.shouldShowRequestPermissionRationale(it) }
     if (refused) {
       val details = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
-      runCatching { context.startActivity(if (activity != null) details else details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+      runCatching { context.startActivity(details) }
     } else {
       prefs.edit().putBoolean(ACCESS_ASKED, true).apply()
       prompt.launch(NEEDED)
