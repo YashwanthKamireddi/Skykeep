@@ -19,8 +19,6 @@ import androidx.compose.ui.platform.LocalContext
  * animation" rule answers a WebKitGTK flicker on Linux that Compose doesn't have.
  */
 object Motion {
-  /** Spatial fast 0.9 / 1400 (about 200 ms): a press, a row settling, a check appearing. */
-  fun <T> spatialFast(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.9f, stiffness = 1400f)
   /** Spatial default 0.9 / 700 (about 350 ms): a sheet, a bar collapsing, a list item placed. */
   fun <T> spatialDefault(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.9f, stiffness = 700f)
   /**

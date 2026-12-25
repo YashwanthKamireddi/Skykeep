@@ -18,12 +18,10 @@
     <string name="action_done">Terminé</string>
     <string name="action_try_again">Réessayer</string>
     <string name="action_discard">Abandonner</string>
-    <string name="action_open">Ouvrir</string>
     <string name="action_save">Enregistrer</string>
     <string name="action_add">Ajouter</string>
     <string name="action_remove">Retirer</string>
     <string name="action_undo">Annuler</string>
-    <string name="action_edit">Modifier</string>
     <string name="action_search">Rechercher</string>
     <string name="search_recent">Recherches récentes</string>
     <string name="search_clear">Effacer</string>
@@ -31,7 +29,6 @@
     <string name="search_show_less">Afficher moins</string>
     <string name="action_back">Retour</string>
     <string name="action_close">Fermer</string>
-    <string name="action_continue">Continuer</string>
     <string name="action_not_now">Plus tard</string>
     <string name="action_ok">OK</string>
     <string name="action_allow">Autoriser</string>

@@ -23,7 +23,6 @@ import uniffi.quince_mobile.NAttachment
 import uniffi.quince_mobile.NDoc
 import uniffi.quince_mobile.NFolder
 import uniffi.quince_mobile.NItem
-import uniffi.quince_mobile.NPart
 import uniffi.quince_mobile.NSpan
 import uniffi.quince_mobile.NUnlock
 import uniffi.quince_mobile.NotSent

@@ -80,7 +80,6 @@ import uniffi.quince_mobile.EngineException
 import uniffi.quince_mobile.PAlbum
 import uniffi.quince_mobile.PFlag
 import uniffi.quince_mobile.PIndex
-import uniffi.quince_mobile.PLibrary
 import uniffi.quince_mobile.PSharedAlbum
 import uniffi.quince_mobile.PSize
 import uniffi.quince_mobile.PView
@@ -457,7 +456,7 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
       ) { inner ->
         val top = inner.calculateTopPadding()
         when {
-          idx == null || shown == null -> Column(Modifier.padding(top = top)) { notices(); Loading() }
+          idx == null -> Column(Modifier.padding(top = top)) { notices(); Loading() }
           idx.ids.isEmpty() -> Column(Modifier.padding(top = top)) {
             notices()
             EmptyState(

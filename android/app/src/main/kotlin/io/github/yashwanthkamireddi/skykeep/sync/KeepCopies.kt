@@ -47,13 +47,10 @@ import uniffi.quince_mobile.PSize
  *
  * Its own WorkManager work, on Wi-Fi (or any unmetered network), never with the battery or
  * storage low, and never filling the phone: it stops with [SPARE_BYTES] still free. A run stops
- * after [BUDGET_MS], inside Android's ten minutes for a job, and the next carries on.
+ * after nine minutes, inside Android's ten minutes for a job, and the next carries on.
  */
 object KeepCopies {
   private const val PREFS = "keep-copies"
-
-  /** How long one run copies before it hands over to the next. */
-  private const val BUDGET_MS = 9L * 60 * 1000
 
   /** How often a run comes on its own, for photos a run after a sync didn't reach. */
   private const val EVERY_HOURS = 6L

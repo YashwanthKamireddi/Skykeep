@@ -18,12 +18,10 @@
     <string name="action_done">Selesai</string>
     <string name="action_try_again">Coba Lagi</string>
     <string name="action_discard">Buang</string>
-    <string name="action_open">Buka</string>
     <string name="action_save">Simpan</string>
     <string name="action_add">Tambah</string>
     <string name="action_remove">Keluarkan</string>
     <string name="action_undo">Urungkan</string>
-    <string name="action_edit">Edit</string>
     <string name="action_search">Cari</string>
     <string name="search_recent">Pencarian Terbaru</string>
     <string name="search_clear">Hapus</string>
@@ -31,7 +29,6 @@
     <string name="search_show_less">Tampilkan Lebih Sedikit</string>
     <string name="action_back">Kembali</string>
     <string name="action_close">Tutup</string>
-    <string name="action_continue">Lanjutkan</string>
     <string name="action_not_now">Nanti</string>
     <string name="action_ok">OK</string>
     <string name="action_allow">Izinkan</string>

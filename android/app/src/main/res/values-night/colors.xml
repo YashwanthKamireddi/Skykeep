@@ -6,7 +6,6 @@
          values-v31 takes them from the wallpaper. -->
     <color name="widget_surface">#FF151A22</color>
     <color name="widget_on_surface">#FFEEF2F7</color>
-    <color name="widget_on_surface_variant">#FFB4BDC9</color>
     <color name="widget_primary">#FF2F9BFF</color>
     <color name="widget_outline">#FF8A93A0</color>
     <color name="widget_accent_all">#FF7A8796</color>

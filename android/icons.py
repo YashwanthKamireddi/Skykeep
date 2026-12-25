@@ -7,7 +7,7 @@ L = "node_modules/lucide-react/dist/esm/icons"
 OUT = "android/app/src/main/res/drawable"
 MAP = {  # drawable: Lucide icon
   "ic_notes": "notebook-pen", "ic_reminders": "list-checks", "ic_calendar": "calendar-days",
-  "ic_person": "contact-round", "ic_drive": "folder-closed", "ic_photos": "image",
+  "ic_person": "contact-round", "ic_photos": "image",
   "ic_sync": "refresh-cw",
   "ic_warning": "triangle-alert", "ic_cloud_off": "cloud-off", "ic_chevron_right": "chevron-right",
   "ic_back": "arrow-left", "ic_flag": "flag", "ic_add": "plus", "ic_search": "search",
