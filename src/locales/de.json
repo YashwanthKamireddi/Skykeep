@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Abbrechen",
     "done": "Fertig",
-    "save": "Speichern",
     "delete": "Löschen",
     "open": "Öffnen",
     "close": "Schließen",
@@ -16,7 +15,6 @@
     "none": "Keine",
     "somethingWentWrong": "Etwas ist schiefgelaufen. Versuch es noch einmal.",
     "checkingSession": "Deine Sitzung wird geprüft …",
-    "updateNow": "Jetzt aktualisieren",
     "updating": "Wird aktualisiert …",
     "loading": "Wird geladen …",
     "clearSearch": "Suche löschen",
@@ -37,7 +35,6 @@
     "settings": "Einstellungen"
   },
   "account": {
-    "settings": "Einstellungen",
     "notSaved": "Anmeldung nicht gespeichert",
     "notKeptNotice": "Angemeldet, bis Skykeep beendet wird: Starte einen Schlüsselbund des Systems (GNOME Keyring oder KWallet), um angemeldet zu bleiben.",
     "appleSignedOut": "Apple hat dich abgemeldet.",
@@ -58,11 +55,8 @@
     "checkedYesterday": "Gestern geprüft",
     "checkedDaysAgo": "Vor {count} Tagen geprüft",
     "syncing": "Wird synchronisiert …",
-    "someThingsFailed": "Einiges wurde nicht aktualisiert",
-    "notAvailable": "Nicht verfügbar",
     "appUpdating": "{name} wird aktualisiert …",
     "appFailed": "{name} wurde nicht aktualisiert: {reason}",
-    "appUnavailable": "{name} ist nicht verfügbar",
     "didntUpdate": "Es wurde nicht aktualisiert",
     "photosPreparing": "Apple bereitet deine Fotomediathek noch vor. Sie erscheint hier, sobald sie fertig ist."
   },

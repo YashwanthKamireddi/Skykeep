@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancel",
     "done": "Done",
-    "save": "Save",
     "delete": "Delete",
     "open": "Open",
     "close": "Close",
@@ -16,7 +15,6 @@
     "none": "None",
     "somethingWentWrong": "Something went wrong. Try again.",
     "checkingSession": "Checking your session…",
-    "updateNow": "Update Now",
     "updating": "Updating…",
     "loading": "Loading…",
     "clearSearch": "Clear Search",
@@ -37,7 +35,6 @@
     "settings": "Settings"
   },
   "account": {
-    "settings": "Settings",
     "notSaved": "Sign-in not saved",
     "notKeptNotice": "Signed in until Skykeep closes: start a system keyring (GNOME Keyring or KWallet) to stay signed in.",
     "appleSignedOut": "Apple signed you out.",
@@ -58,11 +55,8 @@
     "checkedYesterday": "Checked yesterday",
     "checkedDaysAgo": "Checked {count} days ago",
     "syncing": "Syncing…",
-    "someThingsFailed": "Some things didn't update",
-    "notAvailable": "Not available",
     "appUpdating": "Updating {name}…",
     "appFailed": "{name} didn’t update: {reason}",
-    "appUnavailable": "{name} isn’t available",
     "didntUpdate": "It didn’t update",
     "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready."
   },

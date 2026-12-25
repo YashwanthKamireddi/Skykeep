@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Batalkan",
     "done": "Selesai",
-    "save": "Simpan",
     "delete": "Hapus",
     "open": "Buka",
     "close": "Tutup",
@@ -16,7 +15,6 @@
     "none": "Tidak Ada",
     "somethingWentWrong": "Terjadi kesalahan. Coba lagi.",
     "checkingSession": "Memeriksa sesi Anda…",
-    "updateNow": "Perbarui Sekarang",
     "updating": "Memperbarui…",
     "loading": "Memuat…",
     "clearSearch": "Bersihkan Pencarian",
@@ -37,7 +35,6 @@
     "settings": "Pengaturan"
   },
   "account": {
-    "settings": "Pengaturan",
     "notSaved": "Info masuk tidak disimpan",
     "notKeptNotice": "Anda hanya akan tetap masuk sampai Skykeep ditutup. Jalankan keyring sistem (GNOME Keyring atau KWallet) agar sesi tetap tersimpan.",
     "appleSignedOut": "Apple telah mengeluarkan Anda.",
@@ -58,11 +55,8 @@
     "checkedYesterday": "Diperiksa kemarin",
     "checkedDaysAgo": "Diperiksa {count} hari lalu",
     "syncing": "Menyinkronkan…",
-    "someThingsFailed": "Beberapa item tidak diperbarui",
-    "notAvailable": "Tidak tersedia",
     "appUpdating": "Memperbarui {name}…",
     "appFailed": "{name} tidak diperbarui: {reason}",
-    "appUnavailable": "{name} tidak tersedia",
     "didntUpdate": "Tidak diperbarui",
     "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap."
   },

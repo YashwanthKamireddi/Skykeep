@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Annuler",
     "done": "Terminé",
-    "save": "Enregistrer",
     "delete": "Supprimer",
     "open": "Ouvrir",
     "close": "Fermer",
@@ -16,7 +15,6 @@
     "none": "Aucun",
     "somethingWentWrong": "Un problème est survenu. Réessayez.",
     "checkingSession": "Vérification de votre session…",
-    "updateNow": "Mettre à jour maintenant",
     "updating": "Mise à jour…",
     "loading": "Chargement…",
     "clearSearch": "Effacer la recherche",
@@ -37,7 +35,6 @@
     "settings": "Réglages"
   },
   "account": {
-    "settings": "Réglages",
     "notSaved": "Connexion non enregistrée",
     "notKeptNotice": "La connexion sera maintenue jusqu’à la fermeture de Skykeep : démarrez un trousseau système (GNOME Keyring ou KWallet) pour rester connecté.",
     "appleSignedOut": "Apple vous a déconnecté.",
@@ -58,11 +55,8 @@
     "checkedYesterday": "Vérifié hier",
     "checkedDaysAgo": "Vérifié il y a {count} jours",
     "syncing": "Synchronisation…",
-    "someThingsFailed": "Certains éléments n’ont pas été mis à jour",
-    "notAvailable": "Indisponible",
     "appUpdating": "Mise à jour de {name}…",
     "appFailed": "La mise à jour de {name} a échoué : {reason}",
-    "appUnavailable": "{name} n’est pas disponible",
     "didntUpdate": "La mise à jour n’a pas abouti",
     "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête."
   },

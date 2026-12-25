@@ -25,14 +25,12 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
     "@babel/core": "^7.29.19",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tauri-apps/cli": "~2.12.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "axe-core": "^4.13.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "oxlint": "^1.97.0",
     "playwright": "^1.63.0",
