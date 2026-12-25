@@ -5,7 +5,7 @@
 //! OBEX (IrDA's object exchange, which MAP is built on) and MAP's own objects — the messages
 //! listing (XML) and the bMessage (a vCard-like envelope) — as the Bluetooth SIG's MAP 1.4 and
 //! IrOBEX 1.5 define them. Like [`crate::session`], nothing here touches a radio: a [`Link`] moves
-//! whole packets, and each system brings its own (BlueZ's RFCOMM on Linux, WinRT's on Windows).
+//! whole packets, over BlueZ's RFCOMM (linux_map.rs).
 
 use std::fmt;
 
@@ -36,7 +36,6 @@ const CONNECTION_ID: u8 = 0xCB;
 
 // MAP's application parameters.
 const MAX_LIST_COUNT: u8 = 0x01;
-const ATTACHMENT: u8 = 0x0A;
 const SUBJECT_LENGTH: u8 = 0x13;
 const CHARSET: u8 = 0x14;
 const UTF8: u8 = 1;
@@ -92,7 +91,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// One message in the iPhone's listing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Listed {
-    /// The iPhone's id for it, for [`Client::message`].
+    /// The iPhone's id for it.
     pub handle: String,
     /// The first words of the text (the iPhone puts the text's start here).
     pub subject: String,
@@ -102,15 +101,6 @@ pub struct Listed {
     /// The phone number or email address a reply goes to.
     pub sender_addressing: String,
     pub read: bool,
-}
-
-/// A message read whole.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Message {
-    pub from_name: String,
-    /// Its sender's number or address.
-    pub from: String,
-    pub text: String,
 }
 
 /// One OBEX response: its code and its headers.
@@ -365,21 +355,6 @@ impl<L: Link> Client<L> {
             .done();
         let (body, _) = self.get(request).await?;
         Ok(listing(&String::from_utf8_lossy(&body)))
-    }
-
-    /// One message read whole, by its handle.
-    pub async fn message(&mut self, handle: &str) -> Result<Message> {
-        let request = self
-            .request(GET | FINAL)
-            .text(NAME, handle)
-            .kind("x-bt/message")
-            .seq(
-                APP_PARAMETERS,
-                &params(&[(ATTACHMENT, &[0]), (CHARSET, &[UTF8])]),
-            )
-            .done();
-        let (body, _) = self.get(request).await?;
-        Ok(read_bmessage(&String::from_utf8_lossy(&body)))
     }
 
     /// `text` sent to `to` (a phone number or address) from the iPhone, as its Messages sends
@@ -698,44 +673,6 @@ pub fn bmessage(to: &str, name: &str, text: &str) -> String {
     )
 }
 
-/// A bMessage read: who sent it (the first vCard, the originator) and its text.
-pub fn read_bmessage(b: &str) -> Message {
-    let mut m = Message::default();
-    let card_end = b.find("BEGIN:BENV").unwrap_or(b.len());
-    // A vCard property, with or without parameters: `TEL:…`, `TEL;TYPE=CELL:…`, `EMAIL;…:…`.
-    let value = |line: &str, names: &[&str]| -> Option<String> {
-        let (key, v) = line.split_once(':')?;
-        let name = key.split(';').next()?.trim();
-        names
-            .iter()
-            .any(|n| name.eq_ignore_ascii_case(n))
-            .then(|| v.trim().to_string())
-    };
-    for line in b[..card_end].lines() {
-        if let Some(v) = value(line, &["TEL", "EMAIL"]) {
-            if m.from.is_empty() {
-                m.from = v;
-            }
-        } else if let Some(v) = value(line, &["FN", "N"]) {
-            if m.from_name.is_empty() {
-                m.from_name = v.replace(';', " ").trim().to_string();
-            }
-        }
-    }
-    if let Some(start) = b.find("BEGIN:MSG") {
-        let body = &b[start + "BEGIN:MSG".len()..];
-        let body = body
-            .strip_prefix("\r\n")
-            .or_else(|| body.strip_prefix('\n'))
-            .unwrap_or(body);
-        let end = body.rfind("END:MSG").unwrap_or(body.len());
-        m.text = body[..end]
-            .trim_end_matches(['\r', '\n'])
-            .replace("\r\n", "\n");
-    }
-    m
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -836,32 +773,20 @@ mod tests {
     }
 
     /// The bMessage sent: CRLF throughout, and a LENGTH that counts the message's own block
-    /// exactly, as the iPhone checks it; and one read back gives its sender and text.
+    /// exactly, as the iPhone checks it.
     #[test]
-    fn a_reply_is_framed_as_map_requires_and_read_back() {
+    fn a_reply_is_framed_as_map_requires() {
         let b = bmessage("+15551234567", "Asha", "On my way\nsee you");
         assert!(!b.replace("\r\n", "").contains('\n'));
         let content = "BEGIN:MSG\r\nOn my way\r\nsee you\r\nEND:MSG\r\n";
         assert!(b.contains(&format!("LENGTH:{}\r\n{content}END:BBODY", content.len())));
         assert!(b.contains("TEL:+15551234567\r\n"));
-        let got = read_bmessage(
-            "BEGIN:BMSG\r\nVERSION:1.0\r\nBEGIN:VCARD\r\nVERSION:2.1\r\nN:Asha\r\nTEL:+15551234567\r\nEND:VCARD\r\nBEGIN:BENV\r\nBEGIN:BBODY\r\nCHARSET:UTF-8\r\nLENGTH:30\r\nBEGIN:MSG\r\nhi\r\nthere\r\nEND:MSG\r\nEND:BBODY\r\nEND:BENV\r\nEND:BMSG\r\n",
-        );
-        assert_eq!(got.from, "+15551234567");
-        assert_eq!(got.from_name, "Asha");
-        assert_eq!(got.text, "hi\nthere");
-        // As an iPhone writes its originator: properties with parameters.
-        let iphone = read_bmessage(
-            "BEGIN:BMSG\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN;CHARSET=UTF-8:Asha Rao\r\nEMAIL;TYPE=INTERNET:asha@icloud.com\r\nEND:VCARD\r\nBEGIN:BENV\r\nBEGIN:BBODY\r\nBEGIN:MSG\r\nok\r\nEND:MSG\r\n",
-        );
-        assert_eq!(iphone.from, "asha@icloud.com");
-        assert_eq!(iphone.from_name, "Asha Rao");
     }
 
     /// Requests after connect carry the connection id where OBEX puts headers: for SETPATH,
     /// after its flags and constants. Ahead of them, the iPhone answered Bad Request (17 Dec,
     /// proven on a real iPhone 13).
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn setpath_keeps_its_flags_before_the_connection_id() {
         struct Fake(Vec<Vec<u8>>);

@@ -1870,29 +1870,18 @@ export type PhoneView = {
   snap: boolean;
   /** What notifications say is shown (Show Previews); off, only the app's name. */
   previews: boolean;
-  /** Files from the iPhone through iCloud Drive are saved into Downloads. */
-  inbox: boolean;
-  /** Shown only once proven on real hardware (phone.rs `proven`). */
-  filesShown: boolean;
-  forgetShown: boolean;
-  powerShown: boolean;
-  /** The iCloud Drive folder they are saved into on the iPhone: "To <this computer>". */
-  inboxFolder: string;
 };
 /** An iPhone app that has notified here, and whether it may (Settings › iPhone). */
 export type PhoneApp = { id: string; name: string; allowed: boolean; icon: string | null };
 /** The message a Reply window answers (phone.rs `phone_reply_info`). */
-export type ReplyView = { from: string; said: string; face: string | null };
+export type ReplyView = { from: string; said: string };
 export const phoneApi = {
   view: () => invoke<PhoneView>("phone_view"),
   setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
   pair: () => invoke<void>("phone_pair"),
   cancelPair: () => invoke<void>("phone_cancel_pair"),
-  setInbox: (on: boolean) => invoke<PhoneView>("phone_inbox_set_enabled", { on }),
   apps: () => invoke<PhoneApp[]>("phone_apps"),
   setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
-  forget: () => invoke<void>("phone_forget"),
-  bluetoothOn: () => invoke<void>("phone_bluetooth_on"),
   replyInfo: (key: string) => invoke<ReplyView>("phone_reply_info", { key }),
   replySend: (key: string, text: string) => invoke<void>("phone_reply_send", { key, text }),
   replyClose: () => invoke<void>("phone_reply_close"),

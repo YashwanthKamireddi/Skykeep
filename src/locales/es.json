@@ -2443,26 +2443,15 @@
       "connecting": "Conectando…",
       "needsSharing": "En tu iPhone, abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Compartir notificaciones del sistema.",
       "live": "Llegan notificaciones",
-      "recovering": "Restableciendo el Bluetooth…",
-      "pairingWindows": "En los ajustes de Bluetooth que se han abierto, elige Agregar dispositivo › Bluetooth y luego tu iPhone, con Ajustes › Bluetooth abierto en él. Confirma el código en los dos."
+      "recovering": "Restableciendo el Bluetooth…"
     },
     "snapConnect": "Skykeep de la Snap Store necesita permiso para usar el Bluetooth. Ejecuta esto una vez en un terminal y vuelve a activarlo:",
-    "inbox": {
-      "title": "Archivos del iPhone",
-      "stepSave": "En el iPhone, toca Compartir, luego Guardar en Archivos, y elige iCloud Drive › {folder}.",
-      "stepArrive": "En segundos está aquí en Descargas y sale de iCloud Drive. Las fotos de Fotos en iCloud llegan solas a Fotos."
-    },
     "apps": {
       "title": "Permitir notificaciones de",
       "none": "Las apps del iPhone aparecen aquí cuando envían una notificación.",
       "try": "Pruébalo: pide a Siri en el iPhone un temporizador de 5 segundos. Cada app aparece aquí cuando envía una notificación."
     },
     "previews": "Mostrar previsualizaciones",
-    "forget": "Omitir este iPhone",
-    "forgetTitle": "¿Omitir “{name}”?",
-    "forgetBody": "Sus notificaciones dejarán de llegar aquí. Para volver a usarlo, enlázalo de nuevo. En el iPhone, toca también ⓘ junto a este ordenador en Ajustes › Bluetooth y luego Omitir dispositivo.",
-    "forgetAction": "Omitir dispositivo",
-    "bluetoothOn": "Activar Bluetooth",
     "replyHint": "Responde a un mensaje desde su notificación. La primera vez, en el iPhone abre Ajustes › Bluetooth, toca ⓘ junto a este ordenador y activa Mostrar notificaciones."
   },
   "reply": {

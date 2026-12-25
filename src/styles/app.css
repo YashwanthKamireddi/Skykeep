@@ -2098,14 +2098,9 @@
 .phone-apps { display: flex; flex-direction: column; gap: 6px; }
 .phone-apps > .settings-heading { margin: 0; }
 .phone-app { gap: 10px; }
-.phone-forget { justify-content: flex-start; }
 .phone-note { margin: 2px 14px 0; line-height: 1.45; }
-.phone-forget > .quiet.is-danger { color: var(--danger); }
 .phone-app-icon { width: 22px; height: 22px; flex: none; border-radius: var(--r-tiny); background: var(--fill); }
 .phone-app-icon.is-blank { display: grid; place-items: center; color: var(--text-2); }
-.phone-steps { display: flex; flex-direction: column; gap: 8px; margin: 0 14px; }
-.phone-steps ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-13); line-height: 1.45; color: var(--text); }
-.phone-steps li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .phone-snap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 14px; }
 .phone-snap .settings-hint { flex: 1 1 100%; }
 .phone-command {

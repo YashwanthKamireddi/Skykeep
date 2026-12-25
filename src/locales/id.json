@@ -2443,26 +2443,15 @@
       "connecting": "Menghubungkan…",
       "needsSharing": "Di iPhone, buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Bagikan Notifikasi Sistem.",
       "live": "Notifikasi masuk",
-      "recovering": "Mengatur ulang Bluetooth…",
-      "pairingWindows": "Di pengaturan Bluetooth yang terbuka, pilih Tambahkan perangkat › Bluetooth, lalu pilih iPhone Anda dengan Pengaturan › Bluetooth terbuka di sana. Konfirmasikan kode di keduanya."
+      "recovering": "Mengatur ulang Bluetooth…"
     },
     "snapConnect": "Skykeep dari Snap Store memerlukan izin untuk memakai Bluetooth. Jalankan ini sekali di terminal, lalu nyalakan lagi:",
-    "inbox": {
-      "title": "File dari iPhone",
-      "stepSave": "Di iPhone, ketuk Bagikan, lalu Simpan ke File, dan pilih iCloud Drive › {folder}.",
-      "stepArrive": "Dalam hitungan detik file ada di Unduhan di sini, dan keluar dari iCloud Drive. Foto di Foto iCloud masuk ke Foto dengan sendirinya."
-    },
     "apps": {
       "title": "Izinkan pemberitahuan dari",
       "none": "App di iPhone Anda muncul di sini setelah mengirim pemberitahuan.",
       "try": "Coba: minta Siri di iPhone menyetel timer 5 detik. Setiap app muncul di sini setelah mengirim pemberitahuan."
     },
     "previews": "Tampilkan Pratinjau",
-    "forget": "Lupakan iPhone Ini",
-    "forgetTitle": "Lupakan “{name}”?",
-    "forgetBody": "Pemberitahuannya tidak akan masuk ke sini lagi. Untuk memakainya lagi, pasangkan lagi. Di iPhone, ketuk juga ⓘ di samping komputer ini di Pengaturan › Bluetooth, lalu Lupakan Perangkat Ini.",
-    "forgetAction": "Lupakan Perangkat",
-    "bluetoothOn": "Nyalakan Bluetooth",
     "replyHint": "Balas pesan langsung dari pemberitahuannya. Pertama kali, di iPhone buka Pengaturan › Bluetooth, ketuk ⓘ di samping komputer ini, lalu nyalakan Tampilkan Pemberitahuan."
   },
   "reply": {

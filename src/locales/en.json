@@ -2443,26 +2443,15 @@
       "connecting": "Connecting…",
       "needsSharing": "On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Share System Notifications.",
       "live": "Notifications arriving",
-      "recovering": "Resetting Bluetooth…",
-      "pairingWindows": "In the Bluetooth settings that opened, choose Add device › Bluetooth, then pick your iPhone with its Settings › Bluetooth open. Confirm the code on both."
+      "recovering": "Resetting Bluetooth…"
     },
     "snapConnect": "Skykeep from the Snap Store needs permission to use Bluetooth. Run this once in a terminal, then turn this on again:",
-    "inbox": {
-      "title": "Files from iPhone",
-      "stepSave": "On your iPhone, tap Share, then Save to Files, and choose iCloud Drive › {folder}.",
-      "stepArrive": "Within seconds it's in Downloads here, and it leaves iCloud Drive. Photos in iCloud Photos come to Photos by themselves."
-    },
     "apps": {
       "title": "Allow notifications from",
       "none": "Apps on your iPhone show here once they've sent a notification.",
       "try": "Try it: ask Siri on your iPhone to set a timer for 5 seconds. Each app shows here once it has sent a notification."
     },
     "previews": "Show Previews",
-    "forget": "Forget This iPhone",
-    "forgetTitle": "Forget “{name}”?",
-    "forgetBody": "Its notifications stop coming here. To use it again, pair it again. On the iPhone, also tap ⓘ next to this computer in Settings › Bluetooth, then Forget This Device.",
-    "forgetAction": "Forget Device",
-    "bluetoothOn": "Turn On Bluetooth",
     "replyHint": "Reply to a message from its notification. The first time, on your iPhone open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications."
   },
   "reply": {

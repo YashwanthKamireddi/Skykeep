@@ -2443,26 +2443,15 @@
       "connecting": "正在连接…",
       "needsSharing": "在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“共享系统通知”。",
       "live": "正在接收通知",
-      "recovering": "正在重置蓝牙…",
-      "pairingWindows": "在打开的蓝牙设置中选择“添加设备 › 蓝牙”，然后在 iPhone 上打开“设置 › 蓝牙”的同时选择你的 iPhone。在两台设备上确认代码。"
+      "recovering": "正在重置蓝牙…"
     },
     "snapConnect": "来自 Snap Store 的 Skykeep 需要使用蓝牙的权限。请在终端中运行一次以下命令，然后重新打开此选项：",
-    "inbox": {
-      "title": "来自 iPhone 的文件",
-      "stepSave": "在 iPhone 上轻点“共享”，然后轻点“存储到文件”，选择 iCloud 云盘 › {folder}。",
-      "stepArrive": "几秒钟内它就会出现在这里的“下载”中，并离开 iCloud 云盘。iCloud 照片中的照片会自动来到“照片”。"
-    },
     "apps": {
       "title": "允许以下 App 发送通知",
       "none": "iPhone 上的 App 发送通知后会显示在这里。",
       "try": "试试看：让 iPhone 上的 Siri 设置一个 5 秒的计时器。每个 App 发送通知后都会显示在这里。"
     },
     "previews": "显示预览",
-    "forget": "忽略此 iPhone",
-    "forgetTitle": "要忽略“{name}”吗？",
-    "forgetBody": "它的通知将不再出现在这里。要再次使用，请重新配对。另外请在 iPhone 的“设置 › 蓝牙”中轻点这台电脑旁的 ⓘ，然后轻点“忽略此设备”。",
-    "forgetAction": "忽略设备",
-    "bluetoothOn": "打开蓝牙",
     "replyHint": "直接在通知中回复信息。首次使用时，请在 iPhone 上打开“设置 › 蓝牙”，轻点这台电脑旁的 ⓘ，然后打开“显示通知”。"
   },
   "reply": {

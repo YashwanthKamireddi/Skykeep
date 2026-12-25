@@ -4,9 +4,8 @@
 //! they go from the iPhone. Nothing is installed on the iPhone. Off until the person turns it on
 //! (Settings), kept on across restarts.
 //!
-//! Linux (BlueZ, proven on a real iPhone on 16 Dec 2026) and Windows (WinRT, the iPhone paired in
-//! Windows' own Settings). What a notification says and which buttons it has is decided once,
-//! here; only showing it, taking it away and copying a code differ by system (`desk`).
+//! Linux only (BlueZ, proven on a real iPhone on 16 Dec 2026). Elsewhere Settings › iPhone says
+//! it isn't available on this system.
 
 use crate::Data;
 use serde::Serialize;
@@ -14,41 +13,6 @@ use tauri::{AppHandle, Emitter, State};
 
 /// Whether it is on, kept in the library's app state.
 const ENABLED: &str = "settings.phone";
-
-/// What of the iPhone is proven on a real iPhone and a real computer. A build shows only that;
-/// the rest stays in the code, hidden and refused, until it has passed there too (his rule, 23 Dec
-/// 2026: nothing unproven in a release). `SKYKEEP_UNPROVEN=1` shows the rest, to prove it.
-pub mod proven {
-    fn testing() -> bool {
-        std::env::var_os("SKYKEEP_UNPROVEN").is_some_and(|v| v == "1")
-    }
-
-    /// The iPhone on this system at all: notifications, the player, Reply. Proven on Linux (his
-    /// iPhone 13, BlueZ 5.88, 16–18 Dec 2026); never run on a Windows PC.
-    pub fn this_system() -> bool {
-        cfg!(target_os = "linux") || testing()
-    }
-
-    /// The sender's face from iCloud Contacts: never yet seen on a real notification.
-    pub fn faces() -> bool {
-        testing()
-    }
-
-    /// Files from iPhone through iCloud Drive: the round trip never run on a real account.
-    pub fn files() -> bool {
-        testing()
-    }
-
-    /// Forget This iPhone: removing the pairing never run on a real one.
-    pub fn forget() -> bool {
-        testing()
-    }
-
-    /// Turn On Bluetooth: never run on a real adapter.
-    pub fn bluetooth_on() -> bool {
-        testing()
-    }
-}
 
 /// What the window shows of the iPhone.
 #[derive(Clone, Serialize, Default)]
@@ -68,73 +32,16 @@ pub struct PhoneView {
     pub snap: bool,
     /// What notifications say is shown (Show Previews); off, only the app's name.
     pub previews: bool,
-    /// Files from the iPhone through iCloud Drive (phone_inbox.rs) are taken.
-    pub inbox: bool,
-    /// Files from iPhone, Forget This iPhone and Turn On Bluetooth are shown ([`proven`]).
-    pub files_shown: bool,
-    pub forget_shown: bool,
-    pub power_shown: bool,
-    /// The folder in iCloud Drive they are saved into on the iPhone: "To <this computer>".
-    pub inbox_folder: String,
-}
-
-/// A press on an iPhone notification's button, handed over on a command line (Windows: a toast's
-/// button opens `skykeep-alert:phone?k=…&a=…`, which reaches the copy running).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Asked {
-    pub key: u64,
-    /// pos · neg · copy
-    pub action: String,
-    pub code: Option<String>,
-}
-
-/// A press on an iPhone notification's button, from a command line.
-pub fn asked(args: &[String]) -> Option<Asked> {
-    let prefix = format!("{}:phone?", crate::alerts::SCHEME);
-    args.iter().skip(1).find_map(|a| {
-        let query = a
-            .get(..prefix.len())
-            .filter(|p| p.eq_ignore_ascii_case(&prefix))
-            .and_then(|_| a.get(prefix.len()..))?;
-        let (mut key, mut action, mut code) = (None, None, None);
-        for pair in query.split('&') {
-            match pair.split_once('=') {
-                Some(("k", v)) => key = u64::from_str_radix(v, 16).ok(),
-                Some(("a", v)) if matches!(v, "pos" | "neg" | "copy" | "reply") => {
-                    action = Some(v.to_string())
-                }
-                Some(("x", v)) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
-                    code = Some(v.to_string());
-                }
-                _ => {}
-            }
-        }
-        Some(Asked {
-            key: key?,
-            action: action?,
-            code,
-        })
-    })
 }
 
 /// Play, pause, next… sent to the iPhone's player (the desktop's media keys and widgets, through
-/// phone_media.rs, phone_media_win.rs).
+/// phone_media.rs).
+#[cfg(target_os = "linux")]
 pub fn media(remote: quince_phone::ams::Remote) {
-    #[cfg(any(target_os = "linux", windows))]
     imp::send(quince_phone::Command::Media(remote));
-    #[cfg(not(any(target_os = "linux", windows)))]
-    let _ = remote;
 }
 
-/// A press handed over: acted on, as the same press on Linux would be.
-pub fn on_asked(app: &AppHandle, asked: Asked) {
-    #[cfg(any(target_os = "linux", windows))]
-    imp::answer(app, asked.key, &asked.action, asked.code);
-    #[cfg(not(any(target_os = "linux", windows)))]
-    let _ = (app, asked);
-}
-
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(target_os = "linux")]
 mod imp {
     use super::{PhoneView, ENABLED};
     use crate::{words, Data};
@@ -164,14 +71,9 @@ mod imp {
         let mut v = r
             .as_ref()
             .map_or_else(PhoneView::default, |r| r.view.clone());
-        v.supported = super::proven::this_system();
-        v.files_shown = super::proven::files();
-        v.forget_shown = super::proven::forget();
-        v.power_shown = super::proven::bluetooth_on();
+        v.supported = true;
         v.snap = std::env::var_os("SNAP_NAME").is_some();
-        v.inbox = crate::phone_inbox::is_on();
         v.previews = super::previews();
-        v.inbox_folder = crate::phone_inbox::folder_name();
         v
     }
 
@@ -214,19 +116,8 @@ mod imp {
                 shown: HashMap::new(),
             });
         }
-        // BlueZ's side runs on the app's runtime. WinRT's futures stay on one thread: Windows'
-        // side gets a thread and a runtime of its own.
-        #[cfg(target_os = "linux")]
+        // BlueZ's side runs on the app's runtime.
         tauri::async_runtime::spawn(quince_phone::run(crx, etx));
-        #[cfg(windows)]
-        std::thread::spawn(move || {
-            if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
-                rt.block_on(quince_phone::run(crx, etx));
-            }
-        });
         let events_app = app.clone();
         tauri::async_runtime::spawn(async move {
             while let Some(e) = erx.recv().await {
@@ -238,15 +129,8 @@ mod imp {
                     // it is here at once. One that takes longer is shown without, and the
                     // fetch carries on for the next.
                     let (icon_app, app_id) = (events_app.clone(), n.app_id.clone());
-                    let sender = has_sender(n).then(|| n.title.clone());
                     let fetch = tauri::async_runtime::spawn(async move {
-                        let icon = crate::phone_icons::ensure(&icon_app, &app_id);
-                        let face = async {
-                            if let Some(name) = sender.filter(|_| super::proven::faces()) {
-                                ensure_face(&icon_app, &name).await;
-                            }
-                        };
-                        tokio::join!(icon, face);
+                        crate::phone_icons::ensure(&icon_app, &app_id).await;
                     });
                     let _ = tokio::time::timeout(ICON_WAIT, fetch).await;
                     // Turned off in Settings › iPhone; a new app is listed there, icon and all.
@@ -267,10 +151,7 @@ mod imp {
             for shown in r.shown.values() {
                 super::desk::close(app, shown);
             }
-            #[cfg(target_os = "linux")]
             crate::phone_media::show(app, Default::default());
-            #[cfg(windows)]
-            crate::phone_media_win::show(app, Default::default());
         }
         tell(app);
     }
@@ -319,13 +200,8 @@ mod imp {
                 eprintln!("iPhone: refused a notification's action: {why}");
             }
             // What the iPhone plays, on the desktop's own media controls.
-            #[cfg(target_os = "linux")]
             Event::Media(playing) => {
                 crate::phone_media::show(app, playing);
-            }
-            #[cfg(windows)]
-            Event::Media(playing) => {
-                crate::phone_media_win::show(app, playing);
             }
             _ => {}
         }
@@ -361,69 +237,12 @@ mod imp {
         pub silent: bool,
         /// The app's own icon, from the App Store (phone_icons.rs), once fetched.
         pub icon: Option<std::path::PathBuf>,
-        /// The sender's or caller's face, from iCloud Contacts.
-        pub face: Option<std::path::PathBuf>,
     }
 
     /// A message or a call: its title is the person it is from, as the iPhone names them.
     fn has_sender(n: &Notification) -> bool {
         // Incoming call, missed call, voicemail, social (ANCS's CategoryID).
         matches!(n.category.0, 1..=4) && !n.title.is_empty()
-    }
-
-    /// How long a face found for a name is used before it is looked for again: a new picture,
-    /// or a contact renamed, shows within a day.
-    const FACE_FRESH: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
-
-    fn face_path(app: &AppHandle, name: &str) -> Option<std::path::PathBuf> {
-        use std::hash::{Hash, Hasher};
-        let folded = name
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        folded.hash(&mut h);
-        let dir = app.path().app_cache_dir().ok()?.join("iphone-faces");
-        Some(dir.join(format!("{:016x}", h.finish())))
-    }
-
-    /// The face of the one contact with this exact name, kept where `face_path` says; none
-    /// kept when no one (or more than one person) has it.
-    async fn ensure_face(app: &AppHandle, name: &str) {
-        let Some(path) = face_path(app, name) else {
-            return;
-        };
-        let fresh = std::fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age < FACE_FRESH);
-        if fresh {
-            return;
-        }
-        let owned = name.to_string();
-        let guid = app
-            .state::<Data>()
-            .0
-            .read(move |l| l.contact_named(&owned))
-            .await
-            .ok()
-            .flatten();
-        let Some(guid) = guid else {
-            let _ = tokio::fs::remove_file(&path).await;
-            return;
-        };
-        let Ok(photo) = crate::contact_photo(app, &guid).await else {
-            return;
-        };
-        if let Some(dir) = path.parent() {
-            let _ = tokio::fs::create_dir_all(dir).await;
-        }
-        let part = path.with_extension("part");
-        if tokio::fs::write(&part, &photo.bytes).await.is_ok() {
-            let _ = tokio::fs::rename(&part, &path).await;
-        }
     }
 
     fn look(app_handle: &AppHandle, n: &Notification) -> Look {
@@ -479,11 +298,6 @@ mod imp {
             call: n.is_call(),
             silent: n.silent,
             icon: crate::phone_icons::cached(app_handle, &n.app_id),
-            face: (shown && has_sender(n))
-                .then(|| face_path(app_handle, &n.title))
-                .filter(|_| super::proven::faces())
-                .flatten()
-                .filter(|p| p.is_file()),
         }
     }
 
@@ -493,7 +307,6 @@ mod imp {
     pub struct Replyable {
         pub from: String,
         pub said: String,
-        pub face: Option<std::path::PathBuf>,
     }
 
     fn replyable() -> &'static Mutex<Vec<(u64, Replyable)>> {
@@ -554,7 +367,6 @@ mod imp {
                 Replyable {
                     from: n.title.clone(),
                     said: n.message.clone(),
-                    face: look.face.clone(),
                 },
             ));
             let over = r.len().saturating_sub(32);
@@ -660,7 +472,6 @@ mod desk {
             // Dismissed here, it is dismissed on the iPhone too — a call's excepted, as closing
             // its notice must never decline the call.
             hears_dismissal: !look.call && look.buttons.iter().any(|(k, _)| *k == "neg"),
-            image: look.face.as_deref().and_then(std::path::Path::to_str),
         };
         let (key, code, app) = (look.key, look.code.clone(), app.clone());
         // Dismissing is the iPhone's own Clear: only for a notification that has one.
@@ -693,148 +504,9 @@ mod desk {
     }
 }
 
-/// Windows: toasts through Windows' own API, tagged so each is taken back when it goes from the
-/// iPhone; a button opens `skykeep-alert:phone?…`, which reaches the copy running (`asked`).
-#[cfg(windows)]
-mod desk {
-    use super::imp::Look;
-    use tauri::AppHandle;
-    use windows::core::HSTRING;
-    use windows::Data::Xml::Dom::XmlDocument;
-    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
-
-    const GROUP: &str = "iphone";
-
-    /// The toast's tag: the notification's key.
-    pub type Shown = String;
-
-    fn attr(s: &str) -> String {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-    }
-
-    fn xml(look: &Look) -> String {
-        let scheme = crate::alerts::SCHEME;
-        let mut actions = String::new();
-        for (action, label) in &look.buttons {
-            let code = match (*action, look.code.as_deref()) {
-                ("copy", Some(c)) => format!("&amp;x={c}"),
-                _ => String::new(),
-            };
-            actions.push_str(&format!(
-                r#"<action content="{}" activationType="protocol" arguments="{scheme}:phone?k={:x}&amp;a={action}{code}"/>"#,
-                attr(label),
-                look.key
-            ));
-        }
-        format!(
-            r#"<toast{}><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text><text placement="attribution">{}</text>{}</binding></visual>{}<actions>{actions}</actions></toast>"#,
-            if look.call {
-                r#" scenario="incomingCall""#
-            } else {
-                ""
-            },
-            attr(&look.summary),
-            attr(&look.body),
-            attr(&look.app),
-            // The app's own icon in the toast's corner, where an app's logo goes.
-            // A person's face, round as Windows draws people; else the app's own icon.
-            look.face
-                .as_deref()
-                .map(|p| (p, r#" hint-crop="circle""#))
-                .or_else(|| look.icon.as_deref().map(|p| (p, "")))
-                .and_then(|(p, crop)| p.to_str().map(|p| (p, crop)))
-                .map(|(p, crop)| format!(
-                    r#"<image placement="appLogoOverride" src="file:///{}"{crop}/>"#,
-                    attr(&p.replace('\\', "/"))
-                ))
-                .unwrap_or_default(),
-            if look.silent {
-                r#"<audio silent="true"/>"#
-            } else {
-                ""
-            },
-        )
-    }
-
-    pub fn show(app: &AppHandle, look: &Look) -> Option<Shown> {
-        let id = crate::taskbar::own_id(&app.config().identifier);
-        let tag = format!("{:x}", look.key);
-        let shown = (|| -> windows::core::Result<()> {
-            let doc = XmlDocument::new()?;
-            doc.LoadXml(&HSTRING::from(xml(look)))?;
-            let toast = ToastNotification::CreateToastNotification(&doc)?;
-            toast.SetTag(&HSTRING::from(tag.as_str()))?;
-            toast.SetGroup(&HSTRING::from(GROUP))?;
-            ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(id))?.Show(&toast)
-        })();
-        shown.ok().map(|()| tag)
-    }
-
-    pub fn close(app: &AppHandle, tag: &Shown) {
-        let id = crate::taskbar::own_id(&app.config().identifier);
-        if let Ok(history) = ToastNotificationManager::History() {
-            let _ = history.RemoveGroupedTagWithId(
-                &HSTRING::from(tag.as_str()),
-                &HSTRING::from(GROUP),
-                &HSTRING::from(id),
-            );
-        }
-    }
-
-    /// Text on the clipboard (Unicode text), held open for a moment while another app has it.
-    pub fn copy(_: &AppHandle, text: String) {
-        use windows::Win32::Foundation::{GlobalFree, HANDLE};
-        use windows::Win32::System::DataExchange::{
-            CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-        };
-        use windows::Win32::System::Memory::{
-            GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
-        };
-        use windows::Win32::System::Ole::CF_UNICODETEXT;
-        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-        let bytes = wide.len() * 2;
-        // SAFETY: the clipboard calls in their documented order (open, empty, set, close) on this
-        // thread; the block is allocated `bytes` long, locked before the copy, unlocked after,
-        // and freed here only when the clipboard didn't take it.
-        unsafe {
-            let mut opened = false;
-            for _ in 0..10 {
-                if OpenClipboard(None).is_ok() {
-                    opened = true;
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            if !opened {
-                return;
-            }
-            let _ = EmptyClipboard();
-            if let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, bytes) {
-                let at = GlobalLock(mem).cast::<u16>();
-                if at.is_null() {
-                    let _ = GlobalFree(Some(mem));
-                } else {
-                    std::ptr::copy_nonoverlapping(wide.as_ptr(), at, wide.len());
-                    let _ = GlobalUnlock(mem);
-                    if SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(HANDLE(mem.0))).is_err() {
-                        let _ = GlobalFree(Some(mem));
-                    }
-                }
-            }
-            let _ = CloseClipboard();
-        }
-    }
-}
-
 /// Turned on at start when the person had it on.
 pub fn resume(app: &AppHandle) {
-    if !proven::this_system() {
-        return;
-    }
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -847,7 +519,7 @@ pub fn resume(app: &AppHandle) {
             imp::resume(&app).await
         });
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(target_os = "linux"))]
     let _ = app;
 }
 
@@ -868,9 +540,9 @@ pub fn tray_line() -> Option<String> {
 
 #[tauri::command]
 pub fn phone_view() -> PhoneView {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     return imp::view();
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(target_os = "linux"))]
     PhoneView::default()
 }
 
@@ -881,7 +553,7 @@ pub async fn phone_set_enabled(
     app: AppHandle,
     data: State<'_, Data>,
 ) -> Result<PhoneView, String> {
-    if on && !proven::this_system() {
+    if on && !cfg!(target_os = "linux") {
         return Err("iPhone notifications aren't available on this system yet.".into());
     }
     {
@@ -889,7 +561,7 @@ pub async fn phone_set_enabled(
         l.set_state(ENABLED, if on { "1" } else { "0" })
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     {
         if on {
             imp::start(&app);
@@ -901,66 +573,27 @@ pub async fn phone_set_enabled(
     Ok(phone_view())
 }
 
-/// Files from the iPhone through iCloud Drive, on or off, kept across restarts. Needs no
-/// Bluetooth either.
-#[tauri::command]
-pub async fn phone_inbox_set_enabled(
-    on: bool,
-    app: AppHandle,
-    data: State<'_, Data>,
-) -> Result<PhoneView, String> {
-    if on && !proven::files() {
-        return Err("Files from iPhone isn't available yet.".into());
-    }
-    {
-        let mut l = data.0.lock().await;
-        #[cfg(any(target_os = "linux", windows))]
-        let key = crate::phone_inbox::ENABLED;
-        #[cfg(not(any(target_os = "linux", windows)))]
-        let key = "settings.phone.inbox";
-        l.set_state(key, if on { "1" } else { "0" })
-            .map_err(|e| e.to_string())?;
-    }
-    #[cfg(any(target_os = "linux", windows))]
-    {
-        if on {
-            crate::phone_inbox::start(&app);
-        } else {
-            crate::phone_inbox::stop();
-        }
-    }
-    let _ = app.emit("quince://phone", phone_view());
-    Ok(phone_view())
-}
-
-/// The message a Reply window answers: who from, what it said, their face as a picture.
+/// The message a Reply window answers: who from and what it said.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplyView {
     from: String,
     said: String,
-    face: Option<String>,
 }
 
 /// What the Reply window for notification `key` (hex) answers.
 #[tauri::command]
 pub fn phone_reply_info(key: String) -> Result<ReplyView, String> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     {
-        use base64::{engine::general_purpose::STANDARD, Engine};
         let key = u64::from_str_radix(&key, 16).map_err(|_| "gone")?;
         let r = imp::reply_to(key).ok_or("gone")?;
-        let face = r
-            .face
-            .and_then(|p| std::fs::read(p).ok())
-            .map(|b| format!("data:image/png;base64,{}", STANDARD.encode(b)));
         Ok(ReplyView {
             from: r.from,
             said: r.said,
-            face,
         })
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = key;
         Err("gone".into())
@@ -975,12 +608,12 @@ pub async fn phone_reply_send(key: String, text: String) -> Result<(), String> {
     if text.is_empty() {
         return Err("empty".into());
     }
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     {
         let key = u64::from_str_radix(&key, 16).map_err(|_| "gone")?;
         imp::send_reply(key, text).await
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = key;
         Err("unsupported".into())
@@ -1000,13 +633,13 @@ const PREVIEWS: &str = "settings.phone.previews";
 static HIDE_PREVIEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether what notifications say is shown, or only the app's name (Settings › iPhone).
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn previews() -> bool {
     !HIDE_PREVIEWS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Show Previews on or off, kept across restarts: off, a notification says only which app it is
-/// from ("Notification"), with no sender, face or code in it — what a shared screen shows.
+/// from ("Notification"), with no sender or code in it — what a shared screen shows.
 #[tauri::command]
 pub async fn phone_set_previews(
     on: bool,
@@ -1021,26 +654,6 @@ pub async fn phone_set_previews(
     HIDE_PREVIEWS.store(!on, std::sync::atomic::Ordering::Relaxed);
     let _ = app.emit("quince://phone", phone_view());
     Ok(phone_view())
-}
-
-/// This computer's Bluetooth turned on (Settings › iPhone, while it is off).
-#[tauri::command]
-pub fn phone_bluetooth_on() {
-    if !proven::bluetooth_on() {
-        return;
-    }
-    #[cfg(any(target_os = "linux", windows))]
-    imp::send(quince_phone::Command::PowerOn);
-}
-
-/// Forget the paired iPhone: its pairing removed from this computer.
-#[tauri::command]
-pub fn phone_forget() {
-    if !proven::forget() {
-        return;
-    }
-    #[cfg(any(target_os = "linux", windows))]
-    imp::send(quince_phone::Command::Forget);
 }
 
 /// Each iPhone app that has notified here, by its bundle ID: its name, and whether it may
@@ -1079,7 +692,7 @@ async fn edit_apps(data: &Data, edit: impl FnOnce(&mut SeenApps) -> bool) -> See
 
 /// Whether an app's notification is shown here: every app may until turned off. An app seen
 /// for the first time (or newly named) is kept, and Settings told.
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 async fn let_through(app: &AppHandle, app_id: &str, name: Option<&str>) -> bool {
     let data = tauri::Manager::state::<Data>(app);
     let name = name.filter(|n| !n.is_empty()).unwrap_or(app_id);
@@ -1131,13 +744,13 @@ async fn listed(app: &AppHandle, data: &Data) -> Vec<PhoneApp> {
 }
 
 fn icon_picture(app: &AppHandle, app_id: &str) -> Option<String> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     {
         use base64::{engine::general_purpose::STANDARD, Engine};
         let bytes = std::fs::read(crate::phone_icons::cached(app, app_id)?).ok()?;
         Some(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = (app, app_id);
         None
@@ -1167,16 +780,15 @@ pub async fn phone_app_set_allowed(
     Ok(listed(&app, &data).await)
 }
 
-/// Pair an iPhone: on Linux, found while its Settings › Bluetooth is open; on Windows, through
-/// Windows' own Bluetooth settings, opened for it.
+/// Pair an iPhone: found while its Settings › Bluetooth is open.
 #[tauri::command]
 pub fn phone_pair() {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     imp::send(quince_phone::Command::Pair);
 }
 
 #[tauri::command]
 pub fn phone_cancel_pair() {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     imp::send(quince_phone::Command::CancelPair);
 }

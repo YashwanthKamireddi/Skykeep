@@ -127,11 +127,6 @@ windows = { version = "0.62", features = [
     # The computer's model, naming the iPhone's folders when its name is Windows' made-up one
     # (send.rs, bios_value).
     "Win32_System_Registry",
-    # The iPhone's player in Windows' own media controls (phone_media_win.rs).
-    "Media",
-    "Media_Playback",
-    "Storage",
-    "Storage_Streams",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -140,11 +135,9 @@ windows = { version = "0.62", features = [
 system-configuration = "0.7"
 core-foundation = "0.9"
 
-# The iPhone's notifications over Bluetooth LE (phone.rs): BlueZ's side on Linux, WinRT's on Windows.
-[target.'cfg(any(target_os = "linux", windows))'.dependencies]
-quince-phone = { path = "../crates/quince-phone" }
-
 [target.'cfg(target_os = "linux")'.dependencies]
+# The iPhone's notifications over Bluetooth LE (phone.rs): BlueZ's side.
+quince-phone = { path = "../crates/quince-phone" }
 fuser = { version = "0.18", default-features = false }
 # What the window's player can decode here (video.rs), asked of GStreamer, which WebKitGTK
 # plays through. The poster reader is quince-media's (poster.rs).
