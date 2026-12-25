@@ -17,10 +17,6 @@ pub mod linux;
 pub mod linux_map;
 pub mod map;
 pub mod session;
-#[cfg(windows)]
-pub mod windows;
-#[cfg(windows)]
-pub mod windows_map;
 
 pub use ancs::{Action, Category};
 pub use code::one_time_code;
@@ -30,5 +26,3 @@ pub use session::{Notification, Session, Update, WriteError};
 /// This system's Bluetooth side: runs until [`Command::Stop`] or the command channel closes.
 #[cfg(target_os = "linux")]
 pub use linux::run;
-#[cfg(windows)]
-pub use windows::run;

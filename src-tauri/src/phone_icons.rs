@@ -223,8 +223,7 @@ fn artwork(v: &serde_json::Value, app_id: &str) -> Option<reqwest::Url> {
     apples_picture(at, SIZE, "png")
 }
 
-/// Covers for the iPhone's player on the desktop's media controls (phone_media.rs on Linux,
-/// phone_media_win.rs on Windows).
+/// Covers for the iPhone's player on the desktop's media controls (phone_media.rs).
 pub use covers::{look_for_cover, track_of, Track};
 
 mod covers {
@@ -444,29 +443,17 @@ fn rounded(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// This computer's region, as the App Store names countries ("IN").
 fn region() -> Option<String> {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Globalization::GetUserDefaultGeoName;
-        let mut buf = [0u16; 16];
-        let n = unsafe { GetUserDefaultGeoName(&mut buf) };
-        let n = usize::try_from(n).ok()?.checked_sub(1)?;
-        let r = String::from_utf16(buf.get(..n)?).ok()?;
-        (r.len() == 2 && r.bytes().all(|b| b.is_ascii_alphabetic())).then(|| r.to_ascii_uppercase())
-    }
-    #[cfg(not(windows))]
-    {
-        // en_IN.UTF-8 → IN
-        ["LC_ALL", "LC_MESSAGES", "LANG"]
-            .iter()
-            .filter_map(|k| std::env::var(k).ok())
-            .find(|v| !v.is_empty())
-            .and_then(|v| {
-                let tag = v.split(['.', '@']).next()?.to_string();
-                let r = tag.split_once('_')?.1.to_string();
-                (r.len() == 2 && r.bytes().all(|b| b.is_ascii_alphabetic()))
-                    .then(|| r.to_ascii_uppercase())
-            })
-    }
+    // en_IN.UTF-8 → IN
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .find(|v| !v.is_empty())
+        .and_then(|v| {
+            let tag = v.split(['.', '@']).next()?.to_string();
+            let r = tag.split_once('_')?.1.to_string();
+            (r.len() == 2 && r.bytes().all(|b| b.is_ascii_alphabetic()))
+                .then(|| r.to_ascii_uppercase())
+        })
 }
 
 #[cfg(test)]

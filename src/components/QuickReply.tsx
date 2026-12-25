@@ -135,11 +135,7 @@ export function QuickReply({ initial }: { initial: string }) {
       }}
     >
       <header className="qr-head" data-tauri-drag-region>
-        {view?.face ? (
-          <img className="qr-face" src={view.face} alt="" />
-        ) : (
-          <span className="qr-face is-initials" aria-hidden="true">{initials}</span>
-        )}
+        <span className="qr-face is-initials" aria-hidden="true">{initials}</span>
         <span className="qr-name">{view?.from ?? ""}</span>
       </header>
       <p className="qr-said">{view?.said ?? ""}</p>

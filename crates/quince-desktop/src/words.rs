@@ -175,10 +175,6 @@ words! {
     // A one-time code from the iPhone, copied (and the notification cleared there): the code itself
     // in the button, so it can be read before it is pressed.
     COPY_CODE = ["Copy {code}", "{code} kopieren", "复制 {code}", "Salin {code}", "Copier {code}", "拷貝 {code}", "Copiar {code}"];
-    // Files sent from the iPhone through iCloud Drive, saved here (phone_inbox.rs).
-    SAVED_TO_DOWNLOADS = ["Saved to Downloads", "In „Downloads“ gesichert", "已存储到“下载”", "Disimpan ke Unduhan", "Enregistré dans Téléchargements", "已儲存到「下載項目」", "Guardado en Descargas"];
-    SHOW_IN_FOLDER = ["Show in Folder", "Im Ordner zeigen", "在文件夹中显示", "Tampilkan di Folder", "Afficher dans le dossier", "在檔案夾中顯示", "Mostrar en la carpeta"];
-    N_FILES = ["{n} files", "{n} Dateien", "{n} 个文件", "{n} file", "{n} fichiers", "{n} 個檔案", "{n} archivos"];
     // An iPhone notification with Show Previews off (Settings › iPhone): Apple's own words.
     // The iPhone's line in the tray's menu, when it is away.
     NOT_CONNECTED = ["Not Connected", "Nicht verbunden", "未连接", "Tidak Terhubung", "Non connecté", "未連線", "No conectado"];

@@ -2443,26 +2443,15 @@
       "connecting": "Verbinden …",
       "needsSharing": "Öffne auf deinem iPhone Einstellungen › Bluetooth, tippe auf ⓘ neben diesem Computer und aktiviere „Systemmitteilungen teilen“.",
       "live": "Mitteilungen kommen an",
-      "recovering": "Bluetooth wird zurückgesetzt …",
-      "pairingWindows": "Wähle in den geöffneten Bluetooth-Einstellungen „Gerät hinzufügen“ › Bluetooth und dann dein iPhone, während dort Einstellungen › Bluetooth offen ist. Bestätige den Code auf beiden."
+      "recovering": "Bluetooth wird zurückgesetzt …"
     },
     "snapConnect": "Skykeep aus dem Snap Store braucht die Erlaubnis, Bluetooth zu nutzen. Führe dies einmal im Terminal aus und schalte dies dann wieder ein:",
-    "inbox": {
-      "title": "Dateien vom iPhone",
-      "stepSave": "Tippe auf dem iPhone auf „Teilen“, dann auf „In Dateien sichern“, und wähle iCloud Drive › {folder}.",
-      "stepArrive": "Nach Sekunden ist sie hier in „Downloads“ und verlässt iCloud Drive. Fotos aus iCloud-Fotos kommen von selbst in „Fotos“."
-    },
     "apps": {
       "title": "Mitteilungen erlauben von",
       "none": "Apps auf deinem iPhone erscheinen hier, sobald sie eine Mitteilung gesendet haben.",
       "try": "Probier es aus: Bitte Siri auf dem iPhone, einen Timer für 5 Sekunden zu stellen. Jede App erscheint hier, sobald sie eine Mitteilung gesendet hat."
     },
     "previews": "Vorschauen zeigen",
-    "forget": "Dieses iPhone ignorieren",
-    "forgetTitle": "„{name}“ ignorieren?",
-    "forgetBody": "Seine Mitteilungen kommen hier nicht mehr an. Um es wieder zu nutzen, kopple es erneut. Tippe auf dem iPhone außerdem unter Einstellungen › Bluetooth auf ⓘ neben diesem Computer und dann auf „Dieses Gerät ignorieren“.",
-    "forgetAction": "Gerät ignorieren",
-    "bluetoothOn": "Bluetooth einschalten",
     "replyHint": "Antworte auf eine Nachricht direkt aus ihrer Mitteilung. Beim ersten Mal: Öffne auf dem iPhone Einstellungen › Bluetooth, tippe auf ⓘ neben diesem Computer und aktiviere „Mitteilungen anzeigen“."
   },
   "reply": {

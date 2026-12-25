@@ -2443,26 +2443,15 @@
       "connecting": "正在連線…",
       "needsSharing": "在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後開啟「分享系統通知」。",
       "live": "正在接收通知",
-      "recovering": "正在重置藍牙…",
-      "pairingWindows": "在開啟的藍牙設定中選擇「新增裝置 › 藍牙」，然後在 iPhone 開啟「設定 › 藍牙」的同時選擇你的 iPhone。在兩台裝置上確認代碼。"
+      "recovering": "正在重置藍牙…"
     },
     "snapConnect": "來自 Snap Store 的 Skykeep 需要使用藍牙的權限。請在終端機中執行一次以下指令，然後重新開啟此選項：",
-    "inbox": {
-      "title": "來自 iPhone 的檔案",
-      "stepSave": "在 iPhone 上點一下「分享」，然後點一下「儲存到檔案」，選擇 iCloud 雲碟 › {folder}。",
-      "stepArrive": "幾秒內它就會出現在這裡的「下載項目」中，並離開 iCloud 雲碟。iCloud 照片中的照片會自動來到「照片」。"
-    },
     "apps": {
       "title": "允許以下 App 傳送通知",
       "none": "iPhone 上的 App 傳送通知後會顯示在這裡。",
       "try": "試試看：請 iPhone 上的 Siri 設定一個 5 秒的計時器。每個 App 傳送通知後都會顯示在這裡。"
     },
     "previews": "顯示預覽",
-    "forget": "忘記這支 iPhone",
-    "forgetTitle": "要忘記「{name}」嗎？",
-    "forgetBody": "它的通知將不再出現在這裡。若要再次使用，請重新配對。另外請在 iPhone 的「設定 › 藍牙」中點一下這台電腦旁的 ⓘ，然後點一下「忘記此裝置」。",
-    "forgetAction": "忘記裝置",
-    "bluetoothOn": "打開藍牙",
     "replyHint": "直接在通知中回覆訊息。首次使用時，請在 iPhone 上打開「設定 › 藍牙」，點一下這台電腦旁的 ⓘ，然後打開「顯示通知」。"
   },
   "reply": {

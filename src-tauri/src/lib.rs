@@ -53,15 +53,11 @@ mod mount_photos;
 mod notes_cmds;
 mod outbox;
 mod phone;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(target_os = "linux")]
 mod phone_icons;
-#[cfg(any(target_os = "linux", windows))]
-mod phone_inbox;
 #[cfg(target_os = "linux")]
 mod phone_media;
-#[cfg(windows)]
-mod phone_media_win;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(target_os = "linux")]
 mod phone_reply;
 mod photo_cache;
 mod photos;
@@ -3493,7 +3489,7 @@ struct Reach {
 
 /// The hosts reached for the iPhone's apps' icons, while the iPhone is on.
 fn iphone_reach() -> Vec<&'static str> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(target_os = "linux")]
     if phone::phone_view().enabled {
         return phone_icons::HOSTS.to_vec();
     }
@@ -8722,14 +8718,11 @@ macro_rules! with_commands {
                 reminders_cmds::reminder_sections_order,
                 phone::phone_view,
                 phone::phone_set_enabled,
-                phone::phone_inbox_set_enabled,
                 phone::phone_apps,
                 phone::phone_set_previews,
                 phone::phone_reply_info,
                 phone::phone_reply_send,
                 phone::phone_reply_close,
-                phone::phone_forget,
-                phone::phone_bluetooth_on,
                 phone::phone_app_set_allowed,
                 phone::phone_pair,
                 phone::phone_cancel_pair,
@@ -9408,14 +9401,6 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
             alerts::spawn_events(app.handle().clone());
             // The iPhone's notifications, when the person turned them on (phone.rs).
             phone::resume(app.handle());
-            // Files from the iPhone, when turned on (phone_inbox.rs).
-            #[cfg(any(target_os = "linux", windows))]
-            {
-                let handle = app.handle().clone();
-                if phone::proven::files() {
-                    tauri::async_runtime::spawn(async move { phone_inbox::resume(&handle).await });
-                }
-            }
             backup::init(app.handle());
             #[cfg(windows)]
             {

@@ -166,7 +166,7 @@ def tile_of(img, size):
     ys, xs = np.where(a > 8)
     return resize(img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)), size)
 save(tile_of(logo, 256), f"{ICONS}/notify.png")
-for name in ("notes", "reminders", "calendar", "contacts", "drive", "photos", "send"):
+for name in ("notes", "reminders", "calendar", "contacts", "photos", "send"):
     save(tile_of(load(name), 256), f"{ICONS}/notify-{name}.png")
 
 # Android: the adaptive icon is 108 dp square and its mask keeps a 66 dp circle whole, so the

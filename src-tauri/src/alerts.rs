@@ -69,19 +69,17 @@ pub enum Sender {
     Reminders,
     Calendar,
     Contacts,
-    Drive,
     Photos,
     Send,
 }
 
 impl Sender {
-    const ALL: [Sender; 8] = [
+    const ALL: [Sender; 7] = [
         Sender::Skykeep,
         Sender::Notes,
         Sender::Reminders,
         Sender::Calendar,
         Sender::Contacts,
-        Sender::Drive,
         Sender::Photos,
         Sender::Send,
     ];
@@ -109,10 +107,6 @@ impl Sender {
                 "quince-alert-contacts.png",
                 include_bytes!("../icons/notify-contacts.png"),
             ),
-            Sender::Drive => (
-                "quince-alert-drive.png",
-                include_bytes!("../icons/notify-drive.png"),
-            ),
             Sender::Photos => (
                 "quince-alert-photos.png",
                 include_bytes!("../icons/notify-photos.png"),
@@ -133,7 +127,6 @@ impl Sender {
             Sender::Reminders => "Skykeep Reminders",
             Sender::Calendar => "Skykeep Calendar",
             Sender::Contacts => "Skykeep Contacts",
-            Sender::Drive => "Skykeep Drive",
             Sender::Photos => "Skykeep Photos",
             Sender::Send => "Send to iPhone",
         }
@@ -149,7 +142,6 @@ impl Sender {
             Sender::Reminders => "Reminders",
             Sender::Calendar => "Calendar",
             Sender::Contacts => "Contacts",
-            Sender::Drive => "Drive",
             Sender::Photos => "Photos",
             Sender::Send => "SendToiPhone",
         };
@@ -626,86 +618,6 @@ fn notice(app: &AppHandle, from: Sender, opens: Click, title: &str, body: &str) 
     });
 }
 
-/// A notice from `from` that does something when pressed: a click on it, or one of `buttons`
-/// (key, label), gives `answer` the key ("default" for the click). A picture beside the words
-/// when there is one (a received photo). Linux: the server's own buttons, answered here.
-/// Windows: each press opens the address `uri` makes of its key, which reaches the copy
-/// running through its command line (intake.rs), so `answer` is not called there.
-#[cfg(any(target_os = "linux", windows))]
-#[allow(clippy::too_many_arguments)]
-pub fn tell_acting(
-    app: &AppHandle,
-    from: Sender,
-    title: &str,
-    body: &str,
-    picture: Option<&std::path::Path>,
-    buttons: &[(&'static str, &'static str)],
-    uri: &dyn Fn(&str) -> String,
-    answer: impl FnOnce(&AppHandle, &str) + Send + 'static,
-) {
-    let icon = icon_path(app, from);
-    let picture = picture.map(|p| p.to_string_lossy().into_owned());
-    #[cfg(target_os = "linux")]
-    {
-        let _ = uri;
-        let (app, title, body) = (app.clone(), title.to_string(), body.to_string());
-        let buttons = buttons.to_vec();
-        std::thread::spawn(move || {
-            let mut actions = vec![("default", words::OPEN.get())];
-            actions.extend(buttons);
-            let notice = crate::notices::Notice {
-                app_name: from.name(),
-                summary: &title,
-                body: &body,
-                icon: icon.unwrap_or("quince"),
-                actions,
-                category: Some("transfer.complete"),
-                desktop_entry: Some(from.desktop_entry(&app.config().identifier)),
-                sound: crate::notices::Sound::Default,
-                resident: false,
-                hears_dismissal: false,
-                image: picture.as_deref(),
-            };
-            let pressed = app.clone();
-            crate::notices::show(&notice, move |action| answer(&pressed, action));
-        });
-    }
-    #[cfg(windows)]
-    {
-        let _ = answer;
-        let mut actions = String::new();
-        for (key, label) in buttons {
-            actions.push_str(&format!(
-                r#"<action content="{}" activationType="protocol" arguments="{}"/>"#,
-                attr(label),
-                attr(&uri(key))
-            ));
-        }
-        let xml = format!(
-            concat!(
-                r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric">"#,
-                r#"{}<text>{}</text><text>{}</text>{}</binding></visual><audio silent="true"/>"#,
-                r#"<actions>{}</actions></toast>"#
-            ),
-            attr(&uri("default")),
-            toast_logo(icon, from),
-            attr(title),
-            attr(body),
-            picture.map_or_else(String::new, |p| format!(
-                r#"<image src="file:///{}"/>"#,
-                attr(&p.replace('\\', "/"))
-            )),
-            actions,
-        );
-        let id = crate::taskbar::own_id(&app.config().identifier);
-        std::thread::spawn(move || {
-            if let Err(e) = windows_toast::show_plain(&xml, &id) {
-                quiet!("a notice could not be shown: {e}");
-            }
-        });
-    }
-}
-
 /// `text` as a notification shows it whatever it holds: where the server reads markup in a
 /// body (`body-markup`: dunst, KDE, GNOME), `&`, `<` and `>` are written as entities, so
 /// text another program chose is shown as text and never drawn or followed as markup.
@@ -762,7 +674,6 @@ pub fn ask(
         sound: crate::notices::Sound::Default,
         resident: true,
         hears_dismissal: false,
-        image: None,
     };
     let id = crate::notices::show(&notice, answer)?;
     Some((id, crate::notices::server()?))
@@ -810,7 +721,6 @@ fn plain_notice<'a>(
         sound: crate::notices::Sound::Default,
         resident: false,
         hears_dismissal: false,
-        image: None,
     }
 }
 
@@ -1226,7 +1136,6 @@ fn reminder_notice<'a>(
         sound: chime(),
         resident: true,
         hears_dismissal: false,
-        image: None,
     }
 }
 
@@ -1250,7 +1159,6 @@ fn event_notice<'a>(
         sound: chime(),
         resident: true,
         hears_dismissal: false,
-        image: None,
     }
 }
 
@@ -1723,7 +1631,6 @@ mod tests {
             (Sender::Reminders, "notify-reminders"),
             (Sender::Calendar, "notify-calendar"),
             (Sender::Contacts, "notify-contacts"),
-            (Sender::Drive, "notify-drive"),
             (Sender::Photos, "notify-photos"),
             (Sender::Send, "notify-send"),
         ];

@@ -2443,26 +2443,15 @@
       "connecting": "Connexion…",
       "needsSharing": "Sur votre iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Partager les notifications système.",
       "live": "Notifications reçues",
-      "recovering": "Réinitialisation du Bluetooth…",
-      "pairingWindows": "Dans les paramètres Bluetooth ouverts, choisissez Ajouter un appareil › Bluetooth, puis votre iPhone, avec Réglages › Bluetooth ouvert sur celui-ci. Confirmez le code sur les deux."
+      "recovering": "Réinitialisation du Bluetooth…"
     },
     "snapConnect": "Skykeep installé depuis le Snap Store a besoin de l’autorisation d’utiliser le Bluetooth. Exécutez ceci une fois dans un terminal, puis réactivez cette option :",
-    "inbox": {
-      "title": "Fichiers de l’iPhone",
-      "stepSave": "Sur l’iPhone, touchez Partager, puis Enregistrer dans Fichiers, et choisissez iCloud Drive › {folder}.",
-      "stepArrive": "En quelques secondes il est ici dans Téléchargements, et quitte iCloud Drive. Les photos de Photos iCloud arrivent seules dans Photos."
-    },
     "apps": {
       "title": "Autoriser les notifications de",
       "none": "Les apps de votre iPhone apparaissent ici dès qu’elles ont envoyé une notification.",
       "try": "Essayez : demandez à Siri sur l’iPhone un minuteur de 5 secondes. Chaque app apparaît ici dès qu’elle a envoyé une notification."
     },
     "previews": "Afficher les aperçus",
-    "forget": "Oublier cet iPhone",
-    "forgetTitle": "Oublier « {name} » ?",
-    "forgetBody": "Ses notifications n’arriveront plus ici. Pour l’utiliser à nouveau, jumelez-le de nouveau. Sur l’iPhone, touchez aussi ⓘ à côté de cet ordinateur dans Réglages › Bluetooth, puis Oublier cet appareil.",
-    "forgetAction": "Oublier l’appareil",
-    "bluetoothOn": "Activer le Bluetooth",
     "replyHint": "Répondez à un message depuis sa notification. La première fois, sur l’iPhone, ouvrez Réglages › Bluetooth, touchez ⓘ à côté de cet ordinateur et activez Afficher les notifications."
   },
   "reply": {
