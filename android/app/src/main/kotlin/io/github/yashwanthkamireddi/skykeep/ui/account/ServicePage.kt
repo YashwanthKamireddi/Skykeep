@@ -36,9 +36,9 @@ import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
-import io.github.yashwanthkamireddi.skykeep.ui.openApp
 import io.github.yashwanthkamireddi.skykeep.ui.shell.LocalShell
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.shell.Tab
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Shell
 import io.github.yashwanthkamireddi.skykeep.ui.shell.ago
 import io.github.yashwanthkamireddi.skykeep.ui.shell.rememberMinute
@@ -53,8 +53,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Account › iCloud › a service: how its sync stands (when it last worked, what it counted, Apple's
- * reason if the last one failed) with Sync Now; for Contacts and Calendar, which live in the
- * phone's own apps, also their switch, Open, and access.
+ * reason if the last one failed) with Sync Now; for Contacts and Calendar, which Android's own
+ * apps show as well, also their switch, Open (in Skykeep), and access.
  */
 @Composable
 fun ServicePage(authority: String, nav: Nav) {
@@ -156,7 +156,7 @@ private fun ContactsPage(shell: Shell, nav: Nav) {
             SyncSwitch(account, ContactsContract.AUTHORITY)
           }
         }
-        row { ListRow(stringResource(R.string.main_open_contacts), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = true) }) }
+        row { ListRow(stringResource(R.string.main_open_contacts), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { shell.show(Tab.Contacts) }) }
       }
       // Kept: a contact made in another account never reaches iCloud, and nothing else says so.
       GroupFooter(stringResource(R.string.main_contacts_new_account))
@@ -187,7 +187,7 @@ private fun CalendarPage(shell: Shell, nav: Nav) {
     item {
       InsetGroup {
         if (allowed) row { ListRow(stringResource(R.string.main_sync_calendars)) { SyncSwitch(account, CalendarContract.AUTHORITY) } }
-        row { ListRow(stringResource(R.string.main_open_calendar), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { openApp(context, contacts = false) }) }
+        row { ListRow(stringResource(R.string.main_open_calendar), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { shell.show(Tab.Calendar) }) }
       }
     }
     if (allowed) {

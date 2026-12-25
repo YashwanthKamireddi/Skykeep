@@ -248,7 +248,11 @@ How each service lands on the phone:
   refused; refusals are kept, as on the desktop, in Settings' Not Sent with Try Again and
   Discard (`Account::outbox_refused`). Contacts is then read only when Apple's tokens say the
   book changed; Calendar's span is read, and Apple's answer for each sent event is written
-  into its row wherever it falls.
+  into its row wherever it falls. Skykeep's own Calendar and Contacts screens (`ui/calendar/`,
+  `ui/contacts/`) read and write those same rows for the Skykeep account, as any calendar or
+  contacts app does; what a row has no column for (an occurrence's alerts and repeat, "All
+  Future Events") is kept on it in `SYNC_DATA6` (`sync/EventExtras.kt`) until it is sent, and
+  the editor asks Apple for an event's repeat and alerts (`Account::event_extras`).
 - **Notes, Reminders and Photos** live in the engine's library and use the desktop's own
   `quince-sync` code. Their adapters (`NotesSync.kt`, `RemindersSync.kt`, `PhotosSync.kt`)
   store nothing; they give Android a schedule and run an engine pass (`quince_sync::pass`, as

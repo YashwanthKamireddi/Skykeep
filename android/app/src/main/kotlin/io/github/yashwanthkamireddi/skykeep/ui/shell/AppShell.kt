@@ -71,6 +71,8 @@ import io.github.yashwanthkamireddi.skykeep.ui.account.PhotosSettingsPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.PrivacyPage
 import io.github.yashwanthkamireddi.skykeep.ui.account.ServicePage
 import io.github.yashwanthkamireddi.skykeep.ui.search.SearchScreen
+import io.github.yashwanthkamireddi.skykeep.ui.calendar.CalendarPage
+import io.github.yashwanthkamireddi.skykeep.ui.contacts.ContactsPage
 import androidx.activity.compose.BackHandler
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalBottomBar
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalFullScreen
@@ -129,7 +131,22 @@ class Nav internal constructor(
   }
   /** Another tab shown, as it was left. */
   fun show(tab: Tab) = tabs(tab)
+
+  /** Back from this page and the [levels] − 1 pages under it (an event deleted in its editor closes its detail too). */
+  fun backOut(levels: Int) {
+    val at = stack.lastIndexOf(key) - (levels - 1)
+    if (at > 0) {
+      while (stack.size > at) stack.removeAt(stack.lastIndex)
+      popped(key)
+    }
+  }
 }
+
+/**
+ * Back from Contacts' root on a phone, where Contacts has no place on the bar: to the tab it was
+ * opened from (Account's Contacts row). Null where Contacts is a tab of the rail.
+ */
+internal val LocalOffBarBack = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 /** The tab the app was last left on: it opens there again, as each iPhone app reopens where it was. */
 private fun lastTab(context: Context): Tab =
@@ -143,12 +160,13 @@ private fun keepTab(context: Context, tab: Tab) =
 private val RAIL_FROM = 600.dp
 
 /**
- * Skykeep once set up: four apps on a floating bar (a rail on a wide window), each with its own
- * back stack that keeps its place while another is shown, Search at the bar's end (a place of its
- * own, its results opening in their tabs, Back from one returning to it), and the account
- * behind the avatar on every tab's root. The using of Contacts and Calendar happens in the phone's
- * own apps; their settings are in Account. Opens on the tab last used; `start` sets it (the
- * screenshot tests). `link` is a widget's, an alert's or a shortcut's destination (DeepLink.kt).
+ * Skykeep once set up: five apps on a floating bar (all six, Contacts too, on a wide window's
+ * rail), each with its own back stack that keeps its place while another is shown, Search at the
+ * bar's end (a place of its own, its results opening in their tabs, Back from one returning to
+ * it), and the account behind the avatar on every tab's root. On a phone Contacts opens from
+ * Account and from Search, Back from its root returning where it was opened from. Opens on the
+ * tab last used; `start` sets it (the screenshot tests). `link` is a widget's, an alert's or a
+ * shortcut's destination (DeepLink.kt).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -174,6 +192,12 @@ fun MainScreens(
   val topTaps = remember { mutableStateMapOf<Tab, Int>() }
   val full = remember { mutableStateOf(false) }
   val hiddenOpen = remember { mutableStateOf(false) }
+  // The tab Contacts was opened from, for its Back on a phone (Contacts has no place on the bar).
+  var beforeContacts by rememberSaveable { mutableStateOf<Tab?>(null) }
+  fun showTab(t: Tab) {
+    if (t == Tab.Contacts && tab != Tab.Contacts) beforeContacts = tab.takeIf { it.onBar }
+    tab = t
+  }
 
   fun reset(t: Tab, to: List<Key>) {
     val stack = stacks.getValue(t)
@@ -191,7 +215,7 @@ fun MainScreens(
     }
     if (t != tab) {
       haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-      tab = t
+      showTab(t)
       return
     }
     // The tab shown tapped again: back to its root, and at the root, to the top (iOS and Material).
@@ -208,7 +232,7 @@ fun MainScreens(
   /** A search's result opened in its tab, on top of where that tab was. */
   fun openFound(t: Tab, k: Key) {
     searching = false
-    tab = t
+    showTab(t)
     stacks.getValue(t).let { if (it.lastOrNull() != k) it.add(k) }
     fromSearch = t to k
   }
@@ -295,7 +319,7 @@ fun MainScreens(
     avatarColours = MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
     hiddenOpen = hiddenOpen, syncAll = ::syncAll, signIn = onSignedOut, signedOut = onSignedOut,
     push = { k -> stacks.getValue(tab).let { if (it.lastOrNull() != k) it.add(k) } },
-    show = { tab = it },
+    show = ::showTab,
   )
 
   // Each tab's pages, decorated to keep their state (scroll, search, what is typed) while another
@@ -310,7 +334,7 @@ fun MainScreens(
         val key = k as Key
         val pane = paneOf(stack, key)
         NavEntry<NavKey>(k, metadata = paneMetadata(pane, widths)) {
-          val nav = remember(stack, key) { Nav(stack, key, popped = { k -> popped(t, k) }, replaced = { k -> replaced(t, k) }) { tab = it } }
+          val nav = remember(stack, key) { Nav(stack, key, popped = { k -> popped(t, k) }, replaced = { k -> replaced(t, k) }) { showTab(it) } }
           val above = stack.getOrNull(stack.lastIndexOf(key) + 1) as? Key
           Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             PaneFrame(pane, above) {
@@ -350,7 +374,10 @@ fun MainScreens(
           // row scrolls fully clear of the bar and nothing is ever left under it.
           val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
           val barSpace = if (full.value || wide) 0.dp else BAR_HEIGHT + BAR_MARGIN + nav + 8.dp
-          CompositionLocalProvider(LocalBottomBar provides barSpace) {
+          // Contacts on a phone: its root's Back returns to where it was opened from.
+          val offBar = if (!wide && tab == Tab.Contacts) ({ showTab(beforeContacts ?: Tab.Notes) }) else null
+          BackHandler(enabled = offBar != null && !searching && stacks.getValue(Tab.Contacts).size == 1) { offBar?.invoke() }
+          CompositionLocalProvider(LocalBottomBar provides barSpace, LocalOffBarBack provides offBar) {
             // Tabs change in place with a short fade, each back where it was left; Search (null)
             // in place of them.
             Crossfade(tab.takeUnless { searching }, animationSpec = fading(Motion.effectsDefault()), label = "tab") { shown ->
@@ -408,6 +435,8 @@ private fun Page(engine: AccountInterface, key: Key, nav: Nav) {
     Key.PhotosHome, is Key.PhotosPlace -> PhotosPage(engine, key, nav)
     Key.PhotosCollections -> PhotosCollectionsPage(engine, nav)
     Key.DriveHome, is Key.DriveFolder -> DrivePage(engine, key, nav)
+    Key.CalendarHome, is Key.CalendarEvent, is Key.EventEdit -> CalendarPage(engine, key, nav)
+    Key.ContactsHome, is Key.Contact -> ContactsPage(key, nav)
     Key.Account -> AccountPage(nav)
     is Key.Service -> ServicePage(key.authority, nav)
     Key.PhotosSettings -> PhotosSettingsPage(nav)

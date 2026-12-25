@@ -41,7 +41,8 @@ internal object PhoneSearch {
     // The longest word narrows the read; every word is then checked here.
     context.contentResolver.query(
       Data.CONTENT_URI,
-      arrayOf(Data.CONTACT_ID, Data.LOOKUP_KEY, Data.DISPLAY_NAME, Data.MIMETYPE, Data.DATA1),
+      // By the Skykeep account's own card (its raw contact), which Contacts opens inside Skykeep.
+      arrayOf(Data.RAW_CONTACT_ID, Data.LOOKUP_KEY, Data.DISPLAY_NAME, Data.MIMETYPE, Data.DATA1),
       "${RawContacts.ACCOUNT_TYPE}=? AND ${RawContacts.ACCOUNT_NAME}=? AND ${Data.MIMETYPE} IN (?,?,?) AND " +
         "(${Data.DISPLAY_NAME} LIKE ? ESCAPE '\\' OR ${Data.DATA1} LIKE ? ESCAPE '\\'" + (if (byPhone) " OR ${Data.MIMETYPE}=?" else "") + ")",
       arrayOf(account.type, account.name, StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE, like(longest), like(longest)) +
@@ -104,16 +105,4 @@ internal object PhoneSearch {
     }
     return Found(SearchApp.Calendar, rows.size, hits)
   }
-
-  /** A contact found, opened in the phone's Contacts app. */
-  fun openContact(hit: Hit) =
-    android.content.Intent(android.content.Intent.ACTION_VIEW, ContactsContract.Contacts.getLookupUri(hit.id.toLong(), hit.within.orEmpty()))
-
-  /** An event found, opened in the phone's Calendar app at its time. */
-  fun openEvent(hit: Hit) =
-    android.content.Intent(android.content.Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, hit.id.toLong()))
-      .apply {
-        hit.at?.let { putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, it * 1000) }
-        hit.end?.let { putExtra(CalendarContract.EXTRA_EVENT_END_TIME, it * 1000) }
-      }
 }

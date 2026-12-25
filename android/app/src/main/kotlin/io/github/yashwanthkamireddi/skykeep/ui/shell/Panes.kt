@@ -32,7 +32,7 @@ import kotlin.math.floor
  * Tablets and open foldables: an app's list and what it opens side by side, as iPad apps and
  * Material's list-detail layout show them. Notes: folders | notes | the note (the folders step
  * aside for the note where only two fit); Reminders: lists | a list; Drive: iCloud Drive | a
- * folder. Each page stays a page on its tab's back stack, so the same stack is a phone's pushes on
+ * folder; Calendar: the calendar | an event; Contacts: everyone | a card. Each page stays a page on its tab's back stack, so the same stack is a phone's pushes on
  * a narrow window and panes on a wide one, and resizing between them keeps what is open, and
  * where each list was scrolled.
  */
@@ -46,8 +46,16 @@ internal enum class Pane { List, Detail, Extra }
  * (from Search, or a shortcut) is the detail beside Notes' folders.
  */
 internal fun paneOf(stack: List<NavKey>, key: Key): Pane? = when (key) {
-  Key.NotesHome, Key.RemindersHome, Key.DriveHome -> Pane.List
-  is Key.NotesFolder, is Key.RemindersList, is Key.DriveFolder -> Pane.Detail
+  Key.NotesHome, Key.RemindersHome, Key.DriveHome, Key.ContactsHome -> Pane.List
+  is Key.NotesFolder, is Key.RemindersList, is Key.DriveFolder, is Key.Contact, is Key.CalendarEvent -> Pane.Detail
+  // The calendar takes the whole window until an event opens beside it: a month squeezed into a
+  // list's width beside a blank pane would show nothing a whole one doesn't.
+  Key.CalendarHome -> if (stack.lastIndexOf(key) in 0 until stack.lastIndex) Pane.List else null
+  // Editing an event takes its place beside the calendar; a new one opens beside it.
+  is Key.EventEdit -> {
+    val at = stack.lastIndexOf(key).let { if (it < 0) stack.size else it }
+    if ((0 until at).any { stack[it] is Key.CalendarEvent }) Pane.Extra else Pane.Detail
+  }
   is Key.Note -> {
     val at = stack.lastIndexOf(key).let { if (it < 0) stack.size else it }
     if ((0 until at).any { stack[it] is Key.NotesFolder }) Pane.Extra else Pane.Detail

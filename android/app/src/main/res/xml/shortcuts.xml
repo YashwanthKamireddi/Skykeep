@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press Skykeep's icon: New Note, New Reminder, Search, as an iPhone's Home Screen offers
+<!-- Long-press Skykeep's icon: New Note, New Reminder, New Event, Search, as an iPhone's Home Screen offers
      its apps' quick actions. Each opens where it says (MainActivity reads the action; New
      Reminder is the widgets' quick-add sheet). Labels follow the phone's language. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
@@ -20,6 +20,15 @@
             android:action="io.github.yashwanthkamireddi.skykeep.QUICK_ADD_REMINDER"
             android:targetPackage="io.github.yashwanthkamireddi.skykeep"
             android:targetClass="io.github.yashwanthkamireddi.skykeep.widgets.QuickReminderActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_event"
+        android:icon="@drawable/shortcut_new_event"
+        android:shortcutShortLabel="@string/calendar_new_event">
+        <intent
+            android:action="io.github.yashwanthkamireddi.skykeep.NEW_EVENT"
+            android:targetPackage="io.github.yashwanthkamireddi.skykeep"
+            android:targetClass="io.github.yashwanthkamireddi.skykeep.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="search"

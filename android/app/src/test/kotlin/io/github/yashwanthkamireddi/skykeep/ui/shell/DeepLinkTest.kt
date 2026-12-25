@@ -58,6 +58,12 @@ class DeepLinkTest {
     assertEquals(listOf(Key.NotesHome, Key.NotesFolder(null, ""), Key.Note(null, null, ask = 7)), link.stack)
   }
 
+  @Test fun newEventOpensANewEventTodayOverTheCalendar() {
+    val link = read(Intent(context, MainActivity::class.java).setAction(SHORTCUT_NEW_EVENT))!!
+    assertEquals(Tab.Calendar, link.tab)
+    assertEquals(listOf(Key.CalendarHome, Key.EventEdit(day = java.time.LocalDate.now().toEpochDay(), ask = 7)), link.stack)
+  }
+
   @Test fun searchOpensTheSearchOfEverything() {
     val link = read(Intent(context, MainActivity::class.java).setAction(SHORTCUT_SEARCH_NOTES))!!
     assertNull(link.tab)

@@ -25,6 +25,8 @@ MAP = {  # drawable: Lucide icon
   "ic_heart_fill": "heart", "ic_link": "link",
   "ic_list_checks": "list-checks", "ic_list_ordered": "list-ordered",
   "ic_indent": "list-indent-increase", "ic_outdent": "list-indent-decrease",
+  "ic_phone": "phone", "ic_message": "message-circle", "ic_mail": "mail",
+  "ic_add_field": "circle-plus", "ic_remove_field": "circle-minus", "ic_users": "users",
 }
 # Drawn filled as well as stroked: a favourite's heart, set apart from the outline.
 FILLED = {"ic_heart_fill"}

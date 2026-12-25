@@ -279,13 +279,3 @@ private suspend fun makePhoneAccount(context: Context): android.accounts.Account
   val tag = engine.accountTag() ?: return@withContext null
   ensureAccount(context, engine.appleId() ?: "iCloud", tag)
 }
-
-/** The phone's own Contacts or Calendar app. */
-fun openApp(context: Context, contacts: Boolean) {
-  val intent = if (contacts) {
-    Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
-  } else {
-    Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build())
-  }
-  runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-}

@@ -478,7 +478,7 @@ mod pass;
 mod photos;
 mod reminders;
 mod search;
-pub use calendar::{CalendarSent, PhoneEvent};
+pub use calendar::{CalendarSent, EventExtras, EventScope, PhoneEvent};
 pub use contacts::{AccountProfile, Address, BookRead, PhoneCard, PhoneList, SendState, Settled};
 pub use drive::DItem;
 pub use notes::{NDoc, NFolder, NFormat, NItem, NMark, NSpan, NSync};
