@@ -94,7 +94,7 @@
     border: 1px solid CanvasText;
   }
   .field-group input, .search-field input { border: 0; }
-  :is(.source-row, .note-row, .contact-row, .rx-tile, .rx-tag-chip, .segment, .px-source, .crumb):is([aria-current="true"], [aria-selected="true"], [aria-pressed="true"], .is-at), :is(.row-menu-item, .picker-option, [role="option"], [role="menuitem"], [role="menuitemradio"]):is(.is-active, .is-at, [aria-selected="true"]), :is(.drive-row, .cx-day).is-selected, :is(.icon-button, .tool):is([aria-pressed="true"], .is-on) {
+  :is(.source-row, .note-row, .contact-row, .rx-tile, .rx-tag-chip, .segment, .px-source, .crumb):is([aria-current="true"], [aria-selected="true"], [aria-pressed="true"], .is-at), :is(.row-menu-item, [role="option"], [role="menuitem"], [role="menuitemradio"]):is(.is-active, .is-at, [aria-selected="true"]), :is(.drive-row, .cx-day).is-selected, :is(.icon-button, .tool):is([aria-pressed="true"], .is-on) {
     background: Highlight;
     color: HighlightText;
   }
@@ -105,7 +105,7 @@
   /* Floating surfaces, the sidebar and toolbar capsules: shadows are dropped, so an edge. */
 
   /* What is chosen: the system's highlight, as a native list draws it. */
-  :is(.row-menu-item, .picker-option, [role="option"], [role="menuitem"], [role="menuitemradio"]):is(.is-active, .is-at, [aria-selected="true"]), :is(.drive-row, .cx-day).is-selected, :is(.icon-button, .tool):is([aria-pressed="true"], .is-on) {
+  :is(.row-menu-item, [role="option"], [role="menuitem"], [role="menuitemradio"]):is(.is-active, .is-at, [aria-selected="true"]), :is(.drive-row, .cx-day).is-selected, :is(.icon-button, .tool):is([aria-pressed="true"], .is-on) {
     background: Highlight;
     color: HighlightText;
   }

@@ -1857,7 +1857,7 @@ export const davApi = {
 export type DavBook = { guid: string; account: string; title: string };
 
 /** The iPhone on this computer (src-tauri/src/phone.rs): its notifications over Bluetooth. */
-export type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
+type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
 export type PhoneView = {
   supported: boolean;
   enabled: boolean;

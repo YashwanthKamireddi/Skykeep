@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancelar",
     "done": "OK",
-    "save": "Guardar",
     "delete": "Eliminar",
     "open": "Abrir",
     "close": "Cerrar",
@@ -16,7 +15,6 @@
     "none": "Ninguno",
     "somethingWentWrong": "Algo ha fallado. Vuelve a intentarlo.",
     "checkingSession": "Comprobando la sesión…",
-    "updateNow": "Actualizar ahora",
     "updating": "Actualizando…",
     "loading": "Cargando…",
     "clearSearch": "Borrar búsqueda",
@@ -37,7 +35,6 @@
     "settings": "Ajustes"
   },
   "account": {
-    "settings": "Ajustes",
     "notSaved": "Inicio de sesión no guardado",
     "notKeptNotice": "Has iniciado sesión hasta que se cierre Skykeep: inicia un llavero del sistema (GNOME Keyring o KWallet) para mantener la sesión iniciada.",
     "appleSignedOut": "Apple ha cerrado tu sesión.",
@@ -58,11 +55,8 @@
     "checkedYesterday": "Comprobado ayer",
     "checkedDaysAgo": "Comprobado hace {count} días",
     "syncing": "Sincronizando…",
-    "someThingsFailed": "Algunos datos no se han actualizado",
-    "notAvailable": "No disponible",
     "appUpdating": "Actualizando {name}…",
     "appFailed": "No se pudo actualizar {name}: {reason}",
-    "appUnavailable": "{name} no está disponible",
     "didntUpdate": "No se ha actualizado",
     "photosPreparing": "Apple aún está preparando tu fototeca. Aparecerá aquí cuando esté lista."
   },

@@ -13,9 +13,7 @@
  * (`data-click="single"`) for the stylesheets' pointers, and read by the screens at the moment
  * of a click, so no row draws again when it changes.
  */
-import { onWindows } from "./platform.ts";
-
-export type OpenWith = "auto" | "single" | "double";
+type OpenWith = "auto" | "single" | "double";
 const KEY = "skykeep.openWith";
 
 const read = () => {
@@ -26,16 +24,13 @@ const read = () => {
   }
 };
 
-export const storedOpenWith = (): OpenWith => {
+const storedOpenWith = (): OpenWith => {
   const v = read();
   return v === "single" || v === "double" ? v : "auto";
 };
 
 /** The desktop's own setting as last heard: one click opens, two do, or it has none (null). */
 let system: boolean | null = null;
-export const systemSingleClick = (): boolean | null => system;
-/** Where the desktop's setting lives, for Settings' hint. */
-export const systemName = (): "windows" | "plasma" => (onWindows ? "windows" : "plasma");
 
 /** Whether one click opens an item, as chosen (or as the desktop has it, with Automatic). */
 const singleClick = (): boolean => {
@@ -43,28 +38,10 @@ const singleClick = (): boolean => {
   return chosen === "single" || (chosen === "auto" && system === true);
 };
 
-const heard = new Set<() => void>();
-/** Told whenever the mode or the desktop's setting changes; answers a function to stop. */
-export function onClicks(fn: () => void): () => void {
-  heard.add(fn);
-  return () => heard.delete(fn);
-}
-
 export function applyClicks() {
   const root = document.documentElement;
   if (singleClick()) root.dataset.click = "single";
   else delete root.dataset.click;
-  for (const fn of heard) fn();
-}
-
-export function setOpenWith(choice: OpenWith) {
-  try {
-    if (choice === "auto") window.localStorage.removeItem(KEY);
-    else window.localStorage.setItem(KEY, choice);
-  } catch {
-    // Applies in this window for now.
-  }
-  applyClicks();
 }
 
 /**

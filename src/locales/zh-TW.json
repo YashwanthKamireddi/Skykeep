@@ -2,7 +2,6 @@
   "common": {
     "cancel": "取消",
     "done": "完成",
-    "save": "儲存",
     "delete": "刪除",
     "open": "打開",
     "close": "關閉",
@@ -16,7 +15,6 @@
     "none": "無",
     "somethingWentWrong": "發生錯誤。請再試一次。",
     "checkingSession": "正在檢查你的工作階段…",
-    "updateNow": "立即更新",
     "updating": "正在更新…",
     "loading": "正在載入…",
     "clearSearch": "清除搜尋",
@@ -37,7 +35,6 @@
     "settings": "設定"
   },
   "account": {
-    "settings": "設定",
     "notSaved": "未儲存登入資訊",
     "notKeptNotice": "登入狀態只會維持到 Skykeep 關閉為止：請啟動系統鑰匙圈（GNOME Keyring 或 KWallet）以保持登入。",
     "appleSignedOut": "Apple 已將你登出。",
@@ -58,11 +55,8 @@
     "checkedYesterday": "昨天檢查",
     "checkedDaysAgo": "{count} 天前檢查",
     "syncing": "正在同步…",
-    "someThingsFailed": "部分項目未更新",
-    "notAvailable": "無法使用",
     "appUpdating": "正在更新{name}…",
     "appFailed": "{name}無法更新：{reason}",
-    "appUnavailable": "{name}無法使用",
     "didntUpdate": "未能更新",
     "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。"
   },

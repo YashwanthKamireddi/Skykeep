@@ -719,4 +719,4 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .notes.is-float > .notes-folders, .notes.is-float > .notes-list,
 .notes.is-float > .notes-folders-edge, .notes.is-float > .notes-list-edge { display: none; }
 .notes.is-float .note-body { display: flex; padding-left: 16px; }
-.notes.is-float .compact-back, .notes.is-float .note-link-back { display: none; }
+.notes.is-float .compact-back { display: none; }
