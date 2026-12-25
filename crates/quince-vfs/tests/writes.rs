@@ -1047,3 +1047,202 @@ fn a_new_file_apple_took_without_answering_is_never_a_copy_of_itself() {
         );
     }
 }
+
+/// What the folder lists, sorted.
+fn listed(root: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Until `done` holds, or `secs` pass.
+fn within(secs: u64, done: impl Fn() -> bool) -> bool {
+    for _ in 0..secs * 10 {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    done()
+}
+
+/// A file deleted while Apple is out of reach, and Skykeep quit before it came back: still
+/// deleted. Written down before `rm` returned, never shown again here, tried past every try
+/// that fails (the quit's own included), and made at Apple once it can be, after the restart.
+/// Held only in memory, it was lost at the quit and the file came back.
+#[test]
+fn a_delete_apple_could_not_take_survives_a_restart() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let notes = world.file(ROOT, "Notes.txt", b"words\n");
+    world.file(ROOT, "Other.txt", b"other\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let root = at.path();
+    *world.refuse.lock().unwrap() = true;
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    std::fs::remove_file(root.join("Notes.txt")).unwrap();
+    assert_eq!(
+        quince_vfs::ops::Ops::count_in(staging.path()),
+        1,
+        "written down before rm returned"
+    );
+    assert_eq!(listed(root), ["Other.txt"]);
+    // Past the settle and a failed try.
+    std::thread::sleep(Duration::from_millis(3000));
+    drop(session);
+    assert_eq!(
+        quince_vfs::ops::Ops::count_in(staging.path()),
+        1,
+        "still waiting after the quit"
+    );
+    assert!(world.names(ROOT).contains(&"Notes.txt".to_string()));
+
+    // Started again, Apple still out of reach for a while: not shown, still tried.
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    assert_eq!(listed(root), ["Other.txt"], "never back here meanwhile");
+    std::thread::sleep(Duration::from_millis(2000));
+    assert_eq!(quince_vfs::ops::Ops::count_in(staging.path()), 1);
+    *world.refuse.lock().unwrap() = false;
+    assert!(
+        within(15, || world
+            .deleted
+            .lock()
+            .unwrap()
+            .contains(&notes.drivewsid)),
+        "deleted at Apple once it could be: {:?}",
+        world.names(ROOT)
+    );
+    assert!(within(5, || quince_vfs::ops::Ops::count_in(staging.path()) == 0));
+    assert_eq!(world.names(ROOT), ["Other.txt"]);
+    assert_eq!(listed(root), ["Other.txt"]);
+    drop(session);
+}
+
+/// Skykeep killed after a delete was written down and before Apple was asked: the next start
+/// sends it, and the file is never shown in between.
+#[test]
+fn a_delete_written_down_before_a_crash_goes_at_the_next_start() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let notes = world.file(ROOT, "Notes.txt", b"words\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    // What the killed run left: the delete on the list, nothing sent.
+    quince_vfs::ops::Ops::open(staging.path()).record(quince_vfs::ops::Op::delete(
+        notes.clone(),
+        ROOT,
+        "Notes.txt",
+    ));
+    let root = at.path();
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    assert!(listed(root).is_empty(), "not shown while it goes");
+    assert!(
+        within(10, || world
+            .deleted
+            .lock()
+            .unwrap()
+            .contains(&notes.drivewsid)),
+        "deleted at Apple"
+    );
+    assert!(within(5, || quince_vfs::ops::Ops::count_in(staging.path()) == 0));
+    drop(session);
+}
+
+/// A save that deletes the file and renames its new version in (KeePass 2's), with the delete
+/// now written down: the new version still goes into the same Apple file, nothing is deleted,
+/// and nothing is left on the list to delete it later.
+#[test]
+fn a_delete_settles_into_the_save_that_takes_its_name() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let db = world.file(ROOT, "Vault.kdbx", b"old\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let root = at.path();
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    assert_eq!(std::fs::read(root.join("Vault.kdbx")).unwrap(), b"old\n");
+    std::fs::write(root.join("Vault.kdbx.tmp"), b"new\n").unwrap();
+    std::fs::remove_file(root.join("Vault.kdbx")).unwrap();
+    std::fs::rename(root.join("Vault.kdbx.tmp"), root.join("Vault.kdbx")).unwrap();
+    assert!(
+        settled(&world, "Vault.kdbx", b"new\n"),
+        "{:?}",
+        world.names(ROOT)
+    );
+    std::thread::sleep(Duration::from_millis(3000));
+    assert_eq!(world.names(ROOT), ["Vault.kdbx"]);
+    assert!(world.deleted.lock().unwrap().is_empty(), "nothing deleted");
+    assert!(
+        world.replaced.lock().unwrap().contains(&db.drivewsid),
+        "written into the same file"
+    );
+    assert_eq!(quince_vfs::ops::Ops::count_in(staging.path()), 0);
+    drop(session);
+}
+
+/// A file made here and deleted before it was ever sent: nothing goes to Apple and nothing is
+/// written down to delete.
+#[test]
+fn a_file_made_and_deleted_before_it_went_leaves_nothing() {
+    if !Path::new("/dev/fuse").exists() {
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let root = at.path();
+    let session = mount(&world, &rt, root, cache.path(), staging.path());
+    std::fs::write(root.join("scratch.txt"), b"x\n").unwrap();
+    std::fs::remove_file(root.join("scratch.txt")).unwrap();
+    assert_eq!(quince_vfs::ops::Ops::count_in(staging.path()), 0);
+    std::thread::sleep(Duration::from_millis(3000));
+    assert!(world.uploads.lock().unwrap().is_empty());
+    assert!(world.deleted.lock().unwrap().is_empty());
+    drop(session);
+}
