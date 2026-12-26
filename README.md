@@ -39,11 +39,11 @@
 
 ## On Android
 
-Notes, Reminders, Photos and iCloud Drive as apps, with your iCloud contacts and calendars inside Android's own Contacts and Calendar.
+Notes, Reminders, Calendar, Photos and iCloud Drive as apps, with your contacts and calendars also in Android's own Contacts and Calendar.
 
 <p align="center">
-  <a href="docs/media/android/home-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/home-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/home-light.webp"><img src="docs/media/android/home-light.webp" width="260" alt="Home: the account and each service syncing"></picture></a>
   <a href="docs/media/android/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/notes-light.webp"><img src="docs/media/android/notes-light.webp" width="260" alt="Notes, pinned first"></picture></a>
+  <a href="docs/media/android/calendar-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/calendar-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/calendar-light.webp"><img src="docs/media/android/calendar-light.webp" width="260" alt="Calendar: the month, with the day's events under it"></picture></a>
   <a href="docs/media/android/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/photos-light.webp"><img src="docs/media/android/photos-light.webp" width="260" alt="The photo library by month"></picture></a>
 </p>
 

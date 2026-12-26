@@ -5,6 +5,7 @@ Every image the top-level `README.md` shows lives here. They're taken from the r
 ```sh
 node .uiverify/readme-shots.mjs                  # every still, the hero and the social preview
 node .uiverify/readme-shots.mjs notes hero       # only those scenes
+PNG=1 OUT=~/shots node .uiverify/readme-shots.mjs   # full 2x PNGs, not scaled down, for posts
 PORT=4330 node .uiverify/readme-shots.mjs        # preview on another port
 ICONS=~/icons node .uiverify/readme-shots.mjs    # a new icon set: ~/icons/<app>.png (LOGO=file.png for the logo)
 POSTER_FONT=path/to/InstrumentSans.ttf node .uiverify/readme-shots.mjs social   # the preview's type
@@ -43,6 +44,6 @@ Needs ImageMagick (and ffmpeg for the opt-in `hero-anim` scene). Each app still 
 
 | File | Shows |
 |---|---|
-| `android/home-light.webp`, `android/home-dark.webp` | Home: the account, each app's sync, the floating tab bar |
+| `android/calendar-light.webp`, `android/calendar-dark.webp` | Calendar: the month, with the day's events under it |
 | `android/notes-light.webp`, `android/notes-dark.webp` | Notes grouped by when they changed, pinned first |
 | `android/photos-light.webp`, `android/photos-dark.webp` | The library by month |

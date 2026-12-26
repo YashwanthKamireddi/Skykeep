@@ -141,6 +141,10 @@ async function open({ scheme = "light", scale = 2, width = WIN.width, height = W
   return { ctx, page };
 }
 
+/** Focus off the lists, where a person's is while reading: a focused list draws its selected row
+ *  in the accent, which nobody sees once they click into the note, card or reminder. */
+const unfocus = (page) => page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+
 /** Until every picture in view is drawn and the fonts are in: never a half-loaded still. */
 async function settled(page, ms = 400) {
   await page.evaluate(() => document.fonts.ready);
@@ -203,6 +207,10 @@ const SCENES = {
     await openScreen(page, "Photos").catch(() => page.locator(".px").first().waitFor({ state: "attached", timeout: 180000 }));
     await page.waitForTimeout(1800);
     await settled(page, 3000);
+    // The library opens at its newest photos, the month before showing through the glass toolbar
+    // above them. The still starts at the top instead, where nothing is under the toolbar.
+    await page.evaluate(() => { const s = document.querySelector(".px-scroll"); if (s) s.scrollTop = 0; });
+    await settled(page, 1200);
   },
   settings: async (page) => {
     await openSettings(page);
@@ -253,6 +261,13 @@ async function sizeOf(png) {
  *  At quality 90 the interface's text is indistinguishable from the PNG at half the bytes,
  *  and the README loads that much sooner. */
 function publish(framed, name) {
+  // PNG=1: the full 2x still, lossless and not scaled down, for posts and press.
+  if (process.env.PNG) {
+    const png = path.join(OUT, `${name}.png`);
+    sh("magick", [framed, "-strip", "-define", "png:compression-level=9", png]);
+    console.log(`${path.relative(ROOT, png)}  ${Math.round(fs.statSync(png).size / 1024)} KB`);
+    return;
+  }
   const webp = path.join(OUT, `${name}.webp`);
   sh("magick", [framed, "-strip", "-filter", "Lanczos", "-resize", `${WIDTH}x`, "-quality", "90", "-define", "webp:method=6", webp]);
   console.log(`${path.relative(ROOT, webp)}  ${Math.round(fs.statSync(webp).size / 1024)} KB`);
@@ -271,6 +286,7 @@ for (const [scene, schemes] of Object.entries(stills)) {
     const tall = scene === "settings" ? { height: 872 } : {};
     const { ctx, page } = await open({ scheme, ...tall, storage: { "quince.drive.view": "grid" } });
     await SCENES[scene](page);
+    await unfocus(page);
     await settled(page);
     const raw = path.join(WORK, `${scene}-${scheme}.raw.png`);
     await page.screenshot({ path: raw });
@@ -467,6 +483,7 @@ async function windowShot(scene, scheme, { width = WIN.width, height = WIN.heigh
   console.log(`window: ${scene} ${scheme} ${width}x${height}`);
   const { ctx, page } = await open({ scheme, width, height, storage: { "quince.drive.view": "grid" } });
   await SCENES[scene](page);
+  await unfocus(page);
   await settled(page);
   const raw = path.join(WORK, `win-${scene}-${scheme}-${width}x${height}.png`);
   await page.screenshot({ path: raw });
@@ -625,6 +642,7 @@ if (want("store")) {
     for (const name of apps) {
       const { ctx, page } = await open({ scheme, scale: 3840 / STORE_WIN.width, ...STORE_WIN });
       await SCENES[name](page);
+      await unfocus(page);
       await settled(page);
       const out = path.join(DIR, `${String(++n).padStart(2, "0")}-${name}-${scheme}.png`);
       await page.screenshot({ path: out });
