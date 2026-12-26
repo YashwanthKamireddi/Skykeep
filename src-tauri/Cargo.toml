@@ -35,7 +35,7 @@ crc32fast = "1.5"
 # Downloads, found before Tauri is up (crash.rs: a start that fails leaves its report there):
 # the same build Tauri resolves its own paths with.
 dirs = "7"
-# The tray is Tauri's on Windows and macOS. On Linux it is ksni's (lib.rs, linux_tray): Tauri's
+# The tray is Tauri's on Windows and macOS. On Linux it is ksni's (tray.rs, linux_tray): Tauri's
 # goes through libayatana-appindicator, which never passes a click on, so a left click could
 # only ever open the menu.
 tauri = { version = "2", features = ["image-png"] }
@@ -150,7 +150,7 @@ ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
 gtk = "0.18"
 gdk = "0.18"
 glib = "0.18"
-# The web views' memory cache sized for an app, not a browser (lib.rs, app_cache): the same
+# The web views' memory cache sized for an app, not a browser (webkit_env.rs, app_cache): the same
 # build wry already compiles, so nothing new is built.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 
