@@ -16,6 +16,8 @@ import coil3.request.ImageRequest
 import coil3.size.Precision
 import coil3.size.Scale
 import io.github.yashwanthkamireddi.skykeep.sync.DriveFiles
+import io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY
+import io.github.yashwanthkamireddi.skykeep.sync.switchedOff
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,10 +46,12 @@ private val FETCHING: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(6)
 /**
  * A photo's picture of [size]: the phone's copy, or fetched once from Apple and kept. A film is
  * fetched on its own ([video]), outside the six, so one long download never holds up the grid.
+ * With Photos switched off in Account, only the phone's copies show: nothing is downloaded.
  */
 internal suspend fun fetched(context: Context, engine: AccountInterface, id: String, size: PSize, video: Boolean = false): File? {
   val file = cached(context, id, size)
   if (file.exists()) return file
+  if (withContext(Dispatchers.IO) { switchedOff(context, PHOTOS_AUTHORITY) }) return null
   // One fetch of a picture at a time (a row asked for ahead and its cell can ask together): the
   // second finds the first's copy.
   return LOCKS[(file.path.hashCode() and Int.MAX_VALUE) % LOCKS.size].withLock {

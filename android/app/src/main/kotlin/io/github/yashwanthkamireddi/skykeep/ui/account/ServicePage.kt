@@ -43,6 +43,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.shell.Shell
 import io.github.yashwanthkamireddi.skykeep.ui.shell.ago
 import io.github.yashwanthkamireddi.skykeep.ui.shell.rememberMinute
 import io.github.yashwanthkamireddi.skykeep.ui.shell.serviceStatus
+import io.github.yashwanthkamireddi.skykeep.ui.setSyncSwitch
 import io.github.yashwanthkamireddi.skykeep.ui.syncOne
 import io.github.yashwanthkamireddi.skykeep.ui.theme.AppTheme
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
@@ -110,7 +111,11 @@ internal fun LazyListScope.health(shell: Shell, authority: String) = item(key = 
     }
     row {
       val account = shell.account
-      ListRow(
+      // Switched off (Account › iCloud): Turn On in place of Sync Now, which would fetch nothing.
+      if (account != null && authority in shell.sync.off) ListRow(
+        stringResource(R.string.main_turn_on), titleColor = MaterialTheme.colorScheme.primary,
+        onClick = { setSyncSwitch(account, authority, true) },
+      ) else ListRow(
         stringResource(R.string.action_sync_now), titleColor = MaterialTheme.colorScheme.primary,
         onClick = if (account != null && authority !in shell.sync.active && shell.online) ({ syncOne(account, authority) }) else null,
       )

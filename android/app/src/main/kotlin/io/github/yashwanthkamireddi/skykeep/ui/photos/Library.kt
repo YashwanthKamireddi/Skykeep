@@ -410,9 +410,10 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
     }
   }
   val picking = selected.isNotEmpty()
-  // Passing trouble (offline, will try again, an approval) said under the library's name in place
-  // of its span; otherwise the span and how many.
-  val ambient = if (root) ambient(PHOTOS_AUTHORITY)?.takeIf { it.second != Tone.Calm } else null
+  // Passing trouble (offline, will try again, an approval), or Photos switched off, said under the
+  // library's name in place of its span; otherwise the span and how many.
+  val turnOn = if (root) io.github.yashwanthkamireddi.skykeep.ui.shell.turnOn(PHOTOS_AUTHORITY) else null
+  val ambient = if (root) ambient(PHOTOS_AUTHORITY)?.takeIf { it.second != Tone.Calm || turnOn != null } else null
   Box(Modifier.fillMaxSize()) {
     // The library pulls down to fetch Photos from iCloud now.
     PullToSync(if (root) PHOTOS_AUTHORITY else null) {
@@ -423,6 +424,7 @@ fun PhotosPage(engine: AccountInterface, key: Key, nav: Nav) {
           listOfNotNull(span(i, stringResource(R.string.photos_span)), pluralStringResource(R.plurals.photos_items, n, n)).joinToString(" · ")
         },
         statusTone = ambient?.second ?: Tone.Calm,
+        statusAction = if (picking) null else turnOn,
         // A selection is left with its close mark, as Photos cancels one; a place goes back to Collections.
         onBack = when {
           picking -> ({ selected = emptySet() })

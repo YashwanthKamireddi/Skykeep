@@ -47,6 +47,8 @@ private class Trigger(context: Context) : AbstractThreadedSyncAdapter(context, t
   override fun onPerformSync(a: Account, e: Bundle, authority: String, p: ContentProviderClient, r: SyncResult) {
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(context)
     if (refuseOthers(context, engine, a, authority)) return
+    // An iCloud app switched off syncs not at all, whoever asks (a pull, a change made, a widget).
+    if (switchedOff(a, authority)) return
     // Android cancelling this sync interrupts the thread, which ends the wait (not the work).
     runCatching {
       runBlocking {

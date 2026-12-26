@@ -541,6 +541,7 @@ private fun Overview(counts: RCounts?, lists: List<RList>, problem: String?, onA
   TitledList(
     title = stringResource(R.string.app_reminders),
     status = ambient?.first, statusTone = ambient?.second ?: Tone.Calm,
+    statusAction = io.github.yashwanthkamireddi.skykeep.ui.shell.turnOn(REMINDERS_AUTHORITY),
     actions = { AccountButton() },
     bottomExtra = if (opened == null) FAB_SPACE else 0.dp,
     footer = { if (opened == null) CreateFab(R.drawable.ic_add, stringResource(R.string.reminders_new_reminder), onNew, Modifier.align(Alignment.BottomEnd)) },

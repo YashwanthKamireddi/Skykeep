@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -55,10 +58,15 @@ fun Tone.colour(): Color = when (this) {
   Tone.Risk -> MaterialTheme.colorScheme.error
 }
 
+/** The one small action a status line may end with, for the state it says ("Sync off" · Turn On). */
+@Immutable
+class StatusAction(val label: String, val onClick: () -> Unit)
+
 /**
  * One line of live state under a title or in a row (a count, Syncing, Will try again): never an
  * explanation. An icon only when it asks something of the person, so the words never rely on the
  * colour alone. A change fades through, and TalkBack hears it politely, without interrupting.
+ * [action], when the state has one, follows the words in the accent.
  */
 @Composable
 fun StatusLine(
@@ -68,6 +76,7 @@ fun StatusLine(
   icon: Int? = null,
   style: TextStyle = MaterialTheme.typography.bodyMedium,
   maxLines: Int = 2,
+  action: StatusAction? = null,
 ) {
   val fade = fading(Motion.effectsSlow<Float>())
   AnimatedContent(
@@ -79,7 +88,13 @@ fun StatusLine(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       val glyph = mark ?: if (t != Tone.Calm) R.drawable.ic_warning else null
       glyph?.let { Icon(painterResource(it), contentDescription = null, tint = t.colour(), modifier = Modifier.size(14.dp)) }
-      Text(said, style = style.tabular, color = t.colour(), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+      Text(said, style = style.tabular, color = t.colour(), maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = if (action != null) Modifier.weight(1f, fill = false) else Modifier)
+      action?.let { a ->
+        Text(
+          a.label, style = style, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+          modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = a.onClick).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+      }
     }
   }
 }

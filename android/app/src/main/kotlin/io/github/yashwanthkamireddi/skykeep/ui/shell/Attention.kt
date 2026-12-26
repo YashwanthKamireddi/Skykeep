@@ -37,8 +37,10 @@ import io.github.yashwanthkamireddi.skykeep.ui.Profile
 import io.github.yashwanthkamireddi.skykeep.ui.SyncView
 import io.github.yashwanthkamireddi.skykeep.ui.kit.AttentionBanner
 import io.github.yashwanthkamireddi.skykeep.ui.kit.SecondaryButton
+import io.github.yashwanthkamireddi.skykeep.ui.kit.StatusAction
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Tone
 import io.github.yashwanthkamireddi.skykeep.ui.kit.colour
+import io.github.yashwanthkamireddi.skykeep.ui.setSyncSwitch
 import io.github.yashwanthkamireddi.skykeep.ui.syncOne
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -133,6 +135,8 @@ internal fun serviceStatus(shell: Shell, authority: String, now: Long): Pair<Str
   val context = LocalContext.current
   val last = shell.sync.last[authority]
   return when {
+    // Switched off: nothing passes or waits, so calm.
+    authority in shell.sync.off -> stringResource(R.string.main_sync_off) to Tone.Calm
     authority in shell.sync.active -> stringResource(R.string.main_syncing) to Tone.Calm
     last == null && shell.sync.busy -> stringResource(R.string.main_setting_up) to Tone.Calm
     last == null -> stringResource(R.string.main_not_synced_yet) to Tone.Calm
@@ -147,14 +151,25 @@ internal fun serviceStatus(shell: Shell, authority: String, now: Long): Pair<Str
 /**
  * The quiet line under a tab root's title, as Mail says "Updated Just Now" under its list: how
  * that app's sync stands, or Offline. `authority` null for Drive, which has no sync of its own
- * (folders are read as they are opened): offline only. Null outside the shell.
+ * (folders are read as they are opened): offline only. An app switched off says so, offline or
+ * not ([turnOn] gives its action). Null outside the shell.
  */
 @Composable
 internal fun ambient(authority: String?): Pair<String, Tone>? {
   val shell = LocalShell.current ?: return null
+  if (authority != null && authority in shell.sync.off) return serviceStatus(shell, authority, 0L)
   if (!shell.online) return stringResource(R.string.status_offline) to Tone.Caution
   authority ?: return null
   return serviceStatus(shell, authority, rememberMinute())
+}
+
+/** Turn On, after "Sync off" in the status line of an iCloud app switched off: it syncs again, at once. */
+@Composable
+internal fun turnOn(authority: String): StatusAction? {
+  val shell = LocalShell.current ?: return null
+  val account = shell.account ?: return null
+  if (authority !in shell.sync.off) return null
+  return StatusAction(stringResource(R.string.main_turn_on)) { setSyncSwitch(account, authority, true) }
 }
 
 /** The app's names for the services Advanced Data Protection holds, by the engine's. */

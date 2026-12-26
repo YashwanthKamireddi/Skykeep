@@ -121,6 +121,8 @@
     <string name="main_up_to_date">Aktuell · %1$s</string>
     <string name="main_sign_in_again">Erneut anmelden</string>
     <string name="main_will_try_again">Neuer Versuch folgt</string>
+    <string name="main_sync_off">Synchronisierung aus</string>
+    <string name="main_turn_on">Einschalten</string>
     <string name="main_just_now">gerade eben</string>
     <string name="main_no_answer">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut.</string>
     <string name="main_no_answer_last">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut. Zuletzt synchronisiert: %1$s.</string>

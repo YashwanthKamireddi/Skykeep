@@ -24,6 +24,31 @@ fun syncEvery(context: Context): Long =
 val SYNCED = listOf(ContactsContract.AUTHORITY, CalendarContract.AUTHORITY, REMINDERS_AUTHORITY, NOTES_AUTHORITY, PHOTOS_AUTHORITY)
 
 /**
+ * iCloud's apps that Skykeep shows itself. Each one's switch (Account › iCloud, or Android's own
+ * account settings: the same setting, syncAutomatically) is the whole of its sync, as on iPhone's
+ * Settings › iCloud: off, nothing of it is fetched or sent, not even when asked for. Its library
+ * stays on the phone as it is, and changes made meanwhile wait in the outbox until it is back on.
+ */
+val ICLOUD_APPS = listOf(NOTES_AUTHORITY, REMINDERS_AUTHORITY, PHOTOS_AUTHORITY)
+
+/**
+ * Whether a pass of `authority` runs. One on the interval only while the account syncs it on its
+ * own (`automatic`, under Android's `master` switch). One asked for (a pull, a change made, Sync
+ * Now) runs too, except for an iCloud app switched off; Contacts and Calendar keep Android's
+ * rule, where a sync asked for runs whatever the switch says.
+ */
+internal fun runs(authority: String, periodic: Boolean, automatic: Boolean, master: Boolean): Boolean =
+  if (periodic) master && automatic else automatic || authority !in ICLOUD_APPS
+
+/** Whether `authority` is an iCloud app the person switched off on `account` ([ICLOUD_APPS]). */
+fun switchedOff(account: Account, authority: String): Boolean =
+  !runs(authority, periodic = false, automatic = ContentResolver.getSyncAutomatically(account, authority), master = true)
+
+/** Whether `authority` is switched off for the signed-in account (false with none). */
+fun switchedOff(context: Context, authority: String): Boolean =
+  currentAccount(context)?.let { switchedOff(it, authority) } ?: false
+
+/**
  * The services that write into the phone's own Contacts and Calendar, and the access each needs.
  * Each syncs only once the person allows it; the others never need anything from the phone.
  */

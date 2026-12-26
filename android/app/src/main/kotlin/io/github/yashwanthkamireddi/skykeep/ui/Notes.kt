@@ -256,6 +256,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       title = title,
       status = if (folder != null && query.isBlank()) pluralStringResource(R.plurals.notes_count, notes.size, notes.size) else ambient?.first,
       statusTone = ambient?.second ?: Tone.Calm,
+      statusAction = if (folder == null) io.github.yashwanthkamireddi.skykeep.ui.shell.turnOn(NOTES_AUTHORITY) else null,
       onBack = if (folder != null) nav::back else null,
       bottomExtra = if (creates) FAB_SPACE else 0.dp,
       actions = {

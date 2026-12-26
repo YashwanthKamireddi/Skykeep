@@ -143,6 +143,8 @@
     <string name="main_up_to_date">Up to date · %1$s</string>
     <string name="main_sign_in_again">Sign in again</string>
     <string name="main_will_try_again">Will try again</string>
+    <string name="main_sync_off">Sync off</string>
+    <string name="main_turn_on">Turn On</string>
     <string name="main_just_now">just now</string>
     <string name="main_no_answer">Apple didn\'t answer. Skykeep will try again on its own.</string>
     <string name="main_no_answer_last">Apple didn\'t answer. Skykeep will try again on its own. Last synced %1$s.</string>
