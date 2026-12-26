@@ -90,6 +90,11 @@ abstract class ScreenShots(private val scheme: String) {
       Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR,
       Manifest.permission.POST_NOTIFICATIONS,
     )
+    // Online, as a phone in use is: Robolectric's network has no internet, and every tab said Offline.
+    val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+    val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+    shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     Outcome.record(app, ContactsContract.AUTHORITY, true, "214 contacts · 2 changed")
     Outcome.record(app, CalendarContract.AUTHORITY, true, "6 calendars, 412 events")
     Outcome.record(app, REMINDERS_AUTHORITY, true, "4 lists, 19 reminders")
