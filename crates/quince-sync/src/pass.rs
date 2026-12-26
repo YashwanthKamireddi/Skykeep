@@ -78,6 +78,9 @@ pub enum Outcome {
     /// Apple is still preparing it (a Photos library just turned on): nothing was read, and
     /// it is looked at again in a while. Not empty, and not failed.
     Preparing,
+    /// Turned off in Settings' Apps Using iCloud (`crate::switch`): not asked for. What is on
+    /// screen is the copy here, and changes made meanwhile wait to be sent.
+    Off,
 }
 
 /// What one service's pass did.
@@ -127,7 +130,7 @@ impl Report {
             kind: match outcome {
                 Outcome::Paused => Some(Kind::Paused),
                 Outcome::Preparing => Some(Kind::Preparing),
-                Outcome::Ok | Outcome::Unavailable | Outcome::Failed => None,
+                Outcome::Ok | Outcome::Unavailable | Outcome::Failed | Outcome::Off => None,
             },
             params: Params::new(),
             last_synced_at: None,
@@ -324,6 +327,25 @@ pub async fn paused(service: &'static str, data: &LibraryLock) -> Report {
             .flatten(),
         ..Report::of(service, Outcome::Paused, Some(PAUSED_WORDS.into()))
     }
+}
+
+/// A pass's first question: whether `service` is switched off in Settings (`crate::switch`).
+/// Off, the report says so — with when it last synced — and the pass asks Apple nothing; on,
+/// `None`, and the pass goes ahead.
+pub async fn switched_off(service: &'static str, data: &LibraryLock) -> Option<Report> {
+    let (on, last_synced_at) = data
+        .read(|library| {
+            Ok((
+                crate::switch::on(library, service),
+                library.last_synced(service).ok().flatten(),
+            ))
+        })
+        .await
+        .unwrap_or((true, None));
+    (!on).then(|| Report {
+        last_synced_at,
+        ..Report::of(service, Outcome::Off, None)
+    })
 }
 
 /// Whether the library is `account`'s: it names that account as its owner.

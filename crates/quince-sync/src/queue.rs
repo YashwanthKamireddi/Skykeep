@@ -149,6 +149,13 @@ where
             let mut l = library.lock().await;
             let theirs =
                 account.is_none_or(|a| l.state(ACCOUNT_KEY).ok().flatten().as_deref() == Some(a));
+            // Switched off in Settings (crate::switch): what is left waits, in order, until it
+            // is turned back on. Asked under the same lock as each take, so a switch turned off
+            // while the queue was going stops it at the next change.
+            if !crate::switch::on(&l, service) {
+                report.outcome = Outcome::Later;
+                return report;
+            }
             if theirs {
                 l.outbox_take(service)
             } else {
@@ -406,6 +413,46 @@ mod tests {
                 r.reason
             );
         }
+    }
+
+    /// An app switched off in Settings' Apps Using iCloud: its pass asks Apple nothing and says
+    /// it is off, and its changes stay queued, in order, unsent — another app's still go. Turned
+    /// back on, the pass runs and the changes go.
+    #[tokio::test]
+    async fn a_switched_off_app_is_not_read_and_its_changes_wait() {
+        let mut l = Library::in_memory().unwrap();
+        l.outbox_append("notes", "N1", "edit", "one").unwrap();
+        l.outbox_append("notes", "N2", "edit", "two").unwrap();
+        l.outbox_append("reminders", "R1", "edit", "r").unwrap();
+        l.mark_synced("notes", None).unwrap();
+        crate::switch::set(&mut l, "notes", false).unwrap();
+        let lib = LibraryLock::new(l, None);
+        let pass = Mutex::new(());
+        let sent = std::sync::Mutex::new(Vec::new());
+        let send = |p: Pending| {
+            sent.lock().unwrap().push(p.record.clone());
+            async { Ok(()) }
+        };
+
+        let off = crate::pass::switched_off("notes", &lib)
+            .await
+            .expect("not read while off");
+        assert_eq!(off.outcome, crate::pass::Outcome::Off);
+        assert!(off.last_synced_at.is_some(), "says when it last synced");
+        assert!(crate::pass::switched_off("reminders", &lib).await.is_none());
+
+        let report = drain(&lib, "notes", &pass, send).await;
+        assert_eq!(report.outcome, Outcome::Later);
+        assert!(!report.sent);
+        assert!(drain(&lib, "reminders", &pass, send).await.sent);
+        assert_eq!(*sent.lock().unwrap(), ["R1"], "only the app still on");
+        assert_eq!(lib.lock().await.outbox_pending("notes").unwrap().len(), 2);
+
+        crate::switch::set(&mut *lib.lock().await, "notes", true).unwrap();
+        assert!(crate::pass::switched_off("notes", &lib).await.is_none());
+        let report = drain(&lib, "notes", &pass, send).await;
+        assert!(report.sent && report.outcome.is_clear());
+        assert_eq!(*sent.lock().unwrap(), ["R1", "N1", "N2"], "in order");
     }
 
     /// A session that lapsed while changes waited: CloudKit (Notes, Reminders, Photos) and

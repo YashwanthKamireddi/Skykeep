@@ -217,6 +217,8 @@ macro_rules! with_commands {
                 commands::account::account_info,
                 commands::settings::settings_get,
                 commands::settings::settings_set,
+                commands::settings::sync_apps,
+                commands::settings::sync_app_set,
                 commands::settings::language_set,
                 commands::sync::sync_all,
                 commands::sync::sync_some,

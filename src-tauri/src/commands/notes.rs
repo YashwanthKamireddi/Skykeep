@@ -81,6 +81,7 @@ async fn note_media_cached(
     if let Ok(bytes) = tokio::fs::read(&path).await {
         return Ok(bytes);
     }
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "notes").await?;
     let (http, root, params) = {
         let auth = app.state::<Auth>();
         let client = auth.client.lock().await;
@@ -274,6 +275,7 @@ pub(crate) async fn note_attachment_info(
             return Ok(info);
         }
     }
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     let info = quince_icloud::note_media::info(&http, &root, params, &id)
         .await
@@ -306,6 +308,7 @@ pub(crate) async fn note_attachment_open(
         return hand_over_attachment(&app, &path).await;
     }
     // Its name and its bytes asked for together, not one after the other.
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     let (info, bytes) = tokio::join!(
         quince_icloud::note_media::info(&http, &root, params, &id),
@@ -431,6 +434,7 @@ pub(crate) async fn note_table_set_cell(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Vec<Vec<String>>> {
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     let table = quince_icloud::notes::set_table_cell_cloudkit_raw(
         &http, &root, params, &id, row, column, &text,
@@ -464,6 +468,7 @@ pub(crate) async fn note_table(
     }
     // Not kept, or kept as cells by an older Skykeep — a table made before this app read
     // tables, which a pass of changes does not bring — so asked of Apple now, and kept.
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     let client = quince_icloud::cloudkit::ZoneClient::new(&http, &root, "com.apple.notes", params);
     let record = client
@@ -637,6 +642,7 @@ pub(crate) async fn note_folder_create(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<String> {
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     let guid = quince_icloud::notes::create_folder_cloudkit(
         &http,
@@ -658,6 +664,7 @@ pub(crate) async fn note_folder_rename(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::notes::rename_folder_cloudkit(&http, &root, params.clone(), &guid, &title)
         .await
@@ -672,6 +679,7 @@ pub(crate) async fn note_folder_delete(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     // Read what is needed, then let go of the library before any network call.
     let (folders, notes) = {

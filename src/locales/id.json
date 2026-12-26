@@ -58,6 +58,8 @@
     "appUpdating": "Memperbarui {name}…",
     "appFailed": "{name} tidak diperbarui: {reason}",
     "didntUpdate": "Tidak diperbarui",
+    "off": "Sinkronisasi Mati",
+    "turnOn": "Nyalakan",
     "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap."
   },
   "settings": {
@@ -201,6 +203,15 @@
     "notifications": "Notifikasi",
     "reminderAlerts": "Notifikasi pengingat",
     "calendarAlerts": "Notifikasi kalender",
+    "appsUsingICloud": "App yang Menggunakan iCloud",
+    "syncApp": {
+      "photos": "Foto",
+      "drive": "iCloud Drive",
+      "notes": "Catatan",
+      "reminders": "Pengingat",
+      "contacts": "Kontak",
+      "calendar": "Kalender"
+    },
     "noNotificationService": "Notifikasi tidak dapat ditampilkan karena lingkungan desktop ini tidak menjalankan layanan notifikasi.",
     "softwareUpdate": "Pembaruan Aplikasi",
     "checkUpdatesAuto": "Periksa Pembaruan Secara Otomatis",

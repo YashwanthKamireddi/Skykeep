@@ -91,6 +91,7 @@ pub(crate) async fn reminder_image_shown(
     if let Ok(bytes) = tokio::fs::read(&shown).await {
         return Ok(bytes);
     }
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "reminders").await?;
     let (http, root, params) = {
         let auth = app.state::<Auth>();
         let client = auth.client.lock().await;
@@ -353,6 +354,7 @@ pub(crate) async fn reminder_set_repeat(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     icloud_only(&guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
 
     let reminder = {
@@ -639,6 +641,7 @@ pub(crate) async fn reminder_list_create(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::create_list_cloudkit(&http, &root, params.clone(), &title)
         .await
@@ -658,6 +661,7 @@ pub(crate) async fn reminder_list_rename(
     if quince_core::dav::is_dav(&list_guid) {
         return dav::update_list(&app, &data, &list_guid, Some(title.trim()), None).await;
     }
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::rename_list_cloudkit(
         &http,
@@ -681,6 +685,7 @@ pub(crate) async fn reminder_reorder(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     icloud_only(&list_guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::reorder_cloudkit(
         &http,
@@ -708,6 +713,7 @@ pub(crate) async fn reminder_list_colour(
     if quince_core::dav::is_dav(&list_guid) {
         return dav::update_list(&app, &data, &list_guid, None, Some(&colour)).await;
     }
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::set_list_colour_cloudkit(
         &http,
@@ -759,6 +765,7 @@ pub(crate) async fn reminder_list_emblem(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     icloud_only(&list_guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = cloudkit_context(&auth).await?;
     quince_icloud::reminders::set_list_emblem_cloudkit(
         &http,

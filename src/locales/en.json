@@ -58,6 +58,8 @@
     "appUpdating": "Updating {name}…",
     "appFailed": "{name} didn’t update: {reason}",
     "didntUpdate": "It didn’t update",
+    "off": "Sync Off",
+    "turnOn": "Turn On",
     "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready."
   },
   "settings": {
@@ -201,6 +203,15 @@
     "notifications": "Notifications",
     "reminderAlerts": "Reminder alerts",
     "calendarAlerts": "Calendar alerts",
+    "appsUsingICloud": "Apps Using iCloud",
+    "syncApp": {
+      "photos": "Photos",
+      "drive": "iCloud Drive",
+      "notes": "Notes",
+      "reminders": "Reminders",
+      "contacts": "Contacts",
+      "calendar": "Calendars"
+    },
     "noNotificationService": "Alerts can't appear: this desktop has no notification service running.",
     "softwareUpdate": "Software Update",
     "checkUpdatesAuto": "Check for Updates Automatically",

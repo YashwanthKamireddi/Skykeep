@@ -400,6 +400,7 @@ pub(crate) async fn drive_upload(
         grants::take_read(path)?;
     }
     not_into_shared(&data, &folder_id).await?;
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     let uploads = auth.client.lock().await.uploads().clone();
     let docws = {

@@ -53,11 +53,14 @@ struct AppRemote {
     links: Arc<quince_icloud::drive_parts::Links>,
 }
 
-/// The session's address for one Apple service, with the auth lock let go first.
+/// The session's address for one Apple service, with the auth lock let go first. Nothing while
+/// iCloud Drive is turned off in Settings' Apps Using iCloud: the folder then serves what is
+/// kept here, as it does offline, and what it wrote waits to be sent until it is back on.
 async fn context(
     app: &AppHandle,
     service: &str,
 ) -> Result<(reqwest::Client, String, Vec<(String, String)>), String> {
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "drive").await?;
     let auth = app.state::<Auth>();
     let client = auth.client.lock().await;
     let root = client

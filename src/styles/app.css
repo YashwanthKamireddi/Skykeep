@@ -1544,6 +1544,10 @@
 .sync-trouble-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-trouble-line:hover { background: var(--fill-hover); }
 .sync-trouble-line:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+/* An app turned off in Settings' Apps Using iCloud: the same line, quiet, with Turn On. */
+.sync-trouble.is-off .sync-trouble-line { color: var(--text-2); cursor: default; }
+.sync-trouble.is-off .sync-trouble-line:hover { background: none; }
+.sync-trouble.is-off .quiet { flex: none; min-height: var(--h-mini); padding: 2px 10px; font-size: var(--t-12); }
 .drive-bar .drive-title { flex: 1 1 14ch; min-width: 0; }
 /* The count keeps one line: "4 items, 5.19 GB available" wrapped under a narrow title and the
    bar grew 19 px when it arrived (700 px wide), moving everything below. Cut short instead,

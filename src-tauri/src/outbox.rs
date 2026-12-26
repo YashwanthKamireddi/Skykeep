@@ -157,11 +157,20 @@ pub fn start(app: AppHandle) {
             }
             // Reminders and Notes changes wait in the queue while Advanced Data Protection keeps
             // their keys until the next approval — sent then, never refused meanwhile.
-            let waiting = {
+            let mut waiting = {
                 let auth = app.state::<Auth>();
                 let client = auth.client.lock().await;
                 crate::data_access::waiting(&client)
             };
+            // An app turned off in Settings' Apps Using iCloud: its changes wait too, in order,
+            // and go once it is back on (turning it on wakes this). Other accounts' queues have
+            // no switch: iCloud's alone is off.
+            let data = app.state::<Data>();
+            for service in [REMINDERS, NOTES, PHOTOS, CONTACTS, CALENDAR] {
+                if !quince_sync::switch::is_on(&data.0, service).await {
+                    waiting.push(service);
+                }
+            }
             let outcomes = [
                 (
                     REMINDERS,
@@ -193,14 +202,22 @@ pub fn start(app: AppHandle) {
                 (
                     CONTACTS,
                     either(
-                        guarded_part("contacts", drain_contacts(&app)).await,
+                        if held(CONTACTS, &waiting) {
+                            Outcome::Idle
+                        } else {
+                            guarded_part("contacts", drain_contacts(&app)).await
+                        },
                         guarded_part("contacts accounts", drain_accounts(&app, CONTACTS)).await,
                     ),
                 ),
                 (
                     CALENDAR,
                     either(
-                        guarded_part("calendar", drain_calendar(&app)).await,
+                        if held(CALENDAR, &waiting) {
+                            Outcome::Idle
+                        } else {
+                            guarded_part("calendar", drain_calendar(&app)).await
+                        },
                         guarded_part("calendar accounts", drain_accounts(&app, CALENDAR)).await,
                     ),
                 ),
@@ -232,8 +249,9 @@ async fn guarded_part(service: &str, part: impl std::future::Future<Output = Out
         .unwrap_or(Outcome::Later)
 }
 
-/// Whether `service`'s queued changes wait for Advanced Data Protection's next approval:
-/// its key is not held, so sending would only be refused. Kept, in order, for then.
+/// Whether `service`'s queued changes wait: for Advanced Data Protection's next approval (its
+/// key is not held, so sending would only be refused), or for its switch in Settings' Apps
+/// Using iCloud to be turned back on. Kept, in order, for then.
 fn held(service: &str, waiting: &[&'static str]) -> bool {
     waiting.contains(&service)
 }

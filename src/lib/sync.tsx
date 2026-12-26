@@ -402,7 +402,8 @@ function arrivingOf({ report, syncing, error }: SyncState, service: string): boo
     mine?.outcome === "failed" ||
     mine?.outcome === "unavailable" ||
     mine?.outcome === "paused" ||
-    mine?.outcome === "preparing"
+    mine?.outcome === "preparing" ||
+    mine?.outcome === "off"
   )
     return false;
   if (mine?.lastSyncedAt) return false;
@@ -421,6 +422,8 @@ type ServiceState = {
   unavailable: boolean;
   /** Said while Apple is still preparing the service (Photos): not empty, not failed. */
   preparing: string | null;
+  /** Turned off in Settings' Apps Using iCloud: not read, its changes waiting here. */
+  off: boolean;
 };
 
 /**
@@ -456,12 +459,14 @@ function serviceStateOf(
   const landed = passStartedAt !== null && lastSyncedAt !== null && lastSyncedAt >= passStartedAt;
   // In the reader's language: the pass's own detail is the English of the same sentence.
   const preparing = mine?.outcome === "preparing" ? t("sync.photosPreparing") : null;
+  const off = mine?.outcome === "off";
   const working =
-    updating.includes(service) ||
-    (syncing && !landed && mine?.outcome !== "unavailable" && mine?.outcome !== "paused" && !preparing);
+    !off &&
+    (updating.includes(service) ||
+      (syncing && !landed && mine?.outcome !== "unavailable" && mine?.outcome !== "paused" && !preparing));
   const failed = mine?.outcome === "failed";
   const failure =
     serviceErrors[service] ?? (failed ? problemText({ kind: mine.kind, params: mine.params, detail: mine.detail }, words) || t("sync.didntUpdate") : null);
   const failureKind = serviceErrors[service] === undefined && failed ? (mine.kind ?? null) : null;
-  return { working, failure, failureKind, lastSyncedAt, unavailable: mine?.outcome === "unavailable", preparing };
+  return { working, failure, failureKind, lastSyncedAt, unavailable: mine?.outcome === "unavailable", preparing, off };
 }
