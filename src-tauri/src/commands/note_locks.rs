@@ -7,7 +7,7 @@
 //! text is handed to the window and not stored either: a locked note's words never reach disk
 //! here.
 
-use crate::{Auth, Data, UiResult};
+use crate::state::{Auth, Data, UiResult};
 use quince_icloud::notes::attach::Attached;
 use quince_icloud::notes::locked::Unlocked;
 use std::collections::HashMap;
@@ -69,7 +69,7 @@ pub async fn note_unlock(
         .filter(|p| !p.is_empty())
         .or_else(|| remembered(&guid))
         .ok_or("Enter this note’s password to open it.")?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     match quince_icloud::notes::locked::unlock_cloudkit(&http, &root, params, &guid, &password)
         .await
     {
@@ -93,7 +93,7 @@ pub async fn note_unlock(
 /// The hint left with a locked note's password, if any.
 #[tauri::command]
 pub async fn note_lock_hint(guid: String, auth: State<'_, Auth>) -> UiResult<Option<String>> {
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     quince_icloud::notes::locked::hint_cloudkit(&http, &root, params, &guid)
         .await
         .map_err(|e| e.to_string())
@@ -241,7 +241,7 @@ pub async fn note_attach_file(
     if crate::send::not_sent(&name) {
         return Err(format!("{name} is a system file, so it wasn’t added."));
     }
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let uploads = auth.client.lock().await.uploads().clone();
     let attached = quince_icloud::notes::attach::attach_file_cloudkit(
         &http,
@@ -268,7 +268,7 @@ pub async fn note_attach_file(
     tauri::async_runtime::spawn(async move {
         use tauri::Manager;
         let data = app.state::<Data>();
-        if let Err(e) = crate::resync_notes(&http, &root, params, &data).await {
+        if let Err(e) = crate::commands::notes::resync_notes(&http, &root, params, &data).await {
             quiet!("notes refresh after an attachment: {e}");
         }
     });

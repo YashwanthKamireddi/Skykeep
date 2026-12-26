@@ -120,7 +120,7 @@ pub fn send(app: &AppHandle, paths: Vec<PathBuf>) {
         );
         // A launch that only sends (nothing else open) takes up the saved session itself.
         let signed_in = matches!(
-            crate::auth_resume(app.clone(), tauri::Manager::state(&app)).await,
+            crate::commands::auth::auth_resume(app.clone(), tauri::Manager::state(&app)).await,
             Ok("library")
         );
         if !signed_in {
@@ -130,7 +130,7 @@ pub fn send(app: &AppHandle, paths: Vec<PathBuf>) {
                 "Sign in to send to your iPhone",
                 "Open Skykeep and sign in with your Apple Account, then send it again.",
             );
-            crate::show_window(&app);
+            crate::windows::show_window(&app);
             return;
         }
         // How much it is, before anything goes: a folder can hold a project's thousands of files.
@@ -239,7 +239,7 @@ fn survey(paths: &[PathBuf]) -> Survey {
 /// iCloud's free space, when Apple says.
 async fn icloud_free(app: &AppHandle) -> Option<u64> {
     let (http, setup, params) = {
-        let auth = tauri::Manager::state::<crate::Auth>(app);
+        let auth = tauri::Manager::state::<crate::state::Auth>(app);
         let client = auth.client.lock().await;
         (
             client.http().clone(),
@@ -379,7 +379,7 @@ async fn deliver(app: &AppHandle, paths: &[PathBuf], survey: Survey) -> Ended {
     let batch = if photos.is_empty() {
         None
     } else {
-        let data = tauri::Manager::state::<crate::Data>(app);
+        let data = tauri::Manager::state::<crate::state::Data>(app);
         let batch = uuid::Uuid::new_v4().to_string();
         match crate::photos::queue_files(app, &data, batch, photos.clone(), None).await {
             Ok(batch) => Some(batch),
@@ -423,7 +423,7 @@ async fn follow(app: &AppHandle, batch: &str, ended: &mut Ended) {
     let mut told = 0u64;
     loop {
         let uploads = {
-            let data = tauri::Manager::state::<crate::Data>(app);
+            let data = tauri::Manager::state::<crate::state::Data>(app);
             let library = data.0.lock().await;
             library.batch_uploads(batch).unwrap_or_default()
         };

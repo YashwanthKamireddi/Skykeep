@@ -20,7 +20,7 @@
 //! A sync pass that lands while changes wait would put Apple's older version over them, so
 //! every pass lays the waiting changes over what it read (see [`replay`]).
 
-use crate::{cloudkit_context, Auth, Data};
+use crate::state::{cloudkit_context, Auth, Data};
 #[cfg(test)]
 use quince_core::calendar::Event;
 #[cfg(test)]
@@ -335,7 +335,7 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     if waiting(&data, REMINDERS).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
+    let session = if crate::accounts::same_account(app).await {
         cloudkit_context(&auth).await
     } else {
         Err(String::new())
@@ -347,9 +347,13 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     let Some(account) = crate::asked_as(&params) else {
         return Outcome::Later;
     };
-    let report = drain_as(&data.0, REMINDERS, &crate::REMINDERS_PASS, &account, |p| {
-        quince_sync::reminders::send(&data.0, &http, &root, params.clone(), p)
-    })
+    let report = drain_as(
+        &data.0,
+        REMINDERS,
+        &crate::state::REMINDERS_PASS,
+        &account,
+        |p| quince_sync::reminders::send(&data.0, &http, &root, params.clone(), p),
+    )
     .await;
     tell_refused(app, REMINDERS, &report);
     // Apple's own version of what was sent — its new change tags, and the truth over anything
@@ -357,7 +361,8 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     if report.sent || !report.refused.is_empty() {
         // Guarded, as a sync pass is: a record that panics its reader fails this read alone
         // (the next pass says so), never the sender, which would send nothing more this run.
-        let read = crate::refresh_reminders(&http, &root, params, &data, false);
+        let read =
+            crate::commands::reminders::refresh_reminders(&http, &root, params, &data, false);
         let _ = crate::guard::turn("outbox: reading Reminders back", read).await;
         crate::alerts::changed();
         // The screen hears of it once, by the pass's own word at its end (CHANGED, naming
@@ -372,7 +377,7 @@ async fn drain_notes(app: &AppHandle) -> Outcome {
     if waiting(&data, NOTES).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
+    let session = if crate::accounts::same_account(app).await {
         cloudkit_context(&auth).await
     } else {
         Err(String::new())
@@ -383,13 +388,13 @@ async fn drain_notes(app: &AppHandle) -> Outcome {
     let Some(account) = crate::asked_as(&params) else {
         return Outcome::Later;
     };
-    let report = drain_as(&data.0, NOTES, &crate::NOTES_PASS, &account, |p| {
+    let report = drain_as(&data.0, NOTES, &crate::state::NOTES_PASS, &account, |p| {
         quince_sync::notes::send(&data.0, &http, &root, params.clone(), p)
     })
     .await;
     tell_refused(app, NOTES, &report);
     if report.sent || !report.refused.is_empty() {
-        let read = crate::refresh_notes(&http, &root, params, &data);
+        let read = crate::commands::notes::refresh_notes(&http, &root, params, &data);
         let _ = crate::guard::turn("outbox: reading Notes back", read).await;
     }
     report.outcome
@@ -401,7 +406,7 @@ async fn drain_photos(app: &AppHandle) -> Outcome {
     if waiting(&data, PHOTOS).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
+    let session = if crate::accounts::same_account(app).await {
         cloudkit_context(&auth).await
     } else {
         Err(String::new())
@@ -415,7 +420,7 @@ async fn drain_photos(app: &AppHandle) -> Outcome {
     // Held under the photos pass as each is sent, so no pass lands between Apple taking a
     // change and its coming off the queue. Apple's answers are kept as each is taken (new
     // versions, the date a deleted photo goes), so no pass is needed after.
-    let report = drain_as(&data.0, PHOTOS, &crate::PHOTOS_PASS, &account, |p| {
+    let report = drain_as(&data.0, PHOTOS, &crate::state::PHOTOS_PASS, &account, |p| {
         quince_sync::photos::send(&data.0, &http, &root, params.clone(), p)
     })
     .await;
@@ -429,8 +434,8 @@ async fn drain_contacts(app: &AppHandle) -> Outcome {
     if waiting(&data, CONTACTS).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
-        crate::contacts_context(&auth).await
+    let session = if crate::accounts::same_account(app).await {
+        crate::commands::contacts::contacts_context(&auth).await
     } else {
         Err(String::new())
     };
@@ -453,14 +458,18 @@ async fn drain_contacts(app: &AppHandle) -> Outcome {
     // then each write's answer's, never one an earlier write spent.
     let book = std::sync::Mutex::new(Book::default());
     let ledger = quince_icloud::contacts::Ledger::new();
-    let report = drain_as(&data.0, CONTACTS, &crate::CONTACTS_PASS, &account, |p| {
-        send_contact(&data.0, &http, &root, params.clone(), p, &book, &ledger)
-    })
+    let report = drain_as(
+        &data.0,
+        CONTACTS,
+        &crate::state::CONTACTS_PASS,
+        &account,
+        |p| send_contact(&data.0, &http, &root, params.clone(), p, &book, &ledger),
+    )
     .await;
     tell_refused(app, CONTACTS, &report);
     if report.sent || !report.refused.is_empty() {
-        let _one = crate::CONTACTS_PASS.lock().await;
-        let read = crate::resync_contacts(&http, &root, params, &data);
+        let _one = crate::state::CONTACTS_PASS.lock().await;
+        let read = crate::commands::contacts::resync_contacts(&http, &root, params, &data);
         let _ = crate::guard::turn("outbox: reading Contacts back", read).await;
     }
     report.outcome
@@ -519,8 +528,8 @@ async fn drain_accounts(app: &AppHandle, shown: &'static str) -> Outcome {
             }
             // A refused password asked again looks like someone guessing it: kept for the
             // sign-in.
-            let ready =
-                !crate::dav::waiting_for_sign_in(&account) && crate::same_account(app).await;
+            let ready = !crate::dav::waiting_for_sign_in(&account)
+                && crate::accounts::same_account(app).await;
             let remote = ready
                 .then(|| crate::dav::remote_of(app, &account).ok())
                 .flatten();
@@ -545,8 +554,8 @@ async fn drain_calendar(app: &AppHandle) -> Outcome {
     if waiting(&data, CALENDAR).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
-        crate::calendar_context(&auth).await
+    let session = if crate::accounts::same_account(app).await {
+        crate::commands::calendar::calendar_context(&auth).await
     } else {
         Err(String::new())
     };
@@ -556,9 +565,13 @@ async fn drain_calendar(app: &AppHandle) -> Outcome {
     let Some(account) = crate::asked_as(&params) else {
         return Outcome::Later;
     };
-    let report = drain_as(&data.0, CALENDAR, &crate::CALENDAR_PASS, &account, |p| {
-        send_event(&data.0, &http, &root, params.clone(), p)
-    })
+    let report = drain_as(
+        &data.0,
+        CALENDAR,
+        &crate::state::CALENDAR_PASS,
+        &account,
+        |p| send_event(&data.0, &http, &root, params.clone(), p),
+    )
     .await;
     tell_refused(app, CALENDAR, &report);
     report.outcome

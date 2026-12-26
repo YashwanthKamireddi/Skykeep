@@ -183,7 +183,7 @@ async fn read(app: &AppHandle, path: &Path) -> (&'static str, Arrival) {
         Ok(text) => text,
         Err(reason) => return (key, Arrival::Unreadable { file, reason }),
     };
-    let data = app.state::<crate::Data>();
+    let data = app.state::<crate::state::Data>();
     if contacts_file {
         // Beside a sync pass, not in the writer's turn (desktop audit H1).
         let book = data
@@ -292,7 +292,7 @@ pub fn capture(app: &AppHandle, kind: &'static str) {
         Ok(window) => {
             crate::first_show::owe(&window);
             // Where it was left, now that it is made (#62: never inside the window-ready hook).
-            crate::restore_window_state(&window);
+            crate::windows::restore_window_state(&window);
             // Shown anyway if the page never says it is drawn — unless closed meanwhile.
             crate::first_show::fallback(&window);
         }
@@ -325,7 +325,7 @@ pub fn intake_capture_close(app: AppHandle) {
 /// Async: it can make Skykeep's window (see apps::app_open).
 #[tauri::command]
 pub async fn intake_open_main(app: AppHandle) {
-    crate::show_window(&app);
+    crate::windows::show_window(&app);
 }
 
 // ── vCard ───────────────────────────────────────────────────────────────────────────────────

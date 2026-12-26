@@ -7,7 +7,7 @@
 // The folder itself is FUSE, on Linux only; on Windows it waits for the Cloud Files API.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_variables))]
 
-use crate::{Auth, Data};
+use crate::state::{Auth, Data};
 use quince_core::drive::DriveItem;
 use quince_vfs::{Fut, Remote, Store};
 use std::collections::HashMap;
@@ -110,7 +110,7 @@ impl Remote for AppRemote {
         Box::pin(async move {
             let (http, root, params) = context(&app, "drivews").await?;
             let asked_for = crate::asked_as(&params);
-            let pass = crate::drive_pass(&folder);
+            let pass = crate::state::drive_pass(&folder);
             let _one = pass.lock().await;
             let items = quince_icloud::drive::fetch_folder(&http, &root, params, &folder)
                 .await
@@ -119,7 +119,7 @@ impl Remote for AppRemote {
             // only in the library of the account whose session read it.
             let data = app.state::<Data>();
             let mut library = data.0.lock().await;
-            crate::owned_by(&library, asked_for.as_deref())?;
+            crate::accounts::owned_by(&library, asked_for.as_deref())?;
             quince_icloud::drive::store_folder(&mut library, &folder, &items)
                 .map_err(|e| e.to_string())?;
             Ok(items)
@@ -282,7 +282,7 @@ impl Remote for AppRemote {
 
     fn thumbnails(&self, folder: &str) -> Fut<HashMap<String, Vec<u8>>> {
         let (app, folder) = (self.app.clone(), folder.to_string());
-        Box::pin(async move { crate::folder_thumbnails(&app, &folder).await })
+        Box::pin(async move { crate::commands::drive::folder_thumbnails(&app, &folder).await })
     }
 
     fn read(&self, item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
@@ -339,7 +339,7 @@ impl AppStore {
         &self,
         read: impl FnOnce(&mut MountReader, &crate::library_lock::Reader) -> Option<T>,
     ) -> Option<T> {
-        let dir = crate::state_dir(&self.app);
+        let dir = crate::state::state_dir(&self.app);
         let mut held = self
             .reader
             .lock()
@@ -640,7 +640,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
     let rt = tauri::async_runtime::handle().inner().clone();
     let mut fs = match which {
         Which::Drive => {
-            let dir = crate::state_dir(app).join("drive-cache");
+            let dir = crate::state::state_dir(app).join("drive-cache");
             let cache = quince_vfs::Cache::new(&dir)
                 .map_err(|e| e.to_string())?
                 .with_budget(budget(&dir));
@@ -653,12 +653,12 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
             });
             // What is written here waits beside the library (owner-only) until Apple has it.
             quince_vfs::fuse::DriveFs::new(remote, Arc::new(AppStore::new(app.clone())), cache, rt)
-                .with_writes(&crate::state_dir(app).join("drive-writes"))
+                .with_writes(&crate::state::state_dir(app).join("drive-writes"))
                 .map_err(|e| e.to_string())?
         }
         Which::Photos => {
             // Read through the app's own photo cache; the folder keeps no second copy.
-            let unused = crate::state_dir(app).join("photos-folder-cache");
+            let unused = crate::state::state_dir(app).join("photos-folder-cache");
             let cache = Arc::new(quince_vfs::Cache::new(&unused).map_err(|e| e.to_string())?);
             // Photos added here wait beside the library (owner-only) until Photos has them.
             quince_vfs::fuse::DriveFs::new(
@@ -668,7 +668,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 rt,
             )
             .add_only()
-            .with_writes(&crate::state_dir(app).join("photos-folder-writes"))
+            .with_writes(&crate::state::state_dir(app).join("photos-folder-writes"))
             .map_err(|e| e.to_string())?
         }
     };
@@ -754,7 +754,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 Arc::new(AppStore::new(app.clone())),
                 rt,
                 // Saved files are copied here before they are sent, beside the library.
-                crate::state_dir(app).join("drive-sending"),
+                crate::state::state_dir(app).join("drive-sending"),
             ),
             "iCloud Drive",
         ),
@@ -765,7 +765,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 Arc::new(crate::mount_photos::PhotosRemote(app.clone())),
                 Arc::new(crate::mount_photos::PhotosStore(app.clone())),
                 rt,
-                crate::state_dir(app).join("photos-sending"),
+                crate::state::state_dir(app).join("photos-sending"),
             )
             .add_only(),
             "iCloud Photos",
@@ -1298,7 +1298,7 @@ fn relocate(
         &current,
         (&other, other_name),
         backup.as_deref(),
-        &crate::state_dir(app),
+        &crate::state::state_dir(app),
     ) {
         return Err(why);
     }

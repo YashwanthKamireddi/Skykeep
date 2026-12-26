@@ -7,7 +7,7 @@
 //! (`quince_icloud::contacts::merge`), each step safe to take twice.
 
 use crate::outbox::{self, CONTACTS};
-use crate::{Data, UiResult};
+use crate::state::{Data, UiResult};
 use quince_core::contacts::merge::{self as core_merge, Duplicates};
 use quince_core::contacts::{Card, Contact, ContactDetails, PostalAddress};
 use quince_core::outbox::Pending;

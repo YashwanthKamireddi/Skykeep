@@ -137,7 +137,7 @@ fn on() -> bool {
 }
 
 fn prefs_path(app: &AppHandle) -> PathBuf {
-    crate::state_dir(app).join("login.json")
+    crate::state::state_dir(app).join("login.json")
 }
 
 /// What `login.json` holds. A file that cannot be read is the defaults: Start in Tray on, and

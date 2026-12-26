@@ -7,7 +7,7 @@
 //! Linux only (BlueZ, proven on a real iPhone on 16 Dec 2026). Elsewhere Settings › iPhone says
 //! it isn't available on this system.
 
-use crate::Data;
+use crate::state::Data;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
@@ -44,7 +44,8 @@ pub fn media(remote: quince_phone::ams::Remote) {
 #[cfg(target_os = "linux")]
 mod imp {
     use super::{PhoneView, ENABLED};
-    use crate::{words, Data};
+    use crate::state::Data;
+    use crate::words;
     use quince_phone::{Action, Command, Event, Notification, Status, Update};
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -86,7 +87,7 @@ mod imp {
         if *said != line {
             *said = line;
             let app = app.clone();
-            tauri::async_runtime::spawn(async move { crate::refresh_tray(&app).await });
+            tauri::async_runtime::spawn(async move { crate::tray::refresh_tray(&app).await });
         }
     }
 

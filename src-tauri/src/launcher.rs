@@ -1,7 +1,7 @@
 //! What the Skykeep window's launcher says under each app: counted from the library on this
 //! computer, one read for all six, never a request to Apple (ARCHITECTURE.md, Desktop shell).
 
-use crate::{Data, UiResult};
+use crate::state::{Data, UiResult};
 use quince_core::photos::View;
 use serde::Serialize;
 use tauri::State;

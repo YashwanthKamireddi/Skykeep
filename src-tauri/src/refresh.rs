@@ -384,7 +384,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         let report = match ctx.calendar.as_deref() {
             None => arrived((unavailable("calendar", "Calendar"), true)),
             Some(root) => arrived(
-                once("calendar", &crate::CALENDAR_PASS, || async {
+                once("calendar", &crate::state::CALENDAR_PASS, || async {
                     // Fetch and store as one, never across a save: see `CALENDAR_PASS`.
                     let fetched = quince_icloud::sync::fetch_calendar(
                         &ctx.shared.http,
@@ -430,7 +430,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
             // Stored, with every change still on its way laid back over it, a whole walk once a
             // day: shared with the phone (quince_sync::pass::reminders).
             Some(root) => arrived(
-                once("reminders", &crate::REMINDERS_PASS, || {
+                once("reminders", &crate::state::REMINDERS_PASS, || {
                     pass::reminders(&ctx.shared, root, data)
                 })
                 .await,
@@ -449,7 +449,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
             // One notes pass at a time, from reading the position through storing what came
             // back — see `NOTES_PASS`. Shared with the phone (quince_sync::pass::notes).
             Some(root) => arrived(
-                once("notes", &crate::NOTES_PASS, || {
+                once("notes", &crate::state::NOTES_PASS, || {
                     pass::notes(&ctx.shared, root, data)
                 })
                 .await,
@@ -465,7 +465,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         let report = match ctx.contacts.as_deref() {
             None => arrived((unavailable("contacts", "Contacts"), true)),
             Some(root) => arrived(
-                once("contacts", &crate::CONTACTS_PASS, || {
+                once("contacts", &crate::state::CONTACTS_PASS, || {
                     // Fetch and store as one, never across a save: see `CONTACTS_PASS`.
                     contacts(&ctx.shared, root, data)
                 })
@@ -486,7 +486,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
             None => arrived((unavailable("drive", "Drive"), true)),
             Some(_) if waits("drive", &ctx.shared.waiting) => paused("drive", data).await,
             Some(root) => {
-                let lock = crate::drive_pass(quince_core::drive::ROOT);
+                let lock = crate::state::drive_pass(quince_core::drive::ROOT);
                 arrived(
                     once("drive", &lock, || async {
                         let fetched = quince_icloud::drive::fetch_folder(
@@ -532,7 +532,7 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
             None => arrived((unavailable("photos", "Photos"), true)),
             Some(_) if waits("photos", &ctx.shared.waiting) => paused("photos", data).await,
             Some(root) => arrived(
-                once("photos", &crate::PHOTOS_PASS, || {
+                once("photos", &crate::state::PHOTOS_PASS, || {
                     pass::photos(&ctx.shared, root, data)
                 })
                 .await,

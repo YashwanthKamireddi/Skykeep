@@ -5,7 +5,7 @@
 //! app's state directory by size; after that the grid is drawn from disk. A link older than
 //! LINK_LIFE, or one this run never saw, is asked of Apple again before a fetch.
 
-use crate::{Auth, Data, UiResult};
+use crate::state::{Auth, Data, UiResult};
 use quince_core::photos::{Photo, View};
 use quince_icloud::photos::Links;
 use std::collections::HashMap;
@@ -220,7 +220,7 @@ impl Size {
 /// upload panel's picture of it. Only a file in the upload queue is ever read — the id is
 /// looked up there, never taken as a path.
 pub fn requested_upload(path: &str) -> Option<String> {
-    let path = crate::percent_decode(path.trim_start_matches('/'));
+    let path = crate::scheme::percent_decode(path.trim_start_matches('/'));
     let id = path.strip_prefix("up/")?;
     (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
         .then(|| id.to_string())
@@ -301,7 +301,7 @@ pub async fn upload_picture(app: &AppHandle, id: &str) -> UiResult<Vec<u8>> {
 /// Tauri escapes it — or `pic/<asset id>~<mark>/<size>`, marked as fitted pictures are (see
 /// [`requested_fit`]): the same photo, whichever address the window built.
 pub fn requested(path: &str) -> Option<(String, Size)> {
-    let path = crate::percent_decode(path.trim_start_matches('/'));
+    let path = crate::scheme::percent_decode(path.trim_start_matches('/'));
     let rest = path.strip_prefix("pic/")?;
     let (id, size) = rest.rsplit_once('/')?;
     let (id, _) = unmarked(id)?;
@@ -352,7 +352,7 @@ pub const FITS: [u32; 11] = [128, 256, 384, 512, 768, 1024, 1536, 2048, 2560, 30
 /// made from (the window's `pictureVersion`, of the photo's original). Whether it was marked
 /// comes back too: a marked address is the same pixels for good, so it may be kept for good.
 pub fn requested_fit(path: &str) -> Option<(String, u32, bool)> {
-    let path = crate::percent_decode(path.trim_start_matches('/'));
+    let path = crate::scheme::percent_decode(path.trim_start_matches('/'));
     let (id, size) = path.strip_prefix("pic/")?.rsplit_once('/')?;
     let long: u32 = size.strip_prefix("fit")?.parse().ok()?;
     let (id, marked) = unmarked(id)?;
@@ -386,7 +386,7 @@ static MAKING_READY: std::sync::Once = std::sync::Once::new();
 /// the thumbnail for the grid, the screen-sized one or the whole one for the viewer — made
 /// once and kept on disk.
 pub async fn fitted(app: &AppHandle, id: &str, long: u32) -> Result<Vec<u8>, String> {
-    let path = crate::state_dir(app)
+    let path = crate::state::state_dir(app)
         .join("photos")
         .join("fit")
         .join(long.to_string())
@@ -489,7 +489,7 @@ fn serves(size: Size, long: u32, has: Option<u32>) -> bool {
 }
 
 pub(crate) fn cache_path(app: &AppHandle, id: &str, size: Size) -> PathBuf {
-    crate::state_dir(app)
+    crate::state::state_dir(app)
         .join("photos")
         .join(size.name())
         .join(&*cache_name(id))
@@ -647,7 +647,7 @@ async fn from_apple(
         return Ok(path);
     };
     let auth = app.state::<Auth>();
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     // A cached link first; a fresh one from Apple when it has none or Apple refuses the old.
     let fetch = |url: String| {
         let (http, path) = (http.clone(), path.clone());
@@ -691,7 +691,7 @@ async fn from_apple(
 /// there is none to be had: at once where no frame can be read (Windows, macOS), never fetching
 /// the film to find that out (#258).
 async fn seen_frame(app: &AppHandle, id: &str) -> Option<Vec<u8>> {
-    let kept = crate::state_dir(app)
+    let kept = crate::state::state_dir(app)
         .join("photos")
         .join("poster")
         .join(&*cache_name(id));
@@ -806,7 +806,7 @@ pub async fn repair_poster(app: &AppHandle, id: &str) -> bool {
     if remade {
         for step in FITS {
             let _ = tokio::fs::remove_file(
-                crate::state_dir(app)
+                crate::state::state_dir(app)
                     .join("photos")
                     .join("fit")
                     .join(step.to_string())
@@ -1138,7 +1138,7 @@ fn kept_ahead() -> std::sync::Arc<std::collections::HashSet<String>> {
 
 /// The preview steps on disk (`fit/<step>` folders past thumbnail size).
 fn preview_steps(app: &AppHandle) -> Vec<u32> {
-    std::fs::read_dir(crate::state_dir(app).join("photos").join("fit"))
+    std::fs::read_dir(crate::state::state_dir(app).join("photos").join("fit"))
         .into_iter()
         .flatten()
         .flatten()
@@ -1148,7 +1148,7 @@ fn preview_steps(app: &AppHandle) -> Vec<u32> {
 }
 
 fn fit_path(app: &AppHandle, id: &str, step: u32) -> PathBuf {
-    crate::state_dir(app)
+    crate::state::state_dir(app)
         .join("photos")
         .join("fit")
         .join(step.to_string())
@@ -1214,7 +1214,7 @@ pub fn prepare(app: AppHandle) {
         quince_record::Why::Grid,
         async move {
             use futures_util::StreamExt;
-            let fit_dir = crate::state_dir(&app).join("photos").join("fit");
+            let fit_dir = crate::state::state_dir(&app).join("photos").join("fit");
             // Shared albums' photos first: Apple keeps no screen-sized picture of one (only a small
             // thumbnail and the original), so made as each tile came on screen, every tile fetched
             // its original while the album was open and flickered in one by one. They are few
@@ -1670,7 +1670,7 @@ pub async fn film(app: &AppHandle, id: &str, size: Size) -> Result<Film, String>
         .await?
         .ok_or("That photo is no longer in the library.")?;
     let auth = app.state::<Auth>();
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     // Every byte Apple said it has, carried on from where it stopped if the connection drops
     // or iCloud sends it in parts (quince_icloud::download); never written from the start
     // again, as the player and the folders read it while it lands.
@@ -1830,7 +1830,7 @@ pub fn content_type(bytes: &[u8], size: Size) -> &'static str {
     if size == Size::Video || bytes.get(4..8) == Some(b"ftyp") {
         return "video/mp4";
     }
-    crate::image_type(bytes)
+    crate::commands::contacts::image_type(bytes)
 }
 
 /// What the grid lays out before any photo comes: every photo's id, the date it is grouped
@@ -1997,7 +1997,7 @@ pub async fn photos_album_create(
     if name.is_empty() {
         return Err("An album needs a name.".into());
     }
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let first = data
         .0
         .lock()
@@ -2007,7 +2007,7 @@ pub async fn photos_album_create(
         .iter()
         .map(|a| a.position)
         .min();
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let album = quince_icloud::photos::create_album(
         &http,
         &root,
@@ -2039,9 +2039,9 @@ pub async fn photos_album_rename(
     if name.is_empty() {
         return Err("An album needs a name.".into());
     }
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let mut album = album_of(&data, &id).await?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let tag = quince_icloud::photos::rename_album(
         &http,
         &root,
@@ -2068,7 +2068,7 @@ pub async fn photos_album_delete(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Vec<DeletedAlbum>> {
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     album_of(&data, &id).await?;
     // A folder goes with everything in it, as icloud.com says it will ("…will also delete all
     // albums inside this folder"). Apple's server does not do that itself — checked live: an
@@ -2094,7 +2094,7 @@ pub async fn photos_album_delete(
     if let Some(me) = all.iter().find(|a| a.id == id) {
         order.push(me.clone());
     }
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let mut gone = Vec::with_capacity(order.len());
     for a in order {
         let items = data
@@ -2138,8 +2138,8 @@ pub async fn photos_album_restore(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
-    let _one = crate::PHOTOS_PASS.lock().await;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     // Deleted deepest first, the folder last: brought back the other way round.
     for DeletedAlbum { mut album, items } in deleted.into_iter().rev() {
         let tag = quince_icloud::photos::restore_album(&http, &root, params.clone(), &album.id)
@@ -2168,7 +2168,7 @@ pub async fn photos_album_add(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     album_of(&data, &album).await?;
     let (fresh, last) = {
         let library = data.0.lock().await;
@@ -2187,7 +2187,7 @@ pub async fn photos_album_add(
     if fresh.is_empty() {
         return Ok(());
     }
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let (placed, added) =
         quince_icloud::photos::add_to_album(&http, &root, params, &album, &fresh, last).await;
     // What went in before a failure is in the album on Apple; the library says so too.
@@ -2212,7 +2212,7 @@ pub async fn photos_album_remove(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Vec<(String, i64)>> {
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     // Where each was, for Undo to put it back there.
     let were: Vec<(String, i64)> = data
         .0
@@ -2222,7 +2222,7 @@ pub async fn photos_album_remove(
         .into_iter()
         .filter(|(asset, _)| ids.contains(asset))
         .collect();
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     quince_icloud::photos::remove_from_album(&http, &root, params, &album, &ids)
         .await
         .map_err(|e| e.to_string())?;
@@ -2246,9 +2246,9 @@ pub async fn photos_album_put_back(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<()> {
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     album_of(&data, &album).await?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let (placed, done) =
         quince_icloud::photos::put_back_in_album(&http, &root, params, &album, &items).await;
     // What went back before a failure is in the album on Apple; the library says so too.
@@ -2305,7 +2305,7 @@ pub async fn photo_set_text(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<Photo> {
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let mut photo = data
         .0
         .lock()
@@ -2318,7 +2318,7 @@ pub async fn photo_set_text(
     let title_changed = photo.title.as_deref().unwrap_or("") != title;
     let caption_changed = photo.caption.as_deref().unwrap_or("") != caption;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let answer = quince_icloud::photos::set_title_and_caption(
         &http,
         &root,
@@ -2363,7 +2363,7 @@ pub async fn photo_set_rating(
     if !(0..=5).contains(&rating) {
         return Err("A rating is from none to five stars.".into());
     }
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let mut photo = data
         .0
         .lock()
@@ -2372,7 +2372,7 @@ pub async fn photo_set_rating(
         .map_err(|e| e.to_string())?
         .ok_or("That photo is no longer in the library.")?;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let answer = quince_icloud::photos::set_rating(
         &http,
         &root,
@@ -2447,7 +2447,7 @@ pub async fn photo_play(id: String, app: AppHandle, data: State<'_, Data>) -> Ui
         Some(given) => crate::attachment_name(Some(given), &id),
         None => format!("{id}.mp4"),
     };
-    let dir = crate::state_dir(&app)
+    let dir = crate::state::state_dir(&app)
         .join("photos")
         .join("open")
         .join(&*cache_name(&id));
@@ -2477,7 +2477,7 @@ pub async fn photo_play(id: String, app: AppHandle, data: State<'_, Data>) -> Ui
         head
     };
     crate::saving::mark_from_internet(&path);
-    if crate::runs_code(&name, &head) {
+    if crate::commands::files::runs_code(&name, &head) {
         return app
             .opener()
             .reveal_item_in_dir(&path)
@@ -2504,7 +2504,7 @@ pub async fn photo_set_keywords(
             words.push(k);
         }
     }
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let mut photo = data
         .0
         .lock()
@@ -2513,7 +2513,7 @@ pub async fn photo_set_keywords(
         .map_err(|e| e.to_string())?
         .ok_or("That photo is no longer in the library.")?;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let (answer, kept) = quince_icloud::photos::set_keywords(
         &http,
         &root,
@@ -2553,7 +2553,7 @@ pub async fn photo_set_date(
     if !(-2_208_988_800..253_402_300_800).contains(&taken_at) {
         return Err("That date is out of range.".into());
     }
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let mut photo = data
         .0
         .lock()
@@ -2562,7 +2562,7 @@ pub async fn photo_set_date(
         .map_err(|e| e.to_string())?
         .ok_or("That photo is no longer in the library.")?;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
-    let (http, root, params) = crate::cloudkit_context(&auth).await?;
+    let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let answer = quince_icloud::photos::set_date(
         &http,
         &root,
@@ -2874,7 +2874,7 @@ pub async fn photo_download(
                     }),
             }
         };
-        let (http, root, params) = crate::cloudkit_context(&auth).await?;
+        let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
         let zc = quince_icloud::cloudkit::ZoneClient::new(
             &http,
             &root,
@@ -2904,7 +2904,7 @@ pub async fn photo_download(
         let video = photo.kind == quince_core::photos::Kind::Video;
         let (url, name) = quince_icloud::photos::download_choice(&asset, &master, want, video)
             .ok_or("iCloud has no file of that kind for this photo.")?;
-        let dir = crate::downloads(&app)?;
+        let dir = crate::state::downloads(&app)?;
         // A shared album's file names are other people's: one plain name in Downloads, or none.
         tokio::fs::create_dir_all(&dir)
             .await
@@ -3155,7 +3155,7 @@ pub async fn add_from_folder(
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?
     };
-    let kept = crate::state_dir(app)
+    let kept = crate::state::state_dir(app)
         .join("photos-folder-writes")
         .join("outgoing")
         .join(digest)
@@ -3382,7 +3382,7 @@ async fn one(app: &AppHandle, u: quince_core::photos::Upload) -> bool {
         return true;
     }
     // Never sent with a session that is not the library's own account's.
-    if !crate::same_account(app).await {
+    if !crate::accounts::same_account(app).await {
         return false;
     }
     let auth = app.state::<Auth>();
@@ -3871,7 +3871,7 @@ async fn into_album(
     if shared_zone(Some(album)).is_some() {
         return into_shared_album(app, http, ck, params, u).await;
     }
-    let _one = crate::PHOTOS_PASS.lock().await;
+    let _one = crate::state::PHOTOS_PASS.lock().await;
     let data = app.state::<Data>();
     let last = {
         let library = data.0.lock().await;
@@ -3914,10 +3914,10 @@ async fn refresh_photos(app: &AppHandle) {
     use tauri::Emitter;
     let auth = app.state::<Auth>();
     let data = app.state::<Data>();
-    crate::refreshed_some(app, &auth.client, &data.0, &["photos"]).await;
+    crate::commands::auth::refreshed_some(app, &auth.client, &data.0, &["photos"]).await;
     // What it stored was told as it landed (refresh::on_landed); this brings the freshness.
     app.emit(
-        crate::SYNCED,
+        crate::state::SYNCED,
         crate::refresh::status_changed(&data.0, &[]).await,
     )
     .ok();
@@ -4482,7 +4482,9 @@ mod tests {
 /// Where unfinished downloads of albums and the library are remembered, so Resume goes on in
 /// the same folder.
 fn photo_download_journal(app: &AppHandle) -> quince_backup::photo_download::Journal {
-    quince_backup::photo_download::Journal::new(crate::state_dir(app).join("photo-downloads"))
+    quince_backup::photo_download::Journal::new(
+        crate::state::state_dir(app).join("photo-downloads"),
+    )
 }
 
 /// Save an album, or the whole library (`album` `None`), into a folder: the one just chosen
@@ -4526,14 +4528,14 @@ pub async fn photos_download(
             (record.into, record.title)
         }
     };
-    let fresh = crate::downloads_by_key()
+    let fresh = crate::commands::drive::downloads_by_key()
         .lock()
         .is_ok_and(|mut k| k.insert(key.clone()));
     if !fresh {
         return Err("That is downloading already.".into());
     }
     let stop = folder_download::Stop::default();
-    crate::downloads_running()
+    crate::commands::drive::downloads_running()
         .lock()
         .map(|mut m| m.insert(batch.clone(), stop.clone()))
         .ok();
@@ -4544,7 +4546,7 @@ pub async fn photos_download(
         })
     };
     let report = async {
-        let service = crate::cloudkit_context(&auth).await?;
+        let service = crate::state::cloudkit_context(&auth).await?;
         let request = photo_download::Request {
             batch: &batch,
             title: &title,
@@ -4559,11 +4561,11 @@ pub async fn photos_download(
         .await
     }
     .await;
-    crate::downloads_running()
+    crate::commands::drive::downloads_running()
         .lock()
         .map(|mut m| m.remove(&batch))
         .ok();
-    crate::downloads_by_key()
+    crate::commands::drive::downloads_by_key()
         .lock()
         .map(|mut k| k.remove(&key))
         .ok();
@@ -4585,7 +4587,7 @@ pub struct UnfinishedPhotosDownload {
 /// Downloads of albums and the library that did not finish, oldest first.
 #[tauri::command]
 pub async fn photos_downloads_unfinished(app: AppHandle) -> Vec<UnfinishedPhotosDownload> {
-    let running = crate::downloads_by_key()
+    let running = crate::commands::drive::downloads_by_key()
         .lock()
         .map(|k| k.clone())
         .unwrap_or_default();
