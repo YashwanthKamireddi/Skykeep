@@ -24,6 +24,10 @@ pub(crate) async fn calendar_sync(
     data: State<'_, Data>,
 ) -> UiResult<quince_icloud::sync::SyncSummary> {
     dav::widen_window(&app, &from, &to).await;
+    // Calendars turned off in Settings' Apps Using iCloud: what is here is what is shown.
+    if !quince_sync::switch::is_on(&data.0, "calendar").await {
+        return Ok(quince_icloud::sync::SyncSummary::default());
+    }
     // Take what the sync needs and release the auth lock before the network work, so a slow
     // refresh cannot block the heartbeat or a sign-out.
     let account = account_now(&auth).await;
@@ -144,6 +148,7 @@ pub(crate) async fn event_alerts(
     if dav::is_account_event(&event) {
         return Ok(dav::alerts_of(&data, &event).await);
     }
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .alerts(&event)
@@ -169,6 +174,7 @@ pub(crate) async fn event_guests(
     if dav::is_account_event(&event) {
         return Ok(dav::guests_of(&data, &event).await);
     }
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let mut guests = quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .guests(&event)
@@ -302,6 +308,7 @@ pub(crate) async fn event_free(
     if dav::is_account_event(&event) {
         return Ok(dav::free_of(&data, &event).await);
     }
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .free_of(&event)
@@ -336,6 +343,7 @@ pub(crate) async fn event_attachments(
     let Ok(event) = attachable_event(&data, &guid).await else {
         return Ok(Vec::new());
     };
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let mut found = quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .attachments(&event)
@@ -371,6 +379,7 @@ pub(crate) async fn event_attachment_open(
         return hand_over_attachment(&app, &path).await;
     }
     let event = attachable_event(&data, &guid).await?;
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let dsid = params
         .iter()
@@ -477,6 +486,7 @@ pub(crate) async fn event_attach_file(
         })
         .await
         .map_err(|e| e.to_string())?;
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
     if client
@@ -554,6 +564,7 @@ pub(crate) async fn event_repeat(
     if dav::is_account_event(&event) {
         return Ok(dav::repeat_of(&data, &event).await);
     }
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     quince_icloud::calendar::CalendarClient::new(&http, &root, params)
         .repeat_of(&event)
@@ -813,6 +824,7 @@ pub(crate) async fn calendar_create(
     data: State<'_, Data>,
 ) -> UiResult<String> {
     let _one = CALENDAR_PASS.lock().await;
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
     let existing = data.0.lock().await.calendars().map_err(|e| e.to_string())?;
@@ -838,6 +850,7 @@ pub(crate) async fn calendar_update(
         return dav::update_calendar(&app, &data, &guid, title.as_deref(), colour.as_deref()).await;
     }
     let _one = CALENDAR_PASS.lock().await;
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
     let existing = data.0.lock().await.calendars().map_err(|e| e.to_string())?;
@@ -863,6 +876,7 @@ pub(crate) async fn calendar_set_default(
     }
     {
         let _one = CALENDAR_PASS.lock().await;
+        quince_sync::switch::ensure_on(&data.0, "calendar").await?;
         let (http, root, params) = calendar_context(&auth).await?;
         let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
         client
@@ -891,6 +905,7 @@ pub(crate) async fn calendar_delete(
         return dav::delete_calendar(&app, &data, &guid).await;
     }
     let _one = CALENDAR_PASS.lock().await;
+    quince_sync::switch::ensure_on(&data.0, "calendar").await?;
     let (http, root, params) = calendar_context(&auth).await?;
     let client = quince_icloud::calendar::CalendarClient::new(&http, &root, params);
     let calendar = data

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import { icon } from "./icon";
 import { Face } from "./Face";
-import { api, contactPhotoSrc, type AccountInfo } from "../lib/ipc";
+import { api, contactPhotoSrc, type AccountInfo, type SyncApp } from "../lib/ipc";
 
 /**
  * Whether the session lasts only as long as Skykeep runs — no keyring would keep it. Asked
@@ -72,6 +72,21 @@ export function SyncTrouble({ onOpen, app }: { onOpen: () => void; app: FooterAp
     if (failed && !was.current) setSaid(full);
     was.current = failed;
   }, [failed, full]);
+  // Turned off in Settings' Apps Using iCloud: one quiet line, and the way to turn it on here.
+  if (own.off && app) {
+    return (
+      <div className="sync-trouble is-off">
+        <span className="sync-trouble-line">{t("sync.off")}</span>
+        <button
+          className="quiet small"
+          onClick={() => void api.syncAppSet(app.service as SyncApp, true).catch(() => {})}
+          aria-label={`${t("sync.turnOn")}: ${app.name}`}
+        >
+          {t("sync.turnOn")}
+        </button>
+      </div>
+    );
+  }
   if (!failed && !notKept) return <span className="visually-hidden" role="status">{said}</span>;
   const line = failed ? shortFailure(words, own.failureKind, own.failure) : t("account.notSaved");
   return (

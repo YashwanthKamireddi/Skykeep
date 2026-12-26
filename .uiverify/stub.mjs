@@ -1413,6 +1413,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__settingsFail) throw "Couldn't save that setting.";
           (window.__settings ??= {})[args.key] = args.on;
           return null;
+        case "sync_apps": return { photos: true, drive: true, notes: true, reminders: true, contacts: true, calendar: true, ...(window.__syncApps ?? {}) };
+        case "sync_app_set":
+          (window.__syncApps ??= {})[args.service] = args.on;
+          return null;
         case "drive_children":
           // A slow read, when a test asks for one.
           if (window.__slowDrive) await new Promise((r) => setTimeout(r, window.__slowDrive));

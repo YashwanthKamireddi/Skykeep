@@ -15,6 +15,10 @@ pub(crate) async fn drive_sync_folder(
     auth: State<'_, Auth>,
     data: State<'_, Data>,
 ) -> UiResult<usize> {
+    // iCloud Drive turned off in Settings' Apps Using iCloud: the folder kept here is shown.
+    if !quince_sync::switch::is_on(&data.0, "drive").await {
+        return Ok(0);
+    }
     let (http, root, params) = {
         let client = auth.client.lock().await;
         let root = client
@@ -144,6 +148,7 @@ pub(crate) async fn drive_download(
         if item.is_container() {
             return Err("That's a folder, not a file.".into());
         }
+        quince_sync::switch::ensure_on(&data.0, "drive").await?;
 
         let (http, root, params) = {
             let client = auth.client.lock().await;
@@ -271,6 +276,7 @@ pub(crate) async fn drive_download_items(
         }
         chosen
     };
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, drivews, params) = drive_context(&auth).await?;
     let docws = {
         let client = auth.client.lock().await;
@@ -362,6 +368,7 @@ pub(crate) async fn drive_create_folder(
     // Typed here: refused as icloud.com refuses it, a hidden name too (drive::typed_name).
     quince_icloud::drive::typed_name(name.trim()).map_err(|e| e.to_string())?;
     not_into_shared(&data, &parent_id).await?;
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     quince_icloud::drive::create_folder(&http, &root, params.clone(), &parent_id, &name)
         .await
@@ -383,6 +390,7 @@ pub(crate) async fn drive_rename(
             .map_err(|e| e.to_string())?
             .ok_or("That item is no longer in the local library.")?
     };
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     quince_icloud::drive::rename(&http, &root, params.clone(), &item, &name)
         .await
@@ -419,6 +427,7 @@ pub(crate) async fn drive_delete(
         };
         (item, shown)
     };
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     let removed = quince_icloud::drive::delete_as_shown(
         &http,
@@ -492,6 +501,7 @@ pub(crate) async fn drive_copy(
         item
     };
     not_into_shared(&data, &destination_id).await?;
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, drivews, docws, params) = drive_hosts(&auth).await?;
     quince_icloud::drive::copy_to(
         &http,
@@ -685,6 +695,7 @@ async fn fetch_thumbnails(
     app: &tauri::AppHandle,
     missing: &[quince_core::drive::DriveItem],
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "drive").await?;
     let (http, docws, params) = {
         let auth = app.state::<Auth>();
         let client = auth.client.lock().await;
@@ -736,7 +747,9 @@ pub(crate) async fn storage_info(auth: State<'_, Auth>) -> UiResult<quince_iclou
 #[tauri::command]
 pub(crate) async fn drive_trash(
     auth: State<'_, Auth>,
+    data: State<'_, Data>,
 ) -> UiResult<Vec<quince_icloud::drive::TrashItem>> {
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     quince_icloud::drive::trash_items(&http, &root, params)
         .await
@@ -747,7 +760,9 @@ pub(crate) async fn drive_trash(
 #[tauri::command]
 pub(crate) async fn drive_recents(
     auth: State<'_, Auth>,
+    data: State<'_, Data>,
 ) -> UiResult<Vec<quince_icloud::drive::RecentItem>> {
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = {
         let client = auth.client.lock().await;
         let root = client
@@ -776,7 +791,9 @@ pub(crate) async fn drive_trash_out(
     items: Vec<quince_core::drive::DriveItem>,
     recover: bool,
     auth: State<'_, Auth>,
+    data: State<'_, Data>,
 ) -> UiResult<Vec<TrashRefusal>> {
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     let failed = if recover {
         quince_icloud::drive::put_back_many(&http, &root, params, &items).await
@@ -806,6 +823,7 @@ pub(crate) async fn drive_move(
             .ok_or("That item is no longer in the local library.")?
     };
     not_into_shared(&data, &destination_id).await?;
+    quince_sync::switch::ensure_on(&data.0, "drive").await?;
     let (http, root, params) = drive_context(&auth).await?;
     quince_icloud::drive::move_to(&http, &root, params.clone(), &item, &destination_id)
         .await

@@ -78,6 +78,7 @@ pub(crate) async fn contact_list_write(
 ) -> UiResult<String> {
     let _one = CONTACTS_PASS.lock().await;
     let _one = CONTACT_LISTS.lock().await;
+    quince_sync::switch::ensure_on(&data.0, "contacts").await?;
     let (http, root, params) = contacts_context(&auth).await?;
     // A list is iCloud's, and holds iCloud's cards only: another account's are on its server.
     let add: Vec<String> = add
@@ -238,6 +239,7 @@ pub(crate) async fn contacts_export(
         guids.into_iter().partition(|g| quince_core::dav::is_dav(g));
     let mut vcard = String::new();
     if !apple.is_empty() {
+        quince_sync::switch::ensure_on(&app.state::<Data>().0, "contacts").await?;
         let (http, root, params) = contacts_context(&auth).await?;
         // An export changes nothing; its tokens are read with the book on the way.
         let tokens = quince_icloud::contacts::Ledger::new();
@@ -314,6 +316,7 @@ pub(crate) async fn contacts_import(
     if cards.is_empty() {
         return Err("Those files hold no contacts.".into());
     }
+    quince_sync::switch::ensure_on(&data.0, "contacts").await?;
     let (http, root, params) = contacts_context(&auth).await?;
     let (book, tokens) = quince_icloud::contacts::fetch_with_tokens(&http, &root, params.clone())
         .await
@@ -366,6 +369,7 @@ pub(crate) async fn contact_set_me(
         return Err("My Card is one of your iCloud cards.".into());
     }
     let _one = CONTACTS_PASS.lock().await;
+    quince_sync::switch::ensure_on(&data.0, "contacts").await?;
     let (http, root, params) = contacts_context(&auth).await?;
     let tokens = quince_icloud::contacts::Ledger::new();
     quince_icloud::contacts::set_me_card(&http, &root, params.clone(), &tokens, &guid)
@@ -514,6 +518,7 @@ pub(crate) async fn contact_photo(
 
     // A picture chosen here and not yet at Apple is the image itself, as icloud.com sends it;
     // any other is fetched from Apple (quince_icloud::contacts::photo_bytes reads both).
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "contacts").await?;
     let (http, params) = {
         let auth = app.state::<Auth>();
         let client = auth.client.lock().await;
@@ -576,6 +581,10 @@ static FACES_FAILED: std::sync::Mutex<std::collections::BTreeSet<(String, String
 /// time; one that fails is tried again after the next sync, unless it failed for good.
 pub fn warm_contact_photos(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
+        // Contacts turned off in Settings' Apps Using iCloud: no face is fetched.
+        if !quince_sync::switch::is_on(&app.state::<Data>().0, "contacts").await {
+            return;
+        }
         // Who has a picture, and which — not every card whole with every method, under the
         // lock, after every pass — and then, with the library let go, which are not on disk.
         let pictured = app

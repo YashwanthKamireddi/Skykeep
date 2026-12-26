@@ -9,6 +9,7 @@ pub mod photos;
 pub mod queue;
 pub mod reminders;
 pub mod shared_albums;
+pub mod switch;
 
 /// What went wrong in the background, never with anything of the person's in it — no names,
 /// record ids, addresses or Apple's answers: on the terminal in a development build, and in the

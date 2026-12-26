@@ -34,6 +34,8 @@ import {
   settingsApi,
   SYNCED,
   type Calendar,
+  type ServiceReport,
+  type SyncApp,
 } from "../lib/ipc";
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
@@ -44,7 +46,7 @@ import remindersIcon from "../assets/apps/reminders.png";
 import driveIcon from "../assets/apps/drive.png";
 import photosIcon from "../assets/apps/photos.png";
 import calendarIcon from "../assets/apps/calendar.png";
-import { Launcher } from "../components/Launcher";
+import { APPS, Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
@@ -960,6 +962,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 syncing={syncing}
                 driveFree={storage ? icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) : null}
               />
+              <SyncAppsGroup services={report?.services ?? []} onError={setError} />
             </HomeSearch>
           </Pane>
         <Pane id="backup" shown={pane === "backup"} title={t("settings.backupTitle")}>
@@ -1256,6 +1259,66 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
         />
       )}
     </div>
+  );
+}
+
+/** Apps Using iCloud, in a Mac's order: Photos, iCloud Drive, Notes, Reminders, Contacts, Calendars. */
+const SYNC_APPS: readonly SyncApp[] = ["photos", "drive", "notes", "reminders", "contacts", "calendar"];
+
+/**
+ * Apps Using iCloud, as System Settings has it on a Mac: a switch per app. Off, the app is not
+ * read from Apple and its changes wait here; on again, it syncs at once. Each tile in Home and
+ * the app's own window say so from the next report the backend sends.
+ */
+function SyncAppsGroup({ services, onError }: { services: ServiceReport[]; onError: (m: string) => void }) {
+  const { t } = useI18n();
+  const [on, setOn] = useState<Record<SyncApp, boolean> | null>(null);
+  // Read again with every report: an app turned on from its own window (its Sync Off line) is
+  // said here too.
+  const offNow = services
+    .filter((r) => r.outcome === "off")
+    .map((r) => r.service)
+    .join();
+  useEffect(() => {
+    api.syncApps().then(setOn, (e) => onError(messageOf(e)));
+  }, [onError, offNow]);
+  // What Apple doesn't offer this account has no switch, as it has no tile.
+  const shown = SYNC_APPS.filter((s) => !services.some((r) => r.service === s && r.outcome === "unavailable"));
+  const flip = (service: SyncApp) => {
+    if (!on) return;
+    const next = !on[service];
+    setOn({ ...on, [service]: next });
+    api.syncAppSet(service, next).catch((e) => {
+      setOn((now) => (now ? { ...now, [service]: !next } : now));
+      onError(messageOf(e));
+    });
+  };
+  return (
+    <>
+      <h2 className="settings-heading">{t("settings.appsUsingICloud")}</h2>
+      <div className="settings-group">
+        {shown.map((service) => {
+          const app = APPS.find((a) => a.service === service);
+          const label = t(`settings.syncApp.${service}` as Key);
+          return (
+            <div className="settings-row" key={service}>
+              {app && <img className="prefs-app-icon" src={app.icon} alt="" draggable={false} />}
+              <span className="settings-label">{label}</span>
+              <button
+                className="switch"
+                role="switch"
+                aria-checked={on?.[service] ?? false}
+                aria-label={label}
+                disabled={!on}
+                onClick={() => flip(service)}
+              >
+                <span className="switch-knob" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

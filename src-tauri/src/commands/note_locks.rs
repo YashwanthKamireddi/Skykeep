@@ -64,7 +64,9 @@ pub async fn note_unlock(
     guid: String,
     password: Option<String>,
     auth: State<'_, Auth>,
+    data: State<'_, Data>,
 ) -> UiResult<Unlocked> {
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let password = password
         .filter(|p| !p.is_empty())
         .or_else(|| remembered(&guid))
@@ -92,7 +94,12 @@ pub async fn note_unlock(
 
 /// The hint left with a locked note's password, if any.
 #[tauri::command]
-pub async fn note_lock_hint(guid: String, auth: State<'_, Auth>) -> UiResult<Option<String>> {
+pub async fn note_lock_hint(
+    guid: String,
+    auth: State<'_, Auth>,
+    data: State<'_, Data>,
+) -> UiResult<Option<String>> {
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     quince_icloud::notes::locked::hint_cloudkit(&http, &root, params, &guid)
         .await
@@ -241,6 +248,7 @@ pub async fn note_attach_file(
     if crate::send::not_sent(&name) {
         return Err(format!("{name} is a system file, so it wasn’t added."));
     }
+    quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let uploads = auth.client.lock().await.uploads().clone();
     let attached = quince_icloud::notes::attach::attach_file_cloudkit(

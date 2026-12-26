@@ -58,6 +58,8 @@
     "appUpdating": "Mise à jour de {name}…",
     "appFailed": "La mise à jour de {name} a échoué : {reason}",
     "didntUpdate": "La mise à jour n’a pas abouti",
+    "off": "Synchronisation désactivée",
+    "turnOn": "Activer",
     "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête."
   },
   "settings": {
@@ -201,6 +203,15 @@
     "notifications": "Notifications",
     "reminderAlerts": "Alertes des rappels",
     "calendarAlerts": "Alertes du calendrier",
+    "appsUsingICloud": "Apps utilisant iCloud",
+    "syncApp": {
+      "photos": "Photos",
+      "drive": "iCloud Drive",
+      "notes": "Notes",
+      "reminders": "Rappels",
+      "contacts": "Contacts",
+      "calendar": "Calendriers"
+    },
     "noNotificationService": "Les alertes ne peuvent pas s’afficher : aucun service de notifications n’est actif sur ce bureau.",
     "softwareUpdate": "Mise à jour du logiciel",
     "checkUpdatesAuto": "Rechercher automatiquement les mises à jour",

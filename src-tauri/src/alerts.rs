@@ -1447,7 +1447,11 @@ pub fn spawn_events(app: AppHandle) {
                 let alerts = crate::dav::alerts_of(&app.state::<Data>(), e).await;
                 known.insert(e.guid.clone(), (e.etag.clone(), alerts));
             }
-            if !stale.is_empty() {
+            // Calendars turned off in Settings' Apps Using iCloud: their alerts are not asked
+            // for; what was read before stays.
+            if !stale.is_empty()
+                && quince_sync::switch::is_on(&app.state::<Data>().0, "calendar").await
+            {
                 let session = {
                     let auth = app.state::<Auth>();
                     let client = auth.client.lock().await;

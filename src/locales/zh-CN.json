@@ -58,6 +58,8 @@
     "appUpdating": "正在更新{name}…",
     "appFailed": "{name}未能更新：{reason}",
     "didntUpdate": "未能更新",
+    "off": "同步已关闭",
+    "turnOn": "打开",
     "photosPreparing": "Apple 仍在准备你的照片图库。准备好后会显示在这里。"
   },
   "settings": {
@@ -201,6 +203,15 @@
     "notifications": "通知",
     "reminderAlerts": "提醒事项提醒",
     "calendarAlerts": "日历日程提醒",
+    "appsUsingICloud": "使用 iCloud 的 App",
+    "syncApp": {
+      "photos": "照片",
+      "drive": "iCloud 云盘",
+      "notes": "备忘录",
+      "reminders": "提醒事项",
+      "contacts": "通讯录",
+      "calendar": "日历"
+    },
     "noNotificationService": "无法显示提醒：此桌面未运行通知服务。",
     "softwareUpdate": "软件更新",
     "checkUpdatesAuto": "自动检查更新",

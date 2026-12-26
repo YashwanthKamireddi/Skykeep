@@ -62,7 +62,7 @@ pub async fn reminder_more(
         })
         .await
         .map_err(|e| e.to_string())?;
-    if urgent_unread {
+    if urgent_unread && quince_sync::switch::is_on(&data.0, "reminders").await {
         if let Ok((http, root, params)) = crate::state::cloudkit_context(&auth).await {
             more.urgent = more::urgent_cloudkit(&http, &root, params, &guid)
                 .await
@@ -208,6 +208,10 @@ async fn read_urgent(app: tauri::AppHandle, unread: Vec<(String, String)>) {
     use futures_util::StreamExt;
     use tauri::{Emitter, Manager};
     let guids: Vec<String> = unread.iter().map(|(guid, _)| guid.clone()).collect();
+    // Reminders turned off in Settings' Apps Using iCloud: nothing asked of Apple.
+    if !quince_sync::switch::is_on(&app.state::<Data>().0, "reminders").await {
+        return;
+    }
     let auth = app.state::<Auth>();
     if let Ok((http, root, params)) = crate::state::cloudkit_context(&auth).await {
         let read: Vec<UrgentRead> = futures_util::stream::iter(unread)
@@ -375,6 +379,7 @@ pub async fn reminder_tag_add(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     crate::commands::reminders::icloud_only(&guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let made = details::add_tag_cloudkit(&http, &root, params.clone(), &guid, &name).await;
     finish(made.map(|_| ()), &http, &root, params, &data).await
@@ -389,6 +394,7 @@ pub async fn reminder_tag_remove(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     crate::commands::reminders::icloud_only(&guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done = details::remove_tag_cloudkit(&http, &root, params.clone(), &guid, &name).await;
     finish(done, &http, &root, params, &data).await
@@ -403,6 +409,7 @@ pub async fn reminder_url_set(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     crate::commands::reminders::icloud_only(&guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let url = url.filter(|u| !u.trim().is_empty());
     let done = details::set_url_cloudkit(&http, &root, params.clone(), &guid, url.as_deref()).await;
@@ -424,6 +431,7 @@ pub async fn reminder_early_alert_set(
         let library = data.0.lock().await;
         library.early_alert_account().map_err(|e| e.to_string())?
     };
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let alert = count.map(|c| (c, unit.unwrap_or(0)));
     let done = details::set_early_alert_cloudkit(
@@ -447,6 +455,7 @@ pub async fn reminder_section_create(
     data: State<'_, Data>,
 ) -> UiResult<ReminderSection> {
     crate::commands::reminders::icloud_only(&list_guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let made =
         details::create_section_cloudkit(&http, &root, params.clone(), &list_guid, &title).await;
@@ -468,6 +477,7 @@ pub async fn reminder_section_rename(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     crate::commands::reminders::icloud_only(&guid)?;
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done = details::rename_section_cloudkit(&http, &root, params.clone(), &guid, &title).await;
     finish(done, &http, &root, params, &data).await
@@ -493,6 +503,7 @@ pub async fn reminder_section_delete(
             .map_err(|e| e.to_string())?;
         known
     };
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done =
         details::delete_section_cloudkit(&http, &root, params.clone(), &list_guid, &guid, &known)
@@ -515,6 +526,7 @@ pub async fn reminder_sections_order(
             .set_section_order(&list_guid, &ordered)
             .map_err(|e| e.to_string())?;
     }
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done =
         details::order_sections_cloudkit(&http, &root, params.clone(), &list_guid, &ordered).await;
@@ -538,6 +550,7 @@ pub async fn reminder_section_move(
             .set_reminder_section(&guid, section.as_deref())
             .map_err(|e| e.to_string())?;
     }
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done = details::move_to_section_cloudkit(
         &http,

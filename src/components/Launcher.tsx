@@ -93,6 +93,7 @@ function fresh(
     return { text: shortFailure(words, r.kind, r.detail), full: problemText(r, words) || t("launcher.didntUpdate"), state: "trouble" };
   if (r.outcome === "paused") return said(t("launcher.syncsWhenApproved", { when: freshness(words, r.lastSyncedAt ?? null, now) }), "idle");
   if (r.outcome === "preparing") return said(t("launcher.preparing"), "idle");
+  if (r.outcome === "off") return said(t("sync.off"), "idle");
   if (syncing && !r.lastSyncedAt) return said(t("common.loading"), "working");
   if (!r.lastSyncedAt) return said(t("sync.notSyncedYet"), "idle");
   return said(freshness(words, r.lastSyncedAt, now), syncing ? "working" : "clean");

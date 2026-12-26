@@ -248,10 +248,12 @@ async fn watch_contacts(
                 .flatten()
                 .map(|root| (guard.http().clone(), guard.service_params(), root))
         };
-        let Some((http, params, root)) = session else {
+        let data = app.state::<Data>();
+        // Turned off in Settings' Apps Using iCloud: nothing asked.
+        let on = quince_sync::switch::is_on(&data.0, "contacts").await;
+        let Some((http, params, root)) = session.filter(|_| on) else {
             continue;
         };
-        let data = app.state::<Data>();
         match contacts_changed(&http, &root, params, &data.0, &mut told).await {
             Ok(changed) => {
                 backoff = Duration::from_secs(5);
@@ -429,7 +431,9 @@ async fn watch_calendar(
                 .flatten()
                 .map(|root| (guard.http().clone(), guard.service_params(), root))
         };
-        let Some((http, params, root)) = session else {
+        // Turned off in Settings' Apps Using iCloud: nothing asked, and seeded afresh once on.
+        let on = quince_sync::switch::is_on(&app.state::<Data>().0, "calendar").await;
+        let Some((http, params, root)) = session.filter(|_| on) else {
             seeded = false;
             known.clear();
             continue;
@@ -476,6 +480,10 @@ async fn refresher(
         // edited on the phone waiting behind a long Photos pass (measured: a deletion took 54 s
         // to show). Two refreshes of one service still take turns (its pass lock).
         for service in services {
+            // Turned off in Settings' Apps Using iCloud: a push for it is let go.
+            if !quince_sync::switch::is_on(&app.state::<Data>().0, service).await {
+                continue;
+            }
             let (app, client) = (app.clone(), Arc::clone(&client));
             tauri::async_runtime::spawn(async move {
                 let data = app.state::<Data>();
@@ -799,8 +807,16 @@ async fn poll_cloudkit(
         let now = Instant::now();
         let asked = due(&next, now, every);
         let mut failed = None;
+        let data = app.state::<Data>();
         for &i in &asked {
             let (container, service) = CONTAINERS[i];
+            // Turned off in Settings' Apps Using iCloud: not asked after. Its token is let go,
+            // so the first check once it is back on only seeds where to compare from (turning
+            // it on passes it at once).
+            if !quince_sync::switch::is_on(&data.0, service).await {
+                tokens[i] = None;
+                continue;
+            }
             match quince_icloud::push::database_changed(
                 &http,
                 &root,

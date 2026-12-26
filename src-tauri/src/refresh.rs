@@ -334,7 +334,7 @@ pub fn refused_services(reports: &[ServiceReport]) -> Vec<&'static str> {
 pub async fn as_of(data: &LibraryLock, reports: &[ServiceReport]) -> Option<i64> {
     let available: Vec<&str> = reports
         .iter()
-        .filter(|r| r.outcome != Outcome::Unavailable)
+        .filter(|r| !matches!(r.outcome, Outcome::Unavailable | Outcome::Off))
         .map(|r| r.service)
         .collect();
     data.read(|library| library.oldest_sync(&available))
@@ -381,6 +381,10 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         if !wanted("calendar") {
             return None;
         }
+        // Turned off in Settings' Apps Using iCloud: said so, and Apple asked nothing.
+        if let Some(off) = pass::switched_off("calendar", data).await {
+            return Some(off);
+        }
         let report = match ctx.calendar.as_deref() {
             None => arrived((unavailable("calendar", "Calendar"), true)),
             Some(root) => arrived(
@@ -424,6 +428,9 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         if !wanted("reminders") {
             return None;
         }
+        if let Some(off) = pass::switched_off("reminders", data).await {
+            return Some(off);
+        }
         let report = match ctx.shared.cloudkit.as_deref() {
             None => arrived((unavailable("reminders", "Reminders"), true)),
             Some(_) if waits("reminders", &ctx.shared.waiting) => paused("reminders", data).await,
@@ -442,6 +449,9 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
     let notes = async {
         if !wanted("notes") {
             return None;
+        }
+        if let Some(off) = pass::switched_off("notes", data).await {
+            return Some(off);
         }
         let report = match ctx.shared.cloudkit.as_deref() {
             None => arrived((unavailable("notes", "Notes"), true)),
@@ -462,6 +472,9 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
         if !wanted("contacts") {
             return None;
         }
+        if let Some(off) = pass::switched_off("contacts", data).await {
+            return Some(off);
+        }
         let report = match ctx.contacts.as_deref() {
             None => arrived((unavailable("contacts", "Contacts"), true)),
             Some(root) => arrived(
@@ -481,6 +494,9 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
     let drive = async {
         if !wanted("drive") {
             return None;
+        }
+        if let Some(off) = pass::switched_off("drive", data).await {
+            return Some(off);
         }
         let report = match ctx.drive.as_deref() {
             None => arrived((unavailable("drive", "Drive"), true)),
@@ -527,6 +543,9 @@ async fn pass(client: &Arc<Mutex<Client>>, data: &LibraryLock, services: &[&str]
     let photos = async {
         if !wanted("photos") {
             return None;
+        }
+        if let Some(off) = pass::switched_off("photos", data).await {
+            return Some(off);
         }
         let report = match ctx.shared.cloudkit.as_deref() {
             None => arrived((unavailable("photos", "Photos"), true)),
@@ -673,13 +692,24 @@ pub async fn status_landed(
 /// The window renders from this the instant it opens, so freshness is on screen before the
 /// first refresh has finished rather than after it.
 pub async fn status(data: &LibraryLock) -> Refresh {
-    let covered: Vec<&str> = COVERED.iter().map(|(service, _)| *service).collect();
     // Read beside a pass, not behind it: asked as each service lands, it used to wait for the
-    // next service's store to finish.
-    let (health, as_of) = data
+    // next service's store to finish. An app switched off in Settings is said as off, and its
+    // age is no part of the window's freshness: nothing is meant to bring it up to date.
+    let (health, off, as_of) = data
         .read(|library| {
+            let off: Vec<&str> = COVERED
+                .iter()
+                .map(|(service, _)| *service)
+                .filter(|service| !quince_sync::switch::on(library, service))
+                .collect();
+            let covered: Vec<&str> = COVERED
+                .iter()
+                .map(|(service, _)| *service)
+                .filter(|service| !off.contains(service))
+                .collect();
             Ok((
                 library.sync_health().unwrap_or_default(),
+                off,
                 library.oldest_sync(&covered).ok().flatten(),
             ))
         })
@@ -693,12 +723,14 @@ pub async fn status(data: &LibraryLock) -> Refresh {
             ServiceReport {
                 service,
                 label,
-                outcome: if error.is_some() {
+                outcome: if off.contains(service) {
+                    Outcome::Off
+                } else if error.is_some() {
                     Outcome::Failed
                 } else {
                     Outcome::Ok
                 },
-                detail: error,
+                detail: if off.contains(service) { None } else { error },
                 // Kept as words alone: the next pass, moments away, says it in its kind.
                 kind: None,
                 params: quince_core::problem::Params::new(),

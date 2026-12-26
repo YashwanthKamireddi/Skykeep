@@ -72,6 +72,12 @@ pub async fn watch(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
             sleep_or_wake(Duration::from_secs(30), &mut woken).await;
             continue;
         };
+        // Turned off in Settings' Apps Using iCloud: nothing asked. The zones' positions stay
+        // in the library, so what changed meanwhile is read once it is back on.
+        if !quince_sync::switch::is_on(&app.state::<Data>().0, "drive").await {
+            sleep_or_wake(Duration::from_secs(30), &mut woken).await;
+            continue;
+        }
         let result =
             match drive_changes::zones_moved(&http, &ck, &params, database.as_deref()).await {
                 Ok((zones, next)) => {

@@ -58,6 +58,8 @@
     "appUpdating": "{name} wird aktualisiert …",
     "appFailed": "{name} wurde nicht aktualisiert: {reason}",
     "didntUpdate": "Es wurde nicht aktualisiert",
+    "off": "Synchronisierung aus",
+    "turnOn": "Einschalten",
     "photosPreparing": "Apple bereitet deine Fotomediathek noch vor. Sie erscheint hier, sobald sie fertig ist."
   },
   "settings": {
@@ -201,6 +203,15 @@
     "notifications": "Benachrichtigungen",
     "reminderAlerts": "Hinweise zu Erinnerungen",
     "calendarAlerts": "Hinweise zu Kalenderereignissen",
+    "appsUsingICloud": "Apps, die iCloud verwenden",
+    "syncApp": {
+      "photos": "Fotos",
+      "drive": "iCloud Drive",
+      "notes": "Notizen",
+      "reminders": "Erinnerungen",
+      "contacts": "Kontakte",
+      "calendar": "Kalender"
+    },
     "noNotificationService": "Hinweise können nicht erscheinen: In dieser Arbeitsumgebung läuft kein Benachrichtigungsdienst.",
     "softwareUpdate": "Softwareupdate",
     "checkUpdatesAuto": "Automatisch nach Updates suchen",

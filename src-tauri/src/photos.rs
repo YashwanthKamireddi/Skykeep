@@ -647,6 +647,7 @@ async fn from_apple(
         return Ok(path);
     };
     let auth = app.state::<Auth>();
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     // A cached link first; a fresh one from Apple when it has none or Apple refuses the old.
     let fetch = |url: String| {
@@ -857,6 +858,11 @@ pub fn keep_ahead(app: AppHandle) {
             // took 1.5 s and the first pictures showed 3.5 s after the window.
             if let Some(wait) = LAUNCH_QUIET.checked_sub(crate::timing::uptime()) {
                 tokio::time::sleep(wait).await;
+            }
+            // Photos turned off in Settings' Apps Using iCloud: nothing is fetched ahead.
+            if !quince_sync::switch::is_on(&app.state::<Data>().0, "photos").await {
+                RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+                return;
             }
             // Read beside a pass, and only what is used: the newest 600 and the videos' ids. The
             // whole library read as photos, twice, under the writer's lock, was 1.3 GB at a
@@ -1215,6 +1221,10 @@ pub fn prepare(app: AppHandle) {
         async move {
             use futures_util::StreamExt;
             let fit_dir = crate::state::state_dir(&app).join("photos").join("fit");
+            // Photos turned off in Settings' Apps Using iCloud: only what is here is shown.
+            if !quince_sync::switch::is_on(&app.state::<Data>().0, "photos").await {
+                return;
+            }
             // Shared albums' photos first: Apple keeps no screen-sized picture of one (only a small
             // thumbnail and the original), so made as each tile came on screen, every tile fetched
             // its original while the album was open and flickered in one by one. They are few
@@ -1670,6 +1680,7 @@ pub async fn film(app: &AppHandle, id: &str, size: Size) -> Result<Film, String>
         .await?
         .ok_or("That photo is no longer in the library.")?;
     let auth = app.state::<Auth>();
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     // Every byte Apple said it has, carried on from where it stopped if the connection drops
     // or iCloud sends it in parts (quince_icloud::download); never written from the start
@@ -2007,6 +2018,7 @@ pub async fn photos_album_create(
         .iter()
         .map(|a| a.position)
         .min();
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let album = quince_icloud::photos::create_album(
         &http,
@@ -2041,6 +2053,7 @@ pub async fn photos_album_rename(
     }
     let _one = crate::state::PHOTOS_PASS.lock().await;
     let mut album = album_of(&data, &id).await?;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let tag = quince_icloud::photos::rename_album(
         &http,
@@ -2094,6 +2107,7 @@ pub async fn photos_album_delete(
     if let Some(me) = all.iter().find(|a| a.id == id) {
         order.push(me.clone());
     }
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let mut gone = Vec::with_capacity(order.len());
     for a in order {
@@ -2139,6 +2153,7 @@ pub async fn photos_album_restore(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     let _one = crate::state::PHOTOS_PASS.lock().await;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     // Deleted deepest first, the folder last: brought back the other way round.
     for DeletedAlbum { mut album, items } in deleted.into_iter().rev() {
@@ -2187,6 +2202,7 @@ pub async fn photos_album_add(
     if fresh.is_empty() {
         return Ok(());
     }
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let (placed, added) =
         quince_icloud::photos::add_to_album(&http, &root, params, &album, &fresh, last).await;
@@ -2222,6 +2238,7 @@ pub async fn photos_album_remove(
         .into_iter()
         .filter(|(asset, _)| ids.contains(asset))
         .collect();
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     quince_icloud::photos::remove_from_album(&http, &root, params, &album, &ids)
         .await
@@ -2248,6 +2265,7 @@ pub async fn photos_album_put_back(
 ) -> UiResult<()> {
     let _one = crate::state::PHOTOS_PASS.lock().await;
     album_of(&data, &album).await?;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let (placed, done) =
         quince_icloud::photos::put_back_in_album(&http, &root, params, &album, &items).await;
@@ -2318,6 +2336,7 @@ pub async fn photo_set_text(
     let title_changed = photo.title.as_deref().unwrap_or("") != title;
     let caption_changed = photo.caption.as_deref().unwrap_or("") != caption;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let answer = quince_icloud::photos::set_title_and_caption(
         &http,
@@ -2372,6 +2391,7 @@ pub async fn photo_set_rating(
         .map_err(|e| e.to_string())?
         .ok_or("That photo is no longer in the library.")?;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let answer = quince_icloud::photos::set_rating(
         &http,
@@ -2513,6 +2533,7 @@ pub async fn photo_set_keywords(
         .map_err(|e| e.to_string())?
         .ok_or("That photo is no longer in the library.")?;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let (answer, kept) = quince_icloud::photos::set_keywords(
         &http,
@@ -2562,6 +2583,7 @@ pub async fn photo_set_date(
         .map_err(|e| e.to_string())?
         .ok_or("That photo is no longer in the library.")?;
     let place = quince_sync::photos::library_place(&*data.0.lock().await, &id)?;
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let answer = quince_icloud::photos::set_date(
         &http,
@@ -2874,6 +2896,7 @@ pub async fn photo_download(
                     }),
             }
         };
+        quince_sync::switch::ensure_on(&data.0, "photos").await?;
         let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
         let zc = quince_icloud::cloudkit::ZoneClient::new(
             &http,
@@ -3329,6 +3352,11 @@ pub fn work(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             WORK_AGAIN.store(false, SeqCst);
+            // Photos turned off in Settings' Apps Using iCloud: what waits to go up stays
+            // queued, and goes when it is turned back on (which starts this again).
+            if !quince_sync::switch::is_on(&app.state::<Data>().0, "photos").await {
+                break;
+            }
             let next: Vec<_> = {
                 let data = app.state::<Data>();
                 let library = data.0.lock().await;
@@ -3632,6 +3660,11 @@ fn confirm(app: AppHandle) {
         let mut emptied = false;
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
+            // Photos turned off in Settings' Apps Using iCloud: asked about again once it is
+            // back on (turning it on starts the uploads, and this with them).
+            if !quince_sync::switch::is_on(&app.state::<Data>().0, "photos").await {
+                break;
+            }
             let being_made = {
                 let data = app.state::<Data>();
                 let library = data.0.lock().await;
@@ -4546,6 +4579,7 @@ pub async fn photos_download(
         })
     };
     let report = async {
+        quince_sync::switch::ensure_on(&data.0, "photos").await?;
         let service = crate::state::cloudkit_context(&auth).await?;
         let request = photo_download::Request {
             batch: &batch,

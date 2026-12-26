@@ -43,8 +43,12 @@ export type TwoFactorOptions = {
 
 /** How one service's refresh ended. `paused`: Advanced Data Protection keeps it until the
  * next approval — waiting, not failed. `preparing`: Apple is still preparing it (a Photos
- * library just turned on) — nothing was read, and it is looked at again in a while. */
-type SyncOutcome = "ok" | "unavailable" | "failed" | "paused" | "preparing";
+ * library just turned on) — nothing was read, and it is looked at again in a while. `off`:
+ * turned off in Settings' Apps Using iCloud — not read, its changes waiting here. */
+type SyncOutcome = "ok" | "unavailable" | "failed" | "paused" | "preparing" | "off";
+
+/** The apps with a switch in Settings' Apps Using iCloud, by the service their passes use. */
+export type SyncApp = "photos" | "drive" | "notes" | "reminders" | "contacts" | "calendar";
 
 export type ServiceReport = {
   service: string;
@@ -610,6 +614,10 @@ export const api = {
   downloadReveal: (path: string) => invoke<void>("download_reveal", { path }),
   settingsGet: () => invoke<{ reminderAlerts: boolean; eventAlerts: boolean }>("settings_get"),
   settingsSet: (key: "reminderAlerts" | "eventAlerts", on: boolean) => invoke<void>("settings_set", { key, on }),
+  /** Apps Using iCloud: whether each app syncs. */
+  syncApps: () => invoke<Record<SyncApp, boolean>>("sync_apps"),
+  /** Turn an app's sync on (it syncs at once) or off. */
+  syncAppSet: (service: SyncApp, on: boolean) => invoke<void>("sync_app_set", { service, on }),
   /** The language this window speaks, for the alerts and the tray to speak it too. */
   languageSet: (lang: string) => invoke<void>("language_set", { lang }),
   /** Recover, or delete for good, all of these in one request; what could not be, with why. */
