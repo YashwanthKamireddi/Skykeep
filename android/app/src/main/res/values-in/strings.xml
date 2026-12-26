@@ -22,6 +22,7 @@
     <string name="action_add">Tambah</string>
     <string name="action_remove">Keluarkan</string>
     <string name="action_undo">Urungkan</string>
+    <string name="action_edit">Edit</string>
     <string name="action_search">Cari</string>
     <string name="search_recent">Pencarian Terbaru</string>
     <string name="search_clear">Hapus</string>

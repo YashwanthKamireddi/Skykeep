@@ -22,6 +22,7 @@
     <string name="action_add">Añadir</string>
     <string name="action_remove">Quitar</string>
     <string name="action_undo">Deshacer</string>
+    <string name="action_edit">Editar</string>
     <string name="action_search">Buscar</string>
     <string name="search_recent">Búsquedas recientes</string>
     <string name="search_clear">Borrar</string>

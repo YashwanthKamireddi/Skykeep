@@ -427,6 +427,51 @@ pub struct Snapshot {
     pub covers: Option<(i64, i64)>,
     /// Whom each calendar reaches besides this account, by id, where the answer said.
     pub sharing: Vec<(String, Sharing)>,
+    /// Each event's alerts, by its id, in minutes before its start (`0` at its time, an all-day
+    /// event's from its day's midnight, negative after it), where the answer said them all. An
+    /// event missing here is one whose alerts the answer didn't carry; an empty list is none.
+    pub alerts: std::collections::HashMap<String, Vec<i64>>,
+}
+
+/// Each event's alerts in a `/ca/startup` or `/ca/events` body: the event names its alerts by id
+/// (`alarms`), the objects are in the body's `Alarm` list. An event naming one the body doesn't
+/// hold is left out, never taken for one with fewer alerts. An alert set for a moment or a place
+/// rather than a time before the start has no minutes and is not counted.
+fn alerts_from(body: &Value) -> std::collections::HashMap<String, Vec<i64>> {
+    let held: std::collections::HashMap<&str, Option<i64>> = body
+        .get("Alarm")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            let guid = a.get("guid")?.as_str()?;
+            Some((
+                guid,
+                a.get("measurement")
+                    .filter(|m| m.is_object())
+                    .and_then(minutes_of),
+            ))
+        })
+        .collect();
+    body.get("Event")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let guid = string(e, "guid")?;
+            let named = e.get("alarms")?.as_array()?;
+            let mut minutes = named
+                .iter()
+                .map(|n| held.get(n.as_str()?).copied())
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+            minutes.sort_unstable_by(|a, b| b.cmp(a));
+            minutes.dedup();
+            Some((guid, minutes))
+        })
+        .collect()
 }
 
 /// Read a `/ca/startup` or `/ca/events` body.
@@ -471,6 +516,7 @@ pub fn parse_snapshot(body: &Value) -> Snapshot {
         events,
         covers: None,
         sharing,
+        alerts: alerts_from(body),
     }
 }
 
@@ -2510,6 +2556,47 @@ mod tests {
             assert_eq!(of(unknown), None, "{unknown}: not said plainly, not known");
         }
         assert_eq!(snap.calendars.len(), 15);
+    }
+
+    /// The alerts an event names, read from the answer's `Alarm` list, in minutes before its
+    /// start: an all-day event's counted from its day's midnight, as Apple counts them (the day
+    /// before at 09:00 is 900); an event with none is none, so the phone's alerts for it go; one
+    /// naming an alert the answer doesn't hold is unknown, never taken for one with fewer.
+    #[test]
+    fn an_events_alerts_come_with_the_window() {
+        let event = |guid: &str, all_day: bool, alarms: Value| {
+            json!({
+                "guid": guid, "pGuid": "home", "title": guid, "allDay": all_day, "tz": "UTC",
+                "startDate": [20261105, 2026, 11, 5, 0, 0, 0],
+                "endDate": [20261106, 2026, 11, 6, 0, 0, 0],
+                "alarms": alarms,
+            })
+        };
+        let body = json!({
+            "Event": [
+                event("timed", false, json!(["timed:A", "timed:B"])),
+                event("day", true, json!(["day:A", "day:B"])),
+                event("none", false, json!([])),
+                event("partial", false, json!(["partial:A", "partial:gone"])),
+                event("S__20261105T000000Z", false, json!(["S:A"])),
+                json!({ "guid": "unsaid", "pGuid": "home", "startDate": [20261105, 2026, 11, 5, 9, 0, 540] }),
+            ],
+            "Alarm": [
+                { "guid": "timed:A", "pGuid": "timed", "measurement": { "minutes": 15, "before": true } },
+                { "guid": "timed:B", "pGuid": "timed", "measurement": { "hours": 0, "before": false } },
+                { "guid": "day:A", "pGuid": "day", "measurement": { "hours": 15, "before": true } },
+                { "guid": "day:B", "pGuid": "day", "measurement": { "hours": 9, "before": false } },
+                { "guid": "partial:A", "pGuid": "partial", "measurement": { "minutes": 5, "before": true } },
+                { "guid": "S:A", "pGuid": "S", "measurement": { "days": 1, "before": true } },
+            ],
+        });
+        let alerts = parse_snapshot(&body).alerts;
+        assert_eq!(alerts.get("timed"), Some(&vec![15, 0]));
+        assert_eq!(alerts.get("day"), Some(&vec![900, -540]));
+        assert_eq!(alerts.get("none"), Some(&vec![]));
+        assert_eq!(alerts.get("S__20261105T000000Z"), Some(&vec![1440]));
+        assert_eq!(alerts.get("partial"), None);
+        assert_eq!(alerts.get("unsaid"), None);
     }
 
     /// Guests as an eventdetail answer holds them: named by the event, or naming it; the

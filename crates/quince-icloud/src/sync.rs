@@ -86,6 +86,7 @@ pub async fn fetch_calendar(
     let mut sharing = Vec::new();
     let mut events = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut alerts = std::collections::HashMap::new();
 
     // `/ca/startup` reliably carries the collections but not always the events — on some
     // accounts it returns collections alone. Asking `/ca/events` for the same window is what
@@ -130,6 +131,10 @@ pub async fn fetch_calendar(
                 events.push(event);
             }
         }
+        // An event's alerts from the first answer that carried them all.
+        for (guid, minutes) in startup.alerts.into_iter().chain(windowed.alerts) {
+            alerts.entry(guid).or_insert(minutes);
+        }
     }
 
     // The whole window was asked about, day by day in the viewer's zone, so anything stored
@@ -158,6 +163,7 @@ pub async fn fetch_calendar(
         events,
         covers: Some((edge(first)?, edge(after_last)?)),
         sharing,
+        alerts,
     })
 }
 

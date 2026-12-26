@@ -22,6 +22,7 @@
     <string name="action_add">加入</string>
     <string name="action_remove">移除</string>
     <string name="action_undo">還原</string>
+    <string name="action_edit">編輯</string>
     <string name="action_search">搜尋</string>
     <string name="search_recent">最近搜尋</string>
     <string name="search_clear">清除</string>

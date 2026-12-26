@@ -58,9 +58,10 @@ object CalendarSync {
 
   /**
    * How rows are written here (SYNC_DATA3): an older one is rewritten from iCloud on the next
-   * sync. 3 = the base keeps the event's link (url), so an edit here leaves it as iCloud has it.
+   * sync. 3 = the base keeps the event's link (url), so an edit here leaves it as iCloud has it;
+   * 4 = the event's iCloud alerts are its alarms here.
    */
-  private const val FORMAT = "3"
+  private const val FORMAT = "4"
 
   /** The span read: a month back and a year ahead, both days included, in the phone's zone. */
   fun span(today: LocalDate = LocalDate.now()): Pair<String, String> =
@@ -283,6 +284,21 @@ object CalendarSync {
     )
   }
 
+  /**
+   * An event's alarm rows replaced by `alerts` (minutes before its start, an all-day event's from
+   * its day's midnight, as both Apple and Android count them): the event's old rows deleted
+   * (`eventId`), or, for an event inserted in the same batch, its new id taken from operation
+   * `back`. Written as the sync adapter, so the event isn't marked changed here.
+   */
+  internal fun alertOps(a: Account, eventId: Long?, back: Int?, alerts: List<Int>): List<ContentProviderOperation> = buildList {
+    if (eventId != null) add(ContentProviderOperation.newDelete(CalendarContract.Reminders.CONTENT_URI.asAdapter(a)).withSelection("${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(eventId.toString())).build())
+    for (m in alerts.distinct()) {
+      val op = ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI.asAdapter(a))
+        .withValue(CalendarContract.Reminders.MINUTES, m).withValue(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+      add((if (back != null) op.withValueBackReference(CalendarContract.Reminders.EVENT_ID, back) else op.withValue(CalendarContract.Reminders.EVENT_ID, eventId)).build())
+    }
+  }
+
   /** The alerts Android holds for an event row: minutes before its start, as Apple counts them. */
   private fun alertsOf(cr: ContentResolver, rowId: Long): List<Int> =
     cr.query(
@@ -343,6 +359,10 @@ object CalendarSync {
       if (have != null && have.etag != null && have.etag == e.etag && have.format == FORMAT) { unchanged++; continue }
       if (ops.size > 300) flush()
       val values = values(e, calendarId)
+      // Its iCloud alerts as its alarms, where Apple's answer said them; else left as they are.
+      val alerts = window.alerts[e.guid]?.map { it.toInt() }
+      if (alerts != null) values.put(Events.HAS_ALARM, if (alerts.isEmpty()) 0 else 1)
+      val at = ops.size
       ops += if (have == null) {
         added++
         ContentProviderOperation.newInsert(Events.CONTENT_URI.asAdapter(account)).withValues(values).build()
@@ -351,6 +371,7 @@ object CalendarSync {
         ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(account))
           .withSelection("${Events._ID}=?", arrayOf(have.id.toString())).withValues(values).build()
       }
+      if (alerts != null) ops += alertOps(account, have?.id, if (have == null) at else null, alerts)
     }
     // Gone from iCloud: those in the span that iCloud did not send (never one waiting to be
     // sent). Outside it, left alone. Far fewer than here at once is held until confirmed.
