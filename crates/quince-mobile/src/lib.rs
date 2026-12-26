@@ -310,6 +310,10 @@ pub struct Ev {
 pub struct CalendarWindow {
     pub calendars: Vec<Cal>,
     pub events: Vec<Ev>,
+    /// Each event's alerts, by its id: minutes before its start (`0` at its time, an all-day
+    /// event's from its day's midnight, negative after it), as Android's alarms count them. An
+    /// event missing here is one whose alerts Apple's answer didn't say; its alarms are left.
+    pub alerts: std::collections::HashMap<String, Vec<i64>>,
 }
 
 /// An event from the phone as the engine's, under `guid`, at Apple's `etag` when known.
@@ -757,6 +761,7 @@ impl Account {
                 })
                 .collect(),
             events: snap.events.into_iter().map(calendar::ev_of).collect(),
+            alerts: snap.alerts,
         })
     }
 

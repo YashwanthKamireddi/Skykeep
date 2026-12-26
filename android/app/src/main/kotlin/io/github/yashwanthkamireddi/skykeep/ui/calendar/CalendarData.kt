@@ -205,16 +205,6 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
     }
   }
 
-  /** The alerts' rows replaced by [alerts], as the sync writes (the event row carries the change). */
-  private fun alertOps(a: Account, eventId: Long?, back: Int?, alerts: List<Int>): List<ContentProviderOperation> = buildList {
-    if (eventId != null) add(ContentProviderOperation.newDelete(Reminders.CONTENT_URI.asAdapter(a)).withSelection("${Reminders.EVENT_ID}=?", arrayOf(eventId.toString())).build())
-    for (m in alerts.distinct()) {
-      val op = ContentProviderOperation.newInsert(Reminders.CONTENT_URI.asAdapter(a))
-        .withValue(Reminders.MINUTES, m).withValue(Reminders.METHOD, Reminders.METHOD_ALERT)
-      add((if (back != null) op.withValueBackReference(Reminders.EVENT_ID, back) else op.withValue(Reminders.EVENT_ID, eventId)).build())
-    }
-  }
-
   /** What an edit says beyond the columns, laid over what the row already waits to send. */
   private fun extrasOp(a: Account, id: Long, extras: EventExtras): ContentProviderOperation? {
     if (extras.empty) return null
@@ -229,7 +219,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
     val ops = ArrayList<ContentProviderOperation>()
     // The phone's own write: Android marks it new, and the sync makes it in iCloud.
     ops += ContentProviderOperation.newInsert(Events.CONTENT_URI).withValues(values(eventColumns(f, ZoneId.systemDefault(), repeat = true))).build()
-    ops += alertOps(a, null, 0, f.alerts)
+    ops += CalendarSync.alertOps(a, null, 0, f.alerts)
     // What the editor set is what iCloud gets: "None" too, never iCloud's default in its place.
     // In the same batch, so the sync never finds the new row without it.
     ops += ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(a))
@@ -249,7 +239,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
     if (occurrence) columns[Events.CALENDAR_ID] = before.calendarId
     val ops = ArrayList<ContentProviderOperation>()
     ops += ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Events.CONTENT_URI, before.id)).withValues(values(columns)).build()
-    if (alertsChanged) ops += alertOps(a, before.id, null, f.alerts)
+    if (alertsChanged) ops += CalendarSync.alertOps(a, before.id, null, f.alerts)
     val extras = EventExtras(
       alerts = f.alerts.takeIf { alertsChanged },
       repeat = if (repeatChanged && before.syncId != null) f.repeat.orEmpty() else null,
