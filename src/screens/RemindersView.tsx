@@ -4,6 +4,7 @@ import { useI18n, wordsNow, type Key, type Words } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { refusedLink, outsideHref } from "../lib/links";
 import { composing } from "../lib/keys";
+import { useLeaveSave } from "../lib/leaveSave";
 import { fadeIn, fadeOut } from "../lib/fade";
 import { overlayOpen } from "../lib/screen";
 import { useModalFocus } from "../lib/focus";
@@ -1105,8 +1106,10 @@ export function RemindersView() {
     // Only a real change is sent: leaving the field as it was sent the notes as shown, which
     // could be older than an edit made on the phone that had not arrived yet — and replace it.
     if ((notes.trim() || null) === (r.notes?.trim() || null)) return;
-    return write(r, () =>
-      api.reminderEdit(r.guid, r.listGuid, { notes: notes.trim() || null }),
+    return write(
+      r,
+      () => api.reminderEdit(r.guid, r.listGuid, { notes: notes.trim() || null }),
+      patch(r.guid, { notes: notes.trim() || null }),
     );
   };
   /** A repeat, or none, and when it ends — shown at once, then sent. Changing how often keeps
@@ -3759,47 +3762,9 @@ const ReminderRow = memo(function ReminderRow({
           <ReminderInfo guid={reminder.guid} label={t("reminders.infoFor", { title: reminder.title })}>
             <div className="rx-detail-head">
               {/* The title, edited here too: Return or leaving the field saves it. */}
-              <textarea
-                className="rx-detail-title"
-                rows={1}
-                defaultValue={reminder.title}
-                key={reminder.title}
-                placeholder={t("reminders.newReminder")}
-                aria-label={t("reminders.renameItem", { title: reminder.title })}
-                onInput={(e) => grow(e.currentTarget)}
-                ref={(el) => {
-                  if (el) grow(el);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                  } else if (e.key === "Escape") {
-                    // Put back as it was, as the row's own title field does.
-                    e.stopPropagation();
-                    e.currentTarget.value = reminder.title;
-                    e.currentTarget.blur();
-                  }
-                }}
-                onBlur={(e) => {
-                  const typed = e.currentTarget.value.replace(/\s*\n\s*/g, " ").trim();
-                  if (typed && typed !== reminder.title) void act.current.rename(reminder, typed);
-                }}
-              />
+              <PopTitle reminder={reminder} onRename={(typed) => void act.current.rename(reminder, typed)} />
             </div>
-            <textarea
-              className="rx-pop-notes"
-              defaultValue={reminder.notes ?? ""}
-              key={`n${reminder.guid}`}
-              rows={1}
-              placeholder={t("reminders.notes")}
-              aria-label={t("reminders.notes")}
-              onInput={(e) => grow(e.currentTarget)}
-              ref={(el) => {
-                if (el) grow(el);
-              }}
-              onBlur={(e) => void act.current.setNotes(reminder, e.target.value)}
-            />
+            <PopNotes key={`n${reminder.guid}`} reminder={reminder} onSave={(notes) => void act.current.setNotes(reminder, notes)} />
             {isICloud(reminder.listGuid) && (
               <UrlField
                 reminder={reminder}
@@ -3989,6 +3954,66 @@ const ReminderRow = memo(function ReminderRow({
 });
 
 /** A field of several lines as tall as what is in it, as a Mac's grows: no grip, no scroll. */
+/** The open reminder's title in its Info popover: Return or leaving it renames; Escape puts it
+ *  back. Saved even when the popover closes while it is typed in (useLeaveSave). */
+function PopTitle({ reminder, onRename }: { reminder: Reminder; onRename: (typed: string) => void }) {
+  const { t } = useI18n();
+  const leave = useLeaveSave<HTMLTextAreaElement>((value) => {
+    const typed = value.replace(/\s*\n\s*/g, " ").trim();
+    if (typed && typed !== reminder.title) onRename(typed);
+  });
+  return (
+    <textarea
+      className="rx-detail-title"
+      rows={1}
+      defaultValue={reminder.title}
+      key={reminder.title}
+      placeholder={t("reminders.newReminder")}
+      aria-label={t("reminders.renameItem", { title: reminder.title })}
+      onInput={(e) => grow(e.currentTarget)}
+      ref={(el) => {
+        leave.attach(el);
+        if (el) grow(el);
+      }}
+      onFocus={leave.onFocus}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
+          e.preventDefault();
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          // Put back as it was, as the row's own title field does.
+          e.stopPropagation();
+          e.currentTarget.value = reminder.title;
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={leave.onBlur}
+    />
+  );
+}
+
+/** The open reminder's notes in its Info popover, saved as they are left (useLeaveSave). */
+function PopNotes({ reminder, onSave }: { reminder: Reminder; onSave: (notes: string) => void }) {
+  const { t } = useI18n();
+  const leave = useLeaveSave<HTMLTextAreaElement>(onSave);
+  return (
+    <textarea
+      className="rx-pop-notes"
+      defaultValue={reminder.notes ?? ""}
+      rows={1}
+      placeholder={t("reminders.notes")}
+      aria-label={t("reminders.notes")}
+      onInput={(e) => grow(e.currentTarget)}
+      ref={(el) => {
+        leave.attach(el);
+        if (el) grow(el);
+      }}
+      onFocus={leave.onFocus}
+      onBlur={leave.onBlur}
+    />
+  );
+}
+
 function grow(el: HTMLTextAreaElement) {
   el.style.height = "auto";
   el.style.height = `${el.scrollHeight}px`;
