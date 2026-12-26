@@ -540,7 +540,7 @@ impl Default for Prefs {
 }
 
 fn prefs_path(app: &AppHandle) -> PathBuf {
-    crate::state_dir(app).join("updates.json")
+    crate::state::state_dir(app).join("updates.json")
 }
 
 pub fn load_prefs(app: &AppHandle) -> Prefs {
@@ -600,7 +600,7 @@ fn updater(app: &AppHandle) -> tauri_plugin_updater::Result<tauri_plugin_updater
             )
         })
         .on_before_exit(move || {
-            crate::wind_down(&leaving);
+            crate::quit::wind_down(&leaving);
             leaving.cleanup_before_exit();
         })
         .build()
@@ -924,14 +924,14 @@ fn offer(i: &mut Inner, update: &Update, asked: bool) -> bool {
 /// on it, Update and Restart would wait forever (#254).
 async fn unsent(app: &AppHandle) -> (usize, usize, usize) {
     let (changes, uploads) = {
-        let library = app.state::<crate::Data>();
+        let library = app.state::<crate::state::Data>();
         let library = library.0.lock().await;
         (
             changes_on_the_way(&library),
             library.unfinished_uploads().map_or(1, |u| u.len()),
         )
     };
-    let files = crate::mount::unsent_files(&crate::state_dir(app));
+    let files = crate::mount::unsent_files(&crate::state::state_dir(app));
     (changes, uploads, files)
 }
 
@@ -1139,7 +1139,7 @@ fn relaunch(app: &AppHandle) {
         .appimage
         .map(PathBuf::from)
         .or_else(|| std::env::current_exe().ok());
-    crate::wind_down(app);
+    crate::quit::wind_down(app);
     if let Some(program) = program {
         let _ = std::process::Command::new(program)
             .arg(format!("--updated={}", std::process::id()))

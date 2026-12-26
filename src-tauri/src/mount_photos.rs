@@ -17,7 +17,7 @@
 //! file deleted goes to Recently Deleted, or out of the album it was deleted from.
 
 use crate::photos::{cache_path, cached, film, Film, Size};
-use crate::Data;
+use crate::state::Data;
 use quince_core::drive::DriveItem;
 use quince_core::photos::{Photo, View};
 use quince_vfs::{Arriving, Fut, Remote, Store, ROOT};

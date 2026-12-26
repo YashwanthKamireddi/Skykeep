@@ -17,7 +17,7 @@
 //! a few hundred bytes a record — before it can tell what is new.
 
 use crate::push::{poll_every, presence_for, sleep_or_wake, DRIVE_WINDOWS, WAKE};
-use crate::Data;
+use crate::state::Data;
 use quince_auth::Client;
 use quince_icloud::drive_changes::{self, Changed};
 use quince_icloud::Error;
@@ -223,11 +223,11 @@ async fn read_zones(
     // account signing in while the feed was read swapped the library under it.
     let account = crate::account_tag(dsid);
     let mine = |library: &quince_core::Library| {
-        crate::owned_by(library, Some(&account)).map_err(Error::Refused)
+        crate::accounts::owned_by(library, Some(&account)).map_err(Error::Refused)
     };
     let mut listed = Vec::new();
     for folder in folders {
-        let pass = crate::drive_pass(&folder);
+        let pass = crate::state::drive_pass(&folder);
         let _one = pass.lock().await;
         match quince_icloud::drive::fetch_folder(http, drivews, params.to_vec(), &folder).await {
             Ok(items) => {

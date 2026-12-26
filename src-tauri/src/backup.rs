@@ -2,7 +2,7 @@
 //! app. Here the app gives it the library, the session and the window (the [`Host`]), and the
 //! window's commands call it.
 
-use crate::Data;
+use crate::state::Data;
 use quince_backup::backup::{Host, Service, Status};
 use quince_sync::library_lock::LibraryLock;
 use std::sync::atomic::Ordering;
@@ -25,14 +25,18 @@ impl Host for Desktop {
     }
 
     fn cloudkit(&self) -> futures_util::future::BoxFuture<'_, Result<Service, String>> {
-        Box::pin(async move { crate::cloudkit_context(&self.0.state::<crate::Auth>()).await })
+        Box::pin(async move {
+            crate::state::cloudkit_context(&self.0.state::<crate::state::Auth>()).await
+        })
     }
 
     fn drive(&self) -> futures_util::future::BoxFuture<'_, Result<(Service, String), String>> {
         Box::pin(async move {
-            let drive = crate::drive_context(&self.0.state::<crate::Auth>()).await?;
+            let drive =
+                crate::commands::drive::drive_context(&self.0.state::<crate::state::Auth>())
+                    .await?;
             let docws = {
-                let auth = self.0.state::<crate::Auth>();
+                let auth = self.0.state::<crate::state::Auth>();
                 let client = auth.client.lock().await;
                 client
                     .session()

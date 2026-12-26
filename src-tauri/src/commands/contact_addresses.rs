@@ -1,6 +1,6 @@
 //! Contacts commands: a card's postal addresses, part by part.
 
-use crate::{Data, UiResult};
+use crate::state::{Data, UiResult};
 use quince_core::contacts::PostalAddress;
 use quince_icloud::contacts::address::{self, AddressEdit};
 use tauri::State;

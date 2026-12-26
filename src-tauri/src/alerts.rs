@@ -7,8 +7,8 @@
 //! Every alert is recorded as rung before it is shown, so none is ever shown twice — not by
 //! two wakes racing, not after a restart.
 
+use crate::state::{Auth, Data};
 use crate::words;
-use crate::{Auth, Data};
 use quince_core::alarms::DueAlarm;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -175,21 +175,29 @@ fn answer(app: &AppHandle, alert: &Answered, action: &str, resume: bool) {
                 let auth = app.state::<Auth>();
                 let data = app.state::<Data>();
                 if resume {
-                    if let Err(e) = crate::auth_resume(app.clone(), app.state::<Auth>()).await {
+                    if let Err(e) =
+                        crate::commands::auth::auth_resume(app.clone(), app.state::<Auth>()).await
+                    {
                         quiet!("the session could not be taken up for an alert's tick: {e}");
                     }
                 }
                 let now = data.0.lock().await.reminder(&alert.reminder).ok().flatten();
                 if !still_due(alert.due_then, now.as_ref()) {
                     quiet!("an alert was answered after its reminder had moved on");
-                } else if let Err(e) =
-                    crate::set_done(&auth, &data, &alert.reminder, &alert.list, true).await
+                } else if let Err(e) = crate::commands::reminders::set_done(
+                    &auth,
+                    &data,
+                    &alert.reminder,
+                    &alert.list,
+                    true,
+                )
+                .await
                 {
                     quiet!("an alert's reminder could not be completed: {e}");
                 }
                 // Reminders looks again; no other screen has anything new.
                 let report = crate::refresh::status_changed(&data.0, &["reminders"]).await;
-                app.emit(crate::SYNCED, &report).ok();
+                app.emit(crate::state::SYNCED, &report).ok();
             });
         }
         "snooze" | "snooze-tomorrow" => {
@@ -825,7 +833,7 @@ fn icon_path(app: &AppHandle, from: Sender) -> Option<&'static str> {
     let paths = ICON_PATHS.get_or_init(|| {
         Sender::ALL.map(|f| {
             let (name, bytes) = f.image();
-            let path = crate::state_dir(app).join(name);
+            let path = crate::state::state_dir(app).join(name);
             let current = std::fs::read(&path).ok();
             if current.as_deref() != Some(bytes) {
                 std::fs::create_dir_all(path.parent()?).ok()?;
@@ -919,7 +927,7 @@ pub fn spawn(app: AppHandle) {
             // while another account is signing in, the library open is not theirs to show.
             // Nothing is taken as rung meanwhile, so the account's own alerts still come when
             // it is back.
-            if !crate::same_account(&app).await {
+            if !crate::accounts::same_account(&app).await {
                 tokio::select! {
                     () = tokio::time::sleep(LONGEST_SLEEP) => {}
                     _ = wake.changed() => {}
@@ -1403,7 +1411,7 @@ pub fn spawn_events(app: AppHandle) {
             let at = now();
             // As reminders: only the signed-in account's events are said (CalDAV accounts are
             // the account's too, kept in its library).
-            if !crate::same_account(&app).await {
+            if !crate::accounts::same_account(&app).await {
                 tokio::select! {
                     () = tokio::time::sleep(LONGEST_SLEEP) => {}
                     _ = wake.changed() => {}

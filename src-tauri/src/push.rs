@@ -18,7 +18,8 @@
 
 use crate::library_lock::LibraryLock;
 use crate::refresh::{Outcome, ServiceReport};
-use crate::{alerts, refresh, Data, SYNCED};
+use crate::state::{Data, SYNCED};
+use crate::{alerts, refresh};
 use quince_auth::Client;
 use quince_icloud::courier::{self, Courier, Failure, Identity};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -478,10 +479,10 @@ async fn refresher(
             let (app, client) = (app.clone(), Arc::clone(&client));
             tauri::async_runtime::spawn(async move {
                 let data = app.state::<Data>();
-                crate::refreshed_some(&app, &client, &data.0, &[service]).await;
+                crate::commands::auth::refreshed_some(&app, &client, &data.0, &[service]).await;
                 alerts::changed();
                 if service == "contacts" {
-                    crate::warm_contact_photos(app.clone());
+                    crate::commands::contacts::warm_contact_photos(app.clone());
                 }
                 // Every service's freshness, not only this one: the window shows the whole.
                 // What it stored, if anything, was told as it landed.

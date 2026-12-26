@@ -507,7 +507,7 @@ static BUS: OnceLock<zbus::Connection> = OnceLock::new();
 
 /// The library read for a search, if its lock comes free in time: never waits on a sync pass.
 fn search_library(app: &AppHandle, query: &str) -> Option<Everything> {
-    let data = app.try_state::<crate::Data>()?;
+    let data = app.try_state::<crate::state::Data>()?;
     let until = Instant::now() + LOCK_WAIT;
     let library = loop {
         if let Ok(library) = data.0.try_lock() {
@@ -582,7 +582,7 @@ pub fn end_when_idle(app: AppHandle) {
         }
         if crate::login::search_done(false, idle) {
             // Ends the process from a thread of its own; nothing is left for this one to do.
-            crate::shutdown(&app, 0);
+            crate::quit::shutdown(&app, 0);
             return;
         }
     });
