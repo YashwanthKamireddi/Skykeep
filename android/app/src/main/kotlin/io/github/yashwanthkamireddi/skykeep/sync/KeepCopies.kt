@@ -287,6 +287,9 @@ class KeepCopiesWorker(context: Context, params: WorkerParameters) : CoroutineWo
       KeepCopies.schedule(applicationContext)
       return Result.success()
     }
+    // Photos switched off: nothing of the library is downloaded. The setting stays on, and the
+    // first Photos sync once it is back on starts copying again.
+    if (switchedOff(applicationContext, PHOTOS_AUTHORITY)) return Result.success()
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(applicationContext)
     // Signed out, or another Apple Account signed in since: nobody else's iCloud is copied here.
     val tag = inputData.getString("tag")

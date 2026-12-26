@@ -65,4 +65,20 @@ class SwitchOnTest {
     assertEquals(SYNCED.associateWith { 1 }, s.syncable)
     assertEquals(SYNCED.associateWith { true }, s.automatic)
   }
+
+  /**
+   * An iCloud app switched off doesn't sync even when asked (a pull, a change made, a widget's
+   * tick); Contacts and Calendar asked for still do, as Android has it, and Android's own
+   * Auto-sync off holds back only the syncs on the interval.
+   */
+  @Test fun anICloudAppSwitchedOffNeverSyncs() {
+    for (app in ICLOUD_APPS) {
+      assertEquals(false, runs(app, periodic = false, automatic = false, master = true))
+      assertEquals(false, runs(app, periodic = true, automatic = false, master = true))
+      assertEquals(true, runs(app, periodic = false, automatic = true, master = false))
+      assertEquals(false, runs(app, periodic = true, automatic = true, master = false))
+    }
+    assertEquals(true, runs(contacts, periodic = false, automatic = false, master = true))
+    assertEquals(false, runs(contacts, periodic = true, automatic = false, master = true))
+  }
 }

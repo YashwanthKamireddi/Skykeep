@@ -97,6 +97,7 @@ fun LargeTopBar(
   backIcon: Int = R.drawable.ic_back,
   backLabel: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
+  statusAction: StatusAction? = null,
 ) {
   val type = MaterialTheme.typography
   // Tall enough for the title and its status at the person's font size (sp scale non-linearly
@@ -120,7 +121,7 @@ fun LargeTopBar(
             modifier = Modifier.semantics { heading() },
           )
         }
-        if (large && status != null) StatusLine(status, tone = statusTone, maxLines = 1)
+        if (large && status != null) StatusLine(status, tone = statusTone, maxLines = 1, action = statusAction)
       }
     },
     expandedHeight = maxOf(TopAppBarDefaults.LargeAppBarExpandedHeight, needed),
@@ -194,6 +195,7 @@ fun TitledPage(
   backLabel: String? = null,
   actions: @Composable RowScope.() -> Unit = {},
   footer: @Composable BoxScope.() -> Unit = {},
+  statusAction: StatusAction? = null,
   content: @Composable (PaddingValues) -> Unit,
 ) {
   val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -203,7 +205,7 @@ fun TitledPage(
   Box(modifier.fillMaxSize()) {
     Scaffold(
       modifier = Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
-      topBar = { LargeTopBar(title, scroll, status, statusTone, titleColor, titleLeading, onBack, backIcon, backLabel, actions) },
+      topBar = { LargeTopBar(title, scroll, status, statusTone, titleColor, titleLeading, onBack, backIcon, backLabel, actions, statusAction) },
       containerColor = Color.Transparent,
       contentWindowInsets = WindowInsets(0),
     ) { inner ->
@@ -235,12 +237,13 @@ fun TitledList(
   state: LazyListState = rememberLazyListState(),
   bottomExtra: Dp = 0.dp,
   footer: @Composable BoxScope.() -> Unit = {},
+  statusAction: StatusAction? = null,
   content: LazyListScope.() -> Unit,
 ) {
   OnTopTap { state.animateScrollToItem(0) }
   TitledPage(
     title, status = status, statusTone = statusTone, titleColor = titleColor, titleLeading = titleLeading,
-    onBack = onBack, actions = actions, footer = footer,
+    onBack = onBack, actions = actions, footer = footer, statusAction = statusAction,
   ) { inner ->
     LazyColumn(
       Modifier.fillMaxSize(), state = state,

@@ -130,5 +130,8 @@ fun PullToSync(authority: String?, content: @Composable BoxScope.() -> Unit) {
   }
   val answered = (sync.last[authority]?.at ?: 0L) >= asked
   val refreshing = phase != 0 && !answered && (phase == 1 || authority in sync.active)
-  PullToRefresh(refreshing, onRefresh = { account?.let { asked = System.currentTimeMillis(); syncOne(it, authority) } }, content = content)
+  // Switched off in Account, the app doesn't sync: the pull lets go and nothing is fetched.
+  PullToRefresh(refreshing, onRefresh = {
+    if (authority !in sync.off) account?.let { asked = System.currentTimeMillis(); syncOne(it, authority) }
+  }, content = content)
 }

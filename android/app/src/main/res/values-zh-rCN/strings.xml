@@ -119,6 +119,8 @@
     <string name="main_up_to_date">已是最新 · %1$s</string>
     <string name="main_sign_in_again">请重新登录</string>
     <string name="main_will_try_again">稍后将重试</string>
+    <string name="main_sync_off">同步已关闭</string>
+    <string name="main_turn_on">打开</string>
     <string name="main_just_now">刚刚</string>
     <string name="main_no_answer">Apple 没有响应。Skykeep 会自动重试。</string>
     <string name="main_no_answer_last">Apple 没有响应。Skykeep 会自动重试。上次同步：%1$s。</string>

@@ -117,11 +117,13 @@ object SyncWork {
     }
   }
 
-  /** Whether the account's own sync settings let a service sync on its own now. */
-  private fun wanted(account: Account, authority: String): Boolean =
-    ContentResolver.getMasterSyncAutomatically() &&
-      ContentResolver.getSyncAutomatically(account, authority) &&
-      ContentResolver.getIsSyncable(account, authority) > 0
+  /**
+   * Whether the account's own sync settings let this pass run now ([runs]): one on the interval
+   * only for a service that syncs here on its own; any for an iCloud app switched off, never.
+   */
+  private fun wanted(account: Account, authority: String, periodic: Boolean): Boolean =
+    runs(authority, periodic, ContentResolver.getSyncAutomatically(account, authority), ContentResolver.getMasterSyncAutomatically()) &&
+      (!periodic || ContentResolver.getIsSyncable(account, authority) > 0)
 
   /** One pass of a service, by its authority. */
   internal fun pass(context: Context, engine: uniffi.quince_mobile.AccountInterface, account: Account, authority: String): Pass =
@@ -150,7 +152,9 @@ object SyncWork {
       ContentResolver.setIsSyncable(account, authority, 0)
       return WorkResult.success()
     }
-    if (input.getBoolean(PERIODIC, false) && !wanted(account, authority)) return WorkResult.success()
+    // Asked before it was switched off (a retry, the next page of Photos) stops here too; the
+    // outbox keeps whatever was waiting to go.
+    if (!wanted(account, authority, input.getBoolean(PERIODIC, false))) return WorkResult.success()
     // The session kept alive before the pass, as the desktop keeps it: taken up again by itself
     // when it lapsed. Ended by Apple, nothing more is tried until the person signs in again;
     // before, every sync after the cookies lapsed failed quietly for good.

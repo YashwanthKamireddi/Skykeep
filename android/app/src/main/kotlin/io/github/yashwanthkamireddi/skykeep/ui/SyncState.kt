@@ -15,8 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import io.github.yashwanthkamireddi.skykeep.sync.ICLOUD_APPS
 import io.github.yashwanthkamireddi.skykeep.sync.Outcome
 import io.github.yashwanthkamireddi.skykeep.sync.SyncWork
+import io.github.yashwanthkamireddi.skykeep.sync.switchedOff
 
 /** Every service the account syncs: Contacts, Calendar, Reminders, Notes and Photos. */
 val AUTHORITIES = listOf(ContactsContract.AUTHORITY, CalendarContract.AUTHORITY, io.github.yashwanthkamireddi.skykeep.sync.REMINDERS_AUTHORITY, io.github.yashwanthkamireddi.skykeep.sync.NOTES_AUTHORITY, io.github.yashwanthkamireddi.skykeep.sync.PHOTOS_AUTHORITY)
@@ -27,13 +29,22 @@ fun phoneAccount(context: Context): Account? = io.github.yashwanthkamireddi.skyk
 /** The services that sync on this phone now: Contacts and Calendar only once they have access. */
 fun syncedHere(account: Account): List<String> = AUTHORITIES.filter { ContentResolver.getIsSyncable(account, it) > 0 }
 
-/** Android asked to sync now — the adapters are the one place a sync runs. */
+/** Android asked to sync now — the adapters are the one place a sync runs. An iCloud app switched off is left out. */
 fun syncNow(account: Account) {
   val now = Bundle().apply {
     putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
     putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
   }
-  for (authority in AUTHORITIES) ContentResolver.requestSync(account, authority, now)
+  for (authority in AUTHORITIES) if (!switchedOff(account, authority)) ContentResolver.requestSync(account, authority, now)
+}
+
+/**
+ * A service's switch, as Account and Android's account settings both set it (syncAutomatically).
+ * Turned on, it syncs at once: an iCloud app switched off catches up, sending what waited.
+ */
+fun setSyncSwitch(account: Account, authority: String, on: Boolean) {
+  ContentResolver.setSyncAutomatically(account, authority, on)
+  if (on) syncOne(account, authority)
 }
 
 /** One service's sync, now: a change sent again from Settings goes at once. */
@@ -56,6 +67,8 @@ data class SyncView(
   val held: Int,
   /** The authorities Android is syncing at this moment. */
   val active: Set<String> = emptySet(),
+  /** The iCloud apps switched off, which don't sync at all (ICLOUD_APPS). */
+  val off: Set<String> = emptySet(),
 )
 
 /**
@@ -71,12 +84,14 @@ fun rememberSyncView(account: Account?, asked: Long): SyncView {
   var working by remember { mutableStateOf(emptySet<String>()) }
   fun read(): SyncView {
     val last = AUTHORITIES.associateWith { Outcome.last(context, it) }
-    // A service that doesn't sync here (Contacts or Calendar without access) never answers.
-    val due = account?.let { syncedHere(it) } ?: AUTHORITIES
+    // A service that doesn't sync here (Contacts or Calendar without access), or an iCloud app
+    // switched off, never answers.
+    val off = account?.let { a -> ICLOUD_APPS.filter { switchedOff(a, it) }.toSet() }.orEmpty()
+    val due = (account?.let { syncedHere(it) } ?: AUTHORITIES) - off
     val waiting = asked > 0 && System.currentTimeMillis() - asked < 120_000 &&
       due.any { (last[it]?.at ?: 0) < asked }
     val active = if (account == null) emptySet() else AUTHORITIES.filter { ContentResolver.isSyncActive(account, it) || it in working }.toSet()
-    return SyncView(waiting || active.isNotEmpty(), last, AUTHORITIES.sumOf { Outcome.held(context, it) }, active)
+    return SyncView(waiting || active.isNotEmpty(), last, AUTHORITIES.sumOf { Outcome.held(context, it) }, active, off)
   }
   var view by remember(account, asked) { mutableStateOf(read()) }
   androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -87,7 +102,8 @@ fun rememberSyncView(account: Account?, asked: Long): SyncView {
     }
   }
   DisposableEffect(account, asked) {
-    val handle = ContentResolver.addStatusChangeListener(ContentResolver.SYNC_OBSERVER_TYPE_ACTIVE) {
+    // Settings too: a switch turned on or off, here or in Android's account settings.
+    val handle = ContentResolver.addStatusChangeListener(ContentResolver.SYNC_OBSERVER_TYPE_ACTIVE or ContentResolver.SYNC_OBSERVER_TYPE_SETTINGS) {
       android.os.Handler(android.os.Looper.getMainLooper()).post { view = read() }
     }
     val unwatch = Outcome.watch(context) { view = read() }

@@ -119,6 +119,8 @@
     <string name="main_up_to_date">Terbaru · %1$s</string>
     <string name="main_sign_in_again">Masuk lagi</string>
     <string name="main_will_try_again">Akan dicoba lagi</string>
+    <string name="main_sync_off">Sinkronisasi mati</string>
+    <string name="main_turn_on">Nyalakan</string>
     <string name="main_just_now">baru saja</string>
     <string name="main_no_answer">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis.</string>
     <string name="main_no_answer_last">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis. Terakhir disinkronkan %1$s.</string>

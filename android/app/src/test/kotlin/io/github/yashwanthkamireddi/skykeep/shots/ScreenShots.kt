@@ -83,6 +83,8 @@ abstract class ScreenShots(private val scheme: String) {
     runCatching { androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()) }
     // Signed in and set up: the phone account there, access given, every service synced.
     shadowOf(AccountManager.get(app)).addAccount(Account("alex@example.com", ACCOUNT_TYPE))
+    // Every service's switch on, as a new account's are (switchOn).
+    for (authority in io.github.yashwanthkamireddi.skykeep.sync.SYNCED) ContentResolver.setSyncAutomatically(Account("alex@example.com", ACCOUNT_TYPE), authority, true)
     shadowOf(app).grantPermissions(
       Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
       Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR,

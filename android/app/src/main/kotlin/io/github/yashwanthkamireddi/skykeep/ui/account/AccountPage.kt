@@ -49,6 +49,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.AUTHORITIES
 import io.github.yashwanthkamireddi.skykeep.ui.AccountRow
 import io.github.yashwanthkamireddi.skykeep.ui.ProblemReport
 import io.github.yashwanthkamireddi.skykeep.ui.UpdateNotice
+import io.github.yashwanthkamireddi.skykeep.ui.setSyncSwitch
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.shell.DataProtection
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
@@ -133,13 +134,14 @@ fun AccountPage(nav: Nav) {
       item(key = "icloud") {
         GroupLabel("iCloud")
         InsetGroup {
+          // Each with its switch, as iPhone's Settings › iCloud: off, that app doesn't sync at all.
           for (s in ICLOUD) row {
             val (status, tone) = serviceStatus(shell, s.authority, now)
             ListRow(
-              stringResource(s.name), detail = status, detailTone = tone, chevron = true,
+              stringResource(s.name), detail = status, detailTone = tone,
               leading = { Image(painterResource(s.icon), contentDescription = null, modifier = Modifier.size(Marks.tile)) },
               onClick = { nav.push(if (s.authority == PHOTOS_AUTHORITY) Key.PhotosSettings else Key.Service(s.authority)) },
-            )
+            ) { SyncSwitch(shell.account, s.authority, on = s.authority !in shell.sync.off) }
           }
         }
       }
@@ -304,13 +306,17 @@ private fun Storage(shell: Shell) {
   }
 }
 
-/** Whether Android syncs this authority on its own (and on a change made on the phone). */
+/**
+ * Whether Android syncs this authority on its own (and on a change made on the phone): the same
+ * setting as Android's account settings. For an iCloud app, whether it syncs at all ([on], read
+ * by the shell, so a change made in Android's settings shows here too). Turned on, it syncs now.
+ */
 @Composable
-internal fun SyncSwitch(account: android.accounts.Account?, authority: String) {
-  var on by remember(account, authority) { mutableStateOf(account?.let { android.content.ContentResolver.getSyncAutomatically(it, authority) } ?: false) }
-  Switch(on, onCheckedChange = { v ->
-    on = v
-    account?.let { android.content.ContentResolver.setSyncAutomatically(it, authority, v) }
+internal fun SyncSwitch(account: android.accounts.Account?, authority: String, on: Boolean? = null) {
+  var shown by remember(account, authority, on) { mutableStateOf(on ?: account?.let { android.content.ContentResolver.getSyncAutomatically(it, authority) } ?: false) }
+  Switch(shown, onCheckedChange = { v ->
+    shown = v
+    account?.let { setSyncSwitch(it, authority, v) }
   }, enabled = account != null)
 }
 
