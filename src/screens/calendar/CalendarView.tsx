@@ -2648,7 +2648,7 @@ const MonthView = memo(function MonthView({
           <span key={d.getDay()}>{weekdayShort(words, d)}</span>
         ))}
       </div>
-      <div className={`cal-grid${carry ? " is-carrying" : ""}${making ? " is-making" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
+      <div className={`cal-grid${carry ? " is-carrying" : ""}${making ? " is-making" : ""}${tiny ? " is-tiny" : ""}`} role="grid" aria-label={t("ui.month")} ref={grid}>
         {weeks.map((row, w) => {
           const all = weekSpans(barred, row[0]);
           // Only the lanes that fit under the dates are drawn: in a short week the rest ran on
@@ -2716,7 +2716,7 @@ const MonthView = memo(function MonthView({
                         ? dateText(day, { month: "short", day: "numeric" })
                         : day.getDate()}
                     </span>
-                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} inert={tiny} style={{ marginTop: `${lanesHere * LANE}px` }}>
+                    <ul className={`cx-items${dots ? " is-dots" : ""}${tiny ? " is-tiny" : ""}`} inert={tiny} style={{ marginTop: `${lanesHere * (tiny ? 8 : LANE)}px` }}>
                       {visible.map((item) =>
                         item.kind === "event" ? (
                           <li key={item.event.guid}>

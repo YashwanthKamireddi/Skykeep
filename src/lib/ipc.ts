@@ -1269,6 +1269,8 @@ const SAID: Record<string, Key> = {
   [SHARED_CANT_OPEN]: "drive.sharedCantOpen",
   "Files shared with you can’t be downloaded in Skykeep yet.": "drive.sharedCantDownload",
   "Items shared with you can’t be changed in Skykeep yet.": "drive.sharedReadOnly",
+  // photos_unlock_hidden, a wrong password.
+  "That password isn't right.": "notes.wrongPassword",
   // quince_sync::switch::off_words, for each app switched off in Apps Using iCloud.
   "Photos is turned off in Settings › Apps Using iCloud.": "sync.offIn.photos",
   "iCloud Drive is turned off in Settings › Apps Using iCloud.": "sync.offIn.drive",
@@ -1283,7 +1285,7 @@ export function messageOf(e: unknown): string {
   // A command that names its trouble's kind (the sign-in steps) is said in the reader's language.
   if (isProblem(e)) return problemText(e);
   const said = typeof e === "string" ? e : e instanceof Error ? e.message : null;
-  if (said === null) return "Something went wrong. Try again.";
+  if (said === null) return t("common.somethingWentWrong");
   const key = SAID[said];
   return key ? t(key) : said;
 }

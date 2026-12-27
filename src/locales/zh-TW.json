@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "大寫鎖定已開啟",
     "cancel": "取消",
     "done": "完成",
     "delete": "刪除",

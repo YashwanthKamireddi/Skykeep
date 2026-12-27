@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Caps Lock is on",
     "cancel": "Cancel",
     "done": "Done",
     "delete": "Delete",

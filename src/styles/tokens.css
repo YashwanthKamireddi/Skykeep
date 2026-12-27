@@ -425,7 +425,8 @@ body {
 /* WebKitGTK: the same surfaces, frosted nearly to opaque, with no live blur (see "The two
    tiers" above). Only the alphas change; the colours stay each appearance's own. */
 :root:root[data-engine="gtk"] {
-  --veil-thick-a: 0.96;
+  /* Solid: with no blur, even a trace of the text behind a menu is legible among its own. */
+  --veil-thick-a: 1;
   --veil-sheer-a: 0.9;
   --veil-filter: none;
   --veil-sheer-filter: none;

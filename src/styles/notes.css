@@ -105,7 +105,7 @@
 .note-row[aria-selected="true"] { background: var(--fill-selected); box-shadow: none; }
 .note-rows:focus-within .note-row[aria-selected="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .note-rows:focus-within .note-row[aria-selected="true"] :is(.note-row-when, .note-row-lock) { color: var(--control-accent-on); }
-.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: color-mix(in srgb, var(--control-accent-on) 88%, transparent); }
+.note-rows:focus-within .note-row[aria-selected="true"] .note-row-snippet { color: var(--control-accent-on); }
 .note-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
 .note-row-title {
   display: flex;
@@ -608,7 +608,7 @@ textarea.note-title::placeholder { color: var(--text-3); }
 .note-lock-title { margin: 0; color: var(--text); font-size: var(--t-17); font-weight: 600; letter-spacing: -0.01em; }
 .note-lock-lede { margin: 0 0 12px; color: var(--text-2); font-size: var(--t-13); }
 .note-lock-form { display: flex; flex-direction: column; gap: 8px; width: min(100%, 248px); }
-.note-lock-field { width: 100%; text-align: center; }
+.note-lock-field { width: 100%; text-align: center; padding-inline-start: 30px; }
 .note-lock-field::placeholder { text-align: center; }
 .note-lock-open { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 /* The line a wrong password leaves: room kept for it, so nothing below shifts when it comes. */

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { PasswordField } from "../components/PasswordField";
 import { Mark } from "../components/Mark";
 import { Spinner } from "../components/Spinner";
 import { StatusLine } from "../components/StatusLine";
@@ -121,11 +122,10 @@ export function SignIn({
           autoFocus
           disabled={busy}
         />
-        <input
+        <PasswordField
           ref={passwordRef}
           value={password}
           onChange={edit(setPassword)}
-          type="password"
           autoComplete="current-password"
           placeholder={t("signin.password")}
           aria-label={t("signin.password")}

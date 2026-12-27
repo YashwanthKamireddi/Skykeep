@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../lib/i18n";
 import { api, messageOf } from "../../lib/ipc";
+import { PasswordField } from "../../components/PasswordField";
 import { Portal } from "../../components/Portal";
 import { useModalFocus } from "../../lib/focus";
 import { composing } from "../../lib/keys";
@@ -75,10 +76,9 @@ export function UnlockSheet({ onCancel, onUnlocked }: { onCancel: () => void; on
         >
           <h2>{t("photos.viewHidden")}</h2>
           <p>{t("photos.enterPassword")}</p>
-          <input
+          <PasswordField
             ref={field}
             className="field"
-            type="password"
             autoComplete="current-password"
             placeholder={t("photos.password")}
             aria-label={t("photos.password")}

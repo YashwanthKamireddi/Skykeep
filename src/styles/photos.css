@@ -51,6 +51,8 @@
 }
 .px-bar > * { pointer-events: auto; }
 .px-heading { margin-right: auto; min-width: 0; flex: 1 1 auto; }
+/* One line, over the photos rather than onto a second one: the tools above it are no taller than the title. */
+.px-heading .px-span { white-space: nowrap; }
 .px-tools { display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: flex-start; gap: 8px; flex: none; }
 /* The More menu stands in for the controls marked .px-wide once the column is too narrow for
    all of them beside the title; below that, search folds to its magnifier and opens as it is
@@ -373,9 +375,10 @@
    in the stage's container units, and WebKit did not size it again when only the padding grew —
    the photo ran on under the panel. */
 .px-viewer.has-info .px-stage { margin-right: 232px; }
-.px-viewer.has-info .px-nav.is-next { right: 296px; }
+/* From the stage's own edge, which Info overlaps by 50px. */
+.px-viewer.has-info .px-nav.is-next { right: 64px; }
 /* The filmstrip keeps the window's width, centred under the photo; Info stops above it. */
-.px-viewer.has-info .px-strip-run { left: calc(50% - 141px); }
+.px-viewer.has-info .px-strip-run { left: calc(50% - 116px); }
 /* Each group under a hairline: the line says where one kind of fact ends. */
 .px-info > * + * { padding-top: 12px; border-top: var(--hairline) solid var(--separator); }
 .px-info-when { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -622,7 +625,8 @@
 /* The chevron beside Albums: its own small button, apart from the row that opens the page. */
 .px-twisty {
   position: absolute;
-  left: 0;
+  /* Its chevron under Media Types' own. */
+  left: -3px;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -1037,6 +1041,8 @@ img[data-failed] { content: url("data:image/gif;base64,R0lGODlhAQABAAAAACw="); }
 .px-viewer.is-full .px-nav:hover { background: var(--media-chrome-hover); }
 .px-viewer.is-full .px-info { top: 54px; }
 .px-viewer.is-full.has-info .px-stage { margin-right: 282px; }
+.px-viewer.is-full.has-info .px-nav.is-next { right: 14px; }
+.px-viewer.is-full.has-info .px-strip-run { left: calc(50% - 141px); }
 
 /* ---- a narrow window ---------------------------------------------------------------------- */
 /* The sidebar folds into one pop-up above the library (see goTo), as Notes' folders fold:

@@ -114,8 +114,9 @@
   outline: none;
 }
 
+.field-group .password-field > input { padding-inline-end: 34px; }
 .field-group input::placeholder { color: var(--text-3); opacity: 1; }
-.field-group input + input { border-top: var(--hairline) solid var(--separator); }
+.field-group input + .password-field > input { border-top: var(--hairline) solid var(--separator); }
 /* Held while Apple answers: the fields stay put and simply quieten. */
 .field-group input:disabled { color: var(--text-2); }
 .sheet[aria-busy="true"] .field-group { opacity: 0.6; }
@@ -424,6 +425,7 @@
 /* One column at a time in a narrow window: the list, or the person picked from it. */
 @media (max-width: 720px) {
   .contacts { grid-template-columns: minmax(0, 1fr); }
+  .contacts .contacts-list { padding: 0; border-right: 0; }
   .contacts.is-detail .contacts-list,
   .contacts:not(.is-detail) .contact-detail { display: none; }
   .contacts .compact-back { margin-bottom: 8px; }
@@ -486,7 +488,7 @@
 .contact-row[aria-selected="true"] { background: var(--fill-selected); }
 .contact-rows.is-focused .contact-row[aria-selected="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .contact-rows.is-focused .contact-row[aria-selected="true"] .avatar:not(:has(img)) { background: var(--on-fill-tint); color: var(--on-fill); }
-.contact-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+.contact-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .contact-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-row-name b { font-weight: 600; }
 /* Several picked: their faces fanned, the count, and what can be done to all of them. */
@@ -710,7 +712,7 @@
 :root[data-click="single"] .drive-row:not(.drive-head) > .drive-row-hit:not(:disabled) { cursor: pointer; }
 
 .drive-row-hit:disabled { cursor: default; }
-.drive-row-hit:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+.drive-row-hit:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
 /* One width for every row, whether it has three actions or four, so the columns before it
    line up down the list — a file's extra Download had pushed its size and date left. */
@@ -1042,7 +1044,7 @@
 .contact-form .contact-address-street { resize: none; line-height: 1.35; }
 .contact-address-line {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.15fr) minmax(0, 0.9fr);
   gap: 4px;
 }
 
@@ -1402,8 +1404,8 @@
 .drive-meta.is-soon { color: var(--danger); }
 
 /* A folder or a folder up the path with something held over it, as Finder lights one. */
-.drive-row.is-drop { background: color-mix(in srgb, var(--sk-blue) 16%, transparent); box-shadow: inset 0 0 0 2px var(--sk-blue); }
-.tool.is-drop { background: color-mix(in srgb, var(--sk-blue) 16%, transparent); box-shadow: inset 0 0 0 2px var(--sk-blue); }
+.drive-row.is-drop { background: color-mix(in srgb, var(--control-accent) 16%, transparent); box-shadow: inset 0 0 0 2px var(--control-accent); }
+.tool.is-drop { background: color-mix(in srgb, var(--control-accent) 16%, transparent); box-shadow: inset 0 0 0 2px var(--control-accent); }
 
 /* Recents' date headings, as Finder's and icloud.com's group them. */
 .drive-group { margin: 14px 0 4px; padding: 0 10px; color: var(--text); font-size: var(--t-13); font-weight: 700; }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import { composing } from "../lib/keys";
+import { PasswordField } from "./PasswordField";
 import { davApi, messageOf, type DavAccount } from "../lib/ipc";
 
 /**
@@ -167,7 +168,7 @@ export function DavServerForm({ contacts = false, known = [], onNextcloud, onDon
       <label className="cx-subscribe-label" htmlFor="cx-caldav-server">{contacts ? t("contacts.addACardDavAccount") : t("ui.addACalDAVAccount")}</label>
       <input id="cx-caldav-server" className="field" type="text" inputMode="url" placeholder={contacts ? "contacts.example.org" : "calendar.example.org"} aria-label={t("ui.server")} autoFocus spellCheck={false} autoCapitalize="off" value={server} disabled={busy} onChange={(e) => { setServer(e.target.value); setProblem(null); }} />
       <input className="field" type="text" placeholder={t("ui.username")} aria-label={t("ui.username")} spellCheck={false} autoCapitalize="off" autoComplete="off" value={username} disabled={busy} onChange={(e) => { setUsername(e.target.value); setProblem(null); }} />
-      <input className="field" type="password" placeholder={t("ui.password")} aria-label={t("ui.password")} autoComplete="off" value={password} disabled={busy} onChange={(e) => { setPassword(e.target.value); setProblem(null); }} />
+      <PasswordField className="field" placeholder={t("ui.password")} aria-label={t("ui.password")} autoComplete="off" value={password} disabled={busy} onChange={(e) => { setPassword(e.target.value); setProblem(null); }} />
       {problem ? (
         <p className="cx-subscribe-note is-problem" role="alert">{problem}</p>
       ) : (

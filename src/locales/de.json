@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Feststelltaste ist aktiviert",
     "cancel": "Abbrechen",
     "done": "Fertig",
     "delete": "Löschen",

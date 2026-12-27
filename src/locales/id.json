@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Caps Lock aktif",
     "cancel": "Batalkan",
     "done": "Selesai",
     "delete": "Hapus",

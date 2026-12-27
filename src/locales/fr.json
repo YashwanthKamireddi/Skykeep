@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Verrouillage des majuscules activé",
     "cancel": "Annuler",
     "done": "Terminé",
     "delete": "Supprimer",

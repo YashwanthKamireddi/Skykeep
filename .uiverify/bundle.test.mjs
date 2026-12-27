@@ -46,8 +46,9 @@ const SCREENS = ["NotesView", "RemindersView", "CalendarView", "ContactsView", "
 // 24 Dec 2026, one date field and one time field for every app (DateField, TimeField, with the
 // Mac's segments and a month to pick from), and Reminders' details as an Info popover: Reminders
 // 297, Calendar 291, Photos 320 (Adjust Date and Time takes the two fields).
+// 27 Dec 2026, the password field with its Caps Lock mark (Add CalDAV Account): Calendar 296, from 294.
 const ENTRY_CEILING = 330;
-const SCREEN_CEILING = { NotesView: 480, PhotosView: 330, RemindersView: 305, CalendarView: 295, DriveView: 230, SettingsView: 245, ContactsView: 220 };
+const SCREEN_CEILING = { NotesView: 480, PhotosView: 330, RemindersView: 305, CalendarView: 300, DriveView: 230, SettingsView: 245, ContactsView: 220 };
 
 test("the bundle is built", { skip: !built && "no dist/: run npm run build first" }, () => {
   assert.ok(readdirSync(assets).some((f) => f.endsWith(".js")));

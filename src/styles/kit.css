@@ -225,6 +225,10 @@
 }
 .search-clear:hover { background: var(--text-2); }
 
+/* What a field asks for, in the tertiary text: the engine's own grey is 2.2:1 on a light window. */
+::placeholder { color: var(--text-3); opacity: 1; }
+input:placeholder-shown { text-overflow: ellipsis; }
+
 /* A text field: the field's own fill on a hairline, the accent ring when typing. */
 .field {
   min-width: 0;
@@ -239,9 +243,16 @@
   font-size: var(--t-13);
   outline: none;
 }
-.field::placeholder { color: var(--text-3); opacity: 1; }
 .field:hover:not(:disabled):not(:focus) { border-color: var(--field-edge-hover); }
 .field:focus { border-color: var(--control-accent-strong); box-shadow: var(--shadow-field), var(--ring); }
+/* A password's field (components/PasswordField): room kept at its trailing edge for the Caps Lock
+   mark, so nothing typed moves when it comes. WebKit's own mark is black on dark: put away by its
+   size, since the engine sets its display itself. */
+.password-field { position: relative; display: block; }
+.password-field > input { width: 100%; padding-inline-end: 30px; }
+.password-field > input::-webkit-caps-lock-indicator { appearance: none; width: 0; visibility: hidden; }
+.caps-lock { position: absolute; inset-block: 0; inset-inline-end: 9px; display: flex; align-items: center; color: var(--text-2); pointer-events: none; }
+.password-field > input:not(:focus) + .caps-lock { display: none; }
 /* A field of several lines grows with what is written, as a Mac's does: no grip in its corner. */
 textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-height: calc(var(--h-control) + 1lh); max-height: 12lh; }
 
@@ -323,7 +334,8 @@ textarea.field { padding-block: 5px; resize: none; field-sizing: content; min-he
    the button, and the highlight blinked out and back. Held while the row's menu is open. */
 .source-row:hover, :is(:hover, .is-menu) > .source-row:has(~ .row-more) { background: var(--fill-hover); }
 .source-row[aria-current="true"] { background: var(--fill-selected); }
-.source-row:focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+.source-row[aria-current="true"] .count { color: var(--text-2); }
+.source-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .source-row[data-drop], .is-drop > .source-row { background: var(--accent-tint); outline: 2px solid var(--accent); outline-offset: -2px; }
 .source-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .count { flex: none; min-width: 26px; color: var(--text-3); font-size: var(--t-13); font-variant-numeric: tabular-nums; text-align: right; }

@@ -1,5 +1,6 @@
 {
   "common": {
+    "capsLockOn": "Bloq Mayús está activado",
     "cancel": "Cancelar",
     "done": "OK",
     "delete": "Eliminar",
