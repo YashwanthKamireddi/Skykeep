@@ -36,7 +36,7 @@ await page.mouse.click(box.x + 6, box.y + 10);
 await page.waitForTimeout(100);
 ok((await item.getAttribute("data-checked")) === null, "a click on the circle unticks it at once");
 let save = await lastSave();
-ok(save?.runs && runAt(save, "Bathroom")?.style === 103 && runAt(save, "Bathroom")?.checked === false, `and the untick is saved  ${JSON.stringify(runAt(save, "Bathroom"))}`);
+ok(save?.runs && runAt(save, "Measure")?.style === 103 && runAt(save, "Measure")?.checked === false, `and the untick is saved  ${JSON.stringify(runAt(save, "Measure"))}`);
 
 // Aa → Heading on the line the cursor is in; the panel ticks the current style.
 await line("Fan").click();
@@ -64,11 +64,11 @@ const clock = runAt(save, "clock");
 ok(clock?.bold && clock?.italic, `and both are saved  ${JSON.stringify(clock)}`);
 
 // The checklist button makes the line an item, and again makes it a plain line.
-await line("Bed").click();
+await line("Lamp").click();
 await page.getByRole("button", { name: "Make a checklist" }).click();
-ok((await line("Bed").getAttribute("data-style")) === "103", "the checklist button makes an item");
+ok((await line("Lamp").getAttribute("data-style")) === "103", "the checklist button makes an item");
 await page.getByRole("button", { name: "Make a checklist" }).click();
-ok((await line("Bed").getAttribute("data-style")) === "none", "and pressed again, a plain line");
+ok((await line("Lamp").getAttribute("data-style")) === "none", "and pressed again, a plain line");
 
 // Return carries a list on, and Return on an empty item ends it.
 await line("Knife").click();

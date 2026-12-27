@@ -778,14 +778,14 @@ mod search_tests {
         ])
         .unwrap();
         lib.put_notes(&[
-            note("A", "F", "Curtains", "Bathroom accessories like mirrors"),
+            note("A", "F", "Curtains", "Measure the bay windows first"),
             note("B", "F", "Café list", "Flat white, then a croissant"),
             note("C", "F", "తెలుగు", "Notes written in Telugu"),
             note(
                 "D",
                 TRASH_FOLDER,
                 "Curtains old",
-                "deleted draft about mirrors",
+                "deleted draft about windows",
             ),
         ])
         .unwrap();
@@ -827,7 +827,7 @@ mod search_tests {
 
     #[test]
     fn a_word_in_the_body_finds_the_note() {
-        assert_eq!(found(&library(), "mirrors"), vec!["A"]);
+        assert_eq!(found(&library(), "windows"), vec!["A"]);
     }
 
     /// SQLite folds ASCII only; this is the case that made matching live in Rust.
@@ -847,7 +847,7 @@ mod search_tests {
     #[test]
     fn every_word_has_to_appear() {
         assert_eq!(found(&library(), "croissant flat"), vec!["B"]);
-        assert!(found(&library(), "croissant mirrors").is_empty());
+        assert!(found(&library(), "croissant windows").is_empty());
     }
 
     /// Recently Deleted is not searched, as on the phone.
@@ -860,7 +860,7 @@ mod search_tests {
     fn nothing_typed_finds_nothing_and_nothing_carries_a_body() {
         assert!(found(&library(), "   ").is_empty());
         assert!(library()
-            .search_notes("mirrors")
+            .search_notes("windows")
             .unwrap()
             .iter()
             .all(|n| n.body.is_none()));

@@ -26,7 +26,7 @@ ok(typeof sent?.base === "string" && sent.base.startsWith("Curtains\n"), "a save
 const lines = await page.locator(".note-rich .nf-p").allTextContents();
 const title = lines[0] ?? "";
 const text = lines.join("\n");
-ok(title.includes("(phone)") && text.endsWith("cover\nnew line from Linux"), `both edits are on screen  [${title} … ${text.slice(-24)}]`);
+ok(title.includes("(phone)") && text.endsWith("Doormat\nnew line from Linux"), `both edits are on screen  [${title} … ${text.slice(-24)}]`);
 // The next save begins from what Apple confirmed, so it does not undo the phone's edit.
 await page.evaluate(() => { window.__phoneEdit = null; });
 await page.keyboard.type(" again");

@@ -2519,7 +2519,7 @@ mod tests {
     /// those notes render as empty, which reads as data loss rather than a decoder gap.
     #[test]
     fn reads_a_zlib_document_as_well_as_gzip() {
-        let text = "🔴 UNIT 2: STATIC & DYNAMIC SOFTWARE TESTING";
+        let text = "🔴 BED 2: TOMATOES & BASIL ALONG THE FENCES";
         assert_eq!(
             text_from_bytes(&zlib(&document(text))).as_deref(),
             Some(text)

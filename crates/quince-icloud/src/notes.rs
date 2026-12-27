@@ -83,7 +83,7 @@ fn note_from_record(record: &Value) -> Option<Note> {
         guid,
         // `Folders` first, `Folder` only if there is no list.
         //
-        // Apple carries both, and on one note on this account they disagree: Curtains has
+        // Apple carries both, and they can disagree: one note measured had
         // Folder pointing at Recently Deleted and Folders naming the real one. The phone
         // shows it where Folders says, so the list is what counts and the singular is a
         // leftover. Reading the leftover put a note the owner had taken back out of the
@@ -2680,7 +2680,7 @@ mod tests {
         let server = serve(json!({ "zones": [{
             "records": [
                 folder_record("Folder/f1", "Notes"),
-                note_record("Note/n1", "UNIT 1: Testing", Some("the body"), "Folder/f1"),
+                note_record("Note/n1", "BED 1: Tomatoes", Some("the body"), "Folder/f1"),
             ],
             "syncToken": "t1", "moreComing": false }] }))
         .await;
@@ -2698,7 +2698,7 @@ mod tests {
         assert_eq!((folders, notes), (1, 1));
 
         let stored = library.notes_in(None).unwrap();
-        assert_eq!(stored[0].title, "UNIT 1: Testing");
+        assert_eq!(stored[0].title, "BED 1: Tomatoes");
         // A listed note carries no body — the text is stored, and asked for on its own when
         // the note is opened. Carrying it here is what made a folder of thousands slow, and
         // a body that came back short and got saved would take the rest of the note with it.
@@ -3802,7 +3802,7 @@ mod folder_of_tests {
         let mut fields = json!({
             "TextDataEncrypted": {
                 "type": "ENCRYPTED_BYTES",
-                "value": crate::ckdocument::text_to_base64("Curtains\nBathroom accessories"),
+                "value": crate::ckdocument::text_to_base64("Curtains\nMeasure the window"),
             },
         });
         if let Some(one) = folder {
