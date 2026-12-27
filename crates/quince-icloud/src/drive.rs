@@ -975,6 +975,19 @@ pub async fn delete(
     not_shared_with_me(item)?;
     let parent = parent_of(item);
     let current = folder_listing(http, root, &params, parent).await?;
+    // A file changed on another device after it was deleted here (a delete held while offline,
+    // or while iCloud Drive was switched off) is kept: sent with the etag Apple has now, the
+    // delete threw away a version this computer never saw.
+    if !item.is_container() {
+        let now = current.iter().find(|i| i.drivewsid == item.drivewsid);
+        if let (Some(seen), Some(now)) = (item.modified_at, now.and_then(|i| i.modified_at)) {
+            if now > seen + 2 {
+                return Err(Error::Refused(
+                    quince_core::drive::CHANGED_SINCE_DELETED.into(),
+                ));
+            }
+        }
+    }
     let etag = current
         .iter()
         .find(|i| i.drivewsid == item.drivewsid)
@@ -2923,6 +2936,39 @@ mod write_tests {
         assert_eq!(deletes[1]["items"][0]["etag"], "eb2");
         assert_eq!(failed.len(), 1, "{failed:?}");
         assert_eq!(failed[0].0, c.drivewsid);
+    }
+
+    /// A delete held while offline (or while iCloud Drive was off) meets a file edited on the
+    /// iPhone since: the newer version stays, and nothing is sent to the trash.
+    #[tokio::test]
+    async fn a_held_delete_keeps_a_file_changed_since() {
+        let server = MockServer::start().await;
+        let seen = DriveItem {
+            modified_at: Some(1_757_000_000),
+            ..file()
+        };
+        Mock::given(method("POST"))
+            .and(path("/retrieveItemDetailsInFolders"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                "drivewsid": "FOLDER::com.apple.CloudDocs::root",
+                "items": [{ "drivewsid": seen.drivewsid, "parentId": "FOLDER::com.apple.CloudDocs::root",
+                  "name": "report", "extension": "pdf", "type": "FILE", "etag": "e2",
+                  "dateModified": 1_757_090_000_000_i64 }]
+            }])))
+            .mount(&server)
+            .await;
+        let err = delete(&reqwest::Client::new(), &server.uri(), vec![], &seen)
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), quince_core::drive::CHANGED_SINCE_DELETED);
+        assert_eq!(err.kind(), quince_core::problem::Kind::Conflict);
+        let trashed = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .any(|r| r.url.path().ends_with("/moveItemsToTrash"));
+        assert!(!trashed, "nothing may go to the trash");
     }
 
     /// Delete Now that left the item in Recently Deleted is a failure, said so.

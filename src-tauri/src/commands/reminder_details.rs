@@ -520,13 +520,15 @@ pub async fn reminder_sections_order(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     crate::commands::reminders::icloud_only(&list_guid)?;
+    // Refused before anything here moves: moved here and never sent, it went back at the next
+    // sync.
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     {
         let mut library = data.0.lock().await;
         library
             .set_section_order(&list_guid, &ordered)
             .map_err(|e| e.to_string())?;
     }
-    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done =
         details::order_sections_cloudkit(&http, &root, params.clone(), &list_guid, &ordered).await;
@@ -544,13 +546,15 @@ pub async fn reminder_section_move(
     data: State<'_, Data>,
 ) -> UiResult<()> {
     crate::commands::reminders::icloud_only(&list_guid)?;
+    // Refused before anything here moves: moved here and never sent, it went back at the next
+    // sync.
+    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     {
         let mut library = data.0.lock().await;
         library
             .set_reminder_section(&guid, section.as_deref())
             .map_err(|e| e.to_string())?;
     }
-    quince_sync::switch::ensure_on(&data.0, "reminders").await?;
     let (http, root, params) = crate::state::cloudkit_context(&auth).await?;
     let done = details::move_to_section_cloudkit(
         &http,

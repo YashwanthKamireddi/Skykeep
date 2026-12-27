@@ -1357,6 +1357,11 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE outbox ADD COLUMN error_kind TEXT;
     "#,
+    // 74 — Apps Using iCloud's switches go with the account, not the computer: `settings.sync.*`
+    // (0.4.0) to `sync.*`, so the next account to sign in starts with every app on.
+    r#"
+    UPDATE app_state SET key = substr(key, 10) WHERE key LIKE 'settings.sync.%';
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

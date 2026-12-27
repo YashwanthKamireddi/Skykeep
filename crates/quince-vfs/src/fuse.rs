@@ -1266,7 +1266,7 @@ impl Inner {
                 // again later — given up, a file waiting there from before was never sent.
                 let folder = folder.or_else(|| me.find_folder(&p.folder));
                 let Some(folder) = folder else {
-                    tokio::time::sleep(wait).await;
+                    crate::back_off(wait).await;
                     wait = (wait * 2).min(LONGEST_RETRY);
                     continue;
                 };
@@ -1484,7 +1484,7 @@ impl Inner {
                     }
                     Err(e) => {
                         quiet_note(&e.reason);
-                        tokio::time::sleep(wait).await;
+                        crate::back_off(wait).await;
                         wait = (wait * 2).min(LONGEST_RETRY);
                     }
                 }

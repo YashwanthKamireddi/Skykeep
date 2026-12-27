@@ -60,7 +60,15 @@
     "didntUpdate": "Es wurde nicht aktualisiert",
     "off": "Synchronisierung aus",
     "turnOn": "Einschalten",
-    "photosPreparing": "Apple bereitet deine Fotomediathek noch vor. Sie erscheint hier, sobald sie fertig ist."
+    "photosPreparing": "Apple bereitet deine Fotomediathek noch vor. Sie erscheint hier, sobald sie fertig ist.",
+    "offIn": {
+      "photos": "Fotos ist in Einstellungen › Apps, die iCloud verwenden, ausgeschaltet.",
+      "drive": "iCloud Drive ist in Einstellungen › Apps, die iCloud verwenden, ausgeschaltet.",
+      "notes": "Notizen ist in Einstellungen › Apps, die iCloud verwenden, ausgeschaltet.",
+      "reminders": "Erinnerungen ist in Einstellungen › Apps, die iCloud verwenden, ausgeschaltet.",
+      "contacts": "Kontakte ist in Einstellungen › Apps, die iCloud verwenden, ausgeschaltet.",
+      "calendar": "Kalender ist in Einstellungen › Apps, die iCloud verwenden, ausgeschaltet."
+    }
   },
   "settings": {
     "yourAppleAccount": "Dein Apple Account",

@@ -159,6 +159,9 @@ impl Error {
             Error::QuotaFull => Kind::QuotaFull,
             Error::Refused(why) if why == drive::BUSY => Kind::Busy,
             Error::Refused(why) if why == quince_core::drive::SHARED_READ_ONLY => Kind::ReadOnly,
+            Error::Refused(why) if why == quince_core::drive::CHANGED_SINCE_DELETED => {
+                Kind::Conflict
+            }
             Error::Refused(_) => Kind::Refused,
             Error::Storage(e) => quince_core::problem::of_storage(e),
             Error::Io(e) => quince_core::problem::of_io(e),

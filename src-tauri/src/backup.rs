@@ -115,6 +115,7 @@ pub async fn free_up_plan(
     months: u32,
     app: AppHandle,
 ) -> Result<quince_core::free_up::Plan, String> {
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "photos").await?;
     let before = jiff::Zoned::now()
         .checked_sub(jiff::Span::new().months(i64::from(months.clamp(1, 120))))
         .map_err(|e| e.to_string())?
@@ -133,6 +134,9 @@ pub async fn free_up_plan(
 /// the background; how it goes comes with the backup's own status.
 #[tauri::command]
 pub async fn free_up_start(ids: Vec<String>, app: AppHandle) -> Result<(), String> {
+    // With Photos off, Apple is not asked and nothing is deleted: queued instead, the deletes
+    // would go whenever Photos came back on, unchecked against what changed meanwhile.
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "photos").await?;
     let _ = APP.set(app.clone());
     let host = Desktop(app);
     let teller = host.clone();
@@ -150,6 +154,7 @@ pub async fn free_up_start(ids: Vec<String>, app: AppHandle) -> Result<(), Strin
 pub async fn free_up_drive_plan(
     app: AppHandle,
 ) -> Result<quince_backup::free_up::DrivePlan, String> {
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "drive").await?;
     quince_backup::free_up::drive_plan(&Desktop(app)).await
 }
 
@@ -157,6 +162,7 @@ pub async fn free_up_drive_plan(
 /// and only as the version the backup copied. Runs in the background, as [`free_up_start`].
 #[tauri::command]
 pub async fn free_up_drive_start(ids: Vec<String>, app: AppHandle) -> Result<(), String> {
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "drive").await?;
     let _ = APP.set(app.clone());
     let host = Desktop(app);
     let teller = host.clone();

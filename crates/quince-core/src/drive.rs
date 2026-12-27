@@ -69,6 +69,10 @@ pub const SHARED_CANT_DOWNLOAD: &str =
 /// Said for any change to an item shared with this account: refused before Apple is asked, so
 /// nothing of someone else's is renamed, moved or deleted before Skykeep supports shares.
 pub const SHARED_READ_ONLY: &str = "Items shared with you can\u{2019}t be changed in Skykeep yet.";
+/// Said for a delete of a file changed on another device since it was deleted here: the newer
+/// version is kept, never thrown away by a delete made before it existed.
+pub const CHANGED_SINCE_DELETED: &str =
+    "This file changed on another device after it was deleted here, so it was kept.";
 
 /// Whether an id names something in someone else's share, by the kind Apple puts at its head:
 /// `SHARED_FILE` and `SHARED_FOLDER` (a share's root as the person it was shared with sees it),

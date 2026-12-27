@@ -645,6 +645,8 @@ pub async fn send(remote: &dyn Remote, change: &Change) -> Result<Done, Failed> 
             }
             match remote.delete(item).await {
                 Ok(()) => Ok(Done::Made),
+                // Changed on another device since: kept, and asked no more.
+                Err(e) if e == quince_core::drive::CHANGED_SINCE_DELETED => Err(Failed::settled(e)),
                 // Already gone from Apple (deleted on another device, or with its folder): done.
                 // Anything else, the network or Apple busy, is tried again.
                 Err(e) => match remote.absent(item).await {
@@ -727,7 +729,7 @@ pub async fn drive(remote: &dyn Remote, ops: &Ops, id: u64) -> Option<(Op, Resul
                     );
                 }
                 ops.failed(id, &e.reason);
-                tokio::time::sleep(wait).await;
+                crate::back_off(wait).await;
                 wait = (wait * 2).min(LONGEST_RETRY);
             }
         }

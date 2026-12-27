@@ -60,7 +60,15 @@
     "didntUpdate": "未能更新",
     "off": "同步已關閉",
     "turnOn": "開啟",
-    "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。"
+    "photosPreparing": "Apple 仍在準備你的照片圖庫。準備好後會顯示在這裡。",
+    "offIn": {
+      "photos": "「照片」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "drive": "「iCloud 雲碟」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "notes": "「備忘錄」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "reminders": "「提醒事項」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "contacts": "「聯絡人」已在「設定 › 使用 iCloud 的 App」中關閉。",
+      "calendar": "「行事曆」已在「設定 › 使用 iCloud 的 App」中關閉。"
+    }
   },
   "settings": {
     "yourAppleAccount": "你的 Apple 帳號",

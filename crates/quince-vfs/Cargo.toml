@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 quince-record = { path = "../quince-record" }
 quince-core = { path = "../quince-core" }
-tokio = { workspace = true, features = ["sync", "rt", "time"] }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
 libc = "0.2"
 # HEIC comes from the desktop app's own quince-media dependency (features unify); the phone's
 # engine (quince-mobile) builds this without it.

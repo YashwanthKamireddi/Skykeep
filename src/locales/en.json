@@ -60,7 +60,15 @@
     "didntUpdate": "It didn’t update",
     "off": "Sync Off",
     "turnOn": "Turn On",
-    "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready."
+    "photosPreparing": "Apple is still preparing your photo library. It will appear here when it's ready.",
+    "offIn": {
+      "photos": "Photos is turned off in Settings › Apps Using iCloud.",
+      "drive": "iCloud Drive is turned off in Settings › Apps Using iCloud.",
+      "notes": "Notes is turned off in Settings › Apps Using iCloud.",
+      "reminders": "Reminders is turned off in Settings › Apps Using iCloud.",
+      "contacts": "Contacts is turned off in Settings › Apps Using iCloud.",
+      "calendar": "Calendars is turned off in Settings › Apps Using iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Your Apple Account",

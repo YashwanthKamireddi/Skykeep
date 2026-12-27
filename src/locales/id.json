@@ -60,7 +60,15 @@
     "didntUpdate": "Tidak diperbarui",
     "off": "Sinkronisasi Mati",
     "turnOn": "Nyalakan",
-    "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap."
+    "photosPreparing": "Apple masih menyiapkan pustaka foto Anda. Pustaka akan muncul di sini setelah siap.",
+    "offIn": {
+      "photos": "Foto dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "drive": "iCloud Drive dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "notes": "Catatan dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "reminders": "Pengingat dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "contacts": "Kontak dimatikan di Pengaturan › App yang Menggunakan iCloud.",
+      "calendar": "Kalender dimatikan di Pengaturan › App yang Menggunakan iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Akun Apple Anda",

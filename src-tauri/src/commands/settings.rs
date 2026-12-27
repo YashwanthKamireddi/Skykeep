@@ -88,10 +88,18 @@ pub(crate) async fn sync_app_set(
     app.emit(SYNCED, refresh::status_changed(&data.0, &[]).await)
         .ok();
     if !on {
+        // A Free Up run underway stops after the batch being checked: nothing more of a
+        // switched-off app leaves iCloud.
+        if service == "photos" || service == "drive" {
+            quince_backup::free_up::stop();
+        }
         return Ok(());
     }
     outbox::kick();
     push::wake();
+    if service == "drive" {
+        quince_vfs::retry_now();
+    }
     if service == "photos" {
         photos::work(app.clone());
         photos::keep_ahead(app.clone());

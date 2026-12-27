@@ -16,10 +16,12 @@ pub const APPS: [&str; 6] = [
     "calendar",
 ];
 
-/// Where `service`'s switch is kept.
+/// Where `service`'s switch is kept: with the account's records, not with this computer's own
+/// choices (`settings.*`). As `settings.sync.*` (0.4.0) a switch stayed for the next account to
+/// sign in, and an account's own came back overwritten when its library was brought back.
 #[must_use]
 pub fn key(service: &str) -> String {
-    format!("settings.sync.{service}")
+    format!("sync.{service}")
 }
 
 /// Whether `service` syncs. On unless Settings turned it off; any queue other than the six

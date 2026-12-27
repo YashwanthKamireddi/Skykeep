@@ -1267,6 +1267,13 @@ const SAID: Record<string, Key> = {
   [SHARED_CANT_OPEN]: "drive.sharedCantOpen",
   "Files shared with you can’t be downloaded in Skykeep yet.": "drive.sharedCantDownload",
   "Items shared with you can’t be changed in Skykeep yet.": "drive.sharedReadOnly",
+  // quince_sync::switch::off_words, for each app switched off in Apps Using iCloud.
+  "Photos is turned off in Settings › Apps Using iCloud.": "sync.offIn.photos",
+  "iCloud Drive is turned off in Settings › Apps Using iCloud.": "sync.offIn.drive",
+  "Notes is turned off in Settings › Apps Using iCloud.": "sync.offIn.notes",
+  "Reminders is turned off in Settings › Apps Using iCloud.": "sync.offIn.reminders",
+  "Contacts is turned off in Settings › Apps Using iCloud.": "sync.offIn.contacts",
+  "Calendars is turned off in Settings › Apps Using iCloud.": "sync.offIn.calendar",
 };
 
 export function messageOf(e: unknown): string {

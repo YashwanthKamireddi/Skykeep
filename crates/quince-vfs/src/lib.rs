@@ -85,6 +85,23 @@ pub(crate) fn note(public: &str) {
     note_about(public, "");
 }
 
+/// Tries again now: rouses every save, delete and rename waiting out its back-off (up to
+/// five minutes) to try at once. The app calls it when what held them is gone, as iCloud Drive
+/// turned back on in Settings.
+pub fn retry_now() {
+    RETRY_NOW.notify_waiters();
+}
+
+static RETRY_NOW: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// A back-off's wait, cut short by [`retry_now`].
+pub(crate) async fn back_off(wait: std::time::Duration) {
+    tokio::select! {
+        () = tokio::time::sleep(wait) => {}
+        () = RETRY_NOW.notified() => {}
+    }
+}
+
 /// A note with what it was about (a file's name, its path, Apple's id for it): that part is
 /// printed for whoever runs Skykeep from a terminal, and left out of the diagnostics log.
 #[cfg_attr(not(windows), allow(dead_code))]

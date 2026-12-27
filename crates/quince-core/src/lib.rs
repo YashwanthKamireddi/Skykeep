@@ -362,7 +362,8 @@ impl Library {
     }
 
     /// Copy what only this computer holds out of a set-aside library: every row that can
-    /// still be read, stopping at the first that can't. Answers how many came over.
+    /// still be read, stopping at the first that can't. Answers how many came over. Which apps
+    /// sync (`sync.*`) comes too: the changes waiting for an app turned off stay held.
     fn salvage(&mut self, from: &Path) -> usize {
         use rusqlite::OpenFlags;
         let Ok(old) = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
@@ -371,7 +372,7 @@ impl Library {
         // The account's name goes with its changes: without it, a library holding one
         // account's changes named no owner, and was given to whoever signed in next.
         let computer =
-            format!("SELECT * FROM app_state WHERE {COMPUTER_KEYS} OR key = '{ACCOUNT_KEY}'");
+            format!("SELECT * FROM app_state WHERE {COMPUTER_KEYS} OR key = '{ACCOUNT_KEY}' OR key LIKE 'sync.%'");
         let mut moved = 0;
         for (table, select) in [
             ("outbox", "SELECT * FROM outbox ORDER BY id".to_string()),
@@ -963,6 +964,8 @@ mod tests {
         lib.set_state("contacts.me", "C1").unwrap();
         lib.set_state("settings.alerts.events", "1").unwrap();
         lib.set_state("drive_folder_on", "1").unwrap();
+        // Apps Using iCloud is the account's: Photos turned off is not the next account's.
+        lib.set_state("sync.photos", "off").unwrap();
         lib.mark_synced("drive", Some("token")).unwrap();
         assert!(lib.holds_account().unwrap());
         assert_eq!(
@@ -971,6 +974,11 @@ mod tests {
             "the settings and the folder, nothing of the account's"
         );
         lib.forget_account().unwrap();
+        assert_eq!(
+            lib.state("sync.photos").unwrap(),
+            None,
+            "every app on for the next account"
+        );
         assert!(!lib.holds_account().unwrap(), "nothing left to set aside");
         // The id a library makes for itself as it opens is no account's records.
         lib.set_state("documents.writer", "W").unwrap();
@@ -1242,5 +1250,41 @@ mod tests {
         assert!(changed);
         let ((), changed) = library.changing(&["sync_state"], |_| {});
         assert!(!changed);
+    }
+}
+
+#[cfg(test)]
+mod sync_switch_tests {
+    /// 0.4.0 kept Apps Using iCloud's switches as this computer's (`settings.sync.*`): opened
+    /// by this version, each becomes the account's own (`sync.*`), as it was set.
+    #[test]
+    fn a_switch_from_0_4_0_moves_to_the_account() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        let before = crate::schema::MIGRATIONS.len() - 1;
+        crate::migrate_with(
+            &mut conn,
+            &crate::schema::MIGRATIONS[..before],
+            crate::schema::FIXUPS,
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO app_state (key, value) VALUES ('settings.sync.photos', 'off'),
+                                                      ('settings.alerts.events', '1');",
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let value = |k: &str| {
+            conn.query_row("SELECT value FROM app_state WHERE key = ?1", [k], |r| {
+                r.get::<_, String>(0)
+            })
+            .ok()
+        };
+        assert_eq!(value("sync.photos").as_deref(), Some("off"));
+        assert_eq!(value("settings.sync.photos"), None);
+        assert_eq!(
+            value("settings.alerts.events").as_deref(),
+            Some("1"),
+            "other settings untouched"
+        );
     }
 }

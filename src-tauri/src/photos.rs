@@ -3022,6 +3022,9 @@ pub async fn photos_upload(
     for p in &paths {
         crate::grants::take_read(p)?;
     }
+    // With Photos off, said at once: taken in, the files waited in the queue with nothing to
+    // say why until Photos came back on.
+    quince_sync::switch::ensure_on(&data.0, "photos").await?;
     // Into a shared album only one this account made: Apple's way into one it joined is not
     // proven.
     if let Some(zone) = shared_zone(album.as_deref()) {

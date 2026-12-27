@@ -60,7 +60,15 @@
     "didntUpdate": "No se ha actualizado",
     "off": "Sincronización desactivada",
     "turnOn": "Activar",
-    "photosPreparing": "Apple aún está preparando tu fototeca. Aparecerá aquí cuando esté lista."
+    "photosPreparing": "Apple aún está preparando tu fototeca. Aparecerá aquí cuando esté lista.",
+    "offIn": {
+      "photos": "Fotos está desactivado en Ajustes › Apps que usan iCloud.",
+      "drive": "iCloud Drive está desactivado en Ajustes › Apps que usan iCloud.",
+      "notes": "Notas está desactivado en Ajustes › Apps que usan iCloud.",
+      "reminders": "Recordatorios está desactivado en Ajustes › Apps que usan iCloud.",
+      "contacts": "Contactos está desactivado en Ajustes › Apps que usan iCloud.",
+      "calendar": "Calendarios está desactivado en Ajustes › Apps que usan iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Tu cuenta de Apple",

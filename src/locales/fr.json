@@ -60,7 +60,15 @@
     "didntUpdate": "La mise à jour n’a pas abouti",
     "off": "Synchronisation désactivée",
     "turnOn": "Activer",
-    "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête."
+    "photosPreparing": "Apple prépare encore votre photothèque. Elle apparaîtra ici dès qu’elle sera prête.",
+    "offIn": {
+      "photos": "Photos est désactivé dans Réglages › Apps utilisant iCloud.",
+      "drive": "iCloud Drive est désactivé dans Réglages › Apps utilisant iCloud.",
+      "notes": "Notes est désactivé dans Réglages › Apps utilisant iCloud.",
+      "reminders": "Rappels est désactivé dans Réglages › Apps utilisant iCloud.",
+      "contacts": "Contacts est désactivé dans Réglages › Apps utilisant iCloud.",
+      "calendar": "Calendriers est désactivé dans Réglages › Apps utilisant iCloud."
+    }
   },
   "settings": {
     "yourAppleAccount": "Votre compte Apple",
