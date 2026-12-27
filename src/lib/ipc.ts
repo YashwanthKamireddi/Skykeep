@@ -1271,6 +1271,7 @@ const SAID: Record<string, Key> = {
   "Photos is turned off in Settings › Apps Using iCloud.": "sync.offIn.photos",
   "iCloud Drive is turned off in Settings › Apps Using iCloud.": "sync.offIn.drive",
   "Notes is turned off in Settings › Apps Using iCloud.": "sync.offIn.notes",
+  "Pin this locked note on your iPhone, iPad or Mac.": "notes.pinLockedElsewhere",
   "Reminders is turned off in Settings › Apps Using iCloud.": "sync.offIn.reminders",
   "Contacts is turned off in Settings › Apps Using iCloud.": "sync.offIn.contacts",
   "Calendars is turned off in Settings › Apps Using iCloud.": "sync.offIn.calendar",

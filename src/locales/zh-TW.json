@@ -598,7 +598,8 @@
     "openInWindow": "在新視窗中打開備忘錄",
     "showFoldersIn": "顯示「{name}」中的檔案夾",
     "hideFoldersIn": "隱藏「{name}」中的檔案夾",
-    "movedNamed": "已將「{name}」移到「最近刪除」"
+    "movedNamed": "已將「{name}」移到「最近刪除」",
+    "pinLockedElsewhere": "請在 iPhone、iPad 或 Mac 上釘選這則上鎖的備忘錄。"
   },
   "photos": {
     "title": "標題",

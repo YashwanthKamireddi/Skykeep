@@ -598,7 +598,8 @@
     "openInWindow": "Ouvrir la note dans une nouvelle fenêtre",
     "showFoldersIn": "Afficher les dossiers de {name}",
     "hideFoldersIn": "Masquer les dossiers de {name}",
-    "movedNamed": "« {name} » placée dans Suppressions récentes"
+    "movedNamed": "« {name} » placée dans Suppressions récentes",
+    "pinLockedElsewhere": "Épinglez cette note verrouillée sur votre iPhone, iPad ou Mac."
   },
   "photos": {
     "title": "Titre",

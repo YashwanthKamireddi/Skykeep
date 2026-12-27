@@ -598,7 +598,8 @@
     "openInWindow": "Open Note in New Window",
     "showFoldersIn": "Show folders in {name}",
     "hideFoldersIn": "Hide folders in {name}",
-    "movedNamed": "Moved “{name}” to Recently Deleted"
+    "movedNamed": "Moved “{name}” to Recently Deleted",
+    "pinLockedElsewhere": "Pin this locked note on your iPhone, iPad or Mac."
   },
   "photos": {
     "title": "Title",

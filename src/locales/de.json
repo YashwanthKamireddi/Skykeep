@@ -598,7 +598,8 @@
     "openInWindow": "Notiz in neuem Fenster öffnen",
     "showFoldersIn": "Ordner in „{name}“ einblenden",
     "hideFoldersIn": "Ordner in „{name}“ ausblenden",
-    "movedNamed": "„{name}“ in „Zuletzt gelöscht“ bewegt"
+    "movedNamed": "„{name}“ in „Zuletzt gelöscht“ bewegt",
+    "pinLockedElsewhere": "Fixiere diese gesperrte Notiz auf deinem iPhone, iPad oder Mac."
   },
   "photos": {
     "title": "Titel",

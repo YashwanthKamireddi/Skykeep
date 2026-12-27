@@ -598,7 +598,8 @@
     "openInWindow": "Abrir nota en una ventana nueva",
     "showFoldersIn": "Mostrar las carpetas de {name}",
     "hideFoldersIn": "Ocultar las carpetas de {name}",
-    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”"
+    "movedNamed": "Se ha movido “{name}” a “Recién eliminado”",
+    "pinLockedElsewhere": "Fija esta nota bloqueada en tu iPhone, iPad o Mac."
   },
   "photos": {
     "title": "Título",

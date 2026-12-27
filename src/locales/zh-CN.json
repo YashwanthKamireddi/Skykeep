@@ -598,7 +598,8 @@
     "openInWindow": "在新窗口中打开备忘录",
     "showFoldersIn": "显示“{name}”中的文件夹",
     "hideFoldersIn": "隐藏“{name}”中的文件夹",
-    "movedNamed": "已将“{name}”移到“最近删除”"
+    "movedNamed": "已将“{name}”移到“最近删除”",
+    "pinLockedElsewhere": "请在 iPhone、iPad 或 Mac 上置顶这条锁定的备忘录。"
   },
   "photos": {
     "title": "标题",

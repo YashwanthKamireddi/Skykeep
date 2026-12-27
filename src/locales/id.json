@@ -598,7 +598,8 @@
     "openInWindow": "Buka Catatan di Jendela Baru",
     "showFoldersIn": "Tampilkan folder di {name}",
     "hideFoldersIn": "Sembunyikan folder di {name}",
-    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus"
+    "movedNamed": "“{name}” dipindahkan ke Baru Dihapus",
+    "pinLockedElsewhere": "Sematkan catatan terkunci ini di iPhone, iPad, atau Mac Anda."
   },
   "photos": {
     "title": "Judul",

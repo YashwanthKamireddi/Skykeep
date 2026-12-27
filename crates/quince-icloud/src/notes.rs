@@ -112,9 +112,9 @@ fn note_from_record(record: &Value) -> Option<Note> {
             .map(crate::ckdocument::shown_runs_from_base64)
             .filter(|r| !r.is_empty())
             .and_then(|r| serde_json::to_string(&r).ok()),
-        // Set from the PasswordProtectedNote records below. Inferring it from a body that
-        // failed to decode would label our own parsing failures as "locked", which is a
-        // claim we would not be able to stand behind.
+        // Set from Apple's own records in `read_records` (a `PasswordProtectedNote`, or its
+        // per-user record). Inferring it from a body that failed to decode would label our own
+        // parsing failures as "locked", which is a claim we would not be able to stand behind.
         locked: false,
         pinned: false, // carried on the per-user record, applied below
         created_at: field::timestamp_seconds(record, "CreationDate"),
@@ -510,12 +510,29 @@ fn read_records(records: &[Value]) -> Read {
         };
 
         match kind.as_str() {
-            "Note" => {
+            // A locked note is a record of its own type, not a `Note` (icloud.com reads both).
+            // Only `Note` was read, so a locked note never reached the library, on the phone
+            // or here: it showed up only once its lock was taken off.
+            "Note" | LOCKED_NOTE => {
                 let Some(name) = field::record_name(record) else {
                     continue;
                 };
                 if removed {
                     out.gone.push(name);
+                } else if kind == LOCKED_NOTE {
+                    // Listed by its title, locked: its body is sealed with the note's own
+                    // password, opened only when it is typed (`notes_locked`), never read,
+                    // fetched or written here.
+                    if let Some(mut note) = note_from_record(record) {
+                        note.body = None;
+                        note.runs = None;
+                        note.editable = false;
+                        out.locked_notes.insert(note.guid.clone());
+                        out.sharing
+                            .notes
+                            .push((note.guid.clone(), share::kept(record)));
+                        out.notes.push(note);
+                    }
                 } else {
                     // A document Apple wrote is worth keeping the shape of. A note created
                     // here is built from it, because one built from nothing shows on a phone
@@ -1621,11 +1638,12 @@ pub async fn move_cloudkit(
 ) -> Result<()> {
     refuse_shared([Some(note.guid.as_str()), folder_guid])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let kind = kept_as(&client, &note.guid).await?;
     client
         .update_record(
             ZONE,
             &note.guid,
-            "Note",
+            &kind,
             note.etag.as_deref(),
             filed_in(&client, folder_guid.unwrap_or(DEFAULT_FOLDER)),
         )
@@ -1812,6 +1830,22 @@ fn user_specific_name(owner: &str, note_guid: &str) -> String {
     format!("Note_UserSpecific::{owner}/Private::Notes::{owner}::{note_guid}")
 }
 
+/// Said when a locked note has no per-user record to pin it on.
+pub const PIN_LOCKED_ELSEWHERE: &str = "Pin this locked note on your iPhone, iPad or Mac.";
+
+/// The record type Apple keeps a locked note under.
+const LOCKED_NOTE: &str = "PasswordProtectedNote";
+
+/// The type Apple keeps a note's record under now: `Note`, or [`LOCKED_NOTE`] for one locked
+/// (on a phone since, perhaps). A write naming the other type is refused, so each write asks.
+async fn kept_as(client: &ZoneClient<'_>, guid: &str) -> Result<String> {
+    Ok(client
+        .lookup_record(ZONE, guid)
+        .await?
+        .and_then(|r| field::record_type(&r))
+        .unwrap_or_else(|| "Note".into()))
+}
+
 /// Pin a note, or unpin it, the way the phone does.
 ///
 /// Pinning is not on the note: it is `IsPinned` on the per-user record beside it. That
@@ -1838,12 +1872,26 @@ pub async fn pin_cloudkit(
         .to_string();
     let name = user_specific_name(&owner, &note.guid);
     let flag = serde_json::json!({ "IsPinned": { "type": "INT64", "value": i64::from(pinned) } });
+    let locked = field::record_type(&record).as_deref() == Some(LOCKED_NOTE);
 
-    if let Some(existing) = client.lookup_record(ZONE, &name).await? {
+    // A locked note's per-user record is a `PasswordProtectedNote_UserSpecific`, named the
+    // same way under its own type. Whichever Apple holds is updated as the type it is.
+    let mut existing = client.lookup_record(ZONE, &name).await?;
+    let mut held_as = name.clone();
+    if existing.is_none() && locked {
+        held_as = name.replacen("Note_UserSpecific", "PasswordProtectedNote_UserSpecific", 1);
+        existing = client.lookup_record(ZONE, &held_as).await?;
+    }
+    if let Some(existing) = existing {
         let tag = existing.get("recordChangeTag").and_then(Value::as_str);
+        let kind = field::record_type(&existing).unwrap_or_else(|| "Note_UserSpecific".into());
         client
-            .update_record(ZONE, &name, "Note_UserSpecific", tag, flag)
+            .update_record(ZONE, &held_as, &kind, tag, flag)
             .await?;
+    } else if locked {
+        // Not made here: what a phone makes for a locked note has not been seen, and a record
+        // made in the wrong shape would sit beside the note for good.
+        return Err(Error::Refused(PIN_LOCKED_ELSEWHERE.into()));
     } else {
         let mut fields = flag;
         fields["Note"] = client.reference_to(ZONE, &note.guid);
@@ -1875,6 +1923,7 @@ pub async fn delete_cloudkit(
 ) -> Result<()> {
     refuse_shared([Some(note.guid.as_str())])?;
     let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
+    let kind = kept_as(&client, &note.guid).await?;
     if note.folder_guid.as_deref() == Some(TRASH_FOLDER) {
         // Already in Recently Deleted: this is "Delete Now". Apple marks the record rather
         // than removing it, and so does this — only while Apple still has it there. Recovered
@@ -1882,7 +1931,7 @@ pub async fn delete_cloudkit(
         // for good would destroy what someone just chose to keep.
         let still_there = std::sync::atomic::AtomicBool::new(true);
         client
-            .edit_record(ZONE, &note.guid, "Note", |current| {
+            .edit_record(ZONE, &note.guid, &kind, |current| {
                 let in_trash = current
                     .pointer("/fields/Folders/value")
                     .and_then(Value::as_array)
@@ -1915,7 +1964,7 @@ pub async fn delete_cloudkit(
     // Delete means Recently Deleted, where it waits thirty days to be recovered.
     let fields = filed_in(&client, TRASH_FOLDER);
     client
-        .update_record(ZONE, &note.guid, "Note", note.etag.as_deref(), fields)
+        .update_record(ZONE, &note.guid, &kind, note.etag.as_deref(), fields)
         .await?;
     Ok(())
 }
@@ -2944,6 +2993,43 @@ mod tests {
         assert_eq!(stored[0].title, "Private", "its title is not secret");
     }
 
+    /// A locked note is a `PasswordProtectedNote` record, not a `Note`. Only `Note` was read,
+    /// so locked notes were missing on every device Skykeep runs on until their lock came off
+    /// (#801). Listed by title, locked, its sealed body neither read nor offered for editing.
+    #[tokio::test]
+    async fn a_locked_note_is_listed_by_its_title() {
+        let mut locked = note_record("PPN/n2", "Bank details", Some("sealed"), "Folder/f1");
+        locked["recordType"] = json!("PasswordProtectedNote");
+        let server = serve(json!({ "zones": [{
+            "records": [
+                folder_record("Folder/f1", "Notes"),
+                note_record("Note/n1", "Groceries", Some("Milk"), "Folder/f1"),
+                locked,
+            ],
+            "syncToken": "t1", "moreComing": false }] }))
+        .await;
+
+        let mut library = Library::in_memory().unwrap();
+        sync_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            &mut library,
+            None,
+        )
+        .await
+        .unwrap();
+        let stored = library.notes_in(None).unwrap();
+        let note = stored
+            .iter()
+            .find(|n| n.guid == "PPN/n2")
+            .expect("the locked note is listed");
+        assert!(note.locked);
+        assert_eq!(note.title, "Bank details");
+        assert!(note.body.is_none() && !note.editable);
+        assert!(stored.iter().any(|n| n.guid == "Note/n1" && !n.locked));
+    }
+
     /// A body that simply would not decode must NOT be reported as locked.
     #[tokio::test]
     async fn an_undecodable_body_is_not_called_locked() {
@@ -3470,6 +3556,48 @@ mod write_tests {
         .unwrap();
         let fields = &sent(&server).await["fields"];
         assert_eq!(fields["Folders"]["value"][0]["recordName"], DEFAULT_FOLDER);
+    }
+
+    /// Moved to Recently Deleted, a locked note is written as the type Apple keeps it under:
+    /// one named `Note` is refused, and the change would wait in the queue for good.
+    #[tokio::test]
+    async fn a_locked_note_is_written_as_its_own_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/lookup$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "records": [{ "recordName": "PPN/1", "recordType": "PasswordProtectedNote",
+                              "recordChangeTag": "t1", "fields": {} }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify$"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "records": [{ "recordName": "PPN/1" }] })),
+            )
+            .mount(&server)
+            .await;
+        let mut locked = note("PPN/1");
+        locked.locked = true;
+        delete_cloudkit(&reqwest::Client::new(), &server.uri(), vec![], &locked)
+            .await
+            .unwrap();
+        move_cloudkit(
+            &reqwest::Client::new(),
+            &server.uri(),
+            vec![],
+            &locked,
+            Some("Folder/a"),
+        )
+        .await
+        .unwrap();
+        let ops = operations(&server).await;
+        assert_eq!(ops.len(), 2);
+        assert!(ops
+            .iter()
+            .all(|op| op["record"]["recordType"] == "PasswordProtectedNote"));
     }
 }
 
