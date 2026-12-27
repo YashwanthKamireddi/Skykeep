@@ -20,6 +20,8 @@ pub const PHOTOS: &str = "photos";
 /// The parts of a photo that are copied.
 pub const ORIGINAL: &str = "original";
 pub const LIVE: &str = "live";
+/// The other original of a photo a camera saved as two files: its RAW beside the JPEG.
+pub const SECOND: &str = "second";
 /// The edited version of a still, beside its original. Not counted in progress's bytes: the
 /// total is the originals' and their videos', and Apple gives no edit's size until it is read.
 pub const EDITED: &str = "edited";

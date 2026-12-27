@@ -19,7 +19,7 @@
 
 use crate::fetch::stream_to_new_file;
 use futures_util::future::BoxFuture;
-use quince_core::backup::{Copied, Progress, EDITED, LIVE, ORIGINAL, PHOTOS, SHARED};
+use quince_core::backup::{Copied, Progress, EDITED, LIVE, ORIGINAL, PHOTOS, SECOND, SHARED};
 use quince_core::photos::{Kind, Photo};
 use quince_sync::library_lock::LibraryLock;
 use std::collections::{HashMap, HashSet};
@@ -1124,6 +1124,23 @@ async fn copy_one(
         Fetched::Refused => return Ok(Outcome::Refreshed),
         Fetched::Missing => return Ok(Outcome::Skipped),
     };
+    // A camera's RAW beside its JPEG, or the other way round: both are originals.
+    let stem = Path::new(&rel)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if let Some((url, name)) = quince_icloud::photos::second_original(master, &stem) {
+        let expected = size_of(master, "resOriginalAltRes");
+        match fetch(http, folder, taken, dir, &name, &url, expected).await? {
+            Fetched::Done(second, size) => {
+                dated(&folder.join(&second), photo.taken_at).await;
+                files.push(copied(dest, SECOND, &second, size));
+            }
+            Fetched::Found(second, size) => files.push(copied(dest, SECOND, &second, size)),
+            Fetched::Refused => return Ok(Outcome::Refreshed),
+            Fetched::Missing => {}
+        }
+    }
     if photo.kind == Kind::Live {
         if let Some(live) = quince_icloud::photos::links_of(master).live {
             let stem = Path::new(&rel)
@@ -1818,6 +1835,35 @@ mod tests {
             original
         );
         assert_eq!(std::fs::read(folder.join(&files[1].path)).unwrap(), edit);
+
+        // A camera's RAW beside its JPEG: both are copied, under one name.
+        let mut pair = master.clone();
+        pair["fields"]["resOriginalAltFileType"] =
+            serde_json::json!({ "value": "com.adobe.raw-image" });
+        pair["fields"]["resOriginalAltRes"] = serde_json::json!({ "value": {
+            "downloadURL": format!("{}/edit/IMG_E0001.JPG", server.uri()), "size": 120 } });
+        let raw = tempfile::tempdir().unwrap();
+        let bare = serde_json::json!({ "recordName": "C", "recordType": "CPLAsset", "fields": {} });
+        let Outcome::Copied(files) = copy_one(
+            &http,
+            raw.path(),
+            &still("C"),
+            &dest("C"),
+            &bare,
+            &pair,
+            &names(&[]),
+        )
+        .await
+        .unwrap() else {
+            panic!("not copied")
+        };
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[1].part, SECOND);
+        assert_eq!(files[1].path, "Photos/2026/01/IMG_0001.DNG");
+        assert_eq!(
+            std::fs::read(raw.path().join(&files[1].path)).unwrap(),
+            edit
+        );
 
         // Never edited: the original alone, in a folder of its own.
         let plain =

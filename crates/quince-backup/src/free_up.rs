@@ -14,7 +14,7 @@
 //! still being prepared (icloud-photos-sync#1181), or while the backup folder isn't there.
 
 use crate::backup::Host;
-use quince_core::backup::{Copied, LIVE, ORIGINAL};
+use quince_core::backup::{Copied, LIVE, ORIGINAL, SECOND};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,14 +80,13 @@ pub enum Verdict {
     NotSame,
 }
 
-/// Apple's files for a photo that the backup must hold, by the backup's part name.
-const PARTS: [(&str, &str); 2] = [
+/// Apple's files for a photo that the backup must hold, by the backup's part name. The second is
+/// a camera's RAW beside its JPEG: not looked at, it was freed from iCloud with no copy anywhere.
+const PARTS: [(&str, &str); 3] = [
     (ORIGINAL, "resOriginalRes"),
+    (SECOND, "resOriginalAltRes"),
     (LIVE, "resOriginalVidComplRes"),
 ];
-
-/// Apple's second original of a photo taken as two files.
-const SECOND_ORIGINAL: &str = "resOriginalAltRes";
 
 /// Whether a photo the sheet listed may still leave, as the library has it now: not deleted,
 /// favourited or hidden on a device since, not in a Shared Library, its date known.
@@ -114,11 +113,6 @@ pub fn edited(asset: &Value) -> bool {
 pub fn judge(folder: &Path, files: &[Copied], asset: &Value, master: &Value) -> Verdict {
     if edited(asset) {
         return Verdict::Edited;
-    }
-    // A photo with a second original beside the first (a camera's RAW with its JPEG): the backup
-    // copies the first alone, so the other is in iCloud only, and freed it was gone for good.
-    if !master["fields"][SECOND_ORIGINAL]["value"].is_null() {
-        return Verdict::NotSame;
     }
     let mut any = false;
     for (part, field) in PARTS {
@@ -688,11 +682,14 @@ mod tests {
             judge(&dir, &both, &unedited, &master(still, None)),
             Verdict::Free
         );
-        // A camera's RAW beside its JPEG: the backup holds the JPEG alone, so it stays.
+        // A camera's RAW beside its JPEG: with the JPEG alone in the backup it stays, with both
+        // it may leave.
         let mut pair = master(still, None);
         pair["fields"]["resOriginalAltRes"] =
-            json!({ "value": { "size": 9, "fileChecksum": "x" } });
+            json!({ "value": { "size": video.0, "fileChecksum": video.1 } });
         assert_eq!(judge(&dir, &both, &plain, &pair), Verdict::NotSame);
+        let whole = [both[0].clone(), copy(SECOND, "a.mov", 0)];
+        assert_eq!(judge(&dir, &whole, &plain, &pair), Verdict::Free);
         // Edited on a device.
         let edited = json!({ "fields": { "adjustmentType": { "value": "com.apple.photo" } } });
         assert_eq!(
