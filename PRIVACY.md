@@ -7,7 +7,7 @@ with Apple.
 ## In short
 
 Skykeep has no servers and no Skykeep account. Your iCloud goes between your device and Apple
-only. Its developer never receives your data, your password or anything about how you use the
+only, unless you connect something yourself: a calendar or contacts server, or an AI app. Its developer never receives your data, your password or anything about how you use the
 app.
 
 ## What Skykeep handles, and where it goes
@@ -39,29 +39,35 @@ Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as you use it.
   apps you have allowed to read contacts or calendars can then see them, as they can for any
   account on the phone. When you sign out, you choose: Keep a Copy leaves them on the phone as
   its own, no longer synced; Remove from Phone removes them with the account.
+- **Connections** (desktop) is off until you add one. An AI app you connect can then read the
+  notes, reminders, events and contacts you let it, on your computer, and may send what it reads
+  to the company behind it, under that company's own privacy policy. You choose what each may do,
+  see what it did, and can remove it at any time. Locked notes are never given.
 - **Search on Linux.** GNOME's search and KDE's KRunner can find items from your library. That
   search runs on your computer.
 
 ## What Skykeep doesn't do
 
 No analytics, no telemetry, no crash reports, no advertising, no tracking. Skykeep doesn't
-sell or share your data, and sends it nowhere except your own iCloud and the calendar servers
-you add yourself. The Android app contains no Google Play Services or other third-party
+sell or share your data, and sends it nowhere except your own iCloud and the calendar and
+contacts servers you add yourself. The Android app contains no Google Play Services or other third-party
 analytics or advertising code.
 
 Nothing of Skykeep's is copied into Android's cloud backup or a phone-to-phone transfer: the
 app's data, its sealed password included, is left out of both, and is read again from iCloud
 when you sign in on a new phone.
 
-## Other connections (desktop only)
+## Other connections
 
-The Android app connects to Apple only. Links you tap in it, such as the source code or
+The Android app connects to Apple, and, where you installed the APK from the release page
+yourself, to GitHub: it asks for the latest version about once a day, sending nothing about you.
+A copy from a store or Obtainium leaves that to them. Links you tap in it, such as the source code or
 Apple's password reset page, open in your browser. On Windows and Linux:
 
 - **Calendar subscriptions:** only the calendars you subscribe to, to fetch them.
 - **Calendar accounts:** only the Nextcloud or CalDAV servers you add, to keep those calendars
   in step. Their passwords stay in your system's secure store. Nothing of your iCloud is sent
-  to them, except an event you put in one of their calendars yourself.
+  to them, except what you put there yourself: an event, a reminder or a contact.
 - **Updates:** a copy installed with the Windows installer,
   the `.msi`, the AppImage, or a `.deb` or `.rpm` from the release page asks GitHub for the
   latest version about once a day, sending nothing about you. A `.deb` or `.rpm` copy only
@@ -84,7 +90,8 @@ record one in Settings ▸ Report a Problem (it stops when you press Stop, after
 when Skykeep quits) or when you start Skykeep with `SKYKEEP_LOG=1`. Settings ▸ Save Diagnostic
 Report writes a short report to your Downloads folder only when you press it, and Report a
 Problem saves a zip to the Skykeep folder in Downloads only after showing you every word in it,
-with names, addresses and file names taken out. On Android, errors go to the phone's
+with names, addresses and file names taken out. Read it before you save it: a crash note carries
+the app's own error message. On Android, errors go to the phone's
 own system log. They hold technical details, such as the addresses Skykeep asked, Apple's
 answer codes and the app's errors, with account numbers and session identifiers taken out,
 and never passwords, tokens or anything from your library. They leave your device only if you attach them to a bug report yourself; read them
@@ -94,7 +101,7 @@ before you do.
 
 - Sign out at any time: it erases your password and session from the device and asks whether
   to keep or delete the library (on Android, also your contacts and calendars there).
-- Turn off update checks in Settings ▸ Software Update.
+- Turn off update checks in Settings ▸ Software Update (Windows and Linux).
 - Remove a calendar account or unsubscribe from a calendar, and Skykeep stops contacting that
   server. Removing a Nextcloud account also revokes the app password Skykeep was given.
 - On Android, turn Photo backup or its use of mobile data off in Skykeep's Settings, and take
@@ -124,4 +131,4 @@ Privacy questions: open an issue at https://github.com/YashwanthKamireddi/Skykee
 anything you would rather not post in public, use a private report:
 https://github.com/YashwanthKamireddi/Skykeep/security/advisories/new
 
-Last updated: 24 December 2026
+Last updated: 27 December 2026

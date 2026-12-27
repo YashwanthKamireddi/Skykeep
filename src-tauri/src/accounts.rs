@@ -203,15 +203,25 @@ fn switch_library(
     Ok(())
 }
 
+/// How the names of whole copies of a library begin (quince-core's lib.rs makes them).
+const COPIES: [&str; 4] = [
+    "library.corrupt-",
+    "library.pre-v",
+    "library.from-v",
+    "library.restoring",
+];
+
 /// Every name in `dir` that is one account's: [`ACCOUNT_FILES`], and each damaged library
-/// `Library::open_or_recover` set aside (`library.corrupt-<when>.db`, its log and index) —
-/// whole copies of the account's records, as much its data as the library itself.
+/// `Library::open_or_recover` set aside (`library.corrupt-<when>.db`, its log and index), each
+/// kept from before an update (`library.pre-v<version>.db`) and each a newer Skykeep left
+/// (`library.from-v<version>-<when>.db`) — whole copies of the account's records, as much its
+/// data as the library itself. The last two stayed on the computer after "Remove copy".
 fn account_names(dir: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = ACCOUNT_FILES.iter().map(|n| (*n).to_string()).collect();
     if let Ok(entries) = std::fs::read_dir(dir) {
         let mut damaged: Vec<String> = entries
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|n| n.starts_with("library.corrupt-"))
+            .filter(|n| COPIES.iter().any(|c| n.starts_with(c)))
             .collect();
         damaged.sort();
         names.extend(damaged);
@@ -653,6 +663,10 @@ mod tests {
         // A damaged library set aside earlier, with its log, and a cached file.
         std::fs::write(dir.join("library.corrupt-1.db"), MARKER).unwrap();
         std::fs::write(dir.join("library.corrupt-1.db-wal"), MARKER).unwrap();
+        // Kept from before an update, and left by a newer Skykeep.
+        std::fs::write(dir.join("library.pre-v72.db"), MARKER).unwrap();
+        std::fs::write(dir.join("library.from-v73-1.db"), MARKER).unwrap();
+        std::fs::write(dir.join("library.from-v73-1.db-wal"), MARKER).unwrap();
         std::fs::create_dir_all(dir.join("drive-cache")).unwrap();
         std::fs::write(dir.join("drive-cache").join("f"), MARKER).unwrap();
         assert!(!holding(dir, MARKER.as_bytes()).is_empty());

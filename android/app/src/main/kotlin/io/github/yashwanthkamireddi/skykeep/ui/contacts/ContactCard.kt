@@ -118,6 +118,16 @@ private fun labelOf(context: Context, kind: Kind, type: Int, label: String?): St
   }.toString().lowercase(context.resources.configuration.locales[0])
 }
 
+/**
+ * A card's web address, as the web only: whoever made the card chose it, and any other kind
+ * opens whatever app claims it (a `file:` one stopped the app). Null for one that isn't.
+ */
+internal fun webAddress(value: String): Uri? {
+  val v = value.trim()
+  val uri = Uri.parse(if ("://" in v) v else "https://$v")
+  return uri.takeIf { it.scheme?.lowercase() in setOf("http", "https") && !it.host.isNullOrEmpty() }
+}
+
 /** Opens [intent] if an app here can; nothing otherwise. */
 private fun launch(context: Context, intent: Intent) {
   try { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
@@ -335,7 +345,7 @@ private fun CardView(c: CardData) {
   if (c.urls.isNotEmpty()) InsetGroup {
     for (u in c.urls) row {
       ValueRow(labelOf(context, Kind.Url, u.type, u.label), u.value) {
-        launch(context, Intent(Intent.ACTION_VIEW, Uri.parse(if ("://" in u.value) u.value else "https://${u.value}")))
+        webAddress(u.value)?.let { launch(context, Intent(Intent.ACTION_VIEW, it)) }
       }
     }
   }
