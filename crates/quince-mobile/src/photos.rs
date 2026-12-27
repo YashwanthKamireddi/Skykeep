@@ -159,6 +159,9 @@ pub enum PBackup {
     Duplicate,
     /// Not taken, for good: the reason, for the person (a type Photos takes none of, too large…).
     Refused { reason: String },
+    /// Not taken because iCloud storage is full: nothing wrong with the photo, which goes once
+    /// there is room.
+    Full { reason: String },
 }
 
 /// What a pass from Apple came to.
@@ -592,6 +595,9 @@ impl Account {
                     l.set_upload(&key, "done", None, None).map_err(failed)?;
                     PBackup::Duplicate
                 }
+                Sending::Refused(Refusal::OverQuota) => PBackup::Full {
+                    reason: "Your iCloud storage is full.".into(),
+                },
                 Sending::Refused(r) => {
                     let reason = match r {
                         Refusal::Kind(k) => format!("iCloud Photos doesn't take {k} files."),
@@ -600,12 +606,11 @@ impl Account {
                         Refusal::NameTooLong => {
                             "This file's name is too long for iCloud Photos.".into()
                         }
-                        Refusal::OverQuota => "Your iCloud storage is full.".into(),
                         Refusal::Dimensions(w, h) => format!(
                             "This photo is too large for iCloud Photos ({w} \u{d7} {h} pixels)."
                         ),
                         r @ (Refusal::Rejected(_) | Refusal::Unsupported(_)) => r.words(),
-                        Refusal::Duplicate => unreachable!(),
+                        Refusal::Duplicate | Refusal::OverQuota => unreachable!(),
                     };
                     l.set_upload(&key, "refused", Some(&reason), None)
                         .map_err(failed)?;

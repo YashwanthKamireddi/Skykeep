@@ -86,6 +86,9 @@ const PARTS: [(&str, &str); 2] = [
     (LIVE, "resOriginalVidComplRes"),
 ];
 
+/// Apple's second original of a photo taken as two files.
+const SECOND_ORIGINAL: &str = "resOriginalAltRes";
+
 /// Whether a photo the sheet listed may still leave, as the library has it now: not deleted,
 /// favourited or hidden on a device since, not in a Shared Library, its date known.
 #[must_use]
@@ -111,6 +114,11 @@ pub fn edited(asset: &Value) -> bool {
 pub fn judge(folder: &Path, files: &[Copied], asset: &Value, master: &Value) -> Verdict {
     if edited(asset) {
         return Verdict::Edited;
+    }
+    // A photo with a second original beside the first (a camera's RAW with its JPEG): the backup
+    // copies the first alone, so the other is in iCloud only, and freed it was gone for good.
+    if !master["fields"][SECOND_ORIGINAL]["value"].is_null() {
+        return Verdict::NotSame;
     }
     let mut any = false;
     for (part, field) in PARTS {
@@ -680,6 +688,11 @@ mod tests {
             judge(&dir, &both, &unedited, &master(still, None)),
             Verdict::Free
         );
+        // A camera's RAW beside its JPEG: the backup holds the JPEG alone, so it stays.
+        let mut pair = master(still, None);
+        pair["fields"]["resOriginalAltRes"] =
+            json!({ "value": { "size": 9, "fileChecksum": "x" } });
+        assert_eq!(judge(&dir, &both, &plain, &pair), Verdict::NotSame);
         // Edited on a device.
         let edited = json!({ "fields": { "adjustmentType": { "value": "com.apple.photo" } } });
         assert_eq!(

@@ -182,6 +182,9 @@
     <string name="keep_photos">Photos and Videos</string>
     <string name="keep_footer">Copies are made on Wi‑Fi and use this phone’s storage. Deleting something in iCloud leaves its copy here; a copy you delete comes back only when you turn this off and on again.</string>
     <string name="keep_full">Paused: this phone is almost full.</string>
+    <string name="backup_not_allowed">Paused: allow access to all photos.</string>
+    <string name="backup_icloud_full">Paused: your iCloud storage is full.</string>
+    <string name="backup_allow_all">Allow Access to All Photos</string>
     <plurals name="keep_photos_progress">
         <item quantity="one">%1$d of %2$d photo copied</item>
         <item quantity="other">%1$d of %2$d photos copied</item>

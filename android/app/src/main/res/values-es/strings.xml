@@ -163,6 +163,9 @@
     <string name="keep_photos">Fotos y vídeos</string>
     <string name="keep_footer">Las copias se hacen con Wi‑Fi y ocupan espacio en este teléfono. Si eliminas algo en iCloud, su copia se queda aquí; una copia que elimines solo vuelve si desactivas y vuelves a activar esta opción.</string>
     <string name="keep_full">En pausa: este teléfono está casi lleno.</string>
+    <string name="backup_not_allowed">En pausa: permite el acceso a todas las fotos.</string>
+    <string name="backup_icloud_full">En pausa: tu almacenamiento de iCloud está lleno.</string>
+    <string name="backup_allow_all">Permitir el acceso a todas las fotos</string>
     <plurals name="keep_photos_progress">
         <item quantity="one">%1$d de %2$d foto copiada</item>
         <item quantity="many">%1$d de %2$d fotos copiadas</item>

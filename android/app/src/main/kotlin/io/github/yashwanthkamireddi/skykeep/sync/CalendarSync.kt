@@ -94,7 +94,20 @@ object CalendarSync {
 
   // --- Sending ---------------------------------------------------------------------------------
 
-  private data class Change(val rowId: Long, val change: PhoneEvent)
+  /** A changed event, and what the person can change of it ([asRead]) as it was read to be sent. */
+  private data class Change(val rowId: Long, val change: PhoneEvent, val read: List<String?>)
+
+  /** Where [asRead]'s columns are in the query [upload] reads the changed events with. */
+  private val READ_AT = listOf(4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 3)
+
+  private fun asRead(cr: ContentResolver, rowId: Long): List<String?> {
+    val columns = arrayOf(
+      Events.CALENDAR_ID, Events.TITLE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTSTART, Events.DTEND,
+      Events.DURATION, Events.ALL_DAY, Events.EVENT_TIMEZONE, Events.RRULE, Events.DELETED,
+    )
+    return cr.query(android.content.ContentUris.withAppendedId(Events.CONTENT_URI, rowId), columns, null, null, null)
+      ?.use { c -> if (c.moveToFirst()) columns.indices.map(c::getString) else null } ?: emptyList()
+  }
 
   private fun upload(cr: ContentResolver, account: Account, confirmed: Boolean, words: Resources, send: (List<PhoneEvent>) -> CalendarSent): Pair<Sent, List<Ev>> {
     // Android's calendar row id → Apple's calendar id.
@@ -139,7 +152,7 @@ object CalendarSync {
           url = base?.url, etag = base?.etag,
         ).let { e -> times(e, c.getLong(8), if (c.isNull(9)) null else c.getLong(9), c.getString(10)) }
         fun change(kind: ChangeKind, guid: String, event: Ev?, was: Ev?, repeat: uniffi.quince_mobile.Repeat? = null, repeatChanged: Boolean = false, alerts: List<Int>? = extras.alerts) =
-          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope))
+          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope), READ_AT.map(c::getString))
         /** A new event sent as `guid`: its repeat read the way the engine reads an .ics rule. */
         fun create(guid: String) {
           val read = c.getString(13)?.takeIf { it.isNotBlank() }?.let { rule ->
@@ -206,7 +219,13 @@ object CalendarSync {
       when (val s = states[c.change.guid]?.state) {
         is SendState.Sent -> {
           sent++
-          if (c.change.kind == ChangeKind.DELETE) removeRow(cr, account, c.rowId) else settled(cr, account, c.rowId)
+          when {
+            c.change.kind == ChangeKind.DELETE -> removeRow(cr, account, c.rowId)
+            asRead(cr, c.rowId) == c.read -> settled(cr, account, c.rowId)
+            // Edited again while it was being sent: still changed, from what iCloud has now.
+            // Settled, the newer edit was read over with the older one and lost.
+            else -> c.change.event?.let { sentThen(cr, account, c.rowId, it) }
+          }
         }
         // Kept by the engine, in order, and handed over again next time: the row stays changed.
         is SendState.Waiting, null -> later++
@@ -260,6 +279,20 @@ object CalendarSync {
         putNull(Events.SYNC_DATA1)
         putNull(Events.SYNC_DATA6)
         if (kept != null) put(Events.SYNC_DATA4, kept) else putNull(Events.SYNC_DATA4)
+      },
+      "${Events._ID}=?", arrayOf(rowId.toString()),
+    )
+  }
+
+  /** Sent as `event`, and edited since: what iCloud has is its base now, and it stays changed. */
+  private fun sentThen(cr: ContentResolver, account: Account, rowId: Long, event: Ev) {
+    cr.update(
+      Events.CONTENT_URI.asAdapter(account),
+      ContentValues().apply {
+        put(Events.SYNC_DATA2, evJson(event))
+        putNull(Events.SYNC_DATA5)
+        putNull(Events.SYNC_DATA4)
+        put(Events.DIRTY, 1)
       },
       "${Events._ID}=?", arrayOf(rowId.toString()),
     )

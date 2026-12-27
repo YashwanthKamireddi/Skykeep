@@ -30,6 +30,9 @@
     <!-- New photos backed up to iCloud Photos, only when turned on in Settings (PhotoBackup.kt). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Known to Skykeep so "Select photos" is said back as that, not as every photo until the app
+         leaves the screen: backup needs them all, and says so (PhotoBackup.allowed). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- Where each backed-up photo was taken: without it Android removes the location from what
          the app reads, and the photo would reach iCloud without it. -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />

@@ -27,6 +27,9 @@ import kotlinx.coroutines.withContext
  * Account › Photos, as iOS's Settings › Photos: how its sync stands, then Back Up Photos (with
  * mobile data, while charging and the photos already here), then Copies on This Phone.
  */
+/** Android 14's "Select photos": some of them only. */
+private const val PICKED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+
 @Composable
 fun PhotosSettingsPage(nav: Nav) {
   val shell = LocalShell.current ?: return
@@ -37,8 +40,13 @@ fun PhotosSettingsPage(nav: Nav) {
   var all by remember { mutableStateOf(PhotoBackup.all(context)) }
   var askAll by remember { mutableStateOf(false) }
   // What is still to go, read from the phone's own media list every few seconds while shown.
+  var stopped by remember { mutableStateOf(PhotoBackup.stopped(context)) }
   val left by produceState<Int?>(null, backup, all) {
     while (backup) {
+      val was = stopped
+      stopped = PhotoBackup.stopped(context)
+      // Allowed again: carried on now, not at the next run hours away.
+      if (was == PhotoBackup.Stopped.NotAllowed && stopped != was) PhotoBackup.now(context)
       value = withContext(Dispatchers.IO) { runCatching { PhotoBackup.left(context) }.getOrNull() }
       kotlinx.coroutines.delay(5_000)
     }
@@ -50,7 +58,7 @@ fun PhotosSettingsPage(nav: Nav) {
   else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)) + android.Manifest.permission.ACCESS_MEDIA_LOCATION
   val askMedia = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
     // Location is the person's choice: backup runs without it (photos then arrive without where).
-    if (granted.filterKeys { it != android.Manifest.permission.ACCESS_MEDIA_LOCATION }.values.all { it }) {
+    if (granted.filterKeys { it != android.Manifest.permission.ACCESS_MEDIA_LOCATION && it != PICKED }.values.all { it }) {
       backup = true; PhotoBackup.set(context, true)
       // Turned on: the photos already here are the person's to send or not, asked once (#312).
       // Not asked again once Back Up All was chosen: "New Photos Only" would then change nothing.
@@ -80,10 +88,22 @@ fun PhotosSettingsPage(nav: Nav) {
           val n = left?.takeIf { backup && it > 0 }
           SwitchRow(
             stringResource(R.string.main_back_up_photos), backup,
-            detail = n?.let { pluralStringResource(R.plurals.main_left_to_back_up, it, it) },
+            detail = when (stopped.takeIf { backup }) {
+              PhotoBackup.Stopped.NotAllowed -> stringResource(R.string.backup_not_allowed)
+              PhotoBackup.Stopped.Full -> stringResource(R.string.backup_icloud_full)
+              null -> n?.let { pluralStringResource(R.plurals.main_left_to_back_up, it, it) }
+            },
+            detailTone = if (backup && stopped != null) Tone.Risk else Tone.Calm,
           ) { on ->
             if (on) askMedia.launch(media) else { backup = false; PhotoBackup.set(context, false) }
           }
+        }
+        if (backup && stopped == PhotoBackup.Stopped.NotAllowed) row {
+          ListRow(stringResource(R.string.backup_allow_all), titleColor = MaterialTheme.colorScheme.primary, onClick = {
+            context.startActivity(
+              android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)),
+            )
+          })
         }
         if (backup) {
           if (!all) row { ListRow(stringResource(R.string.main_back_up_existing), titleColor = MaterialTheme.colorScheme.primary, onClick = { askAll = true }) }

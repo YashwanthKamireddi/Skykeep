@@ -274,8 +274,34 @@ object PhotoBackup {
     /** Out of time, or Android asked the work to stop: the next run carries on. */
     More,
 
-    /** Left Wi-Fi (mobile data not allowed): carried on once back on it. */
+    /** Left Wi-Fi (mobile data not allowed), or nothing getting through: carried on later. */
     Offline,
+
+    /** iCloud storage is full: the place reached stays, and the next run asks again. */
+    Full,
+
+    /** Every photo is no longer allowed: nothing looked at, so nothing is taken as gone. */
+    NotAllowed,
+  }
+
+  /** What stops backup and is the person's to put right, for Settings to say; null for neither. */
+  enum class Stopped { Full, NotAllowed }
+
+  fun stopped(context: Context): Stopped? = when {
+    !on(context) -> null
+    !allowed(context) -> Stopped.NotAllowed
+    prefs(context).getBoolean("full", false) -> Stopped.Full
+    else -> null
+  }
+
+  /**
+   * Whether every photo and film may be read. With only some picked (Android 14's "Select
+   * photos"), or access taken back, the rest look as if they were never on the phone.
+   */
+  fun allowed(context: Context): Boolean {
+    val needed = if (android.os.Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+    else listOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+    return needed.all { androidx.core.content.ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
   }
 
   /**
@@ -286,12 +312,16 @@ object PhotoBackup {
    */
   fun run(context: Context, until: Long, stopped: () -> Boolean): Ended {
     if (!on(context)) return Ended.Done
+    if (!allowed(context)) return Ended.NotAllowed
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(context)
     val p = prefs(context)
     val since = p.getLong("since", Long.MAX_VALUE)
     val retry = p.getStringSet("retry", emptySet())!!.toMutableSet()
     val tries = Tries.decode(p.getString("tries", "")!!)
     fun out(): Boolean = SystemClock.elapsedRealtime() >= until || stopped()
+    fun full(now: Boolean) { if (p.getBoolean("full", false) != now) p.edit().putBoolean("full", now).apply() }
+    // This run's failures, told apart from the photos' own by whether anything got through.
+    val run = RunTries(tries)
     fun keep() = p.edit().putStringSet("retry", retry.toSet()).putString("tries", Tries.encode(tries)).apply()
 
     for (t in changed(context, p, since)) {
@@ -299,21 +329,26 @@ object PhotoBackup {
       if (!mayUpload(context)) return Ended.Offline
       if (engine.photoBackupDone(t.key)) { advance(p, t); continue }
       val outcome = send(context, engine, t.key, t.uri, t.name)
+      if (outcome is PBackup.Full) { full(true); keep(); return Ended.Full }
       if (outcome == null) {
         // Not now (offline, Apple busy, a file that can't be read): tried again next run, a
         // few times at most, and never in the way of the photos after it.
-        val n = Tries.failed(tries, t.key)
-        if (n < Tries.MOST) retry += t.key else retry -= t.key
-        android.util.Log.w("Skykeep", "A photo wasn't backed up this time (try $n of ${Tries.MOST})")
+        retry += t.key
+        run.failed(t.key)
+        android.util.Log.w("Skykeep", "A photo wasn't backed up this time")
       } else {
+        full(false)
+        run.through().forEach { retry -= it }
         if (outcome is PBackup.Refused) android.util.Log.w("Skykeep", "A photo wasn't backed up: ${outcome.reason}")
         tries.remove(t.key); retry -= t.key
       }
       advance(p, t)
       keep()
+      if (run.nothingThrough()) return Ended.Offline
     }
     // Those kept aside are asked again: the generation has moved past them.
     for (key in retry.toList()) {
+      if (key in run.failures) continue // just tried
       if (out()) { keep(); return Ended.More }
       if (!mayUpload(context)) { keep(); return Ended.Offline }
       val uri = android.net.Uri.parse(key.substringAfterLast('|'))
@@ -321,8 +356,15 @@ object PhotoBackup {
         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
       if (name == null) { retry -= key; tries.remove(key); continue } // gone from the phone
       val outcome = send(context, engine, key, uri, name)
-      val n = Tries.failed(tries, key)
-      if (outcome != null || n >= Tries.MOST) { retry -= key; tries.remove(key) }
+      if (outcome is PBackup.Full) { full(true); keep(); return Ended.Full }
+      if (outcome == null) {
+        run.failed(key)
+        if (run.nothingThrough()) { keep(); return Ended.Offline }
+      } else {
+        full(false)
+        run.through().forEach { retry -= it }
+        retry -= key; tries.remove(key)
+      }
     }
     keep()
     return Ended.Done
@@ -375,6 +417,30 @@ object Tries {
   }
 }
 
+/**
+ * One run's failures. A photo's try counts against it only once another got through in the same
+ * run: with none through, it is the connection or iCloud that failed, not the photo. Each outage
+ * used to cost every photo waiting two of its five tries, and after three it was let go of.
+ */
+class RunTries(private val tries: MutableMap<String, Int>) {
+  val failures = LinkedHashSet<String>()
+  private var any = false
+
+  fun failed(key: String) { failures += key }
+
+  /** One got through: the failures so far are the photos' own. Answers those out of tries. */
+  fun through(): List<String> {
+    any = true
+    return settle()
+  }
+
+  /** Several failed and none got through: no use going on now. */
+  fun nothingThrough() = !any && failures.size >= 3
+
+  private val counted = HashSet<String>()
+  private fun settle() = failures.filter { counted.add(it) && Tries.failed(tries, it) >= Tries.MOST }
+}
+
 /** One run of photo backup, for the account it was asked for only. */
 class PhotoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
@@ -397,6 +463,8 @@ class PhotoBackupWorker(context: Context, params: WorkerParameters) : CoroutineW
       PhotoBackup.Ended.Done -> Result.success()
       PhotoBackup.Ended.More -> { PhotoBackup.now(applicationContext); Result.success() }
       PhotoBackup.Ended.Offline -> Result.retry()
+      // The person's to put right, said in Settings; the run every few hours asks again.
+      PhotoBackup.Ended.Full, PhotoBackup.Ended.NotAllowed -> Result.success()
     }
   }
 }

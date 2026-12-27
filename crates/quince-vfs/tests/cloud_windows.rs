@@ -1104,6 +1104,95 @@ fn a_renamed_folder_still_gets_changes_and_its_old_name_is_left_alone() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// A folder of files moved in whole, one of which Apple can't take at first: every file reaches
+/// Apple, that one too. The first failure ended the send, and the rest waited for a restart.
+#[test]
+fn a_folder_moved_in_is_sent_whole_past_a_failure() {
+    struct Once(Apple, std::sync::atomic::AtomicBool);
+    impl Remote for Once {
+        fn mkdir(&self, p: &DriveItem, n: &str) -> Fut<DriveItem> {
+            self.0.mkdir(p, n)
+        }
+        fn upload(&self, f: &DriveItem, p: &Path) -> quince_vfs::Sends<DriveItem> {
+            let failing = p.file_name().is_some_and(|n| n == "b.txt")
+                && !self.1.swap(true, std::sync::atomic::Ordering::SeqCst);
+            if failing {
+                return quince_vfs::sends(async { Err("Apple did not answer".to_string()) });
+            }
+            self.0.upload(f, p)
+        }
+        fn replace(&self, i: &DriveItem, p: &Path) -> quince_vfs::Sends<Option<DriveItem>> {
+            self.0.replace(i, p)
+        }
+        fn rename(&self, i: &DriveItem, n: &str) -> Fut<()> {
+            self.0.rename(i, n)
+        }
+        fn move_to(&self, i: &DriveItem, f: &DriveItem) -> Fut<()> {
+            self.0.move_to(i, f)
+        }
+        fn delete(&self, i: &DriveItem) -> Fut<()> {
+            self.0.delete(i)
+        }
+        fn list(&self, f: &str) -> Fut<Vec<DriveItem>> {
+            self.0.list(f)
+        }
+        fn read(&self, i: &DriveItem, o: u64, l: u64) -> Fut<Vec<u8>> {
+            self.0.read(i, o, l)
+        }
+    }
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+    let place = base.join(format!("Skykeep moved in {}", std::process::id()));
+    let from = base.join(format!("Skykeep moved from {}", std::process::id()));
+    let out = std::env::temp_dir().join(format!("skykeep-moved-out-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::create_dir_all(&from).unwrap();
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        std::fs::write(from.join(name), name).unwrap();
+    }
+    let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let tree: HashMap<String, Vec<DriveItem>> = HashMap::from([(ROOT.to_string(), Vec::new())]);
+    let id = cloud::sync_root_id(&format!("moved{}", std::process::id())).unwrap();
+    let shown = Shown {
+        id: &id,
+        name: "Skykeep moved test",
+        icon: "%SystemRoot%\\system32\\imageres.dll,-1043",
+    };
+    let up = cloud::start(
+        &place,
+        &shown,
+        Provider::new(
+            Arc::new(Once(
+                Apple(tree.clone(), Arc::clone(&log)),
+                std::sync::atomic::AtomicBool::new(false),
+            )),
+            Arc::new(Library(Arc::new(std::sync::Mutex::new(tree)))),
+            rt.handle().clone(),
+            out.join("sending"),
+        ),
+    )
+    .expect("the folder comes up");
+    let _ = dir(&place);
+    std::fs::rename(&from, place.join("Trip")).unwrap();
+    let sent = |name: &str| {
+        let log = log.lock().unwrap();
+        log.iter()
+            .filter(|l| l.starts_with(&format!("upload {name} ")))
+            .count()
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    let names = ["a.txt", "b.txt", "c.txt", "d.txt"];
+    while names.iter().any(|n| sent(n) == 0) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let counts: Vec<usize> = names.iter().map(|n| sent(n)).collect();
+    assert_eq!(counts, [1, 1, 1, 1], "{:?}", log.lock().unwrap());
+    drop(up);
+    cloud::unregister(&place, &id);
+    let _ = std::fs::remove_dir_all(&place);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
 /// A folder opened in an earlier run is still brought up to date after a restart: Windows never
 /// asks for a folder it already has whole, so one known only from this run's opens was left
 /// stale for good — a note changed on the Mac never reached it.
