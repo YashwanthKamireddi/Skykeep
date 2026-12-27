@@ -703,6 +703,11 @@
     <string name="calendar_calendar">Calendrier</string>
     <string name="calendar_day">Jour</string>
     <string name="calendar_week">Semaine</string>
+    <string name="calendar_list">Liste</string>
+    <string name="calendar_three_days">3 jours</string>
+    <string name="calendar_year">Année</string>
+    <string name="calendar_view">Présentation</string>
+    <string name="calendar_moved">Événement déplacé</string>
     <string name="calendar_month">Mois</string>
     <string name="calendar_delete_future">Supprimer tous les événements à venir</string>
     <string name="calendar_delete_this">Supprimer uniquement cet événement</string>

@@ -170,9 +170,8 @@ fun alertLabel(minutes: Int, allDay: Boolean): Int? = if (allDay) when (minutes)
 }
 
 /** A new event's times as iOS sets them: the next whole hour on [day] (today) for an hour. */
-fun newEventTimes(day: LocalDate, now: LocalDateTime, hour: Int? = null): Pair<LocalDateTime, LocalDateTime> {
+fun newEventTimes(day: LocalDate, now: LocalDateTime): Pair<LocalDateTime, LocalDateTime> {
   val start = when {
-    hour != null -> day.atTime(hour.coerceIn(0, 23), 0)
     day == now.toLocalDate() -> now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
     else -> day.atTime(9, 0)
   }

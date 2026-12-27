@@ -89,6 +89,5 @@ class EventFormTest {
     val now = LocalDateTime.of(2026, 12, 25, 10, 20)
     assertEquals(LocalDateTime.of(2026, 12, 25, 11, 0) to LocalDateTime.of(2026, 12, 25, 12, 0), newEventTimes(now.toLocalDate(), now))
     assertEquals(LocalDateTime.of(2026, 12, 26, 9, 0), newEventTimes(LocalDate.of(2026, 12, 26), now).first)
-    assertEquals(LocalDateTime.of(2026, 12, 26, 15, 0), newEventTimes(LocalDate.of(2026, 12, 26), now, hour = 15).first)
   }
 }

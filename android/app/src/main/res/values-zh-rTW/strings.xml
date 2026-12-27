@@ -663,6 +663,11 @@
     <string name="calendar_calendar">行事曆</string>
     <string name="calendar_day">日</string>
     <string name="calendar_week">週</string>
+    <string name="calendar_list">列表</string>
+    <string name="calendar_three_days">3 天</string>
+    <string name="calendar_year">年</string>
+    <string name="calendar_view">顯示方式</string>
+    <string name="calendar_moved">行程已移動</string>
     <string name="calendar_month">月</string>
     <string name="calendar_delete_future">刪除所有未來的行程</string>
     <string name="calendar_delete_this">僅刪除此行程</string>

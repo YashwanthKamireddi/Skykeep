@@ -81,7 +81,7 @@ import kotlinx.coroutines.withContext
 import uniffi.quince_mobile.AccountInterface
 
 /** An event's first and last moments as the phone shows them: an all-day one's days (the last included). */
-private fun shownSpan(allDay: Boolean, start: Long, end: Long, zone: ZoneId): Pair<LocalDateTime, LocalDateTime> =
+internal fun shownSpan(allDay: Boolean, start: Long, end: Long, zone: ZoneId): Pair<LocalDateTime, LocalDateTime> =
   if (allDay) {
     val first = Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
     val last = maxOf(Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1), first)
@@ -306,7 +306,9 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
     calendars = cals.filter { it.writable }
     if (key.id != null && d == null) { nav.back(); return@LaunchedEffect }
     val f = if (d == null) {
-      val (s, e) = newEventTimes(LocalDate.ofEpochDay(key.day), LocalDateTime.now(zone), key.hour)
+      val day = LocalDate.ofEpochDay(key.day)
+      val (s, e) = key.from?.let { day.atStartOfDay().plusMinutes(it.toLong()) to day.atStartOfDay().plusMinutes((key.to ?: (it + 60)).toLong()) }
+        ?: newEventTimes(day, LocalDateTime.now(zone))
       val last = lastCalendar(context)
       EventForm("", "", false, s, e, calendars.firstOrNull { it.id == last }?.id ?: calendars.firstOrNull()?.id ?: -1, null, emptyList(), "")
     } else {

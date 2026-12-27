@@ -663,6 +663,11 @@
     <string name="calendar_calendar">Kalender</string>
     <string name="calendar_day">Hari</string>
     <string name="calendar_week">Minggu</string>
+    <string name="calendar_list">Daftar</string>
+    <string name="calendar_three_days">3 Hari</string>
+    <string name="calendar_year">Tahun</string>
+    <string name="calendar_view">Tampilan</string>
+    <string name="calendar_moved">Acara Dipindahkan</string>
     <string name="calendar_month">Bulan</string>
     <string name="calendar_delete_future">Hapus Acara Mendatang</string>
     <string name="calendar_delete_this">Hapus Acara Ini Saja</string>

@@ -780,6 +780,11 @@
     <string name="calendar_calendar">Calendar</string>
     <string name="calendar_day">Day</string>
     <string name="calendar_week">Week</string>
+    <string name="calendar_list">List</string>
+    <string name="calendar_three_days">3 Days</string>
+    <string name="calendar_year">Year</string>
+    <string name="calendar_view">View</string>
+    <string name="calendar_moved">Event Moved</string>
     <string name="calendar_month">Month</string>
     <string name="calendar_delete_future">Delete All Future Events</string>
     <string name="calendar_delete_this">Delete Only This Event</string>
