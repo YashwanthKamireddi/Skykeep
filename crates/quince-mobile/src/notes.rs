@@ -580,14 +580,9 @@ impl Account {
     }
 }
 
-/// A Notes password held in memory, wiped when let go of.
-struct Secret(Vec<u8>);
-
-impl Drop for Secret {
-    fn drop(&mut self) {
-        self.0.fill(0);
-    }
-}
+/// A Notes password held in memory, wiped when let go of. Not by a `fill(0)` of our own on drop,
+/// as it once was: the compiler may leave out a write nothing reads back.
+type Secret = zeroize::Zeroizing<String>;
 
 /// The Notes passwords that opened a locked note this session, newest first: in this process's
 /// memory only (never the library, the Keystore or disk), as the desktop holds them. Notes uses
@@ -601,17 +596,14 @@ fn passwords() -> std::sync::MutexGuard<'static, Vec<Secret>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn kept_passwords() -> Vec<String> {
-    passwords()
-        .iter()
-        .filter_map(|s| String::from_utf8(s.0.clone()).ok())
-        .collect()
+fn kept_passwords() -> Vec<Secret> {
+    passwords().clone()
 }
 
 fn remember(password: &str) {
     let mut kept = passwords();
-    kept.retain(|s| s.0 != password.as_bytes());
-    kept.insert(0, Secret(password.as_bytes().to_vec()));
+    kept.retain(|s| s.as_str() != password);
+    kept.insert(0, Secret::new(password.to_string()));
 }
 
 /// Every password this session held let go of: Lock Now, the app leaving the screen, signing out.
@@ -626,12 +618,12 @@ pub(crate) fn forget_passwords() {
 /// other failure (a record this can't read) is not hidden behind "wrong password".
 fn open_with(
     typed: Option<&str>,
-    kept: &[String],
+    kept: &[Secret],
     open: impl Fn(&str) -> quince_icloud::Result<Vec<u8>>,
 ) -> quince_icloud::Result<Option<Vec<u8>>> {
     let tries: Vec<&str> = match typed {
         Some(p) => vec![p],
-        None => kept.iter().map(String::as_str).collect(),
+        None => kept.iter().map(|p| p.as_str()).collect(),
     };
     for password in tries {
         match open(password) {
@@ -666,7 +658,7 @@ impl Account {
         password: Option<String>,
     ) -> Result<NUnlock, EngineError> {
         use quince_icloud::notes::locked;
-        let typed = password.filter(|p| !p.is_empty());
+        let typed = password.map(Secret::new).filter(|p| !p.is_empty());
         let kept = kept_passwords();
         if typed.is_none() && kept.is_empty() {
             return Ok(NUnlock::Password { hint: None });
@@ -676,8 +668,10 @@ impl Account {
             .block_on(locked::record_cloudkit(&http, &root, params, &guid))
             .map_err(failed)?;
         let sealed = locked::sealed(&record).map_err(failed)?;
-        let Some(plain) =
-            open_with(typed.as_deref(), &kept, |p| locked::decrypt(&sealed, p)).map_err(failed)?
+        let Some(plain) = open_with(typed.as_deref().map(String::as_str), &kept, |p| {
+            locked::decrypt(&sealed, p)
+        })
+        .map_err(failed)?
         else {
             return Ok(NUnlock::Password {
                 hint: typed.and_then(|_| locked::hint(&record)),
@@ -776,7 +770,7 @@ mod tests {
     /// from earlier, which would show it to whoever typed anything at all.
     #[test]
     fn a_wrong_password_typed_never_opens_through_a_kept_one() {
-        let kept = vec!["right".to_string()];
+        let kept = vec![Secret::new("right".to_string())];
         assert_eq!(
             open_with(Some("guess"), &kept, lock("right")).unwrap(),
             None
@@ -791,7 +785,7 @@ mod tests {
     /// older one), and a note none opens asks for its own.
     #[test]
     fn kept_passwords_open_every_note_they_lock() {
-        let kept = vec!["new".to_string(), "old".to_string()];
+        let kept = ["new", "old"].map(|p| Secret::new(p.to_string()));
         assert_eq!(
             open_with(None, &kept, lock("old")).unwrap(),
             Some(b"opened".to_vec())
@@ -812,13 +806,20 @@ mod tests {
         ));
     }
 
-    /// Lock Now leaves no password behind, and one used again moves to the front once.
+    /// Compiles only for a type that wipes itself when dropped.
+    fn wiped_on_drop(_: &impl zeroize::ZeroizeOnDrop) {}
+
+    /// Lock Now leaves no password behind, and one used again moves to the front once. Both the
+    /// one kept and the copy handed out to open a note wipe themselves when let go of.
     #[test]
     fn passwords_are_kept_once_and_wiped_on_lock() {
         remember("a");
         remember("b");
         remember("a");
-        assert_eq!(kept_passwords(), vec!["a".to_string(), "b".to_string()]);
+        let handed_out = kept_passwords();
+        assert_eq!(handed_out, ["a", "b"].map(|p| Secret::new(p.to_string())));
+        wiped_on_drop(&handed_out[0]);
+        wiped_on_drop(&passwords()[0]);
         forget_passwords();
         assert!(kept_passwords().is_empty());
     }
