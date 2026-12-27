@@ -254,8 +254,13 @@ impl Client {
         if self.session.webservices.is_none() {
             return Next::Done(Kept::SignedOut);
         }
+        // Apple took the password and waits for a code: nothing else opens the session, and
+        // `/validate` can vouch for the old cookies all the same, so it is never asked.
+        if self.awaiting_code() {
+            return Next::Done(self.settle(Kept::Code));
+        }
         // The person is typing the code of a sign-in of theirs: left alone until it is done.
-        if self.sign.code_wanted() && !self.awaiting_code() {
+        if self.sign.code_wanted() {
             return Next::Done(Kept::Away);
         }
         let token = self.session.session_token.clone();
@@ -400,7 +405,7 @@ impl Client {
     }
 
     /// Remembers what a look found (see the module's notes), and answers it.
-    fn settle(&mut self, kept: Kept) -> Kept {
+    pub(crate) fn settle(&mut self, kept: Kept) -> Kept {
         self.note_session();
         match kept {
             Kept::Alive => self.keeping.alive_at = Some(Instant::now()),

@@ -363,7 +363,8 @@ impl Library {
 
     /// Copy what only this computer holds out of a set-aside library: every row that can
     /// still be read, stopping at the first that can't. Answers how many came over. Which apps
-    /// sync (`sync.*`) comes too: the changes waiting for an app turned off stay held.
+    /// sync (`sync.*`) comes too: the changes waiting for an app turned off stay held. So does
+    /// where the backup goes: without it, backup stopped with nothing said.
     fn salvage(&mut self, from: &Path) -> usize {
         use rusqlite::OpenFlags;
         let Ok(old) = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
@@ -372,7 +373,8 @@ impl Library {
         // The account's name goes with its changes: without it, a library holding one
         // account's changes named no owner, and was given to whoever signed in next.
         let computer =
-            format!("SELECT * FROM app_state WHERE {COMPUTER_KEYS} OR key = '{ACCOUNT_KEY}' OR key LIKE 'sync.%'");
+            format!("SELECT * FROM app_state WHERE {COMPUTER_KEYS} OR key = '{ACCOUNT_KEY}' OR key LIKE 'sync.%' \
+             OR key IN ('backup.folder', 'backup.hidden', 'backup.drive', 'backup.shared')");
         let mut moved = 0;
         for (table, select) in [
             ("outbox", "SELECT * FROM outbox ORDER BY id".to_string()),
@@ -755,6 +757,7 @@ mod tests {
                 .unwrap();
             lib.set_state("settings.alerts", "on").unwrap();
             lib.set_state("account", "someone").unwrap();
+            lib.set_state("backup.folder", "/mnt/backup").unwrap();
             lib.conn
                 .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
                 .unwrap();
@@ -762,8 +765,13 @@ mod tests {
         let mut fresh = Library::in_memory().unwrap();
         assert_eq!(
             fresh.salvage(&old),
-            3,
-            "the change waiting, the setting and whose they are"
+            4,
+            "the change waiting, the settings and whose they are"
+        );
+        assert_eq!(
+            fresh.state("backup.folder").unwrap().as_deref(),
+            Some("/mnt/backup"),
+            "backup carries on"
         );
         assert_eq!(fresh.outbox_count().unwrap(), 1);
         assert_eq!(

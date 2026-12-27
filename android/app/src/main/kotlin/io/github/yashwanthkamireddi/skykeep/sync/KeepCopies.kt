@@ -210,11 +210,23 @@ object KeepCopies {
     recheck(context, engine, owned(resolver, images, PICTURES).keys + owned(resolver, videos, PICTURES).keys)
     // Photos that couldn't be copied this run (no original at Apple, a moment's failure): left for the next.
     val skip = ArrayList<String>()
+    // One too large for the room left is passed over: the newest come first, and a single long
+    // film held back every photo older than it.
+    var tooLarge = false
     while (true) {
       val due = engine.keepPhotosDue(25u, skip)
-      if (due.isEmpty()) return Ended.Done
+      if (due.isEmpty()) return if (tooLarge) Ended.Full else Ended.Done
       for (photo in due) {
-        budget.stop(photo.size)?.let { return it }
+        when (val stop = budget.stop(photo.size)) {
+          null -> {}
+          Ended.Full -> {
+            if (!budget.room(null)) return stop
+            tooLarge = true
+            skip += photo.id
+            continue
+          }
+          else -> return stop
+        }
         val copied = try {
           copyPhoto(context, engine, photo)
         } catch (x: Exception) {

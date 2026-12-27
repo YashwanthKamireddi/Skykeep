@@ -347,7 +347,8 @@ object PhotoBackup {
       if (run.nothingThrough()) return Ended.Offline
     }
     // Those kept aside are asked again: the generation has moved past them.
-    for (key in retry.toList()) {
+    // In no fixed order: three that never go would end every run before the rest were tried.
+    for (key in retry.shuffled()) {
       if (key in run.failures) continue // just tried
       if (out()) { keep(); return Ended.More }
       if (!mayUpload(context)) { keep(); return Ended.Offline }

@@ -1786,8 +1786,69 @@ pub fn batch_vcards(cards: &[String], max_bytes: usize, max_cards: usize) -> Vec
     out
 }
 
+/// A contacts file's text, whatever saved it: UTF-8, UTF-16 with its mark (Excel's "Unicode
+/// Text"), or Windows' Western European letters (Excel's and Outlook's plain CSV).
+#[must_use]
+pub fn file_text(bytes: Vec<u8>) -> String {
+    let wide = |pair: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| pair(*b))
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes.get(..2) {
+        Some([0xff, 0xfe]) => return wide(u16::from_le_bytes),
+        Some([0xfe, 0xff]) => return wide(u16::from_be_bytes),
+        _ => {}
+    }
+    // Windows-1252 is Latin-1 but for these thirty-two.
+    const HIGH: [char; 32] = [
+        '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}',
+        '\u{8f}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}',
+        '\u{178}',
+    ];
+    String::from_utf8(bytes).unwrap_or_else(|e| {
+        e.into_bytes()
+            .into_iter()
+            .map(|b| match b {
+                0x80..=0x9f => HIGH[usize::from(b - 0x80)],
+                b => char::from(b),
+            })
+            .collect()
+    })
+}
+
+/// What parts a CSV's fields: a comma, or a semicolon where the comma is the decimal sign (Excel
+/// and Outlook across Europe), or a tab. Whichever the headings hold most of.
+fn csv_separator(text: &str) -> char {
+    let (mut quoted, mut counts) = (false, [(',', 0), (';', 0), ('\t', 0)]);
+    for c in text.trim_start().chars() {
+        match c {
+            '"' => quoted = !quoted,
+            '\n' if !quoted => break,
+            c if !quoted => {
+                if let Some(n) = counts.iter_mut().find(|(s, _)| *s == c) {
+                    n.1 += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    let most = counts.iter().map(|(_, n)| *n).max().unwrap_or(0);
+    counts
+        .iter()
+        .find(|(_, n)| *n == most)
+        .map_or(',', |(c, _)| *c)
+}
+
 /// One CSV record per row (RFC 4180: quoted fields, doubled quotes, line breaks in quotes).
 fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let separator = csv_separator(text);
     let mut rows = Vec::new();
     let (mut row, mut field) = (Vec::new(), String::new());
     let (mut quoted, mut chars) = (
@@ -1803,7 +1864,7 @@ fn csv_rows(text: &str) -> Vec<Vec<String>> {
             (true, '"') => quoted = false,
             (true, c) => field.push(c),
             (false, '"') if field.is_empty() => quoted = true,
-            (false, ',') => row.push(std::mem::take(&mut field)),
+            (false, c) if c == separator => row.push(std::mem::take(&mut field)),
             (false, '\r') => {}
             (false, '\n') => {
                 row.push(std::mem::take(&mut field));
@@ -1913,6 +1974,11 @@ pub fn csv_to_vcards(text: &str) -> (Vec<String>, usize) {
             && !h.contains("label")
             && !h.contains("display")
     };
+    // No column of names: not contacts, or headings not known here. Every row became a card with
+    // no name, hundreds of them, in Contacts on every device.
+    if [given, family, full, company].iter().all(Option::is_none) {
+        return (Vec::new(), body.len());
+    }
     let (mut cards, mut skipped) = (Vec::new(), 0);
     for row in body {
         let get = |i: Option<usize>| {
@@ -2526,6 +2592,35 @@ mod tests {
         assert_eq!(c.matches("TEL;TYPE=CELL:").count(), 2);
         assert!(c.contains("EMAIL;TYPE=INTERNET:zoya@example.com"));
         assert!(c.contains("NOTE:Line one\\nline two"));
+    }
+
+    /// Excel's CSV across Europe: semicolons, and Windows' own letters. Headings with no name
+    /// known among them make no cards, rather than hundreds with no name.
+    #[test]
+    fn a_european_spreadsheet_is_read_as_its_people() {
+        let mut bytes = b"First Name;Last Name;E-mail;Phone\r\nJos".to_vec();
+        bytes.extend([0xe9, b';', b'N', 0xfa, 0xf1, b'e', b'z']);
+        bytes.extend(b";jose@example.com;+1 555 010 0151\r\n");
+        let (cards, skipped) = csv_to_vcards(&file_text(bytes));
+        assert_eq!((cards.len(), skipped), (1, 0));
+        assert!(
+            cards[0].contains("N:N\u{fa}\u{f1}ez;Jos\u{e9};;;"),
+            "{}",
+            cards[0]
+        );
+        assert!(cards[0].contains("TEL;TYPE=CELL:+1 555 010 0151"));
+
+        let mut wide = vec![0xff, 0xfe];
+        wide.extend(
+            "Name\tPhone\r\nAnn\t1\r\n"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        assert_eq!(csv_to_vcards(&file_text(wide)).0.len(), 1);
+        assert_eq!(
+            csv_to_vcards("Telefon;E-mail\r\n1;a@example.com\r\n"),
+            (vec![], 1)
+        );
     }
 
     /// A vCard 2.1 card from an Android export, its name in quoted-printable, is the person

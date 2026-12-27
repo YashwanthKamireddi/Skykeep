@@ -118,6 +118,28 @@ impl Library {
         Ok(out)
     }
 
+    /// Up to `limit` stills backed up as one file, by id after `after`: each may have a second
+    /// original (a camera's RAW beside its JPEG) that backups didn't copy at first.
+    pub fn backup_single_originals(
+        &self,
+        hidden: bool,
+        after: &str,
+        limit: usize,
+    ) -> Result<Vec<Photo>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM photos
+             WHERE {} AND kind = 'image' AND id > ?1
+               AND EXISTS (SELECT 1 FROM backup_files b WHERE b.source = '{PHOTOS}'
+                             AND b.item = photos.id AND b.part = '{ORIGINAL}')
+               AND NOT EXISTS (SELECT 1 FROM backup_files b WHERE b.source = '{PHOTOS}'
+                                 AND b.item = photos.id AND b.part = '{SECOND}')
+             ORDER BY id LIMIT ?2",
+            wanted(hidden)
+        ))?;
+        let rows = stmt.query_map(params![after, limit as i64], row_to_photo)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The photos this phone sent to iCloud Photos itself (its own backup) counted as kept on it:
     /// they are in its gallery already, and copying them back put each one there twice. Their
     /// place is the phone's own photo; nothing kept is ever removed by it.

@@ -45,6 +45,8 @@ const AT_ONCE: usize = 3;
 /// Photos taken per round, looked up together: few enough that their download links (which
 /// expire) are still good when the last of the round's videos starts.
 const ROUND: usize = 50;
+/// Photos asked about at once where only their records are read: CloudKit's most in one lookup.
+const LOOKED_AT_ONCE: usize = 200;
 /// Tries for one photo whose download link Apple refused (expired), each with fresh links.
 const TRIES: u8 = 2;
 /// After a pass that had to stop (offline, Apple busy), the next one.
@@ -58,6 +60,13 @@ static CHECKED: AtomicBool = AtomicBool::new(false);
 /// Why the last pass stopped, if it did; and photos iCloud has no file for, left alone this run.
 static PROBLEM: Mutex<Option<String>> = Mutex::new(None);
 static SKIPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Files the backup's drive can't hold (too large for its format, a name it refuses), left out
+/// this run and named in Settings.
+static WONT_FIT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// The backup's folder changed, or something was left out of it: a round of copying under way
+/// stops where it is.
+static CHANGED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 /// Why album folders were left out or unfinished on the last pass (a drive with no hard links).
 static ALBUMS_NOTE: Mutex<Option<String>> = Mutex::new(None);
@@ -272,6 +281,7 @@ pub async fn set<H: Host>(
     hidden: bool,
     drive: bool,
 ) -> Result<Status, String> {
+    let (moved, less);
     {
         let mut library = host.library().lock().await;
         // Hidden copied into a plain folder would step around its lock: turned on only while
@@ -282,10 +292,19 @@ pub async fn set<H: Host>(
         }
         let before = library.state(FOLDER_KEY).ok().flatten().unwrap_or_default();
         let after = folder.clone().unwrap_or_default();
-        if before != after {
+        moved = before != after;
+        if moved {
             library.backup_clear().map_err(|e| e.to_string())?;
             CHECKED.store(false, Ordering::SeqCst);
+            // Another drive may hold what the last one couldn't.
+            for left_out in [&SKIPPED, &WONT_FIT] {
+                left_out
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clear();
+            }
         }
+        less = moved || (had_hidden && !hidden);
         library
             .set_state(FOLDER_KEY, &after)
             .map_err(|e| e.to_string())?;
@@ -296,15 +315,20 @@ pub async fn set<H: Host>(
             .set_state(DRIVE_KEY, if drive { "1" } else { "0" })
             .map_err(|e| e.to_string())?;
     }
+    if less {
+        CHANGED.notify_waiters();
+    }
     if let Ok(mut p) = PROBLEM.lock() {
         *p = None;
     }
-    // Off, or iCloud Drive left out: a pass of it under way stops; on, it is gone through.
-    if folder.is_none() || !drive {
+    // Off, another folder, or iCloud Drive left out: a pass of it under way stops; on, it is
+    // gone through.
+    if moved || !drive {
         if let Some(stop) = DRIVE_STOP.lock().ok().and_then(|s| s.clone()) {
             stop.stop();
         }
-    } else {
+    }
+    if folder.is_some() && drive {
         drive_due();
     }
     kick(host);
@@ -318,6 +342,9 @@ pub async fn set_shared<H: Host>(host: &H, on: bool) -> Result<Status, String> {
         library
             .set_state(SHARED_KEY, if on { "1" } else { "0" })
             .map_err(|e| e.to_string())?;
+    }
+    if !on {
+        CHANGED.notify_waiters();
     }
     kick(host);
     Ok(status(host).await)
@@ -379,7 +406,7 @@ pub fn kick<H: Host>(host: &H) {
                 AGAIN.store(false, Ordering::SeqCst);
                 let ended = pass(&host).await;
                 if let Ok(mut p) = PROBLEM.lock() {
-                    *p = ended.clone().err();
+                    *p = ended.clone().err().or_else(wont_fit);
                 }
                 if !AGAIN.load(Ordering::SeqCst) {
                     break ended.is_err();
@@ -397,6 +424,44 @@ pub fn kick<H: Host>(host: &H) {
             }
         },
     )));
+}
+
+/// What the backup's drive couldn't hold this run, said in words.
+fn wont_fit() -> Option<String> {
+    let left_out = WONT_FIT.lock().unwrap_or_else(PoisonError::into_inner);
+    match left_out.as_slice() {
+        [] => None,
+        [one] => Some(format!(
+            "{one} can't be saved on this drive: it's too large for the drive's format, or the drive doesn't allow its name."
+        )),
+        [first, rest @ ..] => Some(format!(
+            "{first} and {} more can't be saved on this drive: they're too large for the drive's format, or the drive doesn't allow their names.",
+            rest.len()
+        )),
+    }
+}
+
+/// Whether the backup still goes to `folder`. A pass goes on for hours, and the person can point
+/// the backup elsewhere, or turn it off, meanwhile. Asked with the library held wherever a copy
+/// is recorded: recorded all the same, a file on the old drive counted as copied to the new one,
+/// which then read as a drive not connected, for good (`ready`), with nothing ever copied there.
+fn still(library: &quince_core::Library, folder: &Path) -> bool {
+    library
+        .state(FOLDER_KEY)
+        .ok()
+        .flatten()
+        .is_some_and(|f| !f.is_empty() && Path::new(&f) == folder)
+}
+
+/// Files copied into `folder`, recorded while the backup still goes there. `false` when it no
+/// longer does, and the pass is over.
+async fn record<H: Host>(host: &H, folder: &Path, files: &[Copied]) -> Result<bool, String> {
+    let mut library = host.library().lock().await;
+    if !still(&library, folder) {
+        return Ok(false);
+    }
+    library.backup_copied(files).map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 /// One pass: Photos, then iCloud Drive when it is due, only into the backup's own folder.
@@ -418,11 +483,18 @@ async fn pass<H: Host>(host: &H) -> Result<(), String> {
     tokio::task::spawn_blocking(move || ready(&at, &recorded))
         .await
         .map_err(|e| e.to_string())??;
-    photos_pass(host, &folder, hidden).await?;
+    second_originals(host, &folder, hidden).await?;
+    photos_pass(host, &folder).await?;
     albums_pass(host, &folder).await?;
     if shared {
         shared_pass(host, &folder).await?;
     }
+    // Pointed elsewhere, turned off or changed while Photos was copied: the pass this change
+    // asked for (`kick`) goes by the settings as they are now.
+    let drive = drive && {
+        let library = host.library().lock().await;
+        still(&library, &folder) && library.state(DRIVE_KEY).ok().flatten().as_deref() != Some("0")
+    };
     if drive {
         let due = std::mem::replace(
             &mut *DRIVE_DUE.lock().unwrap_or_else(PoisonError::into_inner),
@@ -520,6 +592,10 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path, due: Due) -> Result<(), St
     if let Ok(mut s) = DRIVE_STOP.lock() {
         *s = Some(stop.clone());
     }
+    // Changed before there was anything to stop.
+    if !still(&*host.library().lock().await, folder) {
+        stop.stop();
+    }
     if let Ok(mut c) = DRIVE_NOW.lock() {
         *c = DriveCount::default();
     }
@@ -592,6 +668,9 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path, due: Due) -> Result<(), St
                     else {
                         continue;
                     };
+                    if !still(&library, folder) {
+                        continue;
+                    }
                     // One transaction: all of the batch is written down, or none of it and it
                     // is kept to be written with the rest.
                     if library.backup_copied(&c).is_ok() {
@@ -609,10 +688,7 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path, due: Due) -> Result<(), St
     }
     // Recorded however the pass ended: what is whole in the backup is never fetched again.
     let rest = copied.into_inner().unwrap_or_else(|e| e.into_inner());
-    if !rest.is_empty() {
-        let mut library = host.library().lock().await;
-        library.backup_copied(&rest).map_err(|e| e.to_string())?;
-    }
+    let here = record(host, folder, &rest).await?;
     recorded.extend(rest);
     let copied = recorded;
     let walked = walked.into_inner().unwrap_or_else(|e| e.into_inner());
@@ -633,6 +709,9 @@ async fn drive_pass<H: Host>(host: &H, folder: &Path, due: Due) -> Result<(), St
             }
             _ => None,
         };
+    }
+    if !here {
+        return Ok(());
     }
     let report = report?;
     if let Some(problem) = report.problem {
@@ -693,8 +772,14 @@ async fn shared_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
     let mut shown = std::time::Instant::now();
     loop {
         let skip = SKIPPED.lock().map(|s| s.clone()).unwrap_or_default();
+        let mut changed = std::pin::pin!(CHANGED.notified());
+        changed.as_mut().enable();
         let (round, recorded) = {
             let library = host.library().lock().await;
+            let on = library.state(SHARED_KEY).ok().flatten().as_deref() == Some("1");
+            if !on || !still(&library, folder) {
+                return Ok(());
+            }
             (
                 library
                     .backup_shared_pending(ROUND, &skip)
@@ -722,11 +807,15 @@ async fn shared_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
                 (p.photo, dest)
             })
             .collect();
-        for (item, outcome) in copy_round(host, folder, round, &taken).await? {
+        let Some(copied) = until(changed, copy_round(host, folder, round, &taken)).await else {
+            return Ok(());
+        };
+        for (item, outcome) in copied? {
             match outcome {
                 Outcome::Copied(files) => {
-                    let mut library = host.library().lock().await;
-                    library.backup_copied(&files).map_err(|e| e.to_string())?;
+                    if !record(host, folder, &files).await? {
+                        return Ok(());
+                    }
                 }
                 Outcome::Refreshed => {
                     let tries = refused.entry(item.clone()).or_default();
@@ -736,6 +825,10 @@ async fn shared_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
                     }
                 }
                 Outcome::Skipped => skip_this_run(item),
+                Outcome::WontFit(name) => {
+                    leave_out(name);
+                    skip_this_run(item);
+                }
             }
         }
         if shown.elapsed() > Duration::from_secs(1) {
@@ -818,6 +911,9 @@ async fn albums_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     if !laid.made.is_empty() || !laid.gone.is_empty() {
         let mut library = host.library().lock().await;
+        if !still(&library, folder) {
+            return Ok(());
+        }
         library
             .backup_forget(&laid.gone)
             .map_err(|e| e.to_string())?;
@@ -872,8 +968,90 @@ fn ready(folder: &Path, recorded: &[quince_core::backup::Copied]) -> Result<(), 
     .map_err(|e| format!("The backup folder can't be written to: {e}"))
 }
 
+/// `work`, dropped where it is once `changed` says the backup was changed: `None`. A file half
+/// copied goes with it (`stream_to_new_file`); one just finished is found again by its name and
+/// size if the backup still wants it.
+async fn until<T>(
+    changed: std::pin::Pin<&mut tokio::sync::futures::Notified<'_>>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    match futures_util::future::select(changed, std::pin::pin!(work)).await {
+        futures_util::future::Either::Left(_) => None,
+        futures_util::future::Either::Right((out, _)) => Some(out),
+    }
+}
+
+/// How far [`second_originals`] has looked: the last photo's id, or [`ALL_LOOKED`].
+const SECOND_KEY: &str = "backup.second";
+const ALL_LOOKED: &str = "*";
+
+/// Once: photos backed up before Skykeep copied both files of a RAW and JPEG pair (0.4.0 and
+/// earlier). The library doesn't say which photos are pairs, so Apple is asked, 200 at a time;
+/// each that is goes back to be copied whole, where the file already in the folder is found and
+/// only the other is fetched.
+async fn second_originals<H: Host>(host: &H, folder: &Path, hidden: bool) -> Result<(), String> {
+    loop {
+        let photos = {
+            let mut library = host.library().lock().await;
+            if !still(&library, folder) {
+                return Ok(());
+            }
+            let after = library
+                .state(SECOND_KEY)
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            if after == ALL_LOOKED {
+                return Ok(());
+            }
+            let photos = library
+                .backup_single_originals(hidden, &after, LOOKED_AT_ONCE)
+                .map_err(|e| e.to_string())?;
+            if photos.is_empty() {
+                library
+                    .set_state(SECOND_KEY, ALL_LOOKED)
+                    .map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+            photos
+        };
+        let last = photos[photos.len() - 1].id.clone();
+        let mut groups: HashMap<PlaceKey, Vec<Photo>> = HashMap::new();
+        for (photo, dest) in own_dests(host, photos).await? {
+            groups.entry(dest.place).or_default().push(photo);
+        }
+        let service = host.cloudkit().await?;
+        let mut pairs = Vec::new();
+        for (place, photos) in groups {
+            let (zc, zone) = zone_of(&service, &place).await;
+            let masters: Vec<String> = photos.iter().map(|p| p.master.clone()).collect();
+            let records = zc
+                .lookup_records(&zone, &masters)
+                .await
+                .map_err(|e| e.to_string())?;
+            pairs.extend(
+                photos
+                    .into_iter()
+                    .filter(|p| {
+                        records.get(&p.master).is_some_and(|m| {
+                            quince_icloud::photos::second_original(m, "").is_some()
+                        })
+                    })
+                    .map(|p| (PHOTOS.to_string(), p.id)),
+            );
+        }
+        let mut library = host.library().lock().await;
+        if !still(&library, folder) {
+            return Ok(());
+        }
+        library.backup_forget(&pairs).map_err(|e| e.to_string())?;
+        library
+            .set_state(SECOND_KEY, &last)
+            .map_err(|e| e.to_string())?;
+    }
+}
+
 /// Photos' pass: check the folder against the record (once), then copy everything not copied.
-async fn photos_pass<H: Host>(host: &H, folder: &Path, hidden: bool) -> Result<(), String> {
+async fn photos_pass<H: Host>(host: &H, folder: &Path) -> Result<(), String> {
     let folder = folder.to_path_buf();
     if !CHECKED.swap(true, Ordering::SeqCst) {
         check(host, &folder).await?;
@@ -886,8 +1064,14 @@ async fn photos_pass<H: Host>(host: &H, folder: &Path, hidden: bool) -> Result<(
     let mut shown = std::time::Instant::now();
     loop {
         let skip = SKIPPED.lock().map(|s| s.clone()).unwrap_or_default();
+        let mut changed = std::pin::pin!(CHANGED.notified());
+        changed.as_mut().enable();
         let round: Vec<Photo> = {
             let library = host.library().lock().await;
+            if !still(&library, &folder) {
+                return Ok(());
+            }
+            let hidden = library.state(HIDDEN_KEY).ok().flatten().as_deref() == Some("1");
             library
                 .backup_pending(hidden, ROUND, &skip)
                 .map_err(|e| e.to_string())?
@@ -896,11 +1080,15 @@ async fn photos_pass<H: Host>(host: &H, folder: &Path, hidden: bool) -> Result<(
             return Ok(());
         }
         let round = own_dests(host, round).await?;
-        for (id, outcome) in copy_round(host, &folder, round, &taken).await? {
+        let Some(copied) = until(changed, copy_round(host, &folder, round, &taken)).await else {
+            return Ok(());
+        };
+        for (id, outcome) in copied? {
             match outcome {
                 Outcome::Copied(files) => {
-                    let mut library = host.library().lock().await;
-                    library.backup_copied(&files).map_err(|e| e.to_string())?;
+                    if !record(host, &folder, &files).await? {
+                        return Ok(());
+                    }
                 }
                 // Its link refused (expired): looked up afresh in the next round, a few times.
                 Outcome::Refreshed => {
@@ -911,6 +1099,10 @@ async fn photos_pass<H: Host>(host: &H, folder: &Path, hidden: bool) -> Result<(
                     }
                 }
                 Outcome::Skipped => skip_this_run(id),
+                Outcome::WontFit(name) => {
+                    leave_out(name);
+                    skip_this_run(id);
+                }
             }
         }
         if shown.elapsed() > Duration::from_secs(1) {
@@ -925,6 +1117,13 @@ async fn photos_pass<H: Host>(host: &H, folder: &Path, hidden: bool) -> Result<(
 fn skip_this_run(id: String) {
     if let Ok(mut s) = SKIPPED.lock() {
         s.push(id);
+    }
+}
+
+/// A file the drive can't hold, to be named in Settings.
+fn leave_out(name: String) {
+    if let Ok(mut w) = WONT_FIT.lock() {
+        w.push(name);
     }
 }
 
@@ -968,6 +1167,8 @@ pub(crate) enum Outcome {
     Refreshed,
     /// iCloud has no file of it to copy, or no longer has the photo.
     Skipped,
+    /// The drive can't hold this file, by its name, though it takes others.
+    WontFit(String),
 }
 
 /// Where a group of photos lives in Apple's databases: the personal library, or the Shared
@@ -1033,30 +1234,10 @@ pub(crate) async fn copy_photos(
             .or_default()
             .push((photo, dest));
     }
-    let (http, root, params) = service;
+    let http = &service.0;
     let mut outcomes = Vec::new();
     for (key, photos) in groups {
-        let zc = quince_icloud::cloudkit::ZoneClient::new(
-            http,
-            root,
-            quince_icloud::photos::CONTAINER,
-            params.clone(),
-        );
-        let (zc, zone) = match &key {
-            Some((zone, database, owner)) => (
-                zc.in_database(if database == "shared" {
-                    quince_icloud::cloudkit::Database::Shared
-                } else {
-                    quince_icloud::cloudkit::Database::Private
-                })
-                .owned_by(owner.clone()),
-                zone.clone(),
-            ),
-            None => {
-                let zone = quince_icloud::photos::library_zone(&zc).await;
-                (zc, zone)
-            }
-        };
+        let (zc, zone) = zone_of(service, &key).await;
         let mut names: Vec<String> = photos.iter().map(|(p, _)| p.id.clone()).collect();
         names.extend(photos.iter().map(|(p, _)| p.master.clone()));
         let records = zc
@@ -1086,6 +1267,34 @@ pub(crate) async fn copy_photos(
     Ok(outcomes)
 }
 
+/// Where a group of photos is asked of: the personal library's zone, or their Shared Library's.
+async fn zone_of<'a>(
+    (http, root, params): &'a Service,
+    place: &PlaceKey,
+) -> (quince_icloud::cloudkit::ZoneClient<'a>, String) {
+    let zc = quince_icloud::cloudkit::ZoneClient::new(
+        http,
+        root,
+        quince_icloud::photos::CONTAINER,
+        params.clone(),
+    );
+    match place {
+        Some((zone, database, owner)) => (
+            zc.in_database(if database == "shared" {
+                quince_icloud::cloudkit::Database::Shared
+            } else {
+                quince_icloud::cloudkit::Database::Private
+            })
+            .owned_by(owner.clone()),
+            zone.clone(),
+        ),
+        None => {
+            let zone = quince_icloud::photos::library_zone(&zc).await;
+            (zc, zone)
+        }
+    }
+}
+
 /// One photo copied: its original, a Live Photo's video beside it, and the edited version
 /// beside it when the photo was edited on a device ([`edit_stem`]). A file already in the
 /// folder under its own name and of the size Apple gives is taken as it is, not fetched again
@@ -1099,6 +1308,31 @@ async fn copy_one(
     master: &serde_json::Value,
     taken: &Arc<Mutex<Names>>,
 ) -> Result<Outcome, String> {
+    let mut files = Vec::new();
+    let outcome = copy_parts(http, folder, photo, dest, asset, master, taken, &mut files).await?;
+    if !matches!(outcome, Outcome::Copied(_)) {
+        // Its files that did arrive are free to be found when it is tried again: kept as
+        // taken, the next try fetched each a second time, as `IMG_1 2.HEIC`.
+        let mut names = taken.lock().unwrap_or_else(PoisonError::into_inner);
+        for f in &files {
+            names.release(&f.path);
+        }
+    }
+    Ok(outcome)
+}
+
+/// [`copy_one`]'s files, each put in `files` as it lands.
+#[allow(clippy::too_many_arguments)]
+async fn copy_parts(
+    http: &reqwest::Client,
+    folder: &Path,
+    photo: &Photo,
+    dest: &Dest,
+    asset: &serde_json::Value,
+    master: &serde_json::Value,
+    taken: &Arc<Mutex<Names>>,
+    files: &mut Vec<Copied>,
+) -> Result<Outcome, String> {
     let video = photo.kind == Kind::Video;
     let Some((url, name)) = quince_icloud::photos::download_choice(
         asset,
@@ -1110,7 +1344,6 @@ async fn copy_one(
     };
     let dir = dest.dir.as_str();
     let expected = size_of(master, "resOriginalRes");
-    let mut files = Vec::new();
     let rel = match fetch(http, folder, taken, dir, &name, &url, expected).await? {
         Fetched::Done(rel, size) => {
             dated(&folder.join(&rel), photo.taken_at).await;
@@ -1123,6 +1356,7 @@ async fn copy_one(
         }
         Fetched::Refused => return Ok(Outcome::Refreshed),
         Fetched::Missing => return Ok(Outcome::Skipped),
+        Fetched::WontFit => return Ok(Outcome::WontFit(name)),
     };
     // A camera's RAW beside its JPEG, or the other way round: both are originals.
     let stem = Path::new(&rel)
@@ -1138,6 +1372,7 @@ async fn copy_one(
             }
             Fetched::Found(second, size) => files.push(copied(dest, SECOND, &second, size)),
             Fetched::Refused => return Ok(Outcome::Refreshed),
+            Fetched::WontFit => leave_out(name),
             Fetched::Missing => {}
         }
     }
@@ -1165,6 +1400,7 @@ async fn copy_one(
                 }
                 Fetched::Found(live_rel, size) => files.push(copied(dest, LIVE, &live_rel, size)),
                 Fetched::Refused => return Ok(Outcome::Refreshed),
+                Fetched::WontFit => leave_out(format!("{stem}.MOV")),
                 // A still without its video is still a photo: kept, the video left out.
                 Fetched::Missing => {}
             }
@@ -1187,12 +1423,13 @@ async fn copy_one(
                 }
                 Fetched::Found(edit_rel, size) => files.push(copied(dest, EDITED, &edit_rel, size)),
                 Fetched::Refused => return Ok(Outcome::Refreshed),
+                Fetched::WontFit => leave_out(name),
                 // The original is the photo: kept, the edit left out.
                 Fetched::Missing => {}
             }
         }
     }
-    Ok(Outcome::Copied(files))
+    Ok(Outcome::Copied(files.clone()))
 }
 
 /// The name an edited version takes beside its original, as an iPhone names the two to a
@@ -1231,6 +1468,8 @@ enum Fetched {
     Refused,
     /// Apple has no such file (404).
     Missing,
+    /// This drive can't hold this file, though it takes others ([`only_this_file`]).
+    WontFit,
 }
 
 /// One file into `dir`: taken as it is when already there whole, otherwise downloaded under a
@@ -1291,12 +1530,28 @@ async fn fetch(
             Err("A download arrived incomplete. It's tried again shortly.".into())
         }
         Err(f) => match (f.status, f.disk) {
+            (_, Some(kind)) if only_this_file(kind, expected, fd::free_space(folder)) => {
+                Ok(Fetched::WontFit)
+            }
             (_, Some(kind)) => Err(disk_trouble(kind, &f.message, folder)),
             (Some(401 | 403 | 410), _) => Ok(Fetched::Refused),
             (Some(404), _) => Ok(Fetched::Missing),
             // Offline, Apple busy or refusing service: the pass ends, and carries on later.
             _ => Err(f.message),
         },
+    }
+}
+
+/// Whether the disk refused this one file and would take the next: too large for its format, or
+/// a name it doesn't allow. Read as the disk's trouble, a 4 GB video on a FAT32 drive ended every
+/// pass, and as the newest come first, no older photo was ever backed up. Windows can call that a
+/// full disk, so full with room for the file, past FAT32's limit, is the same.
+fn only_this_file(kind: std::io::ErrorKind, size: Option<u64>, free: Option<u64>) -> bool {
+    use std::io::ErrorKind::{FileTooLarge, InvalidFilename, StorageFull};
+    match kind {
+        FileTooLarge | InvalidFilename => true,
+        StorageFull => size.is_some_and(|s| s > u64::from(u32::MAX) && free.is_some_and(|f| f > s)),
+        _ => false,
     }
 }
 
@@ -1401,6 +1656,17 @@ impl Names {
             }
         }
         None
+    }
+
+    /// A file written this run that no photo has after all: on disk, for its photo to find.
+    fn release(&mut self, rel: &str) {
+        let key = rel.to_lowercase();
+        self.claimed.remove(&key);
+        if let Some((dir, _)) = key.rsplit_once('/') {
+            if let Some(listed) = self.on_disk.get_mut(dir) {
+                listed.insert(key.clone());
+            }
+        }
     }
 
     /// A name for a new file: the first of `name`, `name 2`, … neither on disk nor any photo's.
@@ -1890,5 +2156,191 @@ mod tests {
             listed(&other.path().join("Photos/2026/01")),
             ["IMG_0001.HEIC"]
         );
+    }
+
+    /// The app a backup runs in, with Apple played by a local server.
+    #[derive(Clone)]
+    struct Desk {
+        library: Arc<LibraryLock>,
+        apple: String,
+    }
+
+    impl Host for Desk {
+        fn library(&self) -> &LibraryLock {
+            &self.library
+        }
+        fn cloudkit(&self) -> BoxFuture<'_, Result<Service, String>> {
+            Box::pin(async { Ok((reqwest::Client::new(), self.apple.clone(), Vec::new())) })
+        }
+        fn drive(&self) -> BoxFuture<'_, Result<(Service, String), String>> {
+            Box::pin(async { Err("not asked for here".into()) })
+        }
+        fn hidden_open(&self) -> bool {
+            true
+        }
+        fn tell(&self, _: Status) {}
+        fn send_changes(&self) {}
+        fn spawn(&self, _: BoxFuture<'static, ()>) {}
+    }
+
+    /// Photo `A`, 300 bytes, sent `slowly`; with `raw`, 120 bytes, beside it.
+    async fn desk(folder: &Path, raw: bool, slowly: Duration) -> (Desk, wiremock::MockServer) {
+        use wiremock::{matchers, Mock, ResponseTemplate};
+        let server = apple(&[("/raw", vec![2u8; 120])]).await;
+        Mock::given(matchers::path("/orig"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_bytes(vec![1u8; 300])
+                    .set_delay(slowly),
+            )
+            .mount(&server)
+            .await;
+        let mut master = serde_json::json!({
+            "recordName": "MA", "recordType": "CPLMaster", "recordChangeTag": "1", "fields": {
+                "filenameEnc": { "value": "SU1HXzAwMDEuSEVJQw==" },
+                "resOriginalFileType": { "value": "public.heic" },
+                "resOriginalRes": { "value": {
+                    "downloadURL": format!("{}/orig", server.uri()), "size": 300 } }
+            }
+        });
+        if raw {
+            master["fields"]["resOriginalAltFileType"] =
+                serde_json::json!({ "value": "com.adobe.raw-image" });
+            master["fields"]["resOriginalAltRes"] = serde_json::json!({ "value": {
+                "downloadURL": format!("{}/raw", server.uri()), "size": 120 } });
+        }
+        let asset = serde_json::json!({
+            "recordName": "A", "recordType": "CPLAsset", "recordChangeTag": "1", "fields": {}
+        });
+        Mock::given(matchers::path_regex("records/lookup$"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "records": [asset, master] })),
+            )
+            .mount(&server)
+            .await;
+        let mut library = quince_core::Library::in_memory().unwrap();
+        library.put_photos(&[still("A")]).unwrap();
+        library
+            .set_state(FOLDER_KEY, &folder.display().to_string())
+            .unwrap();
+        let desk = Desk {
+            library: Arc::new(LibraryLock::new(library, None)),
+            apple: server.uri(),
+        };
+        (desk, server)
+    }
+
+    /// The backup pointed at another drive while the first is being copied to: that copy stops,
+    /// nothing of it counts for the new folder, and the new one gets everything. Recorded all
+    /// the same, the new folder read as a drive not connected, and nothing was backed up again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_backup_pointed_elsewhere_midway_starts_whole_there() {
+        let (old, new) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (desk, _server) = desk(old.path(), false, Duration::from_millis(1500)).await;
+        let began = std::time::Instant::now();
+        let (host, at) = (desk.clone(), old.path().to_path_buf());
+        let copying = tokio::spawn(async move { photos_pass(&host, &at).await });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        set(&desk, Some(new.path().display().to_string()), false, false)
+            .await
+            .unwrap();
+        copying.await.unwrap().unwrap();
+        assert!(began.elapsed() < Duration::from_millis(1400), "stopped");
+        assert!(desk.library.lock().await.backup_files().unwrap().is_empty());
+        // A copy that lands after the change is not the new folder's either.
+        let late = [copied(
+            &Dest {
+                place: None,
+                dir: String::new(),
+                source: PHOTOS,
+                item: "A".into(),
+            },
+            ORIGINAL,
+            "Photos/2026/01/IMG_0001.HEIC",
+            300,
+        )];
+        assert!(!record(&desk, old.path(), &late).await.unwrap());
+
+        photos_pass(&desk, new.path()).await.unwrap();
+        let files = desk.library.lock().await.backup_files().unwrap();
+        assert_eq!(files.len(), 1);
+        assert!(new.path().join(&files[0].path).is_file());
+    }
+
+    /// A RAW and JPEG pair backed up when only one of the two was copied: the other is fetched
+    /// on the next pass, the one already there left as it is, and Apple is asked only once.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pair_backed_up_as_one_file_gets_its_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let (desk, server) = desk(folder, true, Duration::ZERO).await;
+        let month = month_folder(still("A").taken_at);
+        std::fs::create_dir_all(folder.join(&month)).unwrap();
+        std::fs::write(folder.join(&month).join("IMG_0001.HEIC"), [1u8; 300]).unwrap();
+        let dest = Dest {
+            place: None,
+            dir: month.clone(),
+            source: PHOTOS,
+            item: "A".into(),
+        };
+        let had = copied(&dest, ORIGINAL, &format!("{month}/IMG_0001.HEIC"), 300);
+        desk.library.lock().await.backup_copied(&[had]).unwrap();
+
+        second_originals(&desk, folder, false).await.unwrap();
+        photos_pass(&desk, folder).await.unwrap();
+        assert_eq!(
+            listed(&folder.join(&month)),
+            ["IMG_0001.DNG", "IMG_0001.HEIC"]
+        );
+        assert_eq!(desk.library.lock().await.backup_files().unwrap().len(), 2);
+        let asked = server.received_requests().await.unwrap();
+        assert!(
+            asked.iter().all(|r| r.url.path() != "/orig"),
+            "the file already there is not fetched again"
+        );
+        second_originals(&desk, folder, false).await.unwrap();
+        assert_eq!(
+            server.received_requests().await.unwrap().len(),
+            asked.len(),
+            "looked for once"
+        );
+    }
+
+    /// A link refused after a photo's first file arrived: tried again, that file is found, not
+    /// fetched a second time beside itself.
+    #[test]
+    fn a_file_let_go_of_is_found_on_the_next_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let month = "Photos/2026/01";
+        std::fs::create_dir_all(folder.join(month)).unwrap();
+        let mut names = Names::new(HashSet::new());
+        let rel = names.reserve(folder, month, "IMG_1.HEIC");
+        std::fs::write(folder.join(&rel), [0u8; 9]).unwrap();
+        names.release(&rel);
+        assert_eq!(names.adopt(folder, month, "IMG_1.HEIC", 9), Some(rel));
+    }
+
+    /// One file a drive can't hold is that file's trouble; a full or read-only drive is the
+    /// drive's, and ends the pass.
+    #[test]
+    fn a_file_the_drive_cannot_hold_is_told_from_a_full_drive() {
+        use std::io::ErrorKind::{FileTooLarge, PermissionDenied, StorageFull};
+        let film = Some(5_000_000_000);
+        assert!(only_this_file(FileTooLarge, film, None));
+        // FAT32 on Windows: "full", with room for it.
+        assert!(only_this_file(StorageFull, film, Some(90_000_000_000)));
+        assert!(!only_this_file(StorageFull, film, Some(1_000)));
+        assert!(!only_this_file(
+            StorageFull,
+            Some(3_000_000),
+            Some(4_000_000)
+        ));
+        assert!(!only_this_file(
+            PermissionDenied,
+            film,
+            Some(90_000_000_000)
+        ));
     }
 }

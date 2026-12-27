@@ -1925,7 +1925,28 @@ impl Client {
         let Some((apple_id, password)) = self.sign.credentials() else {
             return Err(refused);
         };
-        match self.sign_in_as(&apple_id, &password, Code::Wait).await? {
+        let (sign, session) = (self.sign.clone(), self.session.clone());
+        let outcome = match self.sign_in_as(&apple_id, &password, Code::Wait).await {
+            Ok(outcome) => outcome,
+            // The password turned down, or the account locked: over, until a new sign-in.
+            Err(e) if matches!(e, Error::BadCredentials) || e.ends_session() => {
+                self.settle(keep::Kept::SignIn);
+                return Err(e);
+            }
+            // Offline, Apple busy: the code is still what is wanted, and Send Code can be
+            // pressed again. Let go of, every press after it failed, with no password to go by.
+            Err(e) => {
+                let (failures, wait) =
+                    (self.session.consecutive_failures, self.session.retry_after);
+                self.sign = sign;
+                self.session = session;
+                self.session.consecutive_failures = failures;
+                self.session.retry_after = wait;
+                self.save();
+                return Err(e);
+            }
+        };
+        match outcome {
             SignInOutcome::Complete => Ok(true),
             SignInOutcome::NeedsTwoFactor => self.resend_to_devices().await.map(|()| false),
         }

@@ -98,12 +98,14 @@ object CalendarSync {
   private data class Change(val rowId: Long, val change: PhoneEvent, val read: List<String?>)
 
   /** Where [asRead]'s columns are in the query [upload] reads the changed events with. */
-  private val READ_AT = listOf(4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 3)
+  private val READ_AT = listOf(4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 3, 15)
 
   private fun asRead(cr: ContentResolver, rowId: Long): List<String?> {
     val columns = arrayOf(
       Events.CALENDAR_ID, Events.TITLE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTSTART, Events.DTEND,
       Events.DURATION, Events.ALL_DAY, Events.EVENT_TIMEZONE, Events.RRULE, Events.DELETED,
+      // Alerts, a repeat or the scope set in Skykeep's Calendar.
+      Events.SYNC_DATA6,
     )
     return cr.query(android.content.ContentUris.withAppendedId(Events.CONTENT_URI, rowId), columns, null, null, null)
       ?.use { c -> if (c.moveToFirst()) columns.indices.map(c::getString) else null } ?: emptyList()

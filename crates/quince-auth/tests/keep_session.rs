@@ -813,6 +813,44 @@ async fn a_code_asked_for_long_after_the_lapse_starts_the_sign_in_again() {
     assert_eq!(requests_to(&reqs, "/signin/init").len(), 2);
 }
 
+/// The same, with Apple busy as the sign-in is made again: the code is still what is wanted, a
+/// pass doesn't take `/validate`'s 200 for a sign-in, and Send Code works once Apple is back.
+#[tokio::test]
+async fn a_code_that_could_not_be_sent_is_still_wanted() {
+    let dir = tempfile::tempdir().unwrap();
+    signed_in(dir.path()).await;
+    let server = MockServer::start().await;
+    validate_ok_and_login(&server, 421).await;
+    mount_init(&server).await;
+    mount_complete(&server, 409).await;
+    Mock::given(method("PUT"))
+        .and(path("/appleauth/auth/verify/trusteddevice/securitycode"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let mut client = client_for(&server, dir.path());
+    client.session_refused(client.session_generation());
+    assert_eq!(client.ensure_session().await, Kept::Code);
+
+    server.reset().await;
+    validate_ok_and_login(&server, 421).await;
+    Mock::given(method("PUT"))
+        .and(path("/appleauth/auth/verify/trusteddevice/securitycode"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/appleauth/auth/signin/init"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    assert!(client.request_code().await.is_err());
+    assert!(client.awaiting_code(), "Send Code can be pressed again");
+    let before = asked(&server).await;
+    assert_eq!(client.ensure_session().await, Kept::Code);
+    assert_eq!(asked(&server).await, before, "`/validate` is not asked");
+}
+
 /// New iCloud terms waiting: Apple answers `accountLogin` 200 but opens the session only part-way,
 /// with no web cookies. That is no renewal: the count does not move, so the refused services are
 /// not passed again for nothing at every pass.
