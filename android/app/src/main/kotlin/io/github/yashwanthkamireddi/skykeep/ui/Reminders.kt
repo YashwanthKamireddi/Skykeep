@@ -340,6 +340,15 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   // screen), a pull on the overview, the interval and every change made here keep current.
   val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
   fun dated() { if (notifyNeeded(context)) { notifyAsked = true; notify.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+  // And once ever as Reminders opens on one still to ring: made on the iPhone, it needed no date
+  // set here, so nothing asked, and it never rang on this phone.
+  LaunchedEffect(Unit) {
+    val prefs = context.getSharedPreferences("reminder-ask", android.content.Context.MODE_PRIVATE)
+    if (!notifyNeeded(context) || prefs.getBoolean("asked", false)) return@LaunchedEffect
+    val now = System.currentTimeMillis() / 1000
+    val soon = withContext(Dispatchers.IO) { runCatching { engine.remindersDueBetween(now, now + 365 * 86_400L) }.getOrDefault(emptyList()) }
+    if (soon.isNotEmpty()) { prefs.edit().putBoolean("asked", true).apply(); dated() }
+  }
   val undo = LocalUndo.current
 
   /**

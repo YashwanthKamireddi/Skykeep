@@ -199,8 +199,9 @@ private fun marked(text: String, marks: List<IntRange>): AnnotatedString = build
  */
 private fun whenOf(context: android.content.Context, app: SearchApp, hit: Hit): String? {
   val at = (hit.at ?: return null) * 1000
-  // An all-day event is a day in UTC in Android's calendar, whatever the phone's time zone.
-  val utc = app == SearchApp.Calendar && hit.allDay
+  // An all-day event is a day in UTC in Android's calendar, whatever the phone's time zone, and so
+  // is an all-day reminder in the engine's index, as Apple keeps it.
+  val utc = (app == SearchApp.Calendar || app == SearchApp.Reminders) && hit.allDay
   val zone = if (utc) java.util.TimeZone.getTimeZone("UTC") else java.util.TimeZone.getDefault()
   val year = java.util.Calendar.getInstance(zone).apply { timeInMillis = at }.get(java.util.Calendar.YEAR)
   val thisYear = java.util.Calendar.getInstance(zone).get(java.util.Calendar.YEAR)

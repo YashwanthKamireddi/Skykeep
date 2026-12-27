@@ -102,14 +102,35 @@ pub struct RSync {
     pub paused: bool,
 }
 
+/// An all-day date as Apple keeps it (that day's midnight in UTC) as the phone has it: the same
+/// day's midnight in `zone`. Read as a moment, it was the day before west of Greenwich, and
+/// rang at half past two in the afternoon in India.
+fn day_here(due: i64, zone: &jiff::tz::TimeZone) -> i64 {
+    quince_core::calendar::instant_of(due, zone)
+}
+
+/// [`day_here`] turned back: any moment of a day in `zone`, as Apple keeps that day. Sent as it
+/// was, the phone's midnight put an all-day reminder a day early on every device in India, and
+/// closing one's details moved it.
+fn day_at_apple(due: i64, zone: &jiff::tz::TimeZone) -> i64 {
+    let wall = quince_core::calendar::wall_clock(due, zone);
+    wall - wall.rem_euclid(86_400)
+}
+
 fn item(r: Reminder) -> RItem {
     let repeats = r.repeats();
+    let due_at = if r.all_day {
+        let zone = jiff::tz::TimeZone::system();
+        r.due_at.map(|at| day_here(at, &zone))
+    } else {
+        r.due_at
+    };
     RItem {
         guid: r.guid,
         list_guid: r.list_guid,
         title: r.title,
         notes: r.notes,
-        due_at: r.due_at,
+        due_at,
         all_day: r.all_day,
         flagged: r.flagged,
         priority: r.priority,
@@ -287,6 +308,11 @@ impl Account {
         due_at: Option<i64>,
         all_day: bool,
     ) -> Result<String, EngineError> {
+        let due_at = if all_day {
+            due_at.map(|at| day_at_apple(at, &jiff::tz::TimeZone::system()))
+        } else {
+            due_at
+        };
         self.with_library(|l| {
             shared::record_reminder_create(
                 l,
@@ -303,7 +329,7 @@ impl Account {
 
     /// A reminder changed here: shown at once, sent behind.
     pub fn reminder_edit(&self, guid: String, edit: REdit) -> Result<(), EngineError> {
-        let apple = quince_icloud::reminders::ReminderEdit {
+        let mut apple = quince_icloud::reminders::ReminderEdit {
             title: edit.title,
             notes: if edit.clear_notes {
                 Some(None)
@@ -323,6 +349,10 @@ impl Account {
         };
         self.with_library(|l| {
             let r = Self::stored(l, &guid)?;
+            if apple.all_day.unwrap_or(r.all_day) {
+                let zone = jiff::tz::TimeZone::system();
+                apple.due_at = apple.due_at.map(|d| d.map(|at| day_at_apple(at, &zone)));
+            }
             shared::record_reminder_edit(l, &r, &apple)
         })
     }
@@ -492,5 +522,40 @@ impl Account {
         let lock = self.library_of(&apple)?;
         let _ = runtime().block_on(self.pass(quince_sync::pass::REMINDERS, &apple, &lock, &PASS));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An all-day date is the same day on the phone as on the iPhone, east and west of
+    /// Greenwich and over a change of clocks, and opening and closing it changes nothing.
+    #[test]
+    fn an_all_day_date_is_the_same_day_both_ways() {
+        // 28 December 2026 and 14 March 2027 (clocks change in the United States), as Apple
+        // keeps them.
+        for apple in [1_798_416_000_i64, 1_804_982_400] {
+            for name in [
+                "Asia/Kolkata",
+                "America/Los_Angeles",
+                "UTC",
+                "Pacific/Kiritimati",
+            ] {
+                let zone = jiff::tz::TimeZone::get(name).unwrap();
+                let here = day_here(apple, &zone);
+                let shown = jiff::Timestamp::from_second(here)
+                    .unwrap()
+                    .to_zoned(zone.clone());
+                let day = jiff::Timestamp::from_second(apple)
+                    .unwrap()
+                    .to_zoned(jiff::tz::TimeZone::UTC)
+                    .date();
+                assert_eq!(shown.date(), day, "{name}");
+                assert_eq!(shown.hour(), 0, "{name}");
+                assert_eq!(day_at_apple(here, &zone), apple, "{name}");
+                assert_eq!(day_at_apple(here + 9 * 3600, &zone), apple, "{name}");
+            }
+        }
     }
 }

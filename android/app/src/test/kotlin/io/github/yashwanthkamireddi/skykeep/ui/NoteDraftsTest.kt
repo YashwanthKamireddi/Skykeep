@@ -15,7 +15,7 @@ class NoteDraftsTest {
   private class Engine : NoteWriter {
     val creates = AtomicInteger()
     val texts = HashMap<String, String>()
-    override fun noteSave(guid: String, text: String) { synchronized(texts) { texts[guid] = text } }
+    override fun noteSave(guid: String, base: String?, text: String) { synchronized(texts) { texts[guid] = text } }
     override fun noteCreate(folder: String?, text: String): String {
       Thread.sleep(30) // Apple's answer takes a moment: the race the screen saw.
       val g = "n${creates.incrementAndGet()}"
@@ -23,7 +23,7 @@ class NoteDraftsTest {
       return g
     }
     val formats = ArrayList<Triple<String, String, List<NFormat>>>()
-    override fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan> {
+    override fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan> {
       synchronized(texts) { texts[guid] = text; this.formats.add(Triple(guid, text, formats)) }
       return emptyList()
     }
@@ -34,7 +34,7 @@ class NoteDraftsTest {
     // The pause after typing, leaving the note and the app stopping, all before the first
     // answer: each with no guid yet, as a rotation leaves them.
     val guids = listOf("Hello", "Hello w", "Hello world").map { t ->
-      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.persist(engine, "draft-a", null, null, t) }
+      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.persist(engine, "draft-a", null, null, "", t) }
     }.awaitAll()
     assertEquals(1, engine.creates.get())
     assertEquals(setOf("n1"), guids.toSet())
@@ -42,13 +42,13 @@ class NoteDraftsTest {
 
   @Test fun anEmptyDraftIsNeverMade() = runBlocking {
     val engine = Engine()
-    assertNull(NoteDrafts.persist(engine, "draft-b", null, null, "  "))
+    assertNull(NoteDrafts.persist(engine, "draft-b", null, null, "", "  "))
     assertEquals(0, engine.creates.get())
   }
 
   @Test fun aNoteAlreadyMadeIsSaved() = runBlocking {
     val engine = Engine()
-    assertEquals("x", NoteDrafts.persist(engine, "draft-c", "x", null, "text"))
+    assertEquals("x", NoteDrafts.persist(engine, "draft-c", "x", null, "tex", "text"))
     assertEquals(0, engine.creates.get())
     assertEquals("text", engine.texts["x"])
   }
@@ -58,8 +58,8 @@ class NoteDraftsTest {
     val engine = Engine()
     val title = listOf(NFormat.Style(0u))
     val raced = listOf(
-      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.persist(engine, "draft-d", null, null, "Plan") },
-      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.format(engine, "draft-d", null, null, "Plan", 0, 0, title)?.first },
+      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.persist(engine, "draft-d", null, null, "", "Plan") },
+      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.format(engine, "draft-d", null, null, "", "Plan", 0, 0, title)?.first },
     ).awaitAll()
     assertEquals(1, engine.creates.get())
     assertEquals(setOf("n1"), raced.toSet())
@@ -68,7 +68,7 @@ class NoteDraftsTest {
 
   @Test fun formattingAnEmptyDraftMakesNothing() = runBlocking {
     val engine = Engine()
-    assertNull(NoteDrafts.format(engine, "draft-e", null, null, "", 0, 0, listOf(NFormat.Style(103u))))
+    assertNull(NoteDrafts.format(engine, "draft-e", null, null, "", "", 0, 0, listOf(NFormat.Style(103u))))
     assertEquals(0, engine.creates.get())
     assertEquals(0, engine.formats.size)
   }

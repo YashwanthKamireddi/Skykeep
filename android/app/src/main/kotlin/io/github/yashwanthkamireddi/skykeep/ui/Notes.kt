@@ -474,12 +474,13 @@ internal object NoteDrafts {
   private val lock = kotlinx.coroutines.sync.Mutex()
   private val made = HashMap<String, String>()
 
-  suspend fun persist(engine: NoteWriter, draft: String, guid: String?, folder: String?, text: String): String? =
+  suspend fun persist(engine: NoteWriter, draft: String, guid: String?, folder: String?, base: String?, text: String): String? =
     lock.withLock {
       withContext(Dispatchers.IO) {
         val g = guid ?: made[draft]
         when {
-          g != null -> { engine.noteSave(g, text); g }
+          // Typed over [base]; a draft made a moment ago holds nothing but what was typed here.
+          g != null -> { engine.noteSave(g, base.takeIf { guid != null }, text); g }
           text.isBlank() -> null
           else -> engine.noteCreate(folder, text).also { made[draft] = it }
         }
@@ -491,27 +492,27 @@ internal object NoteDrafts {
    * a draft is made first, under its id, as [persist] makes it. Returns the note's guid and how
    * its text is now set, or null for a new note still empty (never made).
    */
-  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, text: String, start: Int, end: Int, formats: List<NFormat>): Pair<String, List<NSpan>>? =
+  suspend fun format(engine: NoteWriter, draft: String, guid: String?, folder: String?, base: String?, text: String, start: Int, end: Int, formats: List<NFormat>): Pair<String, List<NSpan>>? =
     lock.withLock {
       withContext(Dispatchers.IO) {
         val g = guid ?: made[draft] ?: if (text.isBlank()) return@withContext null else engine.noteCreate(folder, text).also { made[draft] = it }
-        g to engine.noteFormat(g, text, start.toUInt(), end.toUInt(), formats)
+        g to engine.noteFormat(g, base.takeIf { guid != null }, text, start.toUInt(), end.toUInt(), formats)
       }
     }
 }
 
 /** The engine calls a note's text needs; the engine's account is one, a test another. */
 internal interface NoteWriter {
-  fun noteSave(guid: String, text: String)
+  fun noteSave(guid: String, base: String?, text: String)
   fun noteCreate(folder: String?, text: String): String
-  fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan>
+  fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan>
 }
 
 /** The engine's own account as a [NoteWriter]. */
 private fun AccountInterface.writer() = object : NoteWriter {
-  override fun noteSave(guid: String, text: String) = this@writer.noteSave(guid, text)
+  override fun noteSave(guid: String, base: String?, text: String) = this@writer.noteSave(guid, base, text)
   override fun noteCreate(folder: String?, text: String) = this@writer.noteCreate(folder, text)
-  override fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>) = this@writer.noteFormat(guid, text, start, end, formats)
+  override fun noteFormat(guid: String, base: String?, text: String, start: UInt, end: UInt, formats: List<NFormat>) = this@writer.noteFormat(guid, base, text, start, end, formats)
 }
 
 /** The colours of Notes' coloured text: 1 purple, 2 pink, 3 orange, 4 mint, 5 blue. */
@@ -543,7 +544,16 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   var doc by remember { mutableStateOf<NDoc?>(null) }
   var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   // The text the library has, once read (a new note's is empty); what is typed is saved when it differs.
-  var saved by remember { mutableStateOf<String?>(if (opened == null) "" else null) }
+  // Kept with the text through the process being let go (once, when they are the same): it is what
+  // the typing began from, which is how the engine tells another device's edit from one made here.
+  var saved by rememberSaveable(
+    stateSaver = androidx.compose.runtime.saveable.Saver<String?, String>(
+      save = { s -> s?.let { if (it == value.text) "=" else "+$it" } ?: "-" },
+      restore = { s -> when (s.first()) { '=' -> value.text; '+' -> s.drop(1); else -> null } },
+    ),
+  ) { mutableStateOf<String?>(if (opened == null) "" else null) }
+  // The last text given to the engine to save, whether or not it has answered: what the next is typed over.
+  var handed by remember { mutableStateOf<String?>(null) }
   // How the text is set, carried through every keystroke as the engine will carry it.
   var runs by remember { mutableStateOf(emptyList<NSpan>()) }
   var typing by remember { mutableStateOf(false) }
@@ -569,17 +579,19 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           // Opened: the note as the library has it.
           was == null && (typed.isEmpty() || typed == d.text) -> {
             value = TextFieldValue(d.text, TextRange(value.selection.start.coerceAtMost(d.text.length)))
-            saved = d.text; runs = d.spans
+            saved = d.text; handed = null; runs = d.spans
           }
           // Saved as typed: the engine's own setting of it.
-          typed == d.text -> { saved = d.text; runs = d.spans }
+          typed == d.text -> { saved = d.text; handed = null; runs = d.spans }
           // Typing kept through the process being let go: kept, set as the engine will set it.
           was == null -> { saved = d.text; runs = io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans.carry(d.text, d.spans, typed) }
           // Nothing typed since the last save: the note as it is now.
           typed == was -> {
             value = value.copy(text = d.text, selection = TextRange(value.selection.start.coerceAtMost(d.text.length)))
-            saved = d.text; runs = d.spans
+            saved = d.text; handed = null; runs = d.spans
           }
+          // Typing not saved yet, back after the process was let go: set as the engine will set it.
+          runs.isEmpty() -> runs = io.github.yashwanthkamireddi.skykeep.ui.notes.RichSpans.carry(d.text, d.spans, typed)
         }
       }
       .onFailure { onProblem(reason(it)) }
@@ -588,13 +600,14 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   // used to cancel the save still waiting, and up to 800 ms of typing was lost.
   fun save(then: () -> Unit = {}) {
     val typed = value.text
-    val was = saved
+    val was = handed ?: saved
     if (was == null || typed == was) { then(); return }
     val g = guid
+    handed = typed
     // Started at once, in order: a save and a format waiting their turn go to the engine in the
     // order they were asked, so an older text never lands after a newer one.
     io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      val result = runCatching { NoteDrafts.persist(engine.writer(), draft, g, folderGuid, typed) }
+      val result = runCatching { NoteDrafts.persist(engine.writer(), draft, g, folderGuid, was, typed) }
       withContext(Dispatchers.Main) {
         result.onSuccess { made ->
           saved = typed
@@ -605,7 +618,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           onProblem(null)
           onSaved()
           syncNotes(context)
-        }.onFailure { onProblem(reason(it)) }
+        }.onFailure { if (handed == typed) handed = null; onProblem(reason(it)) }
         then()
       }
     }
@@ -616,8 +629,10 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   fun formatNow(text: String, start: Int, end: Int, formats: List<NFormat>) {
     RichSpans.format(text, runs, start, end, formats)?.let { runs = it }
     val g = guid
+    val was = handed ?: saved
+    handed = text
     io.github.yashwanthkamireddi.skykeep.sync.Work.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, text, start, end, formats) }
+      val result = runCatching { NoteDrafts.format(engine.writer(), draft, g, folderGuid, was, text, start, end, formats) }
       withContext(Dispatchers.Main) {
         result.onSuccess { r ->
           val (made, spans) = r ?: return@onSuccess
@@ -628,7 +643,7 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           onProblem(null)
           onSaved()
           syncNotes(context)
-        }.onFailure { onProblem(reason(it)); load() }
+        }.onFailure { if (handed == text) handed = null; onProblem(reason(it)); load() }
       }
     }
   }
@@ -663,6 +678,8 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
   DisposableEffect(lifecycle) {
     val stop = androidx.lifecycle.LifecycleEventObserver { _, e ->
       if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { save(); unlocked = null }
+      // Back to the note: what another device changed while the app was away is shown.
+      if (e == androidx.lifecycle.Lifecycle.Event.ON_START && saved != null) load()
     }
     lifecycle.addObserver(stop)
     onDispose { lifecycle.removeObserver(stop); save() }

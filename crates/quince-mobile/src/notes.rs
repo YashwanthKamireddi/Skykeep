@@ -201,6 +201,27 @@ impl From<&NFormat> for Format {
     }
 }
 
+/// `text`, typed over `base`, saved: see [`Account::note_save`].
+fn save_note(
+    l: &mut quince_core::Library,
+    guid: &str,
+    base: Option<&str>,
+    text: &str,
+) -> quince_core::Result<()> {
+    let before = l.note_body(guid)?.ok_or_else(gone)?;
+    let base_runs = stored_runs(l, guid)?;
+    let (whole, runs) = match &base_runs {
+        // Carried from the merged text's own past, so the other device's formatting stays.
+        Some(r) => {
+            let (whole, _) = with_theirs(base, text, &before, Vec::new());
+            let runs = carry_runs(&before, r, &whole);
+            (whole, Some(runs))
+        }
+        None => (with_theirs(base, text, &before, Vec::new()).0, None),
+    };
+    shared::record_note_save(l, guid, &whole, Some(before), runs, base_runs)
+}
+
 /// `text`, as typed over the note the library holds, saved with `formats` set over UTF-16
 /// units `start..end`: one change, recorded and sent behind as a save is, in the same runs
 /// the desktop writes. Its formatting before is carried to `text` first, as a save carries it,
@@ -208,6 +229,7 @@ impl From<&NFormat> for Format {
 fn format_note(
     l: &mut quince_core::Library,
     guid: &str,
+    base: Option<&str>,
     text: &str,
     start: u32,
     end: u32,
@@ -229,8 +251,26 @@ fn format_note(
             "This note's formatting couldn't be changed here.",
         ))
     })?;
-    shared::record_note_save(l, guid, text, Some(before), Some(runs.clone()), base_runs)?;
+    let (whole, laid) = with_theirs(base, text, &before, runs.clone());
+    shared::record_note_save(l, guid, &whole, Some(before), Some(laid), base_runs)?;
     Ok(runs)
+}
+
+/// `text`, typed over `base`, with what another device changed meanwhile kept: `before` is what
+/// the library holds now, and where it is not what the typing began from, both edits stay, as
+/// Notes merges them. `runs`, over `text`, are laid over the outcome. Saved as typed, a note left
+/// open on the phone took back what had been written on the Mac since, on every device.
+fn with_theirs(base: Option<&str>, text: &str, before: &str, runs: Vec<Run>) -> (String, Vec<Run>) {
+    let merged = base
+        .filter(|b| *b != before)
+        .and_then(|b| quince_icloud::notes::merge_edits(b, text, before));
+    match merged {
+        Some(whole) if whole != text => {
+            let laid = carry_runs(text, &runs, &whole);
+            (whole, laid)
+        }
+        _ => (text.to_string(), runs),
+    }
 }
 
 impl Account {
@@ -412,27 +452,31 @@ impl Account {
 
     /// The note's text as edited here: shown at once, sent behind. Its formatting is carried
     /// over from what the text was, so every heading, checklist and link stays where it was.
-    pub fn note_save(&self, guid: String, text: String) -> Result<(), EngineError> {
-        self.with_notes(|l| {
-            let before = l.note_body(&guid)?.ok_or_else(gone)?;
-            let base_runs = stored_runs(l, &guid)?;
-            let runs = base_runs.as_ref().map(|r| carry_runs(&before, r, &text));
-            shared::record_note_save(l, &guid, &text, Some(before), runs, base_runs)
-        })
+    /// `base` is the text the typing began from: what another device changed since stays too.
+    pub fn note_save(
+        &self,
+        guid: String,
+        base: Option<String>,
+        text: String,
+    ) -> Result<(), EngineError> {
+        self.with_notes(|l| save_note(l, &guid, base.as_deref(), &text))
     }
 
     /// The note's text as typed, saved with formatting set over UTF-16 units `start..end`
     /// (Notes' Aa panel and checklist button): shown at once, sent behind. Answers how the
-    /// text is now set.
+    /// text is now set. `base` as for [`Account::note_save`].
     pub fn note_format(
         &self,
         guid: String,
+        base: Option<String>,
         text: String,
         start: u32,
         end: u32,
         formats: Vec<NFormat>,
     ) -> Result<Vec<NSpan>, EngineError> {
-        self.with_notes(|l| format_note(l, &guid, &text, start, end, &formats).map(|r| spans(&r)))
+        self.with_notes(|l| {
+            format_note(l, &guid, base.as_deref(), &text, start, end, &formats).map(|r| spans(&r))
+        })
     }
 
     /// A checklist item ticked or unticked: the paragraph holding UTF-16 position `at`.
@@ -913,6 +957,25 @@ mod tests {
         (l, text, runs)
     }
 
+    /// A note left open on the phone while it changes on the Mac, then typed in: both stay, as
+    /// does its picture. The phone's text was saved over the Mac's, gone from every device.
+    #[test]
+    fn typing_in_a_note_changed_elsewhere_keeps_both() {
+        let (mut l, now, _) = library_with_picture();
+        let opened = now.replace("Passport\n", "");
+        assert_ne!(opened, now, "the Mac added a line since");
+        let typed = opened.replace("Trip\n", "Trip to Rome\n");
+        save_note(&mut l, "Note/A", Some(&opened), &typed).unwrap();
+        let both = now.replace("Trip\n", "Trip to Rome\n");
+        assert_eq!(l.note_body("Note/A").unwrap(), Some(both.clone()));
+        let runs = stored_runs(&l, "Note/A").unwrap().unwrap();
+        assert!(runs.iter().any(|r| r.attachment.is_some()));
+        // Typed over what is there now: saved as typed, a deletion too.
+        let less = both.replace("Passport\n", "");
+        save_note(&mut l, "Note/A", Some(&both), &less).unwrap();
+        assert_eq!(l.note_body("Note/A").unwrap(), Some(less));
+    }
+
     /// Formatting set on the phone is saved into the library and queued for Apple as one save
     /// of the same text, and read back as set; the picture keeps its character and its run.
     #[test]
@@ -922,12 +985,21 @@ mod tests {
         let passport = 7;
         let end = u32::try_from(text.encode_utf16().count()).unwrap();
         let check = NFormat::Style { style: Some(103) };
-        format_note(&mut l, "Note/A", &text, passport, end, &[check]).unwrap();
+        format_note(&mut l, "Note/A", None, &text, passport, end, &[check]).unwrap();
         let bold = NFormat::Mark {
             mark: NMark::Bold,
             on: true,
         };
-        let saved = format_note(&mut l, "Note/A", &text, passport, passport + 8, &[bold]).unwrap();
+        let saved = format_note(
+            &mut l,
+            "Note/A",
+            None,
+            &text,
+            passport,
+            passport + 8,
+            &[bold],
+        )
+        .unwrap();
 
         assert_eq!(
             l.note_body("Note/A").unwrap().as_deref(),
@@ -971,6 +1043,7 @@ mod tests {
         let saved = format_note(
             &mut l,
             "Note/A",
+            None,
             &typed,
             5,
             12,
@@ -1008,7 +1081,7 @@ mod tests {
         n.body = Some(text.clone());
         l.put_notes(&[n]).unwrap();
         let f = NFormat::Style { style: Some(1) };
-        assert!(format_note(&mut l, "Note/A", &text, 0, 0, &[f]).is_err());
+        assert!(format_note(&mut l, "Note/A", None, &text, 0, 0, &[f]).is_err());
         assert!(l
             .outbox_waiting("notes", "Note/A", "save")
             .unwrap()

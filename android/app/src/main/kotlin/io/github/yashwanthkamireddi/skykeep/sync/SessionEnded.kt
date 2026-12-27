@@ -62,6 +62,7 @@ object SessionEnded {
   fun clear(context: Context) {
     prefs(context).edit().clear().commit()
     Outcome.signedInAgain(context)
+    DriveWrites.signedIn(context)
     NotificationManagerCompat.from(context).cancel(NOTICE)
   }
 
