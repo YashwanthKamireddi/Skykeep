@@ -26,12 +26,61 @@
   </picture>
 </p>
 
-## Features
+## Six apps, one library
 
-- **Six apps, one library.** Notes, Reminders, Calendar, Contacts, Drive and Photos, each with its own window and launcher icon, reading a local library so they open instantly and work offline.
+Each app has its own window and launcher icon and reads a library on your computer, so it opens instantly and works offline.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3><img src="docs/media/icons/notes.png" width="24" height="24" alt="">&nbsp;Notes</h3>
+Folders, tags, checklists, tables, pictures and locked notes.
+
+<a href="docs/media/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/notes-light.webp"><img src="docs/media/notes-light.webp" width="410" alt="Notes: folders, pinned notes, and a note with a tag, a link, a picture, a checklist and a table"></picture></a>
+</td>
+<td width="50%" valign="top">
+<h3><img src="docs/media/icons/reminders.png" width="24" height="24" alt="">&nbsp;Reminders</h3>
+Lists, sections, subtasks, flags, tags and smart lists.
+
+<a href="docs/media/reminders-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/reminders-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/reminders-light.webp"><img src="docs/media/reminders-light.webp" width="410" alt="Reminders: a list with sections, subtasks, flags and tags, with smart lists beside it"></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3><img src="docs/media/icons/calendar.png" width="24" height="24" alt="">&nbsp;Calendar</h3>
+Day to year, with reminders and CalDAV accounts.
+
+<a href="docs/media/calendar-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/calendar-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/calendar-light.webp"><img src="docs/media/calendar-light.webp" width="410" alt="Calendar: a week with four calendars, an all-day trip, a birthday and reminders"></picture></a>
+</td>
+<td width="50%" valign="top">
+<h3><img src="docs/media/icons/contacts.png" width="24" height="24" alt="">&nbsp;Contacts</h3>
+Every field, lists, photos and related names.
+
+<a href="docs/media/contacts-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/contacts-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/contacts-light.webp"><img src="docs/media/contacts-light.webp" width="410" alt="Contacts: a full card with photos, lists and related names"></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3><img src="docs/media/icons/drive.png" width="24" height="24" alt="">&nbsp;iCloud Drive</h3>
+Thumbnails, and a real folder on your computer.
+
+<a href="docs/media/drive-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/drive-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/drive-light.webp"><img src="docs/media/drive-light.webp" width="410" alt="iCloud Drive: a folder in grid view with picture and document thumbnails"></picture></a>
+</td>
+<td width="50%" valign="top">
+<h3><img src="docs/media/icons/photos.png" width="24" height="24" alt="">&nbsp;Photos</h3>
+The whole library, every photo at full size.
+
+<a href="docs/media/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/photos-light.webp"><img src="docs/media/photos-light.webp" width="410" alt="Photos: the library by month, with videos, favourites and albums"></picture></a>
+</td>
+</tr>
+</table>
+
+## Around them
+
 - **Real folders.** iCloud Drive and Photos appear in File Explorer and Linux file managers, and saves from Word, Excel, Obsidian or KeePass go into the same iCloud file.
 - **Always in sync.** Changes arrive over Apple's own push channel, your edits show at once, and they're sent in order when you're back online.
 - **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would.
+- **One search.** Find anything across every app at once.
 - **Back up iCloud.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current.
 - **Send to iPhone.** Right-click any file and send it to your phone.
 - **Connections.** AI apps that speak MCP, such as Claude, can read and change your Notes, Reminders and Calendar, with your approval for anything shared.
