@@ -834,6 +834,54 @@ pub fn guests_from(body: &Value, event_guid: &str) -> Vec<Guest> {
     guests
 }
 
+/// What an event's detail shows, as Apple holds it: a one-off with nothing set when Apple no
+/// longer has the event.
+#[derive(Debug, Default)]
+pub struct Details {
+    pub repeat: Option<EventRepeat>,
+    /// Minutes before the start, `0` at its time.
+    pub alerts: Vec<i64>,
+    pub url: Option<String>,
+    /// Shows as free rather than busy.
+    pub free: bool,
+    pub guests: Vec<Guest>,
+    pub attachments: Vec<Attachment>,
+}
+
+/// [`Details`] of `event_guid` from an `eventdetail` body.
+fn details_from(body: &Value, event_guid: &str) -> Details {
+    let event = event_of(body);
+    Details {
+        repeat: repeat_in(body, event_guid),
+        alerts: alerts_in(body, event_guid),
+        url: event.as_ref().and_then(|e| string(e, "url")),
+        free: event.as_ref().is_some_and(shows_free),
+        guests: guests_from(body, event_guid),
+        attachments: attachments_from(body, event_guid),
+    }
+}
+
+/// How `event_guid` repeats in an `eventdetail` body, or `None` for a one-off.
+fn repeat_in(body: &Value, event_guid: &str) -> Option<EventRepeat> {
+    body.get("Recurrence")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|r| belongs_to(r, event_guid))
+        .and_then(repeat_from_apple)
+}
+
+/// The alerts of `event_guid` in an `eventdetail` body, in minutes before its start.
+fn alerts_in(body: &Value, event_guid: &str) -> Vec<i64> {
+    body.get("Alarm")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|a| belongs_to(a, event_guid))
+        .filter_map(|a| minutes_of(a.get("measurement")?))
+        .collect()
+}
+
 /// An answer to an invitation, as Calendar gives one: Accept, Maybe or Decline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1690,13 +1738,18 @@ impl<'a> CalendarClient<'a> {
         let Some(body) = self.event_detail_body(event, &day).await? else {
             return Ok(None);
         };
-        Ok(body
-            .get("Recurrence")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .find(|r| belongs_to(r, &event.guid))
-            .and_then(repeat_from_apple))
+        Ok(repeat_in(&body, &event.guid))
+    }
+
+    /// All an event's detail shows beyond its window's row, from one ask of Apple rather than
+    /// one for each. Read only.
+    pub async fn details(&self, event: &Event) -> Result<Details> {
+        let day = day_of(event.starts_at, event_zone(event).as_deref());
+        Ok(self
+            .event_detail_body(event, &day)
+            .await?
+            .map(|body| details_from(&body, &event.guid))
+            .unwrap_or_default())
     }
 
     /// An event's guests as Apple holds them, the organizer first. Read only.
@@ -1714,14 +1767,7 @@ impl<'a> CalendarClient<'a> {
         let Some(body) = self.event_detail_body(event, &day).await? else {
             return Ok(Vec::new());
         };
-        Ok(body
-            .get("Alarm")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|a| belongs_to(a, &event.guid))
-            .filter_map(|a| minutes_of(a.get("measurement")?))
-            .collect())
+        Ok(alerts_in(&body, &event.guid))
     }
 
     /// The files attached to an event, as Apple holds them now. Read only.
@@ -2641,6 +2687,31 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// One answer gives everything an occurrence's detail shows, its series' guests, alerts and
+    /// repeat among them; an event that says nothing of them is busy, with none.
+    #[test]
+    fn an_events_details_are_read_from_one_answer() {
+        let body = json!({
+            "Event": [{ "guid": "S1__20261102T073300Z", "url": "https://example.com/meet", "transparent": true, "invitees": ["S1:ana@example.com"],
+                "attachments": [{ "id": "A1", "name": "Agenda.pdf", "url": "https://gateway.icloud.com/a" }] }],
+            "Invitee": [{ "guid": "S1:ana@example.com", "pGuid": "S1", "commonName": "Ana", "email": "ana@example.com", "inviteeStatus": "ACCEPTED", "isMe": true }],
+            "Alarm": [{ "pGuid": "S1", "measurement": { "minutes": 15, "before": true } }],
+            "Recurrence": [{ "pGuid": "S1", "freq": "weekly", "interval": 1 }],
+        });
+        let d = details_from(&body, "S1__20261102T073300Z");
+        assert_eq!(d.url.as_deref(), Some("https://example.com/meet"));
+        assert!(d.free);
+        assert_eq!(d.alerts, [15]);
+        assert_eq!(d.repeat.unwrap().freq, "weekly");
+        assert_eq!(d.guests.len(), 1);
+        assert!(d.guests[0].is_me && d.guests[0].status == "accepted");
+        assert_eq!(d.attachments[0].name, "Agenda.pdf");
+
+        let plain = details_from(&json!({ "Event": [{ "guid": "E1" }] }), "E1");
+        assert!(!plain.free && plain.url.is_none() && plain.repeat.is_none());
+        assert!(plain.guests.is_empty() && plain.attachments.is_empty() && plain.alerts.is_empty());
     }
 
     /// One person listed twice — the organizer also among those invited, as an invitation from

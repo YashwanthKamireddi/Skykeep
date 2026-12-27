@@ -454,15 +454,17 @@ mod contacts;
 mod drive;
 mod keep;
 mod notes;
+mod occasions;
 mod outbox;
 mod pass;
 mod photos;
 mod reminders;
 mod search;
-pub use calendar::{CalendarSent, EventExtras, EventScope, PhoneEvent};
+pub use calendar::{CalendarSent, EventExtras, EventGuest, EventScope, GuestStatus, PhoneEvent};
 pub use contacts::{AccountProfile, Address, BookRead, PhoneCard, PhoneList, SendState, Settled};
 pub use drive::DItem;
 pub use notes::{NDoc, NFolder, NFormat, NItem, NMark, NSpan, NSync};
+pub use occasions::{Born, Occasion};
 pub use outbox::NotSent;
 pub use pass::{DataAccessNow, DataState, SessionState};
 pub use photos::{

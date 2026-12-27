@@ -7,7 +7,7 @@
 
 use crate::contacts::{SendState, Settled};
 use crate::{event_of, failed, runtime, Account, ChangeKind, EngineError, Ev, Repeat};
-use quince_icloud::calendar::{is_occurrence, CalendarClient, EventRepeat, Scope};
+use quince_icloud::calendar::{is_occurrence, CalendarClient, EventRepeat, Guest, Scope};
 use quince_sync::calendar::{self as shared, EventSave, CALENDAR};
 use std::collections::HashMap;
 use tokio::sync::Mutex;
@@ -47,12 +47,54 @@ pub enum EventScope {
     All,
 }
 
-/// How an event repeats and the alerts it has, as Apple holds them now: the phone's rows keep
-/// neither, so its editor asks.
+/// What an event has beyond the phone's row for it, as Apple holds it now: its detail and its
+/// editor ask.
 #[derive(uniffi::Record)]
 pub struct EventExtras {
     pub repeat: Option<Repeat>,
     pub alerts: Vec<i64>,
+    pub url: Option<String>,
+    /// Shows as free rather than busy (Show As).
+    pub free: bool,
+    /// The organizer first, then by name.
+    pub guests: Vec<EventGuest>,
+    /// The names of the files attached.
+    pub attachments: Vec<String>,
+}
+
+/// Someone invited to an event: at least one of `name` and `email`, unless Apple gave neither.
+#[derive(uniffi::Record)]
+pub struct EventGuest {
+    pub name: Option<String>,
+    pub email: Option<String>,
+    pub status: GuestStatus,
+    pub organizer: bool,
+    pub me: bool,
+}
+
+/// A guest's answer.
+#[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GuestStatus {
+    Accepted,
+    Declined,
+    Tentative,
+    /// No answer yet, or one Skykeep doesn't know.
+    Pending,
+}
+
+fn guest_back(g: Guest) -> EventGuest {
+    EventGuest {
+        name: g.name,
+        email: g.email,
+        status: match g.status {
+            "accepted" => GuestStatus::Accepted,
+            "declined" => GuestStatus::Declined,
+            "tentative" => GuestStatus::Tentative,
+            _ => GuestStatus::Pending,
+        },
+        organizer: g.is_organizer,
+        me: g.is_me,
+    }
 }
 
 /// What sending came to: where each change is, and Apple's own version of each event it saved,
@@ -171,21 +213,23 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
 
 #[uniffi::export]
 impl Account {
-    /// How `event` repeats and its alerts, asked of Apple (the phone's rows keep neither): what
-    /// the editor shows, so an edit that leaves them is never taken for one that clears them.
+    /// What `event` has beyond the phone's row, asked of Apple once: what its detail shows, and
+    /// its editor, so an edit that leaves its repeat and alerts is never taken for one that
+    /// clears them.
     pub fn event_extras(&self, event: Ev) -> Result<EventExtras, EngineError> {
         let (http, root, params) = self
             .service("calendar")
             .ok_or_else(|| failed("Apple hasn't offered a calendar service for this account."))?;
         let client = CalendarClient::new(&http, &root, params);
         let e = event_of(&event, &event.guid, event.etag.clone());
-        runtime().block_on(async {
-            let repeat = client.repeat_of(&e).await.map_err(failed)?;
-            let alerts = client.alerts(&e).await.map_err(failed)?;
-            Ok(EventExtras {
-                repeat: repeat.map(repeat_back),
-                alerts,
-            })
+        let d = runtime().block_on(client.details(&e)).map_err(failed)?;
+        Ok(EventExtras {
+            repeat: d.repeat.map(repeat_back),
+            alerts: d.alerts,
+            url: d.url,
+            free: d.free,
+            guests: d.guests.into_iter().map(guest_back).collect(),
+            attachments: d.attachments.into_iter().map(|a| a.name).collect(),
         })
     }
 
