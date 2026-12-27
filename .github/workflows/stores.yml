@@ -136,6 +136,9 @@ jobs:
           [ "$(printf '%s\n' "$installers" | grep -c .)" -eq 1 ] \
             || { echo "::error::expected one NSIS installer in $TAG, found: ${installers:-none}"; exit 1; }
           case "$installers" in */"Skykeep_${VERSION}_x64-setup.exe") ;; *) echo "::error::the installer is not $VERSION's: $installers"; exit 1 ;; esac
+          # Komac branches from the fork, which goes stale between releases; a fork weeks behind
+          # made Komac fail with "failed to create branch" (0.4.0, 26 Dec 2026). Synced first.
+          gh repo sync "${REPO%%/*}/winget-pkgs" --branch master
           # In CI, Komac exits without a new PR when one for this version is already open.
           komac update "$IDENTIFIER" --version "$VERSION" --urls "$installers" \
             --release-notes-url "https://github.com/$REPO/releases/tag/$TAG" --submit

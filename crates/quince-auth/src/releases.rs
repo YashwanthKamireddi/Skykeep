@@ -96,6 +96,22 @@ impl reqwest::dns::Resolve for ReleasesOnly {
     }
 }
 
+/// A release's `latest.json` at `url`, read through a client locked as [`releases_only`]
+/// locks the updater's: for a copy the updater plugin can't replace (a .deb or .rpm), which
+/// only needs to know whether a newer version is out. `None` when GitHub couldn't be reached
+/// or answered with something that isn't JSON.
+pub async fn read_latest(url: &str) -> Option<serde_json::Value> {
+    let client = releases_only(
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(20))
+            .timeout(std::time::Duration::from_secs(30)),
+    )
+    .build()
+    .ok()?;
+    let answer = client.get(url).send().await.ok()?.error_for_status().ok()?;
+    serde_json::from_slice(&answer.bytes().await.ok()?).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

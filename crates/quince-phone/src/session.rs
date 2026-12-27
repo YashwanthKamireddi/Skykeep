@@ -222,11 +222,6 @@ impl Session {
         std::mem::take(&mut self.updates)
     }
 
-    /// An app's name known from an earlier run, so it is not asked for again.
-    pub fn know_app(&mut self, app_id: &str, name: &str) {
-        self.apps.insert(app_id.to_string(), name.to_string());
-    }
-
     /// A Notification Source event.
     pub fn on_event(&mut self, bytes: &[u8], now: Instant) {
         if !self.live {

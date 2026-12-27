@@ -1,9 +1,7 @@
 package io.github.yashwanthkamireddi.skykeep.widgets
 
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
-import android.provider.CalendarContract
 import io.github.yashwanthkamireddi.skykeep.MainActivity
 
 /** Parsed navigation target when opening Skykeep from a Reminders widget. */
@@ -17,7 +15,7 @@ data class WidgetLaunchTarget(
 
 /**
  * Intent builders and extras shared between home screen widgets, [QuickReminderActivity], and
- * [MainActivity] so taps open the exact list, reminder, or calendar event.
+ * [MainActivity] so taps open the exact list or reminder.
  */
 object WidgetIntents {
   const val EXTRA_TAB = "skykeep.widget.tab"
@@ -73,24 +71,5 @@ object WidgetIntents {
   fun openApp(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
     action = Intent.ACTION_MAIN
     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-  }
-
-  fun openCalendarApp(context: Context): Intent = Intent(
-    Intent.ACTION_VIEW,
-    CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(),
-  ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
-
-  fun openCalendarEvent(eventId: Long, startMs: Long, endMs: Long): Intent = Intent(
-    Intent.ACTION_VIEW,
-    ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
-  ).apply {
-    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
-    putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMs)
-  }
-
-  fun newCalendarEvent(): Intent = Intent(Intent.ACTION_INSERT).apply {
-    data = CalendarContract.Events.CONTENT_URI
-    flags = Intent.FLAG_ACTIVITY_NEW_TASK
   }
 }

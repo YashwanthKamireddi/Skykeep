@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type MouseEvent as PointerClick } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { X } from "lucide-react";
+import { icon } from "../../components/icon";
 import { useI18n } from "../../lib/i18n";
 import { Portal } from "../../components/Portal";
 import { api, messageOf } from "../../lib/ipc";
@@ -130,7 +131,7 @@ export function NotePicture() {
               </button>
             )}
             <button className="icon-button round nf-picture-close" aria-label={t("common.close")} autoFocus onClick={() => setShown(null)}>
-              <X size={16} strokeWidth={2} />
+              <X {...icon("md")} />
             </button>
           </figcaption>
         </figure>

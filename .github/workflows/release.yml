@@ -14,8 +14,9 @@
 # release. What it can update — the AppImage, the .exe (x64 and Arm) and the .msi — is signed
 # with the TAURI_SIGNING_PRIVATE_KEY secret by sign-updater.yml, a job apart from the build that
 # runs none of the build's code (a .sig beside each, with the version signed into it); publish
-# writes latest.json from those signatures. The .deb and .rpm are updated by package managers,
-# so they are not in it. A draft is invisible to the updater until it is published.
+# writes latest.json from those signatures. The .deb and .rpm are never replaced by the app, so
+# they are not in it: a copy installed from one reads only its version, and says a new one is
+# out (updates.rs). A draft is invisible to the updater until it is published.
 #
 # latest.json also says which copies the daily check offers it to (`rollout`, updates.rs):
 # "phased" here, a share that grows each day after publishing (Apple's 1, 2, 5, 10, 20, 50, then

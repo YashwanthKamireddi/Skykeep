@@ -24,6 +24,17 @@ const writes = () => page.evaluate(() => window.__detailWrites ?? []);
 
 await page.getByRole("button", { name: "Details for Pick up the parcel" }).click();
 await page.waitForTimeout(300);
+// Notes typed and left by choosing another reminder: sent, and shown at once when the reminder
+// opens again. Before, the list kept the old notes until the next sync, so reopening it showed
+// the notes as they were and the edit looked lost (#779).
+await page.locator(".rx-pop-notes").click();
+await page.locator(".rx-pop-notes").fill("Bring the receipt");
+await page.locator('.rx-row[data-guid="r1"] .rx-title').click();
+await page.waitForTimeout(300);
+ok((await page.evaluate(() => window.__edits ?? [])).some((e) => e.notes === "Bring the receipt"), "typed notes are sent when left (#779)");
+await page.getByRole("button", { name: "Details for Pick up the parcel" }).click();
+await page.waitForTimeout(150);
+ok((await page.locator(".rx-pop-notes").inputValue()) === "Bring the receipt", "and show at once when the reminder opens again");
 if (await page.locator(".rx-detail .rx-tag-input").count() === 0) {
   console.log("SKIP detail writes are off (REMINDER_DETAIL_WRITES = false)");
   await b.close();

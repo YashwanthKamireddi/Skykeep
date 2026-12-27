@@ -9,7 +9,7 @@
 //! - [`USING`]: a connection used a service just now, for "Claude is using Notes";
 //! - [`CHANGED`]: anything in the list or the activity changed: read again.
 
-use crate::{Data, UiResult};
+use crate::state::{Data, UiResult};
 use quince_connect::broker::{self, ApprovalView, Broker, Host};
 use quince_connect::channel::{Endpoint, Listener};
 use quince_core::connections::{Activity, Client, Kind, Level, Options, Paused};
@@ -77,7 +77,7 @@ impl Host for AppHost {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
             let report = crate::refresh::status_changed(&app.state::<Data>().0, &shown).await;
-            app.emit(crate::SYNCED, &report).ok();
+            app.emit(crate::state::SYNCED, &report).ok();
             app.emit(crate::outbox::CHANGED, ()).ok();
         });
     }
@@ -297,8 +297,8 @@ pub fn woken(app: &AppHandle, args: &[String], this_launch: bool) -> bool {
     if this_launch {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let auth = app.state::<crate::Auth>();
-            if let Err(e) = crate::auth_resume(app.clone(), auth).await {
+            let auth = app.state::<crate::state::Auth>();
+            if let Err(e) = crate::commands::auth::auth_resume(app.clone(), auth).await {
                 quiet!("the session could not be taken up for a connection: {e}");
             }
         });

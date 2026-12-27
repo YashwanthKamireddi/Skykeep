@@ -31,6 +31,8 @@ import uniffi.quince_mobile.AccountInterface
 import uniffi.quince_mobile.NotSent
 import androidx.compose.ui.res.stringResource
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 
 /** A service as the person knows it, from the engine's name for its queue. */
 @Composable
@@ -64,7 +66,7 @@ fun rememberNotSent(engine: AccountInterface, key: Any?): List<NotSent> {
 }
 
 /**
- * Settings' Not Sent: each change iCloud didn't accept, with what was typed and iCloud's reason,
+ * Account › Not Sent: each change iCloud didn't accept, with what was typed and iCloud's reason,
  * kept until the person decides, as the desktop keeps them. Try Again sends it as it was made, on
  * its service's sync now; Discard lets it go, and the next sync shows iCloud's version. Nothing
  * shows when nothing waits.
@@ -84,8 +86,7 @@ fun NotSentSection(engine: AccountInterface, account: Account?) {
       asked++
     }
   }
-  GroupLabel(stringResource(R.string.notsent_title))
-  GroupCard(items, inset = 16, modifier = Modifier.padding(horizontal = Space.page)) { n ->
+  ContentGroup(items, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Text(
         n.what.ifBlank { stringResource(R.string.notsent_a_change_in, serviceName(n.service)) }, style = MaterialTheme.typography.bodyLarge,

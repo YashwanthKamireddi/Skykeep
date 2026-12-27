@@ -22,6 +22,7 @@ mod downloads;
 mod failing;
 #[cfg(target_os = "linux")]
 pub mod fuse;
+pub mod ops;
 pub mod transfer;
 // Used by the Windows folder; tested everywhere.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -29,6 +30,7 @@ mod vacated;
 pub mod writes;
 
 use quince_core::drive::DriveItem;
+use quince_core::problem::Kind;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -107,16 +109,41 @@ pub type Fut<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failed {
     pub reason: String,
+    /// What kind of trouble it was, for the window to say `reason` in the reader's language.
+    pub kind: Kind,
     pub settled: bool,
+    /// Apple answered that the file is not there (deleted on another device): its own answer,
+    /// never a guess from a request that failed on the way.
+    pub gone: bool,
 }
 
 impl Failed {
+    /// The same failure, said as the kind it is.
+    #[must_use]
+    pub fn of_kind(mut self, kind: Kind) -> Failed {
+        self.kind = kind;
+        self
+    }
+
     /// Apple's last word on these bytes.
     #[must_use]
     pub fn settled(reason: impl Into<String>) -> Failed {
         Failed {
             reason: reason.into(),
+            kind: Kind::Unknown,
             settled: true,
+            gone: false,
+        }
+    }
+
+    /// Apple has no such file: it was deleted elsewhere.
+    #[must_use]
+    pub fn gone(reason: impl Into<String>) -> Failed {
+        Failed {
+            reason: reason.into(),
+            kind: Kind::NotFound,
+            settled: false,
+            gone: true,
         }
     }
 }
@@ -126,7 +153,9 @@ impl From<String> for Failed {
     fn from(reason: String) -> Failed {
         Failed {
             reason,
+            kind: Kind::Unknown,
             settled: false,
+            gone: false,
         }
     }
 }
@@ -277,6 +306,17 @@ pub trait Remote: Send + Sync + 'static {
     /// An item deleted — into Apple's Recently Deleted, where it can be put back for 30 days.
     fn delete(&self, _item: &DriveItem) -> Fut<()> {
         Box::pin(async { Err("read-only".to_string()) })
+    }
+    /// Whether Apple says `item` is no longer where it was: not in its folder's listing. Asked
+    /// after a delete or rename failed, so one of an item deleted on another device, or with its
+    /// folder, ends rather than waiting for good (`ops`). Only Apple's own answer counts: a
+    /// listing that fails on the way says nothing (`Err`), and the change is tried again.
+    fn absent(&self, item: &DriveItem) -> Fut<bool> {
+        let id = item.drivewsid.clone();
+        let Some(listed) = item.parent_id.as_deref().map(|f| self.list(f)) else {
+            return Box::pin(async { Err("no folder".to_string()) });
+        };
+        Box::pin(async move { Ok(!listed.await?.iter().any(|i| i.drivewsid == id)) })
     }
     /// Where a file's whole bytes are kept on this computer by the app, read from there, not
     /// copied into the folder's own cache: here already, or landing as its download goes (see

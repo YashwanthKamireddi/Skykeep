@@ -282,8 +282,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "auth_submit_code": window.__codeVia = "devices"; return null;
         case "account_services": return services;
         // Float on Top (#40): possible unless a suite says this is Wayland; each ask recorded.
-        case "window_float_possible": return window.__floatPossible ?? true;
-        case "window_float": (window.__floatAsks ??= []).push(args.on); return args.on;
         // The windows' own title bars (appearance.rs): each appearance asked for, recorded.
         case "window_theme": (window.__themeAsks ??= []).push(args.theme); return null;
         case "window_zoom": (window.__zoomAsks ??= []).push(args.scale); return null;
@@ -1164,9 +1162,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "photo_play": (window.__plays ??= []).push(args); return null;
         case "video_base": return window.__videoBase ?? null;
         case "video_support": return window.__videoSupport ?? { h264: true, hevc: true, missing: [] };
-        // `__carriesTint`: answered as the app answers for a see-through window (lib.rs
-        // window_tint), the window carrying a frosted page's tint; otherwise as outside the app.
-        case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return window.__carriesTint ? args.alpha !== undefined && args.alpha < 255 : null;
+        case "window_tint": (window.__tints ??= []).push(args.rgb.join(",")); return null;
         case "window_fullscreen": (window.__fullscreen ??= []).push(args.on); return args.on;
         case "photo_download": (window.__downloads ??= []).push(args); return `/home/test/Downloads/IMG_${args.id}.JPG`;
         // Linux's answer (the app put it on the clipboard: nothing back) unless a test hands the
@@ -1197,20 +1193,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
             if (args.ids.includes(u.id) || (args.batch && u.id.startsWith(`${args.batch}:`)))
               window.__emit?.("quince://photo-upload", { ...u, batch: u.id.split(":")[0], within: "", sent: 0, total: 1000, folder: false, error: null, state: "cancelled" });
           return null;
-        }
-        case "note_table_add_row": {
-          const t = (window.__table ??= [["Item", "Qty"], ["Milk", "2"], ["", ""]]);
-          if (args.column) t.forEach((r) => r.splice(args.at, 0, ""));
-          else t.splice(args.at, 0, t[0].map(() => ""));
-          (window.__rowAdds ??= []).push(args);
-          return t.map((r) => r.slice());
-        }
-        case "note_table_remove": {
-          const t = (window.__table ??= [["Item", "Qty"], ["Milk", "2"], ["", ""]]);
-          if (args.column) t.forEach((r) => r.splice(args.at, 1));
-          else t.splice(args.at, 1);
-          (window.__removes ??= []).push(args);
-          return t.map((r) => r.slice());
         }
         case "note_table_set_cell": {
           (window.__cellWrites ??= []).push(args);
@@ -1380,18 +1362,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           window.__cleared = (window.__cleared ?? 0) + 1;
           return (window.__local = { ...l, photos: l.photos - (l.clearable - l.notes - 3_000), notes: 0, drive: l.drive - 3_000, total: l.total - l.clearable, clearable: 0 });
         }
-        // What Skykeep downloaded and why (quince-record): today and the day before, local dates,
-        // bytes per reason in RECORD_WHYS order; a test sets window.__record to say otherwise.
-        case "download_record": {
-          if (window.__record) return window.__record;
-          const day = (back) => { const d = new Date(); d.setDate(d.getDate() - back); const two = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
-          const MB = 1024 ** 2;
-          return [
-            { date: day(0), bytes: [0, 120 * MB, 40 * MB, 300 * MB, 0, 0, 900 * MB, 0, 0, 25 * MB, 0], programs: { nautilus: 700 * MB, "tracker-extract": 200 * MB } },
-            { date: day(1), bytes: [0, 0, 60 * MB, 0, 0, 0, 0, 0, 0, 20 * MB, 110 * MB], programs: {} },
-            { date: day(9), bytes: [0, 0, 0, 0, 0, 0, 0, 5000 * MB, 0, 0, 0], programs: {} },
-          ];
-        }
         // Photos Cache: a cap set lets the longest unseen go in the background, reported as an event.
         case "photos_cache_status": case "photos_cache_set": {
           const GB = 1024 ** 3;
@@ -1442,6 +1412,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "settings_set":
           if (window.__settingsFail) throw "Couldn't save that setting.";
           (window.__settings ??= {})[args.key] = args.on;
+          return null;
+        case "sync_apps": return { photos: true, drive: true, notes: true, reminders: true, contacts: true, calendar: true, ...(window.__syncApps ?? {}) };
+        case "sync_app_set":
+          (window.__syncApps ??= {})[args.service] = args.on;
           return null;
         case "drive_children":
           // A slow read, when a test asks for one.
@@ -1597,7 +1571,10 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (!window.__driveFolder?.on) throw "Turn on the Drive folder in Settings to keep files on this computer.";
           window.__kept = (window.__kept ??= []).filter((k) => k !== args.drivewsid).concat(args.on ? [args.drivewsid] : []);
           return [...window.__kept];
-        case "login_item_status": return { on: false, command: "\"/usr/bin/quince-app\" --background", honoured: true, startInTray: true, ...(window.__login ?? {}) };
+        // Answered already unless a suite says not (`window.__login = { asked: false }`): the
+        // question after a sign-in would stand over every suite that signs in.
+        case "login_item_status": return { on: false, command: "\"/usr/bin/quince-app\" --background", honoured: true, startInTray: true, asked: true, ...(window.__login ?? {}) };
+        case "login_item_answered": window.__login = { ...(window.__login ?? {}), asked: true }; window.__loginAnswered = (window.__loginAnswered ?? 0) + 1; return null;
         case "login_item_set":
           if (window.__loginRefuse) throw window.__loginRefuse;
           return (window.__login = { startInTray: true, ...(window.__login ?? {}), on: args.on, command: "\"/usr/bin/quince-app\" --background", honoured: window.__login?.honoured ?? true });
@@ -1615,13 +1592,6 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // unless a test changed it since (`__hourCycleNow`). Settings' choice, recorded.
         case "system_hour_cycle": return window.__hourCycleNow !== undefined ? window.__hourCycleNow : (window.__hourCycle ?? null);
         case "time_format_set":  (window.__timeFormatSet ??= []).push(args.choice); return null;
-        case "themes_read":      window.__themeReads = (window.__themeReads ?? 0) + 1; return window.__themes ?? [];
-        case "themes_stamp":     window.__themeStamps = (window.__themeStamps ?? 0) + 1; return JSON.stringify(window.__themes ?? []);
-        case "themes_open":      window.__themesOpened = (window.__themesOpened ?? 0) + 1; return null;
-        // frost.rs: __frost says whether this run's windows were made see-through and whether
-        // the desktop can; frost_choose records what the page asks for the next start.
-        case "frost_state":      return { now: false, possible: true, chosen: false, ...window.__frost };
-        case "frost_choose":     (window.__frostChosen ??= []).push(args.frosted); window.__frost = { ...window.__frost, chosen: args.frosted }; return { now: false, possible: true, ...window.__frost };
         // LC_TIME, LANG (appearance.rs): null leaves the engine's own language.
         case "network_reach": return { accounts: window.__reachAccounts ?? [], apple: ["apple.com", "icloud.com", "icloud-content.com"], subscribed: window.__reachSubscribed ?? [],
           updates: (window.__update?.install ?? "here") === "here" ? ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] : [],
@@ -1800,7 +1770,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // Connections, as connections.rs answers (see `connRows` above).
         // The iPhone (phone.rs): its view as a suite sets it in window.__phone.
         case "phone_view":
-          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, inbox: false, inboxFolder: "To this computer", previews: true, filesShown: true, forgetShown: true, powerShown: true };
+          return window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, previews: true };
         case "phone_set_enabled":
           window.__phone = { ...(window.__phone ?? { supported: true, status: "notPaired", name: null, battery: null, code: null }), enabled: Boolean(args.on) };
           return window.__phone;

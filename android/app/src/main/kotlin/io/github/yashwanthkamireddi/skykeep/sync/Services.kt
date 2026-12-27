@@ -47,6 +47,8 @@ private class Trigger(context: Context) : AbstractThreadedSyncAdapter(context, t
   override fun onPerformSync(a: Account, e: Bundle, authority: String, p: ContentProviderClient, r: SyncResult) {
     val engine = io.github.yashwanthkamireddi.skykeep.Engine.account(context)
     if (refuseOthers(context, engine, a, authority)) return
+    // An iCloud app switched off syncs not at all, whoever asks (a pull, a change made, a widget).
+    if (switchedOff(a, authority)) return
     // Android cancelling this sync interrupts the thread, which ends the wait (not the work).
     runCatching {
       runBlocking {
@@ -104,7 +106,6 @@ internal fun calendarPass(context: Context, engine: uniffi.quince_mobile.Account
   // The sync worked: Apple answered. What it refused stays on this phone, said separately.
   val (here, why) = CalendarSync.onlyHere(context.contentResolver, a)
   Outcome.record(context, authority, true, said, held = done.held + sent.held, onlyHere = here, why = why)
-  runCatching { runBlocking { io.github.yashwanthkamireddi.skykeep.widgets.WidgetUpdates.agenda(context) } }
   if (sent.later > 0) Pass.Again else Pass.Done
 } catch (x: Exception) {
   if (!x.fromEngine()) throw x

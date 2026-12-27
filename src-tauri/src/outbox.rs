@@ -20,7 +20,7 @@
 //! A sync pass that lands while changes wait would put Apple's older version over them, so
 //! every pass lays the waiting changes over what it read (see [`replay`]).
 
-use crate::{cloudkit_context, Auth, Data};
+use crate::state::{cloudkit_context, Auth, Data};
 #[cfg(test)]
 use quince_core::calendar::Event;
 #[cfg(test)]
@@ -68,11 +68,11 @@ pub use quince_sync::contacts::{
 /// Notes' changes: recorded, laid, sent and refreshed by the code the phone's engine runs too
 /// (crates/quince-sync).
 pub use quince_sync::notes::{
-    record_note_create, record_note_delete, record_note_move, record_note_pin, record_note_save,
-    NOTES,
+    record_note_create, record_note_delete_shown, record_note_move, record_note_pin,
+    record_note_save, NOTES,
 };
 #[cfg(test)]
-use quince_sync::notes::{send as send_note, NoteDelete, NoteMove, NoteSave};
+use quince_sync::notes::{record_note_delete, send as send_note, NoteDelete, NoteMove, NoteSave};
 /// Photos' flag changes (Favorite, Hide, Delete, Recover, Delete for good): recorded, laid and
 /// sent by the code the phone's engine runs too (crates/quince-sync).
 pub use quince_sync::photos::PHOTOS;
@@ -157,11 +157,20 @@ pub fn start(app: AppHandle) {
             }
             // Reminders and Notes changes wait in the queue while Advanced Data Protection keeps
             // their keys until the next approval — sent then, never refused meanwhile.
-            let waiting = {
+            let mut waiting = {
                 let auth = app.state::<Auth>();
                 let client = auth.client.lock().await;
                 crate::data_access::waiting(&client)
             };
+            // An app turned off in Settings' Apps Using iCloud: its changes wait too, in order,
+            // and go once it is back on (turning it on wakes this). Other accounts' queues have
+            // no switch: iCloud's alone is off.
+            let data = app.state::<Data>();
+            for service in [REMINDERS, NOTES, PHOTOS, CONTACTS, CALENDAR] {
+                if !quince_sync::switch::is_on(&data.0, service).await {
+                    waiting.push(service);
+                }
+            }
             let outcomes = [
                 (
                     REMINDERS,
@@ -193,14 +202,22 @@ pub fn start(app: AppHandle) {
                 (
                     CONTACTS,
                     either(
-                        guarded_part("contacts", drain_contacts(&app)).await,
+                        if held(CONTACTS, &waiting) {
+                            Outcome::Idle
+                        } else {
+                            guarded_part("contacts", drain_contacts(&app)).await
+                        },
                         guarded_part("contacts accounts", drain_accounts(&app, CONTACTS)).await,
                     ),
                 ),
                 (
                     CALENDAR,
                     either(
-                        guarded_part("calendar", drain_calendar(&app)).await,
+                        if held(CALENDAR, &waiting) {
+                            Outcome::Idle
+                        } else {
+                            guarded_part("calendar", drain_calendar(&app)).await
+                        },
                         guarded_part("calendar accounts", drain_accounts(&app, CALENDAR)).await,
                     ),
                 ),
@@ -232,8 +249,9 @@ async fn guarded_part(service: &str, part: impl std::future::Future<Output = Out
         .unwrap_or(Outcome::Later)
 }
 
-/// Whether `service`'s queued changes wait for Advanced Data Protection's next approval:
-/// its key is not held, so sending would only be refused. Kept, in order, for then.
+/// Whether `service`'s queued changes wait: for Advanced Data Protection's next approval (its
+/// key is not held, so sending would only be refused), or for its switch in Settings' Apps
+/// Using iCloud to be turned back on. Kept, in order, for then.
 fn held(service: &str, waiting: &[&'static str]) -> bool {
     waiting.contains(&service)
 }
@@ -277,6 +295,40 @@ fn tell_refused(app: &AppHandle, service: &'static str, report: &Report) {
             },
         );
     }
+    if !report.refused.is_empty() && !shown(app, service) {
+        notify_refused(app, service);
+    }
+}
+
+/// Whether `service`'s own window is on screen: the only place its refused changes are shown
+/// (src/lib/outbox.ts). Put away, minimised or in the tray, it is not.
+fn shown(app: &AppHandle, service: &str) -> bool {
+    app.get_webview_window(&crate::apps::label(service))
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+/// One desktop notice for a pass's refusals of `service`, opening its app. Without it, an edit
+/// Apple turned down while its window was closed, or Skykeep sat in the tray, was found only
+/// on opening that app: the person thought it saved.
+fn notify_refused(app: &AppHandle, service: &'static str) {
+    use crate::alerts::Sender;
+    use crate::words;
+    let (from, name) = match service {
+        NOTES => (Sender::Notes, &words::NOTES),
+        REMINDERS => (Sender::Reminders, &words::REMINDERS),
+        PHOTOS => (Sender::Photos, &words::PHOTOS),
+        CONTACTS => (Sender::Contacts, &words::CONTACTS),
+        CALENDAR => (Sender::Calendar, &words::CALENDAR),
+        _ => return,
+    };
+    let say = |w: &words::Word| w.get().replace("{app}", name.get());
+    crate::alerts::tell_app(
+        app,
+        from,
+        service,
+        &say(&words::NOT_SAVED_TO_ICLOUD),
+        &say(&words::OPEN_TO_TRY_AGAIN),
+    );
 }
 
 /// Whether anything waits for `service` — the answer when Apple can't be asked yet.
@@ -301,7 +353,7 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     if waiting(&data, REMINDERS).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
+    let session = if crate::accounts::same_account(app).await {
         cloudkit_context(&auth).await
     } else {
         Err(String::new())
@@ -313,9 +365,13 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     let Some(account) = crate::asked_as(&params) else {
         return Outcome::Later;
     };
-    let report = drain_as(&data.0, REMINDERS, &crate::REMINDERS_PASS, &account, |p| {
-        quince_sync::reminders::send(&data.0, &http, &root, params.clone(), p)
-    })
+    let report = drain_as(
+        &data.0,
+        REMINDERS,
+        &crate::state::REMINDERS_PASS,
+        &account,
+        |p| quince_sync::reminders::send(&data.0, &http, &root, params.clone(), p),
+    )
     .await;
     tell_refused(app, REMINDERS, &report);
     // Apple's own version of what was sent — its new change tags, and the truth over anything
@@ -323,7 +379,8 @@ async fn drain_reminders(app: &AppHandle) -> Outcome {
     if report.sent || !report.refused.is_empty() {
         // Guarded, as a sync pass is: a record that panics its reader fails this read alone
         // (the next pass says so), never the sender, which would send nothing more this run.
-        let read = crate::refresh_reminders(&http, &root, params, &data, false);
+        let read =
+            crate::commands::reminders::refresh_reminders(&http, &root, params, &data, false);
         let _ = crate::guard::turn("outbox: reading Reminders back", read).await;
         crate::alerts::changed();
         // The screen hears of it once, by the pass's own word at its end (CHANGED, naming
@@ -338,7 +395,7 @@ async fn drain_notes(app: &AppHandle) -> Outcome {
     if waiting(&data, NOTES).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
+    let session = if crate::accounts::same_account(app).await {
         cloudkit_context(&auth).await
     } else {
         Err(String::new())
@@ -349,13 +406,13 @@ async fn drain_notes(app: &AppHandle) -> Outcome {
     let Some(account) = crate::asked_as(&params) else {
         return Outcome::Later;
     };
-    let report = drain_as(&data.0, NOTES, &crate::NOTES_PASS, &account, |p| {
+    let report = drain_as(&data.0, NOTES, &crate::state::NOTES_PASS, &account, |p| {
         quince_sync::notes::send(&data.0, &http, &root, params.clone(), p)
     })
     .await;
     tell_refused(app, NOTES, &report);
     if report.sent || !report.refused.is_empty() {
-        let read = crate::refresh_notes(&http, &root, params, &data);
+        let read = crate::commands::notes::refresh_notes(&http, &root, params, &data);
         let _ = crate::guard::turn("outbox: reading Notes back", read).await;
     }
     report.outcome
@@ -367,7 +424,7 @@ async fn drain_photos(app: &AppHandle) -> Outcome {
     if waiting(&data, PHOTOS).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
+    let session = if crate::accounts::same_account(app).await {
         cloudkit_context(&auth).await
     } else {
         Err(String::new())
@@ -381,7 +438,7 @@ async fn drain_photos(app: &AppHandle) -> Outcome {
     // Held under the photos pass as each is sent, so no pass lands between Apple taking a
     // change and its coming off the queue. Apple's answers are kept as each is taken (new
     // versions, the date a deleted photo goes), so no pass is needed after.
-    let report = drain_as(&data.0, PHOTOS, &crate::PHOTOS_PASS, &account, |p| {
+    let report = drain_as(&data.0, PHOTOS, &crate::state::PHOTOS_PASS, &account, |p| {
         quince_sync::photos::send(&data.0, &http, &root, params.clone(), p)
     })
     .await;
@@ -395,8 +452,8 @@ async fn drain_contacts(app: &AppHandle) -> Outcome {
     if waiting(&data, CONTACTS).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
-        crate::contacts_context(&auth).await
+    let session = if crate::accounts::same_account(app).await {
+        crate::commands::contacts::contacts_context(&auth).await
     } else {
         Err(String::new())
     };
@@ -419,14 +476,18 @@ async fn drain_contacts(app: &AppHandle) -> Outcome {
     // then each write's answer's, never one an earlier write spent.
     let book = std::sync::Mutex::new(Book::default());
     let ledger = quince_icloud::contacts::Ledger::new();
-    let report = drain_as(&data.0, CONTACTS, &crate::CONTACTS_PASS, &account, |p| {
-        send_contact(&data.0, &http, &root, params.clone(), p, &book, &ledger)
-    })
+    let report = drain_as(
+        &data.0,
+        CONTACTS,
+        &crate::state::CONTACTS_PASS,
+        &account,
+        |p| send_contact(&data.0, &http, &root, params.clone(), p, &book, &ledger),
+    )
     .await;
     tell_refused(app, CONTACTS, &report);
     if report.sent || !report.refused.is_empty() {
-        let _one = crate::CONTACTS_PASS.lock().await;
-        let read = crate::resync_contacts(&http, &root, params, &data);
+        let _one = crate::state::CONTACTS_PASS.lock().await;
+        let read = crate::commands::contacts::resync_contacts(&http, &root, params, &data);
         let _ = crate::guard::turn("outbox: reading Contacts back", read).await;
     }
     report.outcome
@@ -485,8 +546,8 @@ async fn drain_accounts(app: &AppHandle, shown: &'static str) -> Outcome {
             }
             // A refused password asked again looks like someone guessing it: kept for the
             // sign-in.
-            let ready =
-                !crate::dav::waiting_for_sign_in(&account) && crate::same_account(app).await;
+            let ready = !crate::dav::waiting_for_sign_in(&account)
+                && crate::accounts::same_account(app).await;
             let remote = ready
                 .then(|| crate::dav::remote_of(app, &account).ok())
                 .flatten();
@@ -511,8 +572,8 @@ async fn drain_calendar(app: &AppHandle) -> Outcome {
     if waiting(&data, CALENDAR).await.is_clear() {
         return Outcome::Idle;
     }
-    let session = if crate::same_account(app).await {
-        crate::calendar_context(&auth).await
+    let session = if crate::accounts::same_account(app).await {
+        crate::commands::calendar::calendar_context(&auth).await
     } else {
         Err(String::new())
     };
@@ -522,9 +583,13 @@ async fn drain_calendar(app: &AppHandle) -> Outcome {
     let Some(account) = crate::asked_as(&params) else {
         return Outcome::Later;
     };
-    let report = drain_as(&data.0, CALENDAR, &crate::CALENDAR_PASS, &account, |p| {
-        send_event(&data.0, &http, &root, params.clone(), p)
-    })
+    let report = drain_as(
+        &data.0,
+        CALENDAR,
+        &crate::state::CALENDAR_PASS,
+        &account,
+        |p| send_event(&data.0, &http, &root, params.clone(), p),
+    )
     .await;
     tell_refused(app, CALENDAR, &report);
     report.outcome
@@ -751,6 +816,8 @@ pub struct RefusedView {
     record: String,
     kind: String,
     reason: String,
+    /// The refusal's kind, for the window to say `reason` in the reader's language.
+    reason_kind: Option<quince_core::problem::Kind>,
     made_at: i64,
     /// What was typed, in words: the note's text, the reminder's title, the person's name.
     content: String,
@@ -783,6 +850,7 @@ pub fn status(library: &Library) -> quince_core::Result<Status> {
                 record: r.change.record,
                 kind: r.change.kind,
                 reason: r.reason,
+                reason_kind: r.kind,
                 made_at: r.made_at,
             })
             .collect(),

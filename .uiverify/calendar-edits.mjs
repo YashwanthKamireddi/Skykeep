@@ -1,4 +1,5 @@
-// Working with events as in Calendar: the picked event opens on Return, deletes on Delete
+// Working with events as in Calendar: a click picks an event and a double click opens it, the
+// picked event opens on Return, deletes on Delete
 // (asked first), duplicates on Ctrl+D, copies and pastes onto another day, moves calendar from
 // its menu, drags to another day in Month, stretches from its top edge, and opens its place in
 // Maps. A calendar's default alert goes on each new event made in it.
@@ -20,12 +21,15 @@ const local = (n, h, m = 0) => page.evaluate(([n, h, m]) => { const d = new Date
 const fullDate = (n) => page.evaluate((n) => { const d = new Date(); d.setDate(d.getDate() + n); return new Intl.DateTimeFormat(undefined, { dateStyle: "full" }).format(d); }, n);
 const ten = await local(0, 10);
 
-// Picked, then Return opens it again.
+// A click picks it, a double click opens it, as in Calendar on a Mac; Return opens it again.
 const review = page.locator(".cx-block", { hasText: "Design review" });
 await review.click();
-await page.waitForTimeout(200);
+await page.waitForTimeout(600);
 const pop = page.getByRole("dialog", { name: "Design review" });
-ok(await pop.isVisible(), "a click opens the event");
+ok(await pop.count() === 0 && await review.evaluate((el) => el.classList.contains("is-picked")), "a click picks the event and opens nothing");
+await review.dblclick();
+await page.waitForTimeout(200);
+ok(await pop.isVisible(), "a double click opens the event");
 ok((await pop.getByRole("link", { name: "Open in Maps" }).getAttribute("href")) === "geo:0,0?q=Studio", "its place has Open in Maps");
 await page.keyboard.press("Escape");
 ok(await pop.count() === 0 && await review.evaluate((el) => el.classList.contains("is-picked")), "Escape closes it, and it stays picked");
@@ -131,7 +135,6 @@ await page.getByRole("button", { name: "Today", exact: true }).click();
 await page.waitForTimeout(300);
 await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
 await page.waitForTimeout(200);
-await page.keyboard.press("Escape");
 await page.keyboard.press("Delete");
 const ask = page.getByRole("alertdialog");
 ok(/Delete .Dentist/.test(await ask.innerText()), "Delete asks first");

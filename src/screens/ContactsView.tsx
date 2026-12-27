@@ -11,7 +11,8 @@ import { ConfirmSheet, useConfirm } from "../components/Confirm";
 import { EmptyState } from "../components/EmptyState";
 import { SearchField } from "../components/SearchField";
 import { PaneTitle } from "../components/PaneTitle";
-import { Camera, ChevronLeft, Plus, UserPlus, UsersRound, UserRound } from "lucide-react";
+import { Camera, ChevronLeft, Minus, Plus, UserPlus, UsersRound, UserRound } from "lucide-react";
+import { icon } from "../components/icon";
 import {
   api,
   contactsApi,
@@ -76,6 +77,8 @@ const KINDS = [
 ] as const;
 
 const CUSTOM = "\u0000custom";
+/** A label menu's choice that turns the detail into another kind (a phone into an email). */
+const KIND_PICK = "\u0001kind:";
 
 /**
  * A contact's picture where there is one, initials where there is not.
@@ -1484,7 +1487,7 @@ export function ContactsView() {
           />
         )}
         <button className="side-add" onClick={() => setNaming("new")}>
-          <Plus size={15} strokeWidth={2} aria-hidden="true" />
+          <Plus {...icon("md")} aria-hidden="true" />
           {t("contacts.newList")}
         </button>
         {accountMenu && (
@@ -1522,7 +1525,7 @@ export function ContactsView() {
           <PaneTitle count={t(`contacts.count${plural(shown.length)}`, { count: shown.length })}>{openList?.name ?? openBook?.title ?? (list === ICLOUD ? t("contacts.allICloud") : t("contacts.title"))}</PaneTitle>
           <div className="contacts-head-actions">
             <button className="icon-button" aria-label={t("contacts.newContactAria")} title={t("contacts.newContactTitle")} disabled={busy} onClick={startNew}>
-              <UserPlus size={18} strokeWidth={2} aria-hidden="true" />
+              <UserPlus {...icon("lg")} aria-hidden="true" />
             </button>
             <button
               className="icon-button"
@@ -1657,7 +1660,7 @@ export function ContactsView() {
 
         {shown.length === 0 && !query && <Arriving service="contacts" text={t("contacts.arriving")} />}
         {loaded && shown.length === 0 && !error && !(arriving && !query) && (
-          <EmptyState className="contact-empty">{query ? t("contacts.noMatches") : openList ? t("contacts.noneInList") : t("contacts.noneYet")}</EmptyState>
+          <EmptyState className="contact-empty" title={query ? t("empty.noResults") : t("empty.noContacts")}>{!query && openList ? t("contacts.noneInList") : null}</EmptyState>
         )}
         {deleting && openList && (
           <ConfirmSheet<"list" | "card">
@@ -1690,19 +1693,22 @@ export function ContactsView() {
       <article className="contact-detail" aria-label={t("ui.contact")}>
         {!draft && (
           <button className="compact-back" onClick={() => { setDetail(false); setShowDupes(false); }}>
-            <ChevronLeft size={18} strokeWidth={2.25} aria-hidden="true" />
+            <ChevronLeft {...icon("lg")} aria-hidden="true" />
             <span>{t("contacts.title")}</span>
           </button>
         )}
         {draft ? (
           <form
             className="contact-form"
+            aria-label={draft.guid ? t("contacts.editHeading") : t("contacts.newHeading")}
             onSubmit={(e) => {
               e.preventDefault();
               void saveDraft();
             }}
           >
-            <div className="contact-form-head">
+            {/* The card's own head, its name now fields where the name was, as Contacts on
+                the Mac edits a card in place. */}
+            <div className="contact-head contact-form-head">
               <button
                 type="button"
                 className="contact-photo-edit"
@@ -1713,10 +1719,54 @@ export function ContactsView() {
               >
                 <Avatar contact={draft} large preview={draftPreview} />
                 <span className="contact-photo-badge" aria-hidden="true">
-                  <Camera size={13} strokeWidth={2} />
+                  <Camera {...icon("sm")} />
                 </span>
               </button>
-              <h2>{draft.guid ? t("contacts.editHeading") : t("contacts.newHeading")}</h2>
+              {(() => {
+                const shown = (key: NameKey) => shownFields.has(key) || !!draft[key];
+                // A name's part as a field where it shows on the card, its name the placeholder.
+                const field = (key: NameKey | "firstName" | "lastName" | "company", label: string, first?: boolean) => (
+                  <input
+                    key={key}
+                    className="contact-name-field"
+                    value={draft[key] ?? ""}
+                    placeholder={label}
+                    aria-label={label}
+                    autoFocus={first || focusName === key}
+                    onChange={(e) => setDraft({ ...draft, [key]: e.target.value || null })}
+                  />
+                );
+                // The name as Contacts orders it, each phonetic spelling under its part; then
+                // the work, on lines of its own.
+                return (
+                  <div className="contact-head-names contact-name-fields">
+                    {(shown("phoneticFirstName") || shown("phoneticLastName")) && (
+                      <div className="contact-name-line is-small">
+                        {shown("phoneticFirstName") && field("phoneticFirstName", t("contacts.phoneticFirst"))}
+                        {shown("phoneticLastName") && field("phoneticLastName", t("contacts.phoneticLast"))}
+                      </div>
+                    )}
+                    <div className="contact-name-line is-name">
+                      {shown("prefix") && field("prefix", t("contacts.nameField.prefix"))}
+                      {field("firstName", t("contacts.first"), true)}
+                      {shown("middleName") && field("middleName", t("contacts.middle"))}
+                      {field("lastName", t("contacts.last"))}
+                      {shown("suffix") && field("suffix", t("contacts.nameField.suffix"))}
+                    </div>
+                    {shown("nickname") && <div className="contact-name-line">{field("nickname", t("contacts.nameField.nickname"))}</div>}
+                    {(shown("jobTitle") || shown("department")) && (
+                      <div className="contact-name-line">
+                        {shown("jobTitle") && field("jobTitle", t("contacts.nameField.jobTitle"))}
+                        {shown("department") && field("department", t("contacts.nameField.department"))}
+                      </div>
+                    )}
+                    <div className="contact-name-line">
+                      {field("company", t("contacts.company"))}
+                      {shown("phoneticCompany") && field("phoneticCompany", t("contacts.phoneticCompanyShort"))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
             {photoSheet && (
               <PhotoSheet
@@ -1735,64 +1785,30 @@ export function ContactsView() {
               />
             )}
 
-            {(() => {
-                const shown = (key: NameKey) => shownFields.has(key) || !!draft[key];
-                const field = (key: NameKey | "firstName" | "lastName" | "company", label: string, first?: boolean) => (
-                  <label key={key}>
-                    <span>{label}</span>
-                    <input
-                      value={draft[key] ?? ""}
-                      autoFocus={first || focusName === key}
-                      onChange={(e) => setDraft({ ...draft, [key]: e.target.value || null })}
-                    />
-                  </label>
-                );
-                // The name as Contacts orders it, each phonetic spelling beside its part; then
-                // the work, on lines of its own.
-                return (
-                  <>
-                    <div className="contact-names">
-                      {shown("prefix") && field("prefix", t("contacts.nameField.prefix"))}
-                      {field("firstName", t("contacts.first"), true)}
-                      {shown("phoneticFirstName") && field("phoneticFirstName", t("contacts.phoneticFirst"))}
-                      {shown("middleName") && field("middleName", t("contacts.middle"))}
-                      {field("lastName", t("contacts.last"))}
-                      {shown("phoneticLastName") && field("phoneticLastName", t("contacts.phoneticLast"))}
-                      {shown("suffix") && field("suffix", t("contacts.nameField.suffix"))}
-                      {shown("nickname") && field("nickname", t("contacts.nameField.nickname"))}
-                    </div>
-                    <div className="contact-names">
-                      {field("company", t("contacts.company"))}
-                      {shown("phoneticCompany") && field("phoneticCompany", t("contacts.phoneticCompanyShort"))}
-                      {shown("jobTitle") && field("jobTitle", t("contacts.nameField.jobTitle"))}
-                      {shown("department") && field("department", t("contacts.nameField.department"))}
-                    </div>
-                  </>
-                );
-              })()}
-
             <ul className="contact-method-rows">
               {draft.methods.map((m, index) =>
                 // An existing card's addresses are written part by part, below.
                 m.kind === "address" && draft.guid ? null : !EDITABLE_KINDS.has(m.kind) ? (
                   // A new card's address lines, from a vCard: kept as they came.
                   <li key={index} className="contact-method-fixed">
-                    <span>{kindWord(words, m.kind)}</span>
+                    <span aria-hidden="true" />
+                    <span className="contact-edit-label">{kindWord(words, m.kind)}</span>
                     <span className="contact-address">{m.value}</span>
                   </li>
                 ) : (
                 <li key={index}>
-                  {SWITCHABLE.has(m.kind) ? (
-                    <Picker
-                      label={t("contacts.detailKind", { n: index + 1 })}
-                      className="contact-kind"
-                      value={m.kind}
-                      onChange={(kind) => editMethod(index, { kind })}
-                      options={KINDS.map((k) => ({ value: k.value, label: t(k.label as Key) }))}
-                    />
-                  ) : (
-                    <span className="contact-kind-fixed">{kindWord(words, m.kind)}</span>
-                  )}
+                  <RemoveField
+                    label={t("contacts.detailRemove", { n: index + 1 })}
+                    onRemove={() => {
+                      setDraft({
+                        ...draft,
+                        methods: draft.methods.filter((_, i) => i !== index),
+                      });
+                      // Places shift up by one; which were being typed is worked out again.
+                      setCustomAt(new Set());
+                      setFocusAt(null);
+                    }}
+                  />
                   {(() => {
                     const standard = OFFERED[m.kind] ?? [];
                     // Apple's names match in either spelling, so "mobile" is the phone's own.
@@ -1800,6 +1816,11 @@ export function ContactsView() {
                     // A service is chosen from Apple's list alone, as icloud.com offers it.
                     const fixedList = m.kind === "im";
                     const custom = !fixedList && (customAt.has(index) || (m.label !== null && !match));
+                    // One quiet pop-up for the label, as on the Mac; a phone, email or link
+                    // can still become one of the others, at the foot of the same menu.
+                    const kinds = SWITCHABLE.has(m.kind)
+                      ? KINDS.filter((k) => k.value !== m.kind).map((k, i) => ({ value: KIND_PICK + k.value, label: t(k.label as Key), divider: i === 0 }))
+                      : [];
                     return (
                       <span className="contact-label-cell">
                         <Picker
@@ -1807,6 +1828,10 @@ export function ContactsView() {
                           className="contact-label-pick"
                           value={custom ? CUSTOM : (match ?? "")}
                           onChange={(v) => {
+                            if (v.startsWith(KIND_PICK)) {
+                              editMethod(index, { kind: v.slice(KIND_PICK.length) });
+                              return;
+                            }
                             if (v === CUSTOM) {
                               setCustomAt((was) => new Set(was).add(index));
                               return;
@@ -1817,9 +1842,11 @@ export function ContactsView() {
                             editMethod(index, { label: v ? (match === v ? m.label : v) : null });
                           }}
                           options={[
-                            ...(m.label === null && !custom ? [{ value: "", label: t("contacts.noLabel") }] : []),
+                            // No label reads as the card reads it: the kind's own word.
+                            ...(m.label === null && !custom ? [{ value: "", label: kindWord(words, m.kind) }] : []),
                             ...standard.map((v) => ({ value: v, label: labelText(words, v) })),
                             ...(fixedList ? [] : [{ value: CUSTOM, label: t("contacts.custom") }]),
+                            ...kinds,
                           ]}
                         />
                         {custom && (
@@ -1852,136 +1879,119 @@ export function ContactsView() {
                       onChange={(e) => editMethod(index, { value: e.target.value })}
                     />
                   )}
-                  <button
-                    type="button"
-                    className="quiet danger"
-                    aria-label={t("contacts.detailRemove", { n: index + 1 })}
-                    onClick={() => {
-                      setDraft({
-                        ...draft,
-                        methods: draft.methods.filter((_, i) => i !== index),
-                      });
-                      // Places shift up by one; which were being typed is worked out again.
-                      setCustomAt(new Set());
-                      setFocusAt(null);
-                    }}
-                  >
-                    ✕
-                  </button>
                 </li>
                 ),
               )}
-            </ul>
-
-            {draftAddresses.length > 0 && (
-              <ul className="contact-method-rows contact-address-rows" aria-label={t("ui.addresses")}>
-                {draftAddresses.map((d, i) => (
-                  <AddressEditor
-                    key={d.key}
-                    n={i + 1}
-                    address={d.address}
-                    custom={addressCustom.has(d.key)}
-                    autoFocus={addedKey === d.key}
-                    onChange={(patch) =>
-                      setDraftAddresses((all) => all.map((x) => (x.key === d.key ? { ...x, address: { ...x.address, ...patch } } : x)))
-                    }
-                    onCustom={(on) =>
-                      setAddressCustom((was) => {
-                        const next = new Set(was);
-                        if (on) next.add(d.key);
-                        else next.delete(d.key);
-                        return next;
-                      })
-                    }
-                    onRemove={() => setDraftAddresses((all) => all.filter((x) => x.key !== d.key))}
-                  />
-                ))}
-              </ul>
-            )}
-
-            {draft.birthday !== null && (
-              <div className="contact-birthday-field">
-                <span className="contact-kind-fixed">{t("contacts.label.birthday")}</span>
-                <DateField
-                  label={t("contacts.birthday")}
-                  value={draft.birthday || null}
-                  autoFocus={focusName === "birthday"}
-                  onChange={(v) => setDraft({ ...draft, birthday: v ?? "" })}
+              {draftAddresses.map((d, i) => (
+                <AddressEditor
+                  key={d.key}
+                  n={i + 1}
+                  address={d.address}
+                  custom={addressCustom.has(d.key)}
+                  autoFocus={addedKey === d.key}
+                  onChange={(patch) =>
+                    setDraftAddresses((all) => all.map((x) => (x.key === d.key ? { ...x, address: { ...x.address, ...patch } } : x)))
+                  }
+                  onCustom={(on) =>
+                    setAddressCustom((was) => {
+                      const next = new Set(was);
+                      if (on) next.add(d.key);
+                      else next.delete(d.key);
+                      return next;
+                    })
+                  }
+                  onRemove={() => setDraftAddresses((all) => all.filter((x) => x.key !== d.key))}
                 />
+              ))}
+              {draft.birthday !== null && (
+                <li className="contact-birthday-field">
+                  <RemoveField label={t("contacts.removeBirthday")} onRemove={() => setDraft({ ...draft, birthday: null })} />
+                  <span className="contact-edit-label">{t("contacts.label.birthday")}</span>
+                  <DateField
+                    label={t("contacts.birthday")}
+                    value={draft.birthday || null}
+                    autoFocus={focusName === "birthday"}
+                    onChange={(v) => setDraft({ ...draft, birthday: v ?? "" })}
+                  />
+                </li>
+              )}
+              <li className="contact-add-row">
                 <button
                   type="button"
-                  className="quiet danger"
-                  aria-label={t("contacts.removeBirthday")}
-                  onClick={() => setDraft({ ...draft, birthday: null })}
+                  className="contact-add-field"
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setAddMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
+                  }}
                 >
-                  ✕
+                  <span className="contact-add-mark" aria-hidden="true">
+                    <Plus {...icon("sm")} />
+                  </span>
+                  {t("contacts.addField")}
                 </button>
-              </div>
+              </li>
+              <li className="contact-note-row">
+                <span aria-hidden="true" />
+                <span className="contact-edit-label">{t("contacts.notes")}</span>
+                <textarea
+                  className="contact-method-value contact-notes-value"
+                  rows={1}
+                  value={draft.notes ?? ""}
+                  aria-label={t("contacts.notes")}
+                  // As tall as what is written, in an engine without `field-sizing` too.
+                  ref={(el) => {
+                    if (!el) return;
+                    el.style.height = "auto";
+                    el.style.height = `${el.scrollHeight}px`;
+                  }}
+                  onChange={(e) => setDraft({ ...draft, notes: e.target.value || null })}
+                />
+              </li>
+            </ul>
+            {addMenu && (
+              <RowMenu
+                at={addMenu}
+                onClose={() => setAddMenu(null)}
+                entries={[
+                  ...ADDABLE.map((a) => ({
+                    label: t(a.label),
+                    run: () => {
+                      setFocusAt(draft.methods.length);
+                      setDraft({ ...draft, methods: [...draft.methods, { kind: a.kind, label: FIRST_LABEL[a.kind] ?? null, value: "" }] });
+                    },
+                  })),
+                  {
+                    label: t("contacts.address"),
+                    run: () => {
+                      const key = ++addressKey.current;
+                      setDraftAddresses((all) => [...all, { key, from: null, address: blankAddress() }]);
+                      setAddedKey(key);
+                    },
+                  },
+                  ...(draft.birthday === null
+                    ? [{ label: t("contacts.birthday"), run: () => { setFocusName("birthday"); setDraft({ ...draft, birthday: "" }); } }]
+                    : []),
+                  ...(() => {
+                    const hidden = NAME_FIELDS.filter((f) => !shownFields.has(f.key) && !draft[f.key]);
+                    return hidden.length
+                      ? [null, ...hidden.map((f) => ({
+                          label: t(f.label),
+                          run: () => {
+                            setFocusName(f.key);
+                            setShownFields((was) => new Set(was).add(f.key));
+                          },
+                        }))]
+                      : [];
+                  })(),
+                ]}
+              />
             )}
 
-            <div className="contact-form-adds">
-              <button
-                type="button"
-                className="quiet"
-                aria-haspopup="menu"
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setAddMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
-                }}
-              >
-                <Plus size={14} strokeWidth={2} aria-hidden="true" />
-                {t("contacts.addField")}
+            <div className="cal-form-actions contact-form-actions">
+              <button type="button" className="quiet" onClick={() => setDraft(null)}>
+                {t("contacts.cancel")}
               </button>
-              {addMenu && (
-                <RowMenu
-                  at={addMenu}
-                  onClose={() => setAddMenu(null)}
-                  entries={[
-                    ...ADDABLE.map((a) => ({
-                      label: t(a.label),
-                      run: () => {
-                        setFocusAt(draft.methods.length);
-                        setDraft({ ...draft, methods: [...draft.methods, { kind: a.kind, label: FIRST_LABEL[a.kind] ?? null, value: "" }] });
-                      },
-                    })),
-                    {
-                      label: t("contacts.address"),
-                      run: () => {
-                        const key = ++addressKey.current;
-                        setDraftAddresses((all) => [...all, { key, from: null, address: blankAddress() }]);
-                        setAddedKey(key);
-                      },
-                    },
-                    ...(draft.birthday === null
-                      ? [{ label: t("contacts.birthday"), run: () => { setFocusName("birthday"); setDraft({ ...draft, birthday: "" }); } }]
-                      : []),
-                    ...(() => {
-                      const hidden = NAME_FIELDS.filter((f) => !shownFields.has(f.key) && !draft[f.key]);
-                      return hidden.length
-                        ? [null, ...hidden.map((f) => ({
-                            label: t(f.label),
-                            run: () => {
-                              setFocusName(f.key);
-                              setShownFields((was) => new Set(was).add(f.key));
-                            },
-                          }))]
-                        : [];
-                    })(),
-                  ]}
-                />
-              )}
-            </div>
-
-            <label className="contact-notes-field">
-              <span>{t("contacts.notes")}</span>
-              <textarea
-                rows={3}
-                value={draft.notes ?? ""}
-                onChange={(e) => setDraft({ ...draft, notes: e.target.value || null })}
-              />
-            </label>
-
-            <div className="cal-form-actions">
               <button
                 type="submit"
                 className="primary"
@@ -1989,10 +1999,7 @@ export function ContactsView() {
                   busy || !(draft.firstName || draft.lastName || draft.company)
                 }
               >
-                {busy ? t("contacts.saving") : draft.guid ? t("contacts.save") : t("contacts.addContact")}
-              </button>
-              <button type="button" className="quiet" onClick={() => setDraft(null)}>
-                {t("contacts.cancel")}
+                {busy ? t("contacts.saving") : t("common.done")}
               </button>
             </div>
           </form>
@@ -2210,7 +2217,7 @@ export function ContactsView() {
             </div>
           </>
         ) : (
-          loaded && <EmptyState className="contact-pick">{t("ui.selectAContact")}</EmptyState>
+          loaded && <EmptyState className="contact-pick" title={t("empty.noContactSelected")} />
         )}
       </article>
     </div>
@@ -2418,7 +2425,7 @@ function ListRow({
       onDrop={onDrop}
     >
       <button className="source-row notes-folder" aria-current={current} onClick={onOpen}>
-        <Glyph className="contacts-list-glyph" size={16} strokeWidth={2} aria-hidden="true" />
+        <Glyph className="contacts-list-glyph" {...icon("md")} aria-hidden="true" />
         <span className="source-name notes-folder-name">{name}</span>
         <span className="count notes-folder-count">{count || ""}</span>
       </button>
@@ -2580,6 +2587,15 @@ function settled(a: PostalAddress, was: PostalAddress | null): PostalAddress {
 const predicted = (base: PostalAddress[], draft: DraftAddress[]) =>
   draft.map((d) => settled(d.address, d.from === null ? null : base[d.from])).filter((a) => !isEmptyAddress(a));
 
+/** The red ⊖ at a field's leading edge, as Contacts on the Mac removes one while editing. */
+function RemoveField({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <button type="button" className="contact-remove" aria-label={label} title={label} onClick={onRemove}>
+      <Minus {...icon("sm")} aria-hidden="true" />
+    </button>
+  );
+}
+
 /**
  * One address being written, laid out as Contacts on the Mac lays one out: the street over
  * as many lines as it takes, then town, region and postcode on one line, then the country.
@@ -2611,7 +2627,8 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
   const street = address.street ?? "";
   return (
     <li className="contact-address-edit">
-      <span className="contact-address-kind">{t("contacts.kindLower.address")}</span>
+      <RemoveField label={t("contacts.addressRemove", { n })} onRemove={onRemove} />
+      <span className="contact-label-cell">
       <Picker
         label={t("contacts.addressLabel", { n })}
         className="contact-label-pick"
@@ -2621,12 +2638,12 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
           if (v !== CUSTOM) onChange({ label: v || null });
         }}
         options={[
-          ...(address.label === null && !typing ? [{ value: "", label: t("contacts.noLabel") }] : []),
+          ...(address.label === null && !typing ? [{ value: "", label: t("contacts.kindLower.address") }] : []),
           ...ADDRESS_LABELS.map((v) => ({ value: v, label: labelText(words, v) })),
           { value: CUSTOM, label: t("contacts.custom") },
         ]}
       />
-      {typing ? (
+      {typing && (
         <input
           className="contact-method-label contact-address-custom"
           value={address.label ?? ""}
@@ -2634,17 +2651,13 @@ function AddressEditor({ n, address, custom, autoFocus, onChange, onCustom, onRe
           aria-label={t("contacts.addressCustomLabel", { n })}
           onChange={(e) => onChange({ label: e.target.value || null })}
         />
-      ) : (
-        <span aria-hidden="true" />
       )}
-      <button type="button" className="quiet danger" aria-label={t("contacts.addressRemove", { n })} onClick={onRemove}>
-        ✕
-      </button>
+      </span>
       <div className="contact-address-fields">
         <textarea
           className="contact-address-street"
           value={street}
-          rows={Math.max(2, street.split("\n").length)}
+          rows={street.split("\n").length}
           placeholder={t("contacts.street")}
           aria-label={t("contacts.addressPart", { part: t("contacts.street"), n })}
           autoFocus={autoFocus}

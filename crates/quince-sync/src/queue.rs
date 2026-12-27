@@ -6,6 +6,7 @@
 use crate::library_lock::LibraryLock;
 use futures_util::FutureExt;
 use quince_core::outbox::Pending;
+use quince_core::problem::{Kind, Problem};
 use quince_core::Library;
 use quince_icloud::Error;
 use serde::Serialize;
@@ -64,13 +65,13 @@ fn settled(e: &std::io::Error) -> bool {
 
 /// Why a change is held as refused, said to the person: Apple's own words, or — when this
 /// computer could not read or save what it needed — that nothing reached iCloud and the change
-/// is kept for Try Again.
-fn refused_words(e: &Error) -> String {
+/// is kept for Try Again. With its kind, for the window to say in the reader's language.
+fn refused_words(e: &Error) -> Problem {
     match e {
-        Error::Io(_) | Error::Storage(_) => format!(
+        Error::Io(_) | Error::Storage(_) => Problem::new(e.kind(), format!(
             "This computer couldn\u{2019}t read or save what this change needs ({e}), so nothing was changed in iCloud. Your change is kept here: Try Again once that is fixed."
-        ),
-        _ => e.to_string(),
+        )),
+        _ => e.problem(),
     }
 }
 
@@ -148,6 +149,13 @@ where
             let mut l = library.lock().await;
             let theirs =
                 account.is_none_or(|a| l.state(ACCOUNT_KEY).ok().flatten().as_deref() == Some(a));
+            // Switched off in Settings (crate::switch): what is left waits, in order, until it
+            // is turned back on. Asked under the same lock as each take, so a switch turned off
+            // while the queue was going stops it at the next change.
+            if !crate::switch::on(&l, service) {
+                report.outcome = Outcome::Later;
+                return report;
+            }
             if theirs {
                 l.outbox_take(service)
             } else {
@@ -214,7 +222,7 @@ where
             // Held as refused, kept for Try Again, and out of the way of what follows it.
             Err(e) => {
                 let why = refused_words(&e);
-                if let Err(e) = library.lock().await.outbox_refuse(id, &why) {
+                if let Err(e) = library.lock().await.outbox_refuse(id, why.clone()) {
                     // Not held: still first in the queue, it is tried again next pass.
                     crate::quiet!("outbox: a refused {service} change was not held ({e})");
                     report.outcome = Outcome::Later;
@@ -227,14 +235,14 @@ where
                     if let Err(e) = library
                         .lock()
                         .await
-                        .outbox_hold_after(id, HELD_WITH_EARLIER)
+                        .outbox_hold_after(id, Problem::new(Kind::Held, HELD_WITH_EARLIER))
                     {
                         crate::quiet!(
                             "outbox: changes after a refused {service} item were not held ({e})"
                         );
                     }
                 }
-                report.refused.push((record, why));
+                report.refused.push((record, why.detail));
             }
         }
     }
@@ -404,6 +412,137 @@ mod tests {
                 "{}",
                 r.reason
             );
+        }
+    }
+
+    /// An app switched off in Settings' Apps Using iCloud: its pass asks Apple nothing and says
+    /// it is off, and its changes stay queued, in order, unsent — another app's still go. Turned
+    /// back on, the pass runs and the changes go.
+    #[tokio::test]
+    async fn a_switched_off_app_is_not_read_and_its_changes_wait() {
+        let mut l = Library::in_memory().unwrap();
+        l.outbox_append("notes", "N1", "edit", "one").unwrap();
+        l.outbox_append("notes", "N2", "edit", "two").unwrap();
+        l.outbox_append("reminders", "R1", "edit", "r").unwrap();
+        l.mark_synced("notes", None).unwrap();
+        crate::switch::set(&mut l, "notes", false).unwrap();
+        let lib = LibraryLock::new(l, None);
+        let pass = Mutex::new(());
+        let sent = std::sync::Mutex::new(Vec::new());
+        let send = |p: Pending| {
+            sent.lock().unwrap().push(p.record.clone());
+            async { Ok(()) }
+        };
+
+        let off = crate::pass::switched_off("notes", &lib)
+            .await
+            .expect("not read while off");
+        assert_eq!(off.outcome, crate::pass::Outcome::Off);
+        assert!(off.last_synced_at.is_some(), "says when it last synced");
+        assert!(crate::pass::switched_off("reminders", &lib).await.is_none());
+
+        let report = drain(&lib, "notes", &pass, send).await;
+        assert_eq!(report.outcome, Outcome::Later);
+        assert!(!report.sent);
+        assert!(drain(&lib, "reminders", &pass, send).await.sent);
+        assert_eq!(*sent.lock().unwrap(), ["R1"], "only the app still on");
+        assert_eq!(lib.lock().await.outbox_pending("notes").unwrap().len(), 2);
+
+        crate::switch::set(&mut *lib.lock().await, "notes", true).unwrap();
+        assert!(crate::pass::switched_off("notes", &lib).await.is_none());
+        let report = drain(&lib, "notes", &pass, send).await;
+        assert!(report.sent && report.outcome.is_clear());
+        assert_eq!(*sent.lock().unwrap(), ["R1", "N1", "N2"], "in order");
+    }
+
+    /// A session that lapsed while changes waited: CloudKit (Notes, Reminders, Photos) and
+    /// Calendar answer 401. Each change stays queued, in order, however many passes meet it —
+    /// never held as refused, never "read-only" — and goes once the person has signed in again.
+    #[tokio::test]
+    async fn a_lapsed_session_keeps_changes_queued_until_sign_in() {
+        use quince_icloud::calendar::CalendarClient;
+        use quince_icloud::cloudkit::ZoneClient;
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let lapsed = || ResponseTemplate::new(401).set_body_string("{}");
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify"))
+            .respond_with(lapsed())
+            .up_to_n_times((FAULT_TRIES * 2) as u64)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(lapsed())
+            .up_to_n_times((FAULT_TRIES * 2) as u64)
+            .mount(&server)
+            .await;
+        // Signed in again: Apple takes both.
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/records/modify"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "records": [{ "recordName": "N1", "deleted": true }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+
+        let mut l = Library::in_memory().unwrap();
+        l.outbox_append("notes", "N1", "delete", "").unwrap();
+        l.outbox_append("calendar", "E1", "delete", "").unwrap();
+        let lib = LibraryLock::new(l, None);
+        let pass = Mutex::new(());
+        let http = reqwest::Client::new();
+        let root = server.uri();
+        let send = |p: Pending| {
+            let (http, root) = (&http, root.clone());
+            async move {
+                if p.service == "notes" {
+                    ZoneClient::new(http, &root, "com.apple.notes", vec![])
+                        .delete_record("Notes", &p.record)
+                        .await
+                } else {
+                    let event = quince_core::calendar::Event {
+                        guid: p.record.clone(),
+                        calendar_guid: "home".into(),
+                        title: "Dentist".into(),
+                        location: None,
+                        starts_at: 1_767_268_800,
+                        ends_at: 1_767_272_400,
+                        all_day: false,
+                        timezone: Some("UTC".into()),
+                        url: None,
+                        notes: None,
+                        etag: Some("v1".into()),
+                    };
+                    CalendarClient::new(http, &root, vec![])
+                        .delete_event(&event, None)
+                        .await
+                }
+            }
+        };
+
+        for service in ["notes", "calendar"] {
+            for _ in 0..FAULT_TRIES * 2 {
+                let report = drain(&lib, service, &pass, send).await;
+                assert_eq!(report.outcome, Outcome::Later, "{service} waits");
+                assert!(report.refused.is_empty(), "{service}: {:?}", report.refused);
+            }
+            let l = lib.lock().await;
+            assert_eq!(l.outbox_pending(service).unwrap().len(), 1, "{service}");
+            assert!(l.outbox_refused().unwrap().is_empty());
+        }
+
+        for service in ["notes", "calendar"] {
+            let report = drain(&lib, service, &pass, send).await;
+            assert!(report.sent && report.outcome.is_clear(), "{service} went");
+            assert!(lib.lock().await.outbox_pending(service).unwrap().is_empty());
         }
     }
 }

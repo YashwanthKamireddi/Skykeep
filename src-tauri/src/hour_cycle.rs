@@ -71,7 +71,7 @@ pub fn remember(value: Option<&str>) {
 #[tauri::command]
 pub async fn time_format_set(
     choice: String,
-    data: tauri::State<'_, crate::Data>,
+    data: tauri::State<'_, crate::state::Data>,
 ) -> Result<(), String> {
     if !matches!(choice.as_str(), "auto" | "12" | "24") {
         return Err(format!("{choice} isn't a time format Skykeep has."));

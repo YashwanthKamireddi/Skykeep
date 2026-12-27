@@ -1,6 +1,7 @@
 import { useI18n } from "../lib/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDownToLine, TriangleAlert } from "lucide-react";
+import { icon } from "./icon";
 import { fadeIn } from "../lib/fade";
 import { api, messageOf, type UpdateStatus } from "../lib/ipc";
 import { useTypingReport, useUpdateStatus } from "../lib/updates";
@@ -73,9 +74,9 @@ export function UpdateNotice() {
   return (
     <NoticeCard failed={failed} onEscape={actions === "none" ? undefined : later}>
       {failed ? (
-        <TriangleAlert className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />
+        <TriangleAlert {...icon("md")} className="toast-glyph" aria-hidden="true" />
       ) : (
-        <ArrowDownToLine className="toast-glyph update-glyph" size={15} strokeWidth={2} aria-hidden="true" />
+        <ArrowDownToLine {...icon("md")} className="toast-glyph update-glyph" aria-hidden="true" />
       )}
       <div className="update-body">
         <p className="update-line">{error ?? line}</p>

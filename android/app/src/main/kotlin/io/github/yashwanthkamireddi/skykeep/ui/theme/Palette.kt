@@ -15,6 +15,8 @@ object Palette {
   const val INK = 0xFF151A22
   const val OFF_WHITE = 0xFFEEF2F7
   const val WHITE = 0xFFFFFFFF
+  /** The photo viewer's backdrop, whatever the theme: a picture is seen on black, as in Photos. */
+  const val VIEWER = 0xFF000000
 
   /** One set of roles; the names are Material 3's. */
   data class Roles(
@@ -30,6 +32,14 @@ object Palette {
     val outline: Long, val outlineVariant: Long,
     val error: Long, val onError: Long, val errorContainer: Long, val onErrorContainer: Long,
     val inverseSurface: Long, val inverseOnSurface: Long, val inversePrimary: Long,
+    /** The ends of the surface range, which Expressive's floating bars and toolbars read. */
+    val surfaceBright: Long, val surfaceDim: Long,
+    /**
+     * Passing trouble that fixes itself or waits on the person (Will try again, Waiting for
+     * approval, Offline): amber, so red keeps meaning data at risk (Only on this phone, Not sent,
+     * Sign in again). Always with an icon or words, never the colour alone.
+     */
+    val caution: Long,
     /** Icons and graphics in the brand's blue: sky on dark; on light, the deeper blue (sky is
      *  2.6:1 on the light background, under the 3:1 an icon needs). */
     val accent: Long,
@@ -48,6 +58,8 @@ object Palette {
     outline = 0xFF6F7987, outlineVariant = 0xFFC8D0DA,
     error = 0xFFB3261E, onError = WHITE, errorContainer = 0xFFF9DEDC, onErrorContainer = 0xFF410E0B,
     inverseSurface = 0xFF2A313B, inverseOnSurface = OFF_WHITE, inversePrimary = SKY,
+    surfaceBright = WHITE, surfaceDim = 0xFFE3E8EE,
+    caution = 0xFF8A5A00,
     accent = BLUE,
   )
 
@@ -64,6 +76,8 @@ object Palette {
     outline = 0xFF8A93A0, outlineVariant = 0xFF3B4450,
     error = 0xFFF2B8B5, onError = 0xFF601410, errorContainer = 0xFF8C1D18, onErrorContainer = 0xFFF9DEDC,
     inverseSurface = OFF_WHITE, inverseOnSurface = INK, inversePrimary = BLUE,
+    surfaceBright = 0xFF2A313B, surfaceDim = 0xFF10141A,
+    caution = 0xFFFFB74D,
     accent = SKY,
   )
 

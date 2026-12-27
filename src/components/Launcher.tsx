@@ -14,6 +14,7 @@ import { SYNCED, type ServiceReport } from "../lib/ipc";
 import { freshness } from "../lib/sync";
 import { useI18n, type Words } from "../lib/i18n";
 import { shortFailure } from "../lib/failureWords";
+import { problemText } from "../lib/problem";
 import { useTick } from "../lib/inUse";
 import notesIcon from "../assets/apps/notes.png";
 import remindersIcon from "../assets/apps/reminders.png";
@@ -88,9 +89,11 @@ function fresh(
   const { t } = words;
   const said = (text: string, state: "clean" | "working" | "trouble" | "idle") => ({ text, full: text, state });
   if (!r) return said(syncing ? t("common.updating") : t("sync.notSyncedYet"), syncing ? "working" : "idle");
-  if (r.outcome === "failed") return { text: shortFailure(words, r.detail), full: r.detail ?? t("launcher.didntUpdate"), state: "trouble" };
+  if (r.outcome === "failed")
+    return { text: shortFailure(words, r.kind, r.detail), full: problemText(r, words) || t("launcher.didntUpdate"), state: "trouble" };
   if (r.outcome === "paused") return said(t("launcher.syncsWhenApproved", { when: freshness(words, r.lastSyncedAt ?? null, now) }), "idle");
   if (r.outcome === "preparing") return said(t("launcher.preparing"), "idle");
+  if (r.outcome === "off") return said(t("sync.off"), "idle");
   if (syncing && !r.lastSyncedAt) return said(t("common.loading"), "working");
   if (!r.lastSyncedAt) return said(t("sync.notSyncedYet"), "idle");
   return said(freshness(words, r.lastSyncedAt, now), syncing ? "working" : "clean");

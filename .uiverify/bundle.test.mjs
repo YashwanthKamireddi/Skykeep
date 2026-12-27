@@ -43,8 +43,11 @@ const SCREENS = ["NotesView", "RemindersView", "CalendarView", "ContactsView", "
 // Contacts 199 (each with the 73 kB they all share outside the entry).
 // 13 Dec 2026, English read as every other language is (a file of its own, not in the page): the
 // entry 307, React 19 included.
+// 24 Dec 2026, one date field and one time field for every app (DateField, TimeField, with the
+// Mac's segments and a month to pick from), and Reminders' details as an Info popover: Reminders
+// 297, Calendar 291, Photos 320 (Adjust Date and Time takes the two fields).
 const ENTRY_CEILING = 330;
-const SCREEN_CEILING = { NotesView: 480, PhotosView: 320, RemindersView: 295, CalendarView: 285, DriveView: 230, SettingsView: 245, ContactsView: 220 };
+const SCREEN_CEILING = { NotesView: 480, PhotosView: 330, RemindersView: 305, CalendarView: 295, DriveView: 230, SettingsView: 245, ContactsView: 220 };
 
 test("the bundle is built", { skip: !built && "no dist/: run npm run build first" }, () => {
   assert.ok(readdirSync(assets).some((f) => f.endsWith(".js")));

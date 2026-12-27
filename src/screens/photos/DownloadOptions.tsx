@@ -7,6 +7,7 @@ import { useI18n } from "../../lib/i18n";
 import { useEffect, useRef } from "react";
 import { useModalFocus } from "../../lib/focus";
 import { Download, X } from "lucide-react";
+import { icon } from "../../components/icon";
 import { pictureSrc, type Photo } from "../../lib/ipc";
 
 export type Want = "originals" | "highestQuality" | "mostCompatible";
@@ -33,7 +34,7 @@ export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; 
         <small>{words}</small>
       </span>
       <button className="icon-button px-dl-go" aria-label={t("photos.downloadItem", { title })} title={t("ui.download")} onClick={() => onPick(want)}>
-        <Download size={16} strokeWidth={2} aria-hidden="true" />
+        <Download {...icon("md")} aria-hidden="true" />
       </button>
     </div>
   );
@@ -41,7 +42,7 @@ export function DownloadOptions({ photos, onPick, onClose }: { photos: Photo[]; 
     <div className="modal-veil" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={sheetRef} className="modal-sheet px-sheet" role="dialog" aria-modal="true" aria-label={t("ui.downloadOptions")}>
         <button className="icon-button small round sheet-close" aria-label={t("ui.close")} onClick={onClose}>
-          <X size={16} strokeWidth={2.2} aria-hidden="true" />
+          <X {...icon("md")} aria-hidden="true" />
         </button>
         <h2>{t("photos.downloadOptions")}</h2>
         <div className="px-dl-pics" aria-hidden="true">

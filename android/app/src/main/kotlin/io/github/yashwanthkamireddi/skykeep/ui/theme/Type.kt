@@ -49,7 +49,9 @@ private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) 
  * roles, one step smaller than iOS points because Inter's x-height is larger than SF's. Every
  * line height at least 1.25 times its size, so text still reads at a 200% font scale.
  *
- * displayLarge 34/42 a big number · headlineLarge 32/40 Bold a screen's large title ·
+ * displayLarge 34/42 a big number · displaySmall 32/40 Bold the large bar's expanded title (the
+ * style Material's large flexible bar reads, kept the same as headlineLarge) · headlineLarge
+ * 32/40 Bold a screen's large title ·
  * headlineMedium 28/36 Bold the Welcome headline · headlineSmall 22/28 SemiBold a sheet's title ·
  * titleLarge 20/26 SemiBold a section ("My Lists") · titleMedium 16/22 SemiBold a row's headline ·
  * titleSmall 15/20 SemiBold · bodyLarge 16/22 text · bodyMedium 15/20 secondary text ·
@@ -59,7 +61,7 @@ private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) 
 val Typography = Typography(
   displayLarge = style(34, 42, FontWeight.Bold),
   displayMedium = style(30, 38, FontWeight.Bold),
-  displaySmall = style(28, 36, FontWeight.SemiBold),
+  displaySmall = style(32, 40, FontWeight.Bold),
   headlineLarge = style(32, 40, FontWeight.Bold),
   headlineMedium = style(28, 36, FontWeight.Bold),
   headlineSmall = style(22, 28, FontWeight.SemiBold),
@@ -73,3 +75,9 @@ val Typography = Typography(
   labelMedium = style(13, 18, FontWeight.Medium),
   labelSmall = style(11, 14, FontWeight.Medium),
 )
+
+/**
+ * Figures all one width ("tnum"), for counts, times, sizes and storage: "12 of 340" holds still
+ * while it counts instead of jittering as each digit changes.
+ */
+val TextStyle.tabular: TextStyle get() = copy(fontFeatureSettings = "tnum")

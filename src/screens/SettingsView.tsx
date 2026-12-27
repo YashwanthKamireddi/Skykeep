@@ -1,11 +1,11 @@
 import { MOVE_CHECKED_KEY } from "./notes/model";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
-import { onWindows } from "../lib/platform";
 import { ConfirmSheet } from "../components/Confirm";
-import { toast, toastSaved, useErrorToast } from "../components/Toast";
+import { toast, useErrorToast } from "../components/Toast";
 import { Progress } from "../components/Spinner";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Archive, ArrowDownCircle, Bell, House, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { Archive, ArrowDownCircle, Bell, ChevronLeft, LayoutGrid, Laptop, Plug, Settings as Gear, ShieldCheck, Smartphone, type LucideIcon } from "lucide-react";
+import { icon } from "../components/icon";
 import { IPhonePane } from "../components/IPhonePane";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -30,27 +30,23 @@ import {
   photoCacheApi,
   reportApi,
   type RecordStatus,
-  downloadRecordApi,
-  RECORD_WHYS,
-  type RecordDay,
   type PhotoCache,
   settingsApi,
   SYNCED,
   type Calendar,
+  type ServiceReport,
+  type SyncApp,
 } from "../lib/ipc";
 import { checkedFreshness, useSync } from "../lib/sync";
 import { useUpdateStatus } from "../lib/updates";
 import { setTheme, storedTheme, type Theme } from "../lib/theme";
-import { setBlack, storedBlack } from "../lib/look";
-import { chooseThemeFile, onThemes, storedThemeFile, themesFound, watchThemes, type Note } from "../lib/themes";
 import { onZoom, stepZoom, storedZoom, ZOOM_STEPS } from "../lib/zoom";
-import { onClicks, setOpenWith, storedOpenWith, systemName, systemSingleClick, type OpenWith } from "../lib/clicks";
 import { onHourCycle, setTimeFormat, storedTimeFormat } from "../lib/hourCycle";
 import remindersIcon from "../assets/apps/reminders.png";
 import driveIcon from "../assets/apps/drive.png";
 import photosIcon from "../assets/apps/photos.png";
 import calendarIcon from "../assets/apps/calendar.png";
-import { Launcher } from "../components/Launcher";
+import { APPS, Launcher } from "../components/Launcher";
 import { HomeSearch } from "../components/HomeSearch";
 import { AccountAvatar, useNotKept } from "../components/Account";
 import { Picker } from "../components/Picker";
@@ -59,6 +55,7 @@ import { ALTERNATE_CALENDARS, type AlternateCalendar } from "./calendar/alternat
 import { icloudSize } from "../lib/icloudSize";
 import { FreeUpEntry } from "../components/FreeUp";
 import { useI18n, LANGUAGES, type Key, type LanguageChoice, type Translate, type Words, systemLanguage, languageName } from "../lib/i18n";
+import { problemText } from "../lib/problem";
 import { InUse } from "../components/InUse";
 import {
   CHANGED as CONNECTIONS_CHANGED,
@@ -84,10 +81,15 @@ const ConnectionsPane = later(() => import("../components/Connections").then((m)
 const ApprovalHost = later(() => import("../components/ApprovalCard").then((m) => m.ApprovalHost));
 
 /** The Drive folder's line when it is up: up to date, uploading, or why something is waiting. */
-function folderState({ t, plural }: Words, f: DriveFolder): string {
+function folderState(words: Words, f: DriveFolder): string {
+  const { t, plural } = words;
   const w = f.waiting;
   if (!w || w.files === 0) return t("settings.driveUpToDate", { path: f.path });
-  if (w.failure) return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure: w.failure });
+  if (w.failure) {
+    // In the reader's language by its kind; a refusal is Apple's reason, as it gave it.
+    const failure = problemText({ kind: w.failureKind, params: { reason: w.failure }, detail: w.failure }, words);
+    return t(`settings.driveFilesWaiting${plural(w.files)}`, { count: w.files, failure });
+  }
   // Open in a program that lets no one change them (Word): each goes once it is closed.
   if (w.held && w.held === w.files) return t(`settings.driveFilesHeld${plural(w.held)}`, { count: w.held });
   if (w.sending > 0) return t(`settings.driveFilesUploading${plural(w.files)}`, { count: w.files });
@@ -109,7 +111,9 @@ function size({ t }: Words, bytes: number): string {
  * changes something is here — every switch is one the backend obeys, every figure is read
  * from Apple or from this computer's library.
  */
-type Unsent = { changes: number; files: number; photos: number };
+/** What removing the account's copy here would lose. `unknown`: it couldn't be read, so the
+ *  sheet says that rather than nothing, which read as nothing to lose. */
+type Unsent = { changes: number; files: number; photos: number; local: number; unknown?: boolean };
 
 /** What has not reached iCloud yet, as a sentence's subject: "2 changes and 1 file". */
 function unsentPhrase({ t, plural }: Words, u: Unsent): string | null {
@@ -142,7 +146,7 @@ function SignOutSheet({
   onChoose: (keep: boolean) => void;
 }) {
   const words = useI18n();
-  const { t } = words;
+  const { t, plural } = words;
   const waiting = unsentPhrase(words, unsent);
   const total = unsent.changes + unsent.files + unsent.photos;
   return (
@@ -156,12 +160,16 @@ function SignOutSheet({
       onAnswer={onChoose}
       onCancel={onCancel}
     >
+      {unsent.unknown && <p className="signout-unsent">{t("settings.unsentUnknown")}</p>}
       {waiting && (
         <p className="signout-unsent">
           {total === 1
             ? t("settings.unsentWarning", { waiting })
             : t("settings.unsentWarningPlural", { waiting })}
         </p>
+      )}
+      {unsent.local > 0 && (
+        <p className="signout-unsent">{t(`settings.localOnly${plural(unsent.local)}`, { count: unsent.local })}</p>
       )}
     </ConfirmSheet>
   );
@@ -172,7 +180,6 @@ function SignOutSheet({
 function FolderRow({
   app,
   label,
-  off,
   folder,
   busy,
   line,
@@ -183,7 +190,6 @@ function FolderRow({
 }: {
   app: string;
   label: string;
-  off: string;
   folder: DriveFolder | null;
   /** Why the folder's state couldn't be read, when it couldn't: said, never a switch left grey. */
   unread?: string | null;
@@ -204,9 +210,11 @@ function FolderRow({
       <AppMark app={app} />
       <span className="settings-label settings-stack">
         {label}
-        <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on || folder?.chosen ? folder.path : undefined}>
-          {problem ?? (folder?.on ? line(folder) : folder?.chosen ? t("settings.folderGoesIn", { path: folder.path }) : off)}
-        </span>
+        {(problem || folder?.on || folder?.chosen) && (
+          <span className={`settings-hint${trouble ? " is-trouble" : ""}`} title={folder?.on || folder?.chosen ? folder.path : undefined}>
+            {problem ?? (folder?.on ? line(folder) : t("settings.folderGoesIn", { path: folder!.path }))}
+          </span>
+        )}
         {folder?.left && <span className="settings-hint">{t("settings.folderLeftAt", { path: folder.left })}</span>}
       </span>
       <button
@@ -355,7 +363,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
   const driveLine = !state
     ? ""
     : !state.drive
-      ? t("settings.notInBackup")
+      ? ""
       : state.driveRunning
         ? state.driveFilesTotal > 0
           ? t("settings.driveFilesOfTotal", {
@@ -384,9 +392,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
                   {t("common.showInFolder")}
                 </button>
               </>
-            ) : (
-              t("settings.backupHint")
-            )}
+            ) : null}
           </span>
         </span>
         <button className="quiet" onClick={() => void choose()} disabled={!state}>
@@ -418,7 +424,7 @@ function BackupRow({ onError }: { onError: (m: string) => void }) {
           {t("settings.includeShared")}
           <span className="settings-hint" aria-live="polite">
             {!state?.shared
-              ? t("settings.sharedHint")
+              ? null
               : on && state.sharedTotal > 0
                 ? t(`settings.sharedProgress${plural(state.sharedTotal)}`, {
                     copied: state.sharedCopied.toLocaleString(),
@@ -486,15 +492,17 @@ function ExportRow({ onError }: { onError: (m: string) => void }) {
         : t("common.gettingReady")
     : state.phase === "done"
       ? t("settings.exportedTo", { folder: folderName(state.path) })
-      : t("settings.exportCopyHint");
+      : "";
   return (
     <div className="settings-row is-stacked" aria-label={t("settings.exportCopy")} role="group">
       <div className="settings-row-line" style={{ alignItems: "center" }}>
         <span className="settings-label settings-stack">
           {t("settings.exportCopy")}
-          <span className="settings-hint" aria-live="polite" title={state.phase === "done" ? state.path : undefined}>
-            {hint}
-          </span>
+          {hint && (
+            <span className="settings-hint" aria-live="polite" title={state.phase === "done" ? state.path : undefined}>
+              {hint}
+            </span>
+          )}
         </span>
         {state.phase === "done" && !running && (
           <button className="quiet" onClick={() => void exportApi.reveal().catch((e) => onError(messageOf(e)))}>
@@ -528,68 +536,6 @@ const capWords = (bytes: number) => (bytes < 1024 ** 3 ? `${Math.round(bytes / 1
 
 /** How much room photos opened here may keep on this computer: one choice, the backend's
  *  steps, sent as it is picked. */
-/** The local date as the record keeps it, `back` days ago: "2026-11-25". */
-function localDate(back: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - back);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-}
-
-/**
- * What Skykeep downloaded from iCloud, and why, as iPhone's own Cellular Data list says it:
- * today and the last seven days, then each reason with its share, largest first, and the
- * programs that read the Drive and Photos folders by name. Read from the record the backend
- * keeps on this computer (quince-record); nothing here leaves it.
- */
-function Downloaded() {
-  const words = useI18n();
-  const { t } = words;
-  const [days, setDays] = useState<RecordDay[] | null>(null);
-  useEffect(() => {
-    downloadRecordApi.days().then(setDays, () => setDays([]));
-  }, []);
-  if (!days) return null;
-  const week = new Set(Array.from({ length: 7 }, (_, i) => localDate(i)));
-  const recent = days.filter((d) => week.has(d.date));
-  const total = (d: RecordDay) => d.bytes.reduce((a, b) => a + b, 0);
-  const today = recent.find((d) => d.date === localDate(0));
-  const byWhy = RECORD_WHYS.map((why, i) => ({ why, bytes: recent.reduce((a, d) => a + (d.bytes[i] ?? 0), 0) }))
-    .filter((r) => r.bytes >= 1024 ** 2)
-    .sort((a, b) => b.bytes - a.bytes);
-  const programs = new Map<string, number>();
-  for (const d of recent) for (const [name, n] of Object.entries(d.programs)) programs.set(name, (programs.get(name) ?? 0) + n);
-  const readers = [...programs].filter(([, n]) => n >= 1024 ** 2).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const weekTotal = recent.reduce((a, d) => a + total(d), 0);
-  return (
-    <div className="settings-group" aria-label={t("settings.downloaded")}>
-      <div className="settings-row">
-        <span className="settings-label settings-stack">
-          {t("settings.downloaded")}
-          <span className="settings-hint">
-            {weekTotal < 1024 ** 2
-              ? t("settings.downloadedNone")
-              : t("settings.downloadedHint", { today: size(words, today ? total(today) : 0), week: size(words, weekTotal) })}
-          </span>
-        </span>
-      </div>
-      {byWhy.map(({ why, bytes }) => (
-        <div className="settings-row" key={why}>
-          <span className="settings-label settings-stack">
-            {t(`settings.why.${why}`)}
-            {why === "folders" && readers.length > 0 && (
-              <span className="settings-hint">
-                {readers.map(([name, n]) => t("settings.programRead", { program: name, size: size(words, n) })).join(", ")}
-              </span>
-            )}
-          </span>
-          <span className="settings-value">{size(words, bytes)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function PhotoCacheCap({ onError }: { onError: (m: string) => void }) {
   const words = useI18n();
   const { t } = words;
@@ -731,8 +677,12 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   const navRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   // A section is opened at its top, never somewhere down the last one's scroll.
+  // In a narrow window Settings is a list of sections, each opened in full with a way back, as
+  // Settings on an iPhone; `atList` is which of the two is shown. Wide, both are always shown.
+  const [atList, setAtList] = useState(false);
   const choose = (next: PaneId) => {
     setPane(next);
+    setAtList(false);
     mainRef.current?.scrollTo({ top: 0 });
   };
   // Connections asked for — by the in-use line, or by another window's — on the page asked.
@@ -856,21 +806,24 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   const showPhotos = photosFolder?.available !== false;
   const MB = 1024 ** 2;
 
+  // In System Settings' order: how Skykeep behaves, then the apps' own settings, then this
+  // computer and the iPhone, then who can reach your iCloud, then Skykeep itself.
   const nav: { id: Exclude<PaneId, "home">; label: string }[][] = [
     [
-      { id: "backup", label: t("settings.backupTitle") },
-      { id: "computer", label: t("settings.thisComputer") },
-    ],
-    [
-      { id: "iphone", label: t("phone.title") },
-      { id: "notifications", label: t("settings.notifications") },
-      { id: "connections", label: t("connections.title") },
       { id: "general", label: t("settings.general") },
+      { id: "notifications", label: t("settings.notifications") },
+      { id: "apps", label: t("settings.apps") },
     ],
     [
-      { id: "privacy", label: t("settings.privacy") },
-      { id: "updates", label: t("settings.softwareUpdate") },
+      { id: "computer", label: t("settings.thisComputer") },
+      { id: "backup", label: t("settings.backupTitle") },
+      { id: "iphone", label: t("phone.title") },
     ],
+    [
+      { id: "connections", label: t("connections.title") },
+      { id: "privacy", label: t("settings.privacy") },
+    ],
+    [{ id: "updates", label: t("settings.softwareUpdate") }],
   ];
   const order: PaneId[] = ["home", ...nav.flat().map((n) => n.id)];
   // Up and down move through the sections, as in a list; Home and End to either end.
@@ -889,14 +842,14 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   };
 
   return (
-    <div className="settings prefs">
+    <div className="settings prefs" data-at={atList ? "list" : "pane"}>
       <h1 className="visually-hidden">Skykeep</h1>
       <nav className="prefs-side" ref={navRef} onKeyDown={onNavKey}>
         {/* The sections, as tabs; the line under them (an app at work) is not one of them. */}
         <div className="prefs-tabs" role="tablist" aria-orientation="vertical" aria-label={t("settings.sections")}>
           <div className="prefs-group">
             <button
-              className="source-row"
+              className="source-row prefs-account"
               role="tab"
               data-pane="home"
               id="tab-home"
@@ -904,10 +857,13 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               aria-selected={pane === "home"}
               tabIndex={pane === "home" ? 0 : -1}
               onClick={() => choose("home")}
-              title={t("settings.home")}
+              title={account?.name ?? t("settings.yourAppleAccount")}
             >
-              <House className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span className="source-name">{t("settings.home")}</span>
+              <AccountAvatar account={account} />
+              <span className="prefs-account-text">
+                <span className="source-name">{account?.name ?? t("settings.yourAppleAccount")}</span>
+                <span className="prefs-account-sub">{t("settings.appleAccount")}</span>
+              </span>
             </button>
           </div>
           {nav.map((group, i) => (
@@ -952,6 +908,11 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
       </nav>
       <div className="prefs-main" ref={mainRef}>
         <div className="prefs-column">
+        {/* Only drawn in a narrow window (app.css): back to the list of sections. */}
+        <button className="prefs-back link" onClick={() => setAtList(true)}>
+          <ChevronLeft {...icon("md")} aria-hidden="true" />
+          {t("sidebar.settings")}
+        </button>
         {recording?.on && (
           <RecordingBanner
             status={recording}
@@ -980,7 +941,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                       )}
                     </div>
                     <StorageBar storage={storage} used={used} />
-                    <FreeUpEntry storage={storage} onFreed={() => void api.storageInfo().then(setStorage, () => {})} />
                   </div>
                 </div>
                 <div className="prefs-hero-actions">
@@ -989,7 +949,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   </button>
                   <button
                     className="quiet"
-                    onClick={() => api.unsent().then(setSigningOut, () => setSigningOut({ changes: 0, files: 0, photos: 0 }))}
+                    onClick={() =>
+                      api.unsent().then(setSigningOut, () => setSigningOut({ changes: 0, files: 0, photos: 0, local: 0, unknown: true }))
+                    }
                   >
                     {t("settings.signOut")}
                   </button>
@@ -1000,6 +962,7 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 syncing={syncing}
                 driveFree={storage ? icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) : null}
               />
+              <SyncAppsGroup services={report?.services ?? []} onError={setError} />
             </HomeSearch>
           </Pane>
         <Pane id="backup" shown={pane === "backup"} title={t("settings.backupTitle")}>
@@ -1009,6 +972,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
             <div className="settings-group">
               <ExportRow onError={setError} />
             </div>
+            {/* Free Up Space lives beside the backup it depends on: it offers only what the
+                backup already holds, checked against Apple's own copy. */}
+            <FreeUpEntry storage={storage} onFreed={() => void api.storageInfo().then(setStorage, () => {})} />
           </Pane>
         <Pane id="computer" shown={pane === "computer"} title={t("settings.thisComputer")}>
             {(showDrive || showPhotos) && (
@@ -1017,7 +983,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   <FolderRow
                     app="drivews"
                     label={t("settings.driveFolder")}
-                    off={onWindows ? t("settings.driveFolderExplorerHint") : t("settings.driveFolderFilesHint")}
                     folder={folder}
                     busy={folderBusy}
                     line={(f) => folderState(words, f)}
@@ -1034,7 +999,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   <FolderRow
                     app="photos"
                     label={t("settings.photosFolder")}
-                    off={t("settings.photosFolderHint")}
                     folder={photosFolder}
                     busy={photosBusy}
                     line={(f) => f.path}
@@ -1061,9 +1025,11 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <div className="settings-row">
                 <span className="settings-label settings-stack">
                   {t("settings.cachedPictures")}
-                  <span className="settings-hint" aria-live="polite">
-                    {freed != null ? t("settings.clearedHint", { size: size(words, freed) }) : t("settings.cachedPicturesHint")}
-                  </span>
+                  {freed != null && (
+                    <span className="settings-hint" aria-live="polite">
+                      {t("settings.clearedHint", { size: size(words, freed) })}
+                    </span>
+                  )}
                 </span>
                 {local && local.clearable >= MB && <span className="settings-value">{size(words, local.clearable)}</span>}
                 <button className="quiet" onClick={clearPictures} disabled={!local || clearing || local.clearable < MB}>
@@ -1072,7 +1038,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               </div>
               <PhotoCacheCap onError={setError} />
             </div>
-            <Downloaded />
           </Pane>
         <Pane id="iphone" shown={pane === "iphone"} title={t("phone.title")}>
             <IPhonePane />
@@ -1131,14 +1096,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   ))}
                 </div>
               </div>
-              <ThemeRow />
-              <BlackRow />
               <ZoomRow />
               <LanguageRow />
               <TimeFormatRow />
-            </div>
-            <div className="settings-group">
-              <OpenItemsRow />
             </div>
             <div className="settings-group">
               {login?.available === false ? (
@@ -1152,13 +1112,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <div className="settings-row">
                   <span className="settings-label settings-stack">
                     {t("settings.openAtLogin")}
-                    <span className="settings-hint">
-                      {login?.elsewhere
-                        ? login.elsewhere
-                        : login?.on && !login.honoured
-                          ? t("settings.openAtLoginUnsupported")
-                          : t("settings.openAtLoginDesc")}
-                    </span>
+                    {(login?.elsewhere || (login?.on && !login.honoured)) && (
+                      <span className="settings-hint">{login.elsewhere ?? t("settings.openAtLoginUnsupported")}</span>
+                    )}
                     {login?.on && !login.honoured && <code className="settings-command">{login.command}</code>}
                   </span>
                   <button
@@ -1190,9 +1146,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 <div className="settings-row">
                   <span className="settings-label settings-stack">
                     {t("settings.startInTray")}
-                    <span className="settings-hint">
-                      {login.startInTray !== false ? t("settings.startInTrayDesc") : t("settings.startInTrayOpen")}
-                    </span>
                   </span>
                   <button
                     className="switch"
@@ -1219,6 +1172,8 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </div>
               )}
             </div>
+          </Pane>
+        <Pane id="apps" shown={pane === "apps"} title={t("settings.apps")}>
           {/* Calendar's own settings, as Apple keeps them in Calendar's Settings › General. */}
             <h2 className="settings-heading">{t("sidebar.calendar")}</h2>
             <div className="settings-group">
@@ -1238,7 +1193,8 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <ContactsSortRow />
             </div>
           </Pane>
-        {/* What Skykeep talks to, in plain sight: a statement of trust is not hidden behind a link. */}
+        {/* What Skykeep talks to and what stays here, a fact to a row in plain sight; the hosts and
+            the rest of each open in place, never behind a link to somewhere else. */}
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
             <ReachGroup onConnections={() => choose("connections")} />
           </Pane>
@@ -1252,24 +1208,8 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                 </span>
               </div>
               <div className="settings-row">
-                <span className="settings-label">{t("settings.saveDiagnosticReport")}</span>
-                <button
-                  className="quiet"
-                  aria-label={t("settings.saveDiagnosticReport")}
-                  onClick={() =>
-                    api.diagnosticsSave().then(
-                      (path) => void toastSaved(path),
-                      (e) => setError(messageOf(e)),
-                    )
-                  }
-                >
-                  {t("common.save")}
-                </button>
-              </div>
-              <div className="settings-row">
                 <span className="settings-label settings-stack">
                   {t("report.row")}
-                  <span className="settings-hint">{t("report.rowHint")}</span>
                 </span>
                 <button className="quiet" aria-label={t("report.row")} onClick={() => setReporting(true)}>
                   {t("common.open")}
@@ -1279,7 +1219,6 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <div className="settings-row">
                 <span className="settings-label settings-stack">
                   {t("settings.githubRepo")}
-                  <span className="settings-hint">{t("settings.githubRepoHint")}</span>
                 </span>
                 <a className="quiet" href="https://github.com/YashwanthKamireddi/Skykeep" target="_blank" rel="noreferrer">
                   {t("common.open")}
@@ -1323,6 +1262,66 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
   );
 }
 
+/** Apps Using iCloud, in a Mac's order: Photos, iCloud Drive, Notes, Reminders, Contacts, Calendars. */
+const SYNC_APPS: readonly SyncApp[] = ["photos", "drive", "notes", "reminders", "contacts", "calendar"];
+
+/**
+ * Apps Using iCloud, as System Settings has it on a Mac: a switch per app. Off, the app is not
+ * read from Apple and its changes wait here; on again, it syncs at once. Each tile in Home and
+ * the app's own window say so from the next report the backend sends.
+ */
+function SyncAppsGroup({ services, onError }: { services: ServiceReport[]; onError: (m: string) => void }) {
+  const { t } = useI18n();
+  const [on, setOn] = useState<Record<SyncApp, boolean> | null>(null);
+  // Read again with every report: an app turned on from its own window (its Sync Off line) is
+  // said here too.
+  const offNow = services
+    .filter((r) => r.outcome === "off")
+    .map((r) => r.service)
+    .join();
+  useEffect(() => {
+    api.syncApps().then(setOn, (e) => onError(messageOf(e)));
+  }, [onError, offNow]);
+  // What Apple doesn't offer this account has no switch, as it has no tile.
+  const shown = SYNC_APPS.filter((s) => !services.some((r) => r.service === s && r.outcome === "unavailable"));
+  const flip = (service: SyncApp) => {
+    if (!on) return;
+    const next = !on[service];
+    setOn({ ...on, [service]: next });
+    api.syncAppSet(service, next).catch((e) => {
+      setOn((now) => (now ? { ...now, [service]: !next } : now));
+      onError(messageOf(e));
+    });
+  };
+  return (
+    <>
+      <h2 className="settings-heading">{t("settings.appsUsingICloud")}</h2>
+      <div className="settings-group">
+        {shown.map((service) => {
+          const app = APPS.find((a) => a.service === service);
+          const label = t(`settings.syncApp.${service}` as Key);
+          return (
+            <div className="settings-row" key={service}>
+              {app && <img className="prefs-app-icon" src={app.icon} alt="" draggable={false} />}
+              <span className="settings-label">{label}</span>
+              <button
+                className="switch"
+                role="switch"
+                aria-checked={on?.[service] ?? false}
+                aria-label={label}
+                disabled={!on}
+                onClick={() => flip(service)}
+              >
+                <span className="switch-knob" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 /** An app's own icon, the one on its tile in Home and in the launcher. */
 const MARKS: Record<string, string> = { drivews: driveIcon, photos: photosIcon, reminders: remindersIcon, calendar: calendarIcon };
 function AppMark({ app }: { app: string }) {
@@ -1330,7 +1329,7 @@ function AppMark({ app }: { app: string }) {
   return src ? <img className="prefs-app-icon" src={src} alt="" draggable={false} /> : null;
 }
 
-type PaneId = "home" | "backup" | "computer" | "iphone" | "notifications" | "connections" | "general" | "privacy" | "updates";
+type PaneId = "home" | "backup" | "computer" | "iphone" | "notifications" | "connections" | "general" | "apps" | "privacy" | "updates";
 
 /** Each section's mark in the sidebar: one plain glyph, as a Mac's own sidebars have them. */
 const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
@@ -1338,6 +1337,7 @@ const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
   computer: Laptop,
   iphone: Smartphone,
   notifications: Bell,
+  apps: LayoutGrid,
   connections: Plug,
   general: Gear,
   privacy: ShieldCheck,
@@ -1346,7 +1346,7 @@ const TILES: Record<Exclude<PaneId, "home">, LucideIcon> = {
 
 function NavTile({ pane }: { pane: Exclude<PaneId, "home"> }) {
   const Icon = TILES[pane];
-  return <Icon className="prefs-icon" size={16} strokeWidth={1.75} aria-hidden="true" />;
+  return <Icon className="prefs-icon" {...icon("md")} aria-hidden="true" />;
 }
 
 /** One section's pane: its title, then its groups. */
@@ -1378,104 +1378,6 @@ function Pane({
 
 /** Interface language: the system's preferred language, or one chosen here. */
 
-/**
- * The look, as one choice (lib/look.ts, lib/themes.ts, docs/theming.md): Skykeep's own; Match
- * Desktop, the accent the desktop publishes (Kestrel's wallpaper colour, GNOME's, KDE's,
- * Windows'), followed live; or a theme file, a whole palette, from the themes folder (Kestrel
- * can write one too). Two rows used to ask this, Theme and Accent Colour, and it was unclear
- * how they combined. The folder is read again every two seconds while Settings is open, so a
- * theme being made shows as it is saved; what a theme's colours needed moving to read, and
- * what in it was left out, is said beneath it.
- */
-/** A theme file's note, in the reader's language. */
-const said = ({ t }: Words, n: Note) => t(`settings.themeMsg.${n.code}`, n.params ?? {});
-/**
- * Theme: the one choice of look. Skykeep's own takes the desktop's accent colour by itself where
- * the desktop has one (look.ts); a theme file brings everything else, a frosted window included
- * (frost.ts). Only what needs the person is said: a theme file gone or not readable.
- */
-/** The folder theme files are put in, in the file manager. */
-const openThemesFolder = () => import("@tauri-apps/api/core").then(({ invoke }) => invoke("themes_open"));
-
-function ThemeRow() {
-  const words = useI18n();
-  const { t } = words;
-  const [file, setFile] = useState<string | null>(storedThemeFile);
-  const [list, setList] = useState(themesFound);
-  const [openFailed, setOpenFailed] = useState<string | null>(null);
-  useEffect(() => {
-    const stop = onThemes(() => setList([...themesFound()]));
-    const unwatch = watchThemes();
-    return () => {
-      stop();
-      unwatch();
-    };
-  }, []);
-  const current = file ? list.find((f) => f.file === file) : undefined;
-  const usable = list.filter((f) => f.drawn);
-  let note: string | null = null;
-  if (openFailed) note = openFailed;
-  else if (file && !current) note = t("settings.themeMissing", { file });
-  else if (current?.parsed.error) note = said(words, current.parsed.error);
-  const choose = (v: string) => {
-    setFile(v || null);
-    chooseThemeFile(v || null);
-  };
-  return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("settings.theme")}
-        {note && <span className="settings-hint is-trouble">{note}</span>}
-      </span>
-      <button
-        className="quiet"
-        onClick={() => {
-          setOpenFailed(null);
-          openThemesFolder().catch((e) => setOpenFailed(messageOf(e)));
-        }}
-      >
-        {t("settings.themesFolder")}
-      </button>
-      <Picker
-        label={t("settings.theme")}
-        value={file ?? ""}
-        onChange={choose}
-        options={[
-          { value: "", label: t("settings.themeSkykeep") },
-          ...usable.map((f) => ({ value: f.file, label: (f.parsed.theme ?? f.drawn)!.name })),
-          ...(file && !usable.some((f) => f.file === file) ? [{ value: file, label: file }] : []),
-        ]}
-      />
-    </div>
-  );
-}
-
-/** Pure Black: in Dark, black behind everything, for OLED screens. */
-function BlackRow() {
-  const { t } = useI18n();
-  const [on, set] = useState(storedBlack);
-  return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("settings.pureBlack")}
-        <span className="settings-hint">{t("settings.pureBlackHint")}</span>
-      </span>
-      <button
-        className="switch"
-        role="switch"
-        aria-checked={on}
-        aria-label={t("settings.pureBlack")}
-        onClick={() => {
-          set(!on);
-          setBlack(!on);
-        }}
-      >
-        <span className="switch-knob" />
-      </button>
-    </div>
-  );
-}
-
 /** How large everything is drawn, in every window (lib/zoom.ts). */
 function ZoomRow() {
   const { t } = useI18n();
@@ -1486,7 +1388,6 @@ function ZoomRow() {
     <div className="settings-row">
       <span className="settings-label settings-stack">
         {t("settings.zoom")}
-        <span className="settings-hint">{t("settings.zoomHint")}</span>
       </span>
       <div className="segmented" role="group" aria-label={t("settings.zoom")}>
         <button className="segment" aria-label={t("settings.zoomOut")} disabled={at <= 0} onClick={() => stepZoom(-1)}>
@@ -1744,58 +1645,73 @@ function Hosts({ hosts }: { hosts: string[] }) {
  * client of its own that can reach nothing else.
  */
 function ReachGroup({ onConnections }: { onConnections: () => void }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const reach = useReach();
   if (!reach) return null;
   const apple = reach.apple.filter((d) => !d.endsWith(".cn"));
+  // A count of the servers a list of hosts names, or None: the hosts themselves behind the row.
+  const servers = (hosts: string[]) => (hosts.length === 0 ? t("common.none") : t(`settings.serverCount${plural(hosts.length)}`, { count: hosts.length }));
   return (
     <>
       <h2 className="settings-heading">{t("settings.whatSkykeepTalksTo")}</h2>
-      <section className="settings-group settings-reach" aria-label={t("settings.whatSkykeepTalksTo")}>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.apple")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            <Hosts hosts={apple} /> {t("settings.appleReachDesc")}
-          </span>
-        </div>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.calendarAccounts")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            {reach.accounts.length === 0 ? t("settings.noCalendarAccounts") : <Hosts hosts={reach.accounts} />}
-          </span>
-        </div>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.calendarSubscriptions")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            {reach.subscribed.length === 0 ? t("settings.noCalendarSubscriptions") : <Hosts hosts={reach.subscribed} />}
-          </span>
-        </div>
-        <div className="settings-row is-stacked">
-          <span className="settings-label">{t("settings.updates")}</span>
-          <span className="settings-hint settings-hint-wrap">
-            {reach.updates.length === 0 ? (
-              t("settings.noUpdatesReach")
-            ) : (
-              <>
-                <Hosts hosts={reach.updates} />, {t("settings.githubUpdatesReachDesc")}
-              </>
-            )}
-          </span>
-        </div>
+      <section className="settings-group settings-reach settings-facts" aria-label={t("settings.whatSkykeepTalksTo")}>
+        <Fact label={t("settings.apple")} value={t("settings.reachIcloud")}>
+          <Hosts hosts={apple} /> {t("settings.appleReachDesc")}
+        </Fact>
+        <Fact label={t("settings.calendarAccounts")} value={servers(reach.accounts)}>
+          {reach.accounts.length > 0 && <Hosts hosts={reach.accounts} />}
+        </Fact>
+        <Fact label={t("settings.calendarSubscriptions")} value={servers(reach.subscribed)}>
+          {reach.subscribed.length > 0 && <Hosts hosts={reach.subscribed} />}
+        </Fact>
+        <Fact label={t("settings.updates")} value={reach.updates.length === 0 ? t("common.none") : t("settings.reachGithub")}>
+          {reach.updates.length > 0 && (
+            <>
+              <Hosts hosts={reach.updates} />, {t("settings.githubUpdatesReachDesc")}
+            </>
+          )}
+        </Fact>
         {reach.iphone.length > 0 && (
-          <div className="settings-row is-stacked">
-            <span className="settings-label">{t("settings.iphoneIcons")}</span>
-            <span className="settings-hint settings-hint-wrap">
-              <Hosts hosts={reach.iphone} />, {t("settings.iphoneIconsReachDesc")}
-            </span>
-          </div>
+          <Fact label={t("settings.iphoneIcons")} value={t("settings.reachAppStore")}>
+            <Hosts hosts={reach.iphone} />, {t("settings.iphoneIconsReachDesc")}
+          </Fact>
         )}
         <AppsReachRow onOpen={onConnections} />
+      </section>
+      <h2 className="settings-heading">{t("settings.yourData")}</h2>
+      <section className="settings-group settings-facts" aria-label={t("settings.yourData")}>
+        <Fact label={t("settings.yourCopy")} value={t("settings.onThisComputer")} />
+        <Fact label={t("settings.applePassword")} value={t("settings.neverSent")}>
+          {t("settings.passwordDetail")}
+        </Fact>
+        <Fact label={t("settings.analytics")} value={t("common.none")} />
+        <Fact label={t("settings.skykeepServers")} value={t("common.none")} />
       </section>
     </>
   );
 }
 
+/**
+ * One fact on the Privacy pane, as Apple's privacy screens say one: a label and the fact in a
+ * word or two. Where there is more to it (the hosts, what is sent), that is behind the row,
+ * closed, as a disclosure: the pane reads at a glance and every word of it is still there.
+ */
+function Fact({ label, value, action, children }: { label: string; value: string; action?: React.ReactNode; children?: React.ReactNode }) {
+  const row = (
+    <>
+      <span className="settings-label">{label}</span>
+      <span className="settings-value">{value}</span>
+      {action}
+    </>
+  );
+  if (!children) return <div className="settings-row">{row}</div>;
+  return (
+    <details className="settings-fact">
+      <summary className="settings-row">{row}</summary>
+      <p className="settings-fact-body">{children}</p>
+    </details>
+  );
+}
 
 /**
  * The apps on this computer that use iCloud through Skykeep (Settings › Connections), in the
@@ -1815,22 +1731,24 @@ function AppsReachRow({ onOpen }: { onOpen: () => void }) {
     };
   }, []);
   const live = (list ?? []).filter((c) => c.removedAt === null).map((c) => c.name);
+  const open = (
+    <button
+      className="quiet"
+      onClick={(e) => {
+        // Open goes to Connections; it doesn't open the row it sits in.
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {t("common.open")}
+    </button>
+  );
+  const value = list === null ? "" : live.length === 0 ? t("common.none") : new Intl.ListFormat(lang, { type: "conjunction" }).format(live);
   return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("connections.privacy.label")}
-        <span className="settings-hint settings-hint-wrap">
-          {list === null
-            ? ""
-            : live.length === 0
-              ? t("connections.privacy.none")
-              : t("connections.privacy.some", { names: new Intl.ListFormat(lang, { type: "conjunction" }).format(live) })}
-        </span>
-      </span>
-      <button className="quiet" onClick={onOpen}>
-        {t("common.open")}
-      </button>
-    </div>
+    <Fact label={t("connections.privacy.label")} value={value} action={open}>
+      {live.length > 0 && t("connections.privacy.detail")}
+    </Fact>
   );
 }
 
@@ -1847,7 +1765,8 @@ function UpdatesGroup() {
   const [status, setStatus] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
   if (!status) return null;
-  const here = status.install === "here";
+  // A .deb or .rpm copy checks as one that updates itself does; what it finds it downloads by hand.
+  const here = status.install === "here" || status.install === "download";
   const elsewhere: Record<string, string> = {
     packageManager: t("settings.packageManagerUpdate"),
     flatpak: t("settings.flatpakUpdate"),
@@ -1901,7 +1820,6 @@ function UpdatesGroup() {
             <div className="settings-row">
               <span className="settings-label settings-stack">
                 {t("settings.checkUpdatesAuto")}
-                <span className="settings-hint">{t("settings.checkUpdatesAutoHint")}</span>
               </span>
               <button
                 className="switch"
@@ -1921,7 +1839,11 @@ function UpdatesGroup() {
               <span className={`settings-label settings-hint settings-hint-wrap${trouble ? " is-trouble" : ""}`} aria-live="polite">
                 {line}
               </span>
-              {offered ? (
+              {offered && status.install === "download" ? (
+                <button className="quiet" onClick={() => void api.updateOpenRelease().catch(() => {})}>
+                  {t("ui.download")}
+                </button>
+              ) : offered ? (
                 <button className="quiet" onClick={() => void api.updateApply().catch(() => {})}>
                   {t("settings.updateAndRestart")}
                 </button>
@@ -1946,53 +1868,6 @@ function UpdatesGroup() {
         )}
       </section>
     </>
-  );
-}
-
-/**
- * Open Items: how Drive's files and folders and Photos' photos open (lib/clicks). Automatic is
- * offered only where the desktop has the setting to follow (File Explorer, Plasma); elsewhere
- * it is a double-click, shown as Double-Click.
- */
-function OpenItemsRow() {
-  const { t } = useI18n();
-  const [chosen, setChosen] = useState<OpenWith>(storedOpenWith);
-  const [system, setSystem] = useState(systemSingleClick);
-  useEffect(
-    () =>
-      onClicks(() => {
-        setChosen(storedOpenWith());
-        setSystem(systemSingleClick());
-      }),
-    [],
-  );
-  const shown: OpenWith = chosen === "auto" && system === null ? "double" : chosen;
-  const single = shown === "single" || (shown === "auto" && system === true);
-  const hint =
-    shown !== "auto"
-      ? t(single ? "settings.openItemsSingle" : "settings.openItemsDouble")
-      : systemName() === "windows"
-        ? t(single ? "settings.openItemsExplorerSingle" : "settings.openItemsExplorerDouble")
-        : t(single ? "settings.openItemsPlasmaSingle" : "settings.openItemsPlasmaDouble");
-  const choose = (next: OpenWith) => {
-    setChosen(next);
-    setOpenWith(next);
-  };
-  const options: OpenWith[] = system === null ? ["single", "double"] : ["auto", "single", "double"];
-  return (
-    <div className="settings-row">
-      <span className="settings-label settings-stack">
-        {t("settings.openItems")}
-        <span className="settings-hint">{hint}</span>
-      </span>
-      <div className="segmented" role="group" aria-label={t("settings.openItems")}>
-        {options.map((o) => (
-          <button key={o} className="segment" aria-pressed={shown === o} onClick={() => choose(o)}>
-            {t(o === "auto" ? "settings.auto" : o === "single" ? "settings.singleClick" : "settings.doubleClick")}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

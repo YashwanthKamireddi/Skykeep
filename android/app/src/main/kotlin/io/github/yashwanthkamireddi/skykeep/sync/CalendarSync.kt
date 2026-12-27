@@ -22,6 +22,7 @@ import uniffi.quince_mobile.CalendarWindow
 import uniffi.quince_mobile.ChangeKind
 import uniffi.quince_mobile.CalendarSent
 import uniffi.quince_mobile.Ev
+import uniffi.quince_mobile.EventScope
 import uniffi.quince_mobile.PhoneEvent
 import uniffi.quince_mobile.SendState
 import uniffi.quince_mobile.RepeatRead
@@ -57,9 +58,10 @@ object CalendarSync {
 
   /**
    * How rows are written here (SYNC_DATA3): an older one is rewritten from iCloud on the next
-   * sync. 3 = the base keeps the event's link (url), so an edit here leaves it as iCloud has it.
+   * sync. 3 = the base keeps the event's link (url), so an edit here leaves it as iCloud has it;
+   * 4 = the event's iCloud alerts are its alarms here.
    */
-  private const val FORMAT = "3"
+  private const val FORMAT = "4"
 
   /** The span read: a month back and a year ahead, both days included, in the phone's zone. */
   fun span(today: LocalDate = LocalDate.now()): Pair<String, String> =
@@ -111,7 +113,7 @@ object CalendarSync {
       arrayOf(
         Events._ID, Events._SYNC_ID, Events.SYNC_DATA2, Events.DELETED, Events.CALENDAR_ID, Events.TITLE,
         Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTSTART, Events.DTEND, Events.DURATION,
-        Events.ALL_DAY, Events.EVENT_TIMEZONE, Events.RRULE, Events.SYNC_DATA5,
+        Events.ALL_DAY, Events.EVENT_TIMEZONE, Events.RRULE, Events.SYNC_DATA5, Events.SYNC_DATA6,
       ),
       "${Events.ACCOUNT_TYPE}=? AND ${Events.ACCOUNT_NAME}=? AND (${Events.DIRTY}=1 OR ${Events.DELETED}=1)",
       arrayOf(account.type, account.name), null,
@@ -125,6 +127,9 @@ object CalendarSync {
         val baseHasUrl = baseJson == null || runCatching { JSONObject(baseJson).has("url") }.getOrDefault(false)
         val deleted = c.getInt(3) != 0
         val made = c.getString(14) == MADE_HERE
+        // What an edit in Skykeep's Calendar set beyond the columns: alerts, a repeat, the scope.
+        val extras = EventExtras.parse(c.getString(15))
+        val scope = if (extras.future) EventScope.FUTURE else null
         val calendar = guidOf[c.getLong(4)]
         fun ev(guid: String) = Ev(
           guid = guid, calendarGuid = calendar ?: "", title = c.getString(5) ?: "",
@@ -133,8 +138,8 @@ object CalendarSync {
           // The link has no place on the phone: as the base had it.
           url = base?.url, etag = base?.etag,
         ).let { e -> times(e, c.getLong(8), if (c.isNull(9)) null else c.getLong(9), c.getString(10)) }
-        fun change(kind: ChangeKind, guid: String, event: Ev?, was: Ev?, repeat: uniffi.quince_mobile.Repeat? = null) =
-          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl))
+        fun change(kind: ChangeKind, guid: String, event: Ev?, was: Ev?, repeat: uniffi.quince_mobile.Repeat? = null, repeatChanged: Boolean = false, alerts: List<Int>? = extras.alerts) =
+          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope))
         /** A new event sent as `guid`: its repeat read the way the engine reads an .ics rule. */
         fun create(guid: String) {
           val read = c.getString(13)?.takeIf { it.isNotBlank() }?.let { rule ->
@@ -144,8 +149,20 @@ object CalendarSync {
           if (read is RepeatRead.Refused) {
             refused += rowId to words.getString(R.string.sync_event_repeat_refused, read.reason)
           } else {
-            changes += change(ChangeKind.CREATE, guid, ev(guid), null, (read as? RepeatRead.Repeats)?.repeat)
+            // Its alerts as set in Skykeep, else those another app gave it here; none leaves
+            // iCloud's default alerts to it.
+            val alerts = extras.alerts ?: alertsOf(cr, rowId).takeIf { it.isNotEmpty() }
+            changes += change(ChangeKind.CREATE, guid, ev(guid), null, (read as? RepeatRead.Repeats)?.repeat, alerts = alerts)
           }
+        }
+        /** An edit: with its repeat, when Skykeep's Calendar set one, read as an .ics rule is. */
+        fun update(guid: String) {
+          val rule = extras.repeat
+          if (rule == null) { changes += change(ChangeKind.UPDATE, guid, ev(guid), base); return }
+          val e = ev(guid)
+          val read = rule.takeIf { it.isNotBlank() }?.let { readRepeat(it, e.startsAt, e.allDay, e.timezone, ZoneId.systemDefault().id) }
+          if (read is RepeatRead.Refused) refused += rowId to words.getString(R.string.sync_event_repeat_refused, read.reason)
+          else changes += change(ChangeKind.UPDATE, guid, e, base, (read as? RepeatRead.Repeats)?.repeat, repeatChanged = true)
         }
         when {
           deleted && sync == null -> dropped += rowId
@@ -170,7 +187,7 @@ object CalendarSync {
             )
             create(guid)
           }
-          else -> changes += change(ChangeKind.UPDATE, sync, ev(sync), base)
+          else -> update(sync)
         }
       }
     }
@@ -241,6 +258,7 @@ object CalendarSync {
       ContentValues().apply {
         put(Events.DIRTY, 0)
         putNull(Events.SYNC_DATA1)
+        putNull(Events.SYNC_DATA6)
         if (kept != null) put(Events.SYNC_DATA4, kept) else putNull(Events.SYNC_DATA4)
       },
       "${Events._ID}=?", arrayOf(rowId.toString()),
@@ -261,10 +279,32 @@ object CalendarSync {
   private fun restore(cr: ContentResolver, account: Account, rowId: Long) {
     cr.update(
       Events.CONTENT_URI.asAdapter(account),
-      ContentValues().apply { put(Events.DIRTY, 0); put(Events.DELETED, 0); putNull(Events.SYNC_DATA1) },
+      ContentValues().apply { put(Events.DIRTY, 0); put(Events.DELETED, 0); putNull(Events.SYNC_DATA1); putNull(Events.SYNC_DATA6) },
       "${Events._ID}=?", arrayOf(rowId.toString()),
     )
   }
+
+  /**
+   * An event's alarm rows replaced by `alerts` (minutes before its start, an all-day event's from
+   * its day's midnight, as both Apple and Android count them): the event's old rows deleted
+   * (`eventId`), or, for an event inserted in the same batch, its new id taken from operation
+   * `back`. Written as the sync adapter, so the event isn't marked changed here.
+   */
+  internal fun alertOps(a: Account, eventId: Long?, back: Int?, alerts: List<Int>): List<ContentProviderOperation> = buildList {
+    if (eventId != null) add(ContentProviderOperation.newDelete(CalendarContract.Reminders.CONTENT_URI.asAdapter(a)).withSelection("${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(eventId.toString())).build())
+    for (m in alerts.distinct()) {
+      val op = ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI.asAdapter(a))
+        .withValue(CalendarContract.Reminders.MINUTES, m).withValue(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+      add((if (back != null) op.withValueBackReference(CalendarContract.Reminders.EVENT_ID, back) else op.withValue(CalendarContract.Reminders.EVENT_ID, eventId)).build())
+    }
+  }
+
+  /** The alerts Android holds for an event row: minutes before its start, as Apple counts them. */
+  private fun alertsOf(cr: ContentResolver, rowId: Long): List<Int> =
+    cr.query(
+      CalendarContract.Reminders.CONTENT_URI, arrayOf(CalendarContract.Reminders.MINUTES),
+      "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(rowId.toString()), null,
+    )?.use { c -> buildList { while (c.moveToNext()) add(c.getInt(0)) } }?.distinct()?.sortedDescending() ?: emptyList()
 
   private fun removeRow(cr: ContentResolver, account: Account, rowId: Long) {
     cr.delete(Events.CONTENT_URI.asAdapter(account), "${Events._ID}=?", arrayOf(rowId.toString()))
@@ -319,6 +359,10 @@ object CalendarSync {
       if (have != null && have.etag != null && have.etag == e.etag && have.format == FORMAT) { unchanged++; continue }
       if (ops.size > 300) flush()
       val values = values(e, calendarId)
+      // Its iCloud alerts as its alarms, where Apple's answer said them; else left as they are.
+      val alerts = window.alerts[e.guid]?.map { it.toInt() }
+      if (alerts != null) values.put(Events.HAS_ALARM, if (alerts.isEmpty()) 0 else 1)
+      val at = ops.size
       ops += if (have == null) {
         added++
         ContentProviderOperation.newInsert(Events.CONTENT_URI.asAdapter(account)).withValues(values).build()
@@ -327,6 +371,7 @@ object CalendarSync {
         ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(account))
           .withSelection("${Events._ID}=?", arrayOf(have.id.toString())).withValues(values).build()
       }
+      if (alerts != null) ops += alertOps(account, have?.id, if (have == null) at else null, alerts)
     }
     // Gone from iCloud: those in the span that iCloud did not send (never one waiting to be
     // sent). Outside it, left alone. Far fewer than here at once is held until confirmed.
@@ -391,6 +436,7 @@ object CalendarSync {
     putNull(Events.SYNC_DATA4)
     // In iCloud now (it came back from it): no longer one made here and waiting.
     putNull(Events.SYNC_DATA5)
+    putNull(Events.SYNC_DATA6)
     put(Events.TITLE, e.title)
     put(Events.EVENT_LOCATION, e.location)
     put(Events.DESCRIPTION, e.notes)
@@ -424,7 +470,7 @@ object CalendarSync {
     put("url", e.url ?: JSONObject.NULL)
   }.toString()
 
-  private fun evFromJson(s: String): Ev? = runCatching {
+  internal fun evFromJson(s: String): Ev? = runCatching {
     val o = JSONObject(s)
     fun str(k: String) = if (o.isNull(k)) null else o.optString(k)
     Ev(

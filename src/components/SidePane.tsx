@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PanelLeft } from "lucide-react";
+import { icon } from "./icon";
 import { modalOpen } from "../lib/screen";
 import { useI18n } from "../lib/i18n";
 
@@ -184,7 +185,7 @@ export function useSidePane(app: string | null) {
         title={`${label} (F9)`}
         onClick={toggle}
       >
-        <PanelLeft size={17} strokeWidth={2} aria-hidden="true" />
+        <PanelLeft {...icon("md")} aria-hidden="true" />
       </button>
     ) : null,
   };

@@ -3,10 +3,6 @@
     <string name="send_to_iphone">An iPhone senden</string>
     <string name="widget_reminders_name">Erinnerungen</string>
     <string name="widget_reminders_description">iCloud-Erinnerungen auf dem Home-Bildschirm ansehen, erledigen und hinzufügen</string>
-    <string name="widget_quick_add_name">Schnelle Erinnerung</string>
-    <string name="widget_quick_add_description">Mit einem Tippen eine iCloud-Erinnerung hinzufügen und sehen, wie viele offen sind</string>
-    <string name="widget_agenda_name">Agenda</string>
-    <string name="widget_agenda_description">Anstehende Ereignisse aus deinen synchronisierten iCloud-Kalendern</string>
 
     <string name="app_notes">Notizen</string>
     <string name="app_reminders">Erinnerungen</string>
@@ -16,24 +12,24 @@
     <string name="app_contacts">Kontakte</string>
     <string name="icloud_drive">iCloud Drive</string>
     <string name="recently_deleted">Zuletzt gelöscht</string>
-    <string name="home">Übersicht</string>
 
     <string name="action_cancel">Abbrechen</string>
     <string name="action_delete">Löschen</string>
     <string name="action_done">Fertig</string>
     <string name="action_try_again">Erneut versuchen</string>
     <string name="action_discard">Verwerfen</string>
-    <string name="action_open">Öffnen</string>
     <string name="action_save">Speichern</string>
     <string name="action_add">Hinzufügen</string>
     <string name="action_remove">Entfernen</string>
     <string name="action_undo">Widerrufen</string>
     <string name="action_edit">Bearbeiten</string>
     <string name="action_search">Suchen</string>
-    <string name="shortcut_search_notes">Notizen durchsuchen</string>
+    <string name="search_recent">Letzte Suchen</string>
+    <string name="search_clear">Löschen</string>
+    <string name="search_show_all">Alle anzeigen</string>
+    <string name="search_show_less">Weniger anzeigen</string>
     <string name="action_back">Zurück</string>
     <string name="action_close">Schließen</string>
-    <string name="action_continue">Weiter</string>
     <string name="action_not_now">Nicht jetzt</string>
     <string name="action_ok">OK</string>
     <string name="action_allow">Erlauben</string>
@@ -41,18 +37,21 @@
     <string name="action_rename">Umbenennen</string>
     <string name="action_sync_now">Jetzt synchronisieren</string>
     <string name="settings">Einstellungen</string>
+    <string name="account_title">Account</string>
+    <string name="account_needs_you">Braucht deine Aufmerksamkeit</string>
+    <string name="account_phone_apps">In den Apps dieses Telefons</string>
+    <string name="status_offline">Offline</string>
     <string name="new_folder">Neuer Ordner</string>
 
     <string name="day_today">Heute</string>
     <string name="day_tomorrow">Morgen</string>
     <string name="day_yesterday">Gestern</string>
-    <string name="all_day">Ganztägig</string>
 
     <!-- Home, setup, sign-in and settings -->
     <string name="main_sentences">%1$s %2$s</string>
 
     <string name="setup_welcome_title">Dein iCloud auf Android</string>
-    <string name="setup_welcome_lede">Erinnerungen, Notizen, Fotos und iCloud Drive in Skykeep, deine Kontakte und Kalender in den eigenen Apps dieses Telefons. Alles in beide Richtungen mit deinem iPhone, iPad und Mac synchron.</string>
+    <string name="setup_welcome_lede">Notizen, Erinnerungen, Kalender, Kontakte, Fotos und iCloud Drive in Skykeep, deine Kontakte und Kalender auch in den eigenen Apps dieses Telefons. Alles in beide Richtungen mit deinem iPhone, iPad und Mac synchron.</string>
     <string name="setup_fact_offline">Funktioniert offline. Alles öffnet sich von diesem Telefon, und Änderungen werden gesendet, sobald du wieder online bist.</string>
     <string name="setup_fact_private">Deine Daten gehen nur an Apple. Kein Skykeep-Account, keine Werbung, kein Tracking.</string>
     <string name="setup_fact_free">Kostenlos und Open Source, von einem unabhängigen Entwickler. Nicht von Apple und ohne Verbindung zu Apple.</string>
@@ -74,8 +73,8 @@
     <string name="signin_hide">Ausblenden</string>
     <string name="signin_show">Anzeigen</string>
     <string name="signin_sign_in">Anmelden</string>
-    <string name="signin_forgot">Passwort vergessen? (öffnet Apples Seite)</string>
-    <string name="signin_how_title">Was mit deinem Passwort passiert</string>
+    <string name="signin_forgot">Passwort vergessen?</string>
+    <string name="signin_how_title">Wie Skykeep deine Privatsphäre schützt</string>
     <string name="signin_how_body">Skykeep meldet sich so an wie Apples eigene Anmeldung (SRP): Es beweist Apple dein Passwort, ohne es zu senden. Damit du angemeldet bleibst, bewahrt es Passwort und Sitzung versiegelt mit einem Schlüssel im Android Keystore dieses Telefons auf, ausgenommen von Backups, und löscht beides, wenn du dich abmeldest. Dein Passwort und deine Daten gehen nur an Apple.</string>
     <string name="signin_not_apple">Skykeep ist nicht von Apple und steht in keiner Verbindung zu Apple.</string>
     <string name="signin_code_title">Code eingeben</string>
@@ -106,8 +105,6 @@
     <string name="main_battery_settings">Akku-Einstellungen</string>
     <string name="main_how_on">So geht’s bei %1$s</string>
     <string name="main_drive_used">%1$s von %2$s belegt</string>
-    <string name="main_drive_files_open">Dateien öffnen sich, wenn du sie brauchst</string>
-    <string name="main_drive_files_app">Auch in der App „Dateien“</string>
     <string name="main_your_data">Deine Daten</string>
     <string name="main_adp_waiting">Sieh auf deinem iPhone, iPad oder Mac nach und erlaube Skykeep. %1$s wird synchronisiert, sobald du das tust.</string>
     <string name="main_adp_web_off">Der erweiterte Datenschutz ist aktiv und „Auf iCloud-Daten im Web zugreifen“ ist ausgeschaltet. Schalte es in den iCloud-Einstellungen auf deinem iPhone ein, um hier zu synchronisieren.</string>
@@ -124,11 +121,9 @@
     <string name="main_up_to_date">Aktuell · %1$s</string>
     <string name="main_sign_in_again">Erneut anmelden</string>
     <string name="main_will_try_again">Neuer Versuch folgt</string>
+    <string name="main_sync_off">Synchronisierung aus</string>
+    <string name="main_turn_on">Einschalten</string>
     <string name="main_just_now">gerade eben</string>
-    <string name="main_first_sync">Die erste Synchronisierung kann etwas dauern. Du kannst dein Telefon weiter nutzen.</string>
-    <string name="main_paused_detail">Was auf diesem Telefon ist, bleibt, und Änderungen, die du hier machst, warten auf das Senden.</string>
-    <string name="main_paused_detail_last">Was auf diesem Telefon ist, bleibt, und Änderungen, die du hier machst, warten auf das Senden. Zuletzt synchronisiert: %1$s.</string>
-    <string name="main_sign_in_expired">Deine Apple-Anmeldung ist abgelaufen. Nichts geht verloren, und Änderungen, die auf das Senden warten, bleiben erhalten.</string>
     <string name="main_no_answer">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut.</string>
     <string name="main_no_answer_last">Apple hat nicht geantwortet. Skykeep versucht es von selbst erneut. Zuletzt synchronisiert: %1$s.</string>
     <string name="main_try_again_own">Skykeep versucht es von selbst erneut.</string>
@@ -141,7 +136,6 @@
     <item quantity="one">%1$d Ereignis ist nur auf diesem Telefon.</item>
     <item quantity="other">%1$d Ereignisse sind nur auf diesem Telefon.</item>
     </plurals>
-    <string name="main_contacts_lede">Deine iCloud-Kontakte sind in der App „Kontakte“ dieses Telefons, unter Skykeep. Ändere sie dort, und die Änderung erreicht iCloud und deine anderen Geräte.</string>
     <string name="main_sync_contacts">Kontakte synchronisieren</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="one">%1$d Kontakt auf diesem Telefon</item>
@@ -149,16 +143,11 @@
     </plurals>
     <string name="main_contacts_new_account">Neue Kontakte landen eventuell in einem anderen Account. Wähle in deiner Kontakte-App Skykeep als Speicherort für neue Kontakte, damit sie iCloud erreichen.</string>
     <string name="main_open_contacts">Kontakte öffnen</string>
-    <string name="main_calendar_lede">Deine iCloud-Kalender sind in der App „Kalender“ dieses Telefons. Ereignisse, die du dort hinzufügst oder änderst, erreichen iCloud und deine anderen Geräte.</string>
     <string name="main_sync_calendars">Kalender synchronisieren</string>
-    <string name="main_calendar_range">Einen Monat zurück und ein Jahr voraus</string>
     <string name="main_shown_on_phone">Auf diesem Telefon angezeigt</string>
     <string name="main_read_only">Nur lesen</string>
-    <string name="main_calendar_footer">Welche Kalender angezeigt werden, legst du hier für dieses Telefon fest. Die Farben kommen aus iCloud.</string>
     <string name="main_open_calendar">Kalender öffnen</string>
     <string name="main_back_up_photos">Fotos sichern</string>
-    <string name="main_back_up_all_detail">Jedes Foto und Video auf diesem Telefon geht an iCloud-Fotos, und jedes neue, sobald du es aufnimmst.</string>
-    <string name="main_back_up_new_detail">Fotos und Videos, die du ab jetzt mit diesem Telefon aufnimmst, gehen an iCloud-Fotos.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="one">%1$d Foto oder Video muss noch gesichert werden.</item>
     <item quantity="other">Etwa %1$d Fotos und Videos müssen noch gesichert werden.</item>
@@ -166,8 +155,6 @@
     <string name="main_back_up_existing">Fotos sichern, die schon auf diesem Telefon sind</string>
     <string name="keep_section">Kopien auf diesem Telefon</string>
     <string name="keep_photos">Fotos und Videos</string>
-    <string name="keep_photos_detail">Jedes Original in Pictures/Skykeep, wo deine Galerie und andere Apps es finden.</string>
-    <string name="keep_drive_detail">Jede Datei in Download/Skykeep, in ihren Ordnern, aktualisiert, wenn sie sich in iCloud ändert.</string>
     <string name="keep_footer">Kopien werden über WLAN erstellt und belegen Speicher auf diesem Telefon. Wird etwas in iCloud gelöscht, bleibt seine Kopie hier; eine Kopie, die du löschst, kommt erst wieder, wenn du dies aus- und wieder einschaltest.</string>
     <string name="keep_full">Pausiert: Dieses Telefon ist fast voll.</string>
     <plurals name="keep_photos_progress">
@@ -175,9 +162,7 @@
         <item quantity="other">%1$d von %2$d Fotos kopiert</item>
     </plurals>
     <string name="main_mobile_data">Mobile Daten verwenden</string>
-    <string name="main_mobile_data_detail">Aus: Fotos warten auf WLAN.</string>
     <string name="main_while_charging">Nur beim Laden</string>
-    <string name="main_while_charging_detail">Fotos warten, bis dieses Telefon lädt.</string>
     <string name="main_back_up_existing_title">Die Fotos sichern, die schon auf diesem Telefon sind?</string>
     <string name="main_back_up_existing_body">Sie gehen nach und nach an iCloud-Fotos, die ältesten zuerst, über WLAN, außer du erlaubst mobile Daten. Fotos, die iCloud schon hat, werden nicht erneut hochgeladen.</string>
     <string name="main_back_up_all">Alle sichern</string>
@@ -188,7 +173,6 @@
     <string name="main_every_6_hours">Etwa alle 6 Stunden</string>
     <string name="main_every_12_hours">Etwa alle 12 Stunden</string>
     <string name="main_once_a_day">Etwa einmal am Tag</string>
-    <string name="main_sync_footer">Android wählt den genauen Zeitpunkt, um Akku zu sparen. Eine Änderung auf diesem Telefon wird sofort gesendet, egal was hier eingestellt ist.</string>
     <string name="main_section_privacy">Datenschutz</string>
     <string name="main_privacy_body">Skykeep spricht nur mit Apple und etwa einmal am Tag mit GitHub, um zu sehen, ob es ein neueres Skykeep gibt (dabei wird nichts über dich gesendet). Kein Skykeep-Account, keine Werbung, keine Analysen, keine Absturzberichte. Es meldet sich so an wie Apples eigene Anmeldung (SRP) und beweist Apple dein Passwort, ohne es zu senden. Damit du angemeldet bleibst, bewahrt es Passwort und Sitzung versiegelt mit einem Schlüssel im Android Keystore dieses Telefons auf, ausgenommen von Backups, und löscht beides, wenn du dich abmeldest. Deine Mediathek liegt im eigenen Speicher dieser App auf diesem Telefon.</string>
     <string name="main_section_about">Über Skykeep</string>
@@ -211,8 +195,6 @@
     <string name="notsent_footer">iCloud hat diese nicht angenommen. „Erneut versuchen“ sendet eine so, wie du sie gemacht hast; „Verwerfen“ behält, was in iCloud ist.</string>
 
     <string name="licences_title">Open-Source-Lizenzen</string>
-    <string name="licences_short">Lizenzen</string>
-    <string name="licences_lede">Skykeep ist freie Software unter der GPL-3.0. Es baut auf den folgenden Werken auf, jedes unter seiner eigenen Lizenz.</string>
     <string name="licences_engine">Engine: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
     <string name="licences_font">Schrift: %1$s</string>
@@ -223,7 +205,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">Notizen konnten nicht gelesen werden.</string>
     <string name="notes_not_saved">Diese Notiz konnte nicht gesichert werden.</string>
-    <string name="notes_folders">Ordner</string>
     <string name="notes_new_note">Neue Notiz</string>
     <string name="notes_folder_options">Ordneroptionen</string>
     <string name="notes_rename_folder">Ordner umbenennen</string>
@@ -266,6 +247,22 @@
     <string name="notes_no_browser">Keine App auf diesem Telefon öffnet Webseiten.</string>
     <string name="notes_table">Tabelle</string>
     <string name="notes_table_opens_elsewhere">Öffnet sich in Notizen auf einem iPhone, iPad oder Mac</string>
+    <string name="notes_format">Format</string>
+    <string name="notes_style_title">Titel</string>
+    <string name="notes_style_heading">Überschrift</string>
+    <string name="notes_style_subheading">Unterüberschrift</string>
+    <string name="notes_style_body">Textkörper</string>
+    <string name="notes_style_mono">Nichtproportional</string>
+    <string name="notes_list_bulleted">Aufzählungsliste</string>
+    <string name="notes_list_dashed">Strichliste</string>
+    <string name="notes_list_numbered">Nummerierte Liste</string>
+    <string name="notes_checklist">Checkliste</string>
+    <string name="notes_bold">Fett</string>
+    <string name="notes_italic">Kursiv</string>
+    <string name="notes_underline">Unterstrichen</string>
+    <string name="notes_strikethrough">Durchgestrichen</string>
+    <string name="notes_indent">Einzug vergrößern</string>
+    <string name="notes_outdent">Einzug verkleinern</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">Erinnerungen konnten nicht gelesen werden.</string>
@@ -327,21 +324,33 @@
     <string name="drive_unreadable">iCloud Drive konnte nicht gelesen werden.</string>
     <string name="drive_no_app_ext">Keine App auf diesem Telefon öffnet %1$s-Dateien.</string>
     <string name="drive_no_app_kind">Keine App auf diesem Telefon öffnet diese Art von Datei.</string>
-    <string name="drive_untitled">Ohne Titel</string>
-    <string name="drive_upload_failed">„%1$s“ konnte nicht hochgeladen werden.</string>
     <string name="drive_upload">Hochladen</string>
     <string name="drive_uploading">Wird hochgeladen</string>
+    <string name="drive_uploaded">In iCloud Drive hochgeladen</string>
+    <string name="drive_uploading_one">Wird in iCloud Drive hochgeladen</string>
+    <string name="drive_uploading_progress">%1$d von %2$d wird in iCloud Drive hochgeladen</string>
+    <string name="drive_not_uploaded">Nicht hochgeladen</string>
+    <string name="drive_view_options">Darstellungsoptionen</string>
+    <string name="drive_view_list">Liste</string>
+    <string name="drive_view_icons">Symbole</string>
+    <string name="drive_sort_name">Name</string>
+    <string name="drive_sort_date">Datum</string>
+    <string name="drive_sort_size">Größe</string>
+    <string name="drive_sort_kind">Art</string>
+    <string name="drive_move">Bewegen</string>
+    <string name="drive_download">Laden</string>
+    <string name="drive_move_failed">Das Bewegen von „%1$s“ hat iCloud nicht erreicht.</string>
+    <string name="drive_download_failed">„%1$s“ konnte nicht geladen werden.</string>
     <plurals name="drive_items">
     <item quantity="one">%1$d Objekt</item>
     <item quantity="other">%1$d Objekte</item>
     </plurals>
-    <string name="drive_no_results">Keine Ergebnisse für „%1$s“</string>
+    <string name="search_no_results">Keine Ergebnisse für „%1$s“</string>
     <string name="drive_empty_folder">Dieser Ordner ist leer</string>
     <string name="drive_delete_failed">„%1$s“ konnte in iCloud nicht gelöscht werden.</string>
     <string name="drive_rename_failed">„%1$s“ konnte in iCloud nicht umbenannt werden.</string>
     <string name="drive_make_failed">„%1$s“ konnte nicht in iCloud angelegt werden.</string>
     <string name="drive_storage_used">%1$s von %2$s belegt</string>
-    <string name="drive_more_for">Mehr für „%1$s“</string>
     <string name="drive_name">Name</string>
 
     <!-- Photos, Send to iPhone and updates -->
@@ -439,8 +448,6 @@
     <string name="share_sent">An dein iPhone gesendet</string>
     <string name="share_nothing_could_be_sent">Nichts konnte gesendet werden</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Uploads und Downloads</string>
-    <string name="share_channel_description">An dein iPhone gesendete Dateien und wie es lief</string>
     <string name="share_uploading_one">Wird in iCloud-Fotos hochgeladen</string>
     <string name="share_uploading_progress">%1$d von %2$d wird in iCloud-Fotos hochgeladen</string>
     <string name="share_sending_one">Wird an dein iPhone gesendet</string>
@@ -509,38 +516,15 @@
     <string name="widget_list_scheduled">Geplant</string>
     <string name="widget_list_flagged">Markiert</string>
     <string name="widget_day_and_time">%1$s, %2$s</string>
-    <string name="widget_event_no_title">(Kein Titel)</string>
     <string name="widget_new_reminder">Neue Erinnerung</string>
     <string name="widget_untitled_reminder">Neue Erinnerung</string>
     <string name="widget_new_reminder_title">Neue Erinnerung</string>
-    <string name="widget_add_reminder">Erinnerung hinzufügen</string>
-    <string name="widget_reminders_signed_out">Melde dich bei Skykeep an, um deine iCloud-Erinnerungen zu sehen.</string>
     <string name="widget_nothing_due_today">Heute nichts fällig</string>
     <string name="widget_no_reminders">Keine Erinnerungen</string>
-    <string name="widget_tap_plus">Tippe auf +, um eine hinzuzufügen.</string>
-    <plurals name="widget_more">
-    <item quantity="one">%1$d weitere</item>
-    <item quantity="other">%1$d weitere</item>
-    </plurals>
     <string name="widget_complete_reminder">%1$s erledigen</string>
     <string name="widget_due_repeats">%1$s · Wiederholt</string>
     <string name="widget_open_skykeep">Skykeep öffnen</string>
     <string name="widget_sign_in_title">Bei Skykeep anmelden</string>
-    <string name="widget_sign_in_for_reminders">Für Erinnerungen anmelden</string>
-    <plurals name="widget_open_count">
-    <item quantity="one">%1$d offen</item>
-    <item quantity="other">%1$d offen</item>
-    </plurals>
-    <plurals name="widget_today_count">
-    <item quantity="one">%1$d heute</item>
-    <item quantity="other">%1$d heute</item>
-    </plurals>
-    <string name="widget_new_event">Neues Ereignis</string>
-    <string name="widget_agenda_signed_out">Deine synchronisierten iCloud-Ereignisse erscheinen hier.</string>
-    <string name="widget_calendar_access_title">Kalenderzugriff nötig</string>
-    <string name="widget_calendar_access_text">Erlaube Kalender in Skykeep, damit deine Ereignisse hier erscheinen.</string>
-    <string name="widget_no_upcoming">Keine anstehenden Ereignisse</string>
-    <string name="widget_nothing_scheduled">In den nächsten 7 Tagen ist nichts geplant.</string>
     <string name="widget_choose_list">Erinnerungsliste wählen</string>
     <string name="widget_smart_lists">Intelligente Listen</string>
     <string name="widget_my_lists">Meine Listen</string>
@@ -563,22 +547,11 @@
     <string name="widget_preview_project">Projektnotizen durchsehen</string>
     <string name="widget_preview_project_note">Geteilten Ordner prüfen</string>
     <string name="widget_preview_dentist">Zahnarzt anrufen</string>
-    <string name="widget_preview_due">Heute, 17:30</string>
-    <string name="widget_preview_standup">Morgenbesprechung</string>
-    <string name="widget_preview_room">Konferenzraum</string>
-    <string name="widget_preview_work">Arbeit</string>
-    <string name="widget_preview_lunch">Mittagspause</string>
-    <string name="widget_preview_personal">Privat</string>
-    <string name="widget_preview_milestone">Projektmeilenstein</string>
-    <string name="widget_preview_agenda_title">Heute</string>
-    <string name="widget_preview_standup_time">9:30–10:00</string>
-    <string name="widget_preview_lunch_time">13:00–14:00</string>
-    <string name="widget_preview_open_summary">Alle · 8 offen</string>
 
     <string name="sync_channel_syncing">Synchronisierung</string>
     <string name="sync_channel_syncing_description">Wird angezeigt, während Skykeep mit iCloud synchronisiert, nur wenn Android danach fragt</string>
-    <string name="sync_channel_transfers">Uploads und Downloads</string>
-    <string name="sync_channel_transfers_description">An dein iPhone gesendete Dateien und wie es lief</string>
+    <string name="sync_channel_transfers">Uploads</string>
+    <string name="sync_channel_transfers_description">Fotos und Dateien auf dem Weg zu iCloud</string>
     <string name="sync_channel_account">Dein Account</string>
     <string name="sync_channel_account_description">Wenn du dich erneut anmelden musst, damit Skykeep weiter synchronisiert</string>
     <string name="sync_signed_out_title">Melde dich erneut bei Skykeep an, um weiter zu synchronisieren</string>
@@ -661,14 +634,6 @@
     <string name="sync_event_repeat_refused">%1$s Ändere die Wiederholung in eine, die iCloud speichern kann, dann wird es gesendet.</string>
     <string name="sync_event_not_icloud">Der Kalender dieses Ereignisses ist kein iCloud-Kalender.</string>
     <string name="signout_calendar_copy">%1$s (Kopie)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep Notizen</string>
-    <string name="launcher_reminders">Skykeep Erinnerungen</string>
-    <string name="launcher_photos">Skykeep Fotos</string>
-    <string name="launcher_drive">Skykeep Drive</string>
-    <string name="launcher_each">Jede App in der App-Übersicht zeigen</string>
-    <string name="launcher_each_detail">Aus: Nur das Skykeep-Symbol bleibt, mit jeder App darin.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Problem melden</string>
@@ -704,5 +669,104 @@
     <plurals name="report_minutes_left">
         <item quantity="one">Noch 1 Minute</item>
         <item quantity="other">Noch %1$d Minuten</item>
+    </plurals>
+    <string name="notes_deleted">In „Zuletzt gelöscht“ bewegt</string>
+    <string name="notes_not_deleted">Diese Notiz konnte nicht gelöscht werden.</string>
+    <string name="notes_delete_now_body">Sie wird auf allen deinen Geräten gelöscht. Das kann nicht widerrufen werden.</string>
+    <string name="reminders_deleted">Erinnerung gelöscht</string>
+    <string name="reminders_unflag">Markierung entfernen</string>
+    <string name="reminders_details">Details</string>
+    <string name="reminders_this_weekend">Dieses Wochenende</string>
+    <string name="reminders_next_week">Nächste Woche</string>
+    <string name="alert_in_an_hour">In 1 Stunde erinnern</string>
+    <string name="alert_tomorrow">Morgen erinnern</string>
+
+    <!-- Calendar and Contacts inside Skykeep (ui/calendar, ui/contacts). -->
+    <string name="calendar_alert">Hinweis</string>
+    <string name="calendar_alert_15m">15 Minuten vorher</string>
+    <string name="calendar_alert_1d">1 Tag vorher</string>
+    <string name="calendar_alert_1d_9">1 Tag vorher (9:00)</string>
+    <string name="calendar_alert_1h">1 Stunde vorher</string>
+    <string name="calendar_alert_1w_9">1 Woche vorher (9:00)</string>
+    <string name="calendar_alert_2d">2 Tage vorher</string>
+    <string name="calendar_alert_2d_9">2 Tage vorher (9:00)</string>
+    <string name="calendar_alert_2h">2 Stunden vorher</string>
+    <string name="calendar_alert_30m">30 Minuten vorher</string>
+    <string name="calendar_alert_5m">5 Minuten vorher</string>
+    <string name="calendar_alert_at_time">Zum Zeitpunkt des Ereignisses</string>
+    <string name="calendar_alert_day_9">Am Tag des Ereignisses (9:00)</string>
+    <string name="calendar_alert_none">Keine</string>
+    <string name="calendar_all_day">Ganztägig</string>
+    <string name="calendar_calendar">Kalender</string>
+    <string name="calendar_day">Tag</string>
+    <string name="calendar_week">Woche</string>
+    <string name="calendar_month">Monat</string>
+    <string name="calendar_delete_future">Alle zukünftigen Ereignisse löschen</string>
+    <string name="calendar_delete_this">Nur dieses Ereignis löschen</string>
+    <string name="calendar_end_repeat">Wiederholung endet</string>
+    <string name="calendar_ends">Ende</string>
+    <string name="calendar_starts">Beginn</string>
+    <string name="calendar_location">Ort</string>
+    <string name="calendar_new_event">Neues Ereignis</string>
+    <string name="calendar_repeat">Wiederholen</string>
+    <string name="calendar_repeat_custom">Eigene</string>
+    <string name="calendar_repeat_daily">Jeden Tag</string>
+    <string name="calendar_repeat_weekly">Jede Woche</string>
+    <string name="calendar_repeat_monthly">Jeden Monat</string>
+    <string name="calendar_repeat_yearly">Jedes Jahr</string>
+    <string name="calendar_repeat_never">Nie</string>
+    <string name="calendar_repeating">Dies ist ein wiederholtes Ereignis.</string>
+    <string name="calendar_save_this">Nur dieses Ereignis</string>
+    <string name="calendar_save_future">Alle zukünftigen Ereignisse</string>
+    <string name="calendar_second_alert">Zweiter Hinweis</string>
+    <string name="calendar_title">Titel</string>
+    <string name="contacts_add_photo">Foto hinzufügen</string>
+    <string name="contacts_all">Alle Kontakte</string>
+    <string name="contacts_birthday">Geburtstag</string>
+    <string name="contacts_city">Ort</string>
+    <string name="contacts_country">Land</string>
+    <string name="contacts_postcode">Postleitzahl</string>
+    <string name="contacts_street">Straße</string>
+    <string name="contacts_region">Bundesland</string>
+    <string name="contacts_company">Firma</string>
+    <string name="contacts_delete">Kontakt löschen</string>
+    <string name="contacts_delete_confirm">Die Karte wird auf allen Geräten aus Kontakte gelöscht.</string>
+    <string name="contacts_email">E-Mail</string>
+    <string name="contacts_phone">Telefon</string>
+    <string name="contacts_url">URL</string>
+    <string name="contacts_first">Vorname</string>
+    <string name="contacts_last">Nachname</string>
+    <string name="contacts_homepage">Homepage</string>
+    <string name="contacts_new">Neuer Kontakt</string>
+    <string name="contacts_no_name">Kein Name</string>
+    <string name="calendar_repeat_biweekly">Alle 2 Wochen</string>
+    <string name="calendar_calendars">Kalender</string>
+    <string name="calendar_delete_confirm">Möchtest du dieses Ereignis wirklich löschen?</string>
+    <string name="calendar_delete_event">Ereignis löschen</string>
+    <string name="calendar_edit_event">Ereignis bearbeiten</string>
+    <string name="calendar_from">von %1$s</string>
+    <string name="calendar_to">bis %1$s</string>
+    <string name="calendar_from_to">von %1$s bis %2$s</string>
+    <string name="calendar_no_events">Keine Ereignisse</string>
+    <string name="calendar_none">Keine Kalender</string>
+    <string name="contacts_add_phone">Telefon hinzufügen</string>
+    <string name="contacts_add_email">E-Mail hinzufügen</string>
+    <string name="contacts_add_url">URL hinzufügen</string>
+    <string name="contacts_add_address">Adresse hinzufügen</string>
+    <string name="contacts_add_birthday">Geburtstag hinzufügen</string>
+    <string name="contacts_call">Anrufen</string>
+    <string name="contacts_mail">Mail</string>
+    <string name="contacts_message">Nachricht</string>
+    <string name="contacts_choose_photo">Foto auswählen</string>
+    <string name="contacts_remove_photo">Foto entfernen</string>
+    <string name="contacts_lists">Listen</string>
+    <string name="contacts_no_results">Keine Ergebnisse</string>
+    <string name="contacts_none">Keine Kontakte</string>
+    <string name="edit_discard">Änderungen verwerfen</string>
+    <string name="edit_keep">Weiter bearbeiten</string>
+    <string name="edit_discard_question">Änderungen verwerfen?</string>
+    <plurals name="contacts_count">
+    <item quantity="one">%1$d Kontakt</item>
+    <item quantity="other">%1$d Kontakte</item>
     </plurals>
 </resources>

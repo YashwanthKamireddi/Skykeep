@@ -35,15 +35,15 @@
 - **Back up iCloud.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current.
 - **Send to iPhone.** Right-click any file and send it to your phone.
 - **Connections.** AI apps that speak MCP, such as Claude, can read and change your Notes, Reminders and Calendar, with your approval for anything shared.
-- **Scriptable.** A [`skykeep` command](docs/cli.md) and, on Linux, [D-Bus](docs/dbus.md) for launchers, status bars and scripts.
+- **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts.
 
 ## On Android
 
-Notes, Reminders, Photos and iCloud Drive as apps, with your iCloud contacts and calendars inside Android's own Contacts and Calendar.
+Notes, Reminders, Calendar, Photos and iCloud Drive as apps, with your contacts and calendars also in Android's own Contacts and Calendar.
 
 <p align="center">
-  <a href="docs/media/android/home-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/home-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/home-light.webp"><img src="docs/media/android/home-light.webp" width="260" alt="Home: the account and each service syncing"></picture></a>
   <a href="docs/media/android/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/notes-light.webp"><img src="docs/media/android/notes-light.webp" width="260" alt="Notes, pinned first"></picture></a>
+  <a href="docs/media/android/calendar-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/calendar-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/calendar-light.webp"><img src="docs/media/android/calendar-light.webp" width="260" alt="Calendar: the month, with the day's events under it"></picture></a>
   <a href="docs/media/android/photos-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/photos-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/photos-light.webp"><img src="docs/media/android/photos-light.webp" width="260" alt="The photo library by month"></picture></a>
 </p>
 
@@ -101,7 +101,7 @@ Or a package file from the [latest release](https://github.com/YashwanthKamiredd
 | `.rpm` (Fedora, openSUSE) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.rpm) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-aarch64.rpm) | `sudo dnf install ./Skykeep-linux-x86_64.rpm` |
 | AppImage (any distribution) | [download](https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-linux-x86_64.AppImage) | | `chmod +x Skykeep-linux-x86_64.AppImage && ./Skykeep-linux-x86_64.AppImage` |
 
-The AppImage updates itself; for a `.deb` or `.rpm`, install the new one over the old.
+The AppImage updates itself. A `.deb` or `.rpm` tells you when a new version is out; install the new one over the old.
 
 <details>
 <summary>Notes for Ubuntu, Fedora, openSUSE and Arch</summary>

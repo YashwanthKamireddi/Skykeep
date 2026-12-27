@@ -17,7 +17,7 @@
 //! a few hundred bytes a record — before it can tell what is new.
 
 use crate::push::{poll_every, presence_for, sleep_or_wake, DRIVE_WINDOWS, WAKE};
-use crate::Data;
+use crate::state::Data;
 use quince_auth::Client;
 use quince_icloud::drive_changes::{self, Changed};
 use quince_icloud::Error;
@@ -72,6 +72,12 @@ pub async fn watch(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
             sleep_or_wake(Duration::from_secs(30), &mut woken).await;
             continue;
         };
+        // Turned off in Settings' Apps Using iCloud: nothing asked. The zones' positions stay
+        // in the library, so what changed meanwhile is read once it is back on.
+        if !quince_sync::switch::is_on(&app.state::<Data>().0, "drive").await {
+            sleep_or_wake(Duration::from_secs(30), &mut woken).await;
+            continue;
+        }
         let result =
             match drive_changes::zones_moved(&http, &ck, &params, database.as_deref()).await {
                 Ok((zones, next)) => {
@@ -111,17 +117,7 @@ pub async fn watch(app: tauri::AppHandle, client: Arc<Mutex<Client>>) {
                 Some(next)
             }
         };
-        let wait = backoff.unwrap_or_else(|| {
-            let every = poll_every(presence_for(&app, DRIVE_WINDOWS));
-            // Files sent from the iPhone are waited for (phone_inbox.rs): asked more often.
-            #[cfg(any(target_os = "linux", windows))]
-            let every = if crate::phone_inbox::is_on() {
-                every.min(crate::power::pace(crate::phone_inbox::LOOK_EVERY, false))
-            } else {
-                every
-            };
-            every
-        });
+        let wait = backoff.unwrap_or_else(|| poll_every(presence_for(&app, DRIVE_WINDOWS)));
         sleep_or_wake(wait, &mut woken).await;
     }
 }
@@ -233,11 +229,11 @@ async fn read_zones(
     // account signing in while the feed was read swapped the library under it.
     let account = crate::account_tag(dsid);
     let mine = |library: &quince_core::Library| {
-        crate::owned_by(library, Some(&account)).map_err(Error::Refused)
+        crate::accounts::owned_by(library, Some(&account)).map_err(Error::Refused)
     };
     let mut listed = Vec::new();
     for folder in folders {
-        let pass = crate::drive_pass(&folder);
+        let pass = crate::state::drive_pass(&folder);
         let _one = pass.lock().await;
         match quince_icloud::drive::fetch_folder(http, drivews, params.to_vec(), &folder).await {
             Ok(items) => {

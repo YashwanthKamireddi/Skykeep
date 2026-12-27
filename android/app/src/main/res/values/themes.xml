@@ -1,7 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Skykeep" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window under the app, in the screens' own background (Palette.OFF_WHITE; INK in
+         values-night): what shows before Compose draws and behind a rotation is never a white
+         sheet in dark mode. Bar icons dark on the light window; enableEdgeToEdge keeps them so. -->
+    <style name="Theme.Skykeep" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!-- MainActivity's start window: the system's splash (the launcher icon on the window's
+         background), handed to Theme.Skykeep by installSplashScreen() and held until the first
+         screen is known, so the app's first frame is that screen, not a second logo. -->
+    <style name="Theme.Skykeep.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.Skykeep</item>
+    </style>
 
     <!-- Send to iPhone: a sheet over the app that shared, which stays visible behind it. -->
     <style name="Theme.Skykeep.Share" parent="android:Theme.Material.Light.NoActionBar">

@@ -10,6 +10,7 @@
  */
 import { useCallback, useRef, useState } from "react";
 import { EyeOff, Trash2 } from "lucide-react";
+import { icon } from "./icon";
 import { Portal } from "./Portal";
 import { useModalFocus } from "../lib/focus";
 import { useI18n } from "../lib/i18n";
@@ -33,6 +34,7 @@ export function ConfirmSheet<T>({
   choices,
   onAnswer,
   onCancel,
+  cancelLabel,
   children,
 }: {
   title: string;
@@ -44,6 +46,8 @@ export function ConfirmSheet<T>({
   choices: Choice<T>[];
   onAnswer: (value: T) => void;
   onCancel: () => void;
+  /** Cancel's own word where the question is an offer ("Not Now"). */
+  cancelLabel?: string;
   children?: React.ReactNode;
 }) {
   const { t } = useI18n();
@@ -53,7 +57,7 @@ export function ConfirmSheet<T>({
   const focusCancel = !choices.some((c) => c.focus);
   const cancel = (
     <button key="cancel" className="quiet" autoFocus={focusCancel} onClick={onCancel}>
-      {t("common.cancel")}
+      {cancelLabel ?? t("common.cancel")}
     </button>
   );
   const answers = choices.map((c) => (
@@ -97,7 +101,7 @@ export function ConfirmSheet<T>({
         >
           {symbol && (
             <span className="confirm-symbol" aria-hidden="true">
-              {symbol === "trash" ? <Trash2 size={28} strokeWidth={1.6} /> : <EyeOff size={28} strokeWidth={1.6} />}
+              {symbol === "trash" ? <Trash2 {...icon("xl")} /> : <EyeOff {...icon("xl")} />}
             </span>
           )}
           <h2>{title}</h2>

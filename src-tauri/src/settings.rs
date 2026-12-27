@@ -170,7 +170,7 @@ pub fn clear(dir: &Path, remove: &dyn Fn(&Path)) -> LocalStorage {
 /// How much room the local copy takes on this computer. Walked off the main thread.
 #[tauri::command]
 pub async fn local_storage(app: tauri::AppHandle) -> Result<LocalStorage, String> {
-    let dir = crate::state_dir(&app);
+    let dir = crate::state::state_dir(&app);
     tauri::async_runtime::spawn_blocking(move || measure(&dir))
         .await
         .map_err(|e| e.to_string())
@@ -180,10 +180,10 @@ pub async fn local_storage(app: tauri::AppHandle) -> Result<LocalStorage, String
 /// A photo being read this moment, or waiting to be uploaded, stays (see `photo_cache`).
 #[tauri::command]
 pub async fn local_storage_clear(app: tauri::AppHandle) -> Result<LocalStorage, String> {
-    let dir = crate::state_dir(&app);
+    let dir = crate::state::state_dir(&app);
     let waiting: Vec<PathBuf> = {
         use tauri::Manager;
-        app.state::<crate::Data>()
+        app.state::<crate::state::Data>()
             .0
             .lock()
             .await

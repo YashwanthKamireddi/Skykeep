@@ -15,6 +15,14 @@ use tokio::sync::Mutex;
 /// stored just after would put the old state back with nothing left to lay over it.
 static PASS: Mutex<()> = Mutex::const_new(());
 
+/// How many deleted reminders Undo can bring back, the latest first.
+const DELETES_KEPT: usize = 20;
+
+/// The reminders deleted here, as they were, with whose library they left, for Undo. In memory
+/// only: Undo is for the moment after a delete, as on the iPhone; later, the reminder is in
+/// Recently Deleted at Apple.
+static DELETED: std::sync::Mutex<Vec<(String, shared::Delete)>> = std::sync::Mutex::new(Vec::new());
+
 /// A reminder list, with how many are still open in it.
 #[derive(uniffi::Record)]
 pub struct RList {
@@ -327,11 +335,44 @@ impl Account {
         })
     }
 
-    /// Deleted here, with its subtasks.
+    /// Deleted here, with its subtasks; kept as it was for a moment, for Undo
+    /// ([`Self::reminder_undelete`]).
     pub fn reminder_delete(&self, guid: String) -> Result<(), EngineError> {
-        self.with_library(|l| {
-            let r = Self::stored(l, &guid)?;
-            shared::record_reminder_delete(l, &r)
+        let (lock, account) = self.library()?;
+        let gone = runtime().block_on(async {
+            let mut l = lock.lock().await;
+            let r = Self::stored(&l, &guid).map_err(failed)?;
+            shared::record_reminder_delete_kept(&mut l, &r).map_err(failed)
+        })?;
+        let mut kept = DELETED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|(_, d)| d.reminder.guid != guid);
+        kept.push((account, gone));
+        let over = kept.len().saturating_sub(DELETES_KEPT);
+        kept.drain(..over);
+        Ok(())
+    }
+
+    /// Undo a delete made here: the reminder back in its list at once, its subtasks with it,
+    /// as they were. Not sent yet, the delete is taken off the queue and Apple never hears of
+    /// it; sent, a restore follows it to Apple. Only a delete of this account's, made in this
+    /// run of the app.
+    pub fn reminder_undelete(&self, guid: String) -> Result<(), EngineError> {
+        let (lock, account) = self.library()?;
+        let deleted = {
+            let mut kept = DELETED
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let at = kept
+                .iter()
+                .rposition(|(who, d)| *who == account && d.reminder.guid == guid)
+                .ok_or_else(|| failed("That reminder can’t be brought back from here any more."))?;
+            kept.remove(at).1
+        };
+        runtime().block_on(async {
+            let mut l = lock.lock().await;
+            shared::record_reminder_restore(&mut l, &deleted).map_err(failed)
         })
     }
 

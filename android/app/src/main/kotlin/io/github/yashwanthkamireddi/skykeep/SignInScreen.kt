@@ -2,10 +2,10 @@ package io.github.yashwanthkamireddi.skykeep
 
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.theme.GroupShape
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -15,8 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Image
 import android.net.Uri
@@ -29,10 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -133,7 +129,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
           }
         }
         var shown by remember { mutableStateOf(false) }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = GroupShape, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
           Column {
             TextField(
               value = appleId, onValueChange = { appleId = it }, label = { Text(stringResource(R.string.signin_apple_id)) },
@@ -141,7 +137,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
               modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username },
             )
-            io.github.yashwanthkamireddi.skykeep.ui.RowDivider()
+            io.github.yashwanthkamireddi.skykeep.ui.kit.RowDivider()
             TextField(
               value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.signin_password)) },
               singleLine = true, enabled = !busy, colors = fieldColours,
@@ -156,25 +152,26 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
           }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth()) }
-        io.github.yashwanthkamireddi.skykeep.ui.PrimaryButton(
+        io.github.yashwanthkamireddi.skykeep.ui.kit.PrimaryButton(
           stringResource(R.string.signin_sign_in), { submit() },
           enabled = appleId.isNotBlank() && password.isNotEmpty(), busy = busy,
         )
         TextButton(onClick = {
           runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://iforgot.apple.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }) { Text(stringResource(R.string.signin_forgot), style = MaterialTheme.typography.labelLarge) }
-        // What happens to the password, each part literally true of this build.
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            io.github.yashwanthkamireddi.skykeep.ui.IconTile(R.drawable.ic_lock, MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.titleSmall)
-              Text(
-                stringResource(R.string.signin_how_body),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
+        // What happens to the password, each part literally true of this build: one quiet line,
+        // opened on a tap, as Apple's own sign-in links to how it handles data. Shown in full,
+        // a paragraph under the form was the most text on the screen.
+        var how by remember { mutableStateOf(false) }
+        TextButton(onClick = { how = !how }) {
+          Text(stringResource(R.string.signin_how_title), style = MaterialTheme.typography.labelLarge)
+        }
+        if (how) {
+          Text(
+            stringResource(R.string.signin_how_body),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
         }
         Text(stringResource(R.string.signin_not_apple), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
       }
@@ -207,7 +204,7 @@ fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
             scope.launch { onSignedIn() }
           }
         }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = GroupShape, modifier = Modifier.fillMaxWidth()) {
           TextField(
             value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6); if (code.length == 6) submit() },
             label = { Text(stringResource(R.string.signin_code)) }, singleLine = true, enabled = !busy, colors = fieldColours,

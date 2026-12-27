@@ -40,6 +40,12 @@ export function dateText(date: Date, options: Intl.DateTimeFormatOptions): strin
   return formatter(options).format(date);
 }
 
+/** The pieces `dateText` writes, each named ("day", "month", "hour", "literal"…), for a field
+ * that steps one piece of a date or time at a time. */
+export function dateParts(date: Date, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatPart[] {
+  return formatter(options).formatToParts(date);
+}
+
 /** As `date.toLocaleTimeString(undefined, options)`, without building a formatter. */
 export function timeText(date: Date, options: Intl.DateTimeFormatOptions): string {
   return formatter(options).format(date);

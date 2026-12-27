@@ -7,7 +7,8 @@
 
 use crate::library_lock::LibraryLock;
 use crate::outbox::{self, EventDelete, EventSave};
-use crate::{refresh, state_dir, Data, UiResult, SYNCED};
+use crate::refresh;
+use crate::state::{state_dir, Data, UiResult, SYNCED};
 use quince_auth::Store;
 use quince_core::calendar::{Calendar, Event};
 use quince_core::dav::{is_dav, DavAccount, DavCalendar, DavResource};
@@ -475,7 +476,7 @@ pub fn spawn(app: AppHandle) {
         loop {
             // Another person's iCloud library, or none: not this account's to touch.
             LOOKED.store(unix_now(), Ordering::Relaxed);
-            if crate::same_account(&app).await {
+            if crate::accounts::same_account(&app).await {
                 let accounts = app
                     .state::<Data>()
                     .0

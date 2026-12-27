@@ -145,7 +145,7 @@ class SyncScaleTest {
         notes = null, url = null, etag = "e1",
       )
     }
-    val window = CalendarWindow(listOf(Cal("scale-cal", "Scale test", "#1E88E5", true)), events)
+    val window = CalendarWindow(listOf(Cal("scale-cal", "Scale test", "#1E88E5", true)), events, emptyMap())
     timed("5000 events, first sync") {
       val r = CalendarSync.sync(cr, account, window, from, to, confirmed = false)
       assertEquals(5000, r.added)

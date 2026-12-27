@@ -9,10 +9,9 @@
  * Every time on screen goes through `when.ts`, which adds the cycle here to its formats; a
  * change redraws every component that uses `useI18n` (i18n.ts), in every window.
  */
-import { useSyncExternalStore } from "react";
 
 export type TimeFormat = "auto" | "12" | "24";
-export type HourCycle = "h12" | "h23";
+type HourCycle = "h12" | "h23";
 
 const KEY = "skykeep.timeFormat";
 const CHANGED = "quince://hour-cycle";
@@ -83,12 +82,6 @@ export function onHourCycle(fn: () => void): () => void {
 /** The choice and the desktop's clock in one value, so a change of either redraws (Settings'
  * own buttons too, when choosing 12-hour on a 12-hour desktop leaves the clock as it was). */
 export const said = () => `${choice}:${system ?? ""}`;
-
-/** The clock in effect, redrawing the component when it, or the choice, changes. */
-export function useHourCycle(): HourCycle | null {
-  useSyncExternalStore(onHourCycle, said, said);
-  return hourCycle();
-}
 
 function saidToBackend(next: TimeFormat) {
   void import("@tauri-apps/api/core")

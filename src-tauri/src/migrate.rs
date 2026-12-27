@@ -1100,6 +1100,7 @@ mod tests {
             sending: false,
             settled: false,
             failure: None,
+            failure_kind: None,
             writing: false,
         };
         fs::write(

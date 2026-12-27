@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { personName } from "./names.ts";
 import { t, type Key } from "./i18n.ts";
+import { isProblem, problemText, type Problem } from "./problem.ts";
 
 type Status = {
   hasStoredSession: boolean;
@@ -19,6 +20,8 @@ export type RefusedChange = {
   record: string;
   kind: string;
   reason: string;
+  /** The reason's kind (quince_core::problem), for its words in the reader's language. */
+  reasonKind?: string | null;
   madeAt: number;
   /** What was typed: the note's text, the reminder's title, the person's name. */
   content: string;
@@ -40,8 +43,12 @@ export type TwoFactorOptions = {
 
 /** How one service's refresh ended. `paused`: Advanced Data Protection keeps it until the
  * next approval — waiting, not failed. `preparing`: Apple is still preparing it (a Photos
- * library just turned on) — nothing was read, and it is looked at again in a while. */
-type SyncOutcome = "ok" | "unavailable" | "failed" | "paused" | "preparing";
+ * library just turned on) — nothing was read, and it is looked at again in a while. `off`:
+ * turned off in Settings' Apps Using iCloud — not read, its changes waiting here. */
+type SyncOutcome = "ok" | "unavailable" | "failed" | "paused" | "preparing" | "off";
+
+/** The apps with a switch in Settings' Apps Using iCloud, by the service their passes use. */
+export type SyncApp = "photos" | "drive" | "notes" | "reminders" | "contacts" | "calendar";
 
 export type ServiceReport = {
   service: string;
@@ -49,6 +56,9 @@ export type ServiceReport = {
   outcome: SyncOutcome;
   /** What came back, or what went wrong. */
   detail: string | null;
+  /** What went wrong, or what it waits on, as a kind said in the reader's language. */
+  kind?: Problem["kind"];
+  params?: Problem["params"];
   lastSyncedAt: number | null;
 };
 
@@ -143,8 +153,8 @@ type UnfinishedDownload = { key: string; title: string; items: DriveItem[]; save
 /** Told whenever Skykeep's own update moves on; each window asks for its status again. */
 export const UPDATE = "quince://update";
 
-/** Who updates this copy of Skykeep: itself, or the package manager it came from. */
-type UpdateInstall = "here" | "packageManager" | "flatpak" | "store" | "development" | "manual";
+/** Who updates this copy of Skykeep: itself, the person (a .deb or .rpm, told of a new version), or the package manager it came from. */
+type UpdateInstall = "here" | "download" | "packageManager" | "flatpak" | "store" | "development" | "manual";
 export type UpdateStatus = {
   install: UpdateInstall;
   /** Check for Updates Automatically. */
@@ -217,7 +227,7 @@ export const api = {
     invoke<void>("auth_submit_sms_code", { phoneId, code }),
   signOut: (keep: boolean) => invoke<void>("auth_sign_out", { keep }),
   /** What of the account has not reached iCloud yet: asked before a sign-out. */
-  unsent: () => invoke<{ changes: number; files: number; photos: number }>("account_unsent"),
+  unsent: () => invoke<{ changes: number; files: number; photos: number; local: number }>("account_unsent"),
   /** What waits to reach Apple, and what Apple turned down. */
   outboxStatus: () => invoke<OutboxStatus>("outbox_status"),
   /** What the network lock lets Skykeep reach: Apple's domains, and each subscribed calendar's host. */
@@ -228,6 +238,8 @@ export const api = {
   updateCheck: () => invoke<UpdateStatus>("update_check"),
   /** Update and Restart: download, wait until nothing would be lost, install, restart. */
   updateApply: () => invoke<void>("update_apply"),
+  /** Download, for a .deb or .rpm copy: the new version's release page on GitHub. */
+  updateOpenRelease: () => invoke<void>("update_open_release"),
   /** Later: the notice goes from every window; a download is kept. */
   updateLater: () => invoke<void>("update_later"),
   updateAutoSet: (on: boolean) => invoke<void>("update_auto_set", { on }),
@@ -316,6 +328,7 @@ export const api = {
   loginItemSet: (on: boolean) => invoke<LoginItem>("login_item_set", { on }),
   /** Start in Tray: whether a launch at login keeps its window in the tray. */
   loginStartInTraySet: (on: boolean) => invoke<LoginItem>("login_start_in_tray_set", { on }),
+  loginItemAnswered: () => invoke<void>("login_item_answered"),
   photosFolderOpen: () => invoke<void>("photos_folder_open"),
   photoPlay: (id: string) => invoke<void>("photo_play", { id }),
   /** Where the window's player fetches videos from (a loopback server), or null without one. */
@@ -324,10 +337,6 @@ export const api = {
   videoSupport: () => invoke<{ h264: boolean; hevc: boolean; missing: string[] }>("video_support"),
   /** The window full screen or back; answers whether it now is. */
   windowFullscreen: (on: boolean) => invoke<boolean>("window_fullscreen", { on }),
-  /** Float on Top: this window above the others (#40); answers whether it now is. */
-  windowFloat: (on: boolean) => invoke<boolean>("window_float", { on }),
-  /** Whether this desktop lets an app keep its window on top (not on Wayland). */
-  windowFloatPossible: () => invoke<boolean>("window_float_possible"),
   /** What the window shows pictures at, so the app makes them before they are shown. */
   photosPrepare: (shown: { cell: number; fit: boolean; stageW: number; stageH: number; dpr: number; view?: PhotoView | null }) =>
     invoke<void>("photos_prepare", { shown }),
@@ -459,12 +468,6 @@ export const api = {
   notePictures: () => invoke<Record<string, string>>("note_pictures"),
   noteTableSetCell: (id: string, row: number, column: number, text: string) =>
     invoke<string[][]>("note_table_set_cell", { id, row, column, text }),
-  /** An empty row added at `at` (0 the top); answers the table as Apple now holds it. */
-  noteTableAddRow: (id: string, at: number) => invoke<string[][]>("note_table_add_row", { id, at, column: false }),
-  /** An empty column added at `at` (0 the leading edge). */
-  noteTableAddColumn: (id: string, at: number) => invoke<string[][]>("note_table_add_row", { id, at, column: true }),
-  /** The row (or column) at `at` deleted; answers the table as Apple now holds it. */
-  noteTableRemove: (id: string, at: number, column: boolean) => invoke<string[][]>("note_table_remove", { id, at, column }),
   noteRuns: (guid: string) => invoke<import("../screens/notes/Formatted").Run[]>("note_runs", { guid }),
   noteFolderCreate: (title: string, parent: string | null) =>
     invoke<string>("note_folder_create", { title, parent }),
@@ -503,7 +506,8 @@ export const api = {
   ) => invoke<string>("note_save", { guid, body, base, runs, baseRuns }),
   noteCreate: (folderGuid: string | null, body: string) =>
     invoke<string>("note_create", { folderGuid, body }),
-  noteDelete: (guid: string) => invoke<void>("note_delete", { guid }),
+  /** `shownIn`: the folder the note was listed or opened in (null for Notes' own); Delete Now only from Recently Deleted. */
+  noteDelete: (guid: string, shownIn: string | null) => invoke<void>("note_delete", { guid, shownIn }),
   noteMove: (guid: string, folderGuid: string | null) =>
     invoke<void>("note_move", { guid, folderGuid }),
 
@@ -610,6 +614,10 @@ export const api = {
   downloadReveal: (path: string) => invoke<void>("download_reveal", { path }),
   settingsGet: () => invoke<{ reminderAlerts: boolean; eventAlerts: boolean }>("settings_get"),
   settingsSet: (key: "reminderAlerts" | "eventAlerts", on: boolean) => invoke<void>("settings_set", { key, on }),
+  /** Apps Using iCloud: whether each app syncs. */
+  syncApps: () => invoke<Record<SyncApp, boolean>>("sync_apps"),
+  /** Turn an app's sync on (it syncs at once) or off. */
+  syncAppSet: (service: SyncApp, on: boolean) => invoke<void>("sync_app_set", { service, on }),
   /** The language this window speaks, for the alerts and the tray to speak it too. */
   languageSet: (lang: string) => invoke<void>("language_set", { lang }),
   /** Recover, or delete for good, all of these in one request; what could not be, with why. */
@@ -1262,6 +1270,8 @@ const SAID: Record<string, Key> = {
 };
 
 export function messageOf(e: unknown): string {
+  // A command that names its trouble's kind (the sign-in steps) is said in the reader's language.
+  if (isProblem(e)) return problemText(e);
   const said = typeof e === "string" ? e : e instanceof Error ? e.message : null;
   if (said === null) return "Something went wrong. Try again.";
   const key = SAID[said];
@@ -1311,6 +1321,8 @@ export type LoginItem = {
   elsewhere?: string | null;
   /** Start in Tray: a launch at login keeps its window in the tray (on unless turned off). */
   startInTray?: boolean;
+  /** The one question about Open at Login, after the first sign-in, has been answered. */
+  asked?: boolean;
 };
 
 export type DriveFolder = {
@@ -1318,7 +1330,7 @@ export type DriveFolder = {
   path: string;
   problem: string | null;
   /** Files written into the folder and not yet at Apple (the Drive folder only). */
-  waiting?: { files: number; sending: number; failure: string | null; held?: number } | null;
+  waiting?: { files: number; sending: number; failure: string | null; failureKind?: string; held?: number } | null;
   /** False where this system cannot have the folder yet (Windows): the row is not shown. */
   available: boolean;
   /** Whether the person chose its place (not the home folder). */
@@ -1362,34 +1374,6 @@ export type PhotoCache = {
 };
 /** Told when the cache changed in the background (a trim after the cap was lowered). */
 export const PHOTO_CACHE = "quince://photo-cache";
-
-/** One day of what Skykeep downloaded from Apple (src-tauri download_record, quince-record). */
-export type RecordDay = {
-  /** The local date, "2026-11-25". */
-  date: string;
-  /** Bytes per reason, in RECORD_WHYS order. */
-  bytes: number[];
-  /** Bytes per program that read the Drive or Photos folder. */
-  programs: Record<string, number>;
-};
-/** The reasons, in the order `RecordDay.bytes` keeps them (quince-record's Why::code). */
-export const RECORD_WHYS = [
-  "other",
-  "opened",
-  "grid",
-  "keptAhead",
-  "posters",
-  "keptOnComputer",
-  "folders",
-  "backup",
-  "saved",
-  "sync",
-  "updates",
-] as const;
-export const downloadRecordApi = {
-  /** The last 30 days, newest first. */
-  days: () => invoke<RecordDay[]>("download_record"),
-};
 
 export const photoCacheApi = {
   status: () => invoke<PhotoCache>("photos_cache_status"),
@@ -1875,7 +1859,7 @@ export const davApi = {
 export type DavBook = { guid: string; account: string; title: string };
 
 /** The iPhone on this computer (src-tauri/src/phone.rs): its notifications over Bluetooth. */
-export type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
+type PhoneStatus = "noBluetooth" | "notPaired" | "pairing" | "away" | "connecting" | "needsSharing" | "live" | "recovering";
 export type PhoneView = {
   supported: boolean;
   enabled: boolean;
@@ -1888,29 +1872,18 @@ export type PhoneView = {
   snap: boolean;
   /** What notifications say is shown (Show Previews); off, only the app's name. */
   previews: boolean;
-  /** Files from the iPhone through iCloud Drive are saved into Downloads. */
-  inbox: boolean;
-  /** Shown only once proven on real hardware (phone.rs `proven`). */
-  filesShown: boolean;
-  forgetShown: boolean;
-  powerShown: boolean;
-  /** The iCloud Drive folder they are saved into on the iPhone: "To <this computer>". */
-  inboxFolder: string;
 };
 /** An iPhone app that has notified here, and whether it may (Settings › iPhone). */
 export type PhoneApp = { id: string; name: string; allowed: boolean; icon: string | null };
 /** The message a Reply window answers (phone.rs `phone_reply_info`). */
-export type ReplyView = { from: string; said: string; face: string | null };
+export type ReplyView = { from: string; said: string };
 export const phoneApi = {
   view: () => invoke<PhoneView>("phone_view"),
   setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
   pair: () => invoke<void>("phone_pair"),
   cancelPair: () => invoke<void>("phone_cancel_pair"),
-  setInbox: (on: boolean) => invoke<PhoneView>("phone_inbox_set_enabled", { on }),
   apps: () => invoke<PhoneApp[]>("phone_apps"),
   setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
-  forget: () => invoke<void>("phone_forget"),
-  bluetoothOn: () => invoke<void>("phone_bluetooth_on"),
   replyInfo: (key: string) => invoke<ReplyView>("phone_reply_info", { key }),
   replySend: (key: string, text: string) => invoke<void>("phone_reply_send", { key, text }),
   replyClose: () => invoke<void>("phone_reply_close"),

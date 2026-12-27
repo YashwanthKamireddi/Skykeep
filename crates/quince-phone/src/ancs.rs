@@ -14,8 +14,6 @@ pub const AMS: u128 = 0x89d3502b_0f36_433a_8ef4_c502ad55f8dc;
 pub const BATTERY_SERVICE: u128 = sig(0x180f);
 pub const BATTERY_LEVEL: u128 = sig(0x2a19);
 pub const DEVICE_INFORMATION: u128 = sig(0x180a);
-pub const MANUFACTURER_NAME: u128 = sig(0x2a29);
-pub const MODEL_NUMBER: u128 = sig(0x2a24);
 
 /// A Bluetooth SIG 16-bit UUID in its full 128-bit form.
 pub const fn sig(short: u16) -> u128 {

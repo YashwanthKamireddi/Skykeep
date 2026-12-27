@@ -2,16 +2,8 @@ package io.github.yashwanthkamireddi.skykeep.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,10 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.kit.*
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -36,8 +29,8 @@ private class Notice(val title: String, val users: String, val text: String)
 
 /**
  * Every licence the app ships, read from what the build wrote into the app: the engine's crates
- * (cargo-about), the Android libraries (AboutLibraries) and the icons (Lucide). Nothing is typed
- * by hand, so the list is always the build's own.
+ * (cargo-about), the Android libraries (AboutLibraries) and the icons (Lucide, and Material
+ * Symbols for the tab bar). Nothing else is typed by hand, so the list is the build's own.
  */
 private fun notices(context: Context): List<Notice> {
   val res = context.resources
@@ -70,39 +63,33 @@ private fun notices(context: Context): List<Notice> {
     }
   }
   raw("lucide_license")?.let { out += Notice("ISC License", context.getString(R.string.licences_icons, "Lucide"), it) }
+  // The tab bar's glyphs (res/drawable/tab_*.xml).
+  out += Notice("Apache License 2.0", context.getString(R.string.licences_icons, "Material Symbols"), texts["Apache-2.0"] ?: context.getString(R.string.licences_see, "https://www.apache.org/licenses/LICENSE-2.0"))
   raw("inter_license")?.let { out += Notice("SIL Open Font License 1.1", context.getString(R.string.licences_font, "Inter"), it) }
   return out
 }
 
-/** Settings › Open-source licences: each licence, what uses it, and its full text on a tap. */
+/** Account › About › Open-source licences: each licence, what uses it, and its full text on a tap. */
 @Composable
 fun LicencesPage(onBack: () -> Unit) {
   val context = LocalContext.current
-  BackHandler(onBack = onBack)
   val all by produceState<List<Notice>?>(null) { value = withContext(Dispatchers.IO) { notices(context) } }
   var open by remember { mutableStateOf<Notice?>(null) }
   Pushed(open, depth = { if (it == null) 0 else 1 }) { n ->
     if (n != null) {
       BackHandler { open = null }
-      TitledList(title = n.title, onBack = { open = null }, backLabel = stringResource(R.string.licences_short)) {
-        item { Text(n.users, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Space.page + 4.dp, end = Space.page + 4.dp, bottom = 16.dp)) }
+      TitledList(title = n.title, onBack = { open = null }) {
+        item { Text(n.users, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Space.inset, end = Space.inset, bottom = 16.dp)) }
         // Long texts in pieces, so a 30 kB licence scrolls without one huge text block.
         items(n.text.split("\n\n")) { para ->
-          Text(para, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.padding(horizontal = Space.page + 4.dp).padding(bottom = 10.dp))
+          Text(para, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.padding(horizontal = Space.inset).padding(bottom = 10.dp))
         }
       }
     } else {
-      TitledList(title = stringResource(R.string.licences_title), onBack = onBack, backLabel = stringResource(R.string.settings)) {
-        item {
-          Text(
-            stringResource(R.string.licences_lede),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = Space.page + 4.dp, end = Space.page + 4.dp, bottom = 20.dp),
-          )
-        }
+      TitledList(title = stringResource(R.string.licences_title), onBack = onBack) {
         val list = all.orEmpty()
         item {
-          GroupCard(list, inset = 16, modifier = Modifier.padding(horizontal = Space.page)) { n ->
+          ContentGroup(list, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
             ListRow(n.title, detail = n.users, chevron = true, onClick = { open = n })
           }
         }

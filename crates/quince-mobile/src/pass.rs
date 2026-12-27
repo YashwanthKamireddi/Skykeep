@@ -218,7 +218,7 @@ impl Account {
 /// says so in `offered`.
 pub(crate) fn settled(report: &Report, offered: &str) -> Result<bool, EngineError> {
     match report.outcome {
-        Outcome::Ok | Outcome::Preparing => Ok(false),
+        Outcome::Ok | Outcome::Preparing | Outcome::Off => Ok(false),
         Outcome::Paused => Ok(true),
         Outcome::Unavailable => Err(failed(offered)),
         Outcome::Failed => {

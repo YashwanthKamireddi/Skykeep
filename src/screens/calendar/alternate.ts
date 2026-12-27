@@ -57,7 +57,7 @@ const TERMS_HANS = "小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立�
 const TERMS_HANT = "小寒 大寒 立春 雨水 驚蟄 春分 清明 穀雨 立夏 小滿 芒種 夏至 小暑 大暑 立秋 處暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至".split(" ");
 
 /** The solar term on a day (its index from Minor Cold), or -1. Each month holds two. */
-export function solarTermOn(year: number, month: number, day: number): number {
+function solarTermOn(year: number, month: number, day: number): number {
   for (const i of [2 * month, 2 * month + 1]) {
     const at = 31556925974.7 * (year - 1900) + 60_000 * TERM_MINUTES[i] + Date.UTC(1900, 0, 6, 2, 5);
     if (new Date(at).getUTCDate() === day) return i;

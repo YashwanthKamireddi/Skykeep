@@ -412,10 +412,10 @@ pub fn prune_grid(
 pub fn keep_side_caches(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || loop {
-        let dir = crate::state_dir(&app);
+        let dir = crate::state::state_dir(&app);
         let now = SystemTime::now();
         let (known, faces) = {
-            let data = app.state::<crate::Data>();
+            let data = app.state::<crate::state::Data>();
             let library = data.0.blocking_lock();
             (
                 library.photo_ids().ok(),
@@ -425,7 +425,7 @@ pub fn keep_side_caches(app: &AppHandle) {
         let kept_faces: std::collections::HashSet<String> = faces
             .iter()
             .filter_map(|(guid, sig)| {
-                crate::photo_path(&dir, guid, sig)
+                crate::commands::contacts::photo_path(&dir, guid, sig)
                     .file_name()?
                     .to_str()
                     .map(ToString::to_string)
@@ -607,7 +607,7 @@ pub fn snap(bytes: u64) -> u64 {
 // ---------------------------------------------------------------------------------------------
 // In the app.
 
-use crate::Data;
+use crate::state::Data;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// The cap chosen, once read from the library (0: not read yet).
@@ -631,7 +631,7 @@ pub struct Status {
 }
 
 fn root(app: &AppHandle) -> PathBuf {
-    crate::state_dir(app).join("photos")
+    crate::state::state_dir(app).join("photos")
 }
 
 fn parse_cap(saved: Option<String>) -> u64 {

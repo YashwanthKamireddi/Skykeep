@@ -3782,7 +3782,7 @@ pub async fn upload(
 }
 
 /// What a busy Drive is said to be, in one place so a retry can know it.
-const BUSY: &str = "iCloud Drive is busy right now — try this one again in a minute.";
+pub(crate) const BUSY: &str = "iCloud Drive is busy right now — try this one again in a minute.";
 
 #[allow(clippy::too_many_arguments)]
 async fn upload_once(
@@ -4039,7 +4039,15 @@ async fn replace_once(
                     if signature.as_deref() == Some(sent.local.as_str()) => {}
                 Ok(Holding { version, .. }) if version.as_deref() == Some(etag) => return Err(e),
                 Ok(_) => return Err(Error::Conflict),
-                Err(_) => return Err(e),
+                // Nothing to say what it holds: Apple asked whether it has the file at all. Only
+                // its answer that it has none is "deleted elsewhere" (the caller then sends the
+                // bytes as a new file); a failure to ask stays the failure it was, tried again.
+                Err(_) => {
+                    return match item_details(http, drivews_root, &params, &item.drivewsid).await {
+                        Ok(None) => Err(Error::NotFound),
+                        _ => Err(e),
+                    }
+                }
             }
         }
         Err(e) => return Err(e),

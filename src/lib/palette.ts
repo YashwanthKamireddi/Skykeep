@@ -1,6 +1,6 @@
 /**
  * An accent's shades, worked out from one colour so that every use of it stays readable: the
- * desktop's accent (Kestrel's wallpaper colour, GNOME's, KDE's, Windows'), and later a theme's.
+ * desktop's accent (GNOME's, KDE's, COSMIC's, Windows').
  *
  * The rules are the ones tokens.css already keeps by hand for Skykeep's own blue (its comments
  * give the ratios), here computed for any colour:
@@ -25,13 +25,12 @@ export interface AccentShades {
 }
 
 /** The surfaces accent text sits on, as tokens.css draws them: the window and a sheet. */
-const SURFACES: Record<Scheme | "black", Rgb[]> = {
-  light: [hexRgb("#eef2f7"), hexRgb("#ffffff")],
-  dark: [hexRgb("#151a22"), hexRgb("#1e242e")],
-  black: [hexRgb("#000000"), hexRgb("#0e0e10")],
+const SURFACES: Record<Scheme, Rgb[]> = {
+  light: [hexRgb("#f0f0f0"), hexRgb("#ffffff")],
+  dark: [hexRgb("#1e1e1e"), hexRgb("#2b2b2b")],
 };
 const WHITE: Rgb = [255, 255, 255];
-const INK: Rgb = hexRgb("#151a22");
+const INK: Rgb = hexRgb("#1d1d1f");
 
 export function hexRgb(hex: string): Rgb {
   const h = hex.replace(/^#/, "");
@@ -40,7 +39,7 @@ export function hexRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-export function rgbHex([r, g, b]: Rgb): string {
+function rgbHex([r, g, b]: Rgb): string {
   return `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("")}`;
 }
 
@@ -51,7 +50,7 @@ const toLinear = (c: number) => {
 const fromLinear = (l: number) => 255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055);
 
 /** WCAG 2 relative luminance. */
-export function luminance([r, g, b]: Rgb): number {
+function luminance([r, g, b]: Rgb): number {
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
@@ -126,15 +125,13 @@ export function readableAgainst(colour: Rgb, against: Rgb[], target: number, tow
 export function accentShades(
   seed: Rgb,
   scheme: Scheme,
-  opts: { black?: boolean; more?: boolean; surfaces?: Rgb[] } = {},
+  opts: { more?: boolean } = {},
 ): AccentShades {
-  // A theme's own window and sheet, or Skykeep's.
-  const surfaces = opts.surfaces ?? SURFACES[scheme === "dark" && opts.black ? "black" : scheme];
+  const surfaces = SURFACES[scheme];
   const target = opts.more ? 7 : 4.5;
-  // Text moves away from what it sits on: darker on a light window, lighter on a dark one. Read
-  // from the surfaces themselves, not the scheme's name: a theme's "dark" can be light (pywal's
-  // light mode writes there). Where that way can't reach the ratio, the other way is tried, and
-  // failing both the shade that reads best is kept.
+  // Text moves away from what it sits on: darker on a light window, lighter on a dark one. Where
+  // that way can't reach the ratio, the other way is tried, and failing both the shade that
+  // reads best is kept.
   const lightWindow = luminance(surfaces[0]) > 0.18;
   const least = (c: Rgb) => Math.min(...surfaces.map((bg) => contrast(c, bg)));
   const first = readableAgainst(seed, surfaces, target, lightWindow ? "darker" : "lighter");
@@ -149,6 +146,6 @@ export function accentShades(
     strong: rgbHex(strong),
     deep: rgbHex(deep),
     on: onWhite ? "#ffffff" : rgbHex(INK),
-    on2: onWhite ? "rgba(255, 255, 255, 0.92)" : "rgba(21, 26, 34, 0.72)",
+    on2: onWhite ? "rgba(255, 255, 255, 0.92)" : "rgba(29, 29, 31, 0.72)",
   };
 }

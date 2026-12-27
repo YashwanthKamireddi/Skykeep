@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, CircleCheck, Copy } from "lucide-react";
+import { icon } from "./icon";
 import { Portal } from "./Portal";
 import { Picker } from "./Picker";
 import { Spinner } from "./Spinner";
@@ -108,7 +109,7 @@ function CodeBlock({
           className={`connect-copy-button${copied ? " is-done" : ""}`}
           onClick={() => void copyText(text).then(onCopied)}
         >
-          {copied ? <Check size={13} strokeWidth={2.4} aria-hidden="true" /> : <Copy size={13} strokeWidth={2} aria-hidden="true" />}
+          {copied ? <Check {...icon("sm")} aria-hidden="true" /> : <Copy {...icon("sm")} aria-hidden="true" />}
           <span>{copied ? copiedLabel : copyLabel}</span>
         </button>
       </div>
@@ -279,7 +280,7 @@ export function AddSheet({
                         {a.name ?? t("connections.addSheet.other")}
                         {a.id === "other" && <span className="settings-hint">{t("connections.addSheet.otherHint")}</span>}
                       </span>
-                      <Check className="connect-check" size={16} strokeWidth={2.4} aria-hidden="true" />
+                      <Check {...icon("md")} className="connect-check" aria-hidden="true" />
                     </button>
                   ))}
                 </div>
@@ -409,7 +410,7 @@ export function AddSheet({
                 )}
                 <div className={`connect-wait${connected ? " is-done" : ""}`} role="status">
                   {connected ? (
-                    <CircleCheck size={16} strokeWidth={2} aria-hidden="true" className="connect-done-glyph" />
+                    <CircleCheck {...icon("md")} aria-hidden="true" className="connect-done-glyph" />
                   ) : (
                     <Spinner small />
                   )}

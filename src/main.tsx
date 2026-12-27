@@ -12,8 +12,6 @@ import { applyTheme, dressWindows, followContrast, followTheme, storedTheme } fr
 import { applyLook, followLook } from "./lib/look";
 import { applyClicks, followClicks } from "./lib/clicks";
 import { followHourCycle } from "./lib/hourCycle";
-import { applyThemeFile, followThemeFiles } from "./lib/themes";
-import { followFrost } from "./lib/frost";
 import { activeLanguage, applyLanguage, followLanguage, loadLanguage, onLanguage } from "./lib/i18n";
 import { api } from "./lib/ipc";
 import { applyZoom, followZoom, storedZoom } from "./lib/zoom";
@@ -31,14 +29,11 @@ markEngine();
 applyTheme(storedTheme());
 applyLook();
 applyClicks();
-applyThemeFile();
 dressWindows();
 followTheme();
 followLook();
 followClicks();
 followHourCycle();
-followThemeFiles();
-followFrost();
 applyLanguage(activeLanguage());
 followLanguage();
 // The alerts and the tray menu are the backend's to show (crates/quince-desktop/src/words.rs): it is told

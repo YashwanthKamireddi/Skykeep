@@ -1352,6 +1352,11 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     CREATE INDEX outbox_by_record ON outbox (service, record, id);
     "#,
+    // 73 — the kind of a refusal beside its words (`problem::Kind`'s code): the window says it
+    // in the reader's language. None for a change refused before, which keeps its words.
+    r#"
+    ALTER TABLE outbox ADD COLUMN error_kind TEXT;
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

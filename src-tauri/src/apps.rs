@@ -181,7 +181,9 @@ pub fn on_note(app: &AppHandle, ask: NoteAsk, this_launch: bool) {
         match ask {
             NoteAsk::Refused(why) => eprintln!("skykeep: {why}"),
             NoteAsk::Create { text, folder } => {
-                match crate::create_note_asked(&app, &text, folder.as_deref()).await {
+                match crate::commands::notes::create_note_asked(&app, &text, folder.as_deref())
+                    .await
+                {
                     Ok(guid) if this_launch => println!("{guid}"),
                     Ok(_) => {}
                     Err(e) => {
@@ -251,14 +253,16 @@ pub fn on_event(app: &AppHandle, ask: EventAsk, this_launch: bool) {
     tauri::async_runtime::spawn(async move {
         match ask {
             EventAsk::Refused(why) => eprintln!("skykeep: {why}"),
-            EventAsk::Create(new) => match crate::create_event_asked(&app, &new).await {
-                Ok(guid) if this_launch => println!("{guid}"),
-                Ok(_) => {}
-                Err(e) => {
-                    eprintln!("skykeep: {e}");
-                    quiet!("a command line's event could not be made: {e}");
+            EventAsk::Create(new) => {
+                match crate::commands::calendar::create_event_asked(&app, &new).await {
+                    Ok(guid) if this_launch => println!("{guid}"),
+                    Ok(_) => {}
+                    Err(e) => {
+                        eprintln!("skykeep: {e}");
+                        quiet!("a command line's event could not be made: {e}");
+                    }
                 }
-            },
+            }
         }
     });
 }
@@ -435,7 +439,7 @@ fn edit_asked(args: &[String]) -> Option<ReminderAsk> {
 pub fn on_reminder(app: &AppHandle, ask: ReminderAsk, this_launch: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let data = app.state::<crate::Data>();
+        let data = app.state::<crate::state::Data>();
         let (id, done) = match &ask {
             ReminderAsk::Complete(id) => (id, Some(true)),
             ReminderAsk::Uncomplete(id) => (id, Some(false)),
@@ -445,7 +449,7 @@ pub fn on_reminder(app: &AppHandle, ask: ReminderAsk, this_launch: bool) {
                 return;
             }
             ReminderAsk::Create(new) => {
-                match crate::create_reminder_asked(&app, new).await {
+                match crate::commands::reminders::create_reminder_asked(&app, new).await {
                     Ok(guid) if this_launch => println!("{guid}"),
                     Ok(_) => {}
                     Err(e) => {
@@ -456,20 +460,30 @@ pub fn on_reminder(app: &AppHandle, ask: ReminderAsk, this_launch: bool) {
                 return;
             }
             ReminderAsk::Edit(edit) => {
-                if let Err(e) = crate::auth_resume(app.clone(), app.state::<crate::Auth>()).await {
+                if let Err(e) = crate::commands::auth::auth_resume(
+                    app.clone(),
+                    app.state::<crate::state::Auth>(),
+                )
+                .await
+                {
                     quiet!("the session could not be taken up for a command line's edit: {e}");
                 }
-                if let Err(e) = crate::edit_reminder_asked(&app, edit).await {
+                if let Err(e) = crate::commands::reminders::edit_reminder_asked(&app, edit).await {
                     eprintln!("skykeep: {e}");
                     quiet!("a command line's reminder could not be edited: {e}");
                 }
                 return;
             }
             ReminderAsk::Delete(id) => {
-                if let Err(e) = crate::auth_resume(app.clone(), app.state::<crate::Auth>()).await {
+                if let Err(e) = crate::commands::auth::auth_resume(
+                    app.clone(),
+                    app.state::<crate::state::Auth>(),
+                )
+                .await
+                {
                     quiet!("the session could not be taken up for a command line's delete: {e}");
                 }
-                if let Err(e) = crate::delete_reminder_asked(&app, id).await {
+                if let Err(e) = crate::commands::reminders::delete_reminder_asked(&app, id).await {
                     eprintln!("skykeep: {e}");
                     quiet!("a command line's reminder could not be deleted: {e}");
                 }
@@ -496,19 +510,27 @@ pub fn on_reminder(app: &AppHandle, ask: ReminderAsk, this_launch: bool) {
         if reminder.completed_at.is_some() == done {
             return;
         }
-        let auth = app.state::<crate::Auth>();
-        if let Err(e) = crate::auth_resume(app.clone(), app.state::<crate::Auth>()).await {
+        let auth = app.state::<crate::state::Auth>();
+        if let Err(e) =
+            crate::commands::auth::auth_resume(app.clone(), app.state::<crate::state::Auth>()).await
+        {
             quiet!("the session could not be taken up for a command line's tick: {e}");
         }
-        if let Err(e) =
-            crate::set_done(&auth, &data, &reminder.guid, &reminder.list_guid, done).await
+        if let Err(e) = crate::commands::reminders::set_done(
+            &auth,
+            &data,
+            &reminder.guid,
+            &reminder.list_guid,
+            done,
+        )
+        .await
         {
             quiet!("a command line's reminder could not be ticked: {e}");
             return;
         }
         // Reminders' window, if open, shows it at once.
         let report = crate::refresh::status_changed(&data.0, &["reminders"]).await;
-        app.emit(crate::SYNCED, &report).ok();
+        app.emit(crate::state::SYNCED, &report).ok();
     });
 }
 
@@ -684,8 +706,6 @@ fn make_as(
     .title(name)
     .inner_size(size.0, size.1)
     .min_inner_size(least.0, least.1)
-    // See-through when the theme asks for frosted (frost.rs): decided as it is made.
-    .transparent(crate::frost::make(app, label))
     // Shown by its own window_ready, once it has drawn: never a blank frame.
     .visible(false)
     .build();
@@ -694,7 +714,7 @@ fn make_as(
         Ok(w) => {
             crate::first_show::owe(&w);
             // The size and place it was left at, now that it is made (#62).
-            crate::restore_window_state(&w);
+            crate::windows::restore_window_state(&w);
             // Its title bar in the appearance chosen, not the system's, from its first frame.
             crate::appearance::dress(&w);
             w
@@ -717,7 +737,7 @@ fn make_as(
         let (w, id) = (window.clone(), app_id(app, key));
         app.run_on_main_thread(move || own_app_id(&w, id)).ok();
     }
-    if crate::tiling_compositor() {
+    if crate::windows::tiling_compositor() {
         window.set_decorations(false).ok();
     }
     // On Windows, its own taskbar button, before it is ever shown (taskbar.rs).
@@ -880,7 +900,7 @@ const REVEAL: &str = "quince://reveal";
 /// (the sign-in while signed out). Skykeep is the account; the six apps are the apps
 /// (ARCHITECTURE.md, Desktop shell).
 pub fn open_skykeep(app: &AppHandle) {
-    crate::show_window(app);
+    crate::windows::show_window(app);
 }
 
 /// When the whole-library window last lost the focus (`main_focused`).
@@ -1045,7 +1065,7 @@ fn note_window_label(guid: &str) -> Option<String> {
 /// A note opened in a window of its own, as Notes on a Mac opens one: a note double-clicked in
 /// the list "opens in its own window" (support.apple.com/guide/notes/apd8b73d28be/mac), and
 /// Window > Open Note in New Window does it for the selected one. The note alone, with its
-/// bar; kept in front only when the person asks (the page's Keep on Top). One per note: asked
+/// bar. One per note: asked
 /// again, the one there comes forward. Made as an app's window is (`make`): hidden until drawn,
 /// then put back at the size and place the last note window was left (lib.rs: the window-state
 /// plugin knows them all as one, outside its window-ready hook, #62). Closed, it is closed for
@@ -1062,18 +1082,11 @@ pub async fn note_window_open(app: AppHandle, guid: String) -> Result<(), String
         show(&w);
         return Ok(());
     }
-    // Kept in front is asked of the window manager; a Wayland session has no way to ask it, so
-    // the page offers it only where it can be done.
-    let top = if crate::wayland_session() {
-        ""
-    } else {
-        "&top=1"
-    };
     make_as(
         &app,
         "notes",
         &label,
-        &format!("&float={guid}{top}"),
+        &format!("&float={guid}"),
         (460.0, 580.0),
         (300.0, 240.0),
     );

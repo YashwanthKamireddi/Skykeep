@@ -400,7 +400,11 @@ fn refusal(path: &str, status: reqwest::StatusCode, body: &str) -> Error {
         400 | 422 => {
             Error::Refused("iCloud didn't accept that change, so nothing was saved.".into())
         }
-        401 | 403 => Error::Refused(
+        // A lapsed session, not the calendar: lapsed sessions answer 401 (#5). Said as
+        // read-only, the change was turned down for good and the calendar blamed; as a sign-in,
+        // it stays queued and goes once the session is renewed.
+        401 => Error::ReauthRequired,
+        403 => Error::Refused(
             "iCloud won't let this calendar be changed from here — it may be read-only.".into(),
         ),
         // Not a refusal of the change: Apple can't take it now. A change waiting to go is kept
@@ -423,6 +427,51 @@ pub struct Snapshot {
     pub covers: Option<(i64, i64)>,
     /// Whom each calendar reaches besides this account, by id, where the answer said.
     pub sharing: Vec<(String, Sharing)>,
+    /// Each event's alerts, by its id, in minutes before its start (`0` at its time, an all-day
+    /// event's from its day's midnight, negative after it), where the answer said them all. An
+    /// event missing here is one whose alerts the answer didn't carry; an empty list is none.
+    pub alerts: std::collections::HashMap<String, Vec<i64>>,
+}
+
+/// Each event's alerts in a `/ca/startup` or `/ca/events` body: the event names its alerts by id
+/// (`alarms`), the objects are in the body's `Alarm` list. An event naming one the body doesn't
+/// hold is left out, never taken for one with fewer alerts. An alert set for a moment or a place
+/// rather than a time before the start has no minutes and is not counted.
+fn alerts_from(body: &Value) -> std::collections::HashMap<String, Vec<i64>> {
+    let held: std::collections::HashMap<&str, Option<i64>> = body
+        .get("Alarm")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            let guid = a.get("guid")?.as_str()?;
+            Some((
+                guid,
+                a.get("measurement")
+                    .filter(|m| m.is_object())
+                    .and_then(minutes_of),
+            ))
+        })
+        .collect();
+    body.get("Event")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let guid = string(e, "guid")?;
+            let named = e.get("alarms")?.as_array()?;
+            let mut minutes = named
+                .iter()
+                .map(|n| held.get(n.as_str()?).copied())
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+            minutes.sort_unstable_by(|a, b| b.cmp(a));
+            minutes.dedup();
+            Some((guid, minutes))
+        })
+        .collect()
 }
 
 /// Read a `/ca/startup` or `/ca/events` body.
@@ -467,6 +516,7 @@ pub fn parse_snapshot(body: &Value) -> Snapshot {
         events,
         covers: None,
         sharing,
+        alerts: alerts_from(body),
     }
 }
 
@@ -1213,17 +1263,19 @@ fn write_repeat(object: &mut Value, rule: &EventRepeat) {
 /// refused as a conflict is saved as instead, the way Calendar settles two edits.
 ///
 /// `base` is the event as this edit began from it, `mine` the edit, `theirs` Apple's copy now.
-/// A field changed only there keeps their change; a field changed here is this edit's, even
-/// where they changed it too — the edit being saved is the one the person is looking at. When
-/// it happens is one field, not four: a start from one side and an end from the other could
-/// make an event that ends before it begins. The etag is Apple's latest, which is what lets
-/// the write through.
+/// A field changed only here is this edit's; a field changed only there keeps their change.
+/// A field changed on both is theirs: the change there reached Apple after this edit was
+/// read, and writing this one over it would drop someone's edit without a word. Which of the
+/// two was made later can't be told: Apple keeps one modified time for the whole event, in a
+/// zone not yet proven, and this queue keeps none. When it happens is one field, not four: a
+/// start from one side and an end from the other could make an event that ends before it
+/// begins. The etag is Apple's latest, which is what lets the write through.
 pub fn merge_edit(base: &Event, mine: &Event, theirs: &Event) -> Event {
     fn pick<T: PartialEq + Clone>(base: &T, mine: &T, theirs: &T) -> T {
-        if mine == base {
-            theirs.clone()
-        } else {
+        if theirs == base {
             mine.clone()
+        } else {
+            theirs.clone()
         }
     }
     let when = |e: &Event| (e.starts_at, e.ends_at, e.all_day, e.timezone.clone());
@@ -2506,6 +2558,47 @@ mod tests {
         assert_eq!(snap.calendars.len(), 15);
     }
 
+    /// The alerts an event names, read from the answer's `Alarm` list, in minutes before its
+    /// start: an all-day event's counted from its day's midnight, as Apple counts them (the day
+    /// before at 09:00 is 900); an event with none is none, so the phone's alerts for it go; one
+    /// naming an alert the answer doesn't hold is unknown, never taken for one with fewer.
+    #[test]
+    fn an_events_alerts_come_with_the_window() {
+        let event = |guid: &str, all_day: bool, alarms: Value| {
+            json!({
+                "guid": guid, "pGuid": "home", "title": guid, "allDay": all_day, "tz": "UTC",
+                "startDate": [20261105, 2026, 11, 5, 0, 0, 0],
+                "endDate": [20261106, 2026, 11, 6, 0, 0, 0],
+                "alarms": alarms,
+            })
+        };
+        let body = json!({
+            "Event": [
+                event("timed", false, json!(["timed:A", "timed:B"])),
+                event("day", true, json!(["day:A", "day:B"])),
+                event("none", false, json!([])),
+                event("partial", false, json!(["partial:A", "partial:gone"])),
+                event("S__20261105T000000Z", false, json!(["S:A"])),
+                json!({ "guid": "unsaid", "pGuid": "home", "startDate": [20261105, 2026, 11, 5, 9, 0, 540] }),
+            ],
+            "Alarm": [
+                { "guid": "timed:A", "pGuid": "timed", "measurement": { "minutes": 15, "before": true } },
+                { "guid": "timed:B", "pGuid": "timed", "measurement": { "hours": 0, "before": false } },
+                { "guid": "day:A", "pGuid": "day", "measurement": { "hours": 15, "before": true } },
+                { "guid": "day:B", "pGuid": "day", "measurement": { "hours": 9, "before": false } },
+                { "guid": "partial:A", "pGuid": "partial", "measurement": { "minutes": 5, "before": true } },
+                { "guid": "S:A", "pGuid": "S", "measurement": { "days": 1, "before": true } },
+            ],
+        });
+        let alerts = parse_snapshot(&body).alerts;
+        assert_eq!(alerts.get("timed"), Some(&vec![15, 0]));
+        assert_eq!(alerts.get("day"), Some(&vec![900, -540]));
+        assert_eq!(alerts.get("none"), Some(&vec![]));
+        assert_eq!(alerts.get("S__20261105T000000Z"), Some(&vec![1440]));
+        assert_eq!(alerts.get("partial"), None);
+        assert_eq!(alerts.get("unsaid"), None);
+    }
+
     /// Guests as an eventdetail answer holds them: named by the event, or naming it; the
     /// organizer first; answers read whatever their case; anything unknown "pending".
     #[test]
@@ -2864,14 +2957,15 @@ mod tests {
         assert_eq!(merged.etag.as_deref(), Some("v2"));
     }
 
-    /// The same field changed on both: this edit's, and their other changes are still kept.
-    /// When it happens moves as one — never their start with this end.
+    /// The same field changed on both: the iPhone's change stays, this edit's other changes are
+    /// still sent. When it happens moves as one — never their start with this end.
     #[test]
-    fn a_conflict_on_the_same_field_keeps_this_edit_for_it() {
+    fn a_conflict_on_the_same_field_keeps_the_other_devices_change() {
         let base = meeting();
         let mut mine = base.clone();
         mine.title = "Mine".into();
         mine.ends_at += 1800;
+        mine.notes = Some("Agenda attached".into());
         let mut theirs = base.clone();
         theirs.title = "Theirs".into();
         theirs.starts_at += 7200;
@@ -2879,16 +2973,30 @@ mod tests {
         theirs.url = Some("https://example.com".into());
         theirs.etag = Some("v3".into());
         let merged = merge_edit(&base, &mine, &theirs);
-        assert_eq!(merged.title, "Mine");
+        assert_eq!(
+            merged.title, "Theirs",
+            "the iPhone's title is not overwritten"
+        );
         assert_eq!(
             (merged.starts_at, merged.ends_at),
-            (base.starts_at, base.ends_at + 1800)
+            (theirs.starts_at, theirs.ends_at),
+            "their whole time, not their start with this end"
         );
+        assert_eq!(merged.notes.as_deref(), Some("Agenda attached"));
         assert_eq!(merged.url.as_deref(), Some("https://example.com"));
         assert_eq!(merged.etag.as_deref(), Some("v3"));
+        // The same change made on both sides is simply that change.
+        let mut same = base.clone();
+        same.title = "Theirs".into();
+        assert_eq!(merge_edit(&base, &same, &theirs).title, "Theirs");
         // Nothing edited here: theirs, whole.
         let untouched = merge_edit(&base, &base, &theirs);
         assert_eq!(untouched, theirs);
+        // Nothing changed there: this edit, whole, at Apple's version.
+        let mut unchanged = base.clone();
+        unchanged.etag = Some("v3".into());
+        let sent = merge_edit(&base, &mine, &unchanged);
+        assert_eq!((sent.title.as_str(), sent.ends_at), ("Mine", mine.ends_at));
     }
 
     fn coloured(colour: &str) -> Calendar {

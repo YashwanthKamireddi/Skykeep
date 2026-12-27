@@ -1,6 +1,6 @@
 [package]
 name = "quince-app"
-version = "0.2.1"
+version = "0.4.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -35,7 +35,7 @@ crc32fast = "1.5"
 # Downloads, found before Tauri is up (crash.rs: a start that fails leaves its report there):
 # the same build Tauri resolves its own paths with.
 dirs = "7"
-# The tray is Tauri's on Windows and macOS. On Linux it is ksni's (lib.rs, linux_tray): Tauri's
+# The tray is Tauri's on Windows and macOS. On Linux it is ksni's (tray.rs, linux_tray): Tauri's
 # goes through libayatana-appindicator, which never passes a click on, so a left click could
 # only ever open the menu.
 tauri = { version = "2", features = ["image-png"] }
@@ -127,11 +127,6 @@ windows = { version = "0.62", features = [
     # The computer's model, naming the iPhone's folders when its name is Windows' made-up one
     # (send.rs, bios_value).
     "Win32_System_Registry",
-    # The iPhone's player in Windows' own media controls (phone_media_win.rs).
-    "Media",
-    "Media_Playback",
-    "Storage",
-    "Storage_Streams",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -140,19 +135,14 @@ windows = { version = "0.62", features = [
 system-configuration = "0.7"
 core-foundation = "0.9"
 
-# The iPhone's notifications over Bluetooth LE (phone.rs): BlueZ's side on Linux, WinRT's on Windows.
-[target.'cfg(any(target_os = "linux", windows))'.dependencies]
-quince-phone = { path = "../crates/quince-phone" }
-
 [target.'cfg(target_os = "linux")'.dependencies]
+# The iPhone's notifications over Bluetooth LE (phone.rs): BlueZ's side.
+quince-phone = { path = "../crates/quince-phone" }
 fuser = { version = "0.18", default-features = false }
 # What the window's player can decode here (video.rs), asked of GStreamer, which WebKitGTK
 # plays through. The poster reader is quince-media's (poster.rs).
 gstreamer = "0.25"
 zbus = "5"
-# The shared session bus asked from the tray's own threads, with a time limit (bus.rs): the
-# executor and timer zbus already runs on, so nothing new is built.
-async-io = "2"
 # The tray, spoken as StatusNotifierItem over D-Bus itself: a left click (Activate) opens the
 # window. async-io, as zbus here runs on, not a second D-Bus runtime.
 ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
@@ -160,7 +150,7 @@ ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
 gtk = "0.18"
 gdk = "0.18"
 glib = "0.18"
-# The web views' memory cache sized for an app, not a browser (lib.rs, app_cache): the same
+# The web views' memory cache sized for an app, not a browser (webkit_env.rs, app_cache): the same
 # build wry already compiles, so nothing new is built.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 
@@ -173,8 +163,3 @@ crash-after-window = []
 tempfile = "3"
 # A stand-in for Apple's contacts service, for sending a merge twice (contacts_merge.rs).
 wiremock = "0.6"
-
-# The widgets' bus object called over a socket pair, with no bus and no Skykeep running
-# (today_bus.rs). Adds no crate: zbus already depends on uuid.
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { version = "5", features = ["p2p"] }

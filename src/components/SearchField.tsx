@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import { Search, X } from "lucide-react";
+import { icon } from "./icon";
 import { useI18n } from "../lib/i18n";
 
 type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "className"> & {
@@ -24,11 +25,11 @@ export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchFi
   const { t } = useI18n();
   return (
     <label className={`search-field${inToolbar ? " toolbar-group" : ""}${className ? ` ${className}` : ""}`}>
-      <Search size={14} strokeWidth={2.2} aria-hidden="true" />
+      <Search {...icon("sm")} aria-hidden="true" />
       <input ref={ref} type="search" value={value} spellCheck={spellCheck} onChange={(e) => onChange(e.target.value)} {...input} />
       {value && onClear && (
         <button type="button" className="search-clear" aria-label={t("common.clearSearch")} onClick={onClear}>
-          <X size={10} strokeWidth={3} aria-hidden="true" />
+          <X {...icon("sm")} aria-hidden="true" />
         </button>
       )}
     </label>

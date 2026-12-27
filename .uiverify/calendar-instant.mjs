@@ -33,7 +33,7 @@ let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
 
 // An edit sends the event's link back as it was.
-await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
 await page.waitForTimeout(300);
 const title = page.locator('input[placeholder="New Event"]').first();
 await title.fill("Dentist, again");
@@ -52,7 +52,7 @@ const zoned = await page.evaluate(() => window.__saves.at(-1)?.draft?.timezone);
 ok(zoned === "Asia/Kolkata", `an edit keeps the event's own time zone  [${zoned}]`);
 
 // The link can be set from the event itself. (The stub hands back the old title on re-read.)
-await page.locator(".cx-block", { hasText: "Dentist" }).first().click();
+await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
 await page.waitForTimeout(250);
 await page.getByLabel("URL").fill("https://example.com/new");
 await page.locator('input[placeholder="New Event"]').first().press("Enter");
@@ -72,11 +72,11 @@ ok((await page.locator(".cx-popover").count()) === 0 && (await page.locator(".cx
 await page.waitForTimeout(1800);
 
 // A delete takes the event off the calendar at once.
-await page.locator(".cx-block", { hasText: "Design review" }).first().click();
+// Delete in its open popover deletes it straight away, Undo in the toast after it.
+await page.locator(".cx-block", { hasText: "Design review" }).first().dblclick();
 await page.waitForTimeout(250);
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Delete");
-await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
 await page.waitForTimeout(150);
 ok(await page.locator(".cx-block", { hasText: "Design review" }).count() === 0, "a deleted event leaves at once");
 // A reminder on the calendar ticks there, at once, as in Calendar.

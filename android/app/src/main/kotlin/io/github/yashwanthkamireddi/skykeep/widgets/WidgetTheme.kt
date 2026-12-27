@@ -1,8 +1,10 @@
 package io.github.yashwanthkamireddi.skykeep.widgets
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceTheme
+import androidx.glance.color.DynamicThemeColorProviders
 import androidx.glance.material3.ColorProviders
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Palette
 import io.github.yashwanthkamireddi.skykeep.ui.theme.toColorScheme
@@ -13,13 +15,17 @@ private val SkykeepColors = ColorProviders(
 )
 
 /**
- * The widgets in Skykeep's own palette, light and dark, as the app is: brand first, the same on
- * every phone, so a widget reads as Skykeep's beside the app it opens. (Taken from the
- * wallpaper, they differed from phone to phone.)
+ * The widget sits in the launcher's world, so on Android 12 and later its surface takes the
+ * wallpaper's colours as the launcher and the phone's own widgets do (spec C.1); before 12, which
+ * has no such colours, Skykeep's palette. The list's own colour stays on its name and ticks either
+ * way, as on an iPhone.
  */
 @Composable
 internal fun SkykeepWidgetTheme(content: @Composable () -> Unit) {
-  GlanceTheme(colors = SkykeepColors, content = content)
+  GlanceTheme(
+    colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) DynamicThemeColorProviders else SkykeepColors,
+    content = content,
+  )
 }
 
 internal fun parseHexColour(hex: String?, fallback: Color = Color(Palette.Smart.TODAY)): Color =

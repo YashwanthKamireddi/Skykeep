@@ -1,6 +1,7 @@
 //! Backup's record: every file copied into the backup folder, where, and how large (migration
 //! 53, `backup_files`). One row per file: a photo's original (`part` "original"), its Live Photo
-//! video ("live"); later phases add rows (an edited version, iCloud Drive's files), never tables.
+//! video ("live"), its edited version ("edited"); later phases add rows (iCloud Drive's files),
+//! never tables.
 //!
 //! The folder itself is the truth: src-tauri/src/backup.rs checks each row against the file it
 //! names and lets go of any whose file is missing or another size, so the next pass copies that
@@ -19,6 +20,9 @@ pub const PHOTOS: &str = "photos";
 /// The parts of a photo that are copied.
 pub const ORIGINAL: &str = "original";
 pub const LIVE: &str = "live";
+/// The edited version of a still, beside its original. Not counted in progress's bytes: the
+/// total is the originals' and their videos', and Apple gives no edit's size until it is read.
+pub const EDITED: &str = "edited";
 /// An album's folder in the backup (`Albums/<album>/<file>`): a hard link to the photo's own
 /// file under `Photos/`, so no photo is stored twice. Its item is `<album id>/<photo id>`.
 pub const ALBUMS: &str = "albums";
@@ -343,7 +347,7 @@ impl Library {
             &format!(
                 "SELECT COALESCE(SUM(b.size), 0) FROM backup_files b
                  JOIN photos ON photos.id = b.item
-                 WHERE b.source = ?1 AND {}",
+                 WHERE b.source = ?1 AND b.part != '{EDITED}' AND {}",
                 wanted(hidden)
             ),
             [source],

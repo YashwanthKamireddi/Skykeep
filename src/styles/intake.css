@@ -45,7 +45,7 @@ html:has(.qc), html:has(.qc) body, html:has(.qc) #root { height: 100%; margin: 0
 .qc-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* The app it goes into, in its own colour: a reminder's empty circle, a note's page corner. */
 .qc-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--accent); }
-.qc-mark[data-kind="note"] { border-radius: 4px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.qc-mark[data-kind="note"] { border-radius: var(--r-tiny); background: color-mix(in srgb, var(--accent) 22%, transparent); }
 /* A reminder's circle as a vector ring over the accent (a 1.5px border drew lopsided at a
    fractional scale), the same ring as Notes' checklist circles. */
 .qc-mark:not([data-kind="note"]) {
@@ -98,7 +98,7 @@ html:has(.qr), html:has(.qr) body, html:has(.qr) #root { height: 100%; margin: 0
 .qr-face {
   flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover;
   display: grid; place-items: center;
-  background: linear-gradient(180deg, #a5abb8, #858994); color: #fff;
+  background: var(--monogram); color: var(--on-fill);
   font-size: var(--t-12); font-weight: 600; letter-spacing: 0.02em;
 }
 .qr-name { font-size: var(--t-15); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -108,7 +108,7 @@ html:has(.qr), html:has(.qr) body, html:has(.qr) #root { height: 100%; margin: 0
   max-width: 88%;
   margin: 0;
   padding: 7px 12px;
-  border-radius: 18px;
+  border-radius: var(--r-large);
   background: var(--fill);
   font-size: var(--t-13);
   line-height: 1.35;
@@ -123,7 +123,7 @@ html:has(.qr), html:has(.qr) body, html:has(.qr) #root { height: 100%; margin: 0
   display: flex; align-items: flex-end; gap: 6px;
   padding: 4px 4px 4px 12px;
   border: var(--hairline) solid var(--separator);
-  border-radius: 18px;
+  border-radius: var(--r-large);
 }
 .qr-field {
   flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent;
@@ -134,7 +134,7 @@ html:has(.qr), html:has(.qr) body, html:has(.qr) #root { height: 100%; margin: 0
 .qr-send {
   flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
   display: grid; place-items: center;
-  background: var(--accent); color: #fff;
+  background: var(--accent); color: var(--on-fill);
 }
 .qr-send:disabled { background: var(--fill); color: var(--text-3); }
 .qr-note { margin: 0; font-size: var(--t-11); color: var(--text-3); line-height: 1.35; }

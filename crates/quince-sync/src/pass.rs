@@ -28,6 +28,7 @@
 use crate::library_lock::LibraryLock;
 use futures_util::FutureExt;
 use quince_core::changes::Items;
+use quince_core::problem::{Kind, Params};
 use quince_core::Library;
 use quince_icloud::photos::Links;
 use serde::Serialize;
@@ -77,6 +78,9 @@ pub enum Outcome {
     /// Apple is still preparing it (a Photos library just turned on): nothing was read, and
     /// it is looked at again in a while. Not empty, and not failed.
     Preparing,
+    /// Turned off in Settings' Apps Using iCloud (`crate::switch`): not asked for. What is on
+    /// screen is the copy here, and changes made meanwhile wait to be sent.
+    Off,
 }
 
 /// What one service's pass did.
@@ -88,6 +92,14 @@ pub struct Report {
     pub outcome: Outcome,
     /// A sentence for the person: what came back, or what went wrong.
     pub detail: Option<String>,
+    /// What went wrong, or what it waits on, as a kind the window says in the reader's
+    /// language (`quince_core::problem`); `detail` is then the English, for a report. `None`
+    /// where the pass went well, or failed in a way only the detail can say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
+    /// What the kind's sentence fills in (a wait in minutes, Apple's reason).
+    #[serde(skip_serializing_if = "Params::is_empty")]
+    pub params: Params,
     pub last_synced_at: Option<i64>,
     /// It stored something a screen shows — not only where it got to. Told to the screens with
     /// the pass, never sent with the report itself.
@@ -114,6 +126,13 @@ impl Report {
             label: label(service),
             outcome,
             detail,
+            // Waiting on an approval, or on Apple, is a state the window names in its own words.
+            kind: match outcome {
+                Outcome::Paused => Some(Kind::Paused),
+                Outcome::Preparing => Some(Kind::Preparing),
+                Outcome::Ok | Outcome::Unavailable | Outcome::Failed | Outcome::Off => None,
+            },
+            params: Params::new(),
             last_synced_at: None,
             changed: false,
             items: None,
@@ -310,6 +329,25 @@ pub async fn paused(service: &'static str, data: &LibraryLock) -> Report {
     }
 }
 
+/// A pass's first question: whether `service` is switched off in Settings (`crate::switch`).
+/// Off, the report says so — with when it last synced — and the pass asks Apple nothing; on,
+/// `None`, and the pass goes ahead.
+pub async fn switched_off(service: &'static str, data: &LibraryLock) -> Option<Report> {
+    let (on, last_synced_at) = data
+        .read(|library| {
+            Ok((
+                crate::switch::on(library, service),
+                library.last_synced(service).ok().flatten(),
+            ))
+        })
+        .await
+        .unwrap_or((true, None));
+    (!on).then(|| Report {
+        last_synced_at,
+        ..Report::of(service, Outcome::Off, None)
+    })
+}
+
 /// Whether the library is `account`'s: it names that account as its owner.
 #[must_use]
 pub fn owned(library: &Library, account: Option<&str>) -> bool {
@@ -435,15 +473,17 @@ where
             }
         }
         Err(e) => {
-            let message = e.to_string();
-            library.mark_sync_failed(service, &message).ok();
+            let problem = e.problem();
+            library.mark_sync_failed(service, &problem.detail).ok();
             Report {
                 last_synced_at,
                 passing: matches!(
                     e,
                     quince_icloud::Error::Network(_) | quince_icloud::Error::Stalled
                 ),
-                ..Report::of(service, Outcome::Failed, Some(message))
+                kind: Some(problem.kind),
+                params: problem.params,
+                ..Report::of(service, Outcome::Failed, Some(problem.detail))
             }
         }
     }

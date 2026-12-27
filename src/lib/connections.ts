@@ -82,7 +82,7 @@ export type About =
 /** What a connection read lately that others may have written. */
 /** Whom one place reaches besides the person (quince-core sharing.rs): people, how many
  *  where Apple said, or anyone with its link. */
-export type Reach = { key: "people"; count?: number | null } | { key: "public" };
+type Reach = { key: "people"; count?: number | null } | { key: "public" };
 
 export type Others = { from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite"; title: string; owner?: string };
 

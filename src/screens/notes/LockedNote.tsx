@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
+import { icon } from "../../components/icon";
 import { useI18n } from "../../lib/i18n";
 import { messageOf, notesLockApi, type UnlockedNote } from "../../lib/ipc";
 import { Spinner } from "../../components/Spinner";
@@ -74,7 +75,7 @@ export function LockScreen({
   return (
     <div className="note-lock" role="group" aria-label={t("notes.lockedAria", { name: title || t("notes.note") })}>
       <span className="note-lock-glyph" aria-hidden="true">
-        <LockKeyhole size={26} strokeWidth={1.75} />
+        <LockKeyhole {...icon("xl")} />
       </span>
       <h2 className="note-lock-title">{t("notes.lockedTitle")}</h2>
       <p className="note-lock-lede">{t("notes.lockedLede")}</p>

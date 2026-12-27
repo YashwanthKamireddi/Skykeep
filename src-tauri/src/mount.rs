@@ -7,7 +7,7 @@
 // The folder itself is FUSE, on Linux only; on Windows it waits for the Cloud Files API.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_variables))]
 
-use crate::{Auth, Data};
+use crate::state::{Auth, Data};
 use quince_core::drive::DriveItem;
 use quince_vfs::{Fut, Remote, Store};
 use std::collections::HashMap;
@@ -53,11 +53,14 @@ struct AppRemote {
     links: Arc<quince_icloud::drive_parts::Links>,
 }
 
-/// The session's address for one Apple service, with the auth lock let go first.
+/// The session's address for one Apple service, with the auth lock let go first. Nothing while
+/// iCloud Drive is turned off in Settings' Apps Using iCloud: the folder then serves what is
+/// kept here, as it does offline, and what it wrote waits to be sent until it is back on.
 async fn context(
     app: &AppHandle,
     service: &str,
 ) -> Result<(reqwest::Client, String, Vec<(String, String)>), String> {
+    quince_sync::switch::ensure_on(&app.state::<Data>().0, "drive").await?;
     let auth = app.state::<Auth>();
     let client = auth.client.lock().await;
     let root = client
@@ -72,13 +75,24 @@ async fn context(
 /// (a name or a size Drive won't take, someone else's share) is; Drive busy, the network, a
 /// sign-in to renew are of the moment, and the folder tries again.
 fn failed(e: quince_icloud::Error) -> quince_vfs::Failed {
+    if matches!(e, quince_icloud::Error::NotFound) {
+        return quince_vfs::Failed::gone(e.to_string());
+    }
     let settled =
         matches!(e, quince_icloud::Error::Refused(_)) && !quince_icloud::drive::transient(&e);
-    if settled {
+    let failed = if settled {
         quince_vfs::Failed::settled(e.to_string())
     } else {
-        e.to_string().into()
-    }
+        quince_vfs::Failed::from(e.to_string())
+    };
+    failed.of_kind(e.kind())
+}
+
+/// iCloud with no room for a file: said as that, in the reader's language, and tried again as
+/// the folder retries.
+fn icloud_full() -> quince_vfs::Failed {
+    quince_vfs::Failed::from("Your iCloud storage is full. It uploads when there's room.")
+        .of_kind(quince_core::problem::Kind::QuotaFull)
 }
 
 pub(crate) async fn uploads(app: &AppHandle) -> reqwest::Client {
@@ -99,7 +113,7 @@ impl Remote for AppRemote {
         Box::pin(async move {
             let (http, root, params) = context(&app, "drivews").await?;
             let asked_for = crate::asked_as(&params);
-            let pass = crate::drive_pass(&folder);
+            let pass = crate::state::drive_pass(&folder);
             let _one = pass.lock().await;
             let items = quince_icloud::drive::fetch_folder(&http, &root, params, &folder)
                 .await
@@ -108,7 +122,7 @@ impl Remote for AppRemote {
             // only in the library of the account whose session read it.
             let data = app.state::<Data>();
             let mut library = data.0.lock().await;
-            crate::owned_by(&library, asked_for.as_deref())?;
+            crate::accounts::owned_by(&library, asked_for.as_deref())?;
             quince_icloud::drive::store_folder(&mut library, &folder, &items)
                 .map_err(|e| e.to_string())?;
             Ok(items)
@@ -170,7 +184,7 @@ impl Remote for AppRemote {
                 .to_string();
             if let Ok(s) = quince_icloud::drive::storage(&http, &setup, params.clone()).await {
                 if s.total_bytes > 0 && s.used_bytes.saturating_add(len) > s.total_bytes {
-                    return Err("Your iCloud storage is full. It uploads when there's room.".into());
+                    return Err(icloud_full());
                 }
             }
             let progress: quince_icloud::drive::Progress = Arc::new(|_, _| {});
@@ -206,9 +220,7 @@ impl Remote for AppRemote {
                     .to_string();
                 if let Ok(s) = quince_icloud::drive::storage(&http, &setup, params.clone()).await {
                     if s.total_bytes > 0 && s.used_bytes.saturating_add(grows) > s.total_bytes {
-                        return Err(
-                            "Your iCloud storage is full. It uploads when there's room.".into()
-                        );
+                        return Err(icloud_full());
                     }
                 }
             }
@@ -256,9 +268,24 @@ impl Remote for AppRemote {
         })
     }
 
+    /// Apple's own word that `item` is gone: missing from its folder, or the folder itself gone
+    /// (a file deleted with its folder, here or on another device). Anything else is unknown.
+    fn absent(&self, item: &DriveItem) -> Fut<bool> {
+        let (app, item) = (self.app.clone(), item.clone());
+        Box::pin(async move {
+            let folder = item.parent_id.clone().ok_or("no folder")?;
+            let (http, root, params) = context(&app, "drivews").await?;
+            match quince_icloud::drive::fetch_folder(&http, &root, params, &folder).await {
+                Ok(items) => Ok(!items.iter().any(|i| i.drivewsid == item.drivewsid)),
+                Err(quince_icloud::Error::NotFound) => Ok(true),
+                Err(e) => Err(e.to_string()),
+            }
+        })
+    }
+
     fn thumbnails(&self, folder: &str) -> Fut<HashMap<String, Vec<u8>>> {
         let (app, folder) = (self.app.clone(), folder.to_string());
-        Box::pin(async move { crate::folder_thumbnails(&app, &folder).await })
+        Box::pin(async move { crate::commands::drive::folder_thumbnails(&app, &folder).await })
     }
 
     fn read(&self, item: &DriveItem, offset: u64, len: u64) -> Fut<Vec<u8>> {
@@ -315,7 +342,7 @@ impl AppStore {
         &self,
         read: impl FnOnce(&mut MountReader, &crate::library_lock::Reader) -> Option<T>,
     ) -> Option<T> {
-        let dir = crate::state_dir(&self.app);
+        let dir = crate::state::state_dir(&self.app);
         let mut held = self
             .reader
             .lock()
@@ -616,7 +643,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
     let rt = tauri::async_runtime::handle().inner().clone();
     let mut fs = match which {
         Which::Drive => {
-            let dir = crate::state_dir(app).join("drive-cache");
+            let dir = crate::state::state_dir(app).join("drive-cache");
             let cache = quince_vfs::Cache::new(&dir)
                 .map_err(|e| e.to_string())?
                 .with_budget(budget(&dir));
@@ -629,12 +656,12 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
             });
             // What is written here waits beside the library (owner-only) until Apple has it.
             quince_vfs::fuse::DriveFs::new(remote, Arc::new(AppStore::new(app.clone())), cache, rt)
-                .with_writes(&crate::state_dir(app).join("drive-writes"))
+                .with_writes(&crate::state::state_dir(app).join("drive-writes"))
                 .map_err(|e| e.to_string())?
         }
         Which::Photos => {
             // Read through the app's own photo cache; the folder keeps no second copy.
-            let unused = crate::state_dir(app).join("photos-folder-cache");
+            let unused = crate::state::state_dir(app).join("photos-folder-cache");
             let cache = Arc::new(quince_vfs::Cache::new(&unused).map_err(|e| e.to_string())?);
             // Photos added here wait beside the library (owner-only) until Photos has them.
             quince_vfs::fuse::DriveFs::new(
@@ -644,7 +671,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 rt,
             )
             .add_only()
-            .with_writes(&crate::state_dir(app).join("photos-folder-writes"))
+            .with_writes(&crate::state::state_dir(app).join("photos-folder-writes"))
             .map_err(|e| e.to_string())?
         }
     };
@@ -730,7 +757,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 Arc::new(AppStore::new(app.clone())),
                 rt,
                 // Saved files are copied here before they are sent, beside the library.
-                crate::state_dir(app).join("drive-sending"),
+                crate::state::state_dir(app).join("drive-sending"),
             ),
             "iCloud Drive",
         ),
@@ -741,7 +768,7 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
                 Arc::new(crate::mount_photos::PhotosRemote(app.clone())),
                 Arc::new(crate::mount_photos::PhotosStore(app.clone())),
                 rt,
-                crate::state_dir(app).join("photos-sending"),
+                crate::state::state_dir(app).join("photos-sending"),
             )
             .add_only(),
             "iCloud Photos",
@@ -1097,7 +1124,10 @@ fn try_up(app: &AppHandle, which: Which) -> bool {
 }
 
 /// Files written in the iCloud Drive folder and not yet sent: from the folder while it is up,
-/// from what it wrote down when it went away while it is not.
+/// from what it wrote down when it went away while it is not. With them, the deletes and renames
+/// made in the folders and not yet at Apple (quince_vfs::ops), read from what they wrote down,
+/// which is current whether or not a folder is up: Linux keeps them beside the files written,
+/// Windows in the folder's sending place.
 pub fn unsent_files(data_dir: &std::path::Path) -> usize {
     let journal = |name: &str| {
         let dir = data_dir.join(name);
@@ -1120,7 +1150,43 @@ pub fn unsent_files(data_dir: &std::path::Path) -> usize {
         .map(|w| w.waiting().files as usize);
     // The Photos folder's are counted from what it wrote down; once sending, they are in
     // Photos' upload queue as well, and counted there.
-    drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes")
+    let changes: usize = [
+        "drive-writes",
+        "photos-folder-writes",
+        "drive-sending",
+        "photos-sending",
+    ]
+    .iter()
+    .map(|dir| quince_vfs::ops::Ops::count_in(&data_dir.join(dir)))
+    .sum();
+    drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes") + changes
+}
+
+/// Files made in the iCloud Drive folder under a scratch-like name ("clip.part", "notes~"),
+/// which never go to Apple and are kept on this computer only: lost if the account's copy here
+/// is removed, so a sign-out says so.
+pub fn local_only_files(data_dir: &std::path::Path) -> usize {
+    let live = WRITES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .map(|w| w.local_only());
+    live.unwrap_or_else(|| {
+        let dir = data_dir.join("drive-writes");
+        if !dir.exists() {
+            return 0;
+        }
+        quince_vfs::writes::Writes::new(&dir)
+            .map(|w| {
+                w.load()
+                    .iter()
+                    .filter(|(_, p)| {
+                        quince_vfs::writes::stays_local(&p.name) && p.replaces.is_none()
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    })
 }
 
 /// Every thumbnail the folders left where file managers look for them, removed — with the
@@ -1235,7 +1301,7 @@ fn relocate(
         &current,
         (&other, other_name),
         backup.as_deref(),
-        &crate::state_dir(app),
+        &crate::state::state_dir(app),
     ) {
         return Err(why);
     }

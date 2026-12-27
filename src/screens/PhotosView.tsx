@@ -13,6 +13,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { pickOpen } from "../lib/pick";
 import { ChevronLeft, ChevronRight, Ellipsis, GalleryThumbnails, CopyMinus, CopyPlus, Download, Clock, Heart, ImagePlus, Images, Info, Minus, Play, Plus, RotateCcw, Scan, Trash2, EyeOff, Lock, ArrowDownUp, MonitorPlay, Square, RectangleHorizontal, Star, Layers, SquareStack, Folder as FolderIcon, Aperture, Video, X, CalendarDays, Maximize2, Minimize2, Users, CircleDot, FileImage, Film, type LucideIcon } from "lucide-react";
+import { icon } from "../components/icon";
 import {
   api,
   messageOf,
@@ -54,7 +55,7 @@ import { useReveal } from "../lib/reveal";
 import { Picker } from "../components/Picker";
 import { KEEP, PAGE, PhotoList, PhotoStore } from "./photos/list";
 import { GridPlace, type Anchor } from "./photos/place";
-import { Periods, markUnder, monthName, type Level, type Place } from "./photos/Periods";
+import { Periods, monthName, type Level, type Place } from "./photos/Periods";
 import { same } from "../lib/same";
 import { composing } from "../lib/keys";
 import { carryPicture } from "../lib/dragPicture";
@@ -648,7 +649,7 @@ const Tile = memo(function Tile({
         />
         {photo.kind === "video" && (
           <span className="px-badge px-duration">
-            <Play size={10} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+            <Play {...icon("sm", true)} fill="currentColor" aria-hidden="true" />
             {clock(photo.duration)}
           </span>
         )}
@@ -656,13 +657,13 @@ const Tile = memo(function Tile({
             with how many it holds, so it is known for one before it is opened. */}
         {photo.burst && (photo.burstCount ?? 0) > 1 && (
           <span className="px-badge px-burst">
-            <SquareStack size={11} strokeWidth={2.2} aria-hidden="true" />
+            <SquareStack {...icon("sm")} aria-hidden="true" />
             {photo.burstCount}
           </span>
         )}
         {left && <span className={`px-badge px-left${soon ? " is-soon" : ""}`}>{left}</span>}
         {(photo.rating ?? 0) > 0 && <span className="px-stars" aria-label={t(`photos.star${plural(photo.rating ?? 0)}`, { count: photo.rating ?? 0 })}>{photo.rating}★</span>}
-        {photo.favorite && <Heart className="px-heart" size={13} strokeWidth={0} fill="currentColor" aria-label={t("ui.favorite")} />}
+        {photo.favorite && <Heart {...icon("sm", true)} className="px-heart" fill="currentColor" aria-label={t("ui.favorite")} />}
       </span>
     </button>
   );
@@ -3290,7 +3291,6 @@ export function PhotosView() {
   }, [album]);
   // The title reads it a few times a second, not every frame.
   const onScroll = useCallback(() => {
-    markUnder(scroller.current);
     if (looking.current) return;
     looking.current = true;
     window.setTimeout(() => {
@@ -3313,12 +3313,34 @@ export function PhotosView() {
   useLayoutEffect(() => {
     awayRef.current = away;
   });
-  // The header's fade follows whichever of the two is showing (markUnder): Years and Months come
-  // in at their own place, which no scroll of theirs may have said yet.
-  useLayoutEffect(() => {
-    const grid = scroller.current;
-    markUnder(away ? (grid?.parentElement?.querySelector<HTMLElement>(":scope > .px-periods") ?? null) : grid);
-  }, [away, drawn.view, drawn.album, drawn.query]);
+  /** The order's choices, as the Sort button and the narrow window's More menu offer them. */
+  const sortEntries = (now: Sort): MenuEntry[] => [
+    { label: t("photos.dateCaptured"), checked: now.by === "taken", run: () => chooseSort({ ...now, by: "taken" }) },
+    { label: t("photos.dateAdded"), checked: now.by === "added", run: () => chooseSort({ ...now, by: "added" }) },
+    null,
+    // Both open on the newest photos: the second line says which end they are at, as the names
+    // alone read like what is shown first (#187).
+    { label: t("photos.newestFirst"), detail: t("photos.newestAtTop"), checked: !now.oldest, run: () => chooseSort({ ...now, oldest: false }) },
+    { label: t("photos.oldestFirst"), detail: t("photos.newestAtBottom"), checked: now.oldest, run: () => chooseSort({ ...now, oldest: true }) },
+  ];
+  /** The toolbar's controls a narrow window has no room for, in its More menu: the same ones,
+   *  in the same order, each offered only where its button would be. Go to a Month opens its
+   *  picker under the More button (`from`). */
+  const overflowEntries = (from: DOMRect): MenuEntry[] => {
+    const out: MenuEntry[] = [];
+    if (!away) out.push({ label: fit ? t("photos.showSquare") : t("photos.showWhole"), run: toggleFit });
+    if (sort) out.push({ label: t("photos.sort"), submenu: sortEntries(sort) });
+    if (monthCovers.length > 1 && !away) out.push({ label: t("photos.goToMonth"), run: () => setJumping(from) });
+    const zooms: MenuEntry[] = [];
+    if (!away && zoom < ACROSS.length - 1) zooms.push({ label: t("ui.zoomIn"), run: () => zoomBy(1) });
+    if (!away && zoom > 0) zooms.push({ label: t("ui.zoomOut"), run: () => zoomBy(-1) });
+    for (const group of [zooms, !viewOnly || addsHere ? [{ label: t("ui.addPhotos"), run: () => void choose() }] : []]) {
+      if (group.length === 0) continue;
+      if (out.length > 0) out.push(null);
+      out.push(...group);
+    }
+    return out;
+  };
   // The library's months, with their counts and key photos, asked of the library whenever Years
   // or Months is shown and again whenever the library changes under them.
   const [periodMonths, setPeriodMonths] = useState<PhotoMonth[] | null>(null);
@@ -3744,7 +3766,7 @@ export function PhotosView() {
                 })
               }
             >
-              <ChevronRight className="px-chevron" size={12} strokeWidth={2.4} aria-hidden="true" />
+              <ChevronRight {...icon("sm")} className="px-chevron" aria-hidden="true" />
             </button>
             <button
               className="source-row px-source px-parent"
@@ -3767,7 +3789,7 @@ export function PhotosView() {
                 });
               }}
             >
-              <FolderIcon size={16} strokeWidth={1.8} className="px-glyph" aria-hidden="true" />
+              <FolderIcon {...icon("md")} className="px-glyph" aria-hidden="true" />
               <span className="source-name px-label">{a.name}</span>
             </button>
           </div>,
@@ -3823,14 +3845,6 @@ export function PhotosView() {
       key={v.key}
       className="source-row px-source"
       aria-current={!album && !albumsPage && !sharedPage && view === v.key}
-      onContextMenu={
-        v.key === "library"
-          ? (e) => {
-              e.preventDefault();
-              setMenu({ at: { x: e.clientX, y: e.clientY, alignRight: false }, entries: [{ label: t("photos.downloadLibrary"), run: () => void downloadTo(null) }] });
-            }
-          : undefined
-      }
       onClick={() => {
         setView(v.key);
         setAlbum(null);
@@ -3840,7 +3854,7 @@ export function PhotosView() {
         setOpen(null);
       }}
     >
-      <v.Icon className="px-glyph" size={16} strokeWidth={1.8} aria-hidden="true" />
+      <v.Icon className="px-glyph" {...icon("md")} aria-hidden="true" />
       <span className="source-name px-label">{t(v.label)}</span>
       {counts[v.key] && !(v.key === "hidden" && !hiddenOpen) ? <span className="count px-count">{counts[v.key]}</span> : null}
     </button>
@@ -3914,7 +3928,7 @@ export function PhotosView() {
         <div className="px-parent-row">
           {/* The chevron opens the list here; the row itself opens the Albums page. */}
           <button className="px-twisty" aria-label={branches.albums ? t("photos.hideAlbums") : t("photos.showAlbums")} aria-expanded={branches.albums} onClick={() => branch("albums")}>
-            <ChevronRight className="px-chevron" size={12} strokeWidth={2.4} aria-hidden="true" />
+            <ChevronRight {...icon("sm")} className="px-chevron" aria-hidden="true" />
           </button>
           <button
             className="source-row px-source px-parent"
@@ -3934,7 +3948,7 @@ export function PhotosView() {
             const b = e.currentTarget.getBoundingClientRect();
             newIn(null, { x: b.left, y: b.bottom + 4, alignRight: false });
           }}>
-            <Plus size={14} strokeWidth={2} aria-hidden="true" />
+            <Plus {...icon("sm")} aria-hidden="true" />
           </button>
         </div>
         {branches.albums && (
@@ -3943,8 +3957,8 @@ export function PhotosView() {
           </div>
         )}
         <button className="source-row px-source px-parent" aria-expanded={branches.media} onClick={() => branch("media")}>
-          <ChevronRight className="px-chevron" size={12} strokeWidth={2.4} aria-hidden="true" />
-          <Layers size={16} strokeWidth={1.8} className="px-glyph" aria-hidden="true" />
+          <ChevronRight {...icon("sm")} className="px-chevron" aria-hidden="true" />
+          <Layers {...icon("md")} className="px-glyph" aria-hidden="true" />
           <span className="source-name px-label">{t("ui.mediaTypes")}</span>
         </button>
         {branches.media && (
@@ -3966,7 +3980,7 @@ export function PhotosView() {
             setOpen(null);
           }}
         >
-          <Users className="px-glyph" size={16} strokeWidth={1.8} aria-hidden="true" />
+          <Users {...icon("md")} className="px-glyph" aria-hidden="true" />
           <span className="source-name px-label">{t("ui.sharedAlbums")}</span>
         </button>
         <AppFoot />
@@ -4003,7 +4017,7 @@ export function PhotosView() {
                     {folder && (
                       <div className="toolbar-group">
                         <button className="tool px-cap" aria-label={t("ui.back")} title={t("ui.back")} onClick={() => openFolder(folder.parent ?? null)}>
-                          <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+                          <ChevronLeft {...icon("md")} aria-hidden="true" />
                         </button>
                       </div>
                     )}
@@ -4021,12 +4035,12 @@ export function PhotosView() {
                           newIn(folderPage, { x: b.right, y: b.bottom + 6, alignRight: true });
                         }}
                       >
-                        <Plus size={16} strokeWidth={2} aria-hidden="true" />
+                        <Plus {...icon("md")} aria-hidden="true" />
                       </button>
                     </div>
                   </header>
                   {here.length === 0 ? (
-                    <EmptyState className="px-empty" icon={folder ? <FolderIcon size={28} strokeWidth={1.6} /> : <AlbumGlyph />}>
+                    <EmptyState className="px-empty" icon={folder ? <FolderIcon {...icon("xl")} /> : <AlbumGlyph />} title={t("empty.noAlbums")}>
                       {folder ? t("photos.emptyFolderAlbums") : t("photos.emptyAlbums")}
                     </EmptyState>
                   ) : (
@@ -4071,7 +4085,7 @@ export function PhotosView() {
                         >
                           <span className="px-card-pic">
                             {a.folder ? (
-                              <FolderIcon className="px-glyph" size={44} strokeWidth={1.4} aria-hidden="true" />
+                              <FolderIcon {...icon("xl")} className="px-glyph" aria-hidden="true" />
                             ) : cover ? (
                               <img src={pictureSrc(cover, "thumb")} alt="" loading="lazy" decoding="async" draggable={false} />
                             ) : (
@@ -4146,7 +4160,7 @@ export function PhotosView() {
               )}
             </div>
           )}
-          {!away && <div className="toolbar-group">
+          {!away && <div className="toolbar-group px-wide">
             <button
               className="tool px-cap is-glyph-state"
               aria-label={fit ? t("photos.showSquare") : t("photos.showWhole")}
@@ -4154,11 +4168,11 @@ export function PhotosView() {
               title={fit ? t("photos.squarePhotos") : t("photos.wholePhotos")}
               onClick={toggleFit}
             >
-              {fit ? <Square size={15} strokeWidth={1.9} aria-hidden="true" /> : <RectangleHorizontal size={16} strokeWidth={1.9} aria-hidden="true" />}
+              {fit ? <Square {...icon("md")} aria-hidden="true" /> : <RectangleHorizontal {...icon("md")} aria-hidden="true" />}
             </button>
           </div>}
           {sort && (
-            <div className="toolbar-group">
+            <div className="toolbar-group px-wide">
               <button
                 className="tool px-cap"
                 aria-label={t("photos.sort")}
@@ -4166,26 +4180,15 @@ export function PhotosView() {
                 title={t("photos.sort")}
                 onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect();
-                  setMenu({
-                    at: { x: box.right, y: box.bottom + 6, alignRight: true },
-                    entries: [
-                      { label: t("photos.dateCaptured"), checked: sort.by === "taken", run: () => chooseSort({ ...sort, by: "taken" }) },
-                      { label: t("photos.dateAdded"), checked: sort.by === "added", run: () => chooseSort({ ...sort, by: "added" }) },
-                      null,
-                      // Both open on the newest photos: the second line says which end they are at,
-                      // as the names alone read like what is shown first (#187).
-                      { label: t("photos.newestFirst"), detail: t("photos.newestAtTop"), checked: !sort.oldest, run: () => chooseSort({ ...sort, oldest: false }) },
-                      { label: t("photos.oldestFirst"), detail: t("photos.newestAtBottom"), checked: sort.oldest, run: () => chooseSort({ ...sort, oldest: true }) },
-                    ],
-                  });
+                  setMenu({ at: { x: box.right, y: box.bottom + 6, alignRight: true }, entries: sortEntries(sort) });
                 }}
               >
-                <ArrowDownUp size={16} strokeWidth={1.9} aria-hidden="true" />
+                <ArrowDownUp {...icon("md")} aria-hidden="true" />
               </button>
             </div>
           )}
           {monthCovers.length > 1 && !away && (
-            <div className="toolbar-group">
+            <div className="toolbar-group px-wide">
               <button
                 className="tool px-cap"
                 aria-label={t("photos.goToMonthAria")}
@@ -4194,25 +4197,44 @@ export function PhotosView() {
                 title={t("photos.goToMonth")}
                 onClick={(e) => setJumping(jumping ? null : e.currentTarget.getBoundingClientRect())}
               >
-                <CalendarDays size={16} strokeWidth={1.9} aria-hidden="true" />
+                <CalendarDays {...icon("md")} aria-hidden="true" />
               </button>
             </div>
           )}
           {jumping && <JumpTo months={monthCovers} at={jumping} current={here ?? monthCovers[0]?.label ?? null} onPick={goToMonth} onClose={() => setJumping(null)} />}
-          {!away && <div className="toolbar-group" role="group" aria-label={t("ui.zoom")}>
+          {!away && <div className="toolbar-group px-wide" role="group" aria-label={t("ui.zoom")}>
             <button className="tool px-cap" aria-label={t("ui.zoomOut")} title={t("ui.zoomOutCtrl")} disabled={zoom === 0} onClick={() => zoomBy(-1)}>
-              <Minus size={15} strokeWidth={2.2} aria-hidden="true" />
+              <Minus {...icon("md")} aria-hidden="true" />
             </button>
             <button className="tool px-cap" aria-label={t("ui.zoomIn")} title={t("ui.zoomInCtrl")} disabled={zoom === ACROSS.length - 1} onClick={() => zoomBy(1)}>
-              <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+              <Plus {...icon("md")} aria-hidden="true" />
             </button>
           </div>}
           {/* Adds to the library — so not offered in a shared album someone else made, where it
               would read as adding to the album; in one this account made, adds to that album. */}
           {(!viewOnly || addsHere) && (
-            <div className="toolbar-group">
+            <div className="toolbar-group px-wide">
               <button className="tool px-cap px-add" onClick={() => void choose()} title={t("ui.addPhotosAndVideos")} aria-label={t("ui.addPhotos")}>
-                <ImagePlus size={16} strokeWidth={1.9} aria-hidden="true" />
+                <ImagePlus {...icon("md")} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {/* A narrow window: the controls above that no longer fit, in one menu, as a Mac's
+              toolbar gathers its overflow behind », never wrapped onto rows over the photos.
+              Shown only where they are hidden (photos.css). */}
+          {(!away || sort || !viewOnly || addsHere) && (
+            <div className="toolbar-group px-overflow">
+              <button
+                className="tool px-cap"
+                aria-label={t("ui.more")}
+                aria-haspopup="menu"
+                title={t("ui.more")}
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  setMenu({ at: { x: box.right, y: box.bottom + 6, alignRight: true }, entries: overflowEntries(box) });
+                }}
+              >
+                <Ellipsis {...icon("md")} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -4243,7 +4265,8 @@ export function PhotosView() {
         {hiddenLocked && (
           <EmptyState
             className="px-empty px-locked"
-            icon={<Lock size={28} strokeWidth={1.6} />}
+            icon={<Lock {...icon("xl")} />}
+            title={t("empty.albumLocked")}
             action={{ label: t("photos.viewHidden"), run: () => setUnlocking(true) }}
           >
             {t("photos.enterPasswordAlbum")}
@@ -4262,7 +4285,7 @@ export function PhotosView() {
           <Arriving service="photos" text={t("photos.arriving")} className="px-empty" />
         )}
         {!hiddenLocked && photos && photos.length === 0 && preparing && !drawn.query && (
-          <EmptyState className="px-empty px-preparing" icon={<Images size={28} strokeWidth={1.6} />}>
+          <EmptyState className="px-empty px-preparing" icon={<Images {...icon("xl")} />}>
             {preparing}
           </EmptyState>
         )}
@@ -4272,8 +4295,9 @@ export function PhotosView() {
             className="px-empty"
             icon={(() => {
               const Icon = drawn.query ? null : drawn.album ? null : [...VIEWS, ...MEDIA, ...UTILITIES].find((v) => v.key === drawn.view)?.Icon;
-              return drawn.album ? <AlbumGlyph /> : Icon ? <Icon size={28} strokeWidth={1.6} /> : undefined;
+              return drawn.album ? <AlbumGlyph /> : Icon ? <Icon {...icon("xl")} /> : undefined;
             })()}
+            title={drawn.query ? t("empty.noResults") : t("empty.noPhotos")}
           >
             {drawn.query
               ? t("photos.noneMatch", { query: drawn.query })
@@ -4389,7 +4413,7 @@ export function PhotosView() {
             >
               <div className="px-full-side">
                 <button className="px-full-btn" aria-label={t("ui.exitFullScreen")} title={t("ui.exitFullScreenEsc")} onClick={() => void toggleFullscreen(false)}>
-                  <Minimize2 size={16} />
+                  <Minimize2 {...icon("md")} />
                 </button>
                 {photos && photos.length > 1 && (
                   <button
@@ -4399,13 +4423,13 @@ export function PhotosView() {
                     title={thumbs ? t("photos.hideThumbs") : t("photos.showThumbs")}
                     onClick={toggleThumbs}
                   >
-                    <GalleryThumbnails size={17} />
+                    <GalleryThumbnails {...icon("md")} />
                   </button>
                 )}
                 {shown.kind !== "video" && (
                   <div className="px-zoom">
                     <button className="px-full-btn is-small" aria-label={t("ui.zoomOut")} title={t("ui.zoomOut")} onClick={() => zoomMiddle(lensRef.current.k / 1.5)}>
-                      <Minus size={13} />
+                      <Minus {...icon("sm")} />
                     </button>
                     <input
                       ref={zoomSlider}
@@ -4417,7 +4441,7 @@ export function PhotosView() {
                       onInput={(e) => zoomMiddle(Number(e.currentTarget.value), false)}
                     />
                     <button className="px-full-btn is-small" aria-label={t("ui.zoomIn")} title={t("ui.zoomIn")} onClick={() => zoomMiddle(lensRef.current.k * 1.5)}>
-                      <Plus size={13} />
+                      <Plus {...icon("sm")} />
                     </button>
                   </div>
                 )}
@@ -4425,20 +4449,20 @@ export function PhotosView() {
               {when}
               <div className="px-full-side is-end">
                 <button className="px-full-btn" aria-label={t("ui.info")} aria-pressed={info} title={t("ui.infoI")} onClick={() => setInfo((v) => !v)}>
-                  <Info size={17} />
+                  <Info {...icon("md")} />
                 </button>
                 {place === "recentlyDeleted" && !inAlbum ? (
                   <>
                     <button className="px-full-btn" aria-label={t("ui.recover")} title={t("ui.recover")} onClick={() => void change(shown, "deleted", false)}>
-                      <RotateCcw size={17} />
+                      <RotateCcw {...icon("md")} />
                     </button>
                     <button className="px-full-btn" aria-label={t("ui.deletePermanently")} title={t("ui.deletePermanentlyDelete")} onClick={() => void change(shown, "expunged", true)}>
-                      <Trash2 size={17} />
+                      <Trash2 {...icon("md")} />
                     </button>
                   </>
                 ) : viewOnly ? (
                   <button className="px-full-btn" aria-label={t("ui.download")} title={t("ui.downloadTheOriginal")} onClick={() => void download(shown)}>
-                    <Download size={17} />
+                    <Download {...icon("md")} />
                   </button>
                 ) : (
                   <>
@@ -4449,18 +4473,18 @@ export function PhotosView() {
                       title={`${shown.favorite ? t("photos.unfavorite") : t("photos.favorite")} (.)`}
                       onClick={() => void change(shown, "favorite", !shown.favorite)}
                     >
-                      <Heart size={17} fill={shown.favorite ? "currentColor" : "none"} />
+                      <Heart {...icon("md")} fill={shown.favorite ? "currentColor" : "none"} />
                     </button>
                     <button className="px-full-btn" aria-label={t("ui.download")} title={t("ui.downloadTheOriginal")} onClick={() => void download(shown)}>
-                      <Download size={17} />
+                      <Download {...icon("md")} />
                     </button>
                     {inAlbum ? (
                       <button className="px-full-btn" aria-label={t("ui.removeFromAlbum")} title={t("ui.removeFromAlbumDelete")} onClick={() => void removeFrom([shown.id])}>
-                        <CopyMinus size={17} />
+                        <CopyMinus {...icon("md")} />
                       </button>
                     ) : (
                       <button className="px-full-btn" aria-label={t("common.delete")} title={t("ui.deleteDelete")} onClick={() => void change(shown, "deleted", true)}>
-                        <Trash2 size={17} />
+                        <Trash2 {...icon("md")} />
                       </button>
                     )}
                   </>
@@ -4475,7 +4499,7 @@ export function PhotosView() {
                     photoMenu(shown, { x: r.right, y: r.bottom + 4, alignRight: true });
                   }}
                 >
-                  <Ellipsis size={17} />
+                  <Ellipsis {...icon("md")} />
                 </button>
               </div>
             </header>
@@ -4483,7 +4507,7 @@ export function PhotosView() {
             <header key="bar" className="px-viewer-bar">
               <div className="toolbar-group">
                 <button className="tool px-cap" aria-label={t("ui.close")} title={t("ui.closeEsc")} onClick={close}>
-                  <X size={17} strokeWidth={2} />
+                  <X {...icon("md")} />
                 </button>
                 <button
                   className="tool px-cap"
@@ -4492,7 +4516,7 @@ export function PhotosView() {
                   title={fullscreen ? t("photos.exitFullScreen") : t("photos.enterFullScreen")}
                   onClick={() => void toggleFullscreen()}
                 >
-                  {fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                  {fullscreen ? <Minimize2 {...icon("md")} /> : <Maximize2 {...icon("md")} />}
                 </button>
               </div>
               {when}
@@ -4500,10 +4524,10 @@ export function PhotosView() {
               {viewOnly ? null : place === "recentlyDeleted" && !inAlbum ? (
                 <>
                   <button className="tool px-cap" aria-label={t("ui.recover")} title={t("ui.recover")} onClick={() => void change(shown, "deleted", false)}>
-                    <RotateCcw size={17} />
+                    <RotateCcw {...icon("md")} />
                   </button>
                   <button className="tool px-cap" aria-label={t("ui.deletePermanently")} title={t("ui.deletePermanentlyDelete")} onClick={() => void change(shown, "expunged", true)}>
-                    <Trash2 size={17} />
+                    <Trash2 {...icon("md")} />
                   </button>
                 </>
               ) : (
@@ -4515,7 +4539,7 @@ export function PhotosView() {
                     title={`${shown.favorite ? t("photos.unfavorite") : t("photos.favorite")} (.)`}
                     onClick={() => void change(shown, "favorite", !shown.favorite)}
                   >
-                    <Heart size={17} fill={shown.favorite ? "currentColor" : "none"} />
+                    <Heart {...icon("md")} fill={shown.favorite ? "currentColor" : "none"} />
                   </button>
                   <button
                     className="tool px-cap"
@@ -4527,15 +4551,15 @@ export function PhotosView() {
                       setMenu({ at: { x: r.right, y: r.bottom + 4, alignRight: true }, entries: albumEntries([shown.id]) });
                     }}
                   >
-                    <CopyPlus size={17} />
+                    <CopyPlus {...icon("md")} />
                   </button>
                   {inAlbum ? (
                     <button className="tool px-cap" aria-label={t("ui.removeFromAlbum")} title={t("ui.removeFromAlbumDelete")} onClick={() => void removeFrom([shown.id])}>
-                      <CopyMinus size={17} />
+                      <CopyMinus {...icon("md")} />
                     </button>
                   ) : (
                     <button className="tool px-cap" aria-label={t("common.delete")} title={t("ui.deleteDelete")} onClick={() => void change(shown, "deleted", true)}>
-                      <Trash2 size={17} />
+                      <Trash2 {...icon("md")} />
                     </button>
                   )}
                 </>
@@ -4543,13 +4567,13 @@ export function PhotosView() {
               </div>
               <div className="toolbar-group">
                 <button className="tool px-cap" aria-label={t("ui.startSlideshow")} title={t("ui.startSlideshow")} onClick={() => startShow(shown)}>
-                  <MonitorPlay size={17} />
+                  <MonitorPlay {...icon("md")} />
                 </button>
                 <button className="tool px-cap" aria-label={t("ui.download")} title={t("ui.downloadTheOriginal")} onClick={() => void download(shown)}>
-                  <Download size={17} />
+                  <Download {...icon("md")} />
                 </button>
                 <button className="tool px-cap" aria-label={t("ui.info")} aria-pressed={info} title={t("ui.infoI")} onClick={() => setInfo((v) => !v)}>
-                  <Info size={17} />
+                  <Info {...icon("md")} />
                 </button>
               </div>
             </header>
@@ -4590,7 +4614,7 @@ export function PhotosView() {
                   <button className="px-video" aria-label={t("ui.playInYourVideoPlayer")} onClick={() => void play(shown)}>
                     <img key={shown.id} className="px-shown" src={viewSrc(shown, stageNow)} alt={shown.filename ?? ""} decoding="async" style={fitted(shown)} />
                     <span className="px-play" aria-hidden="true">
-                      <Play size={28} strokeWidth={0} fill="currentColor" />
+                      <Play {...icon("xl", true)} fill="currentColor" />
                     </span>
                   </button>
                   {/* Why it is a still: said plainly, with what would fix it. */}
@@ -4742,14 +4766,14 @@ export function PhotosView() {
               )}
               {shown.burst && (shown.burstCount ?? 0) > 1 && !inBurst && !zoomed && (
                 <button className="px-mark" aria-label={t("photos.viewBurst", { count: shown.burstCount ?? 0 })} onClick={() => void viewBurst(shown)}>
-                  <Layers size={13} aria-hidden="true" />
+                  <Layers {...icon("sm")} aria-hidden="true" />
                   {t("photos.burst")}
                   <span className="px-mark-count">{shown.burstCount}</span>
                 </button>
               )}
               {inBurst && (
                 <div className="px-mark is-burst" role="status">
-                  <Layers size={13} aria-hidden="true" />
+                  <Layers {...icon("sm")} aria-hidden="true" />
                   {t("photos.burstPlace", { n: (open ?? 0) + 1, count: inBurst.count })}
                   <button className="px-mark-done" onClick={() => void leaveBurst(true)}>
                     {t("photos.done")}
@@ -4758,12 +4782,12 @@ export function PhotosView() {
               )}
               {open !== null && open > 0 && (
                 <button className="px-nav is-prev" aria-label={t("ui.previous")} onClick={() => step(-1)}>
-                  <ChevronLeft size={22} />
+                  <ChevronLeft {...icon("lg")} />
                 </button>
               )}
               {open !== null && photos && open < photos.length - 1 && (
                 <button className="px-nav is-next" aria-label={t("ui.next")} onClick={() => step(1)}>
-                  <ChevronRight size={22} />
+                  <ChevronRight {...icon("lg")} />
                 </button>
               )}
             </div>
@@ -4840,7 +4864,7 @@ export function PhotosView() {
                           disabled={place === "recentlyDeleted"}
                           onClick={() => void rate(shown, (shown.rating ?? 0) === n ? 0 : n)}
                         >
-                          <Star size={15} fill={(shown.rating ?? 0) >= n ? "currentColor" : "none"} strokeWidth={1.8} />
+                          <Star {...icon("md")} fill={(shown.rating ?? 0) >= n ? "currentColor" : "none"} />
                         </button>
                       ))}
                     </dd>
@@ -4869,7 +4893,7 @@ export function PhotosView() {
                               aria-label={t("photos.removeKeyword", { keyword: k })}
                               onClick={() => void keywords(shown, (shown.keywords ?? []).filter((x) => x !== k))}
                             >
-                              <X size={10} strokeWidth={3} aria-hidden="true" />
+                              <X {...icon("sm")} aria-hidden="true" />
                             </button>
                           )}
                         </span>

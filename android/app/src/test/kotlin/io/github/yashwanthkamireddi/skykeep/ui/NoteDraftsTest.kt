@@ -7,6 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
+import uniffi.quince_mobile.NFormat
+import uniffi.quince_mobile.NSpan
 
 /** A new note is made once, however many saves race to make it; its text keeps the last one. */
 class NoteDraftsTest {
@@ -19,6 +21,11 @@ class NoteDraftsTest {
       val g = "n${creates.incrementAndGet()}"
       synchronized(texts) { texts[g] = text }
       return g
+    }
+    val formats = ArrayList<Triple<String, String, List<NFormat>>>()
+    override fun noteFormat(guid: String, text: String, start: UInt, end: UInt, formats: List<NFormat>): List<NSpan> {
+      synchronized(texts) { texts[guid] = text; this.formats.add(Triple(guid, text, formats)) }
+      return emptyList()
     }
   }
 
@@ -44,5 +51,25 @@ class NoteDraftsTest {
     assertEquals("x", NoteDrafts.persist(engine, "draft-c", "x", null, "text"))
     assertEquals(0, engine.creates.get())
     assertEquals("text", engine.texts["x"])
+  }
+
+  /** Formatting set on a new note before its first save makes it, once, then formats it, with the text typed. */
+  @Test fun formattingANewNoteMakesItOnceThenSetsIt() = runBlocking {
+    val engine = Engine()
+    val title = listOf(NFormat.Style(0u))
+    val raced = listOf(
+      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.persist(engine, "draft-d", null, null, "Plan") },
+      async(kotlinx.coroutines.Dispatchers.Default) { NoteDrafts.format(engine, "draft-d", null, null, "Plan", 0, 0, title)?.first },
+    ).awaitAll()
+    assertEquals(1, engine.creates.get())
+    assertEquals(setOf("n1"), raced.toSet())
+    assertEquals(listOf(Triple("n1", "Plan", title)), engine.formats)
+  }
+
+  @Test fun formattingAnEmptyDraftMakesNothing() = runBlocking {
+    val engine = Engine()
+    assertNull(NoteDrafts.format(engine, "draft-e", null, null, "", 0, 0, listOf(NFormat.Style(103u))))
+    assertEquals(0, engine.creates.get())
+    assertEquals(0, engine.formats.size)
   }
 }

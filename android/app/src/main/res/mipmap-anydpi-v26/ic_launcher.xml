@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Skykeep's mark (packaging/icons/masters/logo-bare.png) inside the adaptive icon's safe
-     zone, on its tile's porcelain tone (packaging/icons/make.py). No monochrome layer: the
-     mark's silhouette alone is a blob, so themed icons show it in colour. -->
+     zone, on its tile's porcelain tone (packaging/icons/make.py). Themed icons (Android 13+)
+     take the monochrome layer: the slab with its cloud window cut out, made by the same script. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>

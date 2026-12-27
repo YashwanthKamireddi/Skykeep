@@ -472,14 +472,61 @@ pub fn parts(
 pub fn prepare(words: Words, diagnostic: &str, scrub: &Scrub) -> Vec<Part> {
     let log = crate::diagnostics::path().and_then(|p| std::fs::read(p).ok());
     let log = log.map(|b| String::from_utf8_lossy(&b).into_owned());
-    let made = parts(
+    let mut made = parts(
         &words,
         diagnostic,
         log.as_deref(),
         &crate::crash::recent(CRASHES),
         scrub,
     );
+    let days = quince_record::RECORD.days();
+    if !days.is_empty() {
+        made.push(Part {
+            name: "downloads.txt".into(),
+            text: scrub.text(&downloads(&days)),
+        });
+    }
     keep(words, made)
+}
+
+/// The reasons' names, in `quince_record::Why::code` order.
+const WHYS: [&str; quince_record::WHYS] = [
+    "other",
+    "opened",
+    "grid",
+    "kept ahead",
+    "posters",
+    "kept on computer",
+    "folders",
+    "backup",
+    "saved",
+    "sync",
+    "updates",
+];
+
+/// What Skykeep downloaded from Apple each day, and why: the first question when someone reports
+/// their data allowance going (the record quince-record keeps on this computer).
+pub fn downloads(days: &[quince_record::Day]) -> String {
+    use std::fmt::Write;
+    let mb = |b: u64| b.div_ceil(1024 * 1024);
+    let mut out = String::from("Downloaded from iCloud, MB per day and reason (newest first)\n");
+    for d in days {
+        let total: u64 = d.bytes.iter().sum();
+        let _ = write!(out, "{} total {}", d.date, mb(total));
+        for (i, b) in d
+            .bytes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| **b >= 1024 * 1024)
+        {
+            let _ = write!(out, ", {} {}", WHYS.get(i).unwrap_or(&"?"), mb(*b));
+        }
+        for (program, b) in d.programs.iter().filter(|(_, b)| **b >= 1024 * 1024) {
+            let _ = write!(out, ", read by {program} {}", mb(*b));
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// What Review showed, kept for Save; answered back for Review to show.

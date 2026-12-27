@@ -10,8 +10,10 @@ import { SearchField } from "../../components/SearchField";
 import { usePending } from "../../lib/pending";
 import { inMenu, Portal } from "../../components/Portal";
 import { useReturnFocus } from "../../lib/focus";
+import { DateField } from "../../components/DateField";
 import { TimeField } from "../../components/TimeField";
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Inbox as InboxGlyph, MapPin, Plus, Repeat, Video } from "lucide-react";
+import { icon } from "../../components/icon";
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   type Answer,
@@ -391,7 +393,7 @@ function JoinButton({ event }: { event: { url?: string | null; location?: string
   if (!meeting) return null;
   return (
     <a className="cx-join" href={meeting.href} target="_blank" rel="noreferrer" title={meeting.href}>
-      <Video size={14} strokeWidth={2} aria-hidden="true" />
+      <Video {...icon("sm")} aria-hidden="true" />
       {t("calendar.joinMeeting", { service: meeting.service })}
     </a>
   );
@@ -1389,18 +1391,29 @@ export function CalendarView() {
   const dismiss = useCallback(() => {
     const d = draftRef.current;
     const was = openedAs.current;
-    const changed = Boolean(d && was && (
-      d.title !== was.title || d.location !== was.location || d.notes !== was.notes ||
-      (d.url ?? "") !== (was.url ?? "") || d.calendarGuid !== was.calendarGuid ||
-      d.timezone !== was.timezone || d.allDay !== was.allDay ||
-      (d.alertsChanged && d.alerts !== was.alerts) || (d.repeatChanged && d.repeat !== was.repeat) ||
-      (d.freeChanged && d.free !== was.free) ||
-      // A new event's times are where it was made; only an existing one's are a change.
-      (d.guid !== null && (d.startsAt !== was.startsAt || d.endsAt !== was.endsAt))
-    ));
-    if (d && changed) void save(d, true);
+    if (d && was && changedSince(d, was)) void save(d, true);
     else setDraft(null);
   }, [save]);
+  /**
+   * Saved as it is changed, as Calendar's inspector saves, with nothing to Save or Cancel: an
+   * event already made is saved each time a change is finished — a pop-up chosen, a date
+   * stepped, a field left — so it moves on the calendar while the popover is still open. One
+   * day of a repeating event would ask which days at every change, so it is saved once, as the
+   * popover closes (`dismiss`); a new event is made then too.
+   */
+  const [commits, setCommits] = useState(0);
+  const commit = useCallback(() => setCommits((n) => n + 1), []);
+  const saveAsChanged = useEffectEvent(() => {
+    const d = draft;
+    const was = openedAs.current;
+    if (!d || !was || !d.guid || d.guid.includes("__") || !atApple(d.guid)) return;
+    if (!byGuid.get(d.calendarGuid)?.writable || !changedSince(d, was)) return;
+    openedAs.current = d;
+    void save(d);
+  });
+  useEffect(() => {
+    if (commits) saveAsChanged();
+  }, [commits]);
   // Quit, sign-out or a real close put the details away as a click outside them does (lib/flush.ts):
   // what was changed is saved, as Calendar on a Mac keeps it, rather than lost with the window.
   const dismissNow = useRef(dismiss);
@@ -1455,9 +1468,16 @@ export function CalendarView() {
    * inputs have not changed is not drawn again — not the week for every key typed in the
    * popover, not the year for every minute the clock moves on.
    */
-  const openEvent = useCallback((e: CalendarEvent, at: Anchor) => {
+  /** A click picks an event; a second click on it — a double click — or Return opens it, as in
+   *  Calendar on a Mac, where a single click had opened the whole editor. */
+  const lastPress = useRef<{ guid: string; at: number } | null>(null);
+  const openEvent = useCallback((e: CalendarEvent, at: Anchor, now = false) => {
     setPicked(e.guid);
-    openDraft(draftOf(e), at);
+    const time = performance.now();
+    const was = lastPress.current;
+    const second = was !== null && was.guid === e.guid && time - was.at < 500;
+    lastPress.current = second ? null : { guid: e.guid, at: time };
+    if (now || second) openDraft(draftOf(e), at);
   }, [openDraft]);
   /** Right-click on an event: what can be done with it, as Calendar's shortcut menu offers. */
   const menuFor = useCallback((e: CalendarEvent, at: { x: number; y: number }) => {
@@ -1734,7 +1754,7 @@ export function CalendarView() {
                       setGroupMenu({ list: group.list, account: group.account, at: { x: e.clientX, y: e.clientY, alignRight: false } });
                     }}
                   >
-                    <ChevronDown size={11} strokeWidth={2.6} aria-hidden="true" className="cx-fold" />
+                    <ChevronDown {...icon("sm")} aria-hidden="true" className="cx-fold" />
                     {group.heading}
                     {group.account?.problem && <span className="cx-cal-problem cx-account-problem" aria-label={group.account.problem}>!</span>}
                   </button>
@@ -1749,7 +1769,7 @@ export function CalendarView() {
                         setAddMenu({ x: r.left, y: r.bottom + 4, alignRight: false });
                       }}
                     >
-                      <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <Plus {...icon("sm")} aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -1799,7 +1819,7 @@ export function CalendarView() {
               );
             })}
           {loaded && calendars.length === 0 && (
-            <EmptyState className="cal-empty">{t("ui.thereAreNoCalendarsOnThisAccountYet")}</EmptyState>
+            <EmptyState className="cal-empty" title={t("empty.noCalendars")}>{t("ui.thereAreNoCalendarsOnThisAccountYet")}</EmptyState>
           )}
           {adding?.kind === "nextcloud" && (
             <NextcloudForm
@@ -1848,14 +1868,30 @@ export function CalendarView() {
 
       <section className="cx-main">
         <header className="cx-bar">
-          <h1 className="cx-title" aria-label={title.label}>
-            <span className="cx-title-full" aria-hidden="true">
-              {title.parts.map((p, i) => (p.bold ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>))}
+          {/* The title and the steps through time at the leading edge, the views centred, and
+              the tools with search last at the trailing edge, as Calendar's toolbar sets them. */}
+          <div className="cx-lead">
+            <h1 className="cx-title" aria-label={title.label}>
+              <span className="cx-title-full" aria-hidden="true">
+                {title.parts.map((p, i) => (p.bold ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>))}
+              </span>
+              <strong className="cx-title-brief" aria-hidden="true">
+                {title.brief}
+              </strong>
+            </h1>
+            <span className="toolbar-group cx-step">
+              <button className="tool cx-icon" aria-label={t("ui.previous")} onClick={() => shift(-1)}>
+                <ChevronLeft {...icon("md")} aria-hidden="true" />
+              </button>
+              <button className="tool has-label cx-today" title={t("ui.todayShiftCtrlTToGoToADate")} onClick={() => setSelected(midnight(new Date()))}>
+                {t("calendar.today")}
+              </button>
+              {goingTo && <GoToDate from={selected} onGo={goTo} onClose={() => setGoingTo(false)} />}
+              <button className="tool cx-icon" aria-label={t("ui.next")} onClick={() => shift(1)}>
+                <ChevronRight {...icon("md")} aria-hidden="true" />
+              </button>
             </span>
-            <strong className="cx-title-brief" aria-hidden="true">
-              {title.brief}
-            </strong>
-          </h1>
+          </div>
           <div className="segmented toolbar-group" role="group" aria-label={t("ui.view")}>
             {VIEWS.map((v) => (
               <button
@@ -1878,7 +1914,7 @@ export function CalendarView() {
                   aria-expanded={quick}
                   onClick={() => setQuick((q) => !q)}
                 >
-                  <Plus size={17} strokeWidth={2} aria-hidden="true" />
+                  <Plus {...icon("md")} aria-hidden="true" />
                 </button>
                 {quick && (
                   <QuickEvent
@@ -1900,7 +1936,7 @@ export function CalendarView() {
                 onPointerDown={(e) => inboxOpen && e.preventDefault()}
                 onClick={() => setInboxOpen((o) => !o)}
               >
-                <InboxGlyph size={17} strokeWidth={2} aria-hidden="true" />
+                <InboxGlyph {...icon("md")} aria-hidden="true" />
                 {toAnswer > 0 && <span className="cx-inbox-badge" aria-hidden="true">{toAnswer}</span>}
               </button>
               {inboxOpen && (
@@ -1927,49 +1963,7 @@ export function CalendarView() {
                   setMoreMenu({ x: r.right, y: r.bottom + 4, alignRight: true });
                 }}
               >
-                <Ellipsis size={17} strokeWidth={2} aria-hidden="true" />
-              </button>
-            </span>
-            <span className="toolbar-group cx-step">
-              <button className="tool cx-icon" aria-label={t("ui.previous")} onClick={() => shift(-1)}>
-                <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
-              </button>
-              <button className="tool has-label cx-today" title={t("ui.todayShiftCtrlTToGoToADate")} onClick={() => setSelected(midnight(new Date()))}>
-                {t("calendar.today")}
-              </button>
-              {goingTo && (
-                <form
-                  className="popover cx-goto"
-                  role="dialog"
-                  aria-label={t("calendar.goToDate")}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    goTo(new FormData(e.currentTarget).get("day") as string);
-                  }}
-                  onKeyDown={(e) => {
-                    if (composing(e)) return;
-                    if (e.key === "Escape") {
-                      e.stopPropagation();
-                      setGoingTo(false);
-                    }
-                  }}
-                  onBlur={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setGoingTo(false);
-                  }}
-                >
-                  <input
-                    className="field"
-                    name="day"
-                    type="date"
-                    aria-label={t("calendar.date")}
-                    autoFocus
-                    defaultValue={`${selected.getFullYear()}-${String(selected.getMonth() + 1).padStart(2, "0")}-${String(selected.getDate()).padStart(2, "0")}`}
-                  />
-                  <button type="submit" className="primary">{t("calendar.go")}</button>
-                </form>
-              )}
-              <button className="tool cx-icon" aria-label={t("ui.next")} onClick={() => shift(1)}>
-                <ChevronRight size={17} strokeWidth={2} aria-hidden="true" />
+                <Ellipsis {...icon("md")} aria-hidden="true" />
               </button>
             </span>
             <SearchField
@@ -2237,14 +2231,13 @@ export function CalendarView() {
             ? (a) => answerInvitation(draft.guid as string, a)
             : undefined}
           onChange={changeDraft}
+          onCommit={commit}
           onClose={() => setDraft(null)}
-          onDeleteKey={draft.guid ? () => {
-            const e = events.find((x) => x.guid === draft.guid);
-            if (e) void deleteAsking(e);
-          } : undefined}
           onDismiss={dismiss}
+          // Return keeps it: a new event is made even with nothing typed, "New Event", as Save made it.
+          onKeep={() => (draft.guid ? dismiss() : void save(draft, true))}
           waiting={Boolean(draft.guid && outbox.waiting.has(draft.guid))}
-          onSave={() => void save(draft, true)}
+          // Delete, with Undo after it (iCloud keeps no bin), as Calendar's Delete key.
           onDelete={draft.guid ? () => void remove(draft.guid as string) : undefined}
           onNudge={draft.guid ? (by) => {
             // Calendar's Control-Option-arrows: the open event moves, stays open, and is saved.
@@ -2362,14 +2355,14 @@ const MiniMonth = memo(function MiniMonth({
             aria-label={t("calendar.previousMonth")}
             onClick={() => setShown((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
           >
-            <ChevronLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+            <ChevronLeft {...icon("sm")} aria-hidden="true" />
           </button>
           <button
             className="icon-button small"
             aria-label={t("calendar.nextMonth")}
             onClick={() => setShown((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
           >
-            <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
+            <ChevronRight {...icon("sm")} aria-hidden="true" />
           </button>
         </span>
       </div>
@@ -2451,7 +2444,8 @@ const MonthView = memo(function MonthView({
   calendars: Map<string, Calendar>;
   items: (d: Date) => Item[];
   onSelect: (d: Date) => void;
-  onOpen: (e: CalendarEvent, at: Anchor) => void;
+  /** A click on an event; `now` when it came from the keyboard, which opens it at once. */
+  onOpen: (e: CalendarEvent, at: Anchor, now?: boolean) => void;
   onCreate: (d: Date, at: Anchor) => void;
   /** The days dragged over: one event across all of them. */
   onCreateOver: (startsAt: number, endsAt: number, allDay: boolean, at: Anchor) => void;
@@ -2734,7 +2728,7 @@ const MonthView = memo(function MonthView({
                               // Named in full, for the dot that is all a narrow cell shows.
                               aria-label={`${item.event.title}, ${clock(words, item.event.startsAt)}`}
                               title={dots ? `${item.event.title} · ${clock(words, item.event.startsAt)}` : undefined}
-                              onClick={(e) => !swallowClick.current && onOpen(item.event, { x: e.clientX, y: e.clientY })}
+                              onClick={(e) => !swallowClick.current && onOpen(item.event, { x: e.clientX, y: e.clientY }, e.detail === 0)}
                             >
                               <span className="cx-dot" aria-hidden="true" />
                               <span className="cx-item-title">{item.event.title}</span>
@@ -2800,7 +2794,7 @@ const MonthView = memo(function MonthView({
                       top: `${26 + s.lane * LANE}px`,
                     } as React.CSSProperties
                   }
-                  onClick={(e) => !swallowClick.current && onOpen(s.event, { x: e.clientX, y: e.clientY })}
+                  onClick={(e) => !swallowClick.current && onOpen(s.event, { x: e.clientX, y: e.clientY }, e.detail === 0)}
                 >
                   {s.event.title}
                 </button>
@@ -2863,7 +2857,8 @@ const TimeGrid = memo(function TimeGrid({
   reminders: Reminder[];
   calendars: Map<string, Calendar>;
   canWrite: (calendarGuid: string) => boolean;
-  onOpen: (e: CalendarEvent, at: Anchor) => void;
+  /** A click on an event; `now` when it came from the keyboard, which opens it at once. */
+  onOpen: (e: CalendarEvent, at: Anchor, now?: boolean) => void;
   onCreate: (startsAt: number, endsAt: number, allDay: boolean, at: Anchor) => void;
   /** `allDay` given when the event was carried into the all-day row or out of it. */
   onMove: (e: CalendarEvent, startsAt: number, endsAt: number, allDay?: boolean) => void;
@@ -3316,7 +3311,7 @@ const TimeGrid = memo(function TimeGrid({
                 e.preventDefault();
                 setDragNow({ kind: "days", event: s.event, from: s.from, to: s.to, startX: e.clientX, dx: 0 });
               }}
-              onClick={(e) => !swallowClick.current && onOpen(s.event, { x: e.clientX, y: e.clientY })}
+              onClick={(e) => !swallowClick.current && onOpen(s.event, { x: e.clientX, y: e.clientY }, e.detail === 0)}
             >
               {s.event.title}
               {/* Its ends, to stretch it over more days or fewer, as in Calendar — where they
@@ -3446,7 +3441,7 @@ const TimeGrid = memo(function TimeGrid({
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          onOpen(p.event, pointOf(e.currentTarget));
+                          onOpen(p.event, pointOf(e.currentTarget), true);
                         }
                       }}
                     >
@@ -3482,17 +3477,11 @@ const TimeGrid = memo(function TimeGrid({
                 })}
                 {layouts[column].marks.map((m) => {
                   const r = layouts[column].reminders.get(m.id)!;
-                  // The line for now runs through this reminder's words: only then does a frosted
-                  // window give it a backing (calendar.css), which elsewhere would be a band
-                  // darker than the window round it.
-                  const top = (m.top / 60) * HOUR;
-                  const nowY = Math.round((nowMinutes / 60) * HOUR);
-                  const overNow = column === todayColumn && nowY >= top - 2 && nowY <= top + 20;
                   return (
                     <span
                       key={r.guid}
                       {...showReminder(r)}
-                      className={`cx-reminder${r.completedAt ? " is-done" : ""}${m.top < workday.starts * 60 || m.top >= workday.ends * 60 ? " is-off-hours" : ""}${overNow ? " is-over-now" : ""}`}
+                      className={`cx-reminder${r.completedAt ? " is-done" : ""}${m.top < workday.starts * 60 || m.top >= workday.ends * 60 ? " is-off-hours" : ""}`}
                       style={{
                         ...listColour(r),
                         top: `${(m.top / 60) * HOUR}px`,
@@ -3722,6 +3711,17 @@ function usePlacedBeside(box: React.RefObject<HTMLElement | null>, at: Anchor) {
 
 /* ---- the event popover ---------------------------------------------------------------- */
 
+/** Whether the popover's draft says anything its event, as it was opened, did not. */
+function changedSince(d: Draft, was: Draft): boolean {
+  return d.title !== was.title || d.location !== was.location || d.notes !== was.notes ||
+    (d.url ?? "") !== (was.url ?? "") || d.calendarGuid !== was.calendarGuid ||
+    d.timezone !== was.timezone || d.allDay !== was.allDay ||
+    Boolean(d.alertsChanged && d.alerts !== was.alerts) || Boolean(d.repeatChanged && d.repeat !== was.repeat) ||
+    Boolean(d.freeChanged && d.free !== was.free) ||
+    // A new event's times are where it was made; only an existing one's are a change.
+    (d.guid !== null && (d.startsAt !== was.startsAt || d.endsAt !== was.endsAt));
+}
+
 /** A date and, unless it is all day, a time — two compact fields, as Calendar lays them out —
  * read on a clock in `zone`, the event's own. */
 function When({
@@ -3748,12 +3748,11 @@ function When({
   };
   return (
     <span className="cx-when">
-      <input
-        type="date"
-        aria-label={t("calendar.whenDate", { label })}
+      <DateField
+        label={t("calendar.whenDate", { label })}
         value={day}
-        readOnly={!editable}
-        onChange={(e) => e.target.value && onChange(at_(e.target.value, allDay ? 0 : w.h, allDay ? 0 : w.min))}
+        disabled={!editable}
+        onChange={(d) => onChange(at_(d, allDay ? 0 : w.h, allDay ? 0 : w.min))}
       />
       {!allDay && (
         <TimeField
@@ -4280,15 +4279,14 @@ function RepeatRows({ draft, editable, onChange }: {
               </span>
             ) : null}
             {rule.until ? (
-              <input
-                type="date"
+              <DateField
                 className="cx-repeat-until"
-                aria-label={t("calendar.endDate")}
+                label={t("calendar.endDate")}
                 value={rule.until}
+                // A day before the start would end the series before it begins.
                 min={startIso}
-                readOnly={!editable}
-                // A day before the start would end the series before it begins: the start's day.
-                onChange={(e) => e.target.value && put({ ...rule, until: e.target.value < startIso ? startIso : e.target.value })}
+                disabled={!editable}
+                onChange={(day) => put({ ...rule, until: day })}
               />
             ) : null}
           </span>
@@ -4307,11 +4305,11 @@ function EventPopover({
   at,
   calendars,
   onChange,
+  onCommit,
   onClose,
   onDismiss,
-  onSave,
+  onKeep,
   onDelete,
-  onDeleteKey,
   onNudge,
   view,
   waiting,
@@ -4321,13 +4319,16 @@ function EventPopover({
   at: Anchor;
   calendars: Calendar[];
   onChange: (d: Draft) => void;
+  /** A change finished (a choice made, a field left): saved now, for an event already made. */
+  onCommit: () => void;
+  /** Put away with nothing kept: an event only read. */
   onClose: () => void;
-  /** Put away by a click outside it. */
+  /** Put away, keeping what was changed: Escape, Return in the title or a click outside it. */
   onDismiss: () => void;
-  onSave: () => void;
+  /** Return in a line of text: kept and put away. */
+  onKeep: () => void;
+  /** Delete pressed outside its fields. */
   onDelete?: () => void;
-  /** Delete pressed outside the fields: asked first. */
-  onDeleteKey?: () => void;
   onNudge?: (by: { days: number } | { minutes: number }) => void;
   view?: string;
   /** Saved here and not yet at Apple. */
@@ -4350,7 +4351,7 @@ function EventPopover({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onClose();
+      if (e.key === "Escape") return editable ? onDismiss() : onClose();
       // Up/Down: fifteen minutes in Day and Week, a week in Month. Left/Right: a day.
       if (e.ctrlKey && e.altKey && onNudge && editable && e.key.startsWith("Arrow")) {
         // A day is a calendar day on the event's clock, never a fixed 86,400 seconds.
@@ -4370,9 +4371,9 @@ function EventPopover({
       // Delete, as in Calendar: an open event goes when Delete is pressed outside its fields —
       // and Undo brings it back, since iCloud keeps no bin.
       const typing = (e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
-      if ((e.key === "Delete" || e.key === "Backspace") && !typing && (onDeleteKey ?? onDelete) && editable) {
+      if ((e.key === "Delete" || e.key === "Backspace") && !typing && onDelete && editable) {
         e.preventDefault();
-        (onDeleteKey ?? onDelete)?.();
+        onDelete();
       }
     };
     const onDown = (e: PointerEvent) => {
@@ -4393,9 +4394,13 @@ function EventPopover({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown, true);
     };
-  }, [onClose, onDismiss, onDelete, onDeleteKey, onNudge, editable, view, draft.allDay, draft.guid]);
+  }, [onClose, onDismiss, onDelete, onNudge, editable, view, draft.allDay, draft.guid]);
 
-  const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
+  /** A change; `typing` while a field is still being written, saved once it is left. */
+  const set = (patch: Partial<Draft>, typing = false) => {
+    onChange({ ...draft, ...patch });
+    if (!typing) onCommit();
+  };
 
   // A holiday, a birthday, a subscribed feed: nothing to change, so Calendar shows what it
   // is — not a form of greyed fields with a note saying they cannot be used.
@@ -4453,9 +4458,22 @@ function EventPopover({
       role="dialog"
       aria-label={draft.guid ? draft.title || t("calendar.event") : t("calendar.newEventAria")}
       style={{ left: pos.left, top: pos.top, "--cal": tint(calendar) } as React.CSSProperties}
+      // Return in a field keeps the event and closes the popover, as in Calendar.
       onSubmit={(e) => {
         e.preventDefault();
-        if (editable) onSave();
+        onKeep();
+      }}
+      // Return in a line of text, the same: with no Save button there is nothing for the form
+      // to submit by itself.
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !composing(e) && (e.target as HTMLElement).matches("input.cx-pop-title, input.cx-pop-line")) {
+          e.preventDefault();
+          onKeep();
+        }
+      }}
+      // Leaving a field that was typed in finishes that change.
+      onBlur={(e) => {
+        if ((e.target as HTMLElement).matches(".cx-pop-title, .cx-pop-line, .cx-pop-notes")) onCommit();
       }}
     >
       <input
@@ -4465,7 +4483,7 @@ function EventPopover({
         aria-label={t("calendar.title")}
         autoFocus
         readOnly={!editable}
-        onChange={(e) => set({ title: e.target.value })}
+        onChange={(e) => set({ title: e.target.value }, true)}
       />
       <JoinButton event={draft} />
       <span className="cx-pop-place">
@@ -4475,11 +4493,11 @@ function EventPopover({
           placeholder={t("calendar.addLocation")}
           aria-label={t("calendar.location")}
           readOnly={!editable}
-          onChange={(e) => set({ location: e.target.value })}
+          onChange={(e) => set({ location: e.target.value }, true)}
         />
         {draft.location.trim() && (
           <a className="cx-pop-link" href={mapsHref(draft.location.trim())} aria-label={t("ui.openInMaps")} title={t("ui.openInMaps")}>
-            <MapPin size={14} strokeWidth={2} aria-hidden="true" />
+            <MapPin {...icon("sm")} aria-hidden="true" />
           </a>
         )}
       </span>
@@ -4618,7 +4636,7 @@ function EventPopover({
           placeholder={t("calendar.addUrl")}
           aria-label={t("calendar.url")}
           readOnly={!editable}
-          onChange={(e) => set({ url: e.target.value || null })}
+          onChange={(e) => set({ url: e.target.value || null }, true)}
         />
         {draft.url && /^(https?:\/\/|mailto:)/i.test(draft.url.trim()) && outsideHref(draft.url) && (
           <a className="cx-pop-link is-text" href={outsideHref(draft.url)!} target="_blank" rel="noreferrer">{t("ui.open")}</a>
@@ -4632,7 +4650,7 @@ function EventPopover({
         aria-label={t("calendar.notes")}
         rows={2}
         readOnly={!editable}
-        onChange={(e) => set({ notes: e.target.value })}
+        onChange={(e) => set({ notes: e.target.value }, true)}
       />
       {/* An iCloud event's files; one day of a repeating event shows its series' but changes none.
           Keyed on the event: files still going in to one never land in the next one opened. */}
@@ -4641,26 +4659,11 @@ function EventPopover({
         guid={draft.guid}
         editable={editable && !draft.calendarGuid.startsWith(DAV_PREFIX) && !(draft.guid ?? "").includes("__")}
       />
-      <div className="cx-pop-actions">
-        <span>
-          {onDelete && editable && (
-            <button type="button" className="link danger cx-pop-delete" onClick={onDelete}>
-              {t("calendar.delete")}
-            </button>
-          )}
-          <Waiting shown={waiting ?? false} />
-        </span>
-        <span>
-          <button type="button" className="quiet" onClick={onClose}>
-            {editable ? t("calendar.cancel") : t("calendar.close")}
-          </button>
-          {editable && (
-            <button type="submit" className="primary">
-              {draft.guid ? t("calendar.save") : t("calendar.add")}
-            </button>
-          )}
-        </span>
-      </div>
+      {waiting && (
+        <div className="cx-pop-actions">
+          <Waiting shown />
+        </div>
+      )}
     </form>
     </Portal>
   );
@@ -4685,7 +4688,8 @@ const DayPane = memo(function DayPane({
   events: CalendarEvent[];
   reminders: Reminder[];
   calendars: Map<string, Calendar>;
-  onOpen: (e: CalendarEvent, at: Anchor) => void;
+  /** A click on an event; `now` when it came from the keyboard, which opens it at once. */
+  onOpen: (e: CalendarEvent, at: Anchor, now?: boolean) => void;
   onMenu: (e: CalendarEvent, at: { x: number; y: number }) => void;
   /** The week's number, when week numbers are shown. */
   week: number | null;
@@ -4710,7 +4714,7 @@ const DayPane = memo(function DayPane({
         className="cx-pane-event"
         data-event={e.guid}
         style={{ "--cal": tint(calendars.get(e.calendarGuid)) } as React.CSSProperties}
-        onClick={(ev) => onOpen(e, pointOf(ev.currentTarget))}
+        onClick={(ev) => onOpen(e, pointOf(ev.currentTarget), ev.detail === 0)}
         onContextMenu={(ev) => {
           ev.preventDefault();
           onMenu(e, { x: ev.clientX, y: ev.clientY });
@@ -4803,6 +4807,36 @@ function Marked({ text, query }: { text: string; query: string }) {
   return <>{parts.map((p, i) => (i % 2 ? <mark key={i} className="cx-mark">{p}</mark> : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
+/** Go to Date…, under Today: a day typed or picked, and Return or Go shows it. */
+function GoToDate({ from, onGo, onClose }: { from: Date; onGo: (day: string) => void; onClose: () => void }) {
+  const { t } = useI18n();
+  const [day, setDay] = useState(() => `${from.getFullYear()}-${pad2(from.getMonth() + 1)}-${pad2(from.getDate())}`);
+  return (
+    <form
+      className="popover cx-goto"
+      role="dialog"
+      aria-label={t("calendar.goToDate")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onGo(day);
+      }}
+      onKeyDown={(e) => {
+        if (composing(e)) return;
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onClose();
+      }}
+    >
+      <DateField className="field" label={t("calendar.date")} value={day} autoFocus onChange={setDay} onEnter={onGo} />
+      <button type="submit" className="primary">{t("calendar.go")}</button>
+    </form>
+  );
+}
+
 /**
  * Quick Event, under the + as Calendar's is: a line typed as it would be said, read here as it
  * is typed, and shown as the event it will make before Return makes it.
@@ -4875,10 +4909,10 @@ function QuickEvent({ calendar, onAdd, onClose }: {
           {(q.repeat || q.location) && (
             <p className="cx-quick-more">
               {q.repeat && (
-                <span className="cx-quick-chip"><Repeat size={12} strokeWidth={2.2} aria-hidden="true" />{repeatText(words, q.repeat)}</span>
+                <span className="cx-quick-chip"><Repeat {...icon("sm")} aria-hidden="true" />{repeatText(words, q.repeat)}</span>
               )}
               {q.location && (
-                <span className="cx-quick-chip"><MapPin size={12} strokeWidth={2.2} aria-hidden="true" />{q.location}</span>
+                <span className="cx-quick-chip"><MapPin {...icon("sm")} aria-hidden="true" />{q.location}</span>
               )}
             </p>
           )}

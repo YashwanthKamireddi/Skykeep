@@ -1,6 +1,7 @@
 import { useI18n, type Key, type Words } from "../lib/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
+import { icon } from "./icon";
 import { fadeIn } from "../lib/fade";
 import { api, messageOf, type DataAccess } from "../lib/ipc";
 import { freshness } from "../lib/sync";
@@ -74,7 +75,7 @@ export function ApprovalScreen({
   const line = standing(words, access, error ?? access.problem);
   return (
     <div className="web-access-off device-approval">
-      <Smartphone className="device-approval-glyph" size={30} strokeWidth={1.6} aria-hidden="true" />
+      <Smartphone {...icon("xl")} className="device-approval-glyph" aria-hidden="true" />
       <h1>{t("approval.title")}</h1>
       <p>
         {t("approval.body", { services: listed(words, access.services) })}
@@ -114,7 +115,7 @@ export function ApprovalNotice({
   const line = standing(words, access, error ?? access.problem);
   return (
     <div ref={card} className="toast update-notice device-approval-notice" role="group" aria-label={t("ui.advancedDataProtection")}>
-      {waiting ? <Spinner small /> : <Smartphone className="toast-glyph" size={15} strokeWidth={2} aria-hidden="true" />}
+      {waiting ? <Spinner small /> : <Smartphone {...icon("md")} className="toast-glyph" aria-hidden="true" />}
       <div className="update-body">
         <p className="update-line" role="status" aria-live="polite">
           {waiting

@@ -618,8 +618,9 @@ jobs:
           node .uiverify/look-all.mjs "$shots" 1400 850 light
           Get-ChildItem $shots -Filter "all-*.png" | ForEach-Object { Rename-Item $_.FullName ($_.Name -replace "^all-", "screen-") -ErrorAction SilentlyContinue }
           $failed = @()
+          # browsers.mjs names engine.mjs too, but is check.sh's shared browser server, not a suite.
           $suites = Get-ChildItem .uiverify -Filter *.mjs | Where-Object {
-            $_.Name -notmatch '^(look|dbg|engine|stub|assert|crash|shots)' -and $_.Name -notmatch '\.test\.mjs$' -and (Select-String -Path $_.FullName -Pattern 'engine.mjs' -Quiet)
+            $_.Name -notmatch '^(look|dbg|engine|stub|assert|crash|shots|browsers)' -and $_.Name -notmatch '\.test\.mjs$' -and (Select-String -Path $_.FullName -Pattern 'engine.mjs' -Quiet)
           }
           foreach ($t in $suites) {
             node $t.FullName *> "$shots\$($t.BaseName).log"

@@ -29,7 +29,7 @@ export function changeWords({ t }: Words, r: Pick<RefusedChange, "service" | "ki
     notes: { save: "outbox.notes.save", create: "outbox.notes.create", move: "outbox.notes.move", delete: "outbox.notes.delete", pin: "outbox.notes.pin" },
     reminders: { create: "outbox.reminders.create", edit: "outbox.reminders.edit", delete: "outbox.reminders.delete", done: "outbox.reminders.done", advance: "outbox.reminders.advance" },
     contacts: { save: "outbox.contacts.save", delete: "outbox.contacts.delete", merge: "outbox.contacts.merge", address: "outbox.contacts.address" },
-    calendar: { save: "outbox.calendar.save", delete: "outbox.calendar.delete" },
+    calendar: { save: "outbox.calendar.save", delete: "outbox.calendar.delete", reply: "outbox.calendar.reply", dismiss: "outbox.calendar.dismiss", detach: "outbox.calendar.detach" },
     photos: { favorite: "outbox.photos.favorite", hidden: "outbox.photos.hidden", deleted: "outbox.photos.deleted", expunged: "outbox.photos.expunged" },
   };
   const key = words[r.service]?.[r.kind];

@@ -23,7 +23,12 @@ for (const scheme of ["light", "dark"]) {
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   ok(await section.getByRole("group", { name: "Backup", exact: true }).isVisible() && await section.getByRole("group", { name: "Export a Copy" }).getByRole("button", { name: "Export" }).isVisible(), `${scheme}: Backup has its own card, Export a Copy in it`);
-  ok((await row.innerText()).includes("Originals, kept up to date in a folder or drive you choose"), `${scheme}: off, it says what it does`);
+  // Off, the Backup line is its name and Choose Folder: no line explaining what a backup is (#749).
+  // Photos still says what there is to keep, a live count.
+  const offHint = (await row.locator(".settings-row-line .settings-hint").first().innerText()).trim();
+  ok(offHint === "" && await row.getByRole("button", { name: "Choose Folder", exact: true }).isVisible() && !(await row.innerText()).includes("Originals"),
+    `${scheme}: off, no line explaining it, only Choose Folder`);
+  ok(/\d+ photos · /.test(await row.getByRole("group", { name: "Photos in the backup" }).innerText()), `${scheme}: off, Photos still counts what there is to keep`);
   const drive = row.getByRole("switch", { name: "Include iCloud Drive" });
   ok((await drive.getAttribute("aria-checked")) === "true", `${scheme}: iCloud Drive is in by default`);
   const hidden = row.getByRole("switch", { name: "Include the Hidden album" });
@@ -58,7 +63,9 @@ for (const scheme of ["light", "dark"]) {
   const shared = row.getByRole("switch", { name: "Include Shared Albums" });
   const sharedRow = shared.locator("xpath=..");
   const offText = await sharedRow.innerText();
-  ok((await shared.getAttribute("aria-checked")) === "false" && offText.includes("Each photo at the size it was shared") && !offText.includes("Included"), `${scheme}: Shared Albums are left out until asked for, and say how they'd be kept`);
+  // Off, the option is its name and switch: no line explaining how they'd be kept (#749); a second
+  // line comes only once they're in (below).
+  ok((await shared.getAttribute("aria-checked")) === "false" && offText.trim() === "Include Shared Albums", `${scheme}: Shared Albums are left out until asked for, with no line explaining them`);
   // An option of Photos, beside the Hidden album: before iCloud Drive, indented as Hidden is.
   const order = await row.evaluate((card) => {
     const at = (el) => [...card.querySelectorAll("*")].indexOf(el);

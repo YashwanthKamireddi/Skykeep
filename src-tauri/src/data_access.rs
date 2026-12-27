@@ -17,7 +17,7 @@
 //! * While an approval is on its way the client is taken only for each step, so nothing waits
 //!   behind it; once it is given, what was waiting is read and the changes queued meanwhile go.
 
-use crate::Auth;
+use crate::state::Auth;
 use quince_auth::pcs::{self, DataAccess};
 use quince_auth::Client;
 use serde::Serialize;
@@ -227,12 +227,12 @@ fn opened(app: &tauri::AppHandle, client: &Arc<Mutex<Client>>, was: &Access) {
     let client = Arc::clone(client);
     tauri::async_runtime::spawn(async move {
         crate::outbox::kick();
-        let data = app.state::<crate::Data>();
-        crate::refreshed_some(&app, &client, &data.0, &services).await;
+        let data = app.state::<crate::state::Data>();
+        crate::commands::auth::refreshed_some(&app, &client, &data.0, &services).await;
         crate::alerts::changed();
         let mut status = crate::refresh::status(&data.0).await;
         status.changed = Some(Vec::new());
-        app.emit(crate::SYNCED, status).ok();
+        app.emit(crate::state::SYNCED, status).ok();
     });
 }
 

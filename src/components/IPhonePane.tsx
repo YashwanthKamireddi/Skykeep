@@ -8,19 +8,17 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { BatteryMedium, Smartphone } from "lucide-react";
+import { icon } from "./icon";
 import { messageOf, phoneApi, type PhoneApp, type PhoneView } from "../lib/ipc";
 import { useI18n, type Key } from "../lib/i18n";
 import { toast } from "./Toast";
 import { copyText } from "../lib/clipboard";
-import { onWindows } from "../lib/platform";
-import { useConfirm } from "./Confirm";
 
 export function IPhonePane() {
   const { t } = useI18n();
   const [view, setView] = useState<PhoneView | null>(null);
   const [busy, setBusy] = useState(false);
   const [apps, setApps] = useState<PhoneApp[]>([]);
-  const [confirm, confirmSheet] = useConfirm();
 
   useEffect(() => {
     let live = true;
@@ -69,32 +67,12 @@ export function IPhonePane() {
     }
     setBusy(false);
   };
-  const toggleInbox = async () => {
-    setBusy(true);
-    try {
-      setView(await phoneApi.setInbox(!view.inbox));
-    } catch (e) {
-      toast({ message: messageOf(e), tone: "error" });
-    }
-    setBusy(false);
-  };
   const togglePreviews = async () => {
     try {
       setView(await phoneApi.setPreviews(!view.previews));
     } catch (e) {
       toast({ message: messageOf(e), tone: "error" });
     }
-  };
-  // As Bluetooth settings forget a device: asked first, since pairing again takes the iPhone in hand.
-  const forget = async () => {
-    const name = view.name ?? "iPhone";
-    const yes = await confirm({
-      title: t("phone.forgetTitle", { name }),
-      body: t("phone.forgetBody"),
-      action: t("phone.forgetAction"),
-      danger: true,
-    });
-    if (yes) await phoneApi.forget().catch((e) => toast({ message: messageOf(e), tone: "error" }));
   };
   const paired = ["away", "connecting", "needsSharing", "live", "recovering"].includes(view.status);
   const allowApp = async (a: PhoneApp) => {
@@ -105,12 +83,10 @@ export function IPhonePane() {
     }
   };
   const status = view.status;
-  // Windows pairs in its own Bluetooth settings (opened by Pair), not by this computer finding the iPhone.
-  const line = status === "pairing" && onWindows ? t("phone.status.pairingWindows") : status ? t(`phone.status.${status}` as Key) : "";
+  const line = status ? t(`phone.status.${status}` as Key) : "";
 
   return (
     <>
-      <p className="phone-intro">{t("phone.subtitle")}</p>
       {/* One column, as System Settings' Bluetooth pane: the switch, then the device under it. */}
       <div className="phone-column">
         <div className="settings-group">
@@ -133,7 +109,7 @@ export function IPhonePane() {
             <div className="settings-group">
               <div className="settings-row phone-row">
                 <span className="phone-tile" aria-hidden="true">
-                  <Smartphone size={18} strokeWidth={1.75} />
+                  <Smartphone {...icon("lg")} />
                 </span>
                 <span className="settings-label settings-stack">
                   <span>{view.name ?? "iPhone"}</span>
@@ -148,9 +124,9 @@ export function IPhonePane() {
                 </span>
                 {view.battery !== null && status === "live" && (
                   <span className="phone-battery">
-                    <BatteryMedium
-                      size={15}
-                      strokeWidth={1.75}
+                    <BatteryMedium {...icon("md")} 
+                     
+                     
                       aria-hidden="true"
                     />
                     {view.battery}%
@@ -167,21 +143,7 @@ export function IPhonePane() {
                   </span>
                 </div>
               )}
-              {paired && view.forgetShown && (
-                <div className="settings-row phone-forget">
-                  <button className="quiet is-danger" onClick={() => void forget()}>
-                    {t("phone.forget")}
-                  </button>
-                </div>
-              )}
             </div>
-            {status === "noBluetooth" && !view.snap && view.powerShown && (
-              <div className="connect-actions">
-                <button className="quiet" onClick={() => void phoneApi.bluetoothOn().catch(() => {})}>
-                  {t("phone.bluetoothOn")}
-                </button>
-              </div>
-            )}
             {/* Replies go over a second permission on the iPhone (Message Access): said once here,
                 where the person looks, not only when a reply is refused. */}
             {paired && (
@@ -237,7 +199,7 @@ export function IPhonePane() {
                       <img className="phone-app-icon" src={a.icon} alt="" />
                     ) : (
                       <span className="phone-app-icon is-blank" aria-hidden="true">
-                        <Smartphone size={13} strokeWidth={1.75} />
+                        <Smartphone {...icon("sm")} />
                       </span>
                     )}
                     <span className="settings-label">{a.name}</span>
@@ -261,7 +223,6 @@ export function IPhonePane() {
             <div className="settings-row">
               <span className="settings-label settings-stack">
                 {t("phone.previews")}
-                <span className="settings-hint">{t("phone.previewsHint")}</span>
               </span>
               <button
                 className="switch"
@@ -275,38 +236,7 @@ export function IPhonePane() {
             </div>
           </div>
         )}
-        {view.filesShown && (
-          <>
-        <div className="settings-group">
-          <div className="settings-row">
-            <span className="settings-label settings-stack">
-              {t("phone.inbox.title")}
-              <span className="settings-hint">{t("phone.inbox.hint")}</span>
-            </span>
-            <button
-              className="switch"
-              role="switch"
-              aria-checked={view.inbox}
-              aria-label={t("phone.inbox.title")}
-              disabled={busy}
-              onClick={() => void toggleInbox()}
-            >
-              <span className="switch-knob" />
-            </button>
-          </div>
-        </div>
-        {view.inbox && (
-          <section className="phone-steps" aria-label={t("phone.inbox.title")}>
-            <ol>
-              <li>{t("phone.inbox.stepSave", { folder: view.inboxFolder })}</li>
-              <li>{t("phone.inbox.stepArrive")}</li>
-            </ol>
-          </section>
-        )}
-          </>
-        )}
       </div>
-      {confirmSheet}
     </>
   );
 }

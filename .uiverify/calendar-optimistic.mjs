@@ -33,10 +33,12 @@ const saves = () => page.evaluate(() => window.__eventSaves ?? []);
 
 // Ctrl+D on Dentist (whose alert, 15 minutes, the stub keeps at Apple): the copy is drawn at
 // once, and made with the alert once it comes.
+// One click picks it and opens nothing (#752: a double click or Return opens it); Escape would let
+// the pick go, so Ctrl+D comes straight after the click.
 const dentist = page.locator(".cx-block", { hasText: "Dentist" });
 await dentist.first().click();
 await page.waitForTimeout(200);
-await page.keyboard.press("Escape");
+ok((await page.getByRole("dialog").count()) === 0, `${engineName}: one click picks the event and opens nothing`);
 const before = await dentist.count();
 // Watched frame by frame until the copy is made: never two of it (the stand-in and the copy).
 // (The stub keeps no saved event, so the copy goes again on the read after; that is the stub.)

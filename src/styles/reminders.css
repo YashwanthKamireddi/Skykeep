@@ -10,7 +10,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--source-w) minmax(0, 1fr);
+  grid-template-columns: var(--side-col) minmax(0, 1fr);
 }
 
 /* ---- sidebar ---------------------------------------------------------------- */
@@ -53,7 +53,7 @@
   row-gap: 6px;
   padding: 8px 9px 7px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-plateau);
   background: var(--fill);
   color: var(--text);
   font: inherit;
@@ -70,20 +70,20 @@
   height: 26px;
   border-radius: 50%;
   background: var(--tile);
-  color: #fff;
+  color: var(--on-fill);
 }
 .rx-tile-glyph svg { width: 16px; height: 16px; }
 /* A list whose icon is an emoji: the emoji itself on the list's colour, as Reminders draws it,
    sized to the badge (never the font's own line height, which pushed it off centre). */
-.list-emoji { display: block; font-size: 13px; line-height: 1; transform: translateY(0.5px); }
-.rx-tile-glyph .list-emoji { font-size: 15px; }
+.list-emoji { display: block; font-size: var(--t-13); line-height: 1; transform: translateY(0.5px); }
+.rx-tile-glyph .list-emoji { font-size: var(--t-15); }
 
 .rx-tile-count {
   justify-self: end;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 1.3125rem;
+  font-size: var(--t-22);
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -103,9 +103,9 @@
 
 /* A shade under the tile's own colour, so white type on it reads at 4.5:1 (5.1:1 or better
    for every built-in view's colour). */
-.rx-tile[aria-current="true"] { background: color-mix(in srgb, var(--tile) 82%, #000); color: #fff; }
-.rx-tile[aria-current="true"] .rx-tile-glyph { background: #fff; color: color-mix(in srgb, var(--tile) 82%, #000); }
-.rx-tile[aria-current="true"] .rx-tile-name { color: #fff; }
+.rx-tile[aria-current="true"] { background: color-mix(in srgb, var(--tile) 82%, var(--shade)); color: var(--on-fill); }
+.rx-tile[aria-current="true"] .rx-tile-glyph { background: var(--on-fill); color: color-mix(in srgb, var(--tile) 82%, var(--shade)); }
+.rx-tile[aria-current="true"] .rx-tile-name { color: var(--on-fill); }
 
 .rx-lists { display: flex; flex-direction: column; gap: 1px; }
 
@@ -119,7 +119,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  color: #fff;
+  color: var(--on-fill);
 }
 .rx-badge svg { width: 14px; height: 14px; }
 
@@ -151,7 +151,7 @@
   padding: 0 11px;
   overflow: hidden;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--fill);
   color: var(--text);
   font: inherit;
@@ -162,7 +162,7 @@
 }
 .rx-tag-chip:hover { background: var(--fill-raised-hover); }
 .rx-tag-chip:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.rx-tag-chip[aria-current="true"] { background: var(--selection); color: var(--on-selection); }
+.rx-tag-chip[aria-current="true"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .rx-side-heading { margin-top: var(--source-gap); }
 .rx-side-heading:first-of-type { margin-top: 0; }
 /* Another account's heading, and its "!" while its server can't be reached or refuses the
@@ -184,15 +184,18 @@
 .rx-main {
   min-height: 0;
   overflow-y: auto;
-  padding: 0 4px 24px 26px;
+  padding: 0 4px 24px var(--pane-inset);
 }
 /* On a wide window the list keeps together — a reminder, its details and its flag within one
    glance — while the pane scrolls at its own edge. */
 .rx-main > * { max-width: 960px; }
 
-/* The view's name in its own colour (the kit's pane head). */
+/* The view's name in its own colour (the kit's pane head): the list's colour as text, for the
+   appearance drawn (RemindersView's titleShades), else the app's tint. */
 .rx-head { padding: 0 14px 10px 0; }
-.rx-head h1 { color: var(--accent-strong); }
+.rx-head h1 { color: var(--list-strong, var(--accent-strong)); }
+:root[data-ground="light"] .rx { --list-strong: var(--list-strong-light); }
+:root[data-ground="dark"] .rx { --list-strong: var(--list-strong-dark); }
 /* The head's buttons (Sort By, Clear, Show Completed) sit together at the trailing edge, not
    spread along it: the first after the name takes the room. */
 .rx-head > .pane-title + * { margin-left: auto; }
@@ -266,7 +269,7 @@
 .rx-row:focus { outline: none; }
 .rx-row:focus-visible {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border-radius: 8px;
+  border-radius: var(--r-field);
 }
 .rx-row.is-subtask { margin-left: 26px; }
 
@@ -355,7 +358,7 @@
   height: 17px;
   padding: 0 7px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text-2);
   font: inherit;
@@ -386,30 +389,56 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-kids.is-open svg { transform: rotate(90deg); }
 .rx-kids-count { font-size: var(--t-11); font-variant-numeric: tabular-nums; }
 
-.rx-detail {
+/* A reminder's Info popover (RemindersView, ReminderInfo), as Reminders on the Mac draws it: the
+   title, notes and link as plain text that is edited where it stands, then rows of a quiet
+   label and its switch, field or pop-up beside it. Nothing boxed. */
+.rx-pop {
+  position: fixed;
+  z-index: 60;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  gap: 6px;
+  width: 340px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 10px;
 }
 .rx-field {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
-  min-height: 28px;
+  min-height: var(--h-control);
 }
-.rx-field > span:first-child { color: var(--text-2); font-size: var(--t-11); }
-.rx-field-notes { align-items: start; }
-/* The link: typed in the field, opened with Open beside it — as the phone's link is tapped. */
-.rx-field-url { grid-template-columns: 96px minmax(0, 1fr) auto; }
-.rx-url-open { font-size: var(--t-12); color: var(--accent); text-decoration: none; }
+.rx-field > span:first-child { color: var(--text-2); font-size: var(--t-13); text-align: right; line-height: 1.25; }
+.rx-pop-notes, .rx-pop-line {
+  width: 100%;
+  min-width: 0;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-13);
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+}
+.rx-pop-notes::placeholder, .rx-pop-line::placeholder, .rx-detail-title::placeholder { color: var(--text-3); }
+/* The link: typed where it stands, opened with Open beside it — as the phone's link is tapped. */
+.rx-pop-url { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rx-url-open { flex: none; font-size: var(--t-12); color: var(--accent-strong); text-decoration: none; }
 .rx-url-open:hover { text-decoration: underline; }
-.rx-field-notes > span:first-child { padding-top: 6px; }
-.rx-field textarea.field { resize: vertical; min-height: 44px; }
+/* Its pop-ups are the value's text with a chevron, filled only under the pointer, and its
+   fields a soft fill rather than a box: the popover is the surface, as on the Mac. */
+.rx-pop .picker { justify-self: start; max-width: 100%; }
+.rx-pop .picker-button { width: auto; margin-left: -6px; padding: 2px 6px; background: none; }
+.rx-pop .picker-button:hover:not(:disabled) { background: var(--fill-hover); }
+.rx-pop .field { border: 0; background: var(--fill); box-shadow: none; }
+.rx-pop .field:focus { box-shadow: var(--ring); }
+.rx-pop :is(.day-field, .time-field) { margin-left: -6px; }
 /* A reminder's pictures, as the phone lists them: a row of even squares, each cropped to fill
    its tile with a hairline edge so a white picture still reads as one. */
 .rx-images {
@@ -421,7 +450,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: color-mix(in srgb, var(--text) 6%, transparent);
   box-shadow: 0 0 0 var(--hairline) color-mix(in srgb, var(--text) 12%, transparent);
 }
@@ -439,7 +468,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-url:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Between the panel's groups — what it says, when it is due, how it is filed — as Apple
    separates them in its info popover. */
-.rx-detail-rule { height: var(--hairline); margin: 2px 0; background: var(--separator); }
+.rx-detail-rule { flex: none; height: var(--hairline); margin: 2px 0; background: var(--separator); }
 .rx-hint { margin: -4px 0 0 106px; color: var(--text-3); font-size: var(--t-11); line-height: 1.35; }
 /* A second, quieter part of a value: the offset beside a zone, Arriving beside a place. */
 .rx-quiet { margin-left: 8px; color: var(--text-3); }
@@ -457,7 +486,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r-field);
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
   font: inherit;
@@ -474,12 +503,12 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   display: grid;
   place-items: center;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--r-field);
   color: var(--text-3);
   font-size: var(--t-11);
   font-variant-numeric: tabular-nums;
 }
-.rx-day.is-on { background: var(--selection); color: var(--on-selection); font-weight: 600; }
+.rx-day.is-on { background: var(--control-accent-fill); color: var(--control-accent-on); font-weight: 600; }
 .rx-tag-field { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
 .rx-tag.is-chip { padding: 0; height: 22px; background: color-mix(in srgb, var(--sk-blue) 10%, transparent); }
 .rx-tag-name,
@@ -487,7 +516,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   height: 22px;
   padding: 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--sk-blue-strong);
   font: inherit;
@@ -503,7 +532,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-tag-entry { display: flex; flex: 1; min-width: 6ch; }
 .rx-tag-suggest { min-width: 140px; }
 .rx-tag-suggest li { padding: 0 12px 0 8px; }
-.rx-detail-actions { display: flex; justify-content: space-between; margin-top: 2px; }
+.rx-detail-actions { display: flex; justify-content: space-between; margin-top: 2px; font-size: var(--t-13); }
 
 /* The last row: where a new reminder is typed. */
 .rx-add {
@@ -547,7 +576,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   cursor: pointer;
 }
 .rx-add-literal:hover { color: var(--text); }
-.rx-add-literal:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+.rx-add-literal:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-tiny); }
 .rx-add-target .picker-button { font-size: var(--t-11); padding: 3px 8px; }
 
 /* One column at a time, as on iPhone: the lists, or the list picked from them. Searching
@@ -567,7 +596,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 /* List Details: a centred sheet, the list's mark large in its colour, iCloud's swatches. */
 .rx-info { width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 22px 24px 18px; }
 .rx-info h2 { margin: 0; font-size: var(--t-15); font-weight: 600; }
-.rx-info-mark { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, currentColor 0%, rgba(0,0,0,0.35)); transition: background 160ms ease; }
+.rx-info-mark { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; color: var(--on-fill); box-shadow: 0 6px 18px var(--shadow-ink-3); transition: background 160ms ease; }
 .rx-info-mark svg { width: 40px; height: 40px; }
 .rx-info-name { width: 100%; font-size: var(--t-15); font-weight: 600; text-align: center; }
 .rx-info .sheet-actions { width: 100%; justify-content: space-between; }
@@ -575,12 +604,9 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-info-swatch { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; box-shadow: none; cursor: pointer; transition: transform 120ms ease; }
 .rx-info-swatch.is-on { box-shadow: 0 0 0 2px var(--sheet, var(--bg)), 0 0 0 4px var(--text-3); }
 
-/* Date, then the Time switch, then the time once it is on — the phone's order, on one line.
-   Where the details are too narrow for all three (an 800 px window, a long German date), what
-   doesn't fit goes under the date rather than squeezing it: squeezed, the date lost its year. */
-.rx-due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
-.rx-field .rx-due .rx-due-day { width: auto; flex: 0 1 11em; }
-.rx-field .rx-due .time-field { width: 10.5ch; flex: none; }
+/* A switch, then its field once it is on, on one line; what doesn't fit goes under it rather
+   than squeezing the date (squeezed, it lost its year). */
+.rx-due { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 /* The kit's switch, drawn for a checkbox: the input itself out of sight, still there to reach. */
 .rx-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--text-2); font-size: var(--t-13); cursor: pointer; }
 .rx-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -604,7 +630,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
   max-width: 100%;
   height: 24px;
   padding: 0 10px 0 8px;
-  border-radius: 8px;
+  border-radius: var(--r-field);
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--text);
   font-size: var(--t-11);
@@ -619,7 +645,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-chip-link:hover { background: color-mix(in srgb, var(--text) 11%, transparent); }
 /* Custom's weekday picks: the same grid, each a toggle. */
 .rx-day.is-pick { padding: 0; border: 0; background: color-mix(in srgb, var(--text) 6%, transparent); font: inherit; font-size: var(--t-11); cursor: default; }
-.rx-day.is-pick.is-on { background: var(--selection); color: var(--on-selection); }
+.rx-day.is-pick.is-on { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .rx-day.is-pick:focus-visible { outline: var(--focus-ring); }
 .rx-day.is-pick:disabled { opacity: 0.6; }
 
@@ -638,7 +664,7 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 .rx-section:has(.rx-section-fold) { display: flex; align-items: center; gap: 6px; }
 .rx-section-fold {
   margin-inline-start: auto; display: inline-flex; align-items: center;
-  justify-content: center; border: 0; border-radius: 4px; padding: 4px;
+  justify-content: center; border: 0; border-radius: var(--r-tiny); padding: 4px;
   color: inherit; background: transparent; cursor: pointer;
 }
 .rx-section-fold:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
@@ -646,30 +672,23 @@ button.rx-tag:hover { background: color-mix(in srgb, var(--text) 12%, transparen
 /* A section's own field at its foot (SectionAdd): a line of the list, laid out as the add field
    above the list rather than as a reminder's row. */
 .rx-row.rx-section-add { display: block; margin-bottom: 10px; }
-.rx-detail-head {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding-bottom: 6px; border-bottom: var(--hairline) solid var(--separator);
+.rx-detail-head { display: flex; align-items: flex-start; gap: 10px; }
+.rx-detail-title {
+  flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--text);
+  font: inherit; font-size: var(--t-15); font-weight: 700; line-height: 1.35;
+  resize: none; overflow: hidden; outline: none;
 }
-textarea.rx-detail-title {
-  flex: 1; min-width: 0; resize: none; overflow: hidden;
-  font-size: var(--t-17); font-weight: 700; line-height: 1.35;
-}
-.rx-detail-close {
-  border: 0; border-radius: 6px; background: none;
-  color: var(--text-3); padding: 4px 6px; cursor: pointer;
-}
-.rx-detail-close:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 /* Suggestions while a new reminder is typed: what this list has had done, to bring back. */
 .rx-add { position: relative; }
 .rx-suggest { position: absolute; left: 28px; right: 0; top: calc(100% + 2px); z-index: 30; display: flex; flex-direction: column;
-  padding: 6px; border-radius: 12px; background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter);
-  backdrop-filter: var(--veil-filter); box-shadow: var(--veil-float, 0 12px 32px rgba(0,0,0,.35)); }
+  padding: 6px; border-radius: var(--r-window); background: var(--veil-thick, var(--bg)); -webkit-backdrop-filter: var(--veil-filter);
+  backdrop-filter: var(--veil-filter); box-shadow: var(--veil-float); }
 .rx-suggest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rx-suggest-head { padding: 2px 8px 6px; color: var(--text-3); font-size: var(--t-11, 11px); font-weight: 600; }
-.rx-suggest-item { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 7px; padding: 6px 8px; background: none;
-  color: var(--text); font: inherit; font-size: var(--t-14, 14px); text-align: left; cursor: default; }
+.rx-suggest-head { padding: 2px 8px 6px; color: var(--text-3); font-size: var(--t-11); font-weight: 600; }
+.rx-suggest-item { display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-field); padding: 6px 8px; background: none;
+  color: var(--text); font: inherit; font-size: var(--t-13); text-align: left; cursor: default; }
 .rx-suggest-item.is-picked { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.rx-suggest-tick { color: var(--text-3); font-size: 12px; width: 14px; text-align: center; }
+.rx-suggest-tick { color: var(--text-3); font-size: var(--t-12); width: 14px; text-align: center; }
 .rx-suggest-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- a smart list's editor, as New List ▸ Make into Smart List lays it out: the list's mark,
@@ -688,20 +707,20 @@ textarea.rx-detail-title {
 .rx-rule-name { font-weight: 500; }
 .rx-rule-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 9px 0 2px 46px; }
 .rx-rule-body .picker { width: auto; }
-.rx-rule-day { width: auto; flex: 0 1 11em; }
+.rx-rule-day { flex: none; }
 .rx-rule-count { width: 7ch; text-align: center; }
 .rx-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--t-13); }
 .rx-rule-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 /* A chip in a Tags or Lists filter: plain until chosen; included in the accent, left out
    struck through, as the iPhone marks a tag it excludes. */
-.rx-rule-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border: 0; border-radius: 999px;
+.rx-rule-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border: 0; border-radius: var(--r-pill);
   background: var(--fill); color: var(--text); font: inherit; font-size: var(--t-13); box-shadow: none; cursor: default; }
 .rx-rule-chip:hover { background: var(--fill-raised-hover); }
 .rx-rule-chip:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.rx-rule-chip[data-state="in"] { background: var(--selection); color: var(--on-selection); }
+.rx-rule-chip[data-state="in"] { background: var(--control-accent-fill); color: var(--control-accent-on); }
 .rx-rule-chip[data-state="out"] { color: var(--text-3); text-decoration: line-through; }
 .rx-rule-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.rx-rule-note { width: 100%; margin: 2px 0 0; color: var(--text-3); font-size: var(--t-12, 12px); }
+.rx-rule-note { width: 100%; margin: 2px 0 0; color: var(--text-3); font-size: var(--t-12); }
 .rx-rules > .rx-rule-note { margin-top: 10px; }
 /* Add List, and beside it a smart list, at the foot of the sidebar. */
 .rx-side-adds { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }

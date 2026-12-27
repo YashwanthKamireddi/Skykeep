@@ -1,6 +1,6 @@
 // A window opened as one app (`?app=…`, from its launcher entry or the tray) is that app alone,
-// as a Mac's Notes is: no switcher of the six, the app's own list as the window's sidebar with
-// the account and sync status at its foot, Settings opened in the main window, and another app
+// as a Mac's Notes is: no switcher of the six, the app's own list as the window's sidebar, Settings
+// opened in the main window, and another app
 // asked for from here opened in its own window. Skykeep's own window is Settings alone.
 //
 //   BASE=http://localhost:4173 ENGINE=webkit node .uiverify/app-window.mjs
@@ -29,17 +29,12 @@ for (const [app, side] of APPS) {
   await page.locator(`main.content[data-screen="${app}"]`).waitFor({ timeout: 5000 });
   ok((await page.locator("nav.sidebar").count()) === 0, `${app}: no switcher of the six`);
   if (side) {
-    const foot = page.locator(`${side} .app-foot`);
-    // Waited for, not timed: whether it is there, not how fast (under the gate's pool it once
-    // drew a moment after the window's content).
-    ok(await foot.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false), `${app}: the account sits at the foot of the app's own sidebar`);
+    await page.locator(side).waitFor({ state: "visible", timeout: 3000 });
+    // No account card at its foot while all is well: only what goes wrong is said there.
+    ok((await page.locator(`${side} .sync-trouble`).count()) === 0, `${app}: nothing at the foot of the app's own sidebar while all is well`);
     // The card reaches 8px from the window's top and foot, as the main window's sidebar does.
     const box = await page.locator(side).boundingBox();
     ok(box && Math.abs(box.y - 8) <= 1 && Math.abs(760 - (box.y + box.height) - 8) <= 1, `${app}: its sidebar is a card 8px in (${box && `${box.y}, ${760 - box.y - box.height}`})`);
-    await foot.locator(".sidebar-account").click();
-    const asked = await page.evaluate(() => window.__windows ?? []);
-    ok(asked.some((w) => w.cmd === "settings_open"), `${app}: its account opens Settings in the main window`);
-    ok((await page.locator(`main.content[data-screen="${app}"]`).count()) === 1, `${app}: and the window stays on ${app}`);
   }
   // Its sidebar moves with the arrows, as a Mac's does.
   if (side) {

@@ -1,7 +1,8 @@
 /**
- * The foot of an app's own sidebar, in an app's own window (Library's `SOLO`): the account and
- * how current the app is, as the main window's sidebar shows them. Every app's sidebar ends
- * with one; in the main window, where its sidebar already has them, it draws nothing.
+ * The foot of an app's own sidebar, in an app's own window (Library's `SOLO`): empty until
+ * there is something to say there (an app connected through Skykeep at work, the app's sync gone
+ * wrong); no account card, which no Apple app shows in its sidebar. In Skykeep's own window it
+ * draws nothing.
  */
 import { createContext, useContext, type ReactNode } from "react";
 

@@ -3,10 +3,6 @@
     <string name="send_to_iphone">Kirim ke iPhone</string>
     <string name="widget_reminders_name">Pengingat</string>
     <string name="widget_reminders_description">Lihat, selesaikan, dan tambahkan pengingat iCloud dari layar utama</string>
-    <string name="widget_quick_add_name">Pengingat Cepat</string>
-    <string name="widget_quick_add_description">Tambahkan pengingat iCloud baru dengan sekali ketuk dan lihat jumlah yang belum selesai</string>
-    <string name="widget_agenda_name">Agenda</string>
-    <string name="widget_agenda_description">Acara mendatang dari kalender iCloud Anda yang disinkronkan</string>
 
     <string name="app_notes">Catatan</string>
     <string name="app_reminders">Pengingat</string>
@@ -16,24 +12,24 @@
     <string name="app_contacts">Kontak</string>
     <string name="icloud_drive">iCloud Drive</string>
     <string name="recently_deleted">Baru Dihapus</string>
-    <string name="home">Beranda</string>
 
     <string name="action_cancel">Batalkan</string>
     <string name="action_delete">Hapus</string>
     <string name="action_done">Selesai</string>
     <string name="action_try_again">Coba Lagi</string>
     <string name="action_discard">Buang</string>
-    <string name="action_open">Buka</string>
     <string name="action_save">Simpan</string>
     <string name="action_add">Tambah</string>
     <string name="action_remove">Keluarkan</string>
     <string name="action_undo">Urungkan</string>
     <string name="action_edit">Edit</string>
     <string name="action_search">Cari</string>
-    <string name="shortcut_search_notes">Cari di Catatan</string>
+    <string name="search_recent">Pencarian Terbaru</string>
+    <string name="search_clear">Hapus</string>
+    <string name="search_show_all">Tampilkan Semua</string>
+    <string name="search_show_less">Tampilkan Lebih Sedikit</string>
     <string name="action_back">Kembali</string>
     <string name="action_close">Tutup</string>
-    <string name="action_continue">Lanjutkan</string>
     <string name="action_not_now">Nanti</string>
     <string name="action_ok">OK</string>
     <string name="action_allow">Izinkan</string>
@@ -41,18 +37,21 @@
     <string name="action_rename">Ubah Nama</string>
     <string name="action_sync_now">Sinkronkan Sekarang</string>
     <string name="settings">Pengaturan</string>
+    <string name="account_title">Akun</string>
+    <string name="account_needs_you">Perlu perhatian Anda</string>
+    <string name="account_phone_apps">Di Aplikasi Ponsel Ini</string>
+    <string name="status_offline">Offline</string>
     <string name="new_folder">Folder Baru</string>
 
     <string name="day_today">Hari Ini</string>
     <string name="day_tomorrow">Besok</string>
     <string name="day_yesterday">Kemarin</string>
-    <string name="all_day">Seharian</string>
 
     <!-- Home, setup, sign-in and settings -->
     <string name="main_sentences">%1$s %2$s</string>
 
     <string name="setup_welcome_title">iCloud Anda, di Android</string>
-    <string name="setup_welcome_lede">Pengingat, Catatan, Foto, dan iCloud Drive di Skykeep; kontak dan kalender Anda di aplikasi bawaan ponsel ini. Semuanya tersinkron dua arah dengan iPhone, iPad, dan Mac Anda.</string>
+    <string name="setup_welcome_lede">Catatan, Pengingat, Kalender, Kontak, Foto, dan iCloud Drive di Skykeep; kontak dan kalender Anda juga di aplikasi bawaan ponsel ini. Semuanya tersinkron dua arah dengan iPhone, iPad, dan Mac Anda.</string>
     <string name="setup_fact_offline">Bisa digunakan offline. Semuanya terbuka dari ponsel ini, dan perubahan dikirim saat Anda kembali online.</string>
     <string name="setup_fact_private">Data Anda hanya dikirim ke Apple. Tanpa akun Skykeep, tanpa iklan, tanpa pelacakan.</string>
     <string name="setup_fact_free">Gratis dan sumber terbuka, dibuat oleh pengembang independen. Bukan buatan Apple dan tidak berafiliasi dengan Apple.</string>
@@ -74,8 +73,8 @@
     <string name="signin_hide">Sembunyikan</string>
     <string name="signin_show">Tampilkan</string>
     <string name="signin_sign_in">Masuk</string>
-    <string name="signin_forgot">Lupa kata sandi? (membuka halaman Apple)</string>
-    <string name="signin_how_title">Bagaimana kata sandi Anda ditangani</string>
+    <string name="signin_forgot">Lupa kata sandi?</string>
+    <string name="signin_how_title">Cara Skykeep melindungi privasi Anda</string>
     <string name="signin_how_body">Skykeep masuk dengan cara yang sama seperti proses masuk Apple sendiri (SRP): kata sandi Anda dibuktikan ke Apple tanpa dikirim. Agar Anda tetap masuk, kata sandi dan sesi Anda disimpan tersegel dengan kunci di Android Keystore ponsel ini, tidak ikut dicadangkan, dan dihapus saat Anda keluar. Kata sandi dan data Anda hanya dikirim ke Apple.</string>
     <string name="signin_not_apple">Skykeep bukan buatan Apple dan tidak berafiliasi dengan Apple.</string>
     <string name="signin_code_title">Masukkan kode</string>
@@ -104,8 +103,6 @@
     <string name="main_battery_settings">Pengaturan Baterai</string>
     <string name="main_how_on">Caranya di %1$s</string>
     <string name="main_drive_used">Terpakai %1$s dari %2$s</string>
-    <string name="main_drive_files_open">File terbuka saat Anda membutuhkannya</string>
-    <string name="main_drive_files_app">Juga ada di aplikasi Files</string>
     <string name="main_your_data">Data Anda</string>
     <string name="main_adp_waiting">Periksa iPhone, iPad, atau Mac Anda dan izinkan Skykeep. %1$s akan tersinkron begitu Anda melakukannya.</string>
     <string name="main_adp_web_off">Perlindungan Data Lanjutan aktif, dan “Akses Data iCloud di Web” nonaktif. Aktifkan di pengaturan iCloud pada iPhone Anda untuk menyinkronkan di sini.</string>
@@ -122,11 +119,9 @@
     <string name="main_up_to_date">Terbaru · %1$s</string>
     <string name="main_sign_in_again">Masuk lagi</string>
     <string name="main_will_try_again">Akan dicoba lagi</string>
+    <string name="main_sync_off">Sinkronisasi mati</string>
+    <string name="main_turn_on">Nyalakan</string>
     <string name="main_just_now">baru saja</string>
-    <string name="main_first_sync">Sinkronisasi pertama bisa memakan waktu sebentar. Anda tetap bisa menggunakan ponsel.</string>
-    <string name="main_paused_detail">Yang ada di ponsel ini tetap tersimpan, dan perubahan yang Anda buat di sini menunggu untuk dikirim.</string>
-    <string name="main_paused_detail_last">Yang ada di ponsel ini tetap tersimpan, dan perubahan yang Anda buat di sini menunggu untuk dikirim. Terakhir disinkronkan %1$s.</string>
-    <string name="main_sign_in_expired">Sesi masuk Apple Anda telah berakhir. Tidak ada yang hilang, dan perubahan yang menunggu dikirim tetap disimpan.</string>
     <string name="main_no_answer">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis.</string>
     <string name="main_no_answer_last">Apple tidak merespons. Skykeep akan mencoba lagi secara otomatis. Terakhir disinkronkan %1$s.</string>
     <string name="main_try_again_own">Skykeep akan mencoba lagi secara otomatis.</string>
@@ -137,40 +132,30 @@
     <plurals name="main_only_here_events">
     <item quantity="other">%1$d acara hanya ada di ponsel ini.</item>
     </plurals>
-    <string name="main_contacts_lede">Kontak iCloud Anda ada di aplikasi Kontak ponsel ini, di bawah Skykeep. Ubah di sana, dan perubahannya sampai ke iCloud dan perangkat Anda yang lain.</string>
     <string name="main_sync_contacts">Sinkronkan kontak</string>
     <plurals name="main_contacts_on_phone">
     <item quantity="other">%1$d kontak di ponsel ini</item>
     </plurals>
     <string name="main_contacts_new_account">Kontak baru yang Anda buat mungkin masuk ke akun lain. Di aplikasi kontak Anda, pilih Skykeep sebagai tempat menyimpan kontak baru agar sampai ke iCloud.</string>
     <string name="main_open_contacts">Buka Kontak</string>
-    <string name="main_calendar_lede">Kalender iCloud Anda ada di aplikasi Kalender ponsel ini. Acara yang Anda tambahkan atau ubah di sana sampai ke iCloud dan perangkat Anda yang lain.</string>
     <string name="main_sync_calendars">Sinkronkan kalender</string>
-    <string name="main_calendar_range">Satu bulan ke belakang dan satu tahun ke depan</string>
     <string name="main_shown_on_phone">Ditampilkan di ponsel ini</string>
     <string name="main_read_only">Hanya baca</string>
-    <string name="main_calendar_footer">Kalender mana yang tampil diatur di sini untuk ponsel ini. Warnanya berasal dari iCloud.</string>
     <string name="main_open_calendar">Buka Kalender</string>
     <string name="main_back_up_photos">Cadangkan foto</string>
-    <string name="main_back_up_all_detail">Setiap foto dan video di ponsel ini masuk ke Foto iCloud, begitu pula setiap foto baru saat Anda mengambilnya.</string>
-    <string name="main_back_up_new_detail">Foto dan video yang Anda ambil dengan ponsel ini mulai sekarang masuk ke Foto iCloud.</string>
     <plurals name="main_left_to_back_up">
     <item quantity="other">Sekitar %1$d foto dan video lagi yang belum dicadangkan.</item>
     </plurals>
     <string name="main_back_up_existing">Cadangkan Foto yang Sudah Ada di Ponsel Ini</string>
     <string name="keep_section">Salinan di Ponsel Ini</string>
     <string name="keep_photos">Foto dan Video</string>
-    <string name="keep_photos_detail">Setiap file asli di Pictures/Skykeep, tempat galeri dan app lain menemukannya.</string>
-    <string name="keep_drive_detail">Setiap file di Download/Skykeep, dalam foldernya, diperbarui saat berubah di iCloud.</string>
     <string name="keep_footer">Salinan dibuat melalui Wi‑Fi dan memakai penyimpanan ponsel ini. Menghapus sesuatu di iCloud tidak menghapus salinannya di sini; salinan yang Anda hapus hanya kembali jika Anda menonaktifkan lalu mengaktifkan ini lagi.</string>
     <string name="keep_full">Dijeda: ponsel ini hampir penuh.</string>
     <plurals name="keep_photos_progress">
         <item quantity="other">%1$d dari %2$d foto disalin</item>
     </plurals>
     <string name="main_mobile_data">Gunakan data seluler</string>
-    <string name="main_mobile_data_detail">Nonaktif: foto menunggu Wi-Fi.</string>
     <string name="main_while_charging">Hanya saat mengisi daya</string>
-    <string name="main_while_charging_detail">Foto menunggu sampai ponsel ini mengisi daya.</string>
     <string name="main_back_up_existing_title">Cadangkan foto yang sudah ada di ponsel ini?</string>
     <string name="main_back_up_existing_body">Foto dikirim ke Foto iCloud sedikit demi sedikit, yang terlama lebih dulu, melalui Wi-Fi kecuali Anda mengizinkan data seluler. Foto yang sudah ada di iCloud tidak diunggah lagi.</string>
     <string name="main_back_up_all">Cadangkan Semua</string>
@@ -181,7 +166,6 @@
     <string name="main_every_6_hours">Sekitar setiap 6 jam</string>
     <string name="main_every_12_hours">Sekitar setiap 12 jam</string>
     <string name="main_once_a_day">Sekitar sekali sehari</string>
-    <string name="main_sync_footer">Android memilih waktu tepatnya untuk menghemat baterai. Perubahan yang dibuat di ponsel ini langsung dikirim, apa pun pengaturan ini.</string>
     <string name="main_section_privacy">Privasi</string>
     <string name="main_privacy_body">Skykeep hanya berkomunikasi dengan Apple, dan dengan GitHub sekitar sekali sehari untuk melihat apakah ada Skykeep yang lebih baru (tidak ada data tentang Anda yang dikirim). Tanpa akun Skykeep, tanpa iklan, tanpa analitik, tanpa laporan kerusakan. Skykeep masuk dengan cara yang sama seperti proses masuk Apple sendiri (SRP), membuktikan kata sandi Anda ke Apple tanpa mengirimnya. Agar Anda tetap masuk, kata sandi dan sesi Anda disimpan tersegel dengan kunci di Android Keystore ponsel ini, tidak ikut dicadangkan, dan dihapus saat Anda keluar. Pustaka Anda disimpan di penyimpanan aplikasi ini sendiri di ponsel ini.</string>
     <string name="main_section_about">Tentang</string>
@@ -203,8 +187,6 @@
     <string name="notsent_footer">iCloud tidak menerima perubahan ini. Coba Lagi mengirim satu perubahan seperti yang Anda buat; Buang mempertahankan yang ada di iCloud.</string>
 
     <string name="licences_title">Lisensi Sumber Terbuka</string>
-    <string name="licences_short">Lisensi</string>
-    <string name="licences_lede">Skykeep adalah perangkat lunak bebas di bawah GPL-3.0. Skykeep dibangun di atas karya berikut, masing-masing dengan lisensinya sendiri.</string>
     <string name="licences_engine">Mesin: %1$s</string>
     <string name="licences_android">Android: %1$s</string>
     <string name="licences_font">Fon: %1$s</string>
@@ -215,7 +197,6 @@
     <!-- Notes -->
     <string name="notes_unreadable">Catatan tidak dapat dibaca.</string>
     <string name="notes_not_saved">Catatan ini tidak dapat disimpan.</string>
-    <string name="notes_folders">Folder</string>
     <string name="notes_new_note">Catatan Baru</string>
     <string name="notes_folder_options">Pilihan folder</string>
     <string name="notes_rename_folder">Ubah Nama Folder</string>
@@ -257,6 +238,22 @@
     <string name="notes_no_browser">Tidak ada app di ponsel ini yang dapat membuka halaman web.</string>
     <string name="notes_table">Tabel</string>
     <string name="notes_table_opens_elsewhere">Dibuka di Catatan pada iPhone, iPad, atau Mac</string>
+    <string name="notes_format">Format</string>
+    <string name="notes_style_title">Judul</string>
+    <string name="notes_style_heading">Judul bagian</string>
+    <string name="notes_style_subheading">Subjudul</string>
+    <string name="notes_style_body">Isi</string>
+    <string name="notes_style_mono">Monospace</string>
+    <string name="notes_list_bulleted">Daftar Berpoin</string>
+    <string name="notes_list_dashed">Daftar Bertanda Hubung</string>
+    <string name="notes_list_numbered">Daftar Bernomor</string>
+    <string name="notes_checklist">Daftar centang</string>
+    <string name="notes_bold">Tebal</string>
+    <string name="notes_italic">Miring</string>
+    <string name="notes_underline">Garis Bawah</string>
+    <string name="notes_strikethrough">Coret</string>
+    <string name="notes_indent">Tambah Indentasi</string>
+    <string name="notes_outdent">Kurangi Indentasi</string>
 
     <!-- Reminders -->
     <string name="reminders_unreadable">Pengingat tidak dapat dibaca.</string>
@@ -317,20 +314,32 @@
     <string name="drive_unreadable">iCloud Drive tidak dapat dibaca.</string>
     <string name="drive_no_app_ext">Tidak ada app di ponsel ini yang dapat membuka file %1$s.</string>
     <string name="drive_no_app_kind">Tidak ada app di ponsel ini yang dapat membuka jenis file ini.</string>
-    <string name="drive_untitled">Tanpa Judul</string>
-    <string name="drive_upload_failed">“%1$s” tidak dapat diunggah.</string>
     <string name="drive_upload">Unggah</string>
     <string name="drive_uploading">Mengunggah</string>
+    <string name="drive_uploaded">Diunggah ke iCloud Drive</string>
+    <string name="drive_uploading_one">Mengunggah ke iCloud Drive</string>
+    <string name="drive_uploading_progress">Mengunggah %1$d dari %2$d ke iCloud Drive</string>
+    <string name="drive_not_uploaded">Tidak dapat diunggah</string>
+    <string name="drive_view_options">Pilihan Tampilan</string>
+    <string name="drive_view_list">Daftar</string>
+    <string name="drive_view_icons">Ikon</string>
+    <string name="drive_sort_name">Nama</string>
+    <string name="drive_sort_date">Tanggal</string>
+    <string name="drive_sort_size">Ukuran</string>
+    <string name="drive_sort_kind">Jenis</string>
+    <string name="drive_move">Pindahkan</string>
+    <string name="drive_download">Unduh</string>
+    <string name="drive_move_failed">Pemindahan %1$s tidak sampai ke iCloud.</string>
+    <string name="drive_download_failed">%1$s tidak dapat diunduh.</string>
     <plurals name="drive_items">
     <item quantity="other">%1$d item</item>
     </plurals>
-    <string name="drive_no_results">Tidak ada hasil untuk “%1$s”</string>
+    <string name="search_no_results">Tidak ada hasil untuk “%1$s”</string>
     <string name="drive_empty_folder">Folder ini kosong</string>
     <string name="drive_delete_failed">“%1$s” tidak dapat dihapus di iCloud.</string>
     <string name="drive_rename_failed">“%1$s” tidak dapat diubah namanya di iCloud.</string>
     <string name="drive_make_failed">“%1$s” tidak dapat dibuat di iCloud.</string>
     <string name="drive_storage_used">Terpakai %1$s dari %2$s</string>
-    <string name="drive_more_for">Lainnya untuk “%1$s”</string>
     <string name="drive_name">Nama</string>
 
     <!-- Photos, Send to iPhone and updates -->
@@ -421,8 +430,6 @@
     <string name="share_sent">Terkirim ke iPhone Anda</string>
     <string name="share_nothing_could_be_sent">Tidak ada yang dapat dikirim</string>
     <string name="share_where_then_reason">%1$s. %2$s</string>
-    <string name="share_channel">Unggahan dan unduhan</string>
-    <string name="share_channel_description">File yang dikirim ke iPhone Anda, dan hasilnya</string>
     <string name="share_uploading_one">Mengunggah ke Foto iCloud</string>
     <string name="share_uploading_progress">Mengunggah %1$d dari %2$d ke Foto iCloud</string>
     <string name="share_sending_one">Mengirim ke iPhone Anda</string>
@@ -484,35 +491,15 @@
     <string name="widget_list_scheduled">Terjadwal</string>
     <string name="widget_list_flagged">Ditandai</string>
     <string name="widget_day_and_time">%1$s, %2$s</string>
-    <string name="widget_event_no_title">(Tanpa judul)</string>
     <string name="widget_new_reminder">Pengingat baru</string>
     <string name="widget_untitled_reminder">Pengingat Baru</string>
     <string name="widget_new_reminder_title">Pengingat Baru</string>
-    <string name="widget_add_reminder">Tambah pengingat</string>
-    <string name="widget_reminders_signed_out">Masuk ke Skykeep untuk melihat pengingat iCloud Anda.</string>
     <string name="widget_nothing_due_today">Tidak ada yang jatuh tempo hari ini</string>
     <string name="widget_no_reminders">Tidak ada pengingat</string>
-    <string name="widget_tap_plus">Ketuk + untuk menambahkan.</string>
-    <plurals name="widget_more">
-    <item quantity="other">%1$d lainnya</item>
-    </plurals>
     <string name="widget_complete_reminder">Selesaikan %1$s</string>
     <string name="widget_due_repeats">%1$s · Berulang</string>
     <string name="widget_open_skykeep">Buka Skykeep</string>
     <string name="widget_sign_in_title">Masuk ke Skykeep</string>
-    <string name="widget_sign_in_for_reminders">Masuk untuk melihat pengingat</string>
-    <plurals name="widget_open_count">
-    <item quantity="other">%1$d belum selesai</item>
-    </plurals>
-    <plurals name="widget_today_count">
-    <item quantity="other">%1$d hari ini</item>
-    </plurals>
-    <string name="widget_new_event">Acara baru</string>
-    <string name="widget_agenda_signed_out">Acara iCloud Anda yang disinkronkan akan muncul di sini.</string>
-    <string name="widget_calendar_access_title">Perlu akses kalender</string>
-    <string name="widget_calendar_access_text">Izinkan Kalender di Skykeep agar acara Anda muncul di sini.</string>
-    <string name="widget_no_upcoming">Tidak ada acara mendatang</string>
-    <string name="widget_nothing_scheduled">Tidak ada jadwal dalam 7 hari ke depan.</string>
     <string name="widget_choose_list">Pilih Daftar Pengingat</string>
     <string name="widget_smart_lists">Daftar Pintar</string>
     <string name="widget_my_lists">Daftar Saya</string>
@@ -535,22 +522,11 @@
     <string name="widget_preview_project">Tinjau catatan proyek</string>
     <string name="widget_preview_project_note">Periksa folder bersama</string>
     <string name="widget_preview_dentist">Telepon dokter gigi</string>
-    <string name="widget_preview_due">Hari Ini, 17.30</string>
-    <string name="widget_preview_standup">Rapat pagi</string>
-    <string name="widget_preview_room">Ruang Rapat</string>
-    <string name="widget_preview_work">Kerja</string>
-    <string name="widget_preview_lunch">Istirahat makan siang</string>
-    <string name="widget_preview_personal">Pribadi</string>
-    <string name="widget_preview_milestone">Tonggak proyek</string>
-    <string name="widget_preview_agenda_title">Agenda Hari Ini</string>
-    <string name="widget_preview_standup_time">09.30–10.00</string>
-    <string name="widget_preview_lunch_time">13.00–14.00</string>
-    <string name="widget_preview_open_summary">Semua · 8 belum selesai</string>
 
     <string name="sync_channel_syncing">Sinkronisasi</string>
     <string name="sync_channel_syncing_description">Ditampilkan saat Skykeep menyinkronkan dengan iCloud, hanya jika Android memintanya</string>
-    <string name="sync_channel_transfers">Unggahan dan unduhan</string>
-    <string name="sync_channel_transfers_description">File yang dikirim ke iPhone Anda, dan hasilnya</string>
+    <string name="sync_channel_transfers">Unggahan</string>
+    <string name="sync_channel_transfers_description">Foto dan file yang sedang dikirim ke iCloud</string>
     <string name="sync_channel_account">Akun Anda</string>
     <string name="sync_channel_account_description">Saat Skykeep perlu Anda masuk lagi agar tetap tersinkron</string>
     <string name="sync_signed_out_title">Masuk lagi ke Skykeep agar sinkronisasi berlanjut</string>
@@ -618,14 +594,6 @@
     <string name="sync_event_repeat_refused">%1$s Ubah pengulangannya ke yang dapat disimpan iCloud, lalu acara ini akan dikirim.</string>
     <string name="sync_event_not_icloud">Kalender acara ini bukan kalender iCloud.</string>
     <string name="signout_calendar_copy">%1$s (salinan)</string>
-    <!-- The launcher entries' names (AndroidManifest.xml): with Skykeep first, as on the desktop,
-         so they aren't mistaken for other apps called Photos or Drive. -->
-    <string name="launcher_notes">Skykeep Catatan</string>
-    <string name="launcher_reminders">Skykeep Pengingat</string>
-    <string name="launcher_photos">Skykeep Foto</string>
-    <string name="launcher_drive">Skykeep Drive</string>
-    <string name="launcher_each">Tampilkan setiap aplikasi di laci aplikasi</string>
-    <string name="launcher_each_detail">Nonaktif: hanya ikon Skykeep yang tersisa, dengan setiap aplikasi di dalamnya.</string>
 
     <!-- Settings › Report a Problem (ui/ReportPage.kt, ui/ProblemReport.kt) -->
     <string name="report_title">Laporkan Masalah</string>
@@ -661,5 +629,103 @@
     <plurals name="report_minutes_left">
         <item quantity="one">Sisa 1 menit</item>
         <item quantity="other">Sisa %1$d menit</item>
+    </plurals>
+    <string name="notes_deleted">Dipindahkan ke Baru Dihapus</string>
+    <string name="notes_not_deleted">Catatan ini tidak dapat dihapus.</string>
+    <string name="notes_delete_now_body">Catatan akan dihapus dari semua perangkat Anda. Tindakan ini tidak dapat diurungkan.</string>
+    <string name="reminders_deleted">Pengingat dihapus</string>
+    <string name="reminders_unflag">Hapus Tanda</string>
+    <string name="reminders_details">Detail</string>
+    <string name="reminders_this_weekend">Akhir Pekan Ini</string>
+    <string name="reminders_next_week">Minggu Depan</string>
+    <string name="alert_in_an_hour">Ingatkan dalam 1 Jam</string>
+    <string name="alert_tomorrow">Ingatkan Besok</string>
+
+    <!-- Calendar and Contacts inside Skykeep (ui/calendar, ui/contacts). -->
+    <string name="calendar_alert">Peringatan</string>
+    <string name="calendar_alert_15m">15 menit sebelumnya</string>
+    <string name="calendar_alert_1d">1 hari sebelumnya</string>
+    <string name="calendar_alert_1d_9">1 hari sebelumnya (09.00)</string>
+    <string name="calendar_alert_1h">1 jam sebelumnya</string>
+    <string name="calendar_alert_1w_9">1 minggu sebelumnya (09.00)</string>
+    <string name="calendar_alert_2d">2 hari sebelumnya</string>
+    <string name="calendar_alert_2d_9">2 hari sebelumnya (09.00)</string>
+    <string name="calendar_alert_2h">2 jam sebelumnya</string>
+    <string name="calendar_alert_30m">30 menit sebelumnya</string>
+    <string name="calendar_alert_5m">5 menit sebelumnya</string>
+    <string name="calendar_alert_at_time">Saat acara dimulai</string>
+    <string name="calendar_alert_day_9">Pada hari acara (pukul 09.00)</string>
+    <string name="calendar_alert_none">Tidak Ada</string>
+    <string name="calendar_all_day">Seharian</string>
+    <string name="calendar_calendar">Kalender</string>
+    <string name="calendar_day">Hari</string>
+    <string name="calendar_week">Minggu</string>
+    <string name="calendar_month">Bulan</string>
+    <string name="calendar_delete_future">Hapus Acara Mendatang</string>
+    <string name="calendar_delete_this">Hapus Acara Ini Saja</string>
+    <string name="calendar_end_repeat">Akhir Pengulangan</string>
+    <string name="calendar_ends">Berakhir</string>
+    <string name="calendar_starts">Mulai</string>
+    <string name="calendar_location">Lokasi</string>
+    <string name="calendar_new_event">Acara Baru</string>
+    <string name="calendar_repeat">Ulangi</string>
+    <string name="calendar_repeat_custom">Kustom</string>
+    <string name="calendar_repeat_daily">Setiap Hari</string>
+    <string name="calendar_repeat_weekly">Setiap Minggu</string>
+    <string name="calendar_repeat_monthly">Setiap Bulan</string>
+    <string name="calendar_repeat_yearly">Setiap Tahun</string>
+    <string name="calendar_repeat_never">Tidak Pernah</string>
+    <string name="calendar_repeating">Acara ini berulang.</string>
+    <string name="calendar_save_this">Acara Ini Saja</string>
+    <string name="calendar_save_future">Semua Acara Mendatang</string>
+    <string name="calendar_second_alert">Peringatan kedua</string>
+    <string name="calendar_title">Judul</string>
+    <string name="contacts_add_photo">Tambah foto</string>
+    <string name="contacts_all">Semua Kontak</string>
+    <string name="contacts_birthday">ulang tahun</string>
+    <string name="contacts_city">Kota</string>
+    <string name="contacts_country">Negara</string>
+    <string name="contacts_postcode">Kode Pos</string>
+    <string name="contacts_street">Jalan</string>
+    <string name="contacts_region">Provinsi/Negara bagian</string>
+    <string name="contacts_company">Perusahaan</string>
+    <string name="contacts_delete">Hapus Kontak</string>
+    <string name="contacts_delete_confirm">Kartu ini akan dihapus dari Kontak di setiap perangkat.</string>
+    <string name="contacts_email">Email</string>
+    <string name="contacts_phone">Telepon</string>
+    <string name="contacts_url">URL</string>
+    <string name="contacts_first">Nama Depan</string>
+    <string name="contacts_last">Nama Belakang</string>
+    <string name="contacts_homepage">halaman utama</string>
+    <string name="contacts_new">Kontak Baru</string>
+    <string name="contacts_no_name">Tanpa Nama</string>
+    <string name="calendar_repeat_biweekly">Setiap 2 Minggu</string>
+    <string name="calendar_calendars">Kalender</string>
+    <string name="calendar_delete_confirm">Yakin ingin menghapus acara ini?</string>
+    <string name="calendar_delete_event">Hapus Acara</string>
+    <string name="calendar_edit_event">Edit Acara</string>
+    <string name="calendar_from">dari %1$s</string>
+    <string name="calendar_to">sampai %1$s</string>
+    <string name="calendar_from_to">dari %1$s sampai %2$s</string>
+    <string name="calendar_no_events">Tidak Ada Acara</string>
+    <string name="calendar_none">Tidak Ada Kalender</string>
+    <string name="contacts_add_phone">tambah telepon</string>
+    <string name="contacts_add_email">tambah email</string>
+    <string name="contacts_add_url">tambah URL</string>
+    <string name="contacts_add_address">tambah alamat</string>
+    <string name="contacts_add_birthday">tambah ulang tahun</string>
+    <string name="contacts_call">Telepon</string>
+    <string name="contacts_mail">Email</string>
+    <string name="contacts_message">Pesan</string>
+    <string name="contacts_choose_photo">Pilih Foto</string>
+    <string name="contacts_remove_photo">Hapus Foto</string>
+    <string name="contacts_lists">Daftar</string>
+    <string name="contacts_no_results">Tidak Ada Hasil</string>
+    <string name="contacts_none">Tidak Ada Kontak</string>
+    <string name="edit_discard">Buang Perubahan</string>
+    <string name="edit_keep">Lanjut Mengedit</string>
+    <string name="edit_discard_question">Buang perubahan Anda?</string>
+    <plurals name="contacts_count">
+    <item quantity="other">%1$d kontak</item>
     </plurals>
 </resources>

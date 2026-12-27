@@ -48,8 +48,10 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import io.github.yashwanthkamireddi.skykeep.Engine
 import io.github.yashwanthkamireddi.skykeep.R
-import io.github.yashwanthkamireddi.skykeep.ui.SectionLabel
-import io.github.yashwanthkamireddi.skykeep.ui.glyphOn
+import io.github.yashwanthkamireddi.skykeep.ui.theme.GroupShape
+import io.github.yashwanthkamireddi.skykeep.ui.kit.SectionHeader
+import io.github.yashwanthkamireddi.skykeep.ui.kit.glyphOn
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
 import io.github.yashwanthkamireddi.skykeep.ui.theme.SkykeepTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -153,9 +155,9 @@ private fun RemindersConfigScreen(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      item { SectionLabel(stringResource(R.string.widget_smart_lists)) }
+      item { SectionHeader(stringResource(R.string.widget_smart_lists), start = Space.x1) }
       item {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = GroupShape) {
           Column {
             SmartPlace.entries.forEachIndexed { index, place ->
               val icon = when (place) {
@@ -203,9 +205,9 @@ private fun RemindersConfigScreen(
       }
 
       if (signedIn && lists.isNotEmpty()) {
-        item { SectionLabel(stringResource(R.string.widget_my_lists)) }
+        item { SectionHeader(stringResource(R.string.widget_my_lists), start = Space.x1) }
         item {
-          Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+          Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = GroupShape) {
             Column {
               lists.forEachIndexed { index, list ->
                 val colour = parseHexColour(list.colour)

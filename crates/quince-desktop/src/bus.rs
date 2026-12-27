@@ -7,8 +7,7 @@
 //! cheap to clone, and any number of proxies and signal streams can run over one.
 //!
 //! What serves objects under a name of its own keeps its own connection: the tray (ksni), the
-//! widgets' bus (today_bus.rs), the desktop's search (search_provider.rs) and the notification
-//! listener (notices.rs).
+//! desktop's search (search_provider.rs) and the notification listener (notices.rs).
 
 use std::time::Duration;
 

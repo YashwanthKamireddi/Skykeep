@@ -9,6 +9,7 @@ import { Progress, Spinner } from "../../components/Spinner";
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Check, CloudAlert, CloudUpload, Info, X } from "lucide-react";
+import { icon } from "../../components/icon";
 import type { UploadEvent } from "../../lib/ipc";
 
 const ended = (u: UploadEvent) => u.state === "done" || u.state === "failed" || u.state === "cancelled";
@@ -119,13 +120,13 @@ const Row = memo(function Row({ u, cancel }: { u: UploadEvent; cancel: (ids: str
           <>
             <span className="px-up-pending">{t("photos.pending")}</span>
             <button className="icon-button small round px-up-stop" aria-label={t("photos.stopName", { name: u.name })} title={t("photos.stop")} onClick={() => void cancel([u.id])}>
-              <X size={11} strokeWidth={3} aria-hidden="true" />
+              <X {...icon("sm")} aria-hidden="true" />
             </button>
           </>
         )}
         {(u.state === "sending" || u.state === "verifying") && <Spinner label={t("photos.uploading")} />}
-        {u.state === "done" && <Check className="px-up-ok" size={15} strokeWidth={2.4} aria-label={t("photos.uploaded")} />}
-        {u.state === "failed" && <Info className="px-up-why" size={15} strokeWidth={2} aria-label={u.error ?? t("photos.notUploaded")} />}
+        {u.state === "done" && <Check {...icon("md")} className="px-up-ok" aria-label={t("photos.uploaded")} />}
+        {u.state === "failed" && <Info {...icon("md")} className="px-up-why" aria-label={u.error ?? t("photos.notUploaded")} />}
       </span>
     </li>
   );
@@ -197,11 +198,11 @@ export function UploadPanel({
       </header>
       <div className="px-up-hero">
         {active ? (
-          <CloudUpload className="px-up-icon" size={34} strokeWidth={1.6} aria-hidden="true" />
+          <CloudUpload {...icon("xl")} className="px-up-icon" aria-hidden="true" />
         ) : failed.length ? (
-          <CloudAlert className="px-up-icon" size={34} strokeWidth={1.6} aria-hidden="true" />
+          <CloudAlert {...icon("xl")} className="px-up-icon" aria-hidden="true" />
         ) : (
-          <Check className="px-up-icon" size={34} strokeWidth={1.8} aria-hidden="true" />
+          <Check {...icon("xl")} className="px-up-icon" aria-hidden="true" />
         )}
         <h2 className="px-up-title">{title}</h2>
         {active && (

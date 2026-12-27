@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.sync
 
+import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.os.CancellationSignal
@@ -37,7 +38,10 @@ private const val THUMBS_AT_ONCE = 40
  * still has the version opened, beside it as a conflicted copy when another device changed it
  * meanwhile, never over that device's work. Until it has gone it is the copy every read sees.
  *
- * Images, films, PDFs and documents get Apple's own thumbnails (openDocumentThumbnail).
+ * Images, films, PDFs and documents get Apple's own thumbnails (openDocumentThumbnail). The root
+ * says whose iCloud Drive it is and how much room is left; a folder being read again from Apple
+ * shows the Files app's loading bar until it is in; and a new file gets its type's extension and,
+ * where the folder has that name, "name (1)", never a conflicted copy's name.
  */
 class DriveProvider : DocumentsProvider() {
   private val engine by lazy { Engine.account(context!!) }
@@ -46,6 +50,8 @@ class DriveProvider : DocumentsProvider() {
   /** Folders read again from Apple in the background, each at most once a minute. */
   private val refreshing = Executors.newFixedThreadPool(2)
   private val readAt = ConcurrentHashMap<String, Long>()
+  /** Folders being read again from Apple now: listed with the Files app's loading bar meanwhile. */
+  private val reading: MutableSet<String> = ConcurrentHashMap.newKeySet()
   private val closes by lazy { Handler(HandlerThread("drive-closes").apply { start() }.looper) }
   /** The engine's next chunk of a file read straight on, fetched ahead of the app's reads. */
   private val prefetch = Executors.newFixedThreadPool(2)
@@ -55,7 +61,8 @@ class DriveProvider : DocumentsProvider() {
   override fun onCreate() = true
 
   private val rootColumns = arrayOf(
-    Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE, Root.COLUMN_ICON, Root.COLUMN_FLAGS, Root.COLUMN_MIME_TYPES,
+    Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE, Root.COLUMN_SUMMARY, Root.COLUMN_ICON, Root.COLUMN_FLAGS,
+    Root.COLUMN_MIME_TYPES, Root.COLUMN_AVAILABLE_BYTES,
   )
   private val docColumns = arrayOf(
     Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME,
@@ -70,12 +77,20 @@ class DriveProvider : DocumentsProvider() {
         add(Root.COLUMN_ROOT_ID, "icloud-drive")
         add(Root.COLUMN_DOCUMENT_ID, rootId())
         add(Root.COLUMN_TITLE, context!!.getString(io.github.yashwanthkamireddi.skykeep.R.string.icloud_drive))
+        // Whose it is, as the Files app names an account's storage under its title.
+        add(Root.COLUMN_SUMMARY, runCatching { engine.appleId() }.getOrNull())
+        DriveSpace.known(context!!, runCatching { engine.accountTag() }.getOrNull())?.let { (used, total) ->
+          add(Root.COLUMN_AVAILABLE_BYTES, (total - used).coerceAtLeast(0))
+        }
         add(Root.COLUMN_ICON, io.github.yashwanthkamireddi.skykeep.R.mipmap.ic_launcher)
         add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_SUPPORTS_SEARCH)
         add(Root.COLUMN_MIME_TYPES, "*/*")
       }
       // Saves an earlier run held and never sent (the process ended first) go now.
       DriveWrites.resume(context!!)
+      // The room left, asked of Apple behind (at most every few minutes); the root redrawn if it moved.
+      val app = context!!.applicationContext
+      refreshing.execute { if (DriveSpace.refresh(app, engine)) rootsChanged(app) }
     }
     return c
   }
@@ -138,16 +153,21 @@ class DriveProvider : DocumentsProvider() {
     runCatching { engine.driveChildren(parent, false) }.getOrNull()?.forEach { c.add(it) }
     val uri = DocumentsContract.buildChildDocumentsUri(authority, parentDocumentId)
     c.setNotificationUri(context!!.contentResolver, uri)
-    // Then as Apple has it now, and the Files app told when it is in.
+    // Then as Apple has it now: the Files app shows its loading bar until it is in, and is told
+    // then (whether the read worked or not, so the bar never stays).
     val now = System.currentTimeMillis()
-    if (now - (readAt[parentDocumentId] ?: 0) > 60_000) {
+    if (now - (readAt[parentDocumentId] ?: 0) > 60_000 && reading.add(parentDocumentId)) {
       readAt[parentDocumentId] = now
       refreshing.execute {
-        if (runCatching { engine.driveChildren(parent, true) }.isSuccess) {
+        try {
+          runCatching { engine.driveChildren(parent, true) }
+        } finally {
+          reading.remove(parentDocumentId)
           context!!.contentResolver.notifyChange(uri, null, false)
         }
       }
     }
+    if (parentDocumentId in reading) c.extras = android.os.Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, true) }
     return c
   }
 
@@ -330,9 +350,13 @@ class DriveProvider : DocumentsProvider() {
    */
   override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String = engineCall {
     val parent = inner(parentDocumentId)
-    val name = displayName.trim()
-    require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name) { "Not a file name" }
-    if (mimeType == Document.MIME_TYPE_DIR) return@engineCall outer(engine.driveMkdir(parent, name).id)
+    val given = displayName.trim()
+    require(given.isNotEmpty() && given != "." && given != ".." && '/' !in given && '\u0000' !in given) { "Not a file name" }
+    val folder = mimeType == Document.MIME_TYPE_DIR
+    // Its type's extension, and a name of its own in the folder ("name (1)"), as Android's own
+    // storage makes a new file: a clash would otherwise go up as a conflicted copy.
+    val name = DriveNames.unique(DriveNames.withExtension(given, mimeType), DriveNames.takenIn(context!!, parent), folder)
+    if (folder) return@engineCall outer(engine.driveMkdir(parent, name).id).also { notifyChildren(parent) }
     // A new file: made at Apple at once, empty, so it has its id; what the app then writes into
     // it goes into that same file. Staged in a folder of its own, never shared with another.
     val dir = File(context!!.cacheDir, "drive-new/${java.util.UUID.randomUUID()}")
@@ -366,6 +390,15 @@ class DriveProvider : DocumentsProvider() {
     engine.driveMove(inner(sourceDocumentId), target)
     notifyChildren(inner(sourceParentDocumentId)); notifyChildren(target)
     sourceDocumentId
+  }
+
+  companion object {
+    /**
+     * The Files app told the roots changed: signed in (iCloud Drive appears), signed out (it
+     * goes), or the room left moved. Without it the Files app shows the root it read last.
+     */
+    fun rootsChanged(context: Context) =
+      context.contentResolver.notifyChange(DocumentsContract.buildRootsUri("${context.packageName}.drive"), null, false)
   }
 
   /** The Files app told a folder changed; `folder` is the engine's id. */

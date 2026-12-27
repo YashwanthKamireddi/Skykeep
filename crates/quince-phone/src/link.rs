@@ -1,5 +1,4 @@
-//! What every system's Bluetooth side says and is told, the same everywhere: the app drives
-//! Linux, Windows and Android through these alone.
+//! What the Bluetooth side says and is told: the app drives it through these alone.
 
 use crate::ams::{NowPlaying, Remote};
 use crate::ancs::Action;
@@ -38,9 +37,6 @@ pub enum Command {
     CancelPair,
     /// Play, pause, next… on the iPhone's player (Apple Media Service).
     Media(Remote),
-    /// The paired iPhone forgotten: its pairing removed from this computer, as Bluetooth
-    /// settings' Forget This Device does.
-    Forget,
     /// A reply to a message the iPhone showed (Message Access Profile): `text` sent to whoever
     /// `from` is, found by what they `said`. Answered on `done`: Err "notAllowed" when the
     /// iPhone keeps its messages to itself, "unknownSender" when the sender can't be told, else
@@ -51,8 +47,6 @@ pub enum Command {
         text: String,
         done: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
-    /// This computer's Bluetooth turned on, as the system's own switch does.
-    PowerOn,
     /// Stop altogether.
     Stop,
 }

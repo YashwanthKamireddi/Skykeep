@@ -76,34 +76,11 @@ pub enum Reopened {
     SignIn,
 }
 
-#[uniffi::export]
-pub fn engine_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
-}
-
 /// Hands the engine Android's secret store. Once per process, before anything signs in.
 #[uniffi::export]
 pub fn start(secrets: std::sync::Arc<dyn SecretStore>) -> Result<(), EngineError> {
     quince_auth::use_platform_secrets(Box::new(Bridged(secrets)))
         .map_err(|reason| EngineError::Failed { reason })
-}
-
-/// Whether Apple's sign-in service can be reached from this phone, through the engine's own
-/// Apple-only client: the network, DNS and TLS checked before a sign-in is offered.
-#[uniffi::export]
-pub fn apple_reachable() -> Result<bool, EngineError> {
-    runtime().block_on(async {
-        let http = quince_auth::apple_only()
-            .build()
-            .map_err(|e| EngineError::Failed {
-                reason: e.to_string(),
-            })?;
-        Ok(http
-            .get("https://setup.icloud.com/setup/ws/1/validate")
-            .send()
-            .await
-            .is_ok())
-    })
 }
 
 /// What signing in decided.
@@ -333,6 +310,10 @@ pub struct Ev {
 pub struct CalendarWindow {
     pub calendars: Vec<Cal>,
     pub events: Vec<Ev>,
+    /// Each event's alerts, by its id: minutes before its start (`0` at its time, an all-day
+    /// event's from its day's midnight, negative after it), as Android's alarms count them. An
+    /// event missing here is one whose alerts Apple's answer didn't say; its alarms are left.
+    pub alerts: std::collections::HashMap<String, Vec<i64>>,
 }
 
 /// An event from the phone as the engine's, under `guid`, at Apple's `etag` when known.
@@ -477,10 +458,11 @@ mod outbox;
 mod pass;
 mod photos;
 mod reminders;
-pub use calendar::{CalendarSent, PhoneEvent};
+mod search;
+pub use calendar::{CalendarSent, EventExtras, EventScope, PhoneEvent};
 pub use contacts::{AccountProfile, Address, BookRead, PhoneCard, PhoneList, SendState, Settled};
 pub use drive::DItem;
-pub use notes::{NDoc, NFolder, NItem, NSpan, NSync};
+pub use notes::{NDoc, NFolder, NFormat, NItem, NMark, NSpan, NSync};
 pub use outbox::NotSent;
 pub use pass::{DataAccessNow, DataState, SessionState};
 pub use photos::{
@@ -779,6 +761,7 @@ impl Account {
                 })
                 .collect(),
             events: snap.events.into_iter().map(calendar::ev_of).collect(),
+            alerts: snap.alerts,
         })
     }
 

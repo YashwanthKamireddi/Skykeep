@@ -2,7 +2,7 @@
 //! with the Mac app. This file keeps what belongs to the window: the event it hears, one export
 //! at a time, the folder grant, and Show in Folder.
 
-use crate::{Data, UiResult};
+use crate::state::{Data, UiResult};
 pub(crate) use quince_backup::export::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,7 +40,7 @@ pub async fn library_export_start(
     let _running = Running;
     crate::grants::take_write(&dest)?;
     CANCEL.store(false, Ordering::Release);
-    let data_dir = crate::state_dir(&app);
+    let data_dir = crate::state::state_dir(&app);
     // Checked and read in one hold of the library, then let go of before a file is written.
     let (snap, dest) = {
         let lib = data.0.lock().await;

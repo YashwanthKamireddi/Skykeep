@@ -1452,66 +1452,6 @@ fn extends(longer: &[char], shorter: &[char]) -> bool {
     longer.len() > shorter.len() && (longer.starts_with(shorter) || longer.ends_with(shorter))
 }
 
-/// Set one paragraph of a note — a style from the Aa menu, or a checklist tick — written
-/// over what Apple holds now, with the text and everything else in the document unchanged.
-pub async fn set_paragraph_cloudkit(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    note: &Note,
-    start: u64,
-    change: crate::ckdocument::ParagraphChange,
-    expect: Option<&str>,
-) -> Result<()> {
-    refuse_shared([Some(note.guid.as_str())])?;
-    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
-    // Rebuilt from the note as Apple holds it at the moment of writing, and written over that
-    // version only: a plain retry resent a document built from an older read over a phone's
-    // edit. `expect` is required here — without it, a tick landed on whatever line was at
-    // that offset now.
-    let Some(expect) = expect else {
-        return Err(Error::Refused(
-            "Which line was meant is not known, so nothing was changed.".into(),
-        ));
-    };
-    let refused = std::sync::Mutex::new(None::<Error>);
-    let written = client
-        .edit_record(ZONE, &note.guid, "Note", |current| {
-            let Some(encoded) = current.pointer("/fields/TextDataEncrypted/value").and_then(Value::as_str) else {
-                *refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Error::Refused("That note has no body Apple will let us read.".into()));
-                return None;
-            };
-            // `start` is a place in the text as shown, its lines as the phone draws them.
-            let shown = crate::ckdocument::with_apple_line_breaks_in_base64(encoded);
-            let Some(rewritten) = crate::ckdocument::set_paragraph_in_base64(&shown, start, change, Some(expect)) else {
-                *refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Error::Refused("That line has changed since it was shown, so nothing was changed. Try again in a moment.".into()));
-                return None;
-            };
-            if let Err(e) = fits_inline(&rewritten) {
-                *refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(e);
-                return None;
-            }
-            if !crate::ckdocument::attachments_sound_in_base64(encoded, &rewritten) {
-                *refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Error::Refused(ATTACHMENTS_UNSOUND.into()));
-                return None;
-            }
-            Some(serde_json::json!({
-                "TextDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": rewritten },
-                "ModificationDate": { "type": "TIMESTAMP", "value": now_millis() },
-            }))
-        })
-        .await?;
-    match (
-        written,
-        refused
-            .into_inner()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    ) {
-        (None, Some(e)) => Err(e),
-        _ => Ok(()),
-    }
-}
-
 /// Write a new note, optionally into a folder.
 ///
 /// Returns the record name Apple will know it by, so the caller can open it without waiting
@@ -4003,123 +3943,6 @@ mod derived_title_tests {
     }
 }
 
-/// Change one cell of a Notes table, as a device edits it.
-///
-/// Recomputed from Apple's own current copy of the table and written against its exact
-/// version (see [`ZoneClient::edit_record`]), so an edit made on a phone meanwhile is never
-/// written over. Only a cell already typed in can be changed — see
-/// [`crate::table::with_cell`] — and a table this cannot rewrite exactly is refused, not
-/// written. Answers the cells as Apple now holds them.
-pub async fn add_table_row_cloudkit(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    attachment: &str,
-    at: usize,
-) -> Result<Vec<Vec<String>>> {
-    add_table_line_cloudkit(http, ckdatabasews_root, params, attachment, false, at).await
-}
-
-/// [`add_table_line_cloudkit_raw`], answered as the cells Apple now holds.
-pub async fn add_table_line_cloudkit(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    attachment: &str,
-    column: bool,
-    at: usize,
-) -> Result<Vec<Vec<String>>> {
-    cells_of(
-        &add_table_line_cloudkit_raw(http, ckdatabasews_root, params, attachment, column, at)
-            .await?,
-    )
-}
-
-/// A table with an empty row (`column` false) or column added at `at`, written against Apple's
-/// exact version as a cell edit is, and read back.
-pub async fn add_table_line_cloudkit_raw(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    attachment: &str,
-    column: bool,
-    at: usize,
-) -> Result<String> {
-    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
-    client
-        .edit_record(ZONE, attachment, "Attachment", |record| {
-            let current = record
-                .pointer("/fields/MergeableDataEncrypted/value")?
-                .as_str()?;
-            let edited = if column {
-                crate::table::with_column_in_base64(current, at)?
-            } else {
-                crate::table::with_row_in_base64(current, at)?
-            };
-            Some(serde_json::json!({
-                "MergeableDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": edited },
-                "LastModificationDate": { "type": "TIMESTAMP", "value": now_millis() }
-            }))
-        })
-        .await?
-        .ok_or_else(|| {
-            Error::Refused(format!(
-                "A {} can’t be added to this table here: it holds something Skykeep can’t rewrite exactly.",
-                if column { "column" } else { "row" }
-            ))
-        })?;
-    touch_note_of(&client, attachment).await;
-    read_back(&client, attachment).await
-}
-
-/// [`remove_table_line_cloudkit_raw`], answered as the cells Apple now holds.
-pub async fn remove_table_line_cloudkit(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    attachment: &str,
-    column: bool,
-    at: usize,
-) -> Result<Vec<Vec<String>>> {
-    cells_of(
-        &remove_table_line_cloudkit_raw(http, ckdatabasews_root, params, attachment, column, at)
-            .await?,
-    )
-}
-
-/// A table with the row (`column` false) or column at `at` deleted, as a phone deletes one,
-/// written against Apple's exact version and read back.
-pub async fn remove_table_line_cloudkit_raw(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    attachment: &str,
-    column: bool,
-    at: usize,
-) -> Result<String> {
-    let client = ZoneClient::new(http, ckdatabasews_root, CONTAINER, params);
-    client
-        .edit_record(ZONE, attachment, "Attachment", |record| {
-            let current = record
-                .pointer("/fields/MergeableDataEncrypted/value")?
-                .as_str()?;
-            let edited = crate::table::without_line_in_base64(current, column, at)?;
-            Some(serde_json::json!({
-                "MergeableDataEncrypted": { "type": "ENCRYPTED_BYTES", "value": edited },
-                "LastModificationDate": { "type": "TIMESTAMP", "value": now_millis() }
-            }))
-        })
-        .await?
-        .ok_or_else(|| {
-            Error::Refused(format!(
-                "That {} can’t be deleted here: a table keeps at least one, or it holds something Skykeep can’t rewrite exactly.",
-                if column { "column" } else { "row" }
-            ))
-        })?;
-    touch_note_of(&client, attachment).await;
-    read_back(&client, attachment).await
-}
-
 /// What Apple now holds of a table, as it sends it: its write answer does not carry the
 /// table back (measured), so it is read.
 async fn read_back(client: &ZoneClient<'_>, attachment: &str) -> Result<String> {
@@ -4161,31 +3984,13 @@ async fn touch_note_of(client: &ZoneClient<'_>, attachment: &str) {
         .await;
 }
 
-/// [`set_table_cell_cloudkit_raw`], answered as the cells Apple now holds.
-pub async fn set_table_cell_cloudkit(
-    http: &reqwest::Client,
-    ckdatabasews_root: &str,
-    params: Vec<(String, String)>,
-    attachment: &str,
-    row: usize,
-    column: usize,
-    text: &str,
-) -> Result<Vec<Vec<String>>> {
-    cells_of(
-        &set_table_cell_cloudkit_raw(
-            http,
-            ckdatabasews_root,
-            params,
-            attachment,
-            row,
-            column,
-            text,
-        )
-        .await?,
-    )
-}
-
-/// A table cell set to `text`.
+/// Change one cell of a Notes table, as a device edits it.
+///
+/// Recomputed from Apple's own current copy of the table and written against its exact
+/// version (see [`ZoneClient::edit_record`]), so an edit made on a phone meanwhile is never
+/// written over. Only a cell already typed in can be changed — see
+/// [`crate::table::with_cell`] — and a table this cannot rewrite exactly is refused, not
+/// written. Answers the table as Apple now holds it.
 pub async fn set_table_cell_cloudkit_raw(
     http: &reqwest::Client,
     ckdatabasews_root: &str,
