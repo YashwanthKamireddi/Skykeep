@@ -1002,6 +1002,108 @@ fn a_clash_or_a_failed_listing_never_breaks_a_folder() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// A folder renamed in Explorer still gets what Apple adds to it, as does a folder inside it;
+/// and one made since under its old name is never filled with its items or emptied of its own.
+#[test]
+fn a_renamed_folder_still_gets_changes_and_its_old_name_is_left_alone() {
+    struct Known(Arc<std::sync::Mutex<HashMap<String, Vec<DriveItem>>>>);
+    impl Store for Known {
+        fn children(&self, folder: &str) -> Option<Vec<DriveItem>> {
+            Some(
+                self.0
+                    .lock()
+                    .unwrap()
+                    .get(folder)
+                    .cloned()
+                    .unwrap_or_default(),
+            )
+        }
+    }
+    let sub = |id: &str, name: &str, parent: &str| DriveItem {
+        drivewsid: format!("FOLDER::com.apple.CloudDocs::{id}"),
+        parent_id: Some(parent.into()),
+        kind: "FOLDER".into(),
+        name: name.into(),
+        extension: None,
+        size: None,
+        ..file("x", "x", "x", 0)
+    };
+    let within = |id: &str, folder: &DriveItem| DriveItem {
+        parent_id: Some(folder.drivewsid.clone()),
+        ..file(id, id, "txt", 10)
+    };
+    let work = sub("work", "Work", ROOT);
+    let deep = sub("deep", "Deep", &work.drivewsid);
+    let tree: HashMap<String, Vec<DriveItem>> = [
+        (ROOT.to_string(), vec![work.clone()]),
+        (
+            work.drivewsid.clone(),
+            vec![within("one", &work), deep.clone()],
+        ),
+        (deep.drivewsid.clone(), vec![within("two", &deep)]),
+    ]
+    .into();
+    let library = Arc::new(std::sync::Mutex::new(tree.clone()));
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
+    let place = base.join(format!("Skykeep renamed {}", std::process::id()));
+    let out = std::env::temp_dir().join(format!("skykeep-renamed-out-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    let id = cloud::sync_root_id(&format!("renamed{}", std::process::id())).unwrap();
+    let shown = Shown {
+        id: &id,
+        name: "Skykeep renamed test",
+        icon: "%SystemRoot%\\system32\\imageres.dll,-1043",
+    };
+    let up = cloud::start(
+        &place,
+        &shown,
+        Provider::new(
+            Arc::new(Apple(tree, Arc::new(std::sync::Mutex::new(Vec::new())))),
+            Arc::new(Known(Arc::clone(&library))),
+            rt.handle().clone(),
+            out.join("sending"),
+        ),
+    )
+    .expect("the folder comes up");
+    assert!(dir(&place).contains(&"Work".to_string()));
+    assert!(dir(&place.join("Work")).contains(&"one.txt".to_string()));
+    assert!(dir(&place.join("Work").join("Deep")).contains(&"two.txt".to_string()));
+
+    let status = Command::new("cmd")
+        .args(["/c", "ren"])
+        .arg(place.join("Work"))
+        .arg("Office")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    // Windows tells of the rename a moment after it is done.
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    // Another folder under the old name, with a file of the person's.
+    std::fs::create_dir(place.join("Work")).unwrap();
+    std::fs::write(place.join("Work").join("mine.txt"), b"mine").unwrap();
+    {
+        let mut l = library.lock().unwrap();
+        l.get_mut(&work.drivewsid)
+            .unwrap()
+            .push(within("three", &work));
+        l.get_mut(&deep.drivewsid)
+            .unwrap()
+            .push(within("four", &deep));
+    }
+    up.refresh(&work.drivewsid);
+    up.refresh(&deep.drivewsid);
+    let office = dir(&place.join("Office"));
+    assert!(office.contains(&"three.txt".to_string()), "{office:?}");
+    let inside = dir(&place.join("Office").join("Deep"));
+    assert!(inside.contains(&"four.txt".to_string()), "{inside:?}");
+    assert_eq!(dir(&place.join("Work")), ["mine.txt"]);
+    drop(up);
+    cloud::unregister(&place, &id);
+    let _ = std::fs::remove_dir_all(&place);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
 /// A folder opened in an earlier run is still brought up to date after a restart: Windows never
 /// asks for a folder it already has whole, so one known only from this run's opens was left
 /// stale for good — a note changed on the Mac never reached it.

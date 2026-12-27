@@ -95,6 +95,51 @@ impl Provider {
             staging,
         }
     }
+
+    /// A folder renamed or moved: it and every folder in it are known where they are now, and
+    /// each is looked at again at its next change. Kept at the old place, nothing Apple added to
+    /// a renamed folder appeared in it until Skykeep started again.
+    fn folder_moved(&self, folder: &str, from: Option<&Path>, to: &Path) {
+        let moved = {
+            let mut listed = self
+                .listed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // As it was listed, and as Windows says it was: the two may be spelled differently.
+            let listed_at = listed.get(folder).cloned();
+            let mut moved = Vec::new();
+            for old in listed_at.as_deref().into_iter().chain(from) {
+                moved.extend(rehome(&mut listed, old, to));
+            }
+            moved
+        };
+        let mut shown = self
+            .shown
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for id in moved {
+            shown.remove(&id);
+        }
+    }
+}
+
+/// Every folder known at `from` or inside it, put at the same place under `to`; which they were.
+fn rehome(listed: &mut HashMap<String, PathBuf>, from: &Path, to: &Path) -> Vec<String> {
+    if from == to {
+        return Vec::new();
+    }
+    let mut moved = Vec::new();
+    for (id, path) in listed.iter_mut() {
+        if let Ok(rest) = path.strip_prefix(from) {
+            *path = if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                to.join(rest)
+            };
+            moved.push(id.clone());
+        }
+    }
+    moved
 }
 
 /// The folder, connected: its requests come in until it is dropped.
@@ -185,6 +230,12 @@ impl CloudFolder {
         else {
             return;
         };
+        // Only ever the folder it is: another one at its old place (this one renamed, a new one
+        // made under the name) would be filled with its items and emptied of its own.
+        if folder != ROOT && identity_of(&dir).is_none_or(|i| i.drivewsid != folder) {
+            crate::note_about("a folder is not where it was", &dir.display().to_string());
+            return;
+        }
         let Some(items) = provider.store.children(folder) else {
             return;
         };
@@ -252,6 +303,9 @@ impl CloudFolder {
                         && !settling
                         && std::fs::rename(&path, &want).is_ok()
                     {
+                        if item.is_container() {
+                            provider.folder_moved(&item.drivewsid, Some(&path), &want);
+                        }
                         path = want;
                     }
                     let known = identity_of(&path);
@@ -1715,6 +1769,9 @@ unsafe extern "system" fn on_renamed(
             .map_or_else(|| item.clone(), |f| provider.vacated.as_read(f, &item));
         if let Some(f) = &from {
             provider.vacated.read_moved(f, Some(&req.path));
+        }
+        if item.is_container() {
+            provider.folder_moved(&item.drivewsid, from.as_deref(), &req.path);
         }
         let (remote, rt, vacated, ops) = (
             Arc::clone(&provider.remote),
