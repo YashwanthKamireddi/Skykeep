@@ -406,7 +406,7 @@
     "tryAgain": "再試一次",
     "webAccessOffTitle": "你的 iCloud 資料無法從網頁取用",
     "webAccessOffDesc1": "你的 Apple 帳號使用「進階資料保護」，且「在網頁上取用 iCloud 資料」已關閉，因此 Apple 不允許你裝置以外的任何 App（包括 Skykeep）讀取你的 iCloud。",
-    "webAccessOffDesc2": "若要使用 Skykeep，請開啟此功能：在 iPhone 上打開<b>「設定」</b>，點一下你的名稱，接著點一下<b>「iCloud」</b>，然後開啟<b>「在網頁上取用 iCloud 資料」</b>。完成後再重新登入 Skykeep。",
+    "webAccessOffDesc2": "若要使用 Skykeep，請開啟此功能：在 iPhone 上打開<b>「設定」</b>，點一下你的名稱，接著點一下<b>「iCloud」</b>，然後開啟<b>「在網頁上取用 iCloud 資料」</b>。然後按一下「再試一次」。",
     "emptyServices": "Apple 尚未為此帳號提供提醒事項、備忘錄、iCloud 雲碟、行事曆或聯絡人。",
     "signinBrowserActionTerms": "在瀏覽器中登入 <b>icloud.com</b>，依照指示操作並同意條款，然後按一下「再試一次」。"
   },

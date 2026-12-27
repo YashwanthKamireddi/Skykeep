@@ -406,7 +406,7 @@
     "tryAgain": "Try Again",
     "webAccessOffTitle": "Your iCloud data is kept off the web",
     "webAccessOffDesc1": "Your Apple Account uses Advanced Data Protection with “Access iCloud Data on the Web” turned off, so Apple doesn’t let any app outside your devices — Skykeep included — read your iCloud.",
-    "webAccessOffDesc2": "To use Skykeep, turn it on: on your iPhone, open <b>Settings</b>, tap your name, then <b>iCloud</b>, and turn on <b>Access iCloud Data on the Web</b>. Then sign in to Skykeep again.",
+    "webAccessOffDesc2": "To use Skykeep, turn it on: on your iPhone, open <b>Settings</b>, tap your name, then <b>iCloud</b>, and turn on <b>Access iCloud Data on the Web</b>. Then click Try Again.",
     "emptyServices": "Apple hasn’t offered Reminders, Notes, iCloud Drive, Calendar or Contacts to this account yet.",
     "signinBrowserActionTerms": "Sign in at <b>icloud.com</b> in your browser, follow what it asks, then agree to the terms. Then click Try Again."
   },

@@ -153,13 +153,13 @@
   .cx-search { width: 120px; }
 }
 /* Search is its magnifier until typed in: just above the width where the views drop beneath the
-   title, and again in the narrowest calendar. The title gives it the room. */
+   title, and again in the narrowest calendar. It opens over the tools beside it, in exactly
+   their room (three of 34px and their gaps), so the title and the views stay as they were. */
 @container cx-main ((min-width: 660.02px) and (max-width: 750px)) or (max-width: 560px) {
   .cx-lead { --bar-needs: 660px; }
   .cx-search { width: 34px; padding: 0 9px; }
-  .cx-search:focus-within { width: 150px; }
-  .cx-bar:has(.cx-search:focus-within) { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .cx .cx-bar:has(.cx-search:focus-within) .cx-title { min-width: 0; }
+  .cx-search:focus-within { width: 148px; }
+  .cx-tools:has(.cx-search:focus-within) > :not(.cx-search) { display: none; }
 }
 
 /* What search found, laid over the view below, soonest first. */

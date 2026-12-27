@@ -406,7 +406,7 @@
     "tryAgain": "Coba Lagi",
     "webAccessOffTitle": "Data iCloud Anda tidak dapat diakses melalui web",
     "webAccessOffDesc1": "Akun Apple Anda menggunakan Perlindungan Data Lanjutan, tetapi opsi “Akses Data iCloud di Web” dinonaktifkan. Karena itu, Apple tidak mengizinkan aplikasi di luar perangkat Anda — termasuk Skykeep — untuk membaca data iCloud.",
-    "webAccessOffDesc2": "Untuk menggunakan Skykeep, aktifkan opsi tersebut: di iPhone, buka <b>Pengaturan</b>, ketuk nama Anda, pilih <b>iCloud</b>, lalu aktifkan <b>Akses Data iCloud di Web</b>. Setelah itu, masuk kembali ke Skykeep.",
+    "webAccessOffDesc2": "Untuk menggunakan Skykeep, aktifkan opsi tersebut: di iPhone, buka <b>Pengaturan</b>, ketuk nama Anda, pilih <b>iCloud</b>, lalu aktifkan <b>Akses Data iCloud di Web</b>. Setelah itu, klik Coba Lagi.",
     "emptyServices": "Apple belum menyediakan layanan Pengingat, Catatan, iCloud Drive, Kalender, atau Kontak untuk akun ini.",
     "signinBrowserActionTerms": "Masuk di <b>icloud.com</b> pada browser Anda, ikuti petunjuknya, lalu setujui syaratnya. Setelah itu, klik Coba Lagi."
   },

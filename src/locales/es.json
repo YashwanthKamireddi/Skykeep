@@ -406,7 +406,7 @@
     "tryAgain": "Reintentar",
     "webAccessOffTitle": "Tus datos de iCloud se mantienen fuera de la web",
     "webAccessOffDesc1": "Tu cuenta de Apple usa la protección de datos avanzada con “Acceder a los datos de iCloud en la web” desactivado, así que Apple no deja que ninguna app fuera de tus dispositivos, incluido Skykeep, lea tu iCloud.",
-    "webAccessOffDesc2": "Para usar Skykeep, actívalo: en tu iPhone, abre <b>Ajustes</b>, toca tu nombre, luego <b>iCloud</b>, y activa <b>Acceder a los datos de iCloud en la web</b>. Después vuelve a iniciar sesión en Skykeep.",
+    "webAccessOffDesc2": "Para usar Skykeep, actívalo: en tu iPhone, abre <b>Ajustes</b>, toca tu nombre, luego <b>iCloud</b>, y activa <b>Acceder a los datos de iCloud en la web</b>. Luego haz clic en Reintentar.",
     "emptyServices": "Apple aún no ha ofrecido Recordatorios, Notas, iCloud Drive, Calendario ni Contactos a esta cuenta.",
     "signinBrowserActionTerms": "Inicia sesión en <b>icloud.com</b> en tu navegador, sigue lo que te pida y acepta las condiciones. Luego haz clic en Reintentar."
   },
