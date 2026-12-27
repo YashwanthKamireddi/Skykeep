@@ -54,7 +54,7 @@ export function CodeEntry({
   const [asked, setAsked] = useState(request === undefined);
   const askForCode = () =>
     run(async () => {
-      await api.requestCode();
+      if (await api.requestCode()) return onVerified();
       setAsked(true);
     }, "");
   // Once, as the screen opens.

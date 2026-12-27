@@ -1889,6 +1889,7 @@
 .prefs-account .account-avatar { flex: none; width: 34px; height: 34px; font-size: var(--t-13); }
 .prefs-account-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .prefs-account-sub { color: var(--text-2); font-size: var(--t-11); }
+.prefs-account-sub.is-trouble { color: var(--danger); }
 
 /* Changes waiting for the person (Connections), counted beside its row in the system's red
    capsule, as a Mac's sidebar badges an account that needs attention. */

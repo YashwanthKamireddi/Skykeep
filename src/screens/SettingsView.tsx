@@ -1,4 +1,5 @@
 import { MOVE_CHECKED_KEY } from "./notes/model";
+import type { NeedsSignIn } from "./Library";
 import { setSortBy, sortBy, type SortBy } from "./contacts/search";
 import { ConfirmSheet } from "../components/Confirm";
 import { toast, useErrorToast } from "../components/Toast";
@@ -631,7 +632,13 @@ function StorageBar({ storage, used }: { storage: ICloudStorage | null; used: nu
   );
 }
 
-export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Promise<void> }) {
+export function SettingsView({
+  onSignOut,
+  needsSignIn = null,
+}: {
+  onSignOut: (keep: boolean) => Promise<void>;
+  needsSignIn?: NeedsSignIn | null;
+}) {
   const words = useI18n();
   const { t, plural, lang } = words;
   const [account, setAccount] = useState<AccountInfo | null>(null);
@@ -714,6 +721,18 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
     api.photosFolderStatus().then(setPhotosFolder, (e) => setPhotosFolderUnread(messageOf(e)));
     api.loginItem().then(setLogin, () => {});
   }, []);
+  // Storage that couldn't be read (offline, signed out) is read again once a pass has landed.
+  const landed = report?.services.some((s) => s.outcome === "ok") ?? false;
+  useEffect(() => {
+    if (!storageUnread || needsSignIn || !landed) return;
+    api.storageInfo().then(
+      (s) => {
+        setStorage(s);
+        setStorageUnread(false);
+      },
+      () => {},
+    );
+  }, [storageUnread, needsSignIn, landed, report]);
   // While the Drive folder is up, what it has still to send is read every two seconds (a
   // local question; nothing asked of Apple), so nothing ever waits unseen. Not while the
   // window is out of sight, where no one reads it: it is read again the moment it is back.
@@ -862,7 +881,9 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
               <AccountAvatar account={account} />
               <span className="prefs-account-text">
                 <span className="source-name">{account?.name ?? t("settings.yourAppleAccount")}</span>
-                <span className="prefs-account-sub">{t("settings.appleAccount")}</span>
+                <span className={`prefs-account-sub${needsSignIn ? " is-trouble" : ""}`}>
+                  {needsSignIn ? t("ui.signInAgain") : t("settings.appleAccount")}
+                </span>
               </span>
             </button>
           </div>
@@ -927,26 +948,36 @@ export function SettingsView({ onSignOut }: { onSignOut: (keep: boolean) => Prom
                   <strong>{account?.name ?? t("settings.yourAppleAccount")}</strong>
                   <span className="prefs-hero-mail">{account?.email ?? ""}</span>
                   {notKept && <span className="settings-account-note">{t("account.notKeptNotice")}</span>}
-                  <div className="prefs-storage">
-                    <div className="settings-row-line">
-                      <span>
-                        {storage
-                          ? t("settings.storageUsed", { used: icloudSize(storage.usedBytes), total: icloudSize(storage.totalBytes) })
-                          : t(storageUnread ? "settings.storageUnread" : "settings.readingStorage")}
-                      </span>
-                      {storage && (
-                        <span className="settings-value">
-                          {t("settings.storageAvailable", { available: icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) })}
+                  {needsSignIn ? (
+                    <span className="settings-account-note" role="status">{needsSignIn.message}</span>
+                  ) : (
+                    <div className="prefs-storage">
+                      <div className="settings-row-line">
+                        <span>
+                          {storage
+                            ? t("settings.storageUsed", { used: icloudSize(storage.usedBytes), total: icloudSize(storage.totalBytes) })
+                            : t(storageUnread ? "settings.storageUnread" : "settings.readingStorage")}
                         </span>
-                      )}
+                        {storage && (
+                          <span className="settings-value">
+                            {t("settings.storageAvailable", { available: icloudSize(Math.max(0, storage.totalBytes - storage.usedBytes)) })}
+                          </span>
+                        )}
+                      </div>
+                      <StorageBar storage={storage} used={used} />
                     </div>
-                    <StorageBar storage={storage} used={used} />
-                  </div>
+                  )}
                 </div>
                 <div className="prefs-hero-actions">
-                  <button className="quiet" onClick={() => void refresh(true)} disabled={syncing}>
-                    {syncing ? t("sync.syncing") : t("launcher.syncNow")}
-                  </button>
+                  {needsSignIn ? (
+                    <button className="primary" onClick={needsSignIn.run}>
+                      {t("signin.signIn")}
+                    </button>
+                  ) : (
+                    <button className="quiet" onClick={() => void refresh(true)} disabled={syncing}>
+                      {syncing ? t("sync.syncing") : t("launcher.syncNow")}
+                    </button>
+                  )}
                   <button
                     className="quiet"
                     onClick={() =>

@@ -1312,6 +1312,15 @@ impl Client {
     /// product promises. `Ok(false)` means Apple rejected it and a full sign-in is needed;
     /// that is an expected outcome (roughly every 60 days), not a failure.
     pub async fn resume(&mut self) -> Result<bool> {
+        // Apple has taken the password and waits for a code: nothing but the code opens the
+        // session. Asked anyway, `/validate` answered 200 on the old cookies, which was read as
+        // signed in: the code was never asked for, and every sync failed from then on with
+        // nothing said (27 Dec 2026). A sign-in started here would also spend the code the
+        // person is typing.
+        if self.sign.code_wanted() {
+            self.sign.wants_code(true);
+            return Ok(false);
+        }
         self.ready_to_resume()?;
         if !self.session.is_resumable() {
             return Ok(false);
@@ -1341,12 +1350,19 @@ impl Client {
             .then(|| self.account_login_request()))
     }
 
-    /// [`Self::renew`] from Apple's answer on. Renewing after a refused pass, only the cookies
-    /// are traded: whatever Apple answers otherwise goes back as it is, and nothing here signs
-    /// in with the password or ends the session; the look every pass makes goes on deciding
-    /// that, as it always has.
+    /// [`Self::renew`] from Apple's answer on. Only the cookies are traded here: Apple turning
+    /// the tokens themselves down is [`Error::ReauthRequired`], which the look answers by signing
+    /// back in ([`Self::sign_back_in`]); anything else goes back as it is.
     async fn renewed(&mut self, answer: Result<Answer>) -> Result<bool> {
-        let data = self.account_login_answered(answer?).await?;
+        let answer = answer?;
+        let turned_down = matches!(answer.status.as_u16(), 401 | 421 | 450);
+        let data = self
+            .account_login_answered(answer)
+            .await
+            .map_err(|e| match e {
+                Error::Protocol(_) if turned_down => Error::ReauthRequired,
+                e => e,
+            })?;
         self.absorb(&data);
         self.keep();
         Ok(true)
@@ -1387,7 +1403,7 @@ impl Client {
         // session a service has just refused (`renew`): `/validate` vouches for it regardless.
         let validated = match self.validate().await {
             Ok(data) => {
-                self.absorb(&data);
+                self.absorb_account(&data);
                 self.keep();
                 // Apple has answered `/validate` 200 with `"webservices": {}` for some accounts
                 // with a beta-OS device, now and then and then not (icloudpd#1390): Apple not
@@ -1429,7 +1445,12 @@ impl Client {
         if away(&validated) && away(&logged_in) {
             return Err(logged_in);
         }
+        self.sign_back_in().await
+    }
 
+    /// The session's tokens are over: signed back in with the kept password, quietly.
+    /// `Ok(false)` when only the person can go on, with a code or the password.
+    async fn sign_back_in(&mut self) -> Result<bool> {
         // The session token has lapsed too — Apple keeps one for days, not months. With the
         // password kept, sign in again: this computer is still trusted, so Apple asks for no
         // code, and nobody sees a sign-in screen. Only when the trust itself has run out
@@ -1883,11 +1904,31 @@ impl Client {
     /// The code screen is open: ask Apple to send the code, unless it was already asked for
     /// this sign-in (the person typed their password a moment ago, or had it texted). A lapse
     /// mended in the background left it unasked on purpose — see [`Self::resume`].
-    pub async fn request_code(&mut self) -> Result<()> {
+    ///
+    /// Apple forgets a half-made sign-in within minutes, and the person may come to the code
+    /// hours after the lapse: then it is made again, once, and its code sent. `true` when that
+    /// one needed no code, and the session is open.
+    pub async fn request_code(&mut self) -> Result<bool> {
         if self.sign.code_sent() {
-            return Ok(());
+            return Ok(false);
         }
-        self.resend_to_devices().await
+        let refused = match self.resend_to_devices().await {
+            Ok(()) => return Ok(false),
+            Err(
+                e @ (Error::Network(_)
+                | Error::Unavailable(_)
+                | Error::SignInUnavailable { .. }
+                | Error::RateLimited),
+            ) => return Err(e),
+            Err(e) => e,
+        };
+        let Some((apple_id, password)) = self.sign.credentials() else {
+            return Err(refused);
+        };
+        match self.sign_in_as(&apple_id, &password, Code::Wait).await? {
+            SignInOutcome::Complete => Ok(true),
+            SignInOutcome::NeedsTwoFactor => self.resend_to_devices().await.map(|()| false),
+        }
     }
 
     /// Ask Apple to push the code to trusted devices again.
@@ -2458,9 +2499,8 @@ impl Client {
         }
     }
 
+    /// `accountLogin` opened the session: the sign-in in flight, if any, is complete.
     fn absorb(&mut self, data: &Value) {
-        // Apple opened the session: whatever ended the last one is over.
-        self.ended_because = None;
         // A completed sign-in — with or without a code — is when a password has proved
         // itself, so that is when it is kept.
         if let Some((apple_id, password)) = self.sign.finish() {
@@ -2468,6 +2508,14 @@ impl Client {
             self.session.apple_id = Some(apple_id);
             self.remember_password(&password);
         }
+        self.absorb_account(data);
+    }
+
+    /// What Apple says of the account, from `accountLogin` or `/validate`. `/validate` completes
+    /// no sign-in: it can answer for a session that is over.
+    fn absorb_account(&mut self, data: &Value) {
+        // Apple opened the session: whatever ended the last one is over.
+        self.ended_because = None;
         if let Some(ws) = data.get("webservices") {
             self.session.webservices = Some(merge_services(self.session.webservices.take(), ws));
         }

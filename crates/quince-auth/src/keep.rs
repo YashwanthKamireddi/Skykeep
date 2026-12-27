@@ -96,6 +96,9 @@ enum Next {
     },
     /// Ask `/validate` ([`Client::heartbeat`]).
     Look(reqwest::RequestBuilder),
+    /// Apple turned the tokens down: sign back in with the kept password
+    /// ([`Client::sign_back_in`]).
+    SignBack,
 }
 
 /// Whose session a look began on: an answer that comes back to another is not applied to it.
@@ -145,6 +148,10 @@ pub async fn ensure_session(
                 before,
             } => (request, Some((tried_before, before))),
             Next::Look(request) => (request, None),
+            Next::SignBack => {
+                let kept = c.signed_back().await;
+                return (kept, c);
+            }
         };
         let whose = Whose::of(&c);
         drop(c);
@@ -237,6 +244,7 @@ impl Client {
                 Next::Look(request) => {
                     Next::Done(self.looked_at(crate::Answer::of(request).await).await)
                 }
+                Next::SignBack => Next::Done(self.signed_back().await),
             };
         }
     }
@@ -245,6 +253,10 @@ impl Client {
     fn look_begin(&mut self) -> Next {
         if self.session.webservices.is_none() {
             return Next::Done(Kept::SignedOut);
+        }
+        // The person is typing the code of a sign-in of theirs: left alone until it is done.
+        if self.sign.code_wanted() && !self.awaiting_code() {
+            return Next::Done(Kept::Away);
         }
         let token = self.session.session_token.clone();
         // A person's request asks for one sooner try, this look's, whatever this look does.
@@ -261,9 +273,9 @@ impl Client {
         // A pass was refused: `/validate` can go on vouching for a session every service
         // refuses (26–27 Nov 2026: a window failed every sync for a day, saying nothing), so it is
         // renewed, not looked at: the tokens traded for fresh cookies (`accountLogin`), at most
-        // once every ten minutes (`RENEW_GAP`). Taken, the session is alive. Anything else
-        // changes nothing here: the look every pass makes decides the session as it always has.
-        // A service refusing never ends a session.
+        // once every ten minutes (`RENEW_GAP`). Taken, the session is alive; turned down, it is
+        // over, and the kept password signs back in. A service refusing never ends a session by
+        // itself: Apple's sign-in has to turn the tokens down too.
         self.note_session();
         let gap = if urgent { RENEW_GAP_NOW } else { RENEW_GAP };
         let due = !self.keeping.tried_at.is_some_and(|at| at.elapsed() < gap);
@@ -293,10 +305,9 @@ impl Client {
         Next::Look(self.validate_request())
     }
 
-    /// What a renewal's outcome means for the look: only the cookies traded is alive. Any other
-    /// answer leaves the session as it is, the doubt standing for the next try, and the look
-    /// every pass makes (`/validate`, then the resume with the kept password) goes on deciding
-    /// the session, as it always has.
+    /// What a renewal's outcome means for the look: the cookies traded is alive, the tokens
+    /// turned down is over. Any other answer says neither, and the look every pass makes
+    /// (`/validate`, then the resume with the kept password) decides.
     fn after_renewal(
         &mut self,
         renewed: crate::Result<bool>,
@@ -326,6 +337,13 @@ impl Client {
                 | crate::Error::RateLimited
                 | crate::Error::SignInUnavailable { .. },
             ) => Next::Done(Kept::Away),
+            // Two services and Apple's own sign-in all say this session is over: it is, whatever
+            // `/validate` answers. Asked here, it answered 200, and Skykeep went on as signed in
+            // with every sync failing until the person signed out and in by themselves.
+            Err(crate::Error::ReauthRequired) => {
+                self.keeping.doubt = false;
+                Next::SignBack
+            }
             // Any other answer: the look every pass makes decides, now, as it always has
             // (`/validate`, and when that fails the resume with the kept password).
             // The doubt goes with it: that look has had its say, and Apple is not asked to
@@ -341,6 +359,13 @@ impl Client {
     async fn looked_at(&mut self, answer: crate::Result<crate::Answer>) -> Kept {
         let looked = self.heartbeat_answered(answer).await;
         let kept = self.looked(looked);
+        self.settle(kept)
+    }
+
+    /// Signed back in after Apple turned the tokens down, and what that leaves the session as.
+    async fn signed_back(&mut self) -> Kept {
+        let back = self.sign_back_in().await;
+        let kept = self.looked(back);
         self.settle(kept)
     }
 

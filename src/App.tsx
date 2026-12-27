@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SignIn, sentence } from "./screens/SignIn";
 import { CodeEntry } from "./screens/CodeEntry";
-import { Library } from "./screens/Library";
+import { Library, type NeedsSignIn } from "./screens/Library";
 import { ImportSheet } from "./components/ImportSheet";
 import { ConfirmSheet } from "./components/Confirm";
 import { StatusLine } from "./components/StatusLine";
-import { dismissToast, toast } from "./components/Toast";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { api, messageOf, NEEDS_CODE, NEEDS_SIGNIN } from "./lib/ipc";
+import { api, messageOf, NEEDS_CODE, NEEDS_SIGNIN, SIGNED_IN } from "./lib/ipc";
 import { useI18n } from "./lib/i18n";
 
 type Phase = "checking" | "signin" | "code" | "library";
@@ -133,36 +132,37 @@ export default function App() {
       void stop.then((unlisten) => unlisten()).catch(() => {});
     };
   }, []);
-  // Said where everything passing is said, over the foot of the content: drawn above the
-  // library, it pushed the whole window down and cut off the sidebar's foot. It stays until
-  // put away; Sign In is on it.
-  const { t } = useI18n();
+  // Signed in again, here or in another window: nothing is lapsed any more.
   useEffect(() => {
-    if (!lapsed || phase !== "library") return undefined;
-    const id = toast({
-      message: `${why ? sentence(why) : t("account.appleSignedOut")} ${t("account.localCopyKept")}`,
-      tone: "error",
-      duration: null,
-      action: { label: t("signin.signIn"), run: () => setPhase("signin") },
+    const stop = listen(SIGNED_IN, () => {
+      setLapsed(false);
+      setCodeLapse(false);
+      setWhy(null);
     });
-    return () => dismissToast(id);
-  }, [lapsed, phase, why, t]);
-
-  useEffect(() => {
-    if (!codeLapse || phase !== "library") return undefined;
-    const id = toast({
-      message: t("account.signInAgain"),
-      duration: null,
-      action: {
-        label: t("signin.signIn"),
+    return () => {
+      void stop.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, []);
+  // What the library says while the session is over, and what its Sign In opens. A code is all
+  // Apple wants where both were heard: the password was just taken.
+  const { t } = useI18n();
+  const needsSignIn = useMemo<NeedsSignIn | null>(() => {
+    if (codeLapse)
+      return {
+        message: t("account.signInAgain"),
         run: () => {
           setCodeRequest("now");
           setPhase("code");
         },
-      },
-    });
-    return () => dismissToast(id);
-  }, [codeLapse, phase, t]);
+      };
+    if (lapsed)
+      return {
+        message: `${why ? sentence(why) : t("account.appleSignedOut")} ${t("account.localCopyKept")}`,
+        ended: true,
+        run: () => setPhase("signin"),
+      };
+    return null;
+  }, [codeLapse, lapsed, why, t]);
 
   // Once, after the first sign-in on this computer: without Open at Login nothing runs after a
   // restart, so reminders don't ring and changes wait until Skykeep is opened. Asked only where
@@ -202,7 +202,7 @@ export default function App() {
   if (phase === "library")
     return (
       <>
-        <Library onSignOut={signOut} onShown={libraryShown} />
+        <Library onSignOut={signOut} onShown={libraryShown} needsSignIn={needsSignIn} />
         <ImportSheet />
         {askLogin && (
           <ConfirmSheet
@@ -236,6 +236,7 @@ export default function App() {
         <CodeEntry
           request={codeRequest}
           onVerified={() => {
+            setLapsed(false);
             setCodeLapse(false);
             setSignedInHere(true);
             setPhase("library");

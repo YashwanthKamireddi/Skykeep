@@ -125,6 +125,9 @@ const NEEDS_CODE: &str = "quince://needs-code";
 /// A session Apple will take back only with the password.
 const NEEDS_SIGNIN: &str = "quince://needs-signin";
 
+/// The session is open again: every window takes back what it said of a lapse.
+const SIGNED_IN: &str = "quince://signed-in";
+
 /// Make sure the session is alive before a refresh uses it, signing back in if it lapsed.
 ///
 /// A window left open past the life of Apple's cookies, or of its session token, had every
@@ -183,7 +186,9 @@ pub(crate) async fn keep_signed_in(
             }
         }
         Kept::Alive => {
-            TOLD.store(false, std::sync::atomic::Ordering::Relaxed);
+            if TOLD.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                app.emit(SIGNED_IN, ()).ok();
+            }
             // New iCloud terms waiting at icloud.com (or the account to finish there): asked
             // again each pass, so the whole session opens by itself once the person has agreed
             // — one request every few minutes, and only while they are waiting. The session
@@ -326,6 +331,7 @@ async fn signed_in_as(
         load_subscriptions(app).await;
     }
     LIVE.store(true, Ordering::SeqCst);
+    app.emit(SIGNED_IN, ()).ok();
     if let Some(auth) = app.try_state::<Auth>() {
         *auth
             .known
@@ -511,11 +517,21 @@ pub(crate) async fn auth_two_factor_options(
 
 /// The code screen opened: Apple is asked for the code now, unless this sign-in already asked
 /// (the person typed their password a moment ago). A lapse mended in the background leaves it
-/// unasked, so nothing reaches the person's phone until they are here for it.
+/// unasked, so nothing reaches the person's phone until they are here for it. `true` when Apple
+/// opened the session with no code after all.
 #[tauri::command]
-pub(crate) async fn auth_request_code(auth: State<'_, Auth>) -> SignInResult<()> {
-    let mut client = auth.client.lock().await;
-    client.request_code().await.map_err(said)
+pub(crate) async fn auth_request_code(
+    app: tauri::AppHandle,
+    auth: State<'_, Auth>,
+) -> SignInResult<bool> {
+    let mut client = changing_session(&auth.client).await;
+    let open = client.request_code().await.map_err(said)?;
+    if open {
+        signed_in_as(&app, &mut client, data_access::Ask::Person).await?;
+        drop(client);
+        folders_up(&app).await;
+    }
+    Ok(open)
 }
 
 #[tauri::command]

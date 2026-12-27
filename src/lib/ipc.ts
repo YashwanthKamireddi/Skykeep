@@ -180,6 +180,8 @@ export const FLUSH = "quince://flush";
 export const NEEDS_CODE = "quince://needs-code";
 /** Apple signed the session out and wants the password again. */
 export const NEEDS_SIGNIN = "quince://needs-signin";
+/** The session is open again, whichever window signed in. */
+export const SIGNED_IN = "quince://signed-in";
 /** Where an Advanced Data Protection approval stands changed (`DataAccess`). */
 export const DATA_ACCESS = "quince://data-access";
 
@@ -221,7 +223,7 @@ export const api = {
   cancelSecurityKey: () => invoke<void>("auth_cancel_security_key"),
   resendCode: () => invoke<void>("auth_resend_code"),
   /** The code screen is open: Apple sends the code, unless this sign-in already asked. */
-  requestCode: () => invoke<void>("auth_request_code"),
+  requestCode: () => invoke<boolean>("auth_request_code"),
   sendSms: (phoneId: number) => invoke<void>("auth_send_sms", { phoneId }),
   submitSmsCode: (phoneId: number, code: string) =>
     invoke<void>("auth_submit_sms_code", { phoneId, code }),

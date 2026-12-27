@@ -1,5 +1,5 @@
 import { listenHere } from "../lib/listenHere";
-import { ToastHost, toast } from "../components/Toast";
+import { ToastHost, dismissToast, toast } from "../components/Toast";
 import { UpdateNotice } from "../components/UpdateNotice";
 import { EmptyState } from "../components/EmptyState";
 import { StatusLine } from "../components/StatusLine";
@@ -242,7 +242,23 @@ function Drawn({ then }: { then: () => void }) {
   return null;
 }
 
-export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => Promise<void>; onShown?: () => void }) {
+/** Apple wants the person before anything syncs again: what is said, and what Sign In opens. */
+export type NeedsSignIn = {
+  message: string;
+  /** Apple ended the session, rather than asking for a code. */
+  ended?: boolean;
+  run: () => void;
+};
+
+export function Library({
+  onSignOut,
+  onShown,
+  needsSignIn = null,
+}: {
+  onSignOut: (keep: boolean) => Promise<void>;
+  onShown?: () => void;
+  needsSignIn?: NeedsSignIn | null;
+}) {
   const { t, appName } = useI18n();
   const [services, setServices] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -271,6 +287,19 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
       void off.then((f) => f());
     };
   }, [takeAccount]);
+  // In an app's own screen it is said over the foot of the content, until put away. Settings
+  // says it on the account itself, where it stays for as long as it is so.
+  const inApp = selected !== null && selected !== "settings";
+  useEffect(() => {
+    if (!needsSignIn || !inApp) return undefined;
+    const id = toast({
+      message: needsSignIn.message,
+      tone: needsSignIn.ended ? "error" : "info",
+      duration: null,
+      action: { label: t("signin.signIn"), run: needsSignIn.run },
+    });
+    return () => dismissToast(id);
+  }, [needsSignIn, inApp, t]);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const checkAgain = () => {
@@ -553,7 +582,7 @@ export function Library({ onSignOut, onShown }: { onSignOut: (keep: boolean) => 
               {selected === "settings" && (
                 <ScreenBoundary key="settings" name={t("sidebar.settings")}>
                   <Suspense fallback={null}>
-                    <SettingsView onSignOut={onSignOut} />
+                    <SettingsView onSignOut={onSignOut} needsSignIn={needsSignIn} />
                     <Drawn then={drawn} />
                   </Suspense>
                 </ScreenBoundary>
