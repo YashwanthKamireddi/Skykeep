@@ -768,9 +768,10 @@ pub fn fit(bytes: &[u8], long: u32) -> Result<Option<Vec<u8>>, image::ImageError
     );
     let alpha = transparent(&picture);
     let (pixels, kind) = if alpha {
-        (picture.to_rgba8().into_raw(), fr::PixelType::U8x4)
+        (picture.into_rgba8().into_raw(), fr::PixelType::U8x4)
     } else {
-        (picture.to_rgb8().into_raw(), fr::PixelType::U8x3)
+        // Taken, not copied: a copy held a 48-megapixel photo twice while it was resized.
+        (picture.into_rgb8().into_raw(), fr::PixelType::U8x3)
     };
     let to_err = |e: String| {
         image::ImageError::Parameter(image::error::ParameterError::from_kind(

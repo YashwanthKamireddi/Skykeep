@@ -1176,10 +1176,10 @@ pub fn after_update() {
     let _ = pid;
 }
 
-/// Whether a check made on its own should go ahead: not offline, and not on a metered
+/// Whether something fetched on its own should go ahead: not offline, and not on a metered
 /// connection (a phone's hotspot), as this desktop's network monitor says. Elsewhere, yes:
 /// a check that fails offline is kept quiet anyway.
-async fn network_allows(app: &AppHandle) -> bool {
+pub(crate) async fn network_allows(app: &AppHandle) -> bool {
     #[cfg(target_os = "linux")]
     {
         let (tx, rx) = std::sync::mpsc::channel();

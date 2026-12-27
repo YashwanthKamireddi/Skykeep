@@ -1042,7 +1042,7 @@ impl Library {
             .join(", ");
         let order = self.album_order_of(album)?;
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {columns} FROM photo_album_items i JOIN photos p ON p.id = i.asset
+            "SELECT {columns} FROM photo_album_items i CROSS JOIN photos p ON p.id = i.asset
              WHERE i.album = ?1 AND p.deleted = 0 AND p.hidden = 0
              ORDER BY {order}"
         ))?;
@@ -1126,13 +1126,17 @@ impl Library {
     /// Every album with how many photos it shows (deleted and hidden ones not counted) and
     /// the first of them — its cover, as the sidebar and the albums page show it — in the
     /// order the albums are listed.
+    ///
+    /// `CROSS JOIN` holds SQLite to the album's items first, each photo then found by its id.
+    /// Left to choose, it walked the whole library for every album: 2.1 s at 57,000 photos and
+    /// 40 albums, now 37 ms.
     pub fn albums_counted(&self) -> Result<Vec<(Album, i64, Option<String>)>> {
         let mut stmt = self.conn.prepare(
             "SELECT a.id, a.name, a.position, a.change_tag, a.folder, a.parent,
                     a.sort_type, a.sort_ascending,
-                    (SELECT COUNT(*) FROM photo_album_items i JOIN photos p ON p.id = i.asset
+                    (SELECT COUNT(*) FROM photo_album_items i CROSS JOIN photos p ON p.id = i.asset
                       WHERE i.album = a.id AND p.deleted = 0 AND p.hidden = 0),
-                    (SELECT i.asset FROM photo_album_items i JOIN photos p ON p.id = i.asset
+                    (SELECT i.asset FROM photo_album_items i CROSS JOIN photos p ON p.id = i.asset
                       WHERE i.album = a.id AND p.deleted = 0 AND p.hidden = 0
                       ORDER BY i.position, p.taken_at DESC, p.id LIMIT 1)
              FROM photo_albums a ORDER BY a.position, a.name",
@@ -1328,7 +1332,7 @@ impl Library {
             // Read from its own table (`photo_index`, `photo_page`); asked here, nothing.
             Source::Shared(_) => plain("0".into(), "id".into(), TAKEN, Vec::new(), None),
             Source::Album(album) => Query {
-                from: "photo_album_items i JOIN photos p ON p.id = i.asset",
+                from: "photo_album_items i CROSS JOIN photos p ON p.id = i.asset",
                 pre: "p.",
                 filter: "i.album = ?1 AND p.deleted = 0 AND p.hidden = 0".into(),
                 order: self.album_order_of(album)?,
