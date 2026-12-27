@@ -229,6 +229,11 @@ internal fun colourOf(raw: String?, fallback: Color = Color(Palette.Smart.TODAY)
 }
 
 /** Asks for a Reminders sync now: what was changed here goes, and Apple's is read. */
+/** A reminder changed outside Reminders' own screens: its alert, its widgets and its sync follow. */
+internal fun remindersChanged(context: android.content.Context) {
+  Work.scope.launch { ReminderAlerts.schedule(context); WidgetUpdates.reminders(context); syncReminders(context) }
+}
+
 private fun syncReminders(context: android.content.Context) {
   phoneAccount(context)?.let {
     ContentResolver.requestSync(it, REMINDERS_AUTHORITY, Bundle().apply {
@@ -792,7 +797,7 @@ private fun ReminderRowContent(r: RItem, colour: Color, sub: Boolean, onTick: ()
  * to touch; TalkBack hears a checkbox.
  */
 @Composable
-private fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
+internal fun TickCircle(done: Boolean, colour: Color, onTick: () -> Unit) {
   val fill by animateFloatAsState(if (done) 1f else 0f, moving(Motion.expressiveFast()), label = "tick")
   val said = stringResource(if (done) R.string.reminders_completed else R.string.reminders_not_completed)
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current

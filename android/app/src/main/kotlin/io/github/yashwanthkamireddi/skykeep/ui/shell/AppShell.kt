@@ -373,6 +373,9 @@ fun MainScreens(
           // gap: every list pads its end by it (TitledList, the photo grid, a note), so its last
           // row scrolls fully clear of the bar and nothing is ever left under it.
           val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+          // An event being made or changed takes the whole page, as Android's editors do: no tabs
+          // to leave by with it half written.
+          val editing = !searching && stacks.getValue(tab).lastOrNull() is Key.EventEdit
           val barSpace = if (full.value || wide) 0.dp else BAR_HEIGHT + BAR_MARGIN + nav + 8.dp
           // Contacts on a phone: its root's Back returns to where it was opened from.
           val offBar = if (!wide && tab == Tab.Contacts) ({ showTab(beforeContacts ?: Tab.Notes) }) else null
@@ -409,7 +412,7 @@ fun MainScreens(
             }
           }
           // The bar steps aside for the keyboard and anything full screen (the photo viewer).
-          if (!wide && !full.value && !WindowInsets.isImeVisible) {
+          if (!wide && !full.value && !editing && !WindowInsets.isImeVisible) {
             // Under the bar, the page fades into its own background, so rows passing behind the
             // bar never show in the gaps around it or over the gesture bar.
             val page = MaterialTheme.colorScheme.background
@@ -435,7 +438,13 @@ private fun Page(engine: AccountInterface, key: Key, nav: Nav) {
     Key.PhotosHome, is Key.PhotosPlace -> PhotosPage(engine, key, nav)
     Key.PhotosCollections -> PhotosCollectionsPage(engine, nav)
     Key.DriveHome, is Key.DriveFolder -> DrivePage(engine, key, nav)
-    Key.CalendarHome, is Key.CalendarEvent, is Key.EventEdit -> CalendarPage(engine, key, nav)
+    Key.CalendarHome, is Key.CalendarEvent -> CalendarPage(engine, key, nav)
+    // The bar is away while it is open; only this page takes its room, so the calendar under it
+    // is where it was when it closes.
+    is Key.EventEdit -> {
+      val foot = if (LocalBottomBar.current > 0.dp) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+      CompositionLocalProvider(LocalBottomBar provides foot) { CalendarPage(engine, key, nav) }
+    }
     Key.ContactsHome, is Key.Contact -> ContactsPage(key, nav)
     Key.Account -> AccountPage(nav)
     is Key.Service -> ServicePage(key.authority, nav)

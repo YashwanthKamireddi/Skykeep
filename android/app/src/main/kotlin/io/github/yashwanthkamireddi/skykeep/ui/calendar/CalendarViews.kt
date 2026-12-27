@@ -2,6 +2,7 @@ package io.github.yashwanthkamireddi.skykeep.ui.calendar
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,9 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +56,9 @@ import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 /**
  * The week's first day as this phone is set: Android's regional preference (Settings › System ›
@@ -78,13 +83,28 @@ internal fun monthTitle(m: YearMonth): String = m.format(pattern("MMMMy", LocalC
 /** An occurrence's day-local start and end, in milliseconds. */
 internal fun zoned(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone)
 
-/** The occurrences of [from]..[to] in [calendars], read off the main thread, again on each [generation]. */
+/** Tells one occurrence from another, in a list's keys and on the screen. */
+internal val Occurrence.key get() = "$kind:${ref ?: eventId}:$begin"
+
+/**
+ * The occurrences of [from]..[to] in [calendars], read off the main thread, again on each
+ * [generation]. Birthdays, holidays and reminders each come when they are ready: the first read
+ * of the holidays waits on the network, and the events never wait for it.
+ */
 @Composable
 internal fun rememberOccurrences(source: CalendarSource, from: LocalDate, to: LocalDate, calendars: Set<Long>, generation: Int): List<Occurrence> {
-  val got by produceState(emptyList<Occurrence>(), source, from, to, calendars, generation) {
-    value = withContext(Dispatchers.IO) { runCatching { source.occurrences(from, to, calendars) }.getOrDefault(emptyList()) }
+  val parts = remember(source) { mutableStateMapOf<Long, List<Occurrence>>() }
+  LaunchedEffect(source, from, to, calendars, generation) {
+    fun read(part: Long, of: Set<Long>) = launch {
+      parts[part] = if (of.isEmpty()) emptyList() else try {
+        runInterruptible(Dispatchers.IO) { source.occurrences(from, to, of) }
+      } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
+    }
+    read(0, calendars.filterTo(HashSet()) { it >= 0 })
+    for (id in MADE) read(id, if (id in calendars) setOf(id) else emptySet())
   }
-  return got
+  val all by remember(source) { derivedStateOf { parts.values.flatten().sortedBy { it.begin } } }
+  return all
 }
 
 /**
@@ -198,9 +218,16 @@ internal fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, onO
             .clip(MaterialTheme.shapes.extraSmall).background(c.copy(alpha = 0.24f)).clickable(role = Role.Button) { onOpen(span.o) },
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          if (span.o.kind == Kind.Reminder) Ring(c, 10.dp, Modifier.padding(start = Space.x1))
           Text(span.o.title, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.padding(horizontal = 6.dp))
         }
       }
     }
   }
+}
+
+/** An open reminder's circle, in its list's colour, where it is too small to tick. */
+@Composable
+internal fun Ring(colour: Color, size: Dp, modifier: Modifier = Modifier) {
+  Box(modifier.size(size).border(1.5.dp, colour, CircleShape))
 }

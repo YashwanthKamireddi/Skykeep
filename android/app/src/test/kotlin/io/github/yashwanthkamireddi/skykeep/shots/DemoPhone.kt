@@ -3,11 +3,15 @@ package io.github.yashwanthkamireddi.skykeep.shots
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
+import io.github.yashwanthkamireddi.skykeep.ui.calendar.BIRTHDAYS
 import io.github.yashwanthkamireddi.skykeep.ui.calendar.CalendarInfo
 import io.github.yashwanthkamireddi.skykeep.ui.calendar.CalendarSource
 import io.github.yashwanthkamireddi.skykeep.ui.calendar.EventDetail
 import io.github.yashwanthkamireddi.skykeep.ui.calendar.EventForm
+import io.github.yashwanthkamireddi.skykeep.ui.calendar.HOLIDAYS
+import io.github.yashwanthkamireddi.skykeep.ui.calendar.Kind
 import io.github.yashwanthkamireddi.skykeep.ui.calendar.Occurrence
+import io.github.yashwanthkamireddi.skykeep.ui.calendar.REMINDERS
 import io.github.yashwanthkamireddi.skykeep.ui.calendar.Scope
 import io.github.yashwanthkamireddi.skykeep.ui.contacts.CardAddress
 import io.github.yashwanthkamireddi.skykeep.ui.contacts.CardData
@@ -31,6 +35,19 @@ class DemoCalendar : CalendarSource {
     CalendarInfo(2, "Work", 0xFFFF9500.toInt(), true, true, true, "alex@example.com"),
     CalendarInfo(3, "Family", 0xFF34C759.toInt(), true, true, true, "alex@example.com"),
     CalendarInfo(4, "Holidays in India", 0xFFA2845E.toInt(), false, false, false, "alex@gmail.com"),
+    CalendarInfo(BIRTHDAYS, "Birthdays", 0xFF8E8E93.toInt(), true, false, false, ""),
+    CalendarInfo(HOLIDAYS, "Holidays", 0xFF34C759.toInt(), true, false, false, ""),
+    CalendarInfo(REMINDERS, "Reminders", 0xFF007AFF.toInt(), true, false, false, ""),
+  )
+  private fun made(kind: Kind, cal: Long, title: String, day: LocalDate, colour: Int, at: LocalTime? = null) =
+    if (at == null) Occurrence(-1, cal, title, null, utc(day), utc(day.plusDays(1)), true, colour, day, day, kind, title)
+    else Occurrence(-1, cal, title, null, ms(day, at), ms(day, at), false, colour, day, day, kind, title)
+  private val beside = listOf(
+    made(Kind.Birthday, BIRTHDAYS, "Zoya Ahuja’s Birthday", today.minusDays(1), 0xFF8E8E93.toInt()),
+    made(Kind.Holiday, HOLIDAYS, "Christmas Day", LocalDate.of(today.year, 12, 25), 0xFF34C759.toInt()),
+    made(Kind.Holiday, HOLIDAYS, "New Year’s Day", LocalDate.of(today.year + 1, 1, 1), 0xFF34C759.toInt()),
+    made(Kind.Reminder, REMINDERS, "Pick up the cake", today, 0xFFFF9500.toInt()),
+    made(Kind.Reminder, REMINDERS, "Call the bank", today.plusDays(1), 0xFF007AFF.toInt(), LocalTime.of(16, 30)),
   )
   private data class E(val id: Long, val cal: Long, val title: String, val day: LocalDate, val from: LocalTime?, val to: LocalTime?, val days: Long = 1, val place: String? = null, val notes: String? = null)
   private val events: List<E> = buildList {
@@ -40,7 +57,7 @@ class DemoCalendar : CalendarSource {
       val day = today.plusDays(d)
       if (day.dayOfWeek != DayOfWeek.SATURDAY && day.dayOfWeek != DayOfWeek.SUNDAY) add(E(id++, 2, "Standup", day, LocalTime.of(9, 30), LocalTime.of(9, 45)))
     }
-    add(E(1, 2, "Design review", today, LocalTime.of(11, 0), LocalTime.of(12, 0), place = "Studio", notes = "Bring the new Calendar screens."))
+    add(E(1, 2, "Design review", today, LocalTime.of(11, 0), LocalTime.of(12, 0), place = "Studio", notes = "Bring the new Calendar screens.\nhttps://meet.google.com/abc-defg-hij"))
     add(E(2, 1, "Dentist", today, LocalTime.of(11, 30), LocalTime.of(12, 15), place = "Smile Clinic"))
     add(E(3, 1, "Lunch with Priya", today, LocalTime.of(13, 0), LocalTime.of(14, 0), place = "Toit, Indiranagar"))
     add(E(4, 3, "Zoya’s birthday", today.plusDays(1), null, null))
@@ -59,7 +76,7 @@ class DemoCalendar : CalendarSource {
     .map { e ->
       if (e.from == null) Occurrence(e.id, e.cal, e.title, e.place, utc(e.day), utc(e.day.plusDays(e.days)), true, colour(e.cal), e.day, e.day.plusDays(e.days - 1))
       else Occurrence(e.id, e.cal, e.title, e.place, ms(e.day, e.from), ms(e.day, e.to!!), false, colour(e.cal), e.day, e.day)
-    }
+    } + beside.filter { it.calendarId in calendars && it.firstDay in from..to }
   override fun event(id: Long): EventDetail? {
     val e = events.firstOrNull { it.id == id } ?: return null
     val allDay = e.from == null

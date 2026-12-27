@@ -2,6 +2,7 @@ package io.github.yashwanthkamireddi.skykeep.ui.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,12 +63,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /** A day's events in the order they are read: the all-day ones, then by time. */
 internal fun List<Occurrence>.of(day: LocalDate) = filter { it.on(day) }.sortedWith(compareBy({ !it.allDay }, { it.begin }, { it.title }))
 
+/** What the cards of a list answer to, and which of them is open or just ticked. */
+internal class Cards(
+  val isOpen: (Occurrence) -> Boolean,
+  val open: (Occurrence) -> Unit,
+  val ticked: (Occurrence) -> Boolean,
+  val tick: (Occurrence) -> Unit,
+)
+
 /**
  * One event in a list: a card on its calendar's colour, its title first and its time and place
  * under it. One already over is quieter, so what is next stands out.
  */
 @Composable
-internal fun EventCard(o: Occurrence, day: LocalDate, now: LocalDateTime, open: Boolean, onClick: () -> Unit) {
+internal fun EventCard(o: Occurrence, day: LocalDate, now: LocalDateTime, cards: Cards) {
   val context = LocalContext.current
   val locale = LocalConfiguration.current.locales[0]
   val zone = ZoneId.systemDefault()
@@ -75,9 +85,9 @@ internal fun EventCard(o: Occurrence, day: LocalDate, now: LocalDateTime, open: 
   val s = zoned(o.begin, zone).toLocalDateTime()
   val e = zoned(o.end, zone).toLocalDateTime()
   val whole = o.allDay || (s.toLocalDate() < day && e.toLocalDate() > day)
-  val over = if (o.allDay) o.lastDay < now.toLocalDate() else e < now
+  val over = if (o.kind == Kind.Reminder) false else if (o.allDay) o.lastDay < now.toLocalDate() else e < now
   val times = when {
-    whole -> stringResource(R.string.calendar_all_day)
+    whole -> if (o.kind == Kind.Event) stringResource(R.string.calendar_all_day) else null
     s == e -> s.format(time)
     // A night's event says only the end that falls on this day.
     s.toLocalDate() < day -> stringResource(R.string.calendar_to, e.format(time))
@@ -86,14 +96,18 @@ internal fun EventCard(o: Occurrence, day: LocalDate, now: LocalDateTime, open: 
   }
   Row(
     Modifier.fillMaxWidth().alpha(if (over) 0.6f else 1f).height(IntrinsicSize.Min).heightIn(min = Space.touch)
-      .clip(MaterialTheme.shapes.medium).background(colour.copy(alpha = if (open) 0.34f else 0.16f))
-      .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {},
+      .clip(MaterialTheme.shapes.medium).background(colour.copy(alpha = if (cards.isOpen(o)) 0.34f else 0.16f))
+      .clickable(enabled = o.kind != Kind.Holiday, role = Role.Button) { cards.open(o) }
+      .then(if (o.kind == Kind.Reminder) Modifier else Modifier.semantics(mergeDescendants = true) {}),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(Modifier.width(4.dp).fillMaxHeight().background(colour))
+    if (o.kind == Kind.Reminder) Box(Modifier.padding(start = Space.x3)) { io.github.yashwanthkamireddi.skykeep.ui.TickCircle(cards.ticked(o), colour) { cards.tick(o) } }
+    else Box(Modifier.width(4.dp).fillMaxHeight().background(colour))
     Column(Modifier.weight(1f).padding(horizontal = Space.x3, vertical = Space.x2), verticalArrangement = Arrangement.Center) {
       Text(o.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(
-        listOfNotNull(times, o.location).joinToString(" · "), style = MaterialTheme.typography.bodyMedium.tabular,
+      val under = listOfNotNull(times, o.location).joinToString(" · ")
+      if (under.isNotEmpty()) Text(
+        under, style = MaterialTheme.typography.bodyMedium.tabular,
         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
       )
     }
@@ -102,7 +116,7 @@ internal fun EventCard(o: Occurrence, day: LocalDate, now: LocalDateTime, open: 
 
 /** The chosen day's events, under the month. */
 @Composable
-internal fun DayEvents(day: LocalDate, events: List<Occurrence>, now: LocalDateTime, isOpen: (Occurrence) -> Boolean, onOpen: (Occurrence) -> Unit) {
+internal fun DayEvents(day: LocalDate, events: List<Occurrence>, now: LocalDateTime, cards: Cards) {
   val locale = LocalConfiguration.current.locales[0]
   LazyColumn(
     Modifier.fillMaxSize(),
@@ -118,7 +132,7 @@ internal fun DayEvents(day: LocalDate, events: List<Occurrence>, now: LocalDateT
     if (events.isEmpty()) item(key = "none") {
       Text(stringResource(R.string.calendar_no_events), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Space.x1))
     }
-    for (o in events) item(key = "${o.eventId}-${o.begin}") { EventCard(o, day, now, isOpen(o)) { onOpen(o) } }
+    for (o in events) item(key = o.key) { EventCard(o, day, now, cards) }
   }
 }
 
@@ -144,8 +158,7 @@ internal fun Agenda(
   start: LocalDate,
   now: LocalDateTime,
   jump: Int,
-  isOpen: (Occurrence) -> Boolean,
-  onOpen: (Occurrence) -> Unit,
+  cards: Cards,
   onCreate: (LocalDate) -> Unit,
   onDay: (LocalDate) -> Unit,
 ) {
@@ -169,16 +182,21 @@ internal fun Agenda(
     }
   }
   val list: LazyListState = rememberLazyListState()
-  // On the chosen day (or the next with anything) when it opens, and again on Today.
-  val placed = remember { longArrayOf(-1) }
-  LaunchedEffect(jump, occurrences.isEmpty()) {
-    if (occurrences.isEmpty() || placed[0] == jump.toLong()) return@LaunchedEffect
-    val at = lines.indexOfFirst { it is Line.Day && it.day >= start }
-    if (at >= 0) { if (placed[0] < 0) list.scrollToItem(at) else list.animateScrollToItem(at); placed[0] = jump.toLong() }
+  // On the chosen day (or the next with anything) when it opens, and again on Today. Held there
+  // while the days fill in around it, until a finger moves the list.
+  val target = remember(jump) { start }
+  var moved by remember(jump) { mutableStateOf(false) }
+  LaunchedEffect(jump) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) moved = true } }
+  val opened = remember { intArrayOf(jump) }
+  LaunchedEffect(jump, lines) {
+    if (moved) return@LaunchedEffect
+    val at = lines.indexOfFirst { it is Line.Day && it.day >= target }
+    if (at < 0) return@LaunchedEffect
+    if (opened[0] == jump) list.scrollToItem(at) else { opened[0] = jump; list.animateScrollToItem(at) }
   }
-  LaunchedEffect(lines) {
+  LaunchedEffect(lines, moved) {
+    if (!moved) return@LaunchedEffect
     snapshotFlow { list.firstVisibleItemIndex to (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) }.distinctUntilChanged().collect { (top, bottom) ->
-      if (placed[0] < 0) return@collect
       (lines.getOrNull(top) ?: return@collect).let { onDay(if (it is Line.Day) it.day else (it as Line.Month).month.atDay(1)) }
       if (bottom > lines.size - 12) to += AHEAD
       if (top < 4) from -= BACK
@@ -220,7 +238,7 @@ internal fun Agenda(
             if (line.events.isEmpty()) Box(Modifier.heightIn(min = Space.touch), contentAlignment = Alignment.CenterStart) {
               Text(stringResource(R.string.calendar_no_events), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            for (o in line.events) EventCard(o, line.day, now, isOpen(o)) { onOpen(o) }
+            for (o in line.events) EventCard(o, line.day, now, cards)
           }
         }
       }

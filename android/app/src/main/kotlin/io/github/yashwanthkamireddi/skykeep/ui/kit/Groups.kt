@@ -164,6 +164,8 @@ fun ListRow(
   onClick: (() -> Unit)? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
+  // At the largest text sizes a long value goes under its title, as iOS sets it, not over it.
+  val under = value != null && LocalDensity.current.fontScale > 1.5f && title.length + value.length > 14
   Row(
     modifier.fillMaxWidth()
       .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -176,8 +178,9 @@ fun ListRow(
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = titleLines(), overflow = TextOverflow.Ellipsis)
       detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = detailTone.colour()) }
+      if (under) Text(value.orEmpty(), style = MaterialTheme.typography.bodyLarge.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    value?.let {
+    value?.takeIf { !under }?.let {
       Spacer(Modifier.width(Space.x2))
       Text(it, style = MaterialTheme.typography.bodyLarge.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

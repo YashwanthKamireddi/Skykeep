@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -118,12 +119,15 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import uniffi.quince_mobile.AccountInterface
 
@@ -146,7 +150,7 @@ fun CalendarPage(engine: AccountInterface, key: Key, nav: Nav) {
   val context = LocalContext.current
   val shell = LocalShell.current
   val given = LocalCalendarSource.current
-  val source = given ?: remember(shell?.account) { PhoneCalendar(context, shell?.account) }
+  val source = given ?: remember(shell?.account) { PhoneCalendar(context, shell?.account, engine) }
   // Android refuses every read without the access (it can be taken back in Settings at any time).
   val allowed = given != null || CalendarContract.AUTHORITY in (shell?.access?.granted ?: emptySet())
   when (key) {
@@ -209,7 +213,18 @@ private fun CalendarHome(source: CalendarSource, allowed: Boolean, nav: Nav) {
   fun pick(d: LocalDate) { selectedDay = d.toEpochDay() }
   // Today pressed: the list goes back to it, which the chosen day alone wouldn't say.
   var jump by remember { mutableIntStateOf(0) }
-  val generation = rememberGeneration(source, allowed)
+  // Read again too once a reminder ticked here has had its moment.
+  var changes by remember { mutableIntStateOf(0) }
+  val generation = rememberGeneration(source, allowed) + changes
+  // The months a sync doesn't reach, brought from iCloud once one stays on screen.
+  LaunchedEffect(YearMonth.from(selected), generation, allowed) {
+    if (!allowed) return@LaunchedEffect
+    delay(400)
+    val month = YearMonth.from(LocalDate.ofEpochDay(selectedDay))
+    try {
+      runInterruptible(Dispatchers.IO) { source.bring(month.atDay(1).minusDays(6), month.atEndOfMonth().plusDays(if (view == CalView.List) 31 else 6)) }
+    } catch (x: CancellationException) { throw x } catch (_: Exception) {}
+  }
   var calendars by rememberKept("calendar.calendars") { emptyList<CalendarInfo>() }
   LaunchedEffect(generation, allowed) {
     if (allowed) calendars = withContext(Dispatchers.IO) { runCatching { source.calendars() }.getOrDefault(emptyList()) }
@@ -219,8 +234,31 @@ private fun CalendarHome(source: CalendarSource, allowed: Boolean, nav: Nav) {
   var choosing by remember { mutableStateOf(false) }
   var asking by remember { mutableStateOf<Move?>(null) }
   val opened = LocalOpenBeside.current
-  fun isOpen(o: Occurrence) = opened == Key.CalendarEvent(o.eventId, o.begin, o.end)
-  fun open(o: Occurrence) = nav.push(Key.CalendarEvent(o.eventId, o.begin, o.end))
+  fun open(o: Occurrence) = when (o.kind) {
+    Kind.Event -> nav.push(Key.CalendarEvent(o.eventId, o.begin, o.end))
+    Kind.Birthday -> nav.push(Key.Contact(o.ref!!.toLong()))
+    Kind.Reminder -> nav.push(Key.RemindersList("scheduled", open = o.ref, ask = System.nanoTime()))
+    // Nothing more to say than its name, whole on its day.
+    Kind.Holiday -> { pick(o.firstDay); view = if (view == CalView.Month) view else CalView.Day }
+  }
+  // Ticked here: kept a moment, so the tick is seen and can be taken back, then gone.
+  var ticked by remember { mutableStateOf(emptySet<String>()) }
+  val cards = Cards(
+    isOpen = { it.kind == Kind.Event && opened == Key.CalendarEvent(it.eventId, it.begin, it.end) },
+    open = ::open,
+    ticked = { it.ref in ticked },
+    tick = { o ->
+      val guid = o.ref!!
+      val done = guid !in ticked
+      ticked = if (done) ticked + guid else ticked - guid
+      scope.launch {
+        val kept = withContext(NonCancellable + Dispatchers.IO) { runCatching { source.tick(guid, done) }.isSuccess }
+        if (!kept) { ticked = if (done) ticked - guid else ticked + guid; return@launch }
+        delay(1_500)
+        if (done && guid in ticked) { changes++; delay(500); ticked = ticked - guid }
+      }
+    },
+  )
   fun create(day: LocalDate, from: Int? = null, to: Int? = null) = nav.push(Key.EventEdit(day = day.toEpochDay(), from = from, to = to, ask = System.nanoTime()))
   fun toToday() { pick(LocalDate.now(zone)); jump++ }
 
@@ -330,7 +368,7 @@ private fun CalendarHome(source: CalendarSource, allowed: Boolean, nav: Nav) {
           val month = YearMonth.from(selected)
           // The month alone in this year; with its year in another.
           val title = when {
-            view == CalView.Year -> selected.year.toString()
+            view == CalView.Year -> stringResource(R.string.app_calendar)
             month.year == today.year -> month.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase() }
             else -> monthTitle(month)
           }
@@ -368,12 +406,12 @@ private fun CalendarHome(source: CalendarSource, allowed: Boolean, nav: Nav) {
             HorizontalPager(dayPager, Modifier.fillMaxSize(), key = { it }) { page ->
               val day = dayOf(page)
               val events = rememberOccurrences(source, day, day, shown, generation)
-              DayEvents(day, remember(events, day) { events.of(day) }, now, ::isOpen, ::open)
+              DayEvents(day, remember(events, day) { events.of(day) }, now, cards)
             }
           }
         }
         CalView.List -> PullToSync(CalendarContract.AUTHORITY) {
-          Agenda(source, shown, generation, selected, now, jump, ::isOpen, ::open, onCreate = { if (writable.isNotEmpty()) create(it) }, onDay = ::pick)
+          Agenda(source, shown, generation, selected, now, jump, cards, onCreate = { if (writable.isNotEmpty()) create(it) }, onDay = ::pick)
         }
         CalView.Week -> HorizontalPager(weekPager, Modifier.fillMaxSize(), key = { it }) { page -> val w = weekOf(page); HoursPage(remember(w) { (0L until 7L).map(w::plusDays) }, heads = true) }
         CalView.Three -> HorizontalPager(threePager, Modifier.fillMaxSize(), key = { it }) { page -> val d = threeOf(page); HoursPage(remember(d) { (0L until 3L).map(d::plusDays) }, heads = true) }
@@ -440,15 +478,17 @@ private fun ColumnScope.FoldingMonth(
         }
         if (fold.folded) HorizontalPager(weeks, tall, key = { it }) { page ->
           val w = weekOf(page)
-          DaysGrid(listOf(w), null, selected, today, events(w, w.plusDays(6)), { fold.week }, onPick, onHold)
+          DaysGrid(listOf(w), null, selected, today, events(w, w.plusDays(6)), { fold.week }, { 0f }, onPick, onHold)
         } else HorizontalPager(months, tall, key = { it }) { page ->
           val month = monthOf(page)
           val rows = remember(month) { weeksOf(month, first) }
           val at = rows.indexOfLast { it <= selected }.coerceAtLeast(0)
           // From half to one week, every row takes a week's height and the chosen one slides to the top.
+          // Dots at half, titles well before full: the two never read over each other.
+          val titles = { ((fold.opening - 0.35f) / 0.4f).coerceIn(0f, 1f) }
           fun row() = fold.folding.let { t -> if (t == 0f) fold.height / rows.size else fold.half / rows.size * (1 - t) + fold.week * t }
           Box(Modifier.fillMaxSize().clipToBounds()) {
-            DaysGrid(rows, month, selected, today, events(rows.first(), rows.last().plusDays(6)), ::row, onPick, onHold, Modifier.layout { m, c ->
+            DaysGrid(rows, month, selected, today, events(rows.first(), rows.last().plusDays(6)), ::row, titles, onPick, onHold, Modifier.layout { m, c ->
               val p = m.measure(Constraints.fixed(c.maxWidth, (row() * rows.size).roundToInt()))
               layout(c.maxWidth, c.maxHeight) { p.place(0, (-at * row() * fold.folding).roundToInt()) }
             })
@@ -461,7 +501,7 @@ private fun ColumnScope.FoldingMonth(
           contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(36.dp).height(4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
       }
-      Box(Modifier.fillMaxWidth().weight(1f).nestedScroll(fold.nested)) { under() }
+      Box(Modifier.fillMaxWidth().weight(1f).nestedScroll(fold.nested).graphicsLayer { alpha = 1f - ((fold.opening - 0.6f) / 0.4f).coerceIn(0f, 1f) }) { if (!fold.filled) under() }
     }
   }
 }
@@ -520,8 +560,8 @@ private fun CalendarsSheet(calendars: List<CalendarInfo>, onDismiss: () -> Unit,
         modifier = Modifier.padding(horizontal = Space.inset).padding(bottom = Space.x2).semantics { heading() },
       )
       if (calendars.isEmpty()) EmptyState(R.drawable.ic_calendar, stringResource(R.string.calendar_none))
-      for ((account, group) in calendars.groupBy { if (it.ours) null else it.account }) {
-        GroupLabel(account ?: "iCloud")
+      for ((account, group) in calendars.groupBy { if (it.ours) "iCloud" else if (it.id in MADE) stringResource(R.string.calendar_other) else it.account }) {
+        GroupLabel(account)
         InsetGroup {
           for (c in group) row {
             ListRow(

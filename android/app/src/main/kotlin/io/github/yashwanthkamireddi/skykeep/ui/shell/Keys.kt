@@ -56,9 +56,9 @@ sealed interface Key : NavKey {
   @Serializable data class CalendarEvent(val id: Long, val begin: Long, val end: Long) : Key
   /**
    * An event being edited ([id]), or a new one (`id` null) on the day [day] (epoch day), [from]
-   * and [to] its minutes when they were chosen; [begin] is the occurrence edited. `ask` keeps two new ones apart.
+   * and [to] its minutes when they were chosen; [begin] is the occurrence edited. [copy] makes a new one like it. `ask` keeps two new ones apart.
    */
-  @Serializable data class EventEdit(val id: Long? = null, val day: Long = 0, val from: Int? = null, val to: Int? = null, val begin: Long = 0, val ask: Long = 0) : Key
+  @Serializable data class EventEdit(val id: Long? = null, val day: Long = 0, val from: Int? = null, val to: Int? = null, val begin: Long = 0, val copy: Boolean = false, val ask: Long = 0) : Key
 
   /** Contacts: everyone, by name. */
   @Serializable data object ContactsHome : Key

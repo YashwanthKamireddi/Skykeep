@@ -1,14 +1,24 @@
 package io.github.yashwanthkamireddi.skykeep.ui.calendar
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -42,6 +53,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
@@ -51,12 +64,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.activity.compose.BackHandler
 import io.github.yashwanthkamireddi.skykeep.Clock
 import io.github.yashwanthkamireddi.skykeep.R
+import io.github.yashwanthkamireddi.skykeep.ui.contacts.webAddress
 import io.github.yashwanthkamireddi.skykeep.ui.kit.BarText
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Chip
 import io.github.yashwanthkamireddi.skykeep.ui.kit.DayDialog
@@ -65,11 +84,14 @@ import io.github.yashwanthkamireddi.skykeep.ui.kit.InsetGroup
 import io.github.yashwanthkamireddi.skykeep.ui.kit.ListRow
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Loading
 import io.github.yashwanthkamireddi.skykeep.ui.kit.LocalBottomBar
+import io.github.yashwanthkamireddi.skykeep.ui.kit.PrimaryButton
 import io.github.yashwanthkamireddi.skykeep.ui.kit.PushedTopBar
 import io.github.yashwanthkamireddi.skykeep.ui.kit.TimeDialog
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Nav
+import io.github.yashwanthkamireddi.skykeep.ui.theme.Marks
 import io.github.yashwanthkamireddi.skykeep.ui.theme.Space
+import io.github.yashwanthkamireddi.skykeep.ui.theme.tabular
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -79,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.quince_mobile.AccountInterface
+import uniffi.quince_mobile.GuestStatus
 
 /** An event's first and last moments as the phone shows them: an all-day one's days (the last included). */
 internal fun shownSpan(allDay: Boolean, start: Long, end: Long, zone: ZoneId): Pair<LocalDateTime, LocalDateTime> =
@@ -139,9 +162,38 @@ private fun DeleteRow(onClick: () -> Unit) {
   }
 }
 
+/** A row's glyph, in the quiet colour. */
+@Composable
+private fun RowMark(icon: Int, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+  Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(Marks.icon))
+
+/** "1 hr, 30 min", in the phone's language. */
+private fun lengthOf(ms: Long, locale: java.util.Locale): String? {
+  val minutes = ms / 60_000
+  if (minutes <= 0) return null
+  val parts = listOfNotNull(
+    (minutes / 60).takeIf { it > 0 }?.let { Measure(it, MeasureUnit.HOUR) },
+    (minutes % 60).takeIf { it > 0 }?.let { Measure(it, MeasureUnit.MINUTE) },
+  )
+  return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.SHORT).formatMeasures(*parts.toTypedArray())
+}
+
+/** Opens [uri] in the app here for it, if there is one. */
+private fun open(context: Context, uri: Uri) {
+  try { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
+}
+
+/** Notes with their web addresses to tap. */
+private fun linked(text: String, onOpen: (Uri) -> Unit): AnnotatedString = buildAnnotatedString {
+  append(text)
+  val style = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
+  for (m in linksIn(text)) addLink(LinkAnnotation.Clickable(m.value, style) { onOpen(Uri.parse(m.value)) }, m.range.first, m.range.last + 1)
+}
+
 /**
- * An event, as iPhone's Calendar shows one: its name and place, when (on the phone's clock), its
- * calendar, repeat and alerts, its notes; Edit and Delete Event where its calendar can be changed.
+ * An event, as iPhone's Calendar shows one: its name and when (on the phone's clock), its video
+ * call to join, its place on the map, its calendar, repeat and alerts, who is coming, its notes;
+ * and Edit, Duplicate and Delete Event where its calendar can be changed.
  */
 @Composable
 internal fun EventPage(engine: AccountInterface, source: CalendarSource, key: Key.CalendarEvent, nav: Nav) {
@@ -177,10 +229,11 @@ internal fun EventPage(engine: AccountInterface, source: CalendarSource, key: Ke
     val (from, to) = shownSpan(d.allDay, startMs, endMs, zone)
     val longDate = pattern("yMMMMEEEEd", locale)
     val time = Clock.time(context, locale)
+    val day = from.toLocalDate() == to.toLocalDate()
     val lines = when {
-      d.allDay && from.toLocalDate() == to.toLocalDate() -> listOf(from.format(longDate), stringResource(R.string.calendar_all_day))
+      d.allDay && day -> listOf(from.format(longDate), stringResource(R.string.calendar_all_day))
       d.allDay -> listOf(stringResource(R.string.calendar_from, from.format(longDate)), stringResource(R.string.calendar_to, to.format(longDate)))
-      from.toLocalDate() == to.toLocalDate() -> listOf(from.format(longDate), stringResource(R.string.calendar_from_to, from.format(time), to.format(time)))
+      day -> listOf(from.format(longDate), listOfNotNull("${from.format(time)} – ${to.format(time)}", lengthOf(endMs - startMs, locale)).joinToString(" · "))
       else -> {
         val both = Clock.dateAndTime(context, "yMMMEd", locale)
         listOf(stringResource(R.string.calendar_from, from.format(both)), stringResource(R.string.calendar_to, to.format(both)))
@@ -196,32 +249,75 @@ internal fun EventPage(engine: AccountInterface, source: CalendarSource, key: Ke
       Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()).padding(bottom = LocalBottomBar.current + Space.x8),
       verticalArrangement = Arrangement.spacedBy(Space.x2),
     ) {
-      SelectionContainer {
-        Column(Modifier.padding(horizontal = Space.inset).padding(top = Space.x2, bottom = Space.x4), verticalArrangement = Arrangement.spacedBy(Space.x1)) {
-          Text(d.title.ifBlank { stringResource(R.string.calendar_new_event) }, style = MaterialTheme.typography.headlineMedium)
-          d.location?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          Spacer(Modifier.height(Space.x2))
-          for (l in lines) Text(l, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Row(Modifier.padding(horizontal = Space.inset).padding(top = Space.x2, bottom = Space.x4).height(IntrinsicSize.Min)) {
+        Box(Modifier.width(5.dp).fillMaxHeight().background(calendar?.let { Color(it.colour) } ?: Color.Transparent, CircleShape))
+        SelectionContainer(Modifier.padding(start = Space.x4)) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(d.title.ifBlank { stringResource(R.string.calendar_new_event) }, style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(Space.x1))
+            for (l in lines) Text(l, style = MaterialTheme.typography.bodyLarge.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
         }
+      }
+      val url = extras?.url ?: d.base?.url
+      val meeting = remember(url, d.location, d.notes) { meetingOf(url, d.location, d.notes) }
+      meeting?.let { m ->
+        PrimaryButton(stringResource(R.string.calendar_join, m.service), { open(context, Uri.parse(m.link)) }, Modifier.fillMaxWidth().padding(horizontal = Space.page).padding(bottom = Space.x4))
+      }
+      val place = d.location?.takeIf { meeting?.link == null || meeting.link !in it }
+      val link = url?.takeIf { it.isNotBlank() && it != meeting?.link }
+      if (place != null || link != null) {
+        InsetGroup {
+          place?.let { p ->
+            row { ListRow(p, leading = { RowMark(R.drawable.ic_place) }, chevron = true, onClick = { open(context, webAddress(p).takeIf { "://" in p } ?: Uri.parse("geo:0,0?q=${Uri.encode(p.replace('\n', ' '))}")) }) }
+          }
+          link?.let { l ->
+            val web = webAddress(l)
+            row { ListRow(l.substringAfter("://"), leading = { RowMark(R.drawable.ic_link) }, chevron = web != null, onClick = web?.let { { open(context, it) } }) }
+          }
+        }
+        Spacer(Modifier.height(Space.x2))
       }
       InsetGroup {
         calendar?.let { c ->
-          row { ListRow(stringResource(R.string.calendar_calendar), value = c.name, trailing = { Box(Modifier.size(Space.x3).background(Color(c.colour), CircleShape)) }) }
+          row { ListRow(c.name, leading = { Box(Modifier.size(Marks.icon), contentAlignment = Alignment.Center) { Box(Modifier.size(Space.x3).background(Color(c.colour), CircleShape)) } }) }
         }
         repeat?.takeIf { it.choice != RepeatChoice.Never }?.let { r ->
-          row { ListRow(stringResource(R.string.calendar_repeat), value = stringResource(r.choice.label)) }
+          row { ListRow(stringResource(r.choice.label), leading = { RowMark(R.drawable.ic_repeat) }) }
         }
-        if (alerts.isNotEmpty()) row { ListRow(stringResource(R.string.calendar_alert), value = alertsText(alerts, d.allDay)) }
+        if (alerts.isNotEmpty()) row { ListRow(alertsText(alerts, d.allDay), leading = { RowMark(R.drawable.ic_bell) }) }
+        if (extras?.free == true) row { ListRow(stringResource(R.string.calendar_show_as), value = stringResource(R.string.calendar_free)) }
+      }
+      extras?.guests?.takeIf { it.isNotEmpty() }?.let { guests ->
+        GroupLabel(stringResource(R.string.calendar_guests))
+        InsetGroup {
+          for (g in guests) row {
+            val answer = when (g.status) {
+              GuestStatus.ACCEPTED -> R.string.calendar_guest_accepted
+              GuestStatus.DECLINED -> R.string.calendar_guest_declined
+              GuestStatus.TENTATIVE -> R.string.calendar_guest_maybe
+              GuestStatus.PENDING -> R.string.calendar_guest_pending
+            }
+            ListRow(g.name ?: g.email ?: stringResource(R.string.calendar_guest), leading = { RowMark(R.drawable.ic_person) }, value = stringResource(if (g.organizer) R.string.calendar_guest_organizer else answer))
+          }
+        }
+      }
+      extras?.attachments?.takeIf { it.isNotEmpty() }?.let { files ->
+        GroupLabel(stringResource(R.string.calendar_attachments))
+        InsetGroup { for (name in files) row { ListRow(name, leading = { RowMark(R.drawable.ic_file) }) } }
       }
       d.notes?.let { notes ->
         GroupLabel(stringResource(R.string.app_notes))
         InsetGroup {
-          row { SelectionContainer { Text(notes, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().padding(Space.x4)) } }
+          row { SelectionContainer { Text(remember(notes) { linked(notes) { open(context, it) } }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().padding(Space.x4)) } }
         }
       }
       if (d.writable) {
         Spacer(Modifier.height(Space.x4))
-        DeleteRow { deleting = true }
+        InsetGroup {
+          row { ListRow(stringResource(R.string.calendar_duplicate), leading = { RowMark(R.drawable.ic_copy) }, onClick = { nav.push(Key.EventEdit(id = key.id, begin = key.begin, copy = true)) }) }
+          row { ListRow(stringResource(R.string.calendar_delete_event), titleColor = MaterialTheme.colorScheme.error, leading = { RowMark(R.drawable.ic_trash, MaterialTheme.colorScheme.error) }, onClick = { deleting = true }) }
+        }
       }
     }
     if (deleting) DeleteDialog(d.occurrence, onDismiss = { deleting = false }) { s ->
@@ -235,13 +331,13 @@ internal fun EventPage(engine: AccountInterface, source: CalendarSource, key: Ke
 
 /** A field inside a form group: no outline, the hint in the quiet colour, as iOS's forms have it. */
 @Composable
-internal fun FormField(value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, minLines: Int = 1, singleLine: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)) {
+internal fun FormField(value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, minLines: Int = 1, singleLine: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), focus: FocusRequester? = null) {
   BasicTextField(
     value = value, onValueChange = onChange, minLines = minLines, singleLine = singleLine,
     textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     keyboardOptions = keyboard,
-    modifier = Modifier.fillMaxWidth().heightIn(min = Space.row).padding(horizontal = Space.x4, vertical = 14.dp).semantics { contentDescription = hint },
+    modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).heightIn(min = Space.row).padding(horizontal = Space.x4, vertical = 14.dp).semantics { contentDescription = hint },
     decorationBox = { field ->
       if (value.isEmpty()) Text(hint, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
       field()
@@ -299,6 +395,11 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
   var leaving by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(false) }
 
+  val fresh = key.id == null || key.copy
+  val title = remember { FocusRequester() }
+  // A new event starts at its name, the keyboard up.
+  LaunchedEffect(form == null) { if (form != null && key.id == null) runCatching { title.requestFocus() } }
+
   LaunchedEffect(key) {
     val (d, cals) = withContext(Dispatchers.IO) {
       (key.id?.let { runCatching { source.event(it) }.getOrNull() }) to runCatching { source.calendars() }.getOrDefault(emptyList())
@@ -312,13 +413,16 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
       val last = lastCalendar(context)
       EventForm("", "", false, s, e, calendars.firstOrNull { it.id == last }?.id ?: calendars.firstOrNull()?.id ?: -1, null, emptyList(), "")
     } else {
-      val (s, e) = shownSpan(d.allDay, d.start, d.end, zone)
+      val shift = if (key.copy && d.rule != null && key.begin != 0L) key.begin - d.start else 0
+      val (s, e) = shownSpan(d.allDay, d.start + shift, d.end + shift, zone)
       repeat = repeatShown(d.rule)
-      // An iCloud occurrence's repeat is in iCloud: asked for below, unknown until then.
-      repeatKnown = !d.occurrence
-      EventForm(d.title, d.location.orEmpty(), d.allDay, s, e, d.calendarId, d.rule, d.alerts, d.notes.orEmpty())
+      // An iCloud occurrence's repeat is in iCloud: asked for below, unknown until then. A copy
+      // of one is of that one alone.
+      repeatKnown = key.copy || !d.occurrence
+      val calendar = if (key.copy && calendars.none { it.id == d.calendarId }) calendars.firstOrNull()?.id ?: -1 else d.calendarId
+      EventForm(d.title, d.location.orEmpty(), d.allDay, s, e, calendar, d.rule, d.alerts, d.notes.orEmpty())
     }
-    detail = d; form = f; original = f
+    detail = if (key.copy) null else d; form = f; original = f
   }
   // Apple's repeat and alerts for an iCloud event, shown unless changed meanwhile.
   val extras = rememberExtras(engine, detail)
@@ -349,7 +453,8 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
           } else source.update(d, done, s, alertsChanged, repeatChanged)
         }
       }
-      nav.back()
+      // A copy made goes back to the calendar, where it now is.
+      if (key.copy) nav.backOut(2) else nav.back()
     }
   }
   fun done() {
@@ -365,10 +470,10 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
   Scaffold(
     topBar = {
       PushedTopBar(
-        stringResource(if (key.id == null) R.string.calendar_new_event else R.string.calendar_edit_event),
+        stringResource(if (fresh) R.string.calendar_new_event else R.string.calendar_edit_event),
         onBack = ::cancel, backIcon = R.drawable.ic_close, backLabel = stringResource(R.string.action_cancel), cancel = true,
       ) {
-        BarText(stringResource(if (key.id == null) R.string.action_add else R.string.action_done), ::done, enabled = f != null && f.title.isNotBlank() && f.calendarId >= 0)
+        BarText(stringResource(if (fresh) R.string.action_add else R.string.action_done), ::done, enabled = f != null && f.title.isNotBlank() && f.calendarId >= 0)
       }
     },
     containerColor = Color.Transparent,
@@ -386,7 +491,7 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
       verticalArrangement = Arrangement.spacedBy(Space.group - Space.x2),
     ) {
       InsetGroup {
-        row { FormField(f.title, { v -> set { copy(title = v) } }, stringResource(R.string.calendar_title), MaterialTheme.typography.titleMedium, singleLine = true) }
+        row { FormField(f.title, { v -> set { copy(title = v) } }, stringResource(R.string.calendar_title), MaterialTheme.typography.titleMedium, singleLine = true, focus = title) }
         row { FormField(f.location, { v -> set { copy(location = v) } }, stringResource(R.string.calendar_location), MaterialTheme.typography.bodyLarge, singleLine = true) }
       }
       InsetGroup {
@@ -400,10 +505,13 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
         }
         for ((label, isStart) in listOf(R.string.calendar_starts to true, R.string.calendar_ends to false)) row {
           val at = if (isStart) f.start else f.end
-          Row(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = Space.x4, end = Space.x3), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.x2)) {
-            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Chip(at.format(date)) { pick = if (isStart) "startDay" else "endDay" }
-            if (!f.allDay) Chip(at.format(time)) { pick = if (isStart) "startTime" else "endTime" }
+          // The chips under their name where larger text leaves no room beside it.
+          FlowRow(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = Space.x4, end = Space.x3, top = Space.x2, bottom = Space.x2), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(Space.x2), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalArrangement = Arrangement.spacedBy(Space.x2)) {
+              Chip(at.format(date)) { pick = if (isStart) "startDay" else "endDay" }
+              if (!f.allDay) Chip(at.format(time)) { pick = if (isStart) "startTime" else "endTime" }
+            }
           }
         }
       }

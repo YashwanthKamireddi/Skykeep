@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -255,7 +256,7 @@ private fun DayColumn(
       val shift = mine?.minutes ?: 0
       val height = maxOf((to - from) / 60f * hourPx, least)
       EventBlock(
-        p.o, narrow = days.size > 1, lifted = mine != null, over = p.o.end < current,
+        p.o, narrow = days.size > 1, lifted = mine != null, over = p.o.kind == Kind.Event && p.o.end < current,
         tall = with(density) { height.toDp() },
         times = "${at(from + shift).format(time)} – ${at(to + shift).format(time)}",
         modifier = Modifier.zIndex(if (mine != null) 1f else 0f)
@@ -334,12 +335,13 @@ private fun EventBlock(o: Occurrence, narrow: Boolean, lifted: Boolean, over: Bo
       // Solid under its tint, so the hour lines never run through its words.
       .clip(shape).background(c.copy(alpha = if (lifted) 0.4f else 0.22f).compositeOver(ground)).clickable(role = Role.Button, onClick = onClick),
   ) {
-    Box(Modifier.width(3.dp).fillMaxHeight().background(c))
+    if (o.kind == Kind.Reminder) Ring(c, 12.dp, Modifier.padding(start = 3.dp, top = 4.dp).align(Alignment.Top))
+    else Box(Modifier.width(3.dp).fillMaxHeight().background(c))
     Column(Modifier.padding(horizontal = if (narrow) 3.dp else 6.dp, vertical = if (tall < 28.dp) 1.dp else 3.dp), verticalArrangement = Arrangement.Top) {
       val lines = ((tall - 6.dp) / with(LocalDensity.current) { title.lineHeight.toDp() }).toInt().coerceAtLeast(1)
       Text(o.title, style = title, color = MaterialTheme.colorScheme.onSurface, maxLines = if (narrow) lines else minOf(lines, 2), overflow = if (narrow) TextOverflow.Clip else TextOverflow.Ellipsis)
       if (!narrow && lines > 1) Text(
-        listOfNotNull(times, o.location).joinToString(" · "), style = MaterialTheme.typography.labelMedium.tabular,
+        listOfNotNull(times.takeIf { o.kind == Kind.Event }, o.location).joinToString(" · "), style = MaterialTheme.typography.labelMedium.tabular,
         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
       )
     }

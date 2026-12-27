@@ -280,6 +280,10 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.action_edit), exact = true); waitFor(text(R.string.calendar_starts)); shot("44-calendar-edit")
   }
 
+  @Test fun calendarSheet() {
+    openCalendar(); tapLabel(text(R.string.calendar_view)); tap(text(R.string.calendar_calendars), exact = true); waitFor(text(R.string.calendar_birthdays)); shot("45b-calendar-calendars")
+  }
+
   @Test fun calendarNew() { openCalendar(); tapLabel(text(R.string.calendar_new_event)); waitFor(text(R.string.calendar_starts)); shot("45-calendar-new") }
 
   @Test fun contactsList() { app(Tab.Contacts); waitFor("Ahuja"); shot("46-contacts") }

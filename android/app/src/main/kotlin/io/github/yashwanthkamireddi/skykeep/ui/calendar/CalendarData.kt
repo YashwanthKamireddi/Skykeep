@@ -16,6 +16,8 @@ import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import android.provider.CalendarContract.Reminders
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.toArgb
+import io.github.yashwanthkamireddi.skykeep.R
 import io.github.yashwanthkamireddi.skykeep.sync.ACCOUNT_TYPE
 import io.github.yashwanthkamireddi.skykeep.sync.CalendarSync
 import io.github.yashwanthkamireddi.skykeep.sync.EventExtras
@@ -35,6 +37,15 @@ data class CalendarInfo(
   val account: String,
 )
 
+/** What an [Occurrence] is: an event, or one of the things Calendar shows beside them. */
+enum class Kind { Event, Birthday, Holiday, Reminder }
+
+/** The calendars Calendar makes itself, listed under Other: their ids are none of Android's. */
+internal const val BIRTHDAYS = -1L
+internal const val HOLIDAYS = -2L
+internal const val REMINDERS = -3L
+internal val MADE = listOf(BIRTHDAYS, HOLIDAYS, REMINDERS)
+
 /** One occurrence on screen: an event, or one time a repeating event happens. */
 data class Occurrence(
   val eventId: Long,
@@ -48,6 +59,9 @@ data class Occurrence(
   val colour: Int,
   val firstDay: LocalDate,
   val lastDay: LocalDate,
+  val kind: Kind = Kind.Event,
+  /** What it is beyond an event's row: a birthday's card, a reminder's guid. */
+  val ref: String? = null,
 )
 
 /** An event as its detail and editor need it. */
@@ -92,6 +106,10 @@ interface CalendarSource {
   fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean)
   fun delete(e: EventDetail, scope: Scope)
   fun show(c: CalendarInfo, shown: Boolean)
+  /** Brings [from]..[to]'s events from iCloud where a sync hasn't: [watch] says when they land. */
+  fun bring(from: LocalDate, to: LocalDate) {}
+  /** A reminder ticked off, or back on. */
+  fun tick(guid: String, done: Boolean) {}
   /** Calls [changed] (on the main thread) whenever the calendars or events change; returns its stop. */
   fun watch(changed: () -> Unit): () -> Unit
 }
@@ -100,7 +118,7 @@ interface CalendarSource {
 val LocalCalendarSource = staticCompositionLocalOf<CalendarSource?> { null }
 
 /** The phone's Calendar, for the Skykeep [account] (none: nothing of iCloud's is shown). */
-class PhoneCalendar(private val context: Context, private val account: Account?) : CalendarSource {
+class PhoneCalendar(private val context: Context, private val account: Account?, private val engine: uniffi.quince_mobile.AccountInterface) : CalendarSource {
   private val cr: ContentResolver get() = context.contentResolver
   private val prefs get() = context.getSharedPreferences("calendar", Context.MODE_PRIVATE)
 
@@ -136,11 +154,47 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
         )
       }
     }
-    return out.sortedBy { !it.ours }
+    return out.sortedBy { !it.ours } + made()
+  }
+
+  /** Birthdays, Holidays and Reminders, shown until switched off, as on iPhone. */
+  private fun made(): List<CalendarInfo> {
+    if (account == null) return emptyList()
+    val hidden = prefs.getStringSet("hidden", emptySet()).orEmpty()
+    fun one(id: Long, name: Int, colour: Long) =
+      CalendarInfo(id, context.getString(name), colour.toInt(), id.toString() !in hidden, writable = false, ours = false, account = "")
+    return listOf(
+      one(BIRTHDAYS, R.string.calendar_birthdays, 0xFF8E8E93), one(HOLIDAYS, R.string.calendar_holidays, 0xFF34C759), one(REMINDERS, R.string.app_reminders, 0xFF007AFF),
+    )
+  }
+
+  private fun madeOccurrences(from: LocalDate, to: LocalDate, calendars: Set<Long>): List<Occurrence> = buildList {
+    fun day(kind: Kind, calendar: Long, title: String, day: LocalDate, colour: Int, ref: String) {
+      val at = day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+      add(Occurrence(-1, calendar, title, null, at, at + 86_400_000, true, colour, day, day, kind, ref))
+    }
+    if (BIRTHDAYS in calendars && account != null) for (b in birthdays(context, engine, account, from, to)) {
+      day(Kind.Birthday, BIRTHDAYS, context.getString(R.string.calendar_birthday_of, b.name), b.day, 0xFF8E8E93.toInt(), b.contact.toString())
+    }
+    if (HOLIDAYS in calendars) for (h in holidays(engine, from, to)) day(Kind.Holiday, HOLIDAYS, h.name, h.day, 0xFF34C759.toInt(), h.id)
+    // Done, it is off the calendar, as on the desktop.
+    if (REMINDERS in calendars) for (r in remindersDue(engine, from, to)) if (!r.done) {
+      val colour = io.github.yashwanthkamireddi.skykeep.ui.colourOf(r.colour).toArgb()
+      if (r.at == null) day(Kind.Reminder, REMINDERS, r.title, r.day, colour, r.guid)
+      else add(Occurrence(-1, REMINDERS, r.title, null, r.at, r.at, false, colour, r.day, r.day, Kind.Reminder, r.guid))
+    }
+  }
+
+  override fun bring(from: LocalDate, to: LocalDate) { bringEvents(context, engine, from, to) }
+
+  override fun tick(guid: String, done: Boolean) {
+    engine.reminderTick(guid, done)
+    io.github.yashwanthkamireddi.skykeep.ui.remindersChanged(context)
   }
 
   override fun occurrences(from: LocalDate, to: LocalDate, calendars: Set<Long>): List<Occurrence> {
-    if (calendars.isEmpty()) return emptyList()
+    val made = madeOccurrences(from, to, calendars)
+    if (calendars.none { it >= 0 }) return made
     val uri = Instances.CONTENT_BY_DAY_URI.buildUpon()
       .appendPath(julian(from).toString()).appendPath(julian(to).toString()).build()
     val out = ArrayList<Occurrence>()
@@ -161,7 +215,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
         )
       }
     }
-    return out
+    return out + made
   }
 
   private fun isMidnight(ms: Long) =
@@ -288,6 +342,10 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
       val a = account ?: return
       // A setting of this phone's, never sent to iCloud; every calendar app here follows it.
       cr.update(Calendars.CONTENT_URI.asAdapter(a), ContentValues().apply { put(Calendars.VISIBLE, if (shown) 1 else 0) }, "${Calendars._ID}=?", arrayOf(c.id.toString()))
+    } else if (c.id in MADE) {
+      val now = prefs.getStringSet("hidden", emptySet()).orEmpty().toMutableSet()
+      if (shown) now -= c.id.toString() else now += c.id.toString()
+      prefs.edit().putStringSet("hidden", now).apply()
     } else {
       val now = prefs.getStringSet("shown", emptySet()).orEmpty().toMutableSet()
       if (shown) now += c.id.toString() else now -= c.id.toString()
@@ -303,7 +361,9 @@ class PhoneCalendar(private val context: Context, private val account: Account?)
       override fun onChange(selfChange: Boolean) { main.removeCallbacks(tick); main.postDelayed(tick, 250) }
     }
     runCatching { cr.registerContentObserver(CalendarContract.CONTENT_URI, true, observer) }
-    return { main.removeCallbacks(tick); runCatching { cr.unregisterContentObserver(observer) } }
+    // Birthdays and reminders come with their own syncs, which leave the phone's Calendar as it was.
+    val stop = io.github.yashwanthkamireddi.skykeep.sync.Outcome.watch(context) { main.removeCallbacks(tick); main.postDelayed(tick, 250) }
+    return { main.removeCallbacks(tick); stop(); runCatching { cr.unregisterContentObserver(observer) } }
   }
 }
 

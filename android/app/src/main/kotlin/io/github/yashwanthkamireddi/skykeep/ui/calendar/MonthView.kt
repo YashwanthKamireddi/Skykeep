@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -74,6 +75,10 @@ class MonthFold(start: Fold, private val scope: CoroutineScope, private val spec
   /** At one week and still: the week's own pager takes the grid's place. */
   val folded get() = settled == Fold.Week && moving == null && at <= week + 0.5f
   val height get() = at
+  /** Filling the page and still: nothing of the day's list shows. */
+  val filled get() = settled == Fold.Full && moving == null && at >= full - 0.5f
+  /** How far from half to full, 0 to 1. */
+  val opening get() = if (full <= half) 0f else ((at - half) / (full - half)).coerceIn(0f, 1f)
   /** How far from half to one week, 0 to 1. */
   val folding get() = if (half <= week) 0f else ((half - at) / (half - week)).coerceIn(0f, 1f)
 
@@ -196,6 +201,8 @@ internal fun DaysGrid(
   today: LocalDate,
   occurrences: List<Occurrence>,
   rowHeight: () -> Float,
+  /** Titles (1), dots (0), or passing from one to the other. */
+  titles: () -> Float,
   onPick: (LocalDate) -> Unit,
   onHold: ((LocalDate) -> Unit)?,
   modifier: Modifier = Modifier,
@@ -208,7 +215,7 @@ internal fun DaysGrid(
   Box(modifier.fillMaxSize()) {
     Canvas(Modifier.fillMaxSize()) {
       val row = rowHeight()
-      weeks.forEachIndexed { i, week -> drawWeek(week, spans[i], i * row, row, month, selected, today, styles, measurer) }
+      weeks.forEachIndexed { i, week -> drawWeek(week, spans[i], i * row, row, month, selected, today, styles, measurer, titles()) }
     }
     Column(Modifier.fillMaxSize()) {
       weeks.forEachIndexed { i, week ->
@@ -235,14 +242,12 @@ internal fun DaysGrid(
 
 private fun DrawScope.drawWeek(
   week: LocalDate, spans: List<Span>, top: Float, row: Float, month: YearMonth?, selected: LocalDate, today: LocalDate,
-  s: GridStyles, measurer: TextMeasurer,
+  s: GridStyles, measurer: TextMeasurer, titled: Float,
 ) {
   val cell = size.width / 7
   val circle = 30.dp.toPx() * fontScale.coerceIn(1f, 1.4f)
   val head = 3.dp.toPx() + circle
   val lineHeight = 17.dp.toPx() * fontScale.coerceIn(1f, 1.3f)
-  // Titles come in as the rows grow past what two of them need, the dots going as they do.
-  val titled = ((row - (head + lineHeight * 1.2f)) / (lineHeight * 1.2f)).coerceIn(0f, 1f)
   if (titled > 0f) drawLine(s.line.copy(alpha = s.line.alpha * titled), Offset(0f, top), Offset(size.width, top), 1f)
   for (c in 0 until 7) {
     val day = week.plusDays(c.toLong())
@@ -252,7 +257,7 @@ private fun DrawScope.drawWeek(
     val centre = Offset(cell * (c + 0.5f), top + 3.dp.toPx() + circle / 2)
     if (chosen || isToday) drawCircle(if (isToday) s.accent else s.ink, circle / 2, centre, alpha = if (chosen || titled > 0f) 1f else 0.14f)
     val filled = chosen || (isToday && titled > 0f)
-    val colour = when { filled -> s.surface; isToday -> s.accent; outside -> s.quiet.copy(alpha = 0.45f); else -> s.ink }
+    val colour = when { filled -> s.surface; isToday -> s.accent; outside -> s.quiet.copy(alpha = 0.45f); day.dayOfWeek >= DayOfWeek.SATURDAY -> s.quiet; else -> s.ink }
     val number = measurer.measure(day.dayOfMonth.toString(), if (chosen || isToday) s.bold else s.number, maxLines = 1, softWrap = false)
     drawText(number, colour, Offset(centre.x - number.size.width / 2f, centre.y - number.size.height / 2f))
     if (titled < 1f) {
@@ -277,11 +282,12 @@ private fun DrawScope.drawWeek(
     val h = lineHeight - gap
     val dim = titled * if (month != null && YearMonth.from(week.plusDays(span.to.toLong())) != month && YearMonth.from(week.plusDays(span.from.toLong())) != month) 0.4f else 1f
     val colour = Color(span.o.colour)
-    val solid = span.o.allDay || span.to > span.from
+    val solid = (span.o.allDay || span.to > span.from) && span.o.kind != Kind.Reminder
     val corner = CornerRadius(4.dp.toPx())
     if (solid) drawRoundRect(colour, Offset(x, y), Size(w, h), corner, alpha = 0.26f * dim)
+    else if (span.o.kind == Kind.Reminder) drawCircle(colour, 3.dp.toPx(), Offset(x + 4.dp.toPx(), y + h / 2), alpha = dim, style = Stroke(1.25.dp.toPx()))
     else drawRoundRect(colour, Offset(x + gap, y + 2.dp.toPx()), Size(2.5.dp.toPx(), h - 4.dp.toPx()), CornerRadius(2.dp.toPx()), alpha = dim)
-    val left = if (solid) 4.dp.toPx() else 6.dp.toPx()
+    val left = if (solid) 4.dp.toPx() else if (span.o.kind == Kind.Reminder) 9.dp.toPx() else 6.dp.toPx()
     val room = (w - left).toInt()
     if (room <= 0) continue
     val title = measurer.measure(span.o.title, s.event, TextOverflow.Clip, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room))
