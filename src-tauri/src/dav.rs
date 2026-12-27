@@ -644,12 +644,29 @@ async fn send_save(
             Written::Whole(text) => (text, None),
             Written::Split { kept, rest, uid } => (kept, Some((rest, uid))),
         };
-        match remote.update(&address, &kept, etag.as_deref()).await {
+        // "This and all after": the event from here on is made before the series is ended. Ended
+        // first, a connection lost in between left no later occurrence on any device, and the
+        // next try, reading a series already ended, could not make them.
+        let rest_address = match rest {
+            Some((rest, uid)) => {
+                let at = format!("{calendar_url}{uid}.ics");
+                match remote.create(&at, &rest).await {
+                    // Already there: made by an earlier try.
+                    Ok(()) | Err(Error::Conflict) => Some(at),
+                    Err(e) => return Err(e),
+                }
+            }
+            None => None,
+        };
+        let updated = remote.update(&address, &kept, etag.as_deref()).await;
+        // The series will never be ended here: the event made beside it goes again.
+        if let (Some(at), Err(Error::NotFound | Error::Refused(_))) = (&rest_address, &updated) {
+            let _ = remote.delete(at, None).await;
+        }
+        match updated {
             Ok(()) => {
-                if let Some((rest, uid)) = rest {
-                    let new_address = format!("{calendar_url}{uid}.ics");
-                    remote.create(&new_address, &rest).await?;
-                    settle(library, remote, &calendar, &new_address, p).await?;
+                if let Some(at) = &rest_address {
+                    settle(library, remote, &calendar, at, p).await?;
                 }
                 return settle(library, remote, &calendar, &address, p).await;
             }
@@ -1393,6 +1410,8 @@ mod tests {
     const HOME: &str = "/remote.php/dav/calendars/felix/";
     const CAL: &str = "/remote.php/dav/calendars/felix/personal/";
     const TASKS: &str = "/remote.php/dav/calendars/felix/tasks/";
+    /// A second list of tasks, listed once `Files::two_lists` is set.
+    const CHORES: &str = "/remote.php/dav/calendars/felix/chores/";
     const CARD_HOME: &str = "/remote.php/dav/addressbooks/users/felix/";
     const BOOK: &str = "/remote.php/dav/addressbooks/users/felix/contacts/";
 
@@ -1401,6 +1420,9 @@ mod tests {
         files: std::collections::BTreeMap<String, (u32, String)>,
         version: u32,
         tag: u32,
+        /// How many more writes are taken before every one after is answered 503.
+        writes_left: Option<u32>,
+        two_lists: bool,
     }
 
     impl Files {
@@ -1421,6 +1443,13 @@ mod tests {
         }
         fn text(&self, path: &str) -> Option<String> {
             self.0.lock().unwrap().files.get(path).map(|f| f.1.clone())
+        }
+        fn takes_writes(&self, left: Option<u32>) {
+            self.0.lock().unwrap().writes_left = left;
+        }
+        fn all(&self) -> String {
+            let s = self.0.lock().unwrap();
+            s.files.values().map(|f| f.1.as_str()).collect()
         }
         fn count(&self) -> usize {
             self.0.lock().unwrap().files.len()
@@ -1443,12 +1472,28 @@ mod tests {
                     .and_then(|v| v.to_str().ok())
                     .map(ToString::to_string)
             };
+            if matches!(r.method.as_str(), "PUT" | "DELETE") {
+                match &mut s.writes_left {
+                    Some(0) => return ResponseTemplate::new(503),
+                    Some(n) => *n -= 1,
+                    None => {}
+                }
+            }
             match r.method.as_str() {
                 "PROPFIND" if path == "/empty/" => ResponseTemplate::new(207)
                     .set_body_string(r#"<d:multistatus xmlns:d="DAV:"/>"#),
                 "PROPFIND" if path == HOME => ResponseTemplate::new(207).set_body_string(format!(
-                    r#"<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/"><d:response><d:href>{CAL}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Personal</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>{TASKS}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Tasks</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
-                    s.tag, s.tag
+                    r#"<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/"><d:response><d:href>{CAL}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Personal</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>{TASKS}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Tasks</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>{}</d:multistatus>"#,
+                    s.tag,
+                    s.tag,
+                    if s.two_lists {
+                        format!(
+                            r#"<d:response><d:href>{CHORES}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><cal:calendar/></d:resourcetype><d:displayname>Chores</d:displayname><cs:getctag>c{}</cs:getctag><cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"#,
+                            s.tag
+                        )
+                    } else {
+                        String::new()
+                    }
                 )),
                 "PROPFIND" if path == CARD_HOME => ResponseTemplate::new(207).set_body_string(format!(
                     r#"<d:multistatus xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav" xmlns:cs="http://calendarserver.org/ns/"><d:response><d:href>{CARD_HOME}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>{BOOK}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>Contacts</d:displayname><cs:getctag>b{}</cs:getctag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
@@ -2032,6 +2077,156 @@ mod tests {
         pass_with(&w.library, &w.remote, &w.account).await.unwrap();
         let l = w.library.lock().await;
         assert_eq!(l.reminders_in(&list, true).unwrap().len(), 1, "Bread alone");
+    }
+
+    /// The one change waiting, sent while the server takes only `writes` more: it stops part way
+    /// and stays queued. Then a pass, and all of it sent again to a server that is back.
+    async fn cut_short_then_sent(w: &World, queue: &str, writes: u32) {
+        w.server.takes_writes(Some(writes));
+        let p = w.library.lock().await.outbox_take(queue).unwrap().unwrap();
+        assert!(send_change(&w.library, &w.remote, &w.account, &p)
+            .await
+            .is_err());
+        w.library
+            .lock()
+            .await
+            .outbox_retry(p.id, "The server is busy.", false)
+            .unwrap();
+        w.server.takes_writes(None);
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+    }
+
+    /// "This and all after" cut short between its two writes, whichever comes first: every later
+    /// occurrence is still there, once. The series was ended first, and they were gone for good.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_split_cut_short_keeps_every_later_occurrence_once() {
+        for writes in [0, 1] {
+            let w = world().await;
+            pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+            let series = format!("{}:standup", calendar_of(&w.uri));
+            let queue = outbox::account_queue("a1");
+            {
+                let mut l = w.library.lock().await;
+                let mut days: Vec<Event> = l
+                    .events_between(1_800_000_000, 2_000_000_000)
+                    .unwrap()
+                    .into_iter()
+                    .filter(|e| e.guid.starts_with(&series))
+                    .collect();
+                days.sort_by_key(|e| e.starts_at);
+                assert_eq!(days.len(), 3);
+                let base = days[1].clone();
+                let mut event = base.clone();
+                event.title = "Standup, moved".into();
+                let save = EventSave {
+                    scope: Some(quince_icloud::calendar::Scope::Future),
+                    ..save_of(event, Some(base))
+                };
+                outbox::record_event_save(&mut l, save).unwrap();
+            }
+            cut_short_then_sent(&w, &queue, writes).await;
+            send_all(&w).await;
+            pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+            let l = w.library.lock().await;
+            let all = l.events_between(1_800_000_000, 2_000_000_000).unwrap();
+            let named = |t: &str| all.iter().filter(|e| e.title == t).count();
+            assert_eq!(
+                (named("Standup"), named("Standup, moved")),
+                (1, 2),
+                "{writes} writes taken"
+            );
+        }
+    }
+
+    /// Undo of a sent delete brings back all the server held: the repeat, the alarm, categories.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn undoing_a_sent_delete_brings_back_what_skykeep_has_no_field_for() {
+        let w = with_tasks().await;
+        let guid = milk_guid(&w.uri);
+        let file = format!("{TASKS}milk.ics");
+        let rich = w.server.text(&file).unwrap().replace(
+            "X-KEEP:yes",
+            "X-KEEP:yes\r\nCATEGORIES:Food\r\nRRULE:FREQ=WEEKLY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM",
+        );
+        w.server.put(&file, &rich);
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        let deleted = {
+            let mut l = w.library.lock().await;
+            let r = l.reminder(&guid).unwrap().unwrap();
+            outbox::record_reminder_delete_kept(&mut l, &r).unwrap()
+        };
+        send_tasks(&w).await;
+        assert!(w.server.text(&file).is_none());
+        outbox::record_reminder_restore(&mut *w.library.lock().await, &deleted).unwrap();
+        send_tasks(&w).await;
+        let back = w.server.text(&file).expect("back on the server");
+        for kept in [
+            "RRULE:FREQ=WEEKLY",
+            "TRIGGER:-PT15M",
+            "CATEGORIES:Food",
+            "X-KEEP:yes",
+        ] {
+            assert!(back.contains(kept), "{kept}: {back}");
+        }
+        assert!(w.library.lock().await.reminder(&guid).unwrap().is_some());
+    }
+
+    /// A task moved to another list with its subtask, cut short after any of its writes, and
+    /// ticked meanwhile: both end in the new list, ticked, with nothing left or doubled.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_move_cut_short_brings_the_subtask_and_a_tick_made_meanwhile() {
+        for writes in 0..4 {
+            let w = with_tasks().await;
+            let from = list_of(&w.uri);
+            let to = caldav::calendar_guid("a1", &format!("{}{CHORES}", w.uri));
+            w.server.0.lock().unwrap().two_lists = true;
+            w.server.put(&format!("{TASKS}milk.ics"), MILK);
+            pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+            let queue = crate::dav_tasks::task_queue("a1");
+            {
+                let mut l = w.library.lock().await;
+                let r = l.reminder(&format!("{from}:groceries")).unwrap().unwrap();
+                let edit = quince_icloud::reminders::ReminderEdit {
+                    list_guid: Some(to.clone()),
+                    ..Default::default()
+                };
+                outbox::record_reminder_edit(&mut l, &r, &edit).unwrap();
+            }
+            w.server.takes_writes(Some(writes));
+            let p = w.library.lock().await.outbox_take(&queue).unwrap().unwrap();
+            assert!(
+                crate::dav_tasks::send_change(&w.library, &w.remote, &w.account, &p)
+                    .await
+                    .is_err()
+            );
+            {
+                let mut l = w.library.lock().await;
+                l.outbox_retry(p.id, "The server is busy.", false).unwrap();
+                let guid = [&from, &to]
+                    .iter()
+                    .map(|list| format!("{list}:groceries"))
+                    .find(|g| l.reminder(g).unwrap().is_some())
+                    .expect("still shown");
+                let r = l.reminder(&guid).unwrap().unwrap();
+                outbox::record_reminder_tick(&mut l, &r, true, 1_900_000_000).unwrap();
+            }
+            w.server.takes_writes(None);
+            pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+            send_tasks(&w).await;
+            for name in ["groceries.ics", "milk.ics"] {
+                assert!(
+                    w.server.text(&format!("{TASKS}{name}")).is_none(),
+                    "{writes}"
+                );
+                assert!(
+                    w.server.text(&format!("{CHORES}{name}")).is_some(),
+                    "{writes}"
+                );
+            }
+            let moved = w.server.text(&format!("{CHORES}groceries.ics")).unwrap();
+            assert!(moved.contains("STATUS:COMPLETED"), "{writes}: {moved}");
+            assert_eq!(w.server.all().matches("SUMMARY:Milk").count(), 1);
+        }
     }
 
     // --- The account's address books, in Contacts (dav_cards.rs).

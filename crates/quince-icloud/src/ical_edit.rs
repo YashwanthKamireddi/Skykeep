@@ -834,7 +834,22 @@ fn split(ics: &str, mut kept: Doc<'_>, master: usize, key: i64, c: &Change<'_>) 
 
     rest.drop_all_overrides();
     let at = rest.master()?;
-    let uid = uuid::Uuid::new_v4().to_string().to_uppercase();
+    // The same for the same split, however often it is sent: a try whose answer was lost is
+    // found again, never made twice.
+    let uid = {
+        use sha2::{Digest, Sha256};
+        let series = kept
+            .event(master)
+            .prop("UID")
+            .map_or_else(String::new, |p| p.value);
+        let digest = Sha256::digest(format!("{series}\n{key}"));
+        let mut bytes = [0_u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        uuid::Builder::from_random_bytes(bytes)
+            .into_uuid()
+            .to_string()
+            .to_uppercase()
+    };
     // A rule ending after so many times still ends where it did: fewer are left.
     let before = feeds::parse(ics, kept.here)?
         .items

@@ -205,6 +205,11 @@ impl Edit {
 pub struct Delete {
     pub reminder: Reminder,
     pub children: Vec<Reminder>,
+    /// Another account's tasks (CalDAV) as their server held them, by guid: the server keeps no
+    /// deleted file, so Undo writes these back, with what Skykeep has no field for (a repeat, an
+    /// alarm, a start, categories).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub files: std::collections::BTreeMap<String, String>,
 }
 
 /// A repeating reminder ticked here: Apple moves it on to its next date. `from_due` is the
@@ -411,9 +416,16 @@ pub fn record_reminder_delete_kept(
 ) -> quince_core::Result<Delete> {
     library.atomically(|l| {
         let children = l.subtasks_of(&reminder.guid)?;
+        let mut files = std::collections::BTreeMap::new();
+        for guid in std::iter::once(&reminder.guid).chain(children.iter().map(|c| &c.guid)) {
+            if let Some(task) = l.dav_task(guid)? {
+                files.insert(guid.clone(), task.ics);
+            }
+        }
         let delete = Delete {
             reminder: reminder.clone(),
             children,
+            files,
         };
         l.outbox_append(
             &queue_of(&reminder.list_guid),
