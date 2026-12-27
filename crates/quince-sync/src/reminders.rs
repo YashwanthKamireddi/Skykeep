@@ -748,7 +748,21 @@ pub async fn send(
                 };
                 // Its date or flag not taken keeps the change queued: sent again, the create
                 // finds the reminder already made and only the date or flag goes.
-                r::edit_cloudkit(http, root, params, &made, &edit).await?;
+                r::edit_cloudkit(http, root, params.clone(), &made, &edit).await?;
+            }
+            // A time carries its alert, as an edit's does: without one the reminder showed its
+            // time on every device and rang on none.
+            if let Some(due) = c.due_at.filter(|_| c.all_day != Some(true)) {
+                let zone = jiff::tz::TimeZone::system();
+                r::set_alarm_cloudkit(
+                    http,
+                    root,
+                    params,
+                    &p.record,
+                    Some(due),
+                    zone.iana_name().unwrap_or("UTC"),
+                )
+                .await?;
             }
             Ok(())
         }

@@ -84,6 +84,21 @@ async fn send_all(lib: &LibraryLock, server: &MockServer) -> crate::queue::Outco
     .outcome
 }
 
+/// The type of each record made, in the order sent.
+async fn made(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path().ends_with("/records/modify"))
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .flat_map(|b| b["operations"].as_array().cloned().unwrap_or_default())
+        .filter(|o| o["operationType"] == "create")
+        .map(|o| o["record"]["recordType"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
 /// What was asked of each record: `create`, `update` (writes) in the order sent.
 async fn writes(server: &MockServer) -> Vec<String> {
     server
@@ -104,9 +119,10 @@ async fn writes(server: &MockServer) -> Vec<String> {
         .collect()
 }
 
-/// A new reminder's date and flag go in a second write after the create. Apple failing that
-/// one kept the change queued, and sent again it made nothing twice: the date reached Apple.
-/// Before, the change came off the queue as sent and the date was gone for good (#240).
+/// A new reminder's date and flag go in a second write after the create, then the alarm its
+/// time rings by. Apple failing that one kept the change queued, and sent again it made nothing
+/// twice: the date reached Apple. Before, the change came off the queue as sent and the date
+/// was gone for good (#240).
 #[tokio::test]
 async fn a_new_reminders_date_waits_until_apple_takes_it() {
     let mut l = library_with_list();
@@ -146,10 +162,9 @@ async fn a_new_reminders_date_waits_until_apple_takes_it() {
         .outbox_pending(REMINDERS)
         .unwrap()
         .is_empty());
-    assert!(
-        !writes(&free).await.iter().any(|w| w == "create"),
-        "made once, never twice"
-    );
+    // Made once, never twice; and its time brought its alarm, as on the phone, which a new
+    // reminder once went without, so it rang on no device.
+    assert_eq!(made(&free).await, ["Alarm", "AlarmTrigger"]);
     let sent = free.received_requests().await.unwrap();
     let date = sent
         .iter()
