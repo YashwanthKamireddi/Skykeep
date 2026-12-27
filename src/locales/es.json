@@ -2414,10 +2414,6 @@
       "addTitle": "Conectar una app CalDAV",
       "thunderbird": "Thunderbird",
       "other": "Otra app CalDAV",
-      "otherHint": "Cualquier app compatible con tareas CalDAV (VTODO)",
-      "accessNote": "Solo se exponen los recordatorios de iCloud en este ordenador (127.0.0.1). Las cuentas CalDAV externas añadidas a Skykeep quedan excluidas. Los cambios se aplican directamente sin tarjetas de aprobación.",
-      "readOnlyNote": "Esta versión ofrece los recordatorios en solo lectura; las solicitudes de escritura y borrado se rechazan.",
-      "meaningFull": "Puede ver, añadir, cambiar y eliminar sin preguntar.",
       "remindersOnly": "Las conexiones CalDAV solo exponen Recordatorios (no Notas, Calendario ni Contactos). Las cuentas CalDAV externas añadidas a Skykeep quedan excluidas.",
       "serverHeading": "Servidor CalDAV local",
       "url": "URL del servidor",
@@ -2456,8 +2452,10 @@
       "partly": "Deshecho en parte. {reason}",
       "davOnly": "Por ahora solo se pueden conectar apps de IA y apps CalDAV.",
       "davRemindersOnly": "Las conexiones CalDAV solo acceden a Recordatorios.",
+      "davReadOnly": "Por ahora, las conexiones CalDAV son de solo lectura.",
       "davPortRange": "Elige un puerto entre 1024 y 65535.",
-      "davPortInUse": "El puerto {port} ya está en uso por otro programa. Elige otro puerto."
+      "davPortInUse": "El puerto {port} ya está en uso por otro programa. Elige otro puerto.",
+      "davListenFailed": "No se pudo escuchar en el puerto {port}: {reason}"
     }
   },
   "phone": {

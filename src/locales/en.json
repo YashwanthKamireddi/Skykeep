@@ -2414,10 +2414,6 @@
       "addTitle": "Connect a CalDAV App",
       "thunderbird": "Thunderbird",
       "other": "Other CalDAV App",
-      "otherHint": "Any app that supports CalDAV tasks (VTODO)",
-      "accessNote": "Only iCloud Reminders are exposed on this computer (127.0.0.1). External CalDAV accounts you added to Skykeep are excluded. Changes are enforced directly without approval prompts.",
-      "readOnlyNote": "This build serves Reminders read-only; write and delete requests are refused.",
-      "meaningFull": "Can see, add, change and delete without asking.",
       "remindersOnly": "CalDAV connections expose Reminders only (not Notes, Calendar or Contacts). External CalDAV accounts added to Skykeep are excluded.",
       "serverHeading": "Local CalDAV Server",
       "url": "Server URL",
@@ -2456,8 +2452,10 @@
       "partly": "Partly undone. {reason}",
       "davOnly": "Only AI apps and CalDAV apps can be connected so far.",
       "davRemindersOnly": "CalDAV connections only access Reminders.",
+      "davReadOnly": "CalDAV connections are read-only for now.",
       "davPortRange": "Choose a port between 1024 and 65535.",
-      "davPortInUse": "Port {port} is already in use by another program. Choose another port."
+      "davPortInUse": "Port {port} is already in use by another program. Choose another port.",
+      "davListenFailed": "Could not listen on port {port}: {reason}"
     }
   },
   "phone": {

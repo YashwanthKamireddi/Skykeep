@@ -18,7 +18,7 @@ import { copyText } from "../lib/clipboard";
 import { onWindows } from "../lib/platform";
 import { useI18n, type Key } from "../lib/i18n";
 import { useInUse } from "../lib/inUse";
-import { LEVELS, SERVICES, connectionsApi, type Connection, type DavSetup, type DavStatus, type Level, type Service, type Setup } from "../lib/connections";
+import { DAV_LEVELS, LEVELS, SERVICES, connectionsApi, type Connection, type DavSetup, type DavStatus, type Level, type Service, type Setup } from "../lib/connections";
 import { said } from "../lib/connectionWords";
 
 type AppId = "claudeCode" | "claudeDesktop" | "codex" | "cursor" | "gemini" | "lmStudio" | "vscode" | "other";
@@ -341,10 +341,7 @@ function DavAddSheet({
                       className="settings-row connect-app"
                       onClick={() => choose(c)}
                     >
-                      <span className="settings-label settings-stack">
-                        {labelOf(c)}
-                        {c === "other" && <span className="settings-hint">{t("connections.dav.otherHint")}</span>}
-                      </span>
+                      <span className="settings-label">{labelOf(c)}</span>
                       <Check {...icon("md")} className="connect-check" aria-hidden="true" />
                     </button>
                   ))}
@@ -399,22 +396,18 @@ function DavAddSheet({
                     <span className="settings-label settings-stack">
                       {service}
                       <span className="settings-hint">
-                        {level === "full"
-                          ? t("connections.dav.meaningFull")
-                          : t(`connections.meaning.${level}`, { things: t("connections.things.reminders") })}
+                        {t(`connections.meaning.${level}`, { things: t("connections.things.reminders") })}
                       </span>
                     </span>
                     <Picker
                       className="connect-level"
                       label={t("connections.accessFor", { service })}
                       value={level}
-                      options={LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                      options={DAV_LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
                       onChange={(v) => setLevel(v as Level)}
                     />
                   </div>
                 </div>
-                <p className="connect-note">{t("connections.dav.accessNote")}</p>
-                <p className="connect-note">{t("connections.dav.readOnlyNote")}</p>
                 {problem && (
                   <p className="connect-problem" role="alert">
                     {problem}

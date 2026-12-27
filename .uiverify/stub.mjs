@@ -1859,6 +1859,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           if (window.__levelFails) throw window.__levelFails;
           const c = liveConnection(args.id);
           if (c.kind === "dav" && args.service !== "reminders") throw "CalDAV connections only access Reminders.";
+          if (c.kind === "dav" && args.level !== "off" && args.level !== "read") throw "CalDAV connections are read-only for now.";
           c.access = c.access.filter(([s]) => s !== args.service);
           if (args.level !== "off") c.access.push([args.service, args.level]);
           c.access.sort(([a], [b]) => SERVICES_SHOWN.indexOf(a) - SERVICES_SHOWN.indexOf(b));

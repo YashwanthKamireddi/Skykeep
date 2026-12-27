@@ -17,6 +17,8 @@ export type Service = (typeof SERVICES)[number];
 /** What an app may do with one service, named after what happens, as Apple names Calendar's access. */
 export const LEVELS = ["off", "read", "add", "full"] as const;
 export type Level = (typeof LEVELS)[number];
+/** Levels offered for local CalDAV connections while the server is read-only. */
+export const DAV_LEVELS = ["off", "read"] as const;
 
 /** One connected app, as `connections_list` gives it. */
 export type Connection = {

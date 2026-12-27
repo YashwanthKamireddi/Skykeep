@@ -2414,10 +2414,6 @@
       "addTitle": "Hubungkan App CalDAV",
       "thunderbird": "Thunderbird",
       "other": "App CalDAV Lainnya",
-      "otherHint": "Aplikasi apa pun yang mendukung tugas CalDAV (VTODO)",
-      "accessNote": "Hanya Pengingat iCloud yang dibuka di komputer ini (127.0.0.1). Akun CalDAV eksternal yang Anda tambahkan ke Skykeep dikecualikan. Perubahan diterapkan langsung tanpa kartu persetujuan.",
-      "readOnlyNote": "Versi ini menyajikan Pengingat secara baca-saja; permintaan tulis dan hapus ditolak.",
-      "meaningFull": "Dapat melihat, menambah, mengubah, dan menghapus tanpa bertanya.",
       "remindersOnly": "Koneksi CalDAV hanya membuka Pengingat (bukan Catatan, Kalender, atau Kontak). Akun CalDAV eksternal yang ditambahkan ke Skykeep dikecualikan.",
       "serverHeading": "Server CalDAV Lokal",
       "url": "URL Server",
@@ -2456,8 +2452,10 @@
       "partly": "Sebagian diurungkan. {reason}",
       "davOnly": "Sejauh ini hanya app AI dan app CalDAV yang dapat dihubungkan.",
       "davRemindersOnly": "Koneksi CalDAV hanya mengakses Pengingat.",
+      "davReadOnly": "Koneksi CalDAV saat ini hanya baca-saja.",
       "davPortRange": "Pilih port antara 1024 dan 65535.",
-      "davPortInUse": "Port {port} sudah digunakan oleh program lain. Pilih port lain."
+      "davPortInUse": "Port {port} sudah digunakan oleh program lain. Pilih port lain.",
+      "davListenFailed": "Tidak dapat mendengarkan di port {port}: {reason}"
     }
   },
   "phone": {

@@ -2414,10 +2414,6 @@
       "addTitle": "連接 CalDAV App",
       "thunderbird": "Thunderbird",
       "other": "其他 CalDAV App",
-      "otherHint": "任何支援 CalDAV 任務（VTODO）的 App",
-      "accessNote": "僅在此電腦（127.0.0.1）上開放 iCloud 提醒事項，不包含你加入 Skykeep 的外部 CalDAV 帳號。變更會依權限直接生效，不會跳出核准卡片。",
-      "readOnlyNote": "目前版本僅提供唯讀提醒事項；寫入與刪除請求會被拒絕。",
-      "meaningFull": "可以檢視、新增、更改與刪除，不會跳出詢問。",
       "remindersOnly": "CalDAV 連線僅開放提醒事項（不包含備忘錄、行事曆或聯絡人），並排除你加入 Skykeep 的外部 CalDAV 帳號。",
       "serverHeading": "本機 CalDAV 服務",
       "url": "伺服器 URL",
@@ -2456,8 +2452,10 @@
       "partly": "已部分還原。{reason}",
       "davOnly": "目前僅支援連接 AI App 和 CalDAV App。",
       "davRemindersOnly": "CalDAV 連線僅可存取提醒事項。",
+      "davReadOnly": "CalDAV 連線目前僅支援唯讀。",
       "davPortRange": "請選擇 1024 到 65535 之間的連接埠。",
-      "davPortInUse": "連接埠 {port} 已被其他程式使用，請選擇其他連接埠。"
+      "davPortInUse": "連接埠 {port} 已被其他程式使用，請選擇其他連接埠。",
+      "davListenFailed": "無法在連接埠 {port} 上監聽：{reason}"
     }
   },
   "phone": {

@@ -24,6 +24,7 @@ import { useInUse, useTick } from "../lib/inUse";
 import { copyText } from "../lib/clipboard";
 import {
   CHANGED,
+  DAV_LEVELS,
   LEVELS,
   SERVICES,
   coalesced,
@@ -548,24 +549,24 @@ function DetailPage({
         <div className="settings-group">
           <NameRow c={c} rename={(name) => change(c, { ...c, name }, () => connectionsApi.rename(c.id, name))} />
           {shownServices.map((s) => {
-            const level = levelOf(c, s);
+            const rawLevel = levelOf(c, s);
+            const level: Level = isDav && rawLevel !== "off" ? "read" : rawLevel;
             const service = appName(s) ?? s;
+            const choices = isDav ? DAV_LEVELS : LEVELS;
             return (
               <div className="settings-row" key={s}>
                 <img className="prefs-app-icon" src={SERVICE_ICONS[s]} alt="" draggable={false} />
                 <span className="settings-label settings-stack">
                   {service}
                   <span className="settings-hint">
-                    {isDav && level === "full"
-                      ? t("connections.dav.meaningFull")
-                      : t(`connections.meaning.${level}`, { things: t(`connections.things.${s}`) })}
+                    {t(`connections.meaning.${level}`, { things: t(`connections.things.${s}`) })}
                   </span>
                 </span>
                 <Picker
                   className="connect-level"
                   label={t("connections.accessFor", { service })}
                   value={level}
-                  options={LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                  options={choices.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
                   onChange={(v) => v !== level && setLevel(s, v as Level)}
                 />
               </div>

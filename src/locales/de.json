@@ -2414,10 +2414,6 @@
       "addTitle": "CalDAV-App verbinden",
       "thunderbird": "Thunderbird",
       "other": "Andere CalDAV-App",
-      "otherHint": "Jede App mit Unterstützung für CalDAV-Aufgaben (VTODO)",
-      "accessNote": "Nur iCloud-Erinnerungen werden auf diesem Computer (127.0.0.1) bereitgestellt. Externe CalDAV-Konten in Skykeep werden ausgeschlossen. Änderungen werden direkt ohne Rückfrage durchgesetzt.",
-      "readOnlyNote": "Diese Version stellt Erinnerungen schreibgeschützt bereit; Schreib- und Löschanfragen werden abgelehnt.",
-      "meaningFull": "Kann ohne Rückfrage ansehen, hinzufügen, ändern und löschen.",
       "remindersOnly": "CalDAV-Verbindungen geben nur Erinnerungen frei (keine Notizen, Kalender oder Kontakte). Externe CalDAV-Konten in Skykeep werden ausgeschlossen.",
       "serverHeading": "Lokaler CalDAV-Server",
       "url": "Server-URL",
@@ -2456,8 +2452,10 @@
       "partly": "Teilweise widerrufen. {reason}",
       "davOnly": "Bisher können nur KI-Apps und CalDAV-Apps verbunden werden.",
       "davRemindersOnly": "CalDAV-Verbindungen haben nur Zugriff auf Erinnerungen.",
+      "davReadOnly": "CalDAV-Verbindungen sind vorerst schreibgeschützt.",
       "davPortRange": "Wähle einen Port zwischen 1024 und 65535.",
-      "davPortInUse": "Port {port} wird bereits von einem anderen Programm verwendet. Wähle einen anderen Port."
+      "davPortInUse": "Port {port} wird bereits von einem anderen Programm verwendet. Wähle einen anderen Port.",
+      "davListenFailed": "Port {port} konnte nicht geöffnet werden: {reason}"
     }
   },
   "phone": {
