@@ -13,26 +13,22 @@ use quince_icloud::notes::locked::Unlocked;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::State;
+use zeroize::Zeroizing;
 
-/// A password held in memory, wiped when let go of.
-struct Secret(Vec<u8>);
-
-impl Drop for Secret {
-    fn drop(&mut self) {
-        self.0.fill(0);
-    }
-}
+/// A password held in memory, wiped when let go of. Not by a `fill(0)` of our own on drop, as it
+/// once was: the compiler may leave out a write nothing reads back.
+type Secret = Zeroizing<String>;
 
 /// The password that opened each locked note this session, by note.
 static PASSWORDS: Mutex<Option<HashMap<String, Secret>>> = Mutex::new(None);
 
-fn remembered(guid: &str) -> Option<String> {
+fn remembered(guid: &str) -> Option<Secret> {
     PASSWORDS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()?
         .get(guid)
-        .and_then(|s| String::from_utf8(s.0.clone()).ok())
+        .cloned()
 }
 
 fn remember(guid: &str, password: &str) {
@@ -40,7 +36,7 @@ fn remember(guid: &str, password: &str) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
-        .insert(guid.to_string(), Secret(password.as_bytes().to_vec()));
+        .insert(guid.to_string(), Secret::new(password.to_string()));
 }
 
 /// Every remembered password let go of: on sign-out, or when the window locks notes again.
@@ -68,6 +64,7 @@ pub async fn note_unlock(
 ) -> UiResult<Unlocked> {
     quince_sync::switch::ensure_on(&data.0, "notes").await?;
     let password = password
+        .map(Secret::new)
         .filter(|p| !p.is_empty())
         .or_else(|| remembered(&guid))
         .ok_or("Enter this note’s password to open it.")?;
@@ -310,6 +307,31 @@ fn lay_attached(
         l.touch_note(guid, now)?;
         crate::outbox::replay(l, crate::outbox::NOTES)
     })
+}
+
+#[cfg(test)]
+mod passwords {
+    use super::{forget_passwords, remember, remembered, PASSWORDS};
+    use zeroize::ZeroizeOnDrop;
+
+    /// Compiles only for a type that wipes itself when dropped.
+    fn wiped_on_drop(_: &impl ZeroizeOnDrop) {}
+
+    /// A note's password, both the one kept and the copy handed out to open the note, wipes
+    /// itself when let go of; locking again forgets it.
+    #[test]
+    fn a_remembered_password_is_wiped_and_forgotten() {
+        remember("N", "first");
+        remember("N", "pässword");
+        let handed_out = remembered("N").unwrap();
+        assert_eq!(handed_out.as_str(), "pässword");
+        wiped_on_drop(&handed_out);
+        wiped_on_drop(&PASSWORDS.lock().unwrap().as_ref().unwrap()["N"]);
+        assert!(remembered("another note").is_none());
+
+        forget_passwords();
+        assert!(remembered("N").is_none());
+    }
 }
 
 #[cfg(test)]

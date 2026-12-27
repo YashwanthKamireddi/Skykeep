@@ -55,6 +55,8 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["signal", "sync", "net", "io-util"] }
 jiff = "0.2.37"
 uuid.workspace = true
+# Locked notes' passwords wiped when let go of (note_locks.rs): the same build quince-auth uses.
+zeroize = "1"
 base64 = "0.22"
 tauri-plugin-dialog = "2.7.3"
 # The one dialog shown before the window can be: a library that will not open.

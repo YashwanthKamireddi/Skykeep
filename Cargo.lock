@@ -4545,6 +4545,7 @@ dependencies = [
  "windows 0.62.2",
  "wiremock",
  "zbus 5.19.0",
+ "zeroize",
 ]
 
 [[package]]
