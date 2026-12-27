@@ -71,6 +71,8 @@ pub const DEFAULT_DAV_PORT: u16 = 5232;
 pub const DAV_PORT_STATE_KEY: &str = "settings.dav_port";
 /// `Retry-After` seconds sent with `503 Service Unavailable` when a DAV client is paused.
 pub const DAV_RETRY_AFTER_SECS: u64 = 600;
+/// Reads allowed a CalDAV connection in a minute: clients sync every list in parallel on startup.
+pub const DAV_READS_PER_MINUTE: usize = 600;
 
 /// Why a CalDAV request could not proceed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -641,7 +643,8 @@ impl<H: Host> Broker<H> {
         let client = self
             .reading(move |l| l.connection(&id))
             .await?
-            .filter(|c| c.key_hash == hash);
+            .filter(|c| crate::dav_proto::same_bytes(c.key_hash.as_bytes(), hash.as_bytes()))
+            .filter(|c| c.kind == Kind::Mcp);
         let Some(client) = client else {
             return Err(ToolError::new(
                 "unknown_key",
@@ -688,6 +691,7 @@ impl<H: Host> Broker<H> {
         let client = self
             .reading(move |l| l.connection(&id))
             .await?
+            .filter(|c| c.kind == Kind::Mcp)
             .ok_or_else(removed_error)?;
         if client.removed_at.is_some() {
             let id = client.id.clone();
@@ -1631,19 +1635,18 @@ impl<H: Host> Broker<H> {
         if decide_for_kind(Kind::Dav, client.level("reminders"), Verb::Read, false)
             != Decision::Allow
         {
+            // CalDAV apps keep polling in the background while Reminders access is Off:
+            // refuse with 403 without counting toward `TURNED_DOWN_LIMIT` or spamming Activity.
             let reason = Self::not_allowed(client, "reminders", Verb::Read).message;
-            let line = Line::TriedRead {
-                service: "reminders".to_string(),
-            };
-            return Err(self.dav_turned_down(client, &line, &reason, at).await);
+            return Err(DavAuthError::Forbidden(reason));
         }
         {
             let mut state = lock(&self.state);
             let reads = &mut state.entry(client.id.clone()).or_default().reads;
-            if reads.count(at, 60) >= READS_PER_MINUTE {
+            if reads.count(at, 60) >= DAV_READS_PER_MINUTE {
                 return Err(DavAuthError::Paused {
                     retry_after: 60,
-                    message: format!("More than {READS_PER_MINUTE} reads in a minute."),
+                    message: format!("More than {DAV_READS_PER_MINUTE} reads in a minute."),
                 });
             }
             reads.add(at, 1);
@@ -1743,7 +1746,7 @@ impl<H: Host> Broker<H> {
             return Ok(Vec::new());
         }
         let rems = self
-            .reading(move |l| l.reminders_in(&list_guid, true))
+            .reading(move |l| l.reminders_in_all(&list_guid, true))
             .await
             .map_err(|_| DavAuthError::Library)?;
         Ok(rems

@@ -2220,3 +2220,62 @@ async fn a_read_never_waits_behind_a_sync_pass() {
     }
     panic!("the read was never written to Activity");
 }
+
+/// A CalDAV connection's password cannot open an MCP session or run MCP tools — even if its
+/// level is Full and `ask_changes` is off.
+#[tokio::test]
+async fn dav_key_is_refused_by_mcp_hello_and_call() {
+    let broker = Broker::with_wait(
+        TestHost {
+            library: LibraryLock::new(library(), None),
+            told: Mutex::new(Told::default()),
+            asking: tokio::sync::Notify::new(),
+        },
+        Duration::from_secs(1),
+    );
+    let (dav_id, dav_key) = new_key();
+    {
+        let mut l = broker.host().library().lock().await;
+        l.connection_add(&dav_id, "Thunderbird", Kind::Dav, &key_hash(&dav_key), NOW)
+            .unwrap();
+        l.connection_set_level(&dav_id, "reminders", Level::Full)
+            .unwrap();
+        l.connection_set_options(
+            &dav_id,
+            &Options {
+                ask_changes: Some(false),
+                ask_after_others: Some(false),
+                change_limit: None,
+                pause_unused: None,
+            },
+        )
+        .unwrap();
+    }
+
+    let err = broker
+        .hello(&dav_key)
+        .await
+        .expect_err("CalDAV key must not authenticate MCP");
+    assert_eq!(err.code, "unknown_key");
+
+    // Defense-in-depth: even a forged session pointing at a Kind::Dav client is refused by call().
+    let forged = Session {
+        id: "forged".into(),
+        client_id: dav_id,
+    };
+    let read_err = broker
+        .call(&forged, "reminders_list", &json!({}), &|_| {})
+        .await
+        .expect_err("DAV session must not read over MCP");
+    assert_eq!(read_err.code, "removed");
+    let write_err = broker
+        .call(
+            &forged,
+            "reminders_create",
+            &json!({ "title": "Sneaky", "list": "Groceries" }),
+            &|_| {},
+        )
+        .await
+        .expect_err("DAV session must not write over MCP");
+    assert_eq!(write_err.code, "removed");
+}

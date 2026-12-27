@@ -55,6 +55,10 @@ static DAV: Mutex<DavState> = Mutex::new(DavState {
     last_error: None,
 });
 
+/// Serializes CalDAV bind/shutdown transitions so startup, account claim, and port changes
+/// cannot race each other into a spurious "port in use" error.
+static DAV_LIFECYCLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn dav_url(port: u16) -> String {
     format!(
         "http://127.0.0.1:{port}{}",
@@ -80,6 +84,7 @@ fn dav_bind_error(port: u16, e: &std::io::Error) -> String {
 }
 
 async fn stop_dav_server() {
+    let _lifecycle = DAV_LIFECYCLE.lock().await;
     let old = {
         let mut state = lock(&DAV);
         state.last_error = None;
@@ -93,6 +98,7 @@ async fn stop_dav_server() {
 /// Bind the loopback CalDAV server iff at least one live `Kind::Dav` connection exists; stop it
 /// otherwise. Safe to call on startup, add, remove, account switch, and port change.
 async fn sync_dav_server(app: &AppHandle) -> DavStatus {
+    let _lifecycle = DAV_LIFECYCLE.lock().await;
     let (port, has_live_dav) = library(app)
         .read(|l| {
             let port = read_dav_port(l);
@@ -781,15 +787,18 @@ pub async fn connections_set_level(
     level: String,
 ) -> UiResult<ConnectionView> {
     let level = Level::parse(&level).ok_or("A level is off, read, add or full.")?;
-    if service != "reminders" {
-        let target = id.clone();
-        let is_dav = library(&app)
-            .read(move |l| l.connection(&target))
-            .await
-            .map_err(|e| e.to_string())?
-            .is_some_and(|c| c.kind == Kind::Dav);
-        if is_dav {
+    let target = id.clone();
+    let is_dav = library(&app)
+        .read(move |l| l.connection(&target))
+        .await
+        .map_err(|e| e.to_string())?
+        .is_some_and(|c| c.kind == Kind::Dav);
+    if is_dav {
+        if service != "reminders" {
             return Err("CalDAV connections only access Reminders.".into());
+        }
+        if !matches!(level, Level::Off | Level::Read) {
+            return Err("CalDAV connections are read-only for now.".into());
         }
     }
     change(&app, &id, |l| l.connection_set_level(&id, &service, level)).await
@@ -875,6 +884,7 @@ pub async fn connections_dav_set_port(app: AppHandle, port: u16) -> UiResult<Dav
     if port < 1024 {
         return Err("Choose a port between 1024 and 65535.".into());
     }
+    let _lifecycle = DAV_LIFECYCLE.lock().await;
     let has_live_dav = library(&app)
         .read(|l| {
             Ok(l.connections()?

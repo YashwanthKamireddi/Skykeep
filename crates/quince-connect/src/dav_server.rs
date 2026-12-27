@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::broker::{Broker, DavAuthError, Host};
@@ -24,6 +26,8 @@ use quince_core::reminders::{Reminder, ReminderList};
 
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_TIMEOUT: Duration = Duration::from_secs(10);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_CONNECTIONS: usize = 32;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(50);
 const ACCEPT_PAUSE_MOST: Duration = Duration::from_secs(1);
 
@@ -63,7 +67,7 @@ impl DavServer {
         self.stop.cancel();
     }
 
-    /// Stop accepting connections and wait until the accept loop drops its listener.
+    /// Stop accepting connections, abort in-flight handlers, and wait until the listener is gone.
     pub async fn shutdown(mut self) {
         self.stop.cancel();
         if let Some(task) = self.task.take() {
@@ -85,19 +89,33 @@ async fn accept_loop<H: Host>(
     stop: CancellationToken,
 ) {
     let mut wait = ACCEPT_PAUSE;
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let mut tasks = JoinSet::new();
     loop {
+        while tasks.try_join_next().is_some() {}
         tokio::select! {
             biased;
             () = stop.cancelled() => break,
+            Some(_) = tasks.join_next(), if !tasks.is_empty() => {}
             res = listener.accept() => match res {
                 Ok((stream, peer)) => {
                     wait = ACCEPT_PAUSE;
                     if !peer.ip().is_loopback() {
                         continue;
                     }
+                    let Ok(permit) = Arc::clone(&slots).try_acquire_owned() else {
+                        drop(stream);
+                        continue;
+                    };
                     let broker = Arc::clone(&broker);
-                    tokio::spawn(async move {
-                        let _ = handle_connection(stream, peer, port, broker).await;
+                    let task_stop = stop.clone();
+                    tasks.spawn(async move {
+                        let _permit = permit;
+                        tokio::select! {
+                            biased;
+                            () = task_stop.cancelled() => {}
+                            _ = handle_connection(stream, peer, port, broker) => {}
+                        }
                     });
                 }
                 Err(_) => {
@@ -111,6 +129,9 @@ async fn accept_loop<H: Host>(
             }
         }
     }
+    drop(listener);
+    tasks.abort_all();
+    while tasks.join_next().await.is_some() {}
 }
 
 async fn read_head<R: tokio::io::AsyncBufRead + Unpin>(
@@ -224,11 +245,20 @@ async fn write_reply(stream: &mut TcpStream, reply: HttpReply) -> std::io::Resul
         head.push_str(&format!("{k}: {v}\r\n"));
     }
     head.push_str("\r\n");
-    stream.write_all(head.as_bytes()).await?;
-    if !reply.head_only && !reply.body.is_empty() {
-        stream.write_all(&reply.body).await?;
+    let write = async {
+        stream.write_all(head.as_bytes()).await?;
+        if !reply.head_only && !reply.body.is_empty() {
+            stream.write_all(&reply.body).await?;
+        }
+        stream.shutdown().await
+    };
+    match tokio::time::timeout(WRITE_TIMEOUT, write).await {
+        Ok(res) => res,
+        Err(_) => Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "timed out writing CalDAV response",
+        )),
     }
-    stream.shutdown().await
 }
 
 async fn handle_connection<H: Host>(
@@ -260,9 +290,9 @@ async fn handle_connection<H: Host>(
                 extra_headers: vec![
                     (
                         "Allow".into(),
-                        "OPTIONS, GET, HEAD, PROPFIND, REPORT, PUT, DELETE".into(),
+                        "OPTIONS, GET, HEAD, PROPFIND, REPORT".into(),
                     ),
-                    ("DAV".into(), "1, 2, 3, calendar-access".into()),
+                    ("DAV".into(), "1, calendar-access".into()),
                 ],
                 body: Vec::new(),
                 head_only: false,
@@ -271,7 +301,25 @@ async fn handle_connection<H: Host>(
         .await;
     }
 
-    // Drain body for methods that carry payloads (XML or iCalendar) so 403/405 closes with FIN.
+    // Authenticate before reading any request body so unauthenticated callers cannot tie up
+    // buffers or hold sockets open across `BODY_TIMEOUT`.
+    let Some((_, password)) = &head.basic_auth else {
+        let mut stream = reader.into_inner();
+        return write_reply(
+            &mut stream,
+            HttpReply::auth_error(DavAuthError::Unauthorized),
+        )
+        .await;
+    };
+    let client = match broker.dav_authenticate(password).await {
+        Ok(c) => c,
+        Err(e) => {
+            let mut stream = reader.into_inner();
+            return write_reply(&mut stream, HttpReply::auth_error(e)).await;
+        }
+    };
+
+    // Drain body for authenticated methods that carry payloads (XML or iCalendar) so 403/405 closes with FIN.
     let body = if matches!(head.method.as_str(), "PROPFIND" | "REPORT" | "PUT") {
         match read_body(&mut reader, head.content_length).await? {
             Some(b) => b,
@@ -285,17 +333,6 @@ async fn handle_connection<H: Host>(
     };
 
     let mut stream = reader.into_inner();
-    let Some((_, password)) = &head.basic_auth else {
-        return write_reply(
-            &mut stream,
-            HttpReply::auth_error(DavAuthError::Unauthorized),
-        )
-        .await;
-    };
-    let client = match broker.dav_authenticate(password).await {
-        Ok(c) => c,
-        Err(e) => return write_reply(&mut stream, HttpReply::auth_error(e)).await,
-    };
 
     let route = dav_proto::route(&head.path);
     if route == Route::WellKnown && matches!(head.method.as_str(), "GET" | "HEAD" | "PROPFIND") {
@@ -493,7 +530,7 @@ async fn handle_propfind<H: Host>(
             return HttpReply::text(404, "Not Found", "Not found.");
         }
     }
-    multistatus_reply(dav_proto::multistatus_xml(&responses, None))
+    multistatus_reply(dav_proto::multistatus_xml(&responses))
 }
 
 async fn handle_report<H: Host>(
@@ -525,79 +562,78 @@ async fn handle_report<H: Host>(
     };
     let mut responses = Vec::new();
     let mut read_items = Vec::new();
-    let mut sync_token = None;
 
-    if report.kind == ReportKind::CalendarMultiget {
-        for raw_href in &report.hrefs {
-            let Some(decoded) = dav_proto::normalize_href_path(raw_href, port) else {
-                responses.push(DavResponse {
-                    href: raw_href.clone(),
-                    ok_props: Vec::new(),
-                    not_found_props: Vec::new(),
-                    status_only: Some("HTTP/1.1 404 Not Found"),
-                });
-                continue;
-            };
-            match dav_proto::route(&decoded) {
-                Route::Item {
-                    list: h_list,
-                    item: h_item,
-                } if h_list == dav_proto::list_slug(&list.guid) => {
-                    match find_reminder(broker, &list, &h_item).await {
-                        Ok(Some(rem)) => {
-                            let ics = dav_proto::render_reminder_vtodo(&rem);
-                            if include_data {
-                                read_items.push((rem.guid.clone(), rem.title.clone()));
+    match report.kind {
+        ReportKind::CalendarMultiget => {
+            for raw_href in &report.hrefs {
+                let Some(decoded) = dav_proto::normalize_href_path(raw_href, port) else {
+                    responses.push(DavResponse {
+                        href: raw_href.clone(),
+                        ok_props: Vec::new(),
+                        not_found_props: Vec::new(),
+                        status_only: Some("HTTP/1.1 404 Not Found"),
+                    });
+                    continue;
+                };
+                match dav_proto::route(&decoded) {
+                    Route::Item {
+                        list: h_list,
+                        item: h_item,
+                    } if h_list == dav_proto::list_slug(&list.guid) => {
+                        match find_reminder(broker, &list, &h_item).await {
+                            Ok(Some(rem)) => {
+                                let ics = dav_proto::render_reminder_vtodo(&rem);
+                                if include_data {
+                                    read_items.push((rem.guid.clone(), rem.title.clone()));
+                                }
+                                responses.push(dav_proto::build_response(
+                                    &dav_proto::item_href(&list, &rem),
+                                    dav_proto::item_props(&rem, &ics, include_data),
+                                    &report.props,
+                                ));
                             }
-                            responses.push(dav_proto::build_response(
-                                &dav_proto::item_href(&list, &rem),
-                                dav_proto::item_props(&rem, &ics, include_data),
-                                &report.props,
-                            ));
+                            Ok(None) => responses.push(DavResponse {
+                                href: raw_href.clone(),
+                                ok_props: Vec::new(),
+                                not_found_props: Vec::new(),
+                                status_only: Some("HTTP/1.1 404 Not Found"),
+                            }),
+                            Err(e) => return HttpReply::auth_error(e),
                         }
-                        Ok(None) => responses.push(DavResponse {
-                            href: raw_href.clone(),
-                            ok_props: Vec::new(),
-                            not_found_props: Vec::new(),
-                            status_only: Some("HTTP/1.1 404 Not Found"),
-                        }),
-                        Err(e) => return HttpReply::auth_error(e),
                     }
+                    _ => responses.push(DavResponse {
+                        href: raw_href.clone(),
+                        ok_props: Vec::new(),
+                        not_found_props: Vec::new(),
+                        status_only: Some("HTTP/1.1 404 Not Found"),
+                    }),
                 }
-                _ => responses.push(DavResponse {
-                    href: raw_href.clone(),
-                    ok_props: Vec::new(),
-                    not_found_props: Vec::new(),
-                    status_only: Some("HTTP/1.1 404 Not Found"),
-                }),
             }
         }
-    } else {
-        let rems = match broker.dav_read_reminders(list.guid.clone()).await {
-            Ok(r) => r,
-            Err(e) => return HttpReply::auth_error(e),
-        };
-        if report.kind == ReportKind::SyncCollection {
-            sync_token = Some(format!("data:,{}", dav_proto::collection_ctag(&rems)));
-        }
-        for rem in &rems {
-            let ics = dav_proto::render_reminder_vtodo(rem);
-            if include_data {
-                read_items.push((rem.guid.clone(), rem.title.clone()));
+        ReportKind::CalendarQuery => {
+            let rems = match broker.dav_read_reminders(list.guid.clone()).await {
+                Ok(r) => r,
+                Err(e) => return HttpReply::auth_error(e),
+            };
+            for rem in &rems {
+                let ics = dav_proto::render_reminder_vtodo(rem);
+                if include_data {
+                    read_items.push((rem.guid.clone(), rem.title.clone()));
+                }
+                responses.push(dav_proto::build_response(
+                    &dav_proto::item_href(&list, rem),
+                    dav_proto::item_props(rem, &ics, include_data),
+                    &report.props,
+                ));
             }
-            responses.push(dav_proto::build_response(
-                &dav_proto::item_href(&list, rem),
-                dav_proto::item_props(rem, &ics, include_data),
-                &report.props,
-            ));
+        }
+        ReportKind::Other => {
+            return HttpReply::text(501, "Not Implemented", "Unsupported REPORT type.");
         }
     }
 
     broker.dav_record_read(client, read_items);
-    multistatus_reply(dav_proto::multistatus_xml(
-        &responses,
-        sync_token.as_deref(),
-    ))
+    multistatus_reply(dav_proto::multistatus_xml(&responses))
 }
 
 async fn handle_get<H: Host>(broker: &Arc<Broker<H>>, client: &Client, route: Route) -> HttpReply {
@@ -758,7 +794,15 @@ mod tests {
         // OPTIONS
         let (h, _) = send_dav(port, "OPTIONS", "/dav/", None, "", "").await;
         assert!(h.starts_with("HTTP/1.1 200 OK"), "{h}");
-        assert!(h.contains("calendar-access"), "{h}");
+        assert!(
+            h.contains("DAV: 1, calendar-access\r\n") || h.ends_with("DAV: 1, calendar-access"),
+            "{h}"
+        );
+        assert!(
+            h.contains("Allow: OPTIONS, GET, HEAD, PROPFIND, REPORT"),
+            "{h}"
+        );
+        assert!(!h.contains("PUT") && !h.contains("DELETE"), "{h}");
 
         // .well-known redirect
         let (h, _) = send_dav(
@@ -820,6 +864,23 @@ mod tests {
             !b.contains("Nextcloud") && !b.contains("quince:dav:"),
             "external DAV list must be excluded: {b}"
         );
+        assert!(
+            !b.contains("sync-token"),
+            "sync-token must not be advertised until incremental sync lands: {b}"
+        );
+
+        // sync-collection is refused with 501 rather than dumping the list without deletions.
+        let sc = r#"<d:sync-collection xmlns:d="DAV:"><d:sync-token/><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"#;
+        let (h, _) = send_dav(
+            port,
+            "REPORT",
+            "/dav/calendars/skykeep/ICLOUD-1/",
+            Some(&dav_key),
+            &origin,
+            sc,
+        )
+        .await;
+        assert!(h.starts_with("HTTP/1.1 501"), "{h}");
 
         // Thunderbird's parallel discovery PUT /dav/ probe returns 405 rather than recording a denied write.
         let (h, _) = send_dav(port, "PUT", "/dav/", Some(&dav_key), &origin, "").await;
@@ -1026,5 +1087,92 @@ mod tests {
         let rebound = DavServer::bind(Arc::clone(&broker), port).unwrap();
         assert_eq!(rebound.port(), port);
         rebound.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn auth_precedes_body_read_off_polls_do_not_pause_and_shutdown_aborts_inflight() {
+        let (lib, dav_key, _mcp_key) = setup_library();
+        let broker = Broker::new(TestHost {
+            library: LibraryLock::new(lib, None),
+            paused: Mutex::new(Vec::new()),
+        });
+        let srv = DavServer::bind(Arc::clone(&broker), 0).unwrap();
+        let port = srv.port();
+
+        // Unauthenticated request claiming a 200 KiB body with zero body bytes sent must get 401
+        // immediately rather than blocking on BODY_TIMEOUT.
+        let unauth_slow = format!(
+            "PROPFIND /dav/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 200000\r\n\r\n"
+        );
+        let (h, _) = tokio::time::timeout(Duration::from_secs(2), send_raw(port, &unauth_slow))
+            .await
+            .expect("unauthenticated request must not wait for body");
+        assert!(h.starts_with("HTTP/1.1 401"), "{h}");
+
+        // With Reminders set to Off, repeated background polls return 403 without pausing the
+        // connection or spamming Activity.
+        let id = crate::broker::key_id(&dav_key).unwrap().to_string();
+        broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection_set_level(&id, "reminders", Level::Off)
+            .unwrap();
+        for i in 0..(TURNED_DOWN_LIMIT + 5) {
+            let (h, _) = send_dav(
+                port,
+                "PROPFIND",
+                "/dav/calendars/skykeep/",
+                Some(&dav_key),
+                "Depth: 1\r\n",
+                "",
+            )
+            .await;
+            assert!(h.starts_with("HTTP/1.1 403"), "poll {i}: {h}");
+        }
+        let stored = broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .connection(&id)
+            .unwrap()
+            .unwrap();
+        assert!(
+            stored.paused_at.is_none(),
+            "Off polls must not pause client"
+        );
+        let lines = broker
+            .host()
+            .library()
+            .lock()
+            .await
+            .activities(Some(&id), None, 20)
+            .unwrap();
+        assert!(
+            lines.is_empty(),
+            "Off polls must not write Activity lines: {lines:?}"
+        );
+
+        // Fill all connection slots with idle peers; an extra socket is dropped immediately, and
+        // shutdown() stops all in-flight handlers without waiting for HEAD_TIMEOUT.
+        let mut held = Vec::with_capacity(MAX_CONNECTIONS);
+        for _ in 0..MAX_CONNECTIONS {
+            held.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
+        }
+        // Let the accept loop acquire all permits.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let mut overflow = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let mut buf = Vec::new();
+        let read_res = tokio::time::timeout(Duration::from_secs(2), overflow.read_to_end(&mut buf))
+            .await
+            .expect("excess connection must be closed promptly");
+        assert!(read_res.is_ok() && buf.is_empty());
+
+        tokio::time::timeout(Duration::from_secs(2), srv.shutdown())
+            .await
+            .expect("shutdown must abort in-flight handlers promptly");
+        drop(held);
     }
 }

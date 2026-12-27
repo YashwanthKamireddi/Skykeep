@@ -105,7 +105,6 @@ pub enum PropRequest {
 pub enum ReportKind {
     CalendarQuery,
     CalendarMultiget,
-    SyncCollection,
     Other,
 }
 
@@ -455,7 +454,7 @@ pub fn parse_propfind(xml: &[u8]) -> Option<PropRequest> {
     }
 }
 
-/// Parse a `REPORT` XML body (`calendar-multiget`, `calendar-query`, `sync-collection`).
+/// Parse a `REPORT` XML body (`calendar-multiget`, `calendar-query`).
 #[must_use]
 pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
     if xml.iter().all(u8::is_ascii_whitespace) {
@@ -481,7 +480,6 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
                     kind = Some(match (ns.as_str(), local.as_str()) {
                         (NS_CALDAV, "calendar-query") => ReportKind::CalendarQuery,
                         (NS_CALDAV, "calendar-multiget") => ReportKind::CalendarMultiget,
-                        (NS_DAV, "sync-collection") => ReportKind::SyncCollection,
                         _ => ReportKind::Other,
                     });
                 } else if in_prop && depth == 3 {
@@ -549,11 +547,19 @@ pub fn parse_report(xml: &[u8]) -> Option<ReportRequest> {
     })
 }
 
-/// Escape XML text and attribute content.
+/// Control characters disallowed in XML 1.0 text and RFC 5545 `TEXT` values (keeps tab, LF, CR).
+fn is_disallowed_control(ch: char) -> bool {
+    matches!(ch as u32, 0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F | 0x7F)
+}
+
+/// Escape XML text and attribute content, stripping XML-disallowed control characters.
 #[must_use]
 pub fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
+        if is_disallowed_control(ch) {
+            continue;
+        }
         match ch {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
@@ -616,7 +622,7 @@ pub fn build_response(
 
 /// Render a `207 Multi-Status` XML body.
 #[must_use]
-pub fn multistatus_xml(responses: &[DavResponse], sync_token: Option<&str>) -> String {
+pub fn multistatus_xml(responses: &[DavResponse]) -> String {
     let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
          <d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" \
@@ -647,11 +653,6 @@ pub fn multistatus_xml(responses: &[DavResponse], sync_token: Option<&str>) -> S
             }
         }
         out.push_str("</d:response>");
-    }
-    if let Some(token) = sync_token {
-        out.push_str("<d:sync-token>");
-        out.push_str(&xml_escape(token));
-        out.push_str("</d:sync-token>");
     }
     out.push_str("</d:multistatus>");
     out
@@ -810,11 +811,6 @@ pub fn collection_props(list: &ReminderList, ctag: &str) -> Vec<(String, String,
             "getctag".into(),
             format!("<d:getctag>{}</d:getctag>", xml_escape(ctag)),
         ),
-        (
-            NS_DAV.into(),
-            "sync-token".into(),
-            format!("<d:sync-token>data:,{}</d:sync-token>", xml_escape(ctag)),
-        ),
     ];
     if let Some(colour) = list.colour.as_deref().filter(|c| !c.is_empty()) {
         props.push((
@@ -876,8 +872,6 @@ pub fn reminder_etag(rem: &Reminder) -> String {
         rem.priority,
         rem.flagged,
         rem.parent_guid,
-        rem.recur_frequency,
-        rem.recur_interval,
         rem.all_day,
         rem.timezone,
         rem.etag,
@@ -917,12 +911,15 @@ pub fn collection_ctag(reminders: &[Reminder]) -> String {
     hex
 }
 
-/// Escape an iCalendar TEXT value (RFC 5545 §3.3.11).
+/// Escape an iCalendar TEXT value (RFC 5545 §3.3.11), stripping disallowed control characters.
 #[must_use]
 pub fn ical_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars().peekable();
     while let Some(ch) = chars.next() {
+        if is_disallowed_control(ch) {
+            continue;
+        }
         match ch {
             '\\' => out.push_str("\\\\"),
             '\r' => {
@@ -983,7 +980,6 @@ pub fn render_reminder_vtodo(rem: &Reminder) -> String {
         "BEGIN:VTODO".to_string(),
         format!("UID:{}", ical_escape(reminder_slug(&rem.guid))),
         format!("DTSTAMP:{}", utc_ical(stamp_at)),
-        format!("LAST-MODIFIED:{}", utc_ical(stamp_at)),
         format!("SUMMARY:{}", ical_escape(&rem.title)),
     ];
     if let Some(notes) = rem.notes.as_deref().filter(|n| !n.is_empty()) {
@@ -1018,20 +1014,9 @@ pub fn render_reminder_vtodo(rem: &Reminder) -> String {
             ical_escape(reminder_slug(parent))
         ));
     }
-    if let Some(freq) = rem.recur_frequency.and_then(|f| match f {
-        0 => Some("DAILY"),
-        1 => Some("WEEKLY"),
-        2 => Some("MONTHLY"),
-        3 => Some("YEARLY"),
-        _ => None,
-    }) {
-        let interval = rem.recur_interval.unwrap_or(1).max(1);
-        if interval == 1 {
-            lines.push(format!("RRULE:FREQ={freq}"));
-        } else {
-            lines.push(format!("RRULE:FREQ={freq};INTERVAL={interval}"));
-        }
-    }
+    // Serve only the current due occurrence: the library stores coarse frequency/interval
+    // separately from full recurrence rules (weekdays, end dates), so emitting RRULE here
+    // would misrepresent bounded or weekday-specific repeats as repeating forever.
     lines.push("END:VTODO".to_string());
     lines.push("END:VCALENDAR".to_string());
     let mut out = String::new();
@@ -1233,10 +1218,50 @@ mod tests {
         assert!(ics.contains("PRIORITY:1\r\n"));
         assert!(ics.contains("X-APPLE-FLAGGED:TRUE\r\n"));
         assert!(ics.contains("RELATED-TO;RELTYPE=PARENT:PARENT-1\r\n"));
-        assert!(ics.contains("RRULE:FREQ=WEEKLY;INTERVAL=2\r\n"));
+        assert!(
+            !ics.contains("RRULE:"),
+            "must not emit approximate RRULE: {ics}"
+        );
+        assert!(
+            !ics.contains("LAST-MODIFIED:"),
+            "must not emit synthetic LAST-MODIFIED: {ics}"
+        );
         assert!(ics.contains("DESCRIPTION:第一行\\n第二行\r\n"));
         for line in ics.split("\r\n") {
             assert!(line.len() <= 75, "folded line exceeds 75 bytes: {line:?}");
+        }
+    }
+
+    #[test]
+    fn strips_disallowed_control_characters_while_keeping_tabs_and_newlines() {
+        let raw = "a\0b\u{0007}c\u{0008}d\te\nf\u{000B}g\u{000C}h\u{001F}i\u{007F}j";
+        assert_eq!(xml_escape(raw), "abcd\te\nfghij");
+        assert_eq!(ical_escape(raw), "abcd\te\\nfghij");
+
+        let rem = Reminder {
+            guid: "Reminder/CTRL-1".into(),
+            list_guid: "List/LIST-1".into(),
+            title: "Call\u{000B}desk\tnow".into(),
+            notes: Some("Line 1\u{0000}\nLine\u{000C}2\u{001F}".into()),
+            ..Default::default()
+        };
+        let ics = render_reminder_vtodo(&rem);
+        assert!(ics.contains("SUMMARY:Calldesk\tnow\r\n"), "{ics}");
+        assert!(ics.contains("DESCRIPTION:Line 1\\nLine2\r\n"), "{ics}");
+        let resp = build_response(
+            "/dav/calendars/skykeep/LIST-1/CTRL-1.ics",
+            item_props(&rem, &ics, true),
+            &PropRequest::AllProp,
+        );
+        let xml = multistatus_xml(&[resp]);
+        assert!(!xml.chars().any(is_disallowed_control));
+        let mut reader = NsReader::from_str(&xml);
+        loop {
+            match reader.read_resolved_event() {
+                Ok((_, Event::Eof)) => break,
+                Ok(_) => {}
+                Err(e) => panic!("multistatus XML must parse cleanly: {e}: {xml}"),
+            }
         }
     }
 
