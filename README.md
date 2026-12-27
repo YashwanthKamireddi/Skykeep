@@ -6,6 +6,8 @@
 
 <p align="center"><strong>Your iPhone's iCloud, on Windows, Linux and Android.</strong><br>Apple Notes, Reminders, Calendar, Contacts, iCloud Drive and iCloud Photos as native apps, kept on your device and synced both ways with your iPhone, iPad and Mac.</p>
 
+<p align="center"><strong>English</strong> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
+
 <p align="center">
   <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Built with Rust"></a>
   <a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest"><img src="https://img.shields.io/github/v/release/YashwanthKamireddi/Skykeep?style=flat-square&labelColor=1c1c1e&color=2f9bff&label=release" alt="Latest release"></a>

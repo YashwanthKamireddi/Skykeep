@@ -24,6 +24,8 @@ docs/theme\.schema\.json
 docs/themes/.*\.json
 (\.gitignore|\.gitleaks\.toml|\.gitleaksignore)
 (ARCHITECTURE|README|PRIVACY|CODE_SIGNING_POLICY)\.md
+# The README in the app's languages that have one.
+README\.(es|de|zh-CN|zh-TW)\.md
 LICENSE
 (Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|about\.toml|deny\.toml)
 (package\.json|package-lock\.json|tsconfig\.json|vite\.config\.ts|index\.html|knip\.json|\.oxlintrc\.json)
