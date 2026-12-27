@@ -936,7 +936,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         // refused until then; a wrong one said so. Every lock and unlock is noted.
         case "photos_unlock_hidden":
           (window.__hiddenCalls ??= []).push("unlock");
-          if (args.password !== "right") throw "That password isn't right.";
+          if (args.password !== "right") throw { kind: "unknown", detail: "That password isn't right." };
           window.__hiddenOpen = true;
           return null;
         case "photos_lock_hidden": (window.__hiddenCalls ??= []).push("lock"); window.__hiddenOpen = false; return null;
@@ -1400,7 +1400,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
         case "account_refresh":
           window.__accountRefreshes = (window.__accountRefreshes ?? 0) + 1;
           if (window.__termsAfterRefresh !== undefined) window.__termsNeeded = window.__termsAfterRefresh;
-          return { name: "Asha Rao", email: "asha@example.com", photoContact: null, webAccessAllowed: true, dataProtection: false, termsUpdateNeeded: Boolean(window.__termsNeeded), repairNeeded: Boolean(window.__repairNeeded) };
+          return { name: "Asha Rao", email: "asha@example.com", photoContact: null, webAccessAllowed: window.__webAccess ?? true, dataProtection: false, termsUpdateNeeded: Boolean(window.__termsNeeded), repairNeeded: Boolean(window.__repairNeeded) };
         // Advanced Data Protection's approval: nothing waits on one unless a test says so
         // (`window.__dataAccess`); asking again counts, and answers what the test set next.
         case "data_access_status": return window.__dataAccess ?? { state: "open", services: [], problem: null };

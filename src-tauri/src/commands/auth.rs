@@ -370,7 +370,7 @@ fn said(e: quince_auth::Error) -> Problem {
 /// The kind of a sign-in step's error. The ones a person meets most have their own words in
 /// every language; the rarer ones (an account Apple wants repaired, a region move) say what to
 /// do in a sentence only the English has, and go as that.
-fn sign_in_problem(e: &quince_auth::Error) -> Problem {
+pub(crate) fn sign_in_problem(e: &quince_auth::Error) -> Problem {
     use quince_auth::Error as E;
     let kind = match e {
         E::BadCredentials => Kind::BadCredentials,
@@ -391,7 +391,7 @@ fn sign_in_problem(e: &quince_auth::Error) -> Problem {
 
 /// What a command that reaches the sign-in screens fails with: a [`Problem`], which the window
 /// says in the reader's language (`messageOf`).
-type SignInResult<T> = Result<T, Problem>;
+pub(crate) type SignInResult<T> = Result<T, Problem>;
 
 /// The client held for a step that changes whose session this is: a sign-in, a code, a
 /// sign-out, a resume. Taken after the session's look lock ([`Client::looking`]), so a look

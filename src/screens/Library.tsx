@@ -501,6 +501,18 @@ export function Library({
     };
   }, [services]);
 
+  // Asking Apple again, once the person has done what a page below says.
+  const tryAgain = (
+    <>
+      <p className="device-approval-status" role="status" aria-live="polite">
+        <span>{checkError ?? (checking ? t("library.checkingWithApple") : "")}</span>
+      </p>
+      <button className="primary" onClick={checkAgain} disabled={checking}>
+        {t("library.tryAgain")}
+      </button>
+    </>
+  );
+
   // Apple waiting on something at icloud.com (new terms, an account to finish): every service
   // fails until then, so an app's window says so in its place, and Skykeep's window above its
   // page. One plain answer, with where to do it.
@@ -516,12 +528,7 @@ export function Library({
     <p>
       {rich(t(atIcloud === "terms" ? "library.signinBrowserActionTerms" : "library.signinBrowserAction"))}
     </p>
-    <p className="device-approval-status" role="status" aria-live="polite">
-      <span>{checkError ?? (checking ? t("library.checkingWithApple") : "")}</span>
-    </p>
-    <button className="primary" onClick={checkAgain} disabled={checking}>
-      {t("library.tryAgain")}
-    </button>
+    {tryAgain}
   </div>
     ) : null;
 
@@ -576,6 +583,7 @@ export function Library({
               <p>
                 {rich(t("library.webAccessOffDesc2"))}
               </p>
+              {tryAgain}
             </div>
           ) : (
             <>

@@ -2695,9 +2695,12 @@ export function RemindersView() {
         <header className="pane-head rx-head">
           <PaneTitle
             count={
-              smartKind === "completed" && !searching
-                ? t("reminders.completedCount", { count: items.length - outstanding })
-                : t(`reminders.count${plural(outstanding)}`, { count: outstanding })
+              // Its line is kept until the first read answers, so nothing moves when it comes.
+              itemsIn === 0
+                ? "\u00a0"
+                : smartKind === "completed" && !searching
+                  ? t("reminders.completedCount", { count: items.length - outstanding })
+                  : t(`reminders.count${plural(outstanding)}`, { count: outstanding })
             }
           >
             {searching ? t("reminders.resultsFor", { query: query.trim() }) : heading}
@@ -2988,7 +2991,7 @@ export function RemindersView() {
           )
         )}
 
-        {loaded && items.length === 0 && !error && lists.length > 0 && (
+        {itemsIn > 0 && items.length === 0 && !error && lists.length > 0 && (
           <EmptyState
             className="rx-empty"
             title={searching ? t("empty.noResults") : smartKind === "completed" && !inList ? t("reminders.noCompleted") : t("reminders.noReminders")}

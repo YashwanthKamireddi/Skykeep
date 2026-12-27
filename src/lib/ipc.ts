@@ -1282,9 +1282,9 @@ const SAID: Record<string, Key> = {
 };
 
 export function messageOf(e: unknown): string {
-  // A command that names its trouble's kind (the sign-in steps) is said in the reader's language.
-  if (isProblem(e)) return problemText(e);
-  const said = typeof e === "string" ? e : e instanceof Error ? e.message : null;
+  // A command that names its trouble's kind (the sign-in steps) is said in the reader's language;
+  // one with no kind is its sentence, looked up below as any other.
+  const said = isProblem(e) ? problemText(e) : typeof e === "string" ? e : e instanceof Error ? e.message : null;
   if (said === null) return t("common.somethingWentWrong");
   const key = SAID[said];
   return key ? t(key) : said;

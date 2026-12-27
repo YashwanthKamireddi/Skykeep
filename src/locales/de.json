@@ -406,7 +406,7 @@
     "tryAgain": "Erneut versuchen",
     "webAccessOffTitle": "Deine iCloud-Daten sind vom Web abgeschirmt",
     "webAccessOffDesc1": "Dein Apple Account nutzt den erweiterten Datenschutz und „Auf iCloud-Daten im Web zugreifen“ ist ausgeschaltet. Deshalb lässt Apple keine App außerhalb deiner Geräte – auch Skykeep nicht – dein iCloud lesen.",
-    "webAccessOffDesc2": "Um Skykeep zu nutzen, schalte es ein: Öffne auf deinem iPhone <b>Einstellungen</b>, tippe auf deinen Namen, dann auf <b>iCloud</b>, und schalte <b>Auf iCloud-Daten im Web zugreifen</b> ein. Melde dich dann erneut bei Skykeep an.",
+    "webAccessOffDesc2": "Um Skykeep zu nutzen, schalte es ein: Öffne auf deinem iPhone <b>Einstellungen</b>, tippe auf deinen Namen, dann auf <b>iCloud</b>, und schalte <b>Auf iCloud-Daten im Web zugreifen</b> ein. Klicke dann auf „Erneut versuchen“.",
     "emptyServices": "Apple bietet diesem Account Erinnerungen, Notizen, iCloud Drive, Kalender und Kontakte noch nicht an.",
     "signinBrowserActionTerms": "Melde dich in deinem Browser bei <b>icloud.com</b> an, folge den Anweisungen und stimme den Bedingungen zu. Klicke dann auf „Erneut versuchen“."
   },

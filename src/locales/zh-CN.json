@@ -406,7 +406,7 @@
     "tryAgain": "重试",
     "webAccessOffTitle": "您的 iCloud 数据未在网页端启用",
     "webAccessOffDesc1": "您的 Apple 账户启用了“高级数据保护”，且已关闭“在网页端访问 iCloud 数据”。因此 Apple 不允许您设备以外的任何应用（包括 Skykeep）读取您的 iCloud 数据。",
-    "webAccessOffDesc2": "如要使用 Skykeep，请开启此功能：在 iPhone 上打开<b>“设置”</b>，轻点您的姓名，然后轻点<b>“iCloud”</b>，并开启<b>“在网页端访问 iCloud 数据”</b>。完成后重新登录 Skykeep。",
+    "webAccessOffDesc2": "如要使用 Skykeep，请开启此功能：在 iPhone 上打开<b>“设置”</b>，轻点您的姓名，然后轻点<b>“iCloud”</b>，并开启<b>“在网页端访问 iCloud 数据”</b>。然后点按“重试”。",
     "emptyServices": "Apple 尚未为此账户提供提醒事项、备忘录、iCloud 云盘、日历或通讯录服务。",
     "signinBrowserActionTerms": "请在浏览器中登录 <b>icloud.com</b> 并按提示操作，同意相应条款后，点按“重试”。"
   },

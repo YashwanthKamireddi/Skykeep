@@ -5,6 +5,7 @@
 //! app's state directory by size; after that the grid is drawn from disk. A link older than
 //! LINK_LIFE, or one this run never saw, is asked of Apple again before a fetch.
 
+use crate::commands::auth::{sign_in_problem, SignInResult};
 use crate::state::{Auth, Data, UiResult};
 use quince_core::photos::{Photo, View};
 use quince_icloud::photos::Links;
@@ -71,7 +72,10 @@ fn hidden_wait(wrong: u32) -> Duration {
 /// The Hidden album unlocked with the account's Apple ID password. Wrong: said so, and after a
 /// few, a wait before the next.
 #[tauri::command]
-pub async fn photos_unlock_hidden(password: String, auth: State<'_, Auth>) -> UiResult<()> {
+pub(crate) async fn photos_unlock_hidden(
+    password: String,
+    auth: State<'_, Auth>,
+) -> SignInResult<()> {
     let waiting = {
         let tries = HIDDEN_TRIES
             .lock()
@@ -81,11 +85,9 @@ pub async fn photos_unlock_hidden(password: String, auth: State<'_, Auth>) -> Ui
             .and_then(|until| until.checked_duration_since(Instant::now()))
     };
     if let Some(left) = waiting {
-        let s = left.as_secs().max(1);
-        return Err(format!(
-            "Too many tries. Try again in {s} second{}.",
-            if s == 1 { "" } else { "s" }
-        ));
+        return Err(sign_in_problem(&quince_auth::Error::CoolingDown {
+            seconds: left.as_secs().max(1),
+        }));
     }
     let right = auth
         .client
@@ -93,7 +95,7 @@ pub async fn photos_unlock_hidden(password: String, auth: State<'_, Auth>) -> Ui
         .await
         .check_password(&password)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| sign_in_problem(&e))?;
     let mut tries = HIDDEN_TRIES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
