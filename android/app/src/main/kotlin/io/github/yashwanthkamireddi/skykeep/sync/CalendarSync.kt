@@ -63,9 +63,46 @@ object CalendarSync {
    */
   private const val FORMAT = "4"
 
-  /** The span read: a month back and a year ahead, both days included, in the phone's zone. */
+  /**
+   * The span every sync reads: a month back and a year ahead, both days included, in the phone's
+   * zone. No wider: Apple answers 28 days at a time, two requests each, so this is already some
+   * thirty requests an hour, and a year more would double them for months rarely looked at. A
+   * month outside it is read when it is looked at ([readFar]).
+   */
   fun span(today: LocalDate = LocalDate.now()): Pair<String, String> =
     today.minusMonths(1).toString() to today.plusMonths(12).toString()
+
+  /** The days outside the span read since the last sync, and whose account's. */
+  private var far: Pair<Account, Set<LocalDate>>? = null
+
+  /** A sync ran: a month outside the span is read again when next looked at. */
+  fun forgetFar() = synchronized(this) { far = null }
+
+  /**
+   * The days from `from` to `to` outside the span and not read since the last sync, each run
+   * before and after the span read with `read` and written in as a sync writes the span: matched
+   * by Apple's id against every row, one changed here left alone, and only what began in the days
+   * read taken as gone. A failed read throws before anything is written.
+   */
+  fun readFar(cr: ContentResolver, account: Account, from: LocalDate, to: LocalDate, today: LocalDate = LocalDate.now(), read: (String, String) -> CalendarWindow) {
+    val (first, last) = span(today).let { (a, b) -> LocalDate.parse(a) to LocalDate.parse(b) }
+    val had = synchronized(this) { far?.takeIf { it.first == account }?.second.orEmpty() }
+    val missing = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.filter { (it < first || it > last) && it !in had }.toList()
+    for (run in missing.partition { it < first }.toList()) {
+      if (run.isEmpty()) continue
+      val (start, end) = run.first().toString() to run.last().toString()
+      sync(cr, account, read(start, end), start, end, confirmed = false)
+      synchronized(this) { far = account to (far?.takeIf { it.first == account }?.second.orEmpty() + run) }
+    }
+  }
+
+  /** Whether a change made on this phone waits to be sent. */
+  fun waiting(cr: ContentResolver, account: Account): Boolean =
+    cr.query(
+      Events.CONTENT_URI.asAdapter(account), arrayOf(Events._ID),
+      "${Events.ACCOUNT_TYPE}=? AND ${Events.ACCOUNT_NAME}=? AND (${Events.DIRTY}=1 OR ${Events.DELETED}=1)",
+      arrayOf(account.type, account.name), null,
+    )?.use { it.count > 0 } ?: false
 
   private fun Uri.asAdapter(a: Account) = buildUpon()
     .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")

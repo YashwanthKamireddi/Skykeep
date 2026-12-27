@@ -290,7 +290,8 @@ impl Account {
         })
     }
 
-    /// Open reminders due from `from` to `to` (Unix seconds): what the phone sets alerts for.
+    /// The reminders due from `from` up to `to` (Unix seconds), done ones among them: what the
+    /// phone sets alerts for, and what Calendar draws.
     pub fn reminders_due_between(&self, from: i64, to: i64) -> Result<Vec<RItem>, EngineError> {
         self.with_library(|l| {
             Ok(l.reminders_due_between(from, to)?

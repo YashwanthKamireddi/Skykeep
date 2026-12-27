@@ -14,6 +14,7 @@ import android.os.IBinder
 import io.github.yashwanthkamireddi.skykeep.R
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Skykeep's account as Android's account system sees it. Accounts are added by the app after
@@ -97,6 +98,7 @@ internal fun calendarPass(context: Context, engine: uniffi.quince_mobile.Account
   val (sent, kept) = CalendarSync.send(context.contentResolver, a, confirmed, context.resources) { engine.calendarSend(it) }
   val window = engine.calendarWindow(from, to, tz)
   val done = CalendarSync.sync(context.contentResolver, a, window, from, to, confirmed, kept)
+  CalendarSync.forgetFar()
   val said = buildList {
     add(context.getString(R.string.sync_calendars_events, context.count(R.plurals.sync_calendars, done.calendars), context.count(R.plurals.sync_events, window.events.size)))
     add(context.getString(R.string.sync_changes, done.added, done.updated, done.removed))
@@ -112,6 +114,32 @@ internal fun calendarPass(context: Context, engine: uniffi.quince_mobile.Account
   // Apple busy or unreachable, or the session gone: tried again later, backing off.
   Outcome.record(context, authority, false, x.reason(context.getString(R.string.sync_calendar_unreadable)))
   Pass.Again
+}
+
+/**
+ * The days outside the synced span a person is looking at, read into the phone's Calendar
+ * ([CalendarSync.readFar]) in Calendar's own lane, so never beside a sync: an event sent between
+ * this read and its writing would be missing from it, and be taken as gone. False when they
+ * couldn't be read: signed out, offline, Calendar switched off or its access not given.
+ */
+internal fun calendarFar(context: Context, engine: uniffi.quince_mobile.AccountInterface, from: java.time.LocalDate, to: java.time.LocalDate): Boolean {
+  val authority = android.provider.CalendarContract.AUTHORITY
+  val a = currentAccount(context) ?: return false
+  if (!permitted(context, authority) || !android.content.ContentResolver.getSyncAutomatically(a, authority)) return false
+  if (!syncsFor(context, engine, a) || SessionEnded.ended(context, engine.accountTag() ?: return false)) return false
+  val cr = context.contentResolver
+  return runBlocking {
+    SyncWork.lane(authority).withLock {
+      CalendarSync.readFar(cr, a, from, to) { start, end ->
+        check(engine.ensureSession() == uniffi.quince_mobile.SessionState.ALIVE) { "no session" }
+        // Changes made here first, as every sync sends before it reads: read before "All Future
+        // Events" was deleted in iCloud, its later occurrences came back here.
+        if (CalendarSync.waiting(cr, a)) check(calendarPass(context, engine, a, authority) == Pass.Done) { "changes still to send" }
+        engine.calendarWindow(start, end, java.util.TimeZone.getDefault().id)
+      }
+    }
+    true
+  }
 }
 
 /**
