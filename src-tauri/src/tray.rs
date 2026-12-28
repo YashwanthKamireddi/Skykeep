@@ -6,7 +6,7 @@ use crate::windows::show_window;
 #[cfg(target_os = "linux")]
 use crate::{bus, login};
 #[cfg(not(target_os = "linux"))]
-use crate::{phone, words};
+use crate::words;
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "linux")]
