@@ -396,10 +396,13 @@ const clocks = new Map<string, Intl.DateTimeFormat>();
 function clockIn(zone: string): Intl.DateTimeFormat {
   let f = clocks.get(zone);
   if (!f) {
-    f = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone, hourCycle: "h23",
-      year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric",
-    });
+    const shown = { hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" } as const;
+    try {
+      f = new Intl.DateTimeFormat("en-US", { ...shown, timeZone: zone });
+    } catch {
+      // "Floating", or a zone no database knows: this computer's clock, as the backend reads it.
+      f = new Intl.DateTimeFormat("en-US", shown);
+    }
     clocks.set(zone, f);
   }
   return f;
