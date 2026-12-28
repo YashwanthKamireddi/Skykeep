@@ -69,7 +69,6 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
   )
   private val noteItems = listOf(
     NItem("n1", "f-travel", "Lisbon in spring", "Tram 28 early, before the crowds. Pastéis at Manteigaria.", epoch(0, 8, 12), true, false),
-    NItem("n-rtl", "f-trips-rtl", "رحلة الربيع", "حجز الفندق (3 ليال)", epoch(80), false, false),
     NItem("n2", "f-recipes", "Weeknight dal", "Red lentils, cumin, ginger, a squeeze of lime at the end", epoch(0, 7, 30), false, false),
     NItem("n3", "f-work", "Quarterly review", "Wins, misses, what we change next quarter", epoch(1), false, false),
     NItem("n4", "f-work", "Interview questions", "Tell me about a decision you reversed", epoch(3), false, false),
