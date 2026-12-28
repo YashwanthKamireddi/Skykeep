@@ -33,6 +33,8 @@ pub enum Command {
     Act { key: u64, action: Action },
     /// Find an iPhone and pair it.
     Pair,
+    /// The code shown is the one on the iPhone: pair with it.
+    ConfirmPair,
     /// Stop looking for one to pair.
     CancelPair,
     /// Play, pause, next… on the iPhone's player (Apple Media Service).
