@@ -44,6 +44,7 @@
     <string name="action_ok">OK</string>
     <string name="action_allow">Allow</string>
     <string name="action_share">Share</string>
+    <string name="action_copy">Copy</string>
     <string name="action_rename">Rename</string>
     <string name="action_sync_now">Sync Now</string>
     <string name="settings">Settings</string>
@@ -850,6 +851,7 @@
     <string name="calendar_from_to">from %1$s to %2$s</string>
     <string name="calendar_no_events">No Events</string>
     <string name="calendar_none">No Calendars</string>
+    <string name="calendar_not_saved">This event couldn\'t be saved.</string>
     <string name="contacts_add_phone">add phone</string>
     <string name="contacts_add_email">add email</string>
     <string name="contacts_add_url">add URL</string>
@@ -863,6 +865,18 @@
     <string name="contacts_lists">Lists</string>
     <string name="contacts_no_results">No Results</string>
     <string name="contacts_none">No Contacts</string>
+    <string name="contacts_prefix">Prefix</string>
+    <string name="contacts_middle">Middle name</string>
+    <string name="contacts_suffix">Suffix</string>
+    <string name="contacts_nickname">nickname</string>
+    <string name="contacts_job">Job title</string>
+    <string name="contacts_department">Department</string>
+    <string name="contacts_add_field">add field</string>
+    <string name="contacts_custom">Custom</string>
+    <string name="contacts_label">Label</string>
+    <string name="contacts_edit">Edit Contact</string>
+    <string name="contacts_share">Share Contact</string>
+    <string name="contacts_not_saved">This contact couldn\'t be saved.</string>
     <string name="edit_discard">Discard Changes</string>
     <string name="edit_keep">Keep Editing</string>
     <string name="edit_discard_question">Discard your changes?</string>

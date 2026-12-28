@@ -62,8 +62,10 @@ sealed interface Key : NavKey {
 
   /** Contacts: everyone, by name. */
   @Serializable data object ContactsHome : Key
-  /** A contact's card, by its row (`rawId` null: a new one, being made). `ask` keeps two new ones apart. */
-  @Serializable data class Contact(val rawId: Long?, val ask: Long = 0) : Key
+  /** A contact's card, by its row. */
+  @Serializable data class Contact(val rawId: Long) : Key
+  /** A card being edited, or a new one (`rawId` null) going in the list [group] it was made from. `ask` keeps two new ones apart. */
+  @Serializable data class ContactEdit(val rawId: Long? = null, val group: Long? = null, val ask: Long = 0) : Key
 
   /** iCloud Drive's top. */
   @Serializable data object DriveHome : Key
@@ -114,6 +116,6 @@ internal fun Key.app(): Palette.App? = when (this) {
   Key.PhotosHome, Key.PhotosCollections, is Key.PhotosPlace -> Palette.App.Photos
   Key.DriveHome, is Key.DriveFolder -> Palette.App.Drive
   Key.CalendarHome, is Key.CalendarEvent, is Key.EventEdit -> Palette.App.Calendar
-  Key.ContactsHome, is Key.Contact -> Palette.App.Contacts
+  Key.ContactsHome, is Key.Contact, is Key.ContactEdit -> Palette.App.Contacts
   else -> null
 }

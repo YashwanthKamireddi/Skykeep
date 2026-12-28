@@ -129,6 +129,13 @@ class Nav internal constructor(
       popped(key)
     }
   }
+  /** This page gives its place to another (a card just made, in place of its editor). */
+  fun become(to: Key) {
+    val at = stack.lastIndexOf(key)
+    if (at < 0) return
+    while (stack.size > at + 1) stack.removeAt(stack.lastIndex)
+    stack[at] = to
+  }
   /** Another tab shown, as it was left. */
   fun show(tab: Tab) = tabs(tab)
 
@@ -373,9 +380,9 @@ fun MainScreens(
           // gap: every list pads its end by it (TitledList, the photo grid, a note), so its last
           // row scrolls fully clear of the bar and nothing is ever left under it.
           val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-          // An event being made or changed takes the whole page, as Android's editors do: no tabs
-          // to leave by with it half written.
-          val editing = !searching && stacks.getValue(tab).lastOrNull() is Key.EventEdit
+          // An event or a card being made or changed takes the whole page, as Android's editors do:
+          // no tabs to leave by with it half written.
+          val editing = !searching && stacks.getValue(tab).lastOrNull().let { it is Key.EventEdit || it is Key.ContactEdit }
           val barSpace = if (full.value || wide) 0.dp else BAR_HEIGHT + BAR_MARGIN + nav + 8.dp
           // Contacts on a phone: its root's Back returns to where it was opened from.
           val offBar = if (!wide && tab == Tab.Contacts) ({ showTab(beforeContacts ?: Tab.Notes) }) else null
@@ -439,11 +446,11 @@ private fun Page(engine: AccountInterface, key: Key, nav: Nav) {
     Key.PhotosCollections -> PhotosCollectionsPage(engine, nav)
     Key.DriveHome, is Key.DriveFolder -> DrivePage(engine, key, nav)
     Key.CalendarHome, is Key.CalendarEvent -> CalendarPage(engine, key, nav)
-    // The bar is away while it is open; only this page takes its room, so the calendar under it
-    // is where it was when it closes.
-    is Key.EventEdit -> {
+    // The bar is away while one is open; only this page takes its room, so what is under it is
+    // where it was when it closes.
+    is Key.EventEdit, is Key.ContactEdit -> {
       val foot = if (LocalBottomBar.current > 0.dp) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-      CompositionLocalProvider(LocalBottomBar provides foot) { CalendarPage(engine, key, nav) }
+      CompositionLocalProvider(LocalBottomBar provides foot) { if (key is Key.ContactEdit) ContactsPage(key, nav) else CalendarPage(engine, key, nav) }
     }
     Key.ContactsHome, is Key.Contact -> ContactsPage(key, nav)
     Key.Account -> AccountPage(nav)

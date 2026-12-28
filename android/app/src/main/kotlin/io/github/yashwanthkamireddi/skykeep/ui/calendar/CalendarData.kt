@@ -24,6 +24,7 @@ import io.github.yashwanthkamireddi.skykeep.sync.EventExtras
 import io.github.yashwanthkamireddi.skykeep.sync.seriesOf
 import java.time.LocalDate
 import java.time.ZoneId
+import io.github.yashwanthkamireddi.skykeep.ui.sendChanges
 
 /** A calendar the Calendar tab can show: Skykeep's own ([ours]), or another of the phone's. */
 data class CalendarInfo(
@@ -268,6 +269,10 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
       .withValue(Events.SYNC_DATA6, EventExtras.parse(kept).then(extras).json()).build()
   }
 
+  /** Writes one change whole, and asks for it to go to iCloud now. */
+  private fun write(a: Account, ops: ArrayList<ContentProviderOperation>) =
+    cr.applyBatch(CalendarContract.AUTHORITY, ops).also { sendChanges(a, CalendarContract.AUTHORITY) }
+
   override fun create(f: EventForm): Long? {
     val a = account ?: return null
     val ops = ArrayList<ContentProviderOperation>()
@@ -279,7 +284,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     ops += ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(a))
       .withSelection("${Events._ID}=?", arrayOf("")).withSelectionBackReference(0, 0)
       .withValue(Events.SYNC_DATA6, EventExtras(alerts = f.alerts).json()).build()
-    val made = cr.applyBatch(CalendarContract.AUTHORITY, ops)
+    val made = write(a, ops)
     return made.firstOrNull()?.uri?.lastPathSegment?.toLongOrNull()
   }
 
@@ -310,7 +315,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
       ops += ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(a))
         .withSelection(laterOf(before), laterArgs(a, before)).withValues(later).build()
     }
-    cr.applyBatch(CalendarContract.AUTHORITY, ops)
+    write(a, ops)
   }
 
   /** The later occurrences of [e]'s series on this phone, and none of anything else. */
@@ -334,7 +339,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     // The later occurrences go from the phone at once, as the sync's own removal (iCloud's
     // delete of the series' rest covers them); should iCloud refuse, the next read brings them back.
     if (future) ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(a)).withSelection(laterOf(e), laterArgs(a, e)).build()
-    cr.applyBatch(CalendarContract.AUTHORITY, ops)
+    write(a, ops)
   }
 
   override fun show(c: CalendarInfo, shown: Boolean) {

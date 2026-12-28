@@ -34,6 +34,7 @@
     <string name="action_ok">好</string>
     <string name="action_allow">允許</string>
     <string name="action_share">分享</string>
+    <string name="action_copy">拷貝</string>
     <string name="action_rename">重新命名</string>
     <string name="action_sync_now">立即同步</string>
     <string name="settings">設定</string>
@@ -733,6 +734,7 @@
     <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">沒有行程</string>
     <string name="calendar_none">沒有行事曆</string>
+    <string name="calendar_not_saved">無法儲存此行程。</string>
     <string name="contacts_add_phone">加入電話</string>
     <string name="contacts_add_email">加入電子郵件</string>
     <string name="contacts_add_url">加入 URL</string>
@@ -746,6 +748,18 @@
     <string name="contacts_lists">列表</string>
     <string name="contacts_no_results">沒有結果</string>
     <string name="contacts_none">沒有聯絡人</string>
+    <string name="contacts_prefix">字首</string>
+    <string name="contacts_middle">中間名</string>
+    <string name="contacts_suffix">字尾</string>
+    <string name="contacts_nickname">暱稱</string>
+    <string name="contacts_job">職稱</string>
+    <string name="contacts_department">部門</string>
+    <string name="contacts_add_field">加入欄位</string>
+    <string name="contacts_custom">自訂</string>
+    <string name="contacts_label">標籤</string>
+    <string name="contacts_edit">編輯聯絡人</string>
+    <string name="contacts_share">分享聯絡人</string>
+    <string name="contacts_not_saved">無法儲存此聯絡人。</string>
     <string name="edit_discard">放棄變更</string>
     <string name="edit_keep">繼續編輯</string>
     <string name="edit_discard_question">要放棄變更嗎？</string>

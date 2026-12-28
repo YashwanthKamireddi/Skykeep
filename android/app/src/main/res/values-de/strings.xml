@@ -34,6 +34,7 @@
     <string name="action_ok">OK</string>
     <string name="action_allow">Erlauben</string>
     <string name="action_share">Teilen</string>
+    <string name="action_copy">Kopieren</string>
     <string name="action_rename">Umbenennen</string>
     <string name="action_sync_now">Jetzt synchronisieren</string>
     <string name="settings">Einstellungen</string>
@@ -773,6 +774,7 @@
     <string name="calendar_from_to">von %1$s bis %2$s</string>
     <string name="calendar_no_events">Keine Ereignisse</string>
     <string name="calendar_none">Keine Kalender</string>
+    <string name="calendar_not_saved">Dieses Ereignis konnte nicht gesichert werden.</string>
     <string name="contacts_add_phone">Telefon hinzufügen</string>
     <string name="contacts_add_email">E-Mail hinzufügen</string>
     <string name="contacts_add_url">URL hinzufügen</string>
@@ -786,6 +788,18 @@
     <string name="contacts_lists">Listen</string>
     <string name="contacts_no_results">Keine Ergebnisse</string>
     <string name="contacts_none">Keine Kontakte</string>
+    <string name="contacts_prefix">Anrede</string>
+    <string name="contacts_middle">Zweiter Vorname</string>
+    <string name="contacts_suffix">Namenszusatz</string>
+    <string name="contacts_nickname">Spitzname</string>
+    <string name="contacts_job">Berufsbezeichnung</string>
+    <string name="contacts_department">Abteilung</string>
+    <string name="contacts_add_field">Feld hinzufügen</string>
+    <string name="contacts_custom">Eigenes</string>
+    <string name="contacts_label">Etikett</string>
+    <string name="contacts_edit">Kontakt bearbeiten</string>
+    <string name="contacts_share">Kontakt teilen</string>
+    <string name="contacts_not_saved">Dieser Kontakt konnte nicht gesichert werden.</string>
     <string name="edit_discard">Änderungen verwerfen</string>
     <string name="edit_keep">Weiter bearbeiten</string>
     <string name="edit_discard_question">Änderungen verwerfen?</string>

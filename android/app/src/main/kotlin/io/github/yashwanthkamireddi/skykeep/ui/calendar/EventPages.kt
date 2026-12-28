@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,8 @@ import io.github.yashwanthkamireddi.skykeep.ui.kit.BarText
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Chip
 import io.github.yashwanthkamireddi.skykeep.ui.kit.DayDialog
 import io.github.yashwanthkamireddi.skykeep.ui.kit.GroupLabel
+import io.github.yashwanthkamireddi.skykeep.ui.kit.GroupFooter
+import io.github.yashwanthkamireddi.skykeep.ui.kit.Tone
 import io.github.yashwanthkamireddi.skykeep.ui.kit.InsetGroup
 import io.github.yashwanthkamireddi.skykeep.ui.kit.ListRow
 import io.github.yashwanthkamireddi.skykeep.ui.kit.Loading
@@ -384,14 +387,16 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
   val scope = rememberCoroutineScope()
   var detail by remember { mutableStateOf<EventDetail?>(null) }
   var calendars by remember { mutableStateOf(emptyList<CalendarInfo>()) }
-  var form by remember { mutableStateOf<EventForm?>(null) }
-  var original by remember { mutableStateOf<EventForm?>(null) }
-  var repeat by remember { mutableStateOf(RepeatShown(RepeatChoice.Never, null)) }
-  var repeatKnown by remember { mutableStateOf(true) }
-  var alertsChanged by remember { mutableStateOf(false) }
-  var repeatChanged by remember { mutableStateOf(false) }
+  // What is typed stays through a rotation, and through Android closing Skykeep meanwhile.
+  var form by rememberSaveable { mutableStateOf<EventForm?>(null) }
+  var original by rememberSaveable { mutableStateOf<EventForm?>(null) }
+  var repeat by rememberSaveable { mutableStateOf(RepeatShown(RepeatChoice.Never, null)) }
+  var repeatKnown by rememberSaveable { mutableStateOf(true) }
+  var alertsChanged by rememberSaveable { mutableStateOf(false) }
+  var repeatChanged by rememberSaveable { mutableStateOf(false) }
   var pick by remember { mutableStateOf<String?>(null) }
   var asking by remember { mutableStateOf(false) }
+  var failed by remember { mutableStateOf(false) }
   var leaving by remember { mutableStateOf(false) }
   var deleting by remember { mutableStateOf(false) }
 
@@ -406,6 +411,8 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
     }
     calendars = cals.filter { it.writable }
     if (key.id != null && d == null) { nav.back(); return@LaunchedEffect }
+    detail = if (key.copy) null else d
+    if (form != null) return@LaunchedEffect
     val f = if (d == null) {
       val day = LocalDate.ofEpochDay(key.day)
       val (s, e) = key.from?.let { day.atStartOfDay().plusMinutes(it.toLong()) to day.atStartOfDay().plusMinutes((key.to ?: (it + 60)).toLong()) }
@@ -422,7 +429,7 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
       val calendar = if (key.copy && calendars.none { it.id == d.calendarId }) calendars.firstOrNull()?.id ?: -1 else d.calendarId
       EventForm(d.title, d.location.orEmpty(), d.allDay, s, e, calendar, d.rule, d.alerts, d.notes.orEmpty())
     }
-    detail = if (key.copy) null else d; form = f; original = f
+    form = f; original = f
   }
   // Apple's repeat and alerts for an iCloud event, shown unless changed meanwhile.
   val extras = rememberExtras(engine, detail)
@@ -443,16 +450,19 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
   fun save(s: Scope) {
     val now = form ?: return
     val done = now.fixed().copy(repeat = if (repeat.choice == RepeatChoice.Custom) detail?.rule else ruleOf(repeat.choice, repeat.until, now.allDay, zone))
+    failed = false
     scope.launch {
-      withContext(Dispatchers.IO) {
+      val saved = withContext(Dispatchers.IO) {
         runCatching {
           val d = detail
           if (d == null) {
-            source.create(done)
+            checkNotNull(source.create(done))
             context.getSharedPreferences("calendar", Context.MODE_PRIVATE).edit().putLong("last", done.calendarId).apply()
           } else source.update(d, done, s, alertsChanged, repeatChanged)
-        }
+        }.isSuccess
       }
+      // Not taken: the page stays, with everything typed.
+      if (!saved) { failed = true; return@launch }
       // A copy made goes back to the calendar, where it now is.
       if (key.copy) nav.backOut(2) else nav.back()
     }
@@ -490,6 +500,7 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
       Modifier.fillMaxSize().padding(inner).imePadding().verticalScroll(rememberScrollState()).padding(top = Space.x2, bottom = LocalBottomBar.current + Space.x8),
       verticalArrangement = Arrangement.spacedBy(Space.group - Space.x2),
     ) {
+      if (failed) GroupFooter(stringResource(R.string.calendar_not_saved), tone = Tone.Risk)
       InsetGroup {
         row { FormField(f.title, { v -> set { copy(title = v) } }, stringResource(R.string.calendar_title), MaterialTheme.typography.titleMedium, singleLine = true, focus = title) }
         row { FormField(f.location, { v -> set { copy(location = v) } }, stringResource(R.string.calendar_location), MaterialTheme.typography.bodyLarge, singleLine = true) }

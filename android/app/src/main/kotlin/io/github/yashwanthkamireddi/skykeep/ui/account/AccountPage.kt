@@ -50,6 +50,7 @@ import io.github.yashwanthkamireddi.skykeep.ui.AccountRow
 import io.github.yashwanthkamireddi.skykeep.ui.ProblemReport
 import io.github.yashwanthkamireddi.skykeep.ui.UpdateNotice
 import io.github.yashwanthkamireddi.skykeep.ui.setSyncSwitch
+import io.github.yashwanthkamireddi.skykeep.ui.kit.SwitchRow
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.shell.DataProtection
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
@@ -318,6 +319,16 @@ internal fun SyncSwitch(account: android.accounts.Account?, authority: String, o
     shown = v
     account?.let { setSyncSwitch(it, authority, v) }
   }, enabled = account != null)
+}
+
+/** [SyncSwitch] with its name, the whole row toggling. */
+@Composable
+internal fun SyncSwitchRow(title: String, account: android.accounts.Account?, authority: String, detail: String? = null) {
+  var shown by remember(account, authority) { mutableStateOf(account?.let { android.content.ContentResolver.getSyncAutomatically(it, authority) } ?: false) }
+  SwitchRow(title, shown, detail = detail, enabled = account != null) { v ->
+    shown = v
+    account?.let { setSyncSwitch(it, authority, v) }
+  }
 }
 
 /**

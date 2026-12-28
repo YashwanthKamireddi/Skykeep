@@ -3,6 +3,7 @@ package io.github.yashwanthkamireddi.skykeep.ui.calendar
 import android.provider.CalendarContract.Events
 import androidx.annotation.StringRes
 import io.github.yashwanthkamireddi.skykeep.R
+import java.io.Serializable
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -26,7 +27,7 @@ data class EventForm(
   val repeat: String?,
   val alerts: List<Int>,
   val notes: String,
-) {
+) : Serializable {
   /** An end before its start is moved to keep the event whole, as iOS moves it. */
   fun fixed(): EventForm = when {
     allDay && end.toLocalDate() < start.toLocalDate() -> copy(end = start)
@@ -88,7 +89,7 @@ enum class RepeatChoice(@StringRes val label: Int, val rule: String?) {
 }
 
 /** A rule as the editor shows it: its choice and the day it ends (End Repeat), if any. */
-data class RepeatShown(val choice: RepeatChoice, val until: LocalDate?)
+data class RepeatShown(val choice: RepeatChoice, val until: LocalDate?) : Serializable
 
 /** What an RRULE shows as: one of iOS's choices when it is exactly one, Custom otherwise. */
 fun repeatShown(rule: String?): RepeatShown {
