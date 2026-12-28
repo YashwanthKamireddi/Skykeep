@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { SERVICES, installStub, openScreen, openSettings } from "./stub.mjs";
+import { seedConnections } from "./connections-fixture.mjs";
 import { installDemo, photoLibrary } from "./readme-fixture.mjs";
 import { drawPictures } from "./readme-pictures.mjs";
 
@@ -121,7 +122,7 @@ const pictureFor = (p) => {
 };
 
 /** A window of the app on the demo library, at `scale`, in `scheme`. */
-async function open({ scheme = "light", scale = 2, width = WIN.width, height = WIN.height, screen = "library", cursor = false, storage = {} } = {}) {
+async function open({ scheme = "light", scale = 2, width = WIN.width, height = WIN.height, screen = "library", cursor = false, storage = {}, waiting = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: scheme,
     timezoneId: TZ, locale: "en-US", reducedMotion: "no-preference" });
   await ctx.clock.setFixedTime(NOW);
@@ -133,6 +134,7 @@ async function open({ scheme = "light", scale = 2, width = WIN.width, height = W
   await ctx.addInitScript(installStub, { screen, services: SERVICES, twoFactor: null, notesFixture: true, calendarFixture: true,
     remindersFixture: true, contactsFixture: true, driveFixture: true, demoFixture: true });
   await ctx.addInitScript((s) => { try { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); } catch {} }, storage);
+  if (waiting) await ctx.addInitScript(seedConnections, { lines: false, waiting });
   if (cursor) await ctx.addInitScript(fakeCursor);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log(`page error: ${e.message}`));
@@ -212,6 +214,11 @@ const SCENES = {
     await page.evaluate(() => { const s = document.querySelector(".px-scroll"); if (s) s.scrollTop = 0; });
     await settled(page, 1200);
   },
+  // Skykeep's window as an AI app asks to change something: the card is up by itself.
+  connections: async (page) => {
+    await page.getByRole("button", { name: "Allow", exact: true }).waitFor();
+    await page.waitForTimeout(900);
+  },
   settings: async (page) => {
     await openSettings(page);
     await page.waitForSelector(".settings");
@@ -278,12 +285,16 @@ const has = (cmd) => { try { execFileSync("sh", ["-c", `command -v ${cmd}`], { s
 // ---- Stills. Those in STORE are also the app stores' screenshots, Skykeep's own window first.
 const STORE = ["settings", "notes", "reminders", "calendar", "photos"];
 const stills = { notes: ["light", "dark"], reminders: ["light", "dark"], calendar: ["light", "dark"], contacts: ["light", "dark"],
-  drive: ["light", "dark"], photos: ["light", "dark"], settings: ["light"] };
+  drive: ["light", "dark"], photos: ["light", "dark"], connections: ["light", "dark"], settings: ["light"] };
+const ASKED = { id: 1, clientId: "c1", clientName: "Claude", service: "reminders", verb: "create", title: "Claude wants to add 3 reminders to Cabin Weekend",
+  action: { act: "reminderAdd", service: "reminders", verb: "create", count: 3, place: "Cabin Weekend" },
+  items: ["Firewood", "Marshmallows", "Board games"].map((title) => ({ title, detail: null, about: null, full: null })) };
 for (const [scene, schemes] of Object.entries(stills)) {
   if (!want(scene)) continue;
   for (const scheme of schemes) {
     // Skykeep's own window is shown whole: the launcher and the three cards under it.
-    const tall = scene === "settings" ? { height: 872 } : {};
+    // The card in a smaller window, or its words are too small to read in the README.
+    const tall = scene === "settings" ? { height: 872 } : scene === "connections" ? { width: 1000, height: 640, waiting: [ASKED] } : {};
     const { ctx, page } = await open({ scheme, ...tall, storage: { "quince.drive.view": "grid" } });
     await SCENES[scene](page);
     await unfocus(page);
