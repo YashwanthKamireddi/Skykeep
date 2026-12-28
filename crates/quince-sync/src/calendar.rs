@@ -488,7 +488,12 @@ pub fn queue_phone_save(l: &mut Library, save: EventSave) -> quince_core::Result
         Some((_, before))
             if before.event == save.event
                 && before.scope == save.scope
-                && (!save.repeat_changed || before.repeat == save.repeat) =>
+                // What isn't in the event's own row counts as much: an alert changed while an
+                // earlier save waited was dropped here, and never rang.
+                && (save.alerts.is_none() || before.alerts == save.alerts)
+                && (save.free.is_none() || before.free == save.free)
+                && (!save.repeat_changed
+                    || (before.repeat_changed && before.repeat == save.repeat)) =>
         {
             return Ok(false);
         }

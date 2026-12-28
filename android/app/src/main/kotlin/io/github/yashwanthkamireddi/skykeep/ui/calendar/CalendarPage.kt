@@ -221,7 +221,7 @@ private fun CalendarHome(source: CalendarSource, allowed: Boolean, nav: Nav) {
   }
   val shown = remember(calendars) { calendars.filter { it.shown }.map { it.id }.toSet() }
   val writable = remember(calendars) { calendars.filter { it.writable }.map { it.id }.toSet() }
-  var choosing by remember { mutableStateOf(false) }
+  var choosing by rememberSaveable { mutableStateOf(false) }
   var asking by remember { mutableStateOf<Move?>(null) }
   val opened = LocalOpenBeside.current
   fun open(o: Occurrence) = when (o.kind) {

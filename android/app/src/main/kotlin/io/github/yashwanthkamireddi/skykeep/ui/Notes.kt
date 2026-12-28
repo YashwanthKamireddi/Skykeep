@@ -157,7 +157,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
   // The library unreadable (cleared by the next read that works): shown apart from a refusal.
   var unreadable by remember { mutableStateOf<String?>(null) }
   var generation by remember { mutableIntStateOf(0) }
-  var newFolder by remember { mutableStateOf(false) }
+  var newFolder by rememberSaveable { mutableStateOf(false) }
   var renaming by remember { mutableStateOf<NFolder?>(null) }
   var dropping by remember { mutableStateOf<NFolder?>(null) }
   // A note's Move to Folder (its swipe or long-press menu), and one in Recently Deleted to delete for good.
@@ -1162,7 +1162,10 @@ internal fun NoteAttachmentView(id: String, engine: AccountInterface) {
       val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.share", file)
       val type = android.webkit.MimeTypeMap.getSingleton()
         .getMimeTypeFromExtension(a.name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
-      val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
+      // An app someone attached is offered to save or share, never opened (DriveFiles.isProgram).
+      val program = io.github.yashwanthkamireddi.skykeep.sync.DriveFiles.isProgram(a.name)
+      val view = (if (program) android.content.Intent(android.content.Intent.ACTION_SEND).setType(type).putExtra(android.content.Intent.EXTRA_STREAM, uri)
+      else android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type))
         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
       try {
         context.startActivity(android.content.Intent.createChooser(view, a.name).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

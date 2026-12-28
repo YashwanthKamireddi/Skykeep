@@ -62,6 +62,7 @@ private fun uriOf(context: Context, item: DItem) = DocumentsContract.buildDocume
  * to say when no app opens it.
  */
 internal fun openDriveFile(context: Context, item: DItem): String? {
+  if (DriveFiles.isProgram(item.name)) { shareDriveFile(context, item); return null }
   val view = Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(context, item), DriveFiles.mimeOf(item))
     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
   return try {

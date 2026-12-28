@@ -189,6 +189,11 @@ pub async fn poll(http: &Client, flow: &Flow) -> Result<Option<Granted>> {
 pub async fn revoke(http: &Client, server: &str, user: &str, password: &str) -> Result<()> {
     let server =
         Url::parse(server).map_err(|_| Error::Refused("That address can’t be read.".into()))?;
+    if !crate::caldav::safe_for_a_password(&server) {
+        return Err(Error::Refused(
+            "That server gives an address without encryption.".into(),
+        ));
+    }
     let response = http
         .delete(at(&server, "ocs/v2.php/core/apppassword")?)
         .basic_auth(user, Some(password))

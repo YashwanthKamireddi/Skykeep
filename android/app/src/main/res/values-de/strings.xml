@@ -409,6 +409,10 @@
     <item quantity="one">%1$d Objekt</item>
     <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="one">%1$d Objekt konnte nicht aus iCloud geladen werden</item>
+    <item quantity="other">%1$d Objekte konnten nicht aus iCloud geladen werden</item>
+    </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="one">%1$d Objekt hochgeladen</item>
     <item quantity="other">%1$d Objekte hochgeladen</item>

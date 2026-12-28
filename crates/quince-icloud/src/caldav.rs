@@ -358,6 +358,22 @@ impl Remote {
         }
     }
 
+    /// Every request that carries the password is made here, and none to an address where it could
+    /// be read on the way: the server itself names where its calendars are, and one behind a
+    /// misconfigured proxy named them with `http://`.
+    fn request(&self, verb: Method, url: &str) -> Result<reqwest::RequestBuilder> {
+        let safe = Url::parse(url).is_ok_and(|u| safe_for_a_password(&u));
+        if !safe {
+            return Err(Error::Refused(
+                "That server gives an address without encryption.".into(),
+            ));
+        }
+        Ok(self
+            .http
+            .request(verb, url)
+            .basic_auth(&self.user, Some(&self.password)))
+    }
+
     async fn raw(
         &self,
         verb: Method,
@@ -365,10 +381,7 @@ impl Remote {
         depth: Option<&'static str>,
         body: Option<String>,
     ) -> Result<Response> {
-        let mut r = self
-            .http
-            .request(verb, url)
-            .basic_auth(&self.user, Some(&self.password));
+        let mut r = self.request(verb, url)?;
         if let Some(d) = depth {
             r = r.header("Depth", d);
         }
@@ -589,9 +602,7 @@ impl Remote {
         header: (reqwest::header::HeaderName, HeaderValue),
     ) -> Result<()> {
         let response = self
-            .http
-            .put(url)
-            .basic_auth(&self.user, Some(&self.password))
+            .request(Method::PUT, url)?
             .header(CONTENT_TYPE, kind)
             .header(header.0, header.1)
             .body(ics.to_string())
@@ -624,10 +635,7 @@ impl Remote {
 
     /// An event's file gone, only if it is still the version `etag` names.
     pub async fn delete(&self, url: &str, etag: Option<&str>) -> Result<()> {
-        let mut r = self
-            .http
-            .delete(url)
-            .basic_auth(&self.user, Some(&self.password));
+        let mut r = self.request(Method::DELETE, url)?;
         if let Some(tag) = etag.and_then(|t| HeaderValue::from_str(t).ok()) {
             r = r.header(IF_MATCH, tag);
         }
@@ -1026,6 +1034,21 @@ mod tests {
     use super::*;
     use wiremock::matchers::{header, method as verb, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    /// A server that names its calendars with `http://` (a proxy set up wrongly) never gets the
+    /// password there: nothing is sent at all, by any request that would carry it.
+    #[tokio::test]
+    async fn the_password_never_goes_to_an_address_without_encryption() {
+        let remote = Remote::new(Client::new(), "ana", "secret");
+        let url = "http://cloud.example.com/dav/home/";
+        for sent in [
+            remote.collections(url).await.err(),
+            remote.create(url, "x").await.err(),
+            remote.delete(url, None).await.err(),
+        ] {
+            assert!(matches!(sent, Some(Error::Refused(_))), "{sent:?}");
+        }
+    }
 
     /// As a Nextcloud 30 lists a calendar home: a calendar, a task list, a read-only share, the
     /// scheduling inbox and the bin. Prefixes as Sabre writes them.

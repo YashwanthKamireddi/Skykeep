@@ -776,7 +776,11 @@ fn attachment_name(name: Option<&str>, id: &str) -> String {
     let clean: String = name
         .unwrap_or_default()
         .chars()
-        .filter(|c| !matches!(c, '/' | '\\' | '\0') && !c.is_control())
+        // Nor the marks that turn text round: `invoice<RLO>fdp.apk` read as a PDF's name.
+        .filter(|c| {
+            !matches!(c, '/' | '\\' | '\0' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                && !c.is_control()
+        })
         .collect();
     let clean = clean.trim().trim_start_matches('.').to_string();
     if clean.is_empty() {

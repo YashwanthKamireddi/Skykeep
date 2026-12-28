@@ -397,6 +397,9 @@
     <plurals name="photos_items">
     <item quantity="other">%1$d item</item>
     </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="other">%1$d item tidak dapat diambil dari iCloud</item>
+    </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="other">%1$d item diunggah</item>
     </plurals>

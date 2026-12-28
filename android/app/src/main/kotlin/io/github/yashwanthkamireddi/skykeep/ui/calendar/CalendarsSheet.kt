@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui.calendar
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,9 +73,6 @@ private val CALENDAR_COLOURS = listOf(
   0xFFA2845E.toInt() to R.string.reminders_colour_brown,
 )
 
-/** What the sheet shows in place of the list: a calendar's info, or a new one's. */
-private class Editing(val calendar: CalendarInfo?)
-
 /**
  * Calendars, as iPhone's sheet lists them: each with a check in its own colour while it is shown,
  * iCloud's own with an info button (its name, its colour, Delete Calendar) and Add Calendar under
@@ -83,9 +81,10 @@ private class Editing(val calendar: CalendarInfo?)
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun CalendarsSheet(source: CalendarSource, calendars: List<CalendarInfo>, onDismiss: () -> Unit, onShow: (CalendarInfo, Boolean) -> Unit) {
-  var editing by remember { mutableStateOf<Editing?>(null) }
+  // The calendar whose info is shown in place of the list, by its row; -1 for a new one.
+  var editing by rememberSaveable { mutableStateOf<Long?>(null) }
   SkySheet(onDismissRequest = onDismiss) {
-    editing?.let { e -> CalendarEditor(source, e.calendar, calendars.filter { it.ours }) { editing = null }; return@SkySheet }
+    editing?.let { e -> CalendarEditor(source, calendars.firstOrNull { it.id == e && it.ours }, calendars.filter { it.ours }) { editing = null }; return@SkySheet }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Space.x8)) {
       Text(
         stringResource(R.string.calendar_calendars), style = MaterialTheme.typography.titleLarge,
@@ -101,11 +100,11 @@ internal fun CalendarsSheet(source: CalendarSource, calendars: List<CalendarInfo
                 c.name, leading = { ShownMark(c.shown, Color(c.colour)) },
                 modifier = Modifier.weight(1f).toggleable(c.shown, role = Role.Checkbox) { onShow(c, it) },
               )
-              if (c.ours && c.writable) BarButton(R.drawable.ic_info, stringResource(R.string.calendar_edit_named, c.name), { editing = Editing(c) }, tint = MaterialTheme.colorScheme.primary)
+              if (c.ours && c.writable) BarButton(R.drawable.ic_info, stringResource(R.string.calendar_edit_named, c.name), { editing = c.id }, tint = MaterialTheme.colorScheme.primary)
             }
           }
           if (group.first().ours) row {
-            ListRow(stringResource(R.string.calendar_add_calendar), titleColor = MaterialTheme.colorScheme.primary, onClick = { editing = Editing(null) })
+            ListRow(stringResource(R.string.calendar_add_calendar), titleColor = MaterialTheme.colorScheme.primary, onClick = { editing = -1 })
           }
         }
       }
@@ -128,9 +127,9 @@ private fun ShownMark(on: Boolean, colour: Color) {
 private fun CalendarEditor(source: CalendarSource, c: CalendarInfo?, all: List<CalendarInfo>, onClose: () -> Unit) {
   val scope = rememberCoroutineScope()
   val used = remember { all.map { it.colour }.toSet() }
-  var name by remember { mutableStateOf(c?.name.orEmpty()) }
+  var name by rememberSaveable { mutableStateOf(c?.name.orEmpty()) }
   // A new one starts at the first colour no other has, as Apple gives it.
-  var colour by remember { mutableIntStateOf(c?.colour ?: CALENDAR_COLOURS.firstOrNull { it.first !in used }?.first ?: CALENDAR_COLOURS[0].first) }
+  var colour by rememberSaveable { mutableIntStateOf(c?.colour ?: CALENDAR_COLOURS.firstOrNull { it.first !in used }?.first ?: CALENDAR_COLOURS[0].first) }
   var busy by remember { mutableStateOf(false) }
   var trouble by remember { mutableStateOf<String?>(null) }
   var deleting by remember { mutableStateOf(false) }

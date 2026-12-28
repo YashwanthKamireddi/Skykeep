@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
       SkykeepTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           var engine by remember { mutableStateOf<Account?>(null) }
+          // Apple is waiting for a sign-in's code: asked for at once, not the password again.
+          var codeWanted by remember { mutableStateOf(false) }
           LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
               io.github.yashwanthkamireddi.skykeep.sync.Channels.ensure(applicationContext)
@@ -93,7 +95,7 @@ class MainActivity : ComponentActivity() {
             if (kept) {
               val where = withContext(Dispatchers.IO) { runCatching { a.reopen() }.getOrNull() }
               // A failure to ask (not Apple's answer) leaves the library open: the next sync tries again.
-              if (where == Reopened.SIGN_IN || where == Reopened.CODE) stage = Stage.SignIn
+              if (where == Reopened.SIGN_IN || where == Reopened.CODE) { codeWanted = where == Reopened.CODE; stage = Stage.SignIn }
               // Marked "ended" on a refusal Apple has since taken back: background sync comes back
               // without a sign-in, once Apple says the session is alive (not merely offline).
               val tag = withContext(Dispatchers.IO) { runCatching { a.accountTag() }.getOrNull() }
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
             // Opening: nothing of its own; the system's splash stays over it (onCreate).
             Stage.Starting -> {}
             Stage.Welcome -> Welcome { markWelcomed(applicationContext); stage = Stage.SignIn }
-            Stage.SignIn -> SignInScreen(engine!!) {
+            Stage.SignIn -> SignInScreen(engine!!, codeWanted) {
               // Signed in again: background syncing goes on (Setup gives the account its work
               // back) and "Sign in again" is taken down.
               SessionEnded.clear(applicationContext)
@@ -147,7 +149,7 @@ class MainActivity : ComponentActivity() {
               engine = engine!!,
               link = link,
               onLinkTaken = { link = null },
-              onSignedOut = { stage = Stage.SignIn },
+              onSignedOut = { codeWanted = false; stage = Stage.SignIn },
             )
           }
         }

@@ -316,13 +316,13 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     val extras = EventExtras(
       alerts = f.alerts.takeIf { alertsChanged },
       repeat = if (repeatChanged && before.syncId != null) f.repeat.orEmpty() else null,
-      future = occurrence && (scope == Scope.Future || repeatChanged),
+      future = if (occurrence) scope == Scope.Future || repeatChanged else null,
       url = link?.trim(), free = free,
     )
     extrasOp(a, before.id, extras)?.let { ops += it }
     // All Future Events: the later occurrences show the new words at once. Their tags are let go
     // of, so the next read writes each again from iCloud, whatever iCloud made of the change.
-    if (occurrence && extras.future) {
+    if (extras.future == true) {
       val later = ContentValues().apply {
         put(Events.TITLE, f.title.trim()); put(Events.EVENT_LOCATION, f.location.trim().ifEmpty { null })
         put(Events.DESCRIPTION, f.notes.trim().ifEmpty { null }); putNull(Events.SYNC_DATA1)
@@ -347,8 +347,9 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     if (!e.ours) return
     val ops = ArrayList<ContentProviderOperation>()
     val future = e.occurrence && scope == Scope.Future
-    // Said on the row before it is marked deleted, in one batch: the sync never sees it without.
-    if (future) extrasOp(a, e.id, EventExtras(future = true))?.let { ops += it }
+    // Which events it is for, said on the row before it is marked deleted, in one batch: over
+    // whatever an edit not yet sent said, and never without it.
+    if (e.occurrence) extrasOp(a, e.id, EventExtras(future = future))?.let { ops += it }
     // The phone's own delete: Android marks it, and the sync deletes it in iCloud.
     ops += ContentProviderOperation.newDelete(ContentUris.withAppendedId(Events.CONTENT_URI, e.id)).build()
     // The later occurrences go from the phone at once, as the sync's own removal (iCloud's

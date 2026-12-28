@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.graphics.Color
@@ -67,10 +68,7 @@ internal fun signInProblem(e: Exception, fault: String): String = when {
   else -> throw e
 }
 
-private sealed interface Step {
-  data object Credentials : Step
-  data object Code : Step
-}
+private enum class Step { Credentials, Code }
 
 /**
  * Signing in with the Apple Account: the desktop app's own sign-in, in Android's form. Opaque and
@@ -80,12 +78,14 @@ private sealed interface Step {
  * off the main thread.
  */
 @Composable
-fun SignInScreen(account: Account, onSignedIn: () -> Unit) {
+fun SignInScreen(account: Account, codeWanted: Boolean = false, onSignedIn: () -> Unit) {
   val context = LocalContext.current
-  var step by remember { mutableStateOf<Step>(Step.Credentials) }
-  var appleId by remember { mutableStateOf("") }
+  // Kept through a rotation, and [codeWanted] when Android closed Skykeep while the code was read
+  // from a message: Apple still waits for it. The password never is.
+  var step by rememberSaveable { mutableStateOf(if (codeWanted) Step.Code else Step.Credentials) }
+  var appleId by rememberSaveable { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
-  var code by remember { mutableStateOf("") }
+  var code by rememberSaveable { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
