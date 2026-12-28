@@ -370,6 +370,44 @@ pub enum Placing {
     /// file of the name is an earlier copy of this one. Never over a folder; a link there is
     /// replaced itself, never followed.
     Replace,
+    /// As `Replace`, but only over the very file described, looked at as the new one is moved
+    /// in: one changed or put there since, while the download ran too, is left as it is and the
+    /// download refused.
+    ReplaceOnly(Stamp),
+}
+
+/// A plain file as it stood once: its size and the date it carried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Stamp {
+    pub size: u64,
+    pub modified: std::time::SystemTime,
+}
+
+impl Stamp {
+    /// The file at `path` as it stands; `None` for anything but a plain file.
+    #[must_use]
+    pub fn of(path: &std::path::Path) -> Option<Stamp> {
+        let meta = std::fs::symlink_metadata(path)
+            .ok()
+            .filter(std::fs::Metadata::is_file)?;
+        Some(Stamp {
+            size: meta.len(),
+            modified: meta.modified().ok()?,
+        })
+    }
+
+    /// Whether the file at `path` is still this one.
+    #[must_use]
+    pub fn still_at(&self, path: &std::path::Path) -> bool {
+        Stamp::of(path)
+            .is_some_and(|now| now.size == self.size && same_date(now.modified, self.modified))
+    }
+}
+
+/// Whether two dates on files are the same, to within two seconds: FAT and exFAT keep no finer.
+#[must_use]
+pub fn same_date(a: std::time::SystemTime, b: std::time::SystemTime) -> bool {
+    a.duration_since(b).unwrap_or_else(|e| e.duration()) <= std::time::Duration::from_secs(2)
 }
 
 /// How many partial files one destination may have beside it at once: a download cut off by a
@@ -588,7 +626,12 @@ async fn place(
     cleanup: &mut Partial,
 ) -> Result<()> {
     let partial = partial.to_path_buf();
-    if placing == Placing::Replace {
+    let over = match placing {
+        Placing::New => false,
+        Placing::Replace => true,
+        Placing::ReplaceOnly(was) => was.still_at(destination),
+    };
+    if over {
         if std::fs::symlink_metadata(destination).is_ok_and(|m| m.is_dir()) {
             return Err(Error::Protocol(
                 "a folder is where the file would go".into(),

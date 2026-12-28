@@ -30,8 +30,10 @@
 //! - **Resumable.** What was chosen and where it went is kept in a small journal ([`Journal`])
 //!   until the download finishes cleanly. Downloading the same thing again — after Cancel, a
 //!   lost connection, a full disk, or a restart — goes on in the same folder: a file already
-//!   there at iCloud's size is kept, any other is fetched again in its place, and partial files
-//!   left by a crash are cleared.
+//!   there at iCloud's size is kept, one the download saved and iCloud has since changed is
+//!   fetched again in its place, and partial files left by a crash are cleared. Which files it
+//!   saved is written down as each lands ([`Saved`]): any other file there, or one changed
+//!   since, is the person's own, and the download goes beside it under a numbered name.
 //! - **When it can't.** A fresh sign-in needed, a disk that is full or would be (checked before
 //!   it starts and as it goes), or the connection lost for good, stops the lot and says why —
 //!   resumable. A file that cannot be saved — its path too long for this computer, say — is
@@ -52,7 +54,7 @@ use futures_util::future::{AbortHandle, Abortable};
 use futures_util::StreamExt;
 use quince_core::backup::Copied;
 use quince_core::drive::DriveItem;
-use quince_icloud::drive::Placing;
+use quince_icloud::drive::{Placing, Stamp};
 use quince_icloud::Error;
 
 /// Where a download's progress is announced.
@@ -337,6 +339,25 @@ pub struct Placed {
     pub folder: bool,
 }
 
+/// A file a download saved whole: what may be replaced when the download is gone on with.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// Where the download would have it.
+    pub wanted: PathBuf,
+    /// Where it went: `wanted`, or a numbered name beside it when someone else's file was there.
+    pub path: PathBuf,
+    /// The file as it was saved.
+    pub stamp: Stamp,
+}
+
+/// What a download saved for `wanted`, if it is still there as it was saved — and beside
+/// `wanted`: a record edited to point elsewhere is not followed.
+fn still_ours<'a>(saved: &'a HashMap<PathBuf, Saved>, wanted: &Path) -> Option<&'a Saved> {
+    saved
+        .get(wanted)
+        .filter(|s| s.path.parent() == wanted.parent() && s.stamp.still_at(&s.path))
+}
+
 impl Journal {
     pub fn new(dir: PathBuf) -> Self {
         Self { dir }
@@ -379,7 +400,52 @@ impl Journal {
         quince_core::files::rename(&fresh, &file)
     }
 
+    /// Where a download's saved files are written down: beside its record, a line for each as it
+    /// lands. In the record itself, every file saved would write all of them again.
+    fn saved_file(&self, key: &str) -> Option<PathBuf> {
+        self.file(key).map(|f| f.with_extension("saved"))
+    }
+
+    /// What a download saved, by where it would have each. A line cut off by a crash is passed
+    /// over: a file not written down is never replaced.
+    fn saved(&self, key: &str) -> HashMap<PathBuf, Saved> {
+        use std::io::BufRead;
+        let Some(file) = self
+            .saved_file(key)
+            .and_then(|f| std::fs::File::open(f).ok())
+        else {
+            return HashMap::new();
+        };
+        std::io::BufReader::new(file)
+            .split(b'\n')
+            .map_while(Result::ok)
+            .filter_map(|line| serde_json::from_slice::<Saved>(&line).ok())
+            .map(|s| (s.wanted.clone(), s))
+            .collect()
+    }
+
+    /// The same file, to write down what lands from now on: gone on with, or begun afresh.
+    fn saving(&self, key: &str, go_on: bool) -> Option<std::fs::File> {
+        let file = self.saved_file(key)?;
+        if !go_on {
+            let _ = std::fs::remove_file(&file);
+        }
+        let mut file = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(file)
+            .ok()?;
+        // Ends a line a crash cut off, so the next is not lost with it.
+        if go_on {
+            std::io::Write::write_all(&mut file, b"\n").ok()?;
+        }
+        Some(file)
+    }
+
     pub fn forget(&self, key: &str) {
+        if let Some(saved) = self.saved_file(key) {
+            let _ = std::fs::remove_file(saved);
+        }
         if let Some(file) = self.file(key) {
             let _ = std::fs::remove_file(file);
         }
@@ -751,6 +817,10 @@ struct Run<'a> {
     copied: Option<&'a Mutex<Vec<Copied>>>,
     scope: Option<&'a Scope>,
     walked: Option<&'a Mutex<Walked>>,
+    /// What an earlier run of this download saved, by where it would have each.
+    saved: HashMap<PathBuf, Saved>,
+    /// Where what this run saves is written down ([`Journal::saving`]).
+    saving: Option<Mutex<std::fs::File>>,
     emit: Emit,
     stop: &'a Stop,
     tops: Vec<Top>,
@@ -1183,7 +1253,8 @@ impl Run<'_> {
         let size = size_of(item).unwrap_or(0);
         self.found.fetch_add(1, Ordering::Relaxed);
         self.found_bytes.fetch_add(size, Ordering::Relaxed);
-        if matches!(pass, Pass::Count) && on_disk && self.current(path, item, false) {
+        let here = || still_ours(&self.saved, path).map_or(path, |s| &s.path);
+        if matches!(pass, Pass::Count) && on_disk && self.current(here(), item, false) {
             self.have_bytes.fetch_add(size, Ordering::Relaxed);
         }
         !self.stop.stopped()
@@ -1202,11 +1273,71 @@ impl Run<'_> {
         self.waiting.fetch_sub(1, Ordering::Relaxed);
     }
 
+    /// Where a file goes, and over what. A backup writes its own folder. A download replaces
+    /// only what it saved itself, still as it saved it; where anything else is, it goes beside
+    /// it under a numbered name — unless that is the file itself, whole and current.
+    fn target(&self, job: &Fetch) -> std::io::Result<(PathBuf, Placing)> {
+        if job.placing == Placing::New || self.earlier.is_some() {
+            return Ok((job.path.clone(), job.placing));
+        }
+        if let Some(s) = still_ours(&self.saved, &job.path) {
+            return Ok((s.path.clone(), Placing::ReplaceOnly(s.stamp)));
+        }
+        let Some(dir) = job.path.parent().filter(|_| {
+            std::fs::symlink_metadata(&job.path).is_ok()
+                && !is_real_dir(&job.path)
+                && !self.current(&job.path, &job.item, false)
+        }) else {
+            return Ok((job.path.clone(), Placing::New));
+        };
+        let mut taken = Taken::default();
+        loop {
+            let path = taken.name(dir, &shown(&job.path), false)?;
+            // Nor a name another of the folder's own items will want.
+            let wanted = job
+                .listed
+                .as_ref()
+                .is_some_and(|l| l.contains(&listed_key(&shown(&path))));
+            if !wanted {
+                return Ok((path, Placing::New));
+            }
+        }
+    }
+
+    /// `job`'s file, whole at `path`: written down as this download's own.
+    fn note_saved(&self, job: &Fetch, path: &Path) {
+        let (Some(saving), Some(stamp)) = (&self.saving, Stamp::of(path)) else {
+            return;
+        };
+        let saved = Saved {
+            wanted: job.path.clone(),
+            path: path.to_path_buf(),
+            stamp,
+        };
+        // Not written down (the disk full), it is only never replaced.
+        if let Ok(mut line) = serde_json::to_vec(&saved) {
+            line.push(b'\n');
+            let mut file = saving.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = std::io::Write::write_all(&mut *file, &line);
+        }
+    }
+
     async fn fetch_one(&self, job: &Fetch) {
         if self.stop.stopped() {
             return;
         }
-        let name = shown(&job.path);
+        let (path, placing) = match self.target(job) {
+            Ok(target) => target,
+            Err(e) => {
+                self.note_failure(format!(
+                    "{}: {}",
+                    below(&job.within, &shown(&job.path)),
+                    disk_words(&e)
+                ));
+                return;
+            }
+        };
+        let name = shown(&path);
         let id = format!("{}:{}", self.batch, job.id);
         let size = size_of(&job.item);
         let done = |sent: u64| {
@@ -1225,24 +1356,24 @@ impl Run<'_> {
         };
         if job.placing == Placing::Replace {
             // Resumed: a file already here at iCloud's size is the one that arrived before.
-            if self.current(&job.path, &job.item, true) {
+            if self.current(&path, &job.item, true) {
                 done(size.unwrap_or(0));
                 return;
             }
-            if is_real_dir(&job.path) {
+            if is_real_dir(&path) {
                 fail("a folder is already where it would go".into());
                 return;
             }
             // A backup keeps the version it had: moved into its earlier versions before the new
             // one comes. Not moved, it is never written over.
             if let Some(earlier) = &self.earlier {
-                if let Err(e) = keep_earlier(self.into, earlier, &job.path) {
+                if let Err(e) = keep_earlier(self.into, earlier, &path) {
                     fail(format!("its earlier version couldn't be kept: {e}"));
                     return;
                 }
             }
             // Partial files a crash left behind are cleared, so they cannot pile up.
-            for partial in leftovers(&job.path, job.listed.as_deref()) {
+            for partial in leftovers(&path, job.listed.as_deref()) {
                 if std::fs::symlink_metadata(&partial).is_ok_and(|m| m.is_file()) {
                     let _ = std::fs::remove_file(&partial);
                 }
@@ -1278,8 +1409,7 @@ impl Run<'_> {
             }
         };
         let d = self.drive;
-        let (item, path, top_dir, placing) =
-            (&job.item, &job.path, job.top_dir.as_deref(), job.placing);
+        let (item, path, top_dir) = (&job.item, &path, job.top_dir.as_deref());
         let mut op = || {
             let progress = progress.clone();
             async move {
@@ -1320,6 +1450,7 @@ impl Run<'_> {
                 crate::saving::mark_from_internet(path);
                 let len = std::fs::metadata(path).map_or(size.unwrap_or(0), |m| m.len());
                 self.record(path, item, len);
+                self.note_saved(job, path);
                 self.arrived_bytes.fetch_add(len, Ordering::Relaxed);
                 self.lost.store(0, Ordering::Relaxed);
                 done(len);
@@ -1352,7 +1483,6 @@ impl Run<'_> {
 /// Whether the file at `path` is `item` whole and current: a plain file, at the size iCloud has
 /// it, carrying the date it was last changed there (every download gives a file that date). By
 /// size alone, a file edited in iCloud since — a fixed typo, the same length — was kept stale.
-/// Dates are compared to within two seconds: FAT and exFAT keep no finer.
 fn whole_here(path: &Path, item: &DriveItem) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return false;
@@ -1363,12 +1493,7 @@ fn whole_here(path: &Path, item: &DriveItem) -> bool {
     let same_size = size_of(item).is_some_and(|size| meta.is_file() && meta.len() == size)
         || (meta.is_file() && changed_at.is_some() && package_zip(path, item));
     let same_version = match (changed_at, meta.modified()) {
-        (Some(changed), Ok(on_disk)) => {
-            let apart = changed
-                .duration_since(on_disk)
-                .unwrap_or_else(|e| e.duration());
-            apart <= std::time::Duration::from_secs(2)
-        }
+        (Some(changed), Ok(on_disk)) => quince_icloud::drive::same_date(changed, on_disk),
         // Apple gave no date: the size is all there is to go by.
         (None, _) => true,
         (Some(_), Err(_)) => false,
@@ -1476,9 +1601,15 @@ pub async fn run(
         .collect();
     let key = Journal::key(&items);
     let before = journal.and_then(|j| j.load(&key));
+    let saved = journal
+        .filter(|_| before.is_some())
+        .map(|j| j.saved(&key))
+        .unwrap_or_default();
 
     // Where an earlier run put each thing chosen, if it is still there as it left it — and in
-    // Downloads: a journal edited to point elsewhere is not followed.
+    // Downloads: a journal edited to point elsewhere is not followed. A file only where nothing
+    // is, or it is the one saved then, or iCloud's as it is now: anything else there is the
+    // person's own, and the file is placed anew.
     let resumed_at = |item: &DriveItem| -> Option<PathBuf> {
         let placed = before
             .as_ref()?
@@ -1491,7 +1622,9 @@ pub async fn run(
         let fits = if placed.folder {
             is_real_dir(&placed.path)
         } else {
-            std::fs::symlink_metadata(&placed.path).map_or(true, |m| m.is_file())
+            std::fs::symlink_metadata(&placed.path).is_err()
+                || still_ours(&saved, &placed.path).is_some()
+                || whole_here(&placed.path, item)
         };
         fits.then(|| placed.path.clone())
     };
@@ -1524,6 +1657,8 @@ pub async fn run(
         copied: backup.as_ref().map(|b| b.copied),
         scope: backup.as_ref().and_then(|b| b.scope),
         walked: backup.as_ref().map(|b| b.walked),
+        saved: HashMap::new(),
+        saving: None,
         emit: emit.clone(),
         stop,
         tops,
@@ -1543,6 +1678,7 @@ pub async fn run(
         waiting: AtomicUsize::new(0),
         peak_waiting: AtomicUsize::new(0),
     };
+    run.saved = saved;
     let report = |run: &Run<'_>, resumable: bool| {
         let (failed, more_failed) =
             std::mem::take(&mut *run.failed.lock().unwrap_or_else(PoisonError::into_inner));
@@ -1672,6 +1808,10 @@ pub async fn run(
             .is_ok(),
         _ => false,
     };
+
+    if let Some(j) = journal.filter(|_| remembered) {
+        run.saving = j.saving(&key, before.is_some()).map(Mutex::new);
+    }
 
     // ── Then save it: read again, and fetched as it is read. ──
     let (files, queue) = tokio::sync::mpsc::channel::<Fetch>(AHEAD);

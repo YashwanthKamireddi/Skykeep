@@ -413,12 +413,18 @@ pub async fn drive_plan<H: Host>(host: &H) -> Result<DrivePlan, String> {
     Ok(DrivePlan { items, stays })
 }
 
-/// The backup folder, when it is there and marked as the backup.
+/// The backup folder, when it is there, marked as the backup, and not in iCloud itself (set
+/// there before that was refused, or the iCloud folder moved over it since).
 async fn backup_folder<H: Host>(host: &H) -> Result<std::path::PathBuf, String> {
-    crate::backup::folder(host)
+    let folder = crate::backup::folder(host)
         .await
         .filter(|f| f.join(crate::backup::MARKER).is_file())
-        .ok_or_else(|| "The backup folder isn't there. Connect its drive, then try again.".into())
+        .ok_or("The backup folder isn't there. Connect its drive, then try again.")?;
+    let synced = host.synced(&*host.library().lock().await);
+    if crate::export::in_icloud(&folder, &synced) {
+        return Err("The backup folder is in iCloud, so what it holds is only in iCloud. Choose another folder for the backup first.".into());
+    }
+    Ok(folder)
 }
 
 /// Moves `ids` (iCloud Drive files from [`drive_plan`]) to Recently Deleted, each only once its

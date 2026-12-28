@@ -47,6 +47,10 @@ impl Host for Desktop {
         })
     }
 
+    fn synced(&self, library: &quince_core::Library) -> Vec<std::path::PathBuf> {
+        crate::mount::synced(&self.0, library)
+    }
+
     fn hidden_open(&self) -> bool {
         crate::photos::HIDDEN_OPEN.load(Ordering::SeqCst)
     }

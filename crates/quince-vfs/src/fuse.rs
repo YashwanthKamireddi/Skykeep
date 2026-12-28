@@ -1024,7 +1024,12 @@ impl Inner {
             before
         });
         let Some(before) = before else {
-            return Ok(());
+            // Sent and let go of since it was looked for: made writable afresh.
+            return if writing {
+                self.open_pending(ino, item, writing, truncate)
+            } else {
+                Ok(())
+            };
         };
         let marked = writing && !before.1;
         // Written down as being written before a byte of it changes: a file waiting to go,
@@ -1402,7 +1407,11 @@ impl Inner {
                                     .lock()
                                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                                 match items.get_mut(&ino) {
-                                    Some(now) if now.generation != generation => {
+                                    // Written again, or opened to write and not written yet:
+                                    // its copy stays for the program that has it, whose next
+                                    // write failed (EBADF) with it gone.
+                                    Some(now) if now.generation != generation || now.writing => {
+                                        let again = now.generation != generation;
                                         // What Apple has now is what the next send replaces.
                                         now.replaces = Some(sent.item.clone());
                                         // Sent as a conflicted copy: the file here is that copy
@@ -1418,7 +1427,13 @@ impl Inner {
                                         {
                                             now.name = named;
                                         }
-                                        Some(false)
+                                        // Nothing left to send: closed unwritten, it is let go
+                                        // of as any other (`release`).
+                                        if !again {
+                                            now.dirty = false;
+                                            now.sender = false;
+                                        }
+                                        Some(!again)
                                     }
                                     Some(_) => {
                                         items.remove(&ino);

@@ -850,9 +850,94 @@ async fn cancelled_it_keeps_what_arrived_and_resumes_where_it_was() {
     assert!(journal.unfinished().is_empty());
 }
 
-/// Resumed, a file there at another size than iCloud's — an older copy, or cut short by a
-/// crash with no partial file of its own — is fetched again in its place, and partial files a
-/// crash left behind are cleared.
+/// `path`, as it is now, written down as saved by an earlier download of `tree`.
+fn remember(journal: &Journal, tree: &Node, path: &Path) {
+    let saved = Saved {
+        wanted: path.into(),
+        path: path.into(),
+        stamp: Stamp::of(path).unwrap(),
+    };
+    let key = Journal::key(&[item(tree)]);
+    let mut line = serde_json::to_vec(&saved).unwrap();
+    line.push(b'\n');
+    std::fs::write(journal.saved_file(&key).unwrap(), line).unwrap();
+}
+
+/// Gone on with, a download never writes over a file of the person's own: one saved where it
+/// had put its own, in its folder or in Downloads itself, stays, and iCloud's goes beside it,
+/// once however often it is gone on with. What it saved itself is still replaced when iCloud's
+/// changed. With no record of what it saved (an older version's journal), nothing is replaced.
+#[tokio::test]
+async fn gone_on_with_a_file_of_the_persons_own_is_never_replaced() {
+    for older_journal in [false, true] {
+        let tree = |note: &[u8]| {
+            folder(
+                "r",
+                "R",
+                vec![
+                    file("a", "a", Some("txt"), b"iCloud's a"),
+                    file("n", "n", Some("txt"), note),
+                    // Never read, so the download is never finished.
+                    folder("x", "X", vec![]),
+                ],
+            )
+        };
+        let alone = file("t", "t", Some("txt"), b"iCloud's t");
+        let downloads = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let journal = Journal::new(state.path().to_path_buf());
+        let at = |name: &str| downloads.path().join(name);
+        let read = |name: &str| std::fs::read_to_string(at(name)).unwrap();
+        for (run, note) in [&b"old"[..], b"newer", b"newer"].into_iter().enumerate() {
+            let tree = tree(note);
+            if run == 1 {
+                std::fs::write(at("R/a.txt"), b"my own a").unwrap();
+                std::fs::write(at("t.txt"), b"my own t").unwrap();
+                if older_journal {
+                    let key = Journal::key(&[item(&tree), item(&alone)]);
+                    std::fs::remove_file(journal.saved_file(&key).unwrap()).unwrap();
+                }
+            }
+            let (_server, drive, _) = drive_of(
+                &[tree.clone(), alone.clone()],
+                Setup {
+                    broken: vec!["x"],
+                    ..Setup::default()
+                },
+            )
+            .await;
+            let (_heard, emit) = hearing();
+            let report = download(
+                &drive,
+                &[&tree, &alone],
+                downloads.path(),
+                Some(&journal),
+                emit,
+                &Stop::default(),
+            )
+            .await
+            .unwrap();
+            assert!(report.resumable, "{report:?}");
+            assert_eq!(report.failed.len(), 1, "{report:?}");
+        }
+        assert_eq!(read("R/a.txt"), "my own a");
+        assert_eq!(read("R/a 2.txt"), "iCloud's a");
+        assert_eq!(read("t.txt"), "my own t");
+        assert_eq!(read("t 2.txt"), "iCloud's t");
+        let (n, beside) = if older_journal {
+            ("old", Some(Some(b"newer".to_vec())))
+        } else {
+            ("newer", None)
+        };
+        assert_eq!(read("R/n.txt"), n);
+        let disk = on_disk(downloads.path());
+        assert_eq!(disk.get("R/n 2.txt").cloned(), beside);
+        assert!(!disk.keys().any(|k| k.contains(" 3")), "{:?}", disk.keys());
+    }
+}
+
+/// Resumed, a file of the download's own at another size than iCloud's — an older copy — is
+/// fetched again in its place, and partial files a crash left behind are cleared.
 #[tokio::test]
 async fn resumed_a_wrong_sized_copy_is_replaced_and_leftovers_cleared() {
     let tree = folder(
@@ -890,6 +975,7 @@ async fn resumed_a_wrong_sized_copy_is_replaced_and_leftovers_cleared() {
             started_at: 1,
         })
         .unwrap();
+    remember(&journal, &tree, &top.join("a.txt"));
     let (_server, drive, hits) = drive_of(std::slice::from_ref(&tree), Setup::default()).await;
     let (_heard, emit) = hearing();
     let report = download(
@@ -953,6 +1039,7 @@ async fn resumed_a_file_changed_in_icloud_since_is_fetched_again() {
             started_at: 1,
         })
         .unwrap();
+    remember(&journal, &tree, &top.join("a.txt"));
     let (_server, drive, hits) = drive_of(std::slice::from_ref(&tree), Setup::default()).await;
     let (_heard, emit) = hearing();
     let report = download(

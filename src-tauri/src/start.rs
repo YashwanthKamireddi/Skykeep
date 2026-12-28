@@ -128,9 +128,10 @@ pub(crate) fn open_library(app: tauri::AppHandle, dir: PathBuf, opening: library
             };
             if let Some(aside) = &opened.set_aside {
                 quiet!(
-                    "the library was damaged: set aside at {} and made again ({} rows kept)",
+                    "the library was damaged: set aside at {} and made again ({} rows kept, {} refused)",
                     aside.display(),
-                    opened.salvaged
+                    opened.salvaged,
+                    opened.refused
                 );
             }
             let mut library = opened.library;
