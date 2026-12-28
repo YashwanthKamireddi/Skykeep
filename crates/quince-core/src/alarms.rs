@@ -70,10 +70,14 @@ const PENDING: &str = "
            CASE e.unit
                 WHEN 0 THEN r.due_at - e.count * 60
                 WHEN 1 THEN r.due_at - e.count * 3600
-                WHEN 2 THEN r.due_at - e.count * 86400
-                WHEN 3 THEN r.due_at - e.count * 604800
-                ELSE CAST(strftime('%s', r.due_at, 'unixepoch',
-                                   '-' || e.count || ' months') AS INTEGER) END
+                -- On the clock, so a day early is the same time of day when the clocks change
+                -- between; a month before the 31st is its last day (`floor`), not the 3rd.
+                ELSE CAST(strftime('%s', r.due_at, 'unixepoch', 'localtime',
+                                   CASE e.unit
+                                        WHEN 2 THEN '-' || e.count || ' days'
+                                        WHEN 3 THEN '-' || (e.count * 7) || ' days'
+                                        ELSE '-' || e.count || ' months' END,
+                                   'floor', 'utc') AS INTEGER) END
       FROM reminder_early_alerts e
       JOIN reminders r ON r.guid = e.reminder_guid
      WHERE r.due_at IS NOT NULL AND r.all_day = 0 AND e.count > 0
@@ -499,6 +503,49 @@ mod tests {
             lib.due_alarms(1_000_000 + 86_400 - 1_800).unwrap().len(),
             2,
             "the next occurrence's day-before and half-hour-before alerts"
+        );
+    }
+
+    /// A month before the 31st of March is the last of February, at the same time of day; reckoned
+    /// as "31 February" it rang on the 3rd of March.
+    #[test]
+    fn a_month_early_is_the_month_before_at_the_same_time() {
+        use crate::reminders::{EarlyAlert, ReminderDetailsPass};
+        let at = |s: &str| {
+            let dt: jiff::civil::DateTime = s.parse().unwrap();
+            dt.to_zoned(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp()
+                .as_second()
+        };
+        let mut lib = library();
+        let mut r = reminder("R", false);
+        r.due_at = Some(at("2027-03-31T09:00"));
+        lib.put_reminders(&[r]).unwrap();
+        let early = |count, unit| EarlyAlert {
+            id: format!("E{unit}"),
+            count,
+            unit,
+        };
+        lib.put_reminder_details(&ReminderDetailsPass {
+            whole: true,
+            early_alerts: vec![(
+                "R".into(),
+                None,
+                vec![early(1, 4), early(1, 3), early(3, 2)],
+            )],
+            ..Default::default()
+        })
+        .unwrap();
+        let rings: Vec<i64> = lib
+            .due_alarms(at("2027-03-31T08:59"))
+            .unwrap()
+            .iter()
+            .map(|d| d.fires_at)
+            .collect();
+        assert_eq!(
+            rings,
+            ["2027-02-28T09:00", "2027-03-24T09:00", "2027-03-28T09:00"].map(at)
         );
     }
 

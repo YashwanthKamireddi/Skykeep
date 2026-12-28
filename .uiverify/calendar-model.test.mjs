@@ -207,3 +207,12 @@ test("week numbers: ISO where weeks start on Monday, the week of 1 January elsew
   assert.equal(weekNumber(new Date(2026, 9, 18), 0), 43);
   assert.equal(weekNumber(new Date(2026, 11, 27), 0), 1);
 });
+
+test("an event in a zone no one knows is read on this computer's clock", () => {
+  const s = Math.floor(new Date(2026, 9, 21, 9, 5).getTime() / 1000);
+  for (const zone of ["Floating", "Nowhere Time"]) {
+    assert.deepEqual(wallIn(zone, s), { y: 2026, m: 10, d: 21, h: 9, min: 5 });
+    assert.equal(instantIn(zone, { y: 2026, m: 10, d: 21, h: 9, min: 5 }), s);
+    assert.ok(zoneName(zone, s, "en") !== undefined);
+  }
+});
