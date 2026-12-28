@@ -1024,12 +1024,18 @@ impl Inner {
             before
         });
         let Some(before) = before else {
-            // Sent and let go of since it was looked for: made writable afresh.
-            return if writing {
-                self.open_pending(ino, item, writing, truncate)
-            } else {
-                Ok(())
-            };
+            // Sent and let go of since it was looked for: made writable afresh, from what was
+            // just sent and not from the version before it.
+            if !writing {
+                return Ok(());
+            }
+            let now = self
+                .inodes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .item(ino)
+                .cloned();
+            return self.open_pending(ino, now.as_ref().unwrap_or(item), writing, truncate);
         };
         let marked = writing && !before.1;
         // Written down as being written before a byte of it changes: a file waiting to go,
