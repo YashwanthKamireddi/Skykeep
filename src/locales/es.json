@@ -2234,9 +2234,11 @@
       "notes": "notas",
       "reminders": "recordatorios",
       "calendar": "eventos",
-      "contacts": "contactos"
+      "contacts": "contactos",
+      "drive": "archivos",
+      "photos": "fotos"
     },
-    "lockedNotes": "Las notas bloqueadas nunca se incluyen.",
+    "lockedNotes": "Las notas bloqueadas y las fotos ocultas nunca se incluyen.",
     "askHeading": "Preguntar antes",
     "askChanges": "Antes de añadir o cambiar algo",
     "askAfterOthers": "Después de leer algo que otros pueden editar",
@@ -2400,6 +2402,10 @@
         "eventMany": "{name} leyó {count} eventos",
         "contactOne": "{name} leyó {count} contacto",
         "contactMany": "{name} leyó {count} contactos",
+        "fileOne": "{name} leyó {count} archivo",
+        "fileMany": "{name} leyó {count} archivos",
+        "photoOne": "{name} leyó {count} foto",
+        "photoMany": "{name} leyó {count} fotos",
         "title": "{name} leyó {title}"
       },
       "triedRead": "{name} intentó leer {service}",
@@ -2415,7 +2421,11 @@
         "noteSharedBy": "{title}, una nota que {owner} compartió contigo",
         "reminder": "{title}, un recordatorio de una lista que puede estar compartida con otras personas",
         "eventTheirs": "{title}, un evento de un calendario que lleva otra persona",
-        "eventInvite": "{title}, un evento que puede ser una invitación de otra persona"
+        "eventInvite": "{title}, un evento que puede ser una invitación de otra persona",
+        "file": "{title}, un archivo que puede contener texto de otra persona",
+        "fileShared": "{title}, que alguien compartió contigo en Drive",
+        "fileSharedBy": "{title}, que {owner} compartió contigo en Drive",
+        "photo": "{title}, una foto de tu fototeca compartida"
       },
       "why": "{name} leyó {what}. Un texto escrito por otra persona podría dirigir a {name}. ¿Permitir este cambio?"
     },

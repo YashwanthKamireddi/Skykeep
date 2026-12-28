@@ -2234,9 +2234,11 @@
       "notes": "备忘录",
       "reminders": "提醒事项",
       "calendar": "日程",
-      "contacts": "联系人"
+      "contacts": "联系人",
+      "drive": "文件",
+      "photos": "照片"
     },
-    "lockedNotes": "已锁定的备忘录永远不会包含在内。",
+    "lockedNotes": "已锁定的备忘录和已隐藏的照片永远不会包含在内。",
     "askHeading": "先询问",
     "askChanges": "添加或更改任何内容之前",
     "askAfterOthers": "读取他人可编辑的内容之后",
@@ -2400,6 +2402,10 @@
         "eventMany": "{name} 读取了 {count} 个日程",
         "contactOne": "{name} 读取了 {count} 位联系人",
         "contactMany": "{name} 读取了 {count} 位联系人",
+        "fileOne": "{name} 读取了 {count} 个文件",
+        "fileMany": "{name} 读取了 {count} 个文件",
+        "photoOne": "{name} 读取了 {count} 张照片",
+        "photoMany": "{name} 读取了 {count} 张照片",
         "title": "{name} 读取了{title}"
       },
       "triedRead": "{name} 试图读取{service}",
@@ -2415,7 +2421,11 @@
         "noteSharedBy": "{title}，一条 {owner} 与你共享的备忘录",
         "reminder": "{title}，一个位于可能已与他人共享的列表中的提醒事项",
         "eventTheirs": "{title}，一个位于他人管理的日历中的日程",
-        "eventInvite": "{title}，一个可能来自他人邀请的日程"
+        "eventInvite": "{title}，一个可能来自他人邀请的日程",
+        "file": "{title}，一个可能包含他人所写文字的文件",
+        "fileShared": "{title}，他人在云盘中与你共享的项目",
+        "fileSharedBy": "{title}，{owner} 在云盘中与你共享的项目",
+        "photo": "{title}，一张共享图库中的照片"
       },
       "why": "{name} 读取了{what}。他人写下的文字可能会左右 {name}。允许这项更改吗？"
     },

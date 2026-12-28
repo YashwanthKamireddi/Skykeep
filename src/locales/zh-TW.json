@@ -2234,9 +2234,11 @@
       "notes": "備忘錄",
       "reminders": "提醒事項",
       "calendar": "行程",
-      "contacts": "聯絡人"
+      "contacts": "聯絡人",
+      "drive": "檔案",
+      "photos": "照片"
     },
-    "lockedNotes": "已鎖定的備忘錄一律不包含在內。",
+    "lockedNotes": "已鎖定的備忘錄和已隱藏的照片一律不包含在內。",
     "askHeading": "先詢問",
     "askChanges": "新增或更改任何內容之前",
     "askAfterOthers": "讀取他人可編輯的內容之後",
@@ -2400,6 +2402,10 @@
         "eventMany": "{name} 讀取了 {count} 個行程",
         "contactOne": "{name} 讀取了 {count} 位聯絡人",
         "contactMany": "{name} 讀取了 {count} 位聯絡人",
+        "fileOne": "{name} 讀取了 {count} 個檔案",
+        "fileMany": "{name} 讀取了 {count} 個檔案",
+        "photoOne": "{name} 讀取了 {count} 張照片",
+        "photoMany": "{name} 讀取了 {count} 張照片",
         "title": "{name} 讀取了{title}"
       },
       "triedRead": "{name} 試圖讀取{service}",
@@ -2415,7 +2421,11 @@
         "noteSharedBy": "{title}，一則 {owner} 與你共享的備忘錄",
         "reminder": "{title}，一個位於可能已與他人共享的列表中的提醒事項",
         "eventTheirs": "{title}，一個位於他人管理的行事曆中的行程",
-        "eventInvite": "{title}，一個可能來自他人邀請的行程"
+        "eventInvite": "{title}，一個可能來自他人邀請的行程",
+        "file": "{title}，一個可能包含他人所寫文字的檔案",
+        "fileShared": "{title}，他人在雲碟中與你共享的項目",
+        "fileSharedBy": "{title}，{owner} 在雲碟中與你共享的項目",
+        "photo": "{title}，一張共享圖庫中的照片"
       },
       "why": "{name} 讀取了{what}。他人寫下的文字可能會左右 {name}。要允許這項更改嗎？"
     },

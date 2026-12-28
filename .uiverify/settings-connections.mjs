@@ -175,6 +175,10 @@ const choose = async (page, label, option) => {
   await choose(page, "Contacts access", "Full Access");
   await page.waitForFunction(() => (window.__connCalls ?? []).filter(([c]) => c === "connections_set_level").length === 2);
   ok((await value(pane(page).getByRole("button", { name: "Contacts access" }))) === "Full Access", "read back as the backend holds it");
+  await pane(page).getByRole("button", { name: "Photos access" }).click();
+  ok((await choices(page)).map((c) => c.replace("✓", "").trim()).join() === "Off,Read Only", "Photos can be read and nothing more");
+  await page.getByRole("option", { name: "Read Only", exact: true }).click();
+  ok((await pane(page).innerText()).includes("Can see your photos."), "and what that lets the app do, said under it");
   await shot(page, "detail");
 
   // Refused by the backend: back as it was, with the reason.

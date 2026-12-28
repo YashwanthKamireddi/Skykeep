@@ -2234,9 +2234,11 @@
       "notes": "notes",
       "reminders": "rappels",
       "calendar": "événements",
-      "contacts": "contacts"
+      "contacts": "contacts",
+      "drive": "fichiers",
+      "photos": "photos"
     },
-    "lockedNotes": "Les notes verrouillées ne sont jamais incluses.",
+    "lockedNotes": "Les notes verrouillées et les photos masquées ne sont jamais incluses.",
     "askHeading": "Demander d’abord",
     "askChanges": "Avant d’ajouter ou de modifier quoi que ce soit",
     "askAfterOthers": "Après avoir lu quelque chose que d’autres peuvent modifier",
@@ -2400,6 +2402,10 @@
         "eventMany": "{name} a lu {count} événements",
         "contactOne": "{name} a lu {count} contact",
         "contactMany": "{name} a lu {count} contacts",
+        "fileOne": "{name} a lu {count} fichier",
+        "fileMany": "{name} a lu {count} fichiers",
+        "photoOne": "{name} a lu {count} photo",
+        "photoMany": "{name} a lu {count} photos",
         "title": "{name} a lu {title}"
       },
       "triedRead": "{name} a tenté de lire {service}",
@@ -2415,7 +2421,11 @@
         "noteSharedBy": "{title}, une note que {owner} a partagée avec vous",
         "reminder": "{title}, un rappel dans une liste peut-être partagée avec d’autres",
         "eventTheirs": "{title}, un événement dans un calendrier tenu par quelqu’un d’autre",
-        "eventInvite": "{title}, un événement qui est peut-être une invitation de quelqu’un d’autre"
+        "eventInvite": "{title}, un événement qui est peut-être une invitation de quelqu’un d’autre",
+        "file": "{title}, un fichier qui contient peut-être du texte de quelqu’un d’autre",
+        "fileShared": "{title}, que quelqu’un a partagé avec vous dans Drive",
+        "fileSharedBy": "{title}, que {owner} a partagé avec vous dans Drive",
+        "photo": "{title}, une photo de votre photothèque partagée"
       },
       "why": "{name} a lu {what}. Un texte écrit par quelqu’un d’autre pourrait orienter {name}. Autoriser cette modification ?"
     },

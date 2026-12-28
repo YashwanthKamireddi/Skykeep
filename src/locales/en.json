@@ -2234,9 +2234,11 @@
       "notes": "notes",
       "reminders": "reminders",
       "calendar": "events",
-      "contacts": "contacts"
+      "contacts": "contacts",
+      "drive": "files",
+      "photos": "photos"
     },
-    "lockedNotes": "Locked notes are never included.",
+    "lockedNotes": "Locked notes and hidden photos are never included.",
     "askHeading": "Ask First",
     "askChanges": "Before adding or changing anything",
     "askAfterOthers": "After it reads something others can edit",
@@ -2400,6 +2402,10 @@
         "eventMany": "{name} read {count} events",
         "contactOne": "{name} read {count} contact",
         "contactMany": "{name} read {count} contacts",
+        "fileOne": "{name} read {count} file",
+        "fileMany": "{name} read {count} files",
+        "photoOne": "{name} read {count} photo",
+        "photoMany": "{name} read {count} photos",
         "title": "{name} read {title}"
       },
       "triedRead": "{name} tried to read {service}",
@@ -2415,7 +2421,11 @@
         "noteSharedBy": "{title}, a note {owner} shared with you",
         "reminder": "{title}, a reminder in a list that may be shared with others",
         "eventTheirs": "{title}, an event in a calendar someone else keeps",
-        "eventInvite": "{title}, an event that may be an invitation from someone else"
+        "eventInvite": "{title}, an event that may be an invitation from someone else",
+        "file": "{title}, a file that may hold text from someone else",
+        "fileShared": "{title}, which someone shared with you in Drive",
+        "fileSharedBy": "{title}, which {owner} shared with you in Drive",
+        "photo": "{title}, a photo in your Shared Library"
       },
       "why": "{name} read {what}. Text someone else wrote could steer {name}. Allow this change?"
     },

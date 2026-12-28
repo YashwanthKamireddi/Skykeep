@@ -40,9 +40,11 @@ Notes, Reminders, Calendar, Contacts, iCloud Drive and Photos as you use it.
   account on the phone. When you sign out, you choose: Keep a Copy leaves them on the phone as
   its own, no longer synced; Remove from Phone removes them with the account.
 - **Connections** (desktop) is off until you add one. An AI app you connect can then read the
-  notes, reminders, events and contacts you let it, on your computer, and may send what it reads
-  to the company behind it, under that company's own privacy policy. You choose what each may do,
-  see what it did, and can remove it at any time. Locked notes are never given.
+  notes, reminders, events, contacts, Drive files and photo details you let it, on your computer,
+  and may send what it reads to the company behind it, under that company's own privacy policy.
+  Of Photos it gets facts such as dates, names and albums, never the pictures or where they were
+  taken. You choose what each may do, see what it did, and can remove it at any time. Locked
+  notes, hidden photos and Recently Deleted are never given.
 - **Search on Linux.** GNOME's search and KDE's KRunner can find items from your library. That
   search runs on your computer.
 

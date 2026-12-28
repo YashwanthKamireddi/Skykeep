@@ -11,12 +11,18 @@ import { listen } from "@tauri-apps/api/event";
 import { ASKED } from "./inUse.ts";
 
 /** The services a connection can be given, in the order Settings lists them (core SERVICES). */
-export const SERVICES = ["notes", "reminders", "calendar", "contacts"] as const;
+export const SERVICES = ["notes", "reminders", "calendar", "contacts", "drive", "photos"] as const;
 export type Service = (typeof SERVICES)[number];
 
 /** What an app may do with one service, named after what happens, as Apple names Calendar's access. */
 export const LEVELS = ["off", "read", "add", "full"] as const;
 export type Level = (typeof LEVELS)[number];
+
+/** The services an app can only read (core READ_ONLY). */
+const READ_ONLY: ReadonlySet<Service> = new Set<Service>(["drive", "photos"]);
+
+/** The levels `service` can be given: Off or Read Only for one an app can only read. */
+export const levelsFor = (service: Service): readonly Level[] => (READ_ONLY.has(service) ? ["off", "read"] : LEVELS);
 
 /** One connected app, as `connections_list` gives it. */
 export type Connection = {
@@ -70,7 +76,7 @@ export type Action = { act: Act; service: string; verb: string; count: number; t
 /** A line of Activity in parts. */
 export type Words =
   | ({ key: "did" | "wanted" } & Action)
-  | { key: "read"; noun?: "note" | "reminder" | "event" | "contact"; count: number; title?: string }
+  | { key: "read"; noun?: "note" | "reminder" | "event" | "contact" | "file" | "photo"; count: number; title?: string }
   | { key: "triedRead" | "triedChange" | "couldntChange"; service: string };
 /** One line under an item on the card. Times are unix seconds; a day's reminder is that day's
  *  midnight UTC; an all-day event runs local midnight to the midnight after its last day. */
@@ -84,7 +90,11 @@ export type About =
  *  where Apple said, or anyone with its link. */
 type Reach = { key: "people"; count?: number | null } | { key: "public" };
 
-export type Others = { from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite"; title: string; owner?: string };
+export type Others = {
+  from: "note" | "noteShared" | "reminder" | "eventTheirs" | "eventInvite" | "file" | "fileShared" | "photo";
+  title: string;
+  owner?: string;
+};
 
 /** One item a waiting change touches, as the card lists it. */
 type ApprovalItem = { title: string; detail: string | null; about?: About | null; full: string | null };

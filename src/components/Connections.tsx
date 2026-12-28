@@ -23,11 +23,11 @@ import { api, SYNCED } from "../lib/ipc";
 import { useInUse, useTick } from "../lib/inUse";
 import {
   CHANGED,
-  LEVELS,
   SERVICES,
   coalesced,
   connectionsApi,
   levelOf,
+  levelsFor,
   showApproval,
   useWaiting,
   type ActivityLine,
@@ -550,7 +550,7 @@ function DetailPage({
                   className="connect-level"
                   label={t("connections.accessFor", { service })}
                   value={level}
-                  options={LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                  options={levelsFor(s).map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
                   onChange={(v) => v !== level && setLevel(s, v as Level)}
                 />
               </div>
