@@ -848,7 +848,6 @@
     <string name="calendar_edit_event">Edit Event</string>
     <string name="calendar_from">from %1$s</string>
     <string name="calendar_to">to %1$s</string>
-    <string name="calendar_from_to">from %1$s to %2$s</string>
     <string name="calendar_no_events">No Events</string>
     <string name="calendar_none">No Calendars</string>
     <string name="calendar_busy">Busy</string>

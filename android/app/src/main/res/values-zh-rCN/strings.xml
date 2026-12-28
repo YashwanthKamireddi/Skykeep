@@ -731,7 +731,6 @@
     <string name="calendar_edit_event">编辑日程</string>
     <string name="calendar_from">从 %1$s</string>
     <string name="calendar_to">至 %1$s</string>
-    <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">无日程</string>
     <string name="calendar_none">无日历</string>
     <string name="calendar_busy">忙碌</string>

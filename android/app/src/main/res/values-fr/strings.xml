@@ -771,7 +771,6 @@
     <string name="calendar_edit_event">Modifier l’événement</string>
     <string name="calendar_from">du %1$s</string>
     <string name="calendar_to">au %1$s</string>
-    <string name="calendar_from_to">de %1$s à %2$s</string>
     <string name="calendar_no_events">Aucun événement</string>
     <string name="calendar_none">Aucun calendrier</string>
     <string name="calendar_busy">Occupé</string>
