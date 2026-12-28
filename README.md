@@ -95,7 +95,7 @@ Ask Claude, Codex, Cursor, Gemini CLI, VS Code or LM Studio "what's on this week
 
 - **Off until you add an app.** Skykeep has no AI of its own.
 - **You decide.** Choose what each app can see, and Skykeep asks you before each change unless you tell it not to.
-- **Nothing hidden.** Activity lists what each app read and changed, with Undo for its changes.
+- **Nothing hidden.** Activity lists what each app read and changed, with Undo for nearly every change.
 - **Private if you like.** With LM Studio the model can run on your own computer. Any other app may send what it reads to the company behind it, and locked notes are never shared.
 
 Set it up in Settings › Connections, on Windows and Linux. It speaks MCP, so other apps that do can connect too.
