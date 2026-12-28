@@ -175,7 +175,7 @@ fn day_in(seconds: i64, zone: &TimeZone) -> Result<Date> {
 }
 
 /// A parameter's value, in quotes where it needs them.
-fn param_value(value: &str) -> String {
+pub(crate) fn param_value(value: &str) -> String {
     if value.contains([':', ';', ',']) {
         format!("\"{value}\"")
     } else {

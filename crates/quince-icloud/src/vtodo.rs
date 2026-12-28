@@ -5,9 +5,14 @@
 //! time, and only the fields the person changed are written: a client's own `X-` lines, an
 //! alarm, a start date, categories — everything Skykeep has no field for — stays as it was.
 
-use crate::calendar_feeds::{parse_datetime, property, unescape, when_of, Clock, Property, When};
-use crate::ical_edit::{self, at_second, bump, date_text, escape, utc_text, Node, Part};
+use crate::calendar_feeds::{
+    self, key_of, parse_date, parse_datetime, property, unescape, when_of, Clock, Property, When,
+};
+use crate::ical_edit::{
+    self, at_second, bump, date_text, escape, param_value, utc_text, Node, Part,
+};
 use crate::{zones, Error, Result};
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 /// Skykeep's flag on a task. The standard has no flag, so it is kept on a line of Skykeep's
@@ -107,6 +112,243 @@ fn repeat_of(p: &Property) -> Option<(i64, i64)> {
         }
     }
     freq.map(|f| (f, interval))
+}
+
+const CANT_STEP: &str =
+    "This reminder repeats in a way Skykeep can’t follow, so it can’t be ticked here.";
+
+/// Whether the calendars' repeat engine reads all of a rule. It leaves aside a part it doesn't
+/// know, which shows an event on a wrong day; here the wrong day would be written to the server.
+fn steppable(rule: &str) -> bool {
+    let mut parts = std::collections::HashMap::new();
+    for part in rule.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+        let Some((k, v)) = part.split_once('=') else {
+            return false;
+        };
+        parts.insert(k.trim().to_ascii_uppercase(), v.trim().to_ascii_uppercase());
+    }
+    let has = |k: &str| parts.contains_key(k);
+    let freq = parts.get("FREQ").map(String::as_str).unwrap_or_default();
+    let numbers = |v: &str, most: i32| {
+        v.split(',').all(|n| {
+            n.trim()
+                .parse::<i32>()
+                .is_ok_and(|n| n != 0 && n.abs() <= most)
+        })
+    };
+    parts.iter().all(|(k, v)| match k.as_str() {
+        // Any other frequency, a bad interval or a bad day, the engine turns down itself.
+        "FREQ" | "INTERVAL" | "WKST" => true,
+        "COUNT" => v.parse::<i64>().is_ok_and(|n| n > 0),
+        "UNTIL" => parse_datetime(v).is_some() || v.len() == 8 && parse_date(v).is_some(),
+        // "The second Tuesday" is of a month or a year.
+        "BYDAY" => {
+            matches!(freq, "MONTHLY" | "YEARLY") || !v.contains(|c: char| c.is_ascii_digit())
+        }
+        "BYMONTHDAY" => numbers(v, 31) && (freq == "MONTHLY" || freq == "YEARLY" && has("BYMONTH")),
+        "BYMONTH" => numbers(v, 12) && !v.contains('-'),
+        "BYSETPOS" => numbers(v, 366),
+        _ => false,
+    })
+}
+
+/// A later occurrence of a repeating task.
+struct Later {
+    /// How many days on from the task as it stands: every occurrence is at the same clock time.
+    days: i64,
+    /// How many occurrences of its rule come before it.
+    before: i64,
+    due_at: i64,
+}
+
+fn days_on(d: Date, days: i64) -> Option<Date> {
+    d.checked_add(jiff::Span::new().try_days(days).ok()?).ok()
+}
+
+/// Every occurrence after the one a task stands at, in order, by its whole rule: `BYDAY` and the
+/// other parts, `COUNT`, `UNTIL` and the dates left out. Counted from `DTSTART`, as RFC 5545 has
+/// it, or from the due date where there is no start. None for a task with no rule or no date;
+/// refused for a rule that can't be followed exactly.
+fn later(v: &Part, clock: &Clock) -> Result<Vec<Later>> {
+    let refused = || Error::Refused(CANT_STEP.into());
+    let rules = v.props("RRULE");
+    let (Some(rule), start, due) = (rules.first(), v.prop("DTSTART"), v.prop("DUE")) else {
+        return Ok(Vec::new());
+    };
+    let Some(due) = due else {
+        // Nothing it shows says which occurrence a tick was for.
+        return if start.is_some() {
+            Err(refused())
+        } else {
+            Ok(Vec::new())
+        };
+    };
+    let due = when_of(&due, clock).ok_or_else(refused)?;
+    let mut first = start.or_else(|| v.prop("DUE")).ok_or_else(refused)?;
+    first.name = "DTSTART".into();
+    if rules.len() > 1 || v.prop("RDATE").is_some() || !steppable(&rule.value) {
+        return Err(refused());
+    }
+    let day_of = |w: &When| match w {
+        When::Day(d) => *d,
+        When::At(dt, _) => dt.date(),
+    };
+    let start = when_of(&first, clock).ok_or_else(refused)?;
+    let mut rule = rule.clone();
+    if matches!(start, When::Day(_)) {
+        // A day has no clock: an end written as a moment is the day it names.
+        rule.value = rule
+            .value
+            .split(';')
+            .map(|part| match part.split_once('=') {
+                Some((k, u)) if k.trim().eq_ignore_ascii_case("UNTIL") => {
+                    format!("{k}={}", u.trim().get(..8).unwrap_or(u))
+                }
+                _ => part.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(";");
+    }
+    let count = part_of(&rule.value, "COUNT").and_then(|n| n.parse::<i64>().ok());
+    let mut props = vec![first, rule];
+    props.extend(v.props("EXDATE"));
+    let item = calendar_feeds::item_of(&props, clock)
+        .filter(|i| i.rule.is_some())
+        .ok_or_else(refused)?;
+    let from = day_of(&start);
+    Ok(calendar_feeds::starts(&item, i64::MAX)
+        .iter()
+        .filter(|w| day_of(w) > from)
+        // The task as it stands is the first of the count, on its rule's days or not.
+        .zip(1..)
+        .filter(|(w, before)| {
+            count.is_none_or(|c| *before < c) && !item.except.iter().any(|x| key_of(x) == key_of(w))
+        })
+        .filter_map(|(w, before)| {
+            let days = i64::from((day_of(w) - from).get_days());
+            let due = match &due {
+                When::Day(d) => When::Day(days_on(*d, days)?),
+                When::At(dt, tz) => {
+                    When::At(days_on(dt.date(), days)?.to_datetime(dt.time()), tz.clone())
+                }
+            };
+            Some(Later {
+                days,
+                before,
+                due_at: instant(&due)?,
+            })
+        })
+        .collect())
+}
+
+/// The value of one part of a rule.
+fn part_of<'a>(rule: &'a str, name: &str) -> Option<&'a str> {
+    rule.split(';')
+        .filter_map(|p| p.split_once('='))
+        .find(|(k, _)| k.trim().eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.trim())
+}
+
+/// `name`'s line given a new value, its parameters as written.
+fn revalue(v: &mut Part, name: &str, new: impl Fn(&str) -> Option<String>) -> Result<()> {
+    let line = v.nodes.iter_mut().find_map(|n| match n {
+        Node::Line(l) => property(l).filter(|p| p.name == name).map(|p| (l, p)),
+        Node::Part(_) => None,
+    });
+    let Some((line, p)) = line else {
+        return Ok(());
+    };
+    let value = new(&p.value).ok_or_else(|| Error::Refused(CANT_STEP.into()))?;
+    line.truncate(line.len() - p.value.len());
+    line.push_str(&value);
+    Ok(())
+}
+
+/// Whether a file's task repeats, by any rule at all.
+#[must_use]
+pub fn repeats(ics: &str) -> bool {
+    ical_edit::read(ics).is_some_and(|cal| master(&cal).is_some_and(|v| v.prop("RRULE").is_some()))
+}
+
+/// Where a tick at `at` leaves a repeating task that shows `due`: its next due date, or `None`
+/// when that was the last. `due` may be ahead of the file, by ticks or an edit not sent yet.
+pub fn next_due(ics: &str, due: Option<Due>, at: i64, here: &TimeZone) -> Result<Option<i64>> {
+    let read = |ics: &str| -> Result<(Option<i64>, Vec<Later>)> {
+        let cal = ical_edit::read(ics).ok_or_else(unreadable)?;
+        let zones = zones::Defined::read(ics);
+        let clock = Clock {
+            here,
+            zones: &zones,
+        };
+        let v = master(&cal).ok_or_else(no_task)?;
+        let now = v.prop("DUE").and_then(|p| instant(&when_of(&p, &clock)?));
+        Ok((now, later(v, &clock)?))
+    };
+    let (now, mut all) = read(ics)?;
+    let shown = due.map(|d| d.at);
+    if shown != now && !all.iter().any(|l| Some(l.due_at) == shown) {
+        let moved = TaskChange {
+            due: Some(due),
+            ..Default::default()
+        };
+        all = read(&change(ics, &moved, at, here)?)?.1;
+    }
+    let after = shown.map_or(at, |d| d.max(at));
+    Ok(all.into_iter().map(|l| l.due_at).find(|d| *d > after))
+}
+
+/// A repeating task's file, ticked at `at`: moved on to its first occurrence after that, the
+/// start with the due date and each in the zone and form it was written in; done, when there is
+/// no later one.
+pub fn tick(ics: &str, at: i64, now: i64, here: &TimeZone) -> Result<String> {
+    let mut cal = ical_edit::read(ics).ok_or_else(unreadable)?;
+    let zones = zones::Defined::read(ics);
+    let clock = Clock {
+        here,
+        zones: &zones,
+    };
+    let v = master_mut(&mut cal).ok_or_else(no_task)?;
+    match later(v, &clock)?.into_iter().find(|l| l.due_at > at) {
+        Some(next) => {
+            for name in ["DTSTART", "DUE"] {
+                revalue(v, name, |value| {
+                    let value = value.trim();
+                    let day = days_on(parse_date(value)?, next.days)?;
+                    Some(format!("{}{}", date_text(day), &value[8..]))
+                })?;
+            }
+            // Counted from the start, which has moved: what is left of the count.
+            revalue(v, "RRULE", |rule| {
+                let left = |part: &str| match part.split_once('=') {
+                    Some((k, n)) if k.trim().eq_ignore_ascii_case("COUNT") => Some(format!(
+                        "{k}={}",
+                        n.trim().parse::<i64>().ok()? - next.before
+                    )),
+                    _ => Some(part.to_string()),
+                };
+                Some(
+                    rule.split(';')
+                        .map(left)
+                        .collect::<Option<Vec<_>>>()?
+                        .join(";"),
+                )
+            })?;
+            set_completed(v, None)?;
+        }
+        None => set_completed(v, Some(at))?,
+    }
+    bump(v, now)?;
+    let mut out = String::new();
+    cal.write(&mut out);
+    Ok(out)
+}
+
+fn unreadable() -> Error {
+    Error::Protocol("the server's copy of this task can't be read".into())
+}
+
+fn no_task() -> Error {
+    Error::Protocol("the server's copy holds no task".into())
 }
 
 /// A `RELATED-TO` that names a parent: `RELTYPE=PARENT`, or no `RELTYPE` at all (RFC 5545's
@@ -220,24 +462,34 @@ fn due_value(d: Due) -> Result<(String, String)> {
     })
 }
 
-fn set_due(v: &mut Part, due: Option<Due>, here: &TimeZone) -> Result<()> {
+fn set_due(v: &mut Part, due: Option<Due>, clock: &Clock) -> Result<()> {
     let Some(d) = due else {
         v.remove("DUE");
         return Ok(());
     };
-    let (params, value) = due_value(d)?;
+    // A time stays in the zone it was written in: made UTC, a repeat moved an hour with the
+    // clocks.
+    let zone = v.prop("DUE").filter(|_| !d.all_day).and_then(|p| {
+        let tzid = p.param("TZID")?;
+        Some((
+            format!(";TZID={}", param_value(tzid)),
+            clock.zones.zone(tzid)?.tz,
+        ))
+    });
+    let (params, value) = match zone {
+        Some((params, tz)) => {
+            let local = at_second(d.at)?.to_zoned(tz);
+            (params, local.strftime("%Y%m%dT%H%M%S").to_string())
+        }
+        None => due_value(d)?,
+    };
     v.set("DUE", format!("DUE{params}:{value}"));
     // A task has a due date or a length, never both.
     v.remove("DURATION");
     // A start must be the same kind of value as the due date and not after it (RFC 5545
     // §3.8.2.3): where it is not, it is made the due date, as Apple's Reminders writes it.
     if let Some(start) = v.prop("DTSTART") {
-        let zones = zones::Defined::default();
-        let clock = Clock {
-            here,
-            zones: &zones,
-        };
-        let fits = when_of(&start, &clock).is_some_and(|w| {
+        let fits = when_of(&start, clock).is_some_and(|w| {
             matches!(w, When::Day(_)) == d.all_day && instant(&w).is_some_and(|s| s <= d.at)
         });
         if !fits {
@@ -276,7 +528,7 @@ fn set_parent(v: &mut Part, parent: Option<&str>) {
     }
 }
 
-fn apply(v: &mut Part, c: &TaskChange, here: &TimeZone) -> Result<()> {
+fn apply(v: &mut Part, c: &TaskChange, clock: &Clock) -> Result<()> {
     if let Some(title) = &c.title {
         v.set("SUMMARY", format!("SUMMARY:{}", escape(title.trim())));
     }
@@ -287,7 +539,7 @@ fn apply(v: &mut Part, c: &TaskChange, here: &TimeZone) -> Result<()> {
         }
     }
     if let Some(due) = c.due {
-        set_due(v, due, here)?;
+        set_due(v, due, clock)?;
     }
     if let Some(completed) = c.completed {
         set_completed(v, completed)?;
@@ -313,11 +565,14 @@ fn apply(v: &mut Part, c: &TaskChange, here: &TimeZone) -> Result<()> {
 
 /// A task's file, changed as `c` asks.
 pub fn change(ics: &str, c: &TaskChange, now: i64, here: &TimeZone) -> Result<String> {
-    let mut cal = ical_edit::read(ics)
-        .ok_or_else(|| Error::Protocol("the server's copy of this task can't be read".into()))?;
-    let v = master_mut(&mut cal)
-        .ok_or_else(|| Error::Protocol("the server's copy holds no task".into()))?;
-    apply(v, c, here)?;
+    let mut cal = ical_edit::read(ics).ok_or_else(unreadable)?;
+    let zones = zones::Defined::read(ics);
+    let clock = Clock {
+        here,
+        zones: &zones,
+    };
+    let v = master_mut(&mut cal).ok_or_else(no_task)?;
+    apply(v, c, &clock)?;
     bump(v, now)?;
     let mut out = String::new();
     cal.write(&mut out);
@@ -334,7 +589,12 @@ pub fn new_task(uid: &str, c: &TaskChange, now: i64, here: &TimeZone) -> Result<
     v.add(format!("LAST-MODIFIED:{stamp}"));
     v.add("SUMMARY:".into());
     v.add("STATUS:NEEDS-ACTION".into());
-    apply(&mut v, c, here)?;
+    let zones = zones::Defined::default();
+    let clock = Clock {
+        here,
+        zones: &zones,
+    };
+    apply(&mut v, c, &clock)?;
     let mut cal = Part::new("VCALENDAR");
     cal.add("VERSION:2.0".into());
     cal.add("PRODID:-//Skykeep//Reminders//EN".into());
@@ -440,6 +700,117 @@ mod tests {
         let t = read(&back, &utc()).unwrap();
         assert_eq!(t.completed_at, None);
         assert!(!back.contains("PERCENT-COMPLETE"));
+    }
+
+    fn repeating(lines: &str) -> String {
+        format!("BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:r\r\n{lines}END:VTODO\r\nEND:VCALENDAR\r\n")
+    }
+
+    fn second(at: &str) -> i64 {
+        at.parse::<jiff::Timestamp>().unwrap().as_second()
+    }
+
+    /// Ticked again and again, a repeating task goes to each date its whole rule gives, start
+    /// and due date together, in the zone and form they were written in, and is done after the
+    /// last. What was read as its frequency alone put it on the wrong day, in UTC, for ever.
+    #[test]
+    fn a_ticked_repeat_follows_its_whole_rule_and_ends() {
+        // Monday and Wednesday at nine in Berlin, over the clock change of 27 Oct 2030.
+        let mut ics = repeating(
+            "DTSTART;TZID=Europe/Berlin:20301023T080000\r\nDUE;TZID=Europe/Berlin:20301023T090000\r\nRRULE:FREQ=WEEKLY;COUNT=4;BYDAY=MO,WE\r\n",
+        );
+        for (at, day, left) in [
+            ("2030-10-23T10:00:00Z", "20301028", 3),
+            ("2030-10-28T10:00:00Z", "20301030", 2),
+            // Missed for a while: on to the next after today, the ones between counted.
+            ("2030-10-30T10:00:00Z", "20301104", 1),
+        ] {
+            let due = read(&ics, &utc()).unwrap().due_at;
+            let next = next_due(
+                &ics,
+                due.map(|at| Due { at, all_day: false }),
+                second(at),
+                &utc(),
+            );
+            ics = tick(&ics, second(at), second(at), &utc()).unwrap();
+            assert_eq!(next.unwrap(), read(&ics, &utc()).unwrap().due_at);
+            for line in [
+                format!("DTSTART;TZID=Europe/Berlin:{day}T080000\r\n"),
+                format!("DUE;TZID=Europe/Berlin:{day}T090000\r\n"),
+                format!("RRULE:FREQ=WEEKLY;COUNT={left};BYDAY=MO,WE\r\n"),
+            ] {
+                assert!(ics.contains(&line), "{line}{ics}");
+            }
+        }
+        let at = second("2030-11-04T10:00:00Z");
+        let done = tick(&ics, at, at, &utc()).unwrap();
+        assert_eq!(read(&done, &utc()).unwrap().completed_at, Some(at));
+        assert!(done.contains("DUE;TZID=Europe/Berlin:20301104T090000"));
+
+        // The last Friday, as days, to an end written as a moment; the 27 December left out.
+        let ics = repeating(
+            "DUE;VALUE=DATE:20301129\r\nRRULE:FREQ=MONTHLY;BYDAY=-1FR;UNTIL=20310131T000000Z\r\nEXDATE;VALUE=DATE:20301227\r\n",
+        );
+        let at = second("2030-11-29T10:00:00Z");
+        let ics = tick(&ics, at, at, &utc()).unwrap();
+        assert!(ics.contains("DUE;VALUE=DATE:20310131\r\n"), "{ics}");
+        let at = second("2031-01-31T10:00:00Z");
+        assert!(tick(&ics, at, at, &utc())
+            .unwrap()
+            .contains("STATUS:COMPLETED"));
+    }
+
+    /// Two ticks made offline: the second is counted from where the first left it, not from
+    /// the file the server still has.
+    #[test]
+    fn a_second_tick_before_the_first_is_sent_goes_on_from_it() {
+        let ics =
+            repeating("DUE:20301202T090000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20301209\r\n");
+        let mut due = Some(second("2030-12-02T09:00:00Z"));
+        for next in [
+            Some("2030-12-04T09:00:00Z"),
+            Some("2030-12-09T09:00:00Z"),
+            None,
+        ] {
+            let shown = due.map(|at| Due { at, all_day: false });
+            due = next_due(&ics, shown, 0, &utc()).unwrap();
+            assert_eq!(due, next.map(second));
+        }
+    }
+
+    #[test]
+    fn a_rule_that_cant_be_followed_is_refused_not_guessed_at() {
+        for rule in [
+            "FREQ=HOURLY",
+            "FREQ=YEARLY;BYWEEKNO=20",
+            "FREQ=YEARLY;BYMONTHDAY=1",
+            "FREQ=DAILY;BYMONTHDAY=1,15",
+            "FREQ=DAILY;BYHOUR=9,17",
+            "FREQ=DAILY;UNTIL=soon",
+        ] {
+            let ics = repeating(&format!("DUE:20301202T090000Z\r\nRRULE:{rule}\r\n"));
+            assert!(repeats(&ics));
+            assert!(
+                matches!(tick(&ics, 0, 0, &utc()), Err(Error::Refused(_))),
+                "{rule}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_due_time_stays_in_the_zone_it_was_written_in() {
+        let c = TaskChange {
+            due: Some(Some(Due {
+                at: second("2030-12-06T11:00:00Z"),
+                all_day: false,
+            })),
+            ..Default::default()
+        };
+        let out = change(NEXTCLOUD, &c, 1_922_000_000, &utc()).unwrap();
+        assert!(
+            out.contains("DUE;TZID=Europe/Berlin:20301206T120000\r\n"),
+            "{out}"
+        );
     }
 
     #[test]

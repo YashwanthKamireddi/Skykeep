@@ -4,6 +4,7 @@
 //! CloudKit, so `/co/startup` is the whole of it.
 
 use crate::{Error, Result};
+use quince_core::contacts::merge::joined_notes;
 use quince_core::contacts::{
     Card, Contact, ContactDetails, ContactMethod, PostalAddress, ADDRESS_FIELDS, DETAIL_KEYS,
 };
@@ -1665,7 +1666,8 @@ fn quoted_printable(value: &str) -> String {
 }
 
 /// Whether a vCard is someone already in the book — the same names and nothing the book's
-/// card lacks (each phone and email on it already there). Importing an export of the same
+/// card lacks (each phone, email and address on it already there, and its birthday, note and
+/// company). Importing an export of the same
 /// book once added a copy of every person (2026-10-20, 123 of them); Apple's own Contacts
 /// leaves such a card out, and so does this.
 #[must_use]
@@ -1700,8 +1702,13 @@ pub fn already_in(card: &str, book: &[Contact]) -> bool {
             }
         }
         let (key, value) = whole.split_once(':').unwrap_or((&whole, ""));
-        lines.push(format!("{key}:{}", quoted_printable(value)));
+        // A line break inside the value stays inside it, as every other card writes one.
+        let value = quoted_printable(value)
+            .replace("\r\n", "\\n")
+            .replace('\n', "\\n");
+        lines.push(format!("{key}:{value}"));
     }
+    let rest = crate::vcard::read(&lines.join("\n"));
     for line in &lines {
         let line = line.as_str();
         let Some((key, value)) = line.split_once(':') else {
@@ -1737,7 +1744,7 @@ pub fn already_in(card: &str, book: &[Contact]) -> bool {
             && same(&c.middle_name, &name.1)
             && same(&c.last_name, &name.2)
             && same(&c.company, &org);
-        if !named {
+        if !named || rest.as_ref().is_some_and(|r| !holds_rest(c, r)) {
             return false;
         }
         let theirs: Vec<String> = c
@@ -1759,6 +1766,43 @@ pub fn already_in(card: &str, book: &[Contact]) -> bool {
         }
         reach.iter().all(|r| theirs.contains(r))
     })
+}
+
+/// Whether the book's card has the birthday, the note and every address of a card being
+/// imported.
+fn holds_rest(book: &Contact, card: &crate::vcard::Read) -> bool {
+    let birthday = card.contact.birthday.is_none() || card.contact.birthday == book.birthday;
+    // As a merge would have it: the note is there when joining it on adds nothing.
+    let note = |v: &Option<String>| v.as_deref().unwrap_or("").replace("\r\n", "\n");
+    let (theirs, mine) = (note(&book.notes), note(&card.contact.notes));
+    let noted = joined_notes([Some(theirs.as_str()), Some(mine.as_str())])
+        == joined_notes([Some(theirs.as_str())]);
+    // By the words of its street, town and postcode: each country lays an address out its own
+    // way, some leave the state out, and Apple's card may hold the country only as a code.
+    let words = |text: &str| -> Vec<String> {
+        quince_core::fold::fold(text)
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|w| !w.is_empty())
+            .map(ToString::to_string)
+            .collect()
+    };
+    let homes: Vec<Vec<String>> = book
+        .methods
+        .iter()
+        .filter(|m| m.kind == "address")
+        .map(|m| words(&m.value))
+        .collect();
+    let housed = card.addresses.iter().all(|a| {
+        let parts: Vec<String> = [&a.street, &a.city, &a.postal_code]
+            .into_iter()
+            .flatten()
+            .flat_map(|part| words(part))
+            .collect();
+        homes
+            .iter()
+            .any(|home| parts.iter().all(|w| home.contains(w)))
+    });
+    birthday && noted && housed
 }
 
 /// A phone number as digits only, its last ten: "+91 90000 00002" and "090000 00002" are one.
@@ -2637,6 +2681,30 @@ mod tests {
             !super::already_in(&card("Rao;Ashwin;;;", "+91 90000 00002"), &book),
             "another name is someone else"
         );
+    }
+
+    /// A card is only "already in" when the book's has its birthday, address, note and company
+    /// too: left out as known, what it held was lost without a word.
+    #[test]
+    fn a_card_holding_more_than_the_books_is_not_already_in() {
+        let bare = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Rao;Asha;;;\r\nTEL:+1 555 010 0150\r\n";
+        let more = [
+            "BDAY:1990-05-17\r\n",
+            "ADR;TYPE=HOME:;;2 New Rd\\nFlat 3;Springfield;IL;62701;USA\r\n",
+            "NOTE:Allergic to peanuts\\, and cats\r\n",
+            "ORG:Acme;Research\r\n",
+        ];
+        let person = |text: &str| crate::vcard::read(text).unwrap().contact;
+        let lacking = person(&format!("{bare}END:VCARD\r\n"));
+        let full = format!("{bare}{}END:VCARD\r\n", more.concat());
+        for line in more {
+            let card = format!("{bare}{line}END:VCARD\r\n");
+            assert!(
+                !super::already_in(&card, std::slice::from_ref(&lacking)),
+                "{line}"
+            );
+        }
+        assert!(super::already_in(&full, &[person(&full)]));
     }
 
     use super::*;

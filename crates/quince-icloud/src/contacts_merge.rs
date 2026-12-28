@@ -327,6 +327,19 @@ mod tests {
     }
 
     #[test]
+    fn a_number_with_another_extension_is_kept() {
+        let kept = json!({ "contactId": "A", "phones": [{ "field": "+1 555 010 0199" }] });
+        let other = json!({ "contactId": "B", "phones": [
+            { "field": "555 010 0199" }, { "field": "555 010 0199 x4" }
+        ] });
+        let (card, _) = union(&kept, &[other]);
+        assert_eq!(
+            card["phones"],
+            json!([{ "field": "+1 555 010 0199" }, { "field": "555 010 0199 x4" }])
+        );
+    }
+
+    #[test]
     fn a_card_gone_from_apple_still_brings_what_it_held() {
         use quince_core::contacts::{Contact, ContactDetails};
         let card = Card {
