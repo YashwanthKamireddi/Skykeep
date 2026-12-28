@@ -1936,9 +1936,9 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
 }
 
 /** What an open menu offers, once it can be read (it is placed, then shown a frame later). */
-export async function choices(page, role = "option") {
+export async function choices(page, role = "option", menu = page.locator(".picker-menu, .row-menu")) {
   // The menu's own: a list on the screen behind it has options too.
-  const all = page.locator(".picker-menu, .row-menu").getByRole(role);
+  const all = menu.getByRole(role);
   for (let tries = 0; tries < 100; tries++) {
     const said = await all.allInnerTexts();
     if (said.length && said.every(Boolean)) return said;
