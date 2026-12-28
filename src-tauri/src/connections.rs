@@ -243,12 +243,13 @@ fn listen() {
     let Some(broker) = BROKER.get() else {
         return;
     };
-    match Listener::bind(&endpoint) {
-        Ok(listener) => {
-            tauri::async_runtime::spawn(Arc::clone(broker).serve(listener));
+    let broker = Arc::clone(broker);
+    tauri::async_runtime::spawn(async move {
+        match Listener::bind(&endpoint).await {
+            Ok(listener) => broker.serve(listener).await,
+            Err(e) => quiet!("connections: the channel could not be opened: {e}"),
         }
-        Err(e) => quiet!("connections: the channel could not be opened: {e}"),
-    }
+    });
 }
 
 /// Signing out: whatever waits for the person is denied, and every connection forgotten, so

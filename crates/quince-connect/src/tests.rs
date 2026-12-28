@@ -1826,7 +1826,7 @@ async fn listening(
     use crate::channel::{Endpoint, Listener};
     let dir = tempfile::tempdir().unwrap();
     let endpoint = Endpoint::at(dir.path().join("connections/channel.sock"));
-    let listener = Listener::bind(&endpoint).unwrap();
+    let listener = Listener::bind(&endpoint).await.unwrap();
     tokio::spawn(Arc::clone(broker).serve(listener));
     (endpoint, dir)
 }
@@ -2059,7 +2059,7 @@ async fn skykeep_mcp_end_to_end() {
     let (broker, key) = broker_with(&[("notes", Level::Read)], Duration::from_secs(1)).await;
     let dir = tempfile::tempdir().unwrap();
     let endpoint = Endpoint::at(dir.path().join("connections/channel.sock"));
-    let listener = Listener::bind(&endpoint).unwrap();
+    let listener = Listener::bind(&endpoint).await.unwrap();
     tokio::spawn(Arc::clone(&broker).serve(listener));
 
     let connect = |key: Option<String>| {
@@ -2142,7 +2142,7 @@ async fn another_protocol_version_is_refused_with_words() {
     let (broker, key) = broker_with(&[], Duration::from_secs(1)).await;
     let dir = tempfile::tempdir().unwrap();
     let endpoint = Endpoint::at(dir.path().join("c/channel.sock"));
-    tokio::spawn(Arc::clone(&broker).serve(Listener::bind(&endpoint).unwrap()));
+    tokio::spawn(Arc::clone(&broker).serve(Listener::bind(&endpoint).await.unwrap()));
     let mut s = connect(&endpoint).await.unwrap();
     write_frame(
         &mut s,
