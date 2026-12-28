@@ -249,12 +249,13 @@ fn excerpt(text: &str, words: &[String]) -> Option<String> {
         if back > BEFORE {
             break;
         }
+        // Past the whole character: a space can be more than one byte (U+3000, U+00A0).
         if c == '\n' {
-            start = i + 1;
+            start = i + c.len_utf8();
             break;
         }
         if c.is_whitespace() {
-            start = i + 1;
+            start = i + c.len_utf8();
         }
     }
     let line: String = text[start..]
@@ -690,6 +691,16 @@ impl Library {
 mod tests {
     use super::*;
     use crate::notes::{NoteFolder, TRASH_FOLDER};
+
+    /// A space of more than one byte before the found word (Japanese typing, a pasted web page)
+    /// is stepped over whole; cut through, the search crashed.
+    #[test]
+    fn a_wide_space_before_the_found_word_is_no_crash() {
+        assert_eq!(
+            excerpt("買い物\u{3000}milk and\u{a0}bread", &["bread".into()]).as_deref(),
+            Some("milk and bread")
+        );
+    }
 
     fn file(id: &str, name: &str, modified: i64) -> DriveItem {
         DriveItem {

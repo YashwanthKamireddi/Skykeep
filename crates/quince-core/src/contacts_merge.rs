@@ -27,15 +27,24 @@ pub fn phone_key(value: &str) -> Option<String> {
     (digits.len() >= 7).then(|| digits[digits.len().saturating_sub(10)..].to_string())
 }
 
+/// The digits dialled after a number (`x4`, `ext. 4`, `;ext=4`, `,,4`), where it has any.
+fn extension(value: &str) -> String {
+    value
+        .split_once([',', ';', 'x', 'X'])
+        .map(|(_, after)| after.chars().filter(char::is_ascii_digit).collect())
+        .unwrap_or_default()
+}
+
 /// What makes two of a card's details the same detail: a number's digits, an address's
-/// letters folded, any other value folded and trimmed.
+/// letters folded, any other value folded and trimmed. A number's extension counts here, as it
+/// doesn't in [`phone_key`]: one person's desk and front office are two numbers to keep.
 #[must_use]
 pub fn method_key(m: &ContactMethod) -> String {
     let folded = crate::fold::fold(m.value.trim());
     match m.kind.as_str() {
-        "phone" => format!(
-            "phone:{}",
-            phone_key(&m.value).unwrap_or_else(|| folded.clone())
+        "phone" => phone_key(&m.value).map_or_else(
+            || format!("phone:{folded}"),
+            |number| format!("phone:{number}x{}", extension(&m.value)),
         ),
         "email" => format!("email:{}", m.value.trim().to_lowercase()),
         "im" | "profile" => format!(
@@ -562,6 +571,37 @@ mod tests {
         // Merged again — a merge sent twice — nothing more is added.
         let again = merged(&m, std::slice::from_ref(&b));
         assert_eq!(again, m);
+    }
+
+    /// Two numbers that differ only by extension are both kept, on the merged card and (through
+    /// the same key) on the one sent to Apple; the same extension written two ways is one.
+    #[test]
+    fn a_number_with_another_extension_is_kept() {
+        let a = person("A", "Zoya", "", &[("phone", "WORK", "+1 555 010 0199")]);
+        let b = person(
+            "B",
+            "Zoya",
+            "",
+            &[
+                ("phone", "WORK", "(555) 010-0199 ext. 4"),
+                ("phone", "WORK", "555 010 0199 x4"),
+                ("phone", "WORK", "555 010 0199 x7"),
+            ],
+        );
+        let numbers: Vec<String> = merged(&a, &[b])
+            .contact
+            .methods
+            .into_iter()
+            .map(|m| m.value)
+            .collect();
+        assert_eq!(
+            numbers,
+            [
+                "+1 555 010 0199",
+                "(555) 010-0199 ext. 4",
+                "555 010 0199 x7"
+            ]
+        );
     }
 
     #[test]

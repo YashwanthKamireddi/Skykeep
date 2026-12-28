@@ -310,6 +310,82 @@ fn clear_takes_only_the_completed_older_than_the_choice() {
     assert_eq!(left(&l), ["Reminder/Open"]);
 }
 
+/// Clear leaves what is still to do under a completed reminder: the open subtask becomes a
+/// reminder of its own, here and in what is queued ahead of its parent's delete.
+#[test]
+fn clear_keeps_a_subtask_still_to_do() {
+    let mut l = library_with_list();
+    let done = |guid: &str, parent: Option<&str>| Reminder {
+        completed_at: Some(1_000),
+        ..reminder(guid, parent)
+    };
+    l.put_reminders(&[
+        done("Reminder/P", None),
+        done("Reminder/Done", Some("Reminder/P")),
+        reminder("Reminder/Open", Some("Reminder/P")),
+    ])
+    .unwrap();
+
+    assert_eq!(record_clear_completed(&mut l, "List/A", None).unwrap(), 2);
+    let open = l.reminder("Reminder/Open").unwrap().expect("still to do");
+    assert_eq!(open.parent_guid, None);
+    let queued = l.outbox_pending(REMINDERS).unwrap();
+    let kinds: Vec<(&str, &str)> = queued
+        .iter()
+        .map(|p| (p.record.as_str(), p.kind.as_str()))
+        .collect();
+    assert_eq!(kinds, [("Reminder/Open", "edit"), ("Reminder/P", "delete")]);
+    let edit: Edit = serde_json::from_str(&queued[0].payload).unwrap();
+    assert_eq!(edit.parent_guid, Some(None));
+    let delete: Delete = serde_json::from_str(&queued[1].payload).unwrap();
+    let with_it: Vec<&str> = delete.children.iter().map(|c| c.guid.as_str()).collect();
+    assert_eq!(with_it, ["Reminder/Done"]);
+}
+
+/// A subtask moved to another list on its own leaves its parent, so deleting the old parent
+/// leaves it alone; one whose parent moves goes along still under it.
+#[test]
+fn a_subtask_moved_on_its_own_leaves_its_parent() {
+    let mut l = library_with_list();
+    l.put_reminder_lists(&["List/A", "List/B"].map(|guid| ReminderList {
+        guid: guid.into(),
+        title: guid.into(),
+        enabled: true,
+        ..Default::default()
+    }))
+    .unwrap();
+    l.put_reminders(&[
+        reminder("Reminder/P", None),
+        reminder("Reminder/Alone", Some("Reminder/P")),
+        reminder("Reminder/With", Some("Reminder/P")),
+    ])
+    .unwrap();
+    let to_b = ReminderEdit {
+        list_guid: Some("List/B".into()),
+        ..Default::default()
+    };
+    let alone = l.reminder("Reminder/Alone").unwrap().unwrap();
+    record_reminder_edit(&mut l, &alone, &to_b).unwrap();
+    assert_eq!(
+        l.reminder("Reminder/Alone").unwrap().unwrap().parent_guid,
+        None
+    );
+    let sent: Edit =
+        serde_json::from_str(&l.outbox_pending(REMINDERS).unwrap()[0].payload).unwrap();
+    assert_eq!(sent.parent_guid, Some(None), "at Apple too");
+
+    let parent = l.reminder("Reminder/P").unwrap().unwrap();
+    record_reminder_edit(&mut l, &parent, &to_b).unwrap();
+    let with = l.reminder("Reminder/With").unwrap().unwrap();
+    assert_eq!(with.list_guid, "List/B");
+    assert_eq!(with.parent_guid.as_deref(), Some("Reminder/P"));
+
+    let parent = l.reminder("Reminder/P").unwrap().unwrap();
+    record_reminder_delete(&mut l, &parent).unwrap();
+    assert!(l.reminder("Reminder/Alone").unwrap().is_some());
+    assert!(l.reminder("Reminder/With").unwrap().is_none());
+}
+
 /// Sort By chosen here orders the list at once, holds over a pass from Apple that still has
 /// the old order, and reaches Apple as the list's own `SortingStyle` with its token raised, so
 /// the phone sorts the list the same way. Only the last of several quick choices is sent.
