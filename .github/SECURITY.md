@@ -21,15 +21,22 @@ and GitHub's release servers for Skykeep's own updates:
   Nextcloud Server under it for a Nextcloud), and only once you have.
 - `github.com`, then `release-assets.githubusercontent.com` (or
   `objects.githubusercontent.com`), where GitHub serves release files — only in a copy
-  installed from the AppImage, the Windows installer or the `.msi`, to check for a new version
-  of Skykeep and, when you choose **Update and Restart**, to download it. A `.deb` or `.rpm`
-  copy never contacts GitHub: you install new versions from the Releases page yourself.
+  installed from the AppImage, the Windows installer, the `.msi`, or a `.deb` or `.rpm` from the
+  release page, to check for a new version of Skykeep. The first three download it when you
+  choose **Update and Restart**; a `.deb` or `.rpm` copy only says there is one, and you install
+  it from the Releases page yourself.
+- `itunes.apple.com` and `*.mzstatic.com` — Apple's App Store lookup and image servers, on Linux
+  and only while iPhone notifications are on (Settings ▸ iPhone, off until you turn it on): the
+  icon of an app whose notification arrives, and the cover of what the iPhone plays. The app's
+  identifier, or the song's title, artist and album, is sent, with this computer's region where
+  the U.S. store doesn't have it, and nothing else (`src-tauri/src/phone_icons.rs`).
 
 Each of these is reached by a connection that can reach its own hosts and nothing else,
 enforced in code rather than promised:
 
 - **Apple.** Every iCloud client is built by `quince_auth::apple_only()`, whose resolver
-  refuses to look up any host outside `apple.com`, `icloud.com` and `icloud-content.com` — a
+  refuses to look up any host outside `apple.com`, `icloud.com` and `icloud-content.com` (and
+  the same three under `.com.cn`, only for an account Apple keeps in mainland China) — a
   request anywhere else fails before a connection exists. A URL that names an address instead
   of a host (`https://1.2.3.4/`) is never looked up, so each request's URL is checked too, a
   redirect's included: anything that is not Apple's by name (or this computer, `127.0.0.1`)
