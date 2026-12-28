@@ -1787,9 +1787,11 @@ pub fn batch_vcards(cards: &[String], max_bytes: usize, max_cards: usize) -> Vec
 }
 
 /// A contacts file's text, whatever saved it: UTF-8, UTF-16 with its mark (Excel's "Unicode
-/// Text"), or Windows' Western European letters (Excel's and Outlook's plain CSV).
+/// Text"), or Windows' Western European letters (Excel's and Outlook's plain CSV). `None` for
+/// another alphabet's own encoding (Chinese, Japanese, Korean, Cyrillic, Greek…): the file never
+/// says which, and read as Western letters its names went to iCloud as nonsense.
 #[must_use]
-pub fn file_text(bytes: Vec<u8>) -> String {
+pub fn file_text(bytes: Vec<u8>) -> Option<String> {
     let wide = |pair: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes[2..]
             .as_chunks::<2>()
@@ -1800,8 +1802,8 @@ pub fn file_text(bytes: Vec<u8>) -> String {
         String::from_utf16_lossy(&units)
     };
     match bytes.get(..2) {
-        Some([0xff, 0xfe]) => return wide(u16::from_le_bytes),
-        Some([0xfe, 0xff]) => return wide(u16::from_be_bytes),
+        Some([0xff, 0xfe]) => return Some(wide(u16::from_le_bytes)),
+        Some([0xfe, 0xff]) => return Some(wide(u16::from_be_bytes)),
         _ => {}
     }
     // Windows-1252 is Latin-1 but for these thirty-two.
@@ -1812,8 +1814,18 @@ pub fn file_text(bytes: Vec<u8>) -> String {
         '\u{2014}', '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}',
         '\u{178}',
     ];
-    String::from_utf8(bytes).unwrap_or_else(|e| {
-        e.into_bytes()
+    let bytes = match String::from_utf8(bytes) {
+        Ok(text) => return Some(text),
+        Err(e) => e.into_bytes(),
+    };
+    // Western text has accents one or two at a time and none of the five bytes Windows-1252
+    // leaves empty; other alphabets' text is made of runs of such bytes.
+    let foreign = bytes
+        .iter()
+        .any(|b| matches!(b, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d))
+        || bytes.windows(3).any(|w| w.iter().all(|b| *b >= 0x80));
+    (!foreign).then(|| {
+        bytes
             .into_iter()
             .map(|b| match b {
                 0x80..=0x9f => HIGH[usize::from(b - 0x80)],
@@ -2655,7 +2667,7 @@ mod tests {
         let mut bytes = b"First Name;Last Name;E-mail;Phone\r\nJos".to_vec();
         bytes.extend([0xe9, b';', b'N', 0xfa, 0xf1, b'e', b'z']);
         bytes.extend(b";jose@example.com;+1 555 010 0151\r\n");
-        let (cards, skipped) = csv_to_vcards(&file_text(bytes));
+        let (cards, skipped) = csv_to_vcards(&file_text(bytes).unwrap());
         assert_eq!((cards.len(), skipped), (1, 0));
         assert!(
             cards[0].contains("N:N\u{fa}\u{f1}ez;Jos\u{e9};;;"),
@@ -2670,10 +2682,26 @@ mod tests {
                 .encode_utf16()
                 .flat_map(u16::to_le_bytes),
         );
-        assert_eq!(csv_to_vcards(&file_text(wide)).0.len(), 1);
+        assert_eq!(csv_to_vcards(&file_text(wide).unwrap()).0.len(), 1);
         assert_eq!(
             csv_to_vcards("Telefon;E-mail\r\n1;a@example.com\r\n"),
             (vec![], 1)
+        );
+    }
+
+    /// Names in another alphabet's own encoding are never read as Western letters (#826).
+    #[test]
+    fn a_file_in_another_alphabet_is_not_guessed_at() {
+        // 姓名,电话 / 王小明 in GBK, 山田 in Shift-JIS, Иван in Windows-1251.
+        let gbk = b"\xd0\xd5\xc3\xfb,\xb5\xe7\xbb\xb0\n\xcd\xf5\xd0\xa1\xc3\xf7,138\n";
+        let sjis = b"Name,Phone\n\x8eR\x93c\x81@\x91\xbe\x98Y,090\n";
+        let cyrillic = b"Name,Phone\n\xc8\xe2\xe0\xed,8\n";
+        for bytes in [&gbk[..], &sjis[..], &cyrillic[..]] {
+            assert_eq!(file_text(bytes.to_vec()), None);
+        }
+        assert_eq!(
+            file_text(b"Zo\xeb Cr\xe9\xe9e,Gr\xf6\xdfe".to_vec()).as_deref(),
+            Some("Zoë Créée,Größe")
         );
     }
 
