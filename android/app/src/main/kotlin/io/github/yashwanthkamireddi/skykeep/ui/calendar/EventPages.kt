@@ -72,6 +72,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.yashwanthkamireddi.skykeep.Clock
@@ -262,7 +263,8 @@ internal fun EventPage(engine: AccountInterface, source: CalendarSource, key: Ke
           }
         }
       }
-      val url = extras?.url ?: d.base?.url
+      // One set here and not yet sent wins over iCloud's.
+      val url = if (d.url != d.base?.url) d.url else extras?.url ?: d.url
       val meeting = remember(url, d.location, d.notes) { meetingOf(url, d.location, d.notes) }
       meeting?.let { m ->
         PrimaryButton(stringResource(R.string.calendar_join, m.service), { open(context, Uri.parse(m.link)) }, Modifier.fillMaxWidth().padding(horizontal = Space.page).padding(bottom = Space.x4))
@@ -289,7 +291,7 @@ internal fun EventPage(engine: AccountInterface, source: CalendarSource, key: Ke
           row { ListRow(stringResource(r.choice.label), leading = { RowMark(R.drawable.ic_repeat) }) }
         }
         if (alerts.isNotEmpty()) row { ListRow(alertsText(alerts, d.allDay), leading = { RowMark(R.drawable.ic_bell) }) }
-        if (extras?.free == true) row { ListRow(stringResource(R.string.calendar_show_as), value = stringResource(R.string.calendar_free)) }
+        if (d.free ?: extras?.free == true) row { ListRow(stringResource(R.string.calendar_show_as), value = stringResource(R.string.calendar_free)) }
       }
       extras?.guests?.takeIf { it.isNotEmpty() }?.let { guests ->
         GroupLabel(stringResource(R.string.calendar_guests))
@@ -394,6 +396,8 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
   var repeatKnown by rememberSaveable { mutableStateOf(true) }
   var alertsChanged by rememberSaveable { mutableStateOf(false) }
   var repeatChanged by rememberSaveable { mutableStateOf(false) }
+  // Show As is asked of iCloud, and can't be set before it is known.
+  var freeKnown by rememberSaveable { mutableStateOf(true) }
   var pick by remember { mutableStateOf<String?>(null) }
   var asking by remember { mutableStateOf(false) }
   var failed by remember { mutableStateOf(false) }
@@ -427,7 +431,7 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
       // of one is of that one alone.
       repeatKnown = key.copy || !d.occurrence
       val calendar = if (key.copy && calendars.none { it.id == d.calendarId }) calendars.firstOrNull()?.id ?: -1 else d.calendarId
-      EventForm(d.title, d.location.orEmpty(), d.allDay, s, e, calendar, d.rule, d.alerts, d.notes.orEmpty())
+      EventForm(d.title, d.location.orEmpty(), d.allDay, s, e, calendar, d.rule, d.alerts, d.notes.orEmpty(), d.url.orEmpty(), d.free ?: false).also { freeKnown = key.copy || d.free != null || d.base == null }
     }
     form = f; original = f
   }
@@ -436,6 +440,7 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
   LaunchedEffect(extras) {
     val x = extras ?: return@LaunchedEffect
     if (!repeatChanged) { repeat = repeatShown(x.repeat); repeatKnown = true }
+    if (!freeKnown) { form = form?.copy(free = x.free); original = original?.copy(free = x.free); freeKnown = true }
     if (!alertsChanged) {
       val a = x.alerts.map { it.toInt() }
       form = form?.copy(alerts = a); original = original?.copy(alerts = a)
@@ -458,7 +463,7 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
           if (d == null) {
             checkNotNull(source.create(done))
             context.getSharedPreferences("calendar", Context.MODE_PRIVATE).edit().putLong("last", done.calendarId).apply()
-          } else source.update(d, done, s, alertsChanged, repeatChanged)
+          } else source.update(d, done, s, alertsChanged, repeatChanged, done.url.takeIf { it != original?.url }, done.free.takeIf { it != original?.free })
         }.isSuccess
       }
       // Not taken: the page stays, with everything typed.
@@ -577,7 +582,18 @@ internal fun EventEditor(engine: AccountInterface, source: CalendarSource, key: 
           )
         }
       }
+      val busy = stringResource(R.string.calendar_busy)
+      val free = stringResource(R.string.calendar_free)
       InsetGroup {
+        row {
+          ChoiceRow(
+            stringResource(R.string.calendar_show_as), if (!freeKnown) "…" else if (f.free) free else busy, enabled = freeKnown,
+            choices = listOf(busy to { set { copy(free = false) } }, free to { set { copy(free = true) } }),
+          )
+        }
+      }
+      InsetGroup {
+        row { FormField(f.url, { v -> set { copy(url = v) } }, stringResource(R.string.contacts_url), MaterialTheme.typography.bodyLarge, singleLine = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri)) }
         row { FormField(f.notes, { v -> set { copy(notes = v) } }, stringResource(R.string.app_notes), MaterialTheme.typography.bodyLarge, minLines = 3) }
       }
       if (detail?.writable == true) DeleteRow { deleting = true }

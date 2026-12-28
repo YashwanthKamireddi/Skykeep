@@ -734,6 +734,15 @@
     <string name="calendar_from_to">dari %1$s sampai %2$s</string>
     <string name="calendar_no_events">Tidak Ada Acara</string>
     <string name="calendar_none">Tidak Ada Kalender</string>
+    <string name="calendar_busy">Sibuk</string>
+    <string name="calendar_add_calendar">Tambah Kalender</string>
+    <string name="calendar_edit_calendar">Edit Kalender</string>
+    <string name="calendar_edit_named">Edit %1$s</string>
+    <string name="calendar_name">Nama Kalender</string>
+    <string name="calendar_delete_calendar">Hapus Kalender</string>
+    <string name="calendar_delete_named">Hapus “%1$s”?</string>
+    <string name="calendar_delete_all_events">Semua acara di dalamnya akan dihapus dari semua perangkat Anda.</string>
+    <string name="calendar_not_kept">Ini tidak dapat disimpan ke iCloud. Periksa koneksi Anda, lalu coba lagi.</string>
     <string name="calendar_not_saved">Acara ini tidak dapat disimpan.</string>
     <string name="contacts_add_phone">tambah telepon</string>
     <string name="contacts_add_email">tambah email</string>

@@ -734,6 +734,15 @@
     <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">沒有行程</string>
     <string name="calendar_none">沒有行事曆</string>
+    <string name="calendar_busy">忙碌</string>
+    <string name="calendar_add_calendar">加入行事曆</string>
+    <string name="calendar_edit_calendar">編輯行事曆</string>
+    <string name="calendar_edit_named">編輯「%1$s」</string>
+    <string name="calendar_name">行事曆名稱</string>
+    <string name="calendar_delete_calendar">刪除行事曆</string>
+    <string name="calendar_delete_named">要刪除「%1$s」嗎？</string>
+    <string name="calendar_delete_all_events">其中的所有行程會從你的所有裝置上刪除。</string>
+    <string name="calendar_not_kept">無法儲存到 iCloud。請檢查網路連線，然後再試一次。</string>
     <string name="calendar_not_saved">無法儲存此行程。</string>
     <string name="contacts_add_phone">加入電話</string>
     <string name="contacts_add_email">加入電子郵件</string>

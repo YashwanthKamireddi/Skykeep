@@ -286,6 +286,11 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun calendarNew() { openCalendar(); tapLabel(text(R.string.calendar_new_event)); waitFor(text(R.string.calendar_starts)); shot("45-calendar-new") }
 
+  @Test fun calendarEdit() {
+    openCalendar(); tapLabel(text(R.string.calendar_view)); tap(text(R.string.calendar_calendars)); waitFor("iCloud"); shot("45b-calendars")
+    tap(text(R.string.calendar_add_calendar)); waitFor(text(R.string.calendar_name)); shot("45c-calendar-add")
+  }
+
   @Test fun contactsList() { app(Tab.Contacts); waitFor("Ahuja"); shot("46-contacts") }
 
   @Test fun contactCard() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); shot("47-contact-card") }

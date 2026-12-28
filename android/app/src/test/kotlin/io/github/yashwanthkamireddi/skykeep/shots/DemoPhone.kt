@@ -87,7 +87,7 @@ class DemoCalendar : CalendarSource {
     )
   }
   override fun create(f: EventForm): Long? = null
-  override fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean) {}
+  override fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean, link: String?, free: Boolean?) {}
   override fun delete(e: EventDetail, scope: Scope) {}
   override fun show(c: CalendarInfo, shown: Boolean) {}
   override fun watch(changed: () -> Unit): () -> Unit = {}

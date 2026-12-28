@@ -448,7 +448,7 @@ private fun CalendarHome(source: CalendarSource, allowed: Boolean, nav: Nav) {
       },
     )
   }
-  if (choosing) CalendarsSheet(calendars, onDismiss = { choosing = false }) { c, on ->
+  if (choosing) CalendarsSheet(source, calendars, onDismiss = { choosing = false }) { c, on ->
     calendars = calendars.map { if (it.id == c.id) it.copy(shown = on) else it }
     scope.launch(Dispatchers.IO) { runCatching { source.show(c, on) } }
   }
@@ -542,37 +542,6 @@ private fun ViewMenu(view: CalView, onView: (CalView) -> Unit, onCalendars: () -
         leadingIcon = { Icon(painterResource(R.drawable.ic_list_checks), null, Modifier.size(Marks.icon)) },
         onClick = { open = false; onCalendars() },
       )
-    }
-  }
-}
-
-/**
- * Which calendars show, as iPhone's Calendars sheet lists them: iCloud's (Skykeep's own) first,
- * then each of the phone's other accounts, by account. A tick each; iCloud's shown at first.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun CalendarsSheet(calendars: List<CalendarInfo>, onDismiss: () -> Unit, onShow: (CalendarInfo, Boolean) -> Unit) {
-  SkySheet(onDismissRequest = onDismiss) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Space.x8)) {
-      Text(
-        stringResource(R.string.calendar_calendars), style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(horizontal = Space.inset).padding(bottom = Space.x2).semantics { heading() },
-      )
-      if (calendars.isEmpty()) EmptyState(R.drawable.ic_calendar, stringResource(R.string.calendar_none))
-      for ((account, group) in calendars.groupBy { if (it.ours) "iCloud" else if (it.id in MADE) stringResource(R.string.calendar_other) else it.account }) {
-        GroupLabel(account)
-        InsetGroup {
-          for (c in group) row {
-            ListRow(
-              c.name,
-              leading = { Box(Modifier.size(Space.x3).background(Color(c.colour), CircleShape)) },
-              modifier = Modifier.toggleable(c.shown, role = Role.Checkbox) { onShow(c, it) },
-            ) { Checkbox(checked = c.shown, onCheckedChange = null) }
-          }
-        }
-      }
-      Spacer(Modifier.height(Space.x4))
     }
   }
 }

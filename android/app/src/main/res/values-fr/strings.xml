@@ -774,6 +774,15 @@
     <string name="calendar_from_to">de %1$s à %2$s</string>
     <string name="calendar_no_events">Aucun événement</string>
     <string name="calendar_none">Aucun calendrier</string>
+    <string name="calendar_busy">Occupé</string>
+    <string name="calendar_add_calendar">Ajouter un calendrier</string>
+    <string name="calendar_edit_calendar">Modifier le calendrier</string>
+    <string name="calendar_edit_named">Modifier %1$s</string>
+    <string name="calendar_name">Nom du calendrier</string>
+    <string name="calendar_delete_calendar">Supprimer le calendrier</string>
+    <string name="calendar_delete_named">Supprimer « %1$s » ?</string>
+    <string name="calendar_delete_all_events">Tous ses événements seront supprimés de tous vos appareils.</string>
+    <string name="calendar_not_kept">Impossible d’enregistrer dans iCloud. Vérifiez votre connexion et réessayez.</string>
     <string name="calendar_not_saved">Cet événement n’a pas pu être enregistré.</string>
     <string name="contacts_add_phone">ajouter un téléphone</string>
     <string name="contacts_add_email">ajouter un e-mail</string>

@@ -16,7 +16,7 @@ static PASS: Mutex<()> = Mutex::const_new(());
 
 /// One event changed on the phone (or one occurrence of a repeating event, whose id is
 /// `<series>__<start>`): as it is now, and as it was last read from Apple (`base`).
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, Clone)]
 pub struct PhoneEvent {
     pub kind: ChangeKind,
     pub guid: String,
@@ -36,6 +36,10 @@ pub struct PhoneEvent {
     /// For one occurrence of a repeating event, which events the change is for, as an iPhone
     /// asks; `None` is this one alone.
     pub scope: Option<EventScope>,
+    /// The link set on the phone, empty for none; `None` leaves Apple's.
+    pub url: Option<String>,
+    /// Show As set on the phone (`true` free, `false` busy); `None` leaves Apple's.
+    pub free: Option<bool>,
 }
 
 /// Which events of a series a change to one occurrence is for: "This Event", "All Future
@@ -174,6 +178,7 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
         // New: no version of Apple's to be made against.
         let mut event = event_of(ev, &c.guid, None);
         event.etag = None;
+        event.url = c.url.clone().filter(|u| !u.is_empty());
         return Ok(EventSave {
             event,
             base: None,
@@ -182,18 +187,21 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
             repeat_changed: repeat.is_some(),
             repeat,
             scope: None,
-            free: None,
+            free: c.free,
         });
     }
     let base = base.map(|b| event_of(b, &c.guid, b.etag.clone()));
     let mut event = event_of(ev, &c.guid, base.as_ref().and_then(|b| b.etag.clone()));
     if let Some(b) = &base {
-        // The link isn't on the phone: as the base had it, so it is left as Apple has it.
+        // The link isn't in the phone's row: as the base had it, so it is left as Apple has it.
         event.url.clone_from(&b.url);
         // Apple moves a whole series, never one occurrence alone: it stays in its calendar.
         if is_occurrence(&c.guid) {
             event.calendar_guid.clone_from(&b.calendar_guid);
         }
+    }
+    if let Some(url) = &c.url {
+        event.url = Some(url.clone()).filter(|u| !u.is_empty());
     }
     Ok(EventSave {
         event,
@@ -207,8 +215,33 @@ fn save_of(c: &PhoneEvent, base: Option<&Ev>) -> Result<EventSave, String> {
             None
         },
         scope: scope_of(c),
-        free: None,
+        free: c.free,
     })
+}
+
+impl Account {
+    /// Runs a change to the calendars themselves, given them as Apple has them at this moment.
+    fn on_calendars<T>(
+        &self,
+        change: impl AsyncFnOnce(
+            &CalendarClient<'_>,
+            &[quince_core::calendar::Calendar],
+        ) -> quince_icloud::Result<T>,
+    ) -> Result<T, EngineError> {
+        let (http, root, params) = self
+            .service("calendar")
+            .ok_or_else(|| failed("Apple hasn't offered a calendar service for this account."))?;
+        let client = CalendarClient::new(&http, &root, params);
+        let today = jiff::Zoned::now().date().to_string();
+        runtime().block_on(async {
+            let _one = PASS.lock().await;
+            let now = client
+                .startup(&today, &today, "UTC")
+                .await
+                .map_err(failed)?;
+            change(&client, &now.calendars).await.map_err(failed)
+        })
+    }
 }
 
 #[uniffi::export]
@@ -231,6 +264,44 @@ impl Account {
             guests: d.guests.into_iter().map(guest_back).collect(),
             attachments: d.attachments.into_iter().map(|a| a.name).collect(),
         })
+    }
+
+    /// Add Calendar, as on an iPhone: made in iCloud with this name and colour (`#rrggbb`), and
+    /// its id once Apple shows it. A name another calendar has is refused.
+    pub fn calendar_make(&self, title: String, colour: String) -> Result<String, EngineError> {
+        self.on_calendars(async |client, now| {
+            let guid = client.create_calendar(&title, now).await?;
+            // Made with Apple's next colour; the one chosen is set after. Should that not take,
+            // the calendar is there all the same, in Apple's colour.
+            let _ = client
+                .update_calendar(&guid, None, Some(&colour), now)
+                .await;
+            Ok(guid)
+        })
+    }
+
+    /// A calendar renamed or recoloured in iCloud.
+    pub fn calendar_change(
+        &self,
+        guid: String,
+        title: Option<String>,
+        colour: Option<String>,
+    ) -> Result<(), EngineError> {
+        self.on_calendars(async |client, now| {
+            client
+                .update_calendar(&guid, title.as_deref(), colour.as_deref(), now)
+                .await
+        })
+    }
+
+    /// A calendar deleted from iCloud with every event in it. The default one is refused.
+    pub fn calendar_remove(&self, guid: String) -> Result<(), EngineError> {
+        self.on_calendars(
+            async |client, now| match now.iter().find(|c| c.guid == guid) {
+                Some(c) => client.delete_calendar(c).await,
+                None => Ok(()),
+            },
+        )
     }
 
     /// The phone's changes to events sent to iCloud, as the desktop sends its own: each queued
@@ -399,10 +470,28 @@ mod tests {
             alerts: None,
             repeat_changed: false,
             scope: None,
+            url: None,
+            free: None,
         };
         let s = save_of(&c, c.base.as_ref()).unwrap();
         assert_eq!(s.event.etag.as_deref(), Some("v1"));
         assert_eq!(s.event.url, base.url);
+        assert_eq!(s.free, None, "Show As not touched is left to Apple");
+        let linked = PhoneEvent {
+            url: Some("https://example.com/new".into()),
+            free: Some(true),
+            ..c.clone()
+        };
+        let set = save_of(&linked, linked.base.as_ref()).unwrap();
+        assert_eq!(set.event.url.as_deref(), Some("https://example.com/new"));
+        assert_eq!(set.base.unwrap().url, base.url, "the base stays as read");
+        assert_eq!(set.free, Some(true));
+        let cleared = PhoneEvent {
+            url: Some(String::new()),
+            ..c.clone()
+        };
+        let set = save_of(&cleared, cleared.base.as_ref()).unwrap();
+        assert_eq!(set.event.url, None);
         assert_eq!(s.event.calendar_guid, "work");
         assert_eq!(s.scope, Some(Scope::This));
         assert!(!s.create && !s.repeat_changed);
@@ -417,6 +506,8 @@ mod tests {
             alerts: Some(vec![15]),
             repeat_changed: false,
             scope: None,
+            url: None,
+            free: None,
         };
         let s = save_of(&made, None).unwrap();
         assert!(s.create && s.base.is_none() && s.event.etag.is_none());
@@ -439,6 +530,8 @@ mod tests {
             alerts: None,
             repeat_changed: false,
             scope: Some(EventScope::Future),
+            url: None,
+            free: None,
         };
         let s = save_of(&c, c.base.as_ref()).unwrap();
         assert_eq!(s.scope, Some(Scope::Future));
@@ -463,6 +556,8 @@ mod tests {
             alerts: None,
             repeat_changed: false,
             scope: Some(EventScope::Future),
+            url: None,
+            free: None,
         };
         assert_eq!(scope_of(&one), None);
         let series = PhoneEvent {

@@ -36,6 +36,8 @@ data class CalendarInfo(
   val ours: Boolean,
   /** The account it is in, for the phone's other calendars ("Google · alex@…"). */
   val account: String,
+  /** Apple's id, for iCloud's own. */
+  val guid: String? = null,
 )
 
 /** What an [Occurrence] is: an event, or one of the things Calendar shows beside them. */
@@ -85,6 +87,10 @@ data class EventDetail(
   val ours: Boolean,
   /** The event as last read from iCloud (the row's base), for asking Apple its repeat and alerts. */
   val base: uniffi.quince_mobile.Ev?,
+  /** Its link: the one set here and not yet sent, else iCloud's. */
+  val url: String? = null,
+  /** Show As set here and not yet sent (true: free); null for whatever iCloud has. */
+  val free: Boolean? = null,
 ) {
   /** One occurrence of an iCloud series: a change asks which events it is for. */
   val occurrence get() = seriesOf(syncId) != null
@@ -104,9 +110,14 @@ interface CalendarSource {
   fun event(id: Long): EventDetail?
   /** The new event's row id. */
   fun create(f: EventForm): Long?
-  fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean)
+  /** [link] and [free] are the event's link and Show As where they were changed, null where not. */
+  fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean, link: String? = null, free: Boolean? = null)
   fun delete(e: EventDetail, scope: Scope)
   fun show(c: CalendarInfo, shown: Boolean)
+  /** Makes a calendar in iCloud ([c] null), or renames or recolours one. Throws iCloud's reason when it can't. */
+  fun keep(c: CalendarInfo?, name: String, colour: Int) {}
+  /** Deletes a calendar from iCloud, its events with it. Throws iCloud's reason when it can't. */
+  fun remove(c: CalendarInfo) {}
   /** Brings [from]..[to]'s events from iCloud where a sync hasn't: [watch] says when they land. */
   fun bring(from: LocalDate, to: LocalDate) {}
   /** A reminder ticked off, or back on. */
@@ -139,7 +150,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     val out = ArrayList<CalendarInfo>()
     cr.query(
       Calendars.CONTENT_URI,
-      arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.CALENDAR_COLOR, Calendars.VISIBLE, Calendars.CALENDAR_ACCESS_LEVEL, Calendars.ACCOUNT_TYPE, Calendars.ACCOUNT_NAME),
+      arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.CALENDAR_COLOR, Calendars.VISIBLE, Calendars.CALENDAR_ACCESS_LEVEL, Calendars.ACCOUNT_TYPE, Calendars.ACCOUNT_NAME, Calendars._SYNC_ID),
       // Another Skykeep account's (an earlier Apple Account's, kept) is never shown as this one's.
       "${Calendars.ACCOUNT_TYPE}!=? OR ${Calendars.ACCOUNT_NAME}=?", arrayOf(ACCOUNT_TYPE, account?.name ?: ""),
       "${Calendars.CALENDAR_DISPLAY_NAME} COLLATE NOCASE",
@@ -151,7 +162,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
           id = id, name = c.getString(1).orEmpty(), colour = c.getInt(2),
           shown = if (ours) c.getInt(3) != 0 else id.toString() in others,
           writable = ours && c.getInt(4) >= Calendars.CAL_ACCESS_CONTRIBUTOR,
-          ours = ours, account = c.getString(6).orEmpty(),
+          ours = ours, account = c.getString(6).orEmpty(), guid = if (ours) c.getString(7) else null,
         )
       }
     }
@@ -229,6 +240,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
         Events.CALENDAR_ID, Events._SYNC_ID, Events.TITLE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTSTART,
         Events.DTEND, Events.DURATION, Events.ALL_DAY, Events.RRULE, Events.CALENDAR_ACCESS_LEVEL, Events.ACCOUNT_TYPE,
         Events.ACCOUNT_NAME, Events.SYNC_DATA2, Events.DELETED,
+        Events.SYNC_DATA6,
       ),
       null, null, null,
     )?.use { c ->
@@ -236,12 +248,14 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
       val ours = isOurs(c.getString(11), c.getString(12))
       val start = c.getLong(5)
       val end = if (c.isNull(6)) start + (c.getString(7)?.let(::durationMs) ?: 3_600_000L) else c.getLong(6)
+      val base = if (ours) c.getString(13)?.let { CalendarSync.evFromJson(it) } else null
+      val waiting = EventExtras.parse(if (ours) c.getString(15) else null)
       EventDetail(
         id = id, calendarId = c.getLong(0), syncId = c.getString(1), title = c.getString(2).orEmpty(),
         location = c.getString(3)?.takeIf { it.isNotBlank() }, notes = c.getString(4)?.takeIf { it.isNotBlank() },
         start = start, end = end, allDay = c.getInt(8) != 0, rule = c.getString(9)?.takeIf { it.isNotBlank() },
         alerts = emptyList(), writable = ours && c.getInt(10) >= Calendars.CAL_ACCESS_CONTRIBUTOR, ours = ours,
-        base = if (ours) c.getString(13)?.let { CalendarSync.evFromJson(it) } else null,
+        base = base, url = (waiting.url ?: base?.url)?.ifEmpty { null }, free = waiting.free,
       )
     } ?: return null
     return e.copy(alerts = alertsOf(id))
@@ -283,12 +297,12 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     // In the same batch, so the sync never finds the new row without it.
     ops += ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(a))
       .withSelection("${Events._ID}=?", arrayOf("")).withSelectionBackReference(0, 0)
-      .withValue(Events.SYNC_DATA6, EventExtras(alerts = f.alerts).json()).build()
+      .withValue(Events.SYNC_DATA6, EventExtras(alerts = f.alerts, url = f.url.trim().ifEmpty { null }, free = f.free.takeIf { it }).json()).build()
     val made = write(a, ops)
     return made.firstOrNull()?.uri?.lastPathSegment?.toLongOrNull()
   }
 
-  override fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean) {
+  override fun update(before: EventDetail, f: EventForm, scope: Scope, alertsChanged: Boolean, repeatChanged: Boolean, link: String?, free: Boolean?) {
     val a = account ?: return
     val zone = ZoneId.systemDefault()
     // An iCloud occurrence keeps its series in iCloud: no rule on its row (Android would repeat
@@ -303,6 +317,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
       alerts = f.alerts.takeIf { alertsChanged },
       repeat = if (repeatChanged && before.syncId != null) f.repeat.orEmpty() else null,
       future = occurrence && (scope == Scope.Future || repeatChanged),
+      url = link?.trim(), free = free,
     )
     extrasOp(a, before.id, extras)?.let { ops += it }
     // All Future Events: the later occurrences show the new words at once. Their tags are let go
@@ -340,6 +355,24 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     // delete of the series' rest covers them); should iCloud refuse, the next read brings them back.
     if (future) ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(a)).withSelection(laterOf(e), laterArgs(a, e)).build()
     write(a, ops)
+  }
+
+  override fun keep(c: CalendarInfo?, name: String, colour: Int) {
+    val a = account ?: return
+    val hex = "#%06x".format(java.util.Locale.ROOT, colour and 0xFFFFFF)
+    val guid = c?.guid
+    // Told to iCloud first: only it can say the name is taken. Then this phone, at once.
+    if (c == null || guid == null) CalendarSync.addCalendar(cr, a, uniffi.quince_mobile.Cal(engine.calendarMake(name, hex), name, hex, true))
+    else {
+      engine.calendarChange(guid, name.takeIf { it != c.name }, hex.takeIf { colour != c.colour })
+      cr.update(Calendars.CONTENT_URI.asAdapter(a), ContentValues().apply { put(Calendars.CALENDAR_DISPLAY_NAME, name); put(Calendars.CALENDAR_COLOR, colour) }, "${Calendars._ID}=?", arrayOf(c.id.toString()))
+    }
+  }
+
+  override fun remove(c: CalendarInfo) {
+    val a = account ?: return
+    engine.calendarRemove(c.guid ?: return)
+    cr.delete(Calendars.CONTENT_URI.asAdapter(a), "${Calendars._ID}=?", arrayOf(c.id.toString()))
   }
 
   override fun show(c: CalendarInfo, shown: Boolean) {

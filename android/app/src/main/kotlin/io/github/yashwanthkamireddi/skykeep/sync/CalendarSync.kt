@@ -187,11 +187,11 @@ object CalendarSync {
           guid = guid, calendarGuid = calendar ?: "", title = c.getString(5) ?: "",
           location = c.getString(6)?.takeIf { it.isNotBlank() }, startsAt = 0, endsAt = 0,
           allDay = c.getInt(11) != 0, timezone = c.getString(12), notes = c.getString(7)?.takeIf { it.isNotBlank() },
-          // The link has no place on the phone: as the base had it.
+          // The link has no place in the row: as the base had it (one set here goes beside, in extras).
           url = base?.url, etag = base?.etag,
         ).let { e -> times(e, c.getLong(8), if (c.isNull(9)) null else c.getLong(9), c.getString(10)) }
         fun change(kind: ChangeKind, guid: String, event: Ev?, was: Ev?, repeat: uniffi.quince_mobile.Repeat? = null, repeatChanged: Boolean = false, alerts: List<Int>? = extras.alerts) =
-          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope), READ_AT.map(c::getString))
+          Change(rowId, PhoneEvent(kind, guid, event, was, repeat, baseHasUrl, alerts?.map { it.toLong() }, repeatChanged, scope, extras.url, extras.free), READ_AT.map(c::getString))
         /** A new event sent as `guid`: its repeat read the way the engine reads an .ics rule. */
         fun create(guid: String) {
           val read = c.getString(13)?.takeIf { it.isNotBlank() }?.let { rule ->
@@ -468,29 +468,11 @@ object CalendarSync {
     )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { have[it] = c.getLong(0) } }
     val out = HashMap<String, Long>()
     for (k in wanted) {
-      val values = ContentValues().apply {
-        put(Calendars.CALENDAR_DISPLAY_NAME, k.title)
-        put(Calendars.CALENDAR_COLOR, k.colour?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: Color.rgb(0x1E, 0x88, 0xE5))
-        // Editable here where iCloud lets it be; a subscription or a calendar shared read-only
-        // stays read-only.
-        put(Calendars.CALENDAR_ACCESS_LEVEL, if (k.writable) Calendars.CAL_ACCESS_OWNER else Calendars.CAL_ACCESS_READ)
-        put(Calendars.SYNC_EVENTS, 1)
-      }
       val id = have.remove(k.guid)
       if (id != null) {
-        cr.update(Calendars.CONTENT_URI.asAdapter(account), values, "${Calendars._ID}=?", arrayOf(id.toString()))
+        cr.update(Calendars.CONTENT_URI.asAdapter(account), values(k), "${Calendars._ID}=?", arrayOf(id.toString()))
         out[k.guid] = id
-      } else {
-        values.put(Calendars.ACCOUNT_NAME, account.name)
-        values.put(Calendars.ACCOUNT_TYPE, account.type)
-        values.put(Calendars.NAME, k.guid)
-        values.put(Calendars._SYNC_ID, k.guid)
-        values.put(Calendars.OWNER_ACCOUNT, account.name)
-        // Shown when it first arrives; after that, shown or hidden as the person chose here.
-        values.put(Calendars.VISIBLE, 1)
-        values.put(Calendars.CALENDAR_TIME_ZONE, TimeZone.getDefault().id)
-        cr.insert(Calendars.CONTENT_URI.asAdapter(account), values)?.lastPathSegment?.toLongOrNull()?.let { out[k.guid] = it }
-      }
+      } else addCalendar(cr, account, k)?.let { out[k.guid] = it }
     }
     // A calendar gone from iCloud goes, its events with it.
     for (id in have.values) {
@@ -498,6 +480,28 @@ object CalendarSync {
     }
     return out
   }
+
+  private fun values(k: Cal) = ContentValues().apply {
+    put(Calendars.CALENDAR_DISPLAY_NAME, k.title)
+    put(Calendars.CALENDAR_COLOR, k.colour?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: Color.rgb(0x1E, 0x88, 0xE5))
+    // Editable here where iCloud lets it be; a subscription or a calendar shared read-only
+    // stays read-only.
+    put(Calendars.CALENDAR_ACCESS_LEVEL, if (k.writable) Calendars.CAL_ACCESS_OWNER else Calendars.CAL_ACCESS_READ)
+    put(Calendars.SYNC_EVENTS, 1)
+  }
+
+  /** iCloud's calendar [k], new on this phone: its row. */
+  internal fun addCalendar(cr: ContentResolver, account: Account, k: Cal): Long? =
+    cr.insert(Calendars.CONTENT_URI.asAdapter(account), values(k).apply {
+      put(Calendars.ACCOUNT_NAME, account.name)
+      put(Calendars.ACCOUNT_TYPE, account.type)
+      put(Calendars.NAME, k.guid)
+      put(Calendars._SYNC_ID, k.guid)
+      put(Calendars.OWNER_ACCOUNT, account.name)
+      // Shown when it first arrives; after that, shown or hidden as the person chose here.
+      put(Calendars.VISIBLE, 1)
+      put(Calendars.CALENDAR_TIME_ZONE, TimeZone.getDefault().id)
+    })?.lastPathSegment?.toLongOrNull()
 
   private fun values(e: Ev, calendarId: Long) = ContentValues().apply {
     put(Events.CALENDAR_ID, calendarId)

@@ -774,6 +774,15 @@
     <string name="calendar_from_to">von %1$s bis %2$s</string>
     <string name="calendar_no_events">Keine Ereignisse</string>
     <string name="calendar_none">Keine Kalender</string>
+    <string name="calendar_busy">Beschäftigt</string>
+    <string name="calendar_add_calendar">Kalender hinzufügen</string>
+    <string name="calendar_edit_calendar">Kalender bearbeiten</string>
+    <string name="calendar_edit_named">%1$s bearbeiten</string>
+    <string name="calendar_name">Kalendername</string>
+    <string name="calendar_delete_calendar">Kalender löschen</string>
+    <string name="calendar_delete_named">„%1$s“ löschen?</string>
+    <string name="calendar_delete_all_events">Alle Ereignisse darin werden von allen deinen Geräten gelöscht.</string>
+    <string name="calendar_not_kept">Das konnte nicht in iCloud gesichert werden. Überprüfe deine Verbindung und versuche es erneut.</string>
     <string name="calendar_not_saved">Dieses Ereignis konnte nicht gesichert werden.</string>
     <string name="contacts_add_phone">Telefon hinzufügen</string>
     <string name="contacts_add_email">E-Mail hinzufügen</string>

@@ -205,7 +205,7 @@ pub enum ChangeKind {
 /// `monthly` or `yearly`, every `interval`; on `week_days`, the `position` weekday of the month,
 /// `month_days` or `months`; `count` times, until the day `until`, or for ever. Made from the
 /// phone's own rule by [`read_repeat`], never by hand.
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, Clone)]
 pub struct Repeat {
     pub freq: String,
     pub interval: i64,

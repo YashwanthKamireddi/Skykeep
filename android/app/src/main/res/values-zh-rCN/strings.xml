@@ -734,6 +734,15 @@
     <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">无日程</string>
     <string name="calendar_none">无日历</string>
+    <string name="calendar_busy">忙碌</string>
+    <string name="calendar_add_calendar">添加日历</string>
+    <string name="calendar_edit_calendar">编辑日历</string>
+    <string name="calendar_edit_named">编辑“%1$s”</string>
+    <string name="calendar_name">日历名称</string>
+    <string name="calendar_delete_calendar">删除日历</string>
+    <string name="calendar_delete_named">删除“%1$s”？</string>
+    <string name="calendar_delete_all_events">其中的所有日程将从你的所有设备上删除。</string>
+    <string name="calendar_not_kept">无法存储到 iCloud。请检查网络连接，然后重试。</string>
     <string name="calendar_not_saved">无法存储此日程。</string>
     <string name="contacts_add_phone">添加电话</string>
     <string name="contacts_add_email">添加电子邮件</string>
