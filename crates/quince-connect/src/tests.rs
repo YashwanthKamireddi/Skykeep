@@ -6,12 +6,15 @@
 use crate::broker::{self, key_hash, new_key, ApprovalView, Broker, Host, Session};
 use crate::protocol::ToolError;
 use crate::tools::{self, conforms};
+use crate::words::About;
 use quince_core::connections::{Client, Kind, Level, Options, Paused};
 use quince_core::Library;
 use quince_sync::library_lock::LibraryLock;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+mod changes;
 
 #[derive(Default)]
 struct Told {
@@ -934,7 +937,7 @@ async fn adds_allowed_for_a_while_stop_after_reading_what_others_may_have_writte
 /// the library has the same parts as the one asked.
 #[tokio::test]
 async fn the_card_and_activity_come_in_parts() {
-    use crate::words::{About, Act, Action, AllowFor, Line, Noun, Others, Shared, Source};
+    use crate::words::{Act, Action, AllowFor, Line, Noun, Others, Shared, Source};
     let (broker, key) = broker_with(
         &[("reminders", Level::Add), ("notes", Level::Full)],
         Duration::from_secs(2),

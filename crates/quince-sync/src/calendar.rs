@@ -70,7 +70,16 @@ pub struct EventSave {
     /// change queued before there was a Show As, which leaves it as it was.
     #[serde(default)]
     pub free: Option<bool>,
+    /// Made by a connected app, for an event with no guests: sent only while it still has none
+    /// ([`HAS_GUESTS`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alone: bool,
 }
+
+/// Why a connected app's change to an event is turned down as it is sent: guests were added
+/// after it was made here, and Apple would email them.
+pub const HAS_GUESTS: &str =
+    "This event has guests now, and a connected app never changes one that does: they would be emailed.";
 
 impl EventSave {
     /// A later save of the same event, not yet sent, laid over this one: one save, from the
@@ -89,6 +98,7 @@ impl EventSave {
             },
             scope: later.scope,
             free: later.free.or(self.free),
+            alone: self.alone || later.alone,
         }
     }
 }
@@ -113,6 +123,9 @@ pub fn waiting_free(library: &Library, guid: &str) -> quince_core::Result<Option
 pub struct EventDelete {
     pub event: Event,
     pub scope: Option<Scope>,
+    /// As [`EventSave::alone`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alone: bool,
 }
 
 /// An answer to an invitation given here: Accept, Maybe or Decline, for one occurrence or a
@@ -282,7 +295,11 @@ pub fn record_event_save(library: &mut Library, save: EventSave) -> quince_core:
                 .map(|s| (p, s))
         });
         let (save, whole) = match waiting {
-            Some((p, before)) if p.tries == 0 && before.scope == save.scope => {
+            // A connected app's and the person's own are never one: the first is sent only while
+            // the event has no guests, and would hold the other back with it.
+            Some((p, before))
+                if p.tries == 0 && before.scope == save.scope && before.alone == save.alone =>
+            {
                 let merged = before.then(save);
                 if !l.outbox_amend(p.id, &json(&merged)?)? {
                     l.outbox_append(&queue, &guid, "save", &json(&merged)?)?;
@@ -330,7 +347,12 @@ fn lay_event(l: &mut Library, s: &EventSave, merging: bool) -> quince_core::Resu
     };
     // Apple's tag for it stays what the library last heard of Apple's own version.
     event.etag = current.and_then(|e| e.etag);
-    l.put_events(&[event])
+    l.put_events(std::slice::from_ref(&event))?;
+    // Made here, it has no guests: Skykeep invites nobody.
+    if s.create && l.event_guests(&event.guid)?.is_none() {
+        l.set_event_guests(&[(event.guid, false)])?;
+    }
+    Ok(())
 }
 
 /// What a save of event `guid` is made from: the event as the form opened it, when it says —
@@ -360,10 +382,29 @@ pub fn record_event_delete(
     event: &Event,
     scope: Option<Scope>,
 ) -> quince_core::Result<()> {
+    record_delete(library, event, scope, false)
+}
+
+/// [`record_event_delete`] for a connected app: made only while the event has no guests.
+pub fn record_event_delete_alone(
+    library: &mut Library,
+    event: &Event,
+    scope: Option<Scope>,
+) -> quince_core::Result<()> {
+    record_delete(library, event, scope, true)
+}
+
+fn record_delete(
+    library: &mut Library,
+    event: &Event,
+    scope: Option<Scope>,
+    alone: bool,
+) -> quince_core::Result<()> {
     library.atomically(|l| {
         let d = EventDelete {
             event: event.clone(),
             scope,
+            alone,
         };
         l.outbox_append(
             &queue_of(&event.calendar_guid),
@@ -376,29 +417,36 @@ pub fn record_event_delete(
 }
 
 fn lay_event_delete(l: &mut Library, d: &EventDelete) -> quince_core::Result<()> {
+    let gone = deleted_with(l, &d.event, d.scope)?;
+    l.forget_events(&gone)
+}
+
+/// The stored events a delete of `event` takes: what goes at Apple goes here — the whole series
+/// for all of it, this day and those after for this-and-future, not just the one day.
+pub fn deleted_with(
+    l: &Library,
+    event: &Event,
+    scope: Option<Scope>,
+) -> quince_core::Result<Vec<String>> {
     use quince_icloud::calendar::series_of;
-    // What goes at Apple goes here: the whole series for all of it, this day and those after
-    // for this-and-future — not just the one day.
-    let series = series_of(&d.event.guid).to_string();
-    let gone: Vec<String> = match d.scope {
+    let series = series_of(&event.guid).to_string();
+    Ok(match scope {
         Some(Scope::All | Scope::Future) => {
             let mut gone = Vec::new();
             for (g, _) in l.events_starting_between(i64::MIN / 2, i64::MAX / 2)? {
                 if series_of(&g) != series {
                     continue;
                 }
-                let keep = d.scope == Some(Scope::Future)
-                    && l.event(&g)?
-                        .is_some_and(|e| e.starts_at < d.event.starts_at);
+                let keep = scope == Some(Scope::Future)
+                    && l.event(&g)?.is_some_and(|e| e.starts_at < event.starts_at);
                 if !keep {
                     gone.push(g);
                 }
             }
             gone
         }
-        _ => vec![d.event.guid.clone()],
-    };
-    l.forget_events(&gone)
+        _ => vec![event.guid.clone()],
+    })
 }
 
 /// A file taken off an event here: gone from its attachments at once, from Apple's behind.
@@ -527,12 +575,26 @@ pub fn queue_phone_delete(
     let d = EventDelete {
         event: event.clone(),
         scope,
+        alone: false,
     };
     l.outbox_append(CALENDAR, &event.guid, "delete", &json(&d)?)?;
     Ok(true)
 }
 
 // --- Sending.
+
+/// Turned down ([`HAS_GUESTS`]) if Apple holds anyone invited to `event`, or anyone who
+/// organises it.
+async fn without_guests(
+    client: &quince_icloud::calendar::CalendarClient<'_>,
+    event: &Event,
+) -> Result<(), Error> {
+    if client.guests(event).await?.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Refused(HAS_GUESTS.into()))
+    }
+}
 
 /// One queued change to an iCloud calendar sent. Answers Apple's own version of what it saved
 /// (none for a delete), for the caller to keep: the desktop stores it in its library, the phone
@@ -566,6 +628,11 @@ pub async fn send(
                     });
                 (event, ctag, from)
             };
+            if s.alone {
+                // Asked of Apple as it is now, where the event was before this save.
+                let known = s.base.as_ref().unwrap_or(&s.event);
+                without_guests(&CalendarClient::new(http, root, params.clone()), known).await?;
+            }
             // A create sent again — its answer lost — merges against itself: no change.
             let base = s.base.clone().or_else(|| s.create.then(|| s.event.clone()));
             save_event_merging(
@@ -601,6 +668,9 @@ pub async fn send(
             let mut event = d.event.clone();
             let ctag = calendar_ctag(&*library.lock().await, &event.calendar_guid);
             let client = CalendarClient::new(http, root, params);
+            if d.alone {
+                without_guests(&client, &event).await?;
+            }
             match client
                 .delete_event_scoped(&event, ctag.as_deref(), d.scope)
                 .await

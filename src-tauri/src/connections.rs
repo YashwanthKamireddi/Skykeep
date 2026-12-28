@@ -673,7 +673,8 @@ pub async fn connections_activity(
             ActivityView {
                 client_name: who.map_or_else(String::new, |c| c.name.clone()),
                 client_removed: who.is_none_or(|c| c.removed_at.is_some()),
-                can_undo: matches!(state, Some("waiting" | "synced")),
+                can_undo: matches!(state, Some("waiting" | "synced"))
+                    && line.changes.iter().any(quince_connect::writes::undoable),
                 state,
                 words: line
                     .words

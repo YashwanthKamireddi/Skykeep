@@ -80,6 +80,39 @@ impl Args<'_> {
         items.iter().map(each).collect()
     }
 
+    /// One of a few words, if given.
+    pub fn one_of(
+        &self,
+        name: &str,
+        words: &'static [&'static str],
+    ) -> Result<Option<&'static str>, ToolError> {
+        let Some(given) = self.opt_text(name)? else {
+            return Ok(None);
+        };
+        words
+            .iter()
+            .find(|w| **w == given)
+            .map(|w| Some(*w))
+            .ok_or_else(|| wrong(name, &format!("one of {}", words.join(", "))))
+    }
+
+    /// Only these arguments: a change asked for under a name the tool doesn't have is said,
+    /// never dropped while the rest is made.
+    pub fn only(&self, names: &[&str]) -> Result<(), ToolError> {
+        let unknown = self
+            .0
+            .as_object()
+            .and_then(|map| map.keys().find(|k| !names.contains(&k.as_str())));
+        match unknown {
+            None => Ok(()),
+            Some(name) => Err(ToolError::new(
+                "bad_argument",
+                format!("There is no argument called {name} here."),
+                format!("Call the tool again with only: {}.", names.join(", ")),
+            )),
+        }
+    }
+
     /// The client's own id for this request, used to make a retry do nothing twice.
     pub fn request_id(&self) -> Result<Option<String>, ToolError> {
         let id = self.opt_text("requestId")?;

@@ -21,7 +21,7 @@ use crate::args::Args;
 use crate::channel::{Listener, Stream};
 use crate::policy::{decide, level_for, level_name, Decision, Verb};
 use crate::protocol::{self, Answer, Call, Request, Response, ToolError};
-use crate::words::{service_name, AllowFor, Line, Others, Shared};
+use crate::words::{service_name, About, AllowFor, Consequence, Line, Others, Shared};
 use crate::writes::{self, Item, Plan};
 use crate::{guard, reads, times, tools};
 use jiff::tz::TimeZone;
@@ -115,10 +115,10 @@ pub struct ApprovalView {
     /// The same in parts: that place's name and whom it reaches, for the window to say it in
     /// its reader's language.
     pub shared_in: Option<Shared>,
-    /// What can't be undone, said on the card (a delete).
+    /// Whether it can be taken back, said on the card (a delete, a change to a whole series).
     pub consequence: Option<String>,
-    /// The same, as a key the window has words for: `noRecentlyDeleted`.
-    pub consequence_key: Option<&'static str>,
+    /// The same, as a key the window has words for.
+    pub consequence_key: Option<Consequence>,
     pub destructive: bool,
     /// The button Enter presses: Deny for anything destructive.
     pub default_button: &'static str,
@@ -751,7 +751,33 @@ impl<H: Host> Broker<H> {
         arguments: &Value,
         at: i64,
     ) -> Result<Value, ToolError> {
-        if decide(client.level(spec.service), Verb::Read, client.ask_changes) != Decision::Allow {
+        // A read across services looks only in those this connection may read, and is turned
+        // down only where there are none.
+        let may = |service: &str| {
+            decide(client.level(service), Verb::Read, client.ask_changes) == Decision::Allow
+        };
+        let services: Vec<&'static str> = quince_core::connections::SERVICES
+            .into_iter()
+            .filter(|s| may(s))
+            .collect();
+        let across = spec.name == "search";
+        if across && services.is_empty() {
+            let error = ToolError::new(
+                "not_allowed",
+                format!("{} can't read anything yet: every service is Off for it in Skykeep.", client.name),
+                format!(
+                    "Ask the person to choose what it can read in Skykeep › Settings › Connections › {}.",
+                    client.name
+                ),
+            );
+            let line = Line::TriedRead {
+                service: spec.service.to_string(),
+            };
+            self.turned_down(client, spec, "denied", &line, &error.message, None, at)
+                .await;
+            return Err(error);
+        }
+        if !across && !may(spec.service) {
             let error = Self::not_allowed(client, spec.service, Verb::Read);
             let line = Line::TriedRead {
                 service: spec.service.to_string(),
@@ -776,7 +802,7 @@ impl<H: Host> Broker<H> {
         let tool = spec.name;
         let args = arguments.clone();
         let read = self
-            .reading(move |l| Ok(reads::answer(l, tool, &Args(&args), at, &zone)))
+            .reading(move |l| Ok(reads::answer(l, tool, &Args(&args), &services, at, &zone)))
             .await??;
         if let Some(others) = &read.others {
             let mut state = lock(&self.state);
@@ -790,21 +816,37 @@ impl<H: Host> Broker<H> {
                 *when = at;
             }
         }
-        let (client_id, service) = (client.id.clone(), spec.service);
-        let (items, noun) = (read.items.clone(), read.noun);
+        // One line for the service read, or one for each a search found something in.
+        let lines = if across {
+            read.across
+        } else {
+            vec![reads::Part {
+                service: spec.service,
+                noun: read.noun,
+                items: read.items,
+            }]
+        };
+        let client_id = client.id.clone();
         self.record(move |l| {
-            let _ = l.activity_read(&client_id, at, service, tool, &items, |n| {
-                // Counted by kind, or one thing read by name.
-                let line = Line::Read {
-                    noun,
-                    count: n,
-                    title: noun
-                        .is_none()
-                        .then(|| items.first().map(|(_, t)| t.clone()))
-                        .flatten(),
-                };
-                (line.english(), line.json())
-            });
+            for reads::Part {
+                service,
+                noun,
+                items,
+            } in lines
+            {
+                let _ = l.activity_read(&client_id, at, service, tool, &items, |n| {
+                    // Counted by kind, or one thing read by name.
+                    let line = Line::Read {
+                        noun,
+                        count: n,
+                        title: noun
+                            .is_none()
+                            .then(|| items.first().map(|(_, t)| t.clone()))
+                            .flatten(),
+                    };
+                    (line.english(), line.json())
+                });
+            }
         });
         self.host.activity();
         Ok(read.value)
@@ -1025,7 +1067,9 @@ impl<H: Host> Broker<H> {
         let allowed_for_a_while = spec.verb == Verb::Create
             && !tainted
             && allowed_until.is_some_and(|(u, reach)| u > at && plan.reach_rank() <= reach);
-        let must_ask = decision == Decision::Ask || plan.shared.is_some() || tainted;
+        // Everything already as asked: nothing will be written, so there is nothing to ask.
+        let must_ask =
+            !plan.nothing() && (decision == Decision::Ask || plan.shared.is_some() || tainted);
         if must_ask && !allowed_for_a_while {
             let decided = self
                 .ask(session, client, spec, &plan, why, progress)
@@ -1217,7 +1261,7 @@ impl<H: Host> Broker<H> {
         // often it is read back.
         let stored = json!({
             "items": plan.items, "into": plan.into, "shared": shared, "sharedIn": plan.shared,
-            "action": plan.action, "others": others,
+            "action": plan.action, "others": others, "consequence": plan.consequence,
         });
         let reason = if why.is_some() {
             "others"
@@ -1273,6 +1317,7 @@ impl<H: Host> Broker<H> {
                 shared,
                 shared_in: plan.shared.clone(),
                 items: plan.items.clone(),
+                consequence: plan.consequence,
                 into: plan.into.as_ref().map(|(_, name)| name.as_str()),
             },
             at,
@@ -1421,6 +1466,7 @@ impl<H: Host> Broker<H> {
                         shared: stored["shared"].as_str().map(str::to_string),
                         shared_in: serde_json::from_value(stored["sharedIn"].clone()).ok(),
                         items,
+                        consequence: serde_json::from_value(stored["consequence"].clone()).ok(),
                         into: stored["into"][1].as_str(),
                     },
                     a.created_at,
@@ -1455,6 +1501,14 @@ impl<H: Host> Broker<H> {
                     match writes::undo(l, change, at) {
                         Ok(writes::Undone::Dropped) => dropped += 1,
                         Ok(writes::Undone::Reversed) => reversed += 1,
+                        Ok(writes::Undone::InPart) => {
+                            reversed += 1;
+                            last_error = Some(ToolError::new(
+                                "changed_since",
+                                writes::CHANGED_AGAIN,
+                                "Nothing to do.",
+                            ));
+                        }
                         Err(e) => last_error = Some(e),
                     }
                     services
@@ -1617,6 +1671,7 @@ struct Said<'a> {
     shared: Option<String>,
     shared_in: Option<Shared>,
     items: Vec<Item>,
+    consequence: Option<Consequence>,
     /// The place it adds to, by name: what "for a while" is offered for.
     into: Option<&'a str>,
 }
@@ -1632,12 +1687,16 @@ fn view_of(
 ) -> ApprovalView {
     let destructive = verb == Verb::Delete;
     let bulk = said.items.len() > 1;
-    // What only the card can say: that the place is shared, why it asks, or the whole text past
-    // the title a notification shows. Allowed from the notification, it went ahead unseen.
+    // What only the card can say: that the place is shared, why it asks, what each field becomes,
+    // that it can't be taken back, or the whole text past the title a notification shows. Allowed from the notification, it went ahead unseen.
     let card_only = said.shared.is_some()
         || said.shared_in.is_some()
         || said.why.is_some()
-        || said.items.iter().any(|i| i.full.is_some());
+        || said.consequence.is_some()
+        || said
+            .items
+            .iter()
+            .any(|i| i.full.is_some() || matches!(i.about, Some(About::Changes { .. })));
     let allow_for = (verb == Verb::Create && said.why.is_none())
         .then(|| {
             said.into.map(|name| AllowFor {
@@ -1646,7 +1705,6 @@ fn view_of(
             })
         })
         .flatten();
-    let no_bin = destructive && service == "reminders";
     ApprovalView {
         id,
         client_id: client.id.clone(),
@@ -1662,11 +1720,8 @@ fn view_of(
         others: said.others,
         shared: said.shared,
         shared_in: said.shared_in,
-        consequence: no_bin.then(|| {
-            "Reminders has no Recently Deleted. Once this syncs, it can't be brought back."
-                .to_string()
-        }),
-        consequence_key: no_bin.then_some("noRecentlyDeleted"),
+        consequence: said.consequence.map(|c| c.english().to_string()),
+        consequence_key: said.consequence,
         destructive,
         default_button: if destructive { "deny" } else { "allow" },
         notification_actions: if destructive || bulk || card_only {
@@ -1713,7 +1768,11 @@ fn message(plan: &Plan, made: &[writes::Made]) -> String {
     if let Some(first) = did.get_mut(0..1) {
         first.make_ascii_uppercase();
     }
+    let after = plan
+        .consequence
+        .map(|c| format!(" {}", c.english()))
+        .unwrap_or_default();
     format!(
-        "{did}. It shows in Skykeep now and is queued to reach iCloud; call skykeep_status to see when it is sent."
+        "{did}. It shows in Skykeep now and is queued to reach iCloud; call skykeep_status to see when it is sent.{after}"
     )
 }

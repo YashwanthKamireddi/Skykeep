@@ -15,6 +15,15 @@ use serde::{Deserialize, Serialize};
 /// The services a connection can be given, in the order Settings lists them.
 pub const SERVICES: [&str; 4] = ["notes", "reminders", "calendar", "contacts"];
 
+/// The most a connection can be given with `service`: Contacts can only be read.
+#[must_use]
+pub fn most(service: &str) -> Level {
+    match service {
+        "contacts" => Level::Read,
+        _ => Level::Full,
+    }
+}
+
 /// How long the activity of a connection is kept, in seconds: 30 days.
 pub const ACTIVITY_KEPT: i64 = 30 * 86_400;
 
@@ -459,7 +468,10 @@ impl Library {
         let mut access: Vec<(String, Level)> = rows
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
-            .filter_map(|(s, l)| Some((s, Level::parse(&l)?)))
+            .filter_map(|(s, l)| {
+                let level = Level::parse(&l)?.min(most(&s));
+                Some((s, level))
+            })
             .collect();
         access.sort_by_key(|(s, _)| SERVICES.iter().position(|x| x == s));
         Ok(access)
@@ -473,11 +485,13 @@ impl Library {
         )? == 1)
     }
 
-    /// What a connection may do with `service`. Off takes the service away altogether.
+    /// What a connection may do with `service`, at most what that service has ([`most`]). Off
+    /// takes the service away altogether.
     pub fn connection_set_level(&mut self, id: &str, service: &str, level: Level) -> Result<()> {
         if !SERVICES.contains(&service) {
             return Err(unknown(&format!("no service is called {service}")));
         }
+        let level = level.min(most(service));
         if level == Level::Off {
             self.conn.execute(
                 "DELETE FROM connection_access WHERE client_id = ?1 AND service = ?2",
@@ -743,8 +757,8 @@ impl Library {
         Ok(id)
     }
 
-    /// A read recorded: folded into the line before it when that is the same connection's
-    /// read with the same tool in the same minute (a model reading page after page makes one
+    /// A read recorded: folded into the service's line before it when that is the same
+    /// connection's read with the same tool in the same minute (a model reading page after page makes one
     /// line, not hundreds), else a new line. `said` says the read for a total count — its
     /// sentence, and the same in parts (JSON); the items kept are the first 50. Answers the
     /// line's id.
@@ -762,8 +776,9 @@ impl Library {
             .query_row(
                 "SELECT id, count, items FROM connection_activity
                  WHERE client_id = ?1 AND tool = ?2 AND what = 'read' AND at / 60 = ?3 / 60
-                   AND id = (SELECT max(id) FROM connection_activity WHERE client_id = ?1)",
-                params![client_id, tool, at],
+                   AND id = (SELECT max(id) FROM connection_activity
+                             WHERE client_id = ?1 AND service = ?4)",
+                params![client_id, tool, at, service],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
@@ -1358,5 +1373,25 @@ mod tests {
         lib.forget_account().unwrap();
         assert!(lib.connections().unwrap().is_empty());
         assert!(lib.activities(None, None, 10).unwrap().is_empty());
+    }
+
+    /// Contacts can only be read: more, saved by an older Skykeep or asked for now, is Read Only.
+    #[test]
+    fn contacts_are_never_given_more_than_reading() {
+        let mut lib = library_with("c1");
+        lib.conn
+            .execute(
+                "INSERT INTO connection_access (client_id, service, level) VALUES ('c1', 'contacts', 'full')",
+                [],
+            )
+            .unwrap();
+        let level = |lib: &Library| lib.connection("c1").unwrap().unwrap().level("contacts");
+        assert_eq!(level(&lib), Level::Read);
+        lib.connection_set_level("c1", "contacts", Level::Add)
+            .unwrap();
+        assert_eq!(level(&lib), Level::Read);
+        lib.connection_set_level("c1", "contacts", Level::Off)
+            .unwrap();
+        assert_eq!(level(&lib), Level::Off);
     }
 }

@@ -1367,6 +1367,18 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     CREATE INDEX photo_album_items_by_asset ON photo_album_items (asset);
     "#,
+    // 76 — whether an event has guests, as Apple (or this computer, for one made here) last
+    // said: a connected app never changes one that does, since Apple emails them. No row: not
+    // known. And Contacts, which a connected app can only read, taken back to that where Read
+    // and Add or Full Access had been chosen for it.
+    r#"
+    CREATE TABLE event_guests (
+        guid TEXT PRIMARY KEY REFERENCES events(guid) ON DELETE CASCADE,
+        has  INTEGER NOT NULL
+    ) STRICT;
+    UPDATE connection_access SET level = 'read'
+        WHERE service = 'contacts' AND level IN ('add', 'full');
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

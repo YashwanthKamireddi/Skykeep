@@ -134,6 +134,8 @@ async fn a_new_reminders_date_waits_until_apple_takes_it() {
             due_at: Some(1_800_000_000),
             all_day: Some(false),
             flagged: Some(true),
+            notes: None,
+            priority: None,
         },
     )
     .unwrap();

@@ -428,6 +428,8 @@ async fn send_create(
             })
         }),
         flagged: c.flagged.filter(|f| *f),
+        notes: c.notes.clone().map(Some),
+        priority: c.priority,
         ..Default::default()
     };
     let ics = vtodo::new_task(uid, &change, now(), &here())?;

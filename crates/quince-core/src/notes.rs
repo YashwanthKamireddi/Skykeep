@@ -620,68 +620,108 @@ impl Library {
     /// stays one word — as Apple's own search finds notes. Recently Deleted is left out, as it
     /// is on the phone. Bodies are never read here, let alone returned.
     pub fn search_notes(&self, query: &str) -> Result<Vec<Note>> {
-        self.notes_found(query, false, None)
+        let Some(question) = crate::search::match_all(query) else {
+            return Ok(Vec::new());
+        };
+        self.notes_found(Some((question, query)), false, None, None)
     }
 
     /// [`Self::search_notes`] for another program (a connection): never a locked note or one in
     /// Recently Deleted, at most `limit`, and whether more matched. Only the notes answered
     /// have their text read, for the preview.
-    pub fn search_notes_open(&self, query: &str, limit: usize) -> Result<(Vec<Note>, bool)> {
-        let mut found = self.notes_found(query, true, Some(limit + 1))?;
+    /// Without `query`, the notes changed last; with `folder`, only the notes in it (`""`:
+    /// those filed in none, which Notes keeps in its default folder).
+    pub fn search_notes_open(
+        &self,
+        query: Option<&str>,
+        folder: Option<&[&str]>,
+        limit: usize,
+    ) -> Result<(Vec<Note>, bool)> {
+        let question = match query {
+            Some(q) => match crate::search::match_all(q) {
+                Some(question) => Some((question, q)),
+                None => return Ok((Vec::new(), false)),
+            },
+            None => None,
+        };
+        let mut found = self.notes_found(question, true, folder, Some(limit + 1))?;
         let more = found.len() > limit;
         found.truncate(limit);
         Ok((found, more))
     }
 
-    fn notes_found(&self, query: &str, open: bool, limit: Option<usize>) -> Result<Vec<Note>> {
-        let Some(question) = crate::search::match_all(query) else {
-            return Ok(Vec::new());
-        };
-        let words = crate::search::folded_words(query);
+    /// Notes matching a question for the search index and the words it was made from, or every
+    /// note, the last changed first.
+    fn notes_found(
+        &self,
+        asked: Option<(String, &str)>,
+        open: bool,
+        folder: Option<&[&str]>,
+        limit: Option<usize>,
+    ) -> Result<Vec<Note>> {
+        let words = asked
+            .as_ref()
+            .map(|(_, query)| crate::search::folded_words(query))
+            .unwrap_or_default();
+        let question = asked.map(|(question, _)| question);
+        let folder = folder.map(crate::id_list);
         let limit = limit.map_or(-1, |n| i64::try_from(n).unwrap_or(i64::MAX));
-        let mut stmt = self.conn.prepare_cached(
+        // Asked only where there is something to match: MATCH takes no "anything".
+        let (found, order) = if question.is_some() {
+            (
+                "guid IN (SELECT d.key FROM search_text
+                            JOIN search_docs d ON d.id = search_text.rowid
+                            WHERE search_text MATCH ?1 AND d.kind = 'note')",
+                "pinned DESC, modified_at DESC, title",
+            )
+        } else {
+            ("?1 IS NULL", "modified_at DESC, title")
+        };
+        let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT guid, folder_guid, title,
                     coalesce(snippet, substr(body, 1, 200)), locked, pinned,
                     created_at, modified_at, editable, etag, body, shared_by
              FROM notes
-             WHERE guid IN (SELECT d.key FROM search_text
-                            JOIN search_docs d ON d.id = search_text.rowid
-                            WHERE search_text MATCH ?1 AND d.kind = 'note')
+             WHERE {found}
                AND (?2 = 0 OR (locked = 0 AND (folder_guid IS NULL OR folder_guid != ?3)))
-             ORDER BY pinned DESC, modified_at DESC, title
-             LIMIT ?4",
+               AND (?5 IS NULL OR coalesce(folder_guid, '') IN (SELECT value FROM json_each(?5)))
+             ORDER BY {order}
+             LIMIT ?4"
+        ))?;
+        let rows = stmt.query_map(
+            params![question, open, TRASH_FOLDER, limit, folder],
+            |row| {
+                let title: String = row.get(2)?;
+                let snippet: Option<String> = row.get(3)?;
+                let locked = row.get::<_, i64>(4)? != 0;
+                // Each result's preview is where its words are, as in Notes: a note found by a
+                // word far down its text shows that part of it, not its first line. Never for a
+                // locked note, whose text is not shown.
+                let snippet = if locked || words.is_empty() {
+                    snippet
+                } else {
+                    let body: Option<String> = row.get(10)?;
+                    crate::search::note_line(&title, body, snippet.clone(), &words)
+                        .0
+                        .or(snippet)
+                };
+                Ok(Note {
+                    guid: row.get(0)?,
+                    folder_guid: row.get(1)?,
+                    title,
+                    snippet,
+                    body: None,
+                    locked,
+                    pinned: row.get::<_, i64>(5)? != 0,
+                    created_at: row.get(6)?,
+                    modified_at: row.get(7)?,
+                    editable: row.get::<_, i64>(8)? != 0,
+                    etag: row.get(9)?,
+                    runs: None,
+                    shared_by: row.get(11)?,
+                })
+            },
         )?;
-        let rows = stmt.query_map(params![question, open, TRASH_FOLDER, limit], |row| {
-            let title: String = row.get(2)?;
-            let snippet: Option<String> = row.get(3)?;
-            let locked = row.get::<_, i64>(4)? != 0;
-            // Each result's preview is where its words are, as in Notes: a note found by a
-            // word far down its text shows that part of it, not its first line. Never for a
-            // locked note, whose text is not shown.
-            let snippet = if locked {
-                snippet
-            } else {
-                let body: Option<String> = row.get(10)?;
-                crate::search::note_line(&title, body, snippet.clone(), &words)
-                    .0
-                    .or(snippet)
-            };
-            Ok(Note {
-                guid: row.get(0)?,
-                folder_guid: row.get(1)?,
-                title,
-                snippet,
-                body: None,
-                locked,
-                pinned: row.get::<_, i64>(5)? != 0,
-                created_at: row.get(6)?,
-                modified_at: row.get(7)?,
-                editable: row.get::<_, i64>(8)? != 0,
-                etag: row.get(9)?,
-                runs: None,
-                shared_by: row.get(11)?,
-            })
-        })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 }
@@ -750,9 +790,9 @@ mod search_tests {
             locked,
         ])
         .unwrap();
-        let (one, more) = lib.search_notes_open("plan", 1).unwrap();
+        let (one, more) = lib.search_notes_open(Some("plan"), None, 1).unwrap();
         assert_eq!((one.len(), more), (1, true));
-        let (all, more) = lib.search_notes_open("plan", 10).unwrap();
+        let (all, more) = lib.search_notes_open(Some("plan"), None, 10).unwrap();
         let mut ids: Vec<&str> = all.iter().map(|n| n.guid.as_str()).collect();
         ids.sort_unstable();
         assert_eq!((ids, more), (vec!["A", "B"], false));
