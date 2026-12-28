@@ -1195,8 +1195,11 @@ export const NoteEditor = forwardRef<EditorHandle, Props>(function NoteEditor(
           // A line holding a table or picture has no circle to press.
           if (line.querySelector(":scope > .nf-attachment:is(.is-table, .is-image, .is-doc, .is-drawing, .is-table-unread)")) return false;
           const box = line.getBoundingClientRect();
-          const pad = parseFloat(getComputedStyle(line).paddingInlineStart) || 0;
-          if (event.clientX - box.left > pad) return false;
+          const set = getComputedStyle(line);
+          const pad = parseFloat(set.paddingInlineStart) || 0;
+          // At the right in a line read from there.
+          const along = set.direction === "rtl" ? box.right - event.clientX : event.clientX - box.left;
+          if (along > pad) return false;
           const pos = vw.posAtDOM(line, 0) - 1;
           const node = vw.state.doc.nodeAt(pos);
           if (!node) return false;

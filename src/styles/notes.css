@@ -226,6 +226,8 @@ textarea.note-title::placeholder { color: var(--text-3); }
 }
 /* Narrower still, one column at a time, as on iPhone: the list, or the note it opened. */
 @media (max-width: 720px) {
+  /* One column: no column edge to drag, nor to catch a click over the list. */
+  .notes-folders-edge { display: none; }
   .notes { grid-template-columns: minmax(0, 1fr); }
   .notes-list { padding: 0; border-right: 0; }
   .notes.is-detail .notes-list,

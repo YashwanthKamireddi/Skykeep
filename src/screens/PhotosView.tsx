@@ -3916,7 +3916,7 @@ export function PhotosView() {
               const which = v as PhotoLibrary;
               api.photosSetLibrary(which).then(
                 () => setLibrary((was) => ({ ...was, showing: which })),
-                (e) => setError(String(e)),
+                (e) => setError(messageOf(e)),
               );
             }}
           />

@@ -2661,6 +2661,12 @@ export function RemindersView() {
               aria-label={t("reminders.newListName")}
               autoFocus
               onBlur={() => !newList.trim() && setAddingList(false)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                e.stopPropagation();
+                setNewList("");
+                setAddingList(false);
+              }}
             />
           </form>
         ) : (
@@ -3631,6 +3637,7 @@ const ReminderRow = memo(function ReminderRow({
           )}
           <input
             className="rx-title"
+            dir="auto"
             ref={titleRef}
             defaultValue={reminder.title}
             aria-label={t("reminders.renameItem", { title: reminder.title })}
@@ -3686,7 +3693,7 @@ const ReminderRow = memo(function ReminderRow({
           />
         </div>
         {reminder.notes && !isOpen && (
-          <span className="rx-notes">{reminder.notes}</span>
+          <span className="rx-notes" dir="auto">{reminder.notes}</span>
         )}
         <Waiting shown={waiting} />
         {(due || repeat || justMoved || (showListName && home) || rowTags.length > 0 || rowMarks?.urgent) && (
@@ -3964,6 +3971,7 @@ function PopTitle({ reminder, onRename }: { reminder: Reminder; onRename: (typed
   return (
     <textarea
       className="rx-detail-title"
+      dir="auto"
       rows={1}
       defaultValue={reminder.title}
       key={reminder.title}
@@ -3998,6 +4006,7 @@ function PopNotes({ reminder, onSave }: { reminder: Reminder; onSave: (notes: st
   return (
     <textarea
       className="rx-pop-notes"
+      dir="auto"
       defaultValue={reminder.notes ?? ""}
       rows={1}
       placeholder={t("reminders.notes")}
@@ -4088,6 +4097,7 @@ function NextReminder({ line, subtask, onAdd, onCancel }: { line: number; subtas
         <div className="rx-title-row">
           <input
             className="rx-title"
+            dir="auto"
             autoFocus
             aria-label={t("reminders.newReminderAria")}
             onKeyDown={(e) => {
