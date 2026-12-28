@@ -416,8 +416,8 @@ export function ContactsView() {
     let cancelled = false;
     read().catch((e) => {
       if (!cancelled) {
+        // Not `loaded`: what could not be read is not said to be empty.
         setError(messageOf(e));
-        setLoaded(true);
       }
     });
     return () => {
@@ -1522,7 +1522,7 @@ export function ContactsView() {
 
       <section className="contacts-list" aria-label={t("contacts.title")}>
         <header className="pane-head contacts-head">
-          <PaneTitle count={t(`contacts.count${plural(shown.length)}`, { count: shown.length })}>{openList?.name ?? openBook?.title ?? (list === ICLOUD ? t("contacts.allICloud") : t("contacts.title"))}</PaneTitle>
+          <PaneTitle count={loaded ? t(`contacts.count${plural(shown.length)}`, { count: shown.length }) : "\u00a0"}>{openList?.name ?? openBook?.title ?? (list === ICLOUD ? t("contacts.allICloud") : t("contacts.title"))}</PaneTitle>
           <div className="contacts-head-actions">
             <button className="icon-button" aria-label={t("contacts.newContactAria")} title={t("contacts.newContactTitle")} disabled={busy} onClick={startNew}>
               <UserPlus {...icon("lg")} aria-hidden="true" />

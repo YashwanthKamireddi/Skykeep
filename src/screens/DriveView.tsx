@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo,
 import { t, activeLanguage, useI18n, type Key, type Words, plural } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
 import { overlayOpen } from "../lib/screen";
-import { useModalFocus } from "../lib/focus";
+import { ReturnFocus, useModalFocus } from "../lib/focus";
 import { useUndoDelete } from "../lib/undo";
 import { useRevision } from "../lib/sync";
 import { toastSaved, useErrorToast } from "../components/Toast";
@@ -919,6 +919,8 @@ export function DriveView() {
       const fresh = await api.driveChildren(folderId);
       if (token !== openToken.current) return;
       const listed = Array.isArray(fresh) ? fresh : [];
+      // Only once listed: a folder that could not be read is not said to hold nothing.
+      setLoaded(true);
       // The second set is mostly the rows the first drew: those keep their objects (lib/same),
       // so opening a folder doesn't draw every row twice.
       setItems((was) => keepSame(was, listed, (i) => i.drivewsid));
@@ -967,7 +969,6 @@ export function DriveView() {
       .finally(() => {
         if (token === openToken.current) {
           setLoading(false);
-          setLoaded(true);
         }
       });
   }, []);
@@ -1005,6 +1006,7 @@ export function DriveView() {
       const next = Array.isArray(fresh) ? fresh : [];
       const same = sameItems(itemsRef.current, next);
       // And then only the rows that changed: the others keep their objects (lib/same).
+      setLoaded(true);
       setItems((was) => (sameItems(was, next) ? was : keepSame(was, next, (i) => i.drivewsid)));
       // Pictures only when something in the folder changed (or they never came): a check that
       // found nothing new already has every picture it had, and asking again every ten seconds
@@ -2311,6 +2313,7 @@ export function DriveView() {
           ))}
         {creatingFolder && (
           <li>
+            <ReturnFocus />
             <form
               className="drive-row drive-row-new"
               onSubmit={(e) => {
@@ -2570,6 +2573,7 @@ const DriveRow = memo(function DriveRow({
     return (
       <li data-id={item.drivewsid} data-line={line} aria-posinset={place} aria-setsize={of}>
         <div className="drive-row">
+          <ReturnFocus to={() => document.querySelector<HTMLElement>(`.drive-rows [data-id="${CSS.escape(item.drivewsid)}"] .drive-row-hit`)} />
           <span className="drive-badge" aria-hidden="true">
             <FileGlyph kind={item.kind} extension={item.extension} />
           </span>

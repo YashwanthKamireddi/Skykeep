@@ -562,6 +562,9 @@ export function RemindersView() {
   );
 
   const inList = selection.type === "list";
+  /** Half-typed reminders, each with the view it was typed in (useDraft). */
+  const [drafts] = useState(() => new Map<string, string>());
+  const draftPlace = JSON.stringify(selection);
   const listGuid = inList ? selection.guid : null;
   /** The last reminder deleted here, with the rows that went with it, for Undo (Ctrl+Z). */
   const [undoable, setUndoable] = useState<{ reminder: Reminder; rows: Reminder[]; at: number } | null>(null);
@@ -728,8 +731,8 @@ export function RemindersView() {
     let cancelled = false;
     readLists().catch((e) => {
       if (!cancelled) {
+        // Not `loaded`: what could not be read is not said to be empty.
         setError(messageOf(e));
-        setLoaded(true);
       }
     });
     return () => {
@@ -2298,7 +2301,7 @@ export function RemindersView() {
       <span className="rx-tile-glyph">
         {typeof glyph === "string" ? <Glyph name={glyph} /> : <ListEmblem emblem={glyph.emblem} />}
       </span>
-      <span className="rx-tile-count">{count}</span>
+      <span className="rx-tile-count">{loaded ? count : "\u00a0"}</span>
       <span className="rx-tile-name">{title}</span>
     </button>
   );
@@ -2320,6 +2323,9 @@ export function RemindersView() {
   const onRevive = (r: Reminder) => toggleNow.current(r);
   const addRow = targetListGuid && !searching && canAdd && (
     <AddReminder
+      key={draftPlace}
+      drafts={drafts}
+      place={draftPlace}
       onAdd={onAdd}
       label={inList ? t("reminders.addTo", { name: heading }) : targetList ? t("reminders.addTo", { name: targetList.title }) : t("reminders.addToAList")}
       // From a built-in view, where it lands is a real choice, so it is shown.
@@ -2883,6 +2889,8 @@ export function RemindersView() {
                     key={`rx-add-${section.key}`}
                     line={addLine}
                     name={section.heading ?? ""}
+                    drafts={drafts}
+                    place={`${draftPlace} ${section.key}`}
                     onAdd={(title) => addToSection(section.key, title)}
                     onTyping={(typing) => setTypingIn((was) => (typing ? section.key : was === section.key ? null : was))}
                   />,
@@ -3273,14 +3281,16 @@ type ReminderRowProps = {
  * its height counts where the list is scrolled. Return shows the reminder at once and empties the
  * field for the next; a refusal puts the words back if nothing new was typed meanwhile.
  */
-function SectionAdd({ line, name, onAdd, onTyping }: {
+function SectionAdd({ drafts, place, line, name, onAdd, onTyping }: {
+  drafts: Map<string, string>;
+  place: string;
   line: number;
   name: string;
   onAdd: (title: string) => Promise<boolean>;
   onTyping: (typing: boolean) => void;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useDraft(drafts, place);
   return (
     <li className="rx-row rx-section-add" data-line={line}>
       <form
@@ -3314,9 +3324,27 @@ function SectionAdd({ line, name, onAdd, onTyping }: {
 }
 const plainWords = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
 
+/**
+ * What is typed in a New Reminder field, kept with its own list: half a reminder for Groceries is
+ * still there on coming back to Groceries, and never in the field of the list gone to. One turned
+ * down after its field went is put back the same way.
+ */
+function useDraft(drafts: Map<string, string>, place: string) {
+  const [draft, set] = useState(() => drafts.get(place) ?? "");
+  const setDraft = useCallback((next: string | ((was: string) => string)) => {
+    const now = typeof next === "string" ? next : next(drafts.get(place) ?? "");
+    if (now) drafts.set(place, now);
+    else drafts.delete(place);
+    set(now);
+  }, [drafts, place]);
+  return [draft, setDraft] as const;
+}
+
 const AddReminder = memo(function AddReminder({
-  onAdd, label, lists, target, onChooseList, onRevive,
+  drafts, place, onAdd, label, lists, target, onChooseList, onRevive,
 }: {
+  drafts: Map<string, string>;
+  place: string;
   onAdd: (typed: string, said: QuickReminder | null) => Promise<boolean>;
   /** A completed reminder of the list, chosen from the suggestions: open again, not a copy. */
   onRevive?: (r: Reminder) => void;
@@ -3330,7 +3358,7 @@ const AddReminder = memo(function AddReminder({
   const { t } = words;
   // What the typed date is read against: "Tomorrow" says tomorrow after midnight too.
   const clock = useClock();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useDraft(drafts, place);
   /** The line is added exactly as typed, its dates and marks left in the title (the preview's
    *  Add as Typed). Cleared once the line changes or is added. */
   const [literal, setLiteral] = useState(false);

@@ -120,3 +120,9 @@ export function useReturnFocus(fallback?: () => HTMLElement | null) {
     [opener],
   );
 }
+
+/** The same for a field drawn in a row's place, a name being typed: `to` finds the row again. */
+export function ReturnFocus({ to }: { to?: () => HTMLElement | null }) {
+  useReturnFocus(to);
+  return null;
+}
