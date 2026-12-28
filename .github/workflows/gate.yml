@@ -48,13 +48,8 @@ jobs:
       - name: System packages
         if: matrix.shard == 0
         run: |
-          # The runner also lists the Microsoft package source, which nothing here installs from;
-          # its outages failed whole jobs at apt-get update (HTTP 403, 11 Dec 2026). Dropped.
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
-          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
           # gcc-mingw-w64: "windows compiles" builds ring's C for x86_64-pc-windows-gnu.
-          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
+          .github/scripts/apt.sh \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
             libsecret-1-dev libheif-dev libheif-plugin-libde265 libfuse3-dev pkg-config \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
@@ -101,12 +96,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Chromium and WebKit, with their system libraries
         if: matrix.shard != 0
-        run: |
-          # --with-deps runs apt-get update: the Microsoft source dropped and Ubuntu's mirrors
-          # listed, as for shard 0 (a 403 from it failed a shard before any suite ran, 12 Dec).
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
-          printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3\n' http://azure.archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/ http://archive.ubuntu.com/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          npx playwright install --with-deps chromium webkit
+        run: .github/scripts/browsers.sh chromium webkit
       - name: The gate, this shard
         env:
           # Our own crates unoptimised, as ci.yml builds them (`--config profile.dev.opt-level=0`
