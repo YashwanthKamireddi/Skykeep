@@ -485,6 +485,26 @@ mod apple_calendar {
             .any(|r| r.method == reqwest::Method::GET && !r.url.path().contains("detail"))
     }
 
+    /// An alert, or Show As, changed while the event's earlier save still waits is part of what
+    /// is sent, though the event's own row says nothing new.
+    #[test]
+    fn a_phone_alert_changed_while_a_save_waits_is_sent_with_it() {
+        let opened = dentist();
+        let mut l = Library::in_memory().unwrap();
+        assert!(queue_phone_save(&mut l, edit_of(&opened)).unwrap());
+        let later = EventSave {
+            alerts: Some(vec![30]),
+            free: Some(true),
+            ..edit_of(&opened)
+        };
+        assert!(queue_phone_save(&mut l, later.clone()).unwrap());
+        assert!(!queue_phone_save(&mut l, later).unwrap(), "said once");
+        let waiting = l.outbox_pending(CALENDAR).unwrap();
+        assert_eq!(waiting.len(), 1, "one save, amended");
+        let sent: EventSave = serde_json::from_str(&waiting[0].payload).unwrap();
+        assert_eq!((sent.alerts, sent.free), (Some(vec![30]), Some(true)));
+    }
+
     /// H2: an event edited on the phone however far from today is sent by its id, against the
     /// version the phone had, merged with what changed elsewhere — no span of days is read, so
     /// an edit outside any span is never taken for a new event — and Apple's version comes

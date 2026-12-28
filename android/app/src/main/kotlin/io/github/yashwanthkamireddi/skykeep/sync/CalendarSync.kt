@@ -181,7 +181,7 @@ object CalendarSync {
         val made = c.getString(14) == MADE_HERE
         // What an edit in Skykeep's Calendar set beyond the columns: alerts, a repeat, the scope.
         val extras = EventExtras.parse(c.getString(15))
-        val scope = if (extras.future) EventScope.FUTURE else null
+        val scope = if (extras.future == true) EventScope.FUTURE else null
         val calendar = guidOf[c.getLong(4)]
         fun ev(guid: String) = Ev(
           guid = guid, calendarGuid = calendar ?: "", title = c.getString(5) ?: "",
@@ -441,7 +441,8 @@ object CalendarSync {
       } else {
         updated++
         ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(account))
-          .withSelection("${Events._ID}=?", arrayOf(have.id.toString())).withValues(values).build()
+          // Not over an edit made here since the rows were read: that goes to iCloud first.
+          .withSelection("${Events._ID}=? AND ${Events.DIRTY}=0", arrayOf(have.id.toString())).withValues(values).build()
       }
       if (alerts != null) ops += alertOps(account, have?.id, if (have == null) at else null, alerts)
     }
@@ -453,7 +454,7 @@ object CalendarSync {
     for (id in removing + extra) {
       if (ops.size > 300) flush()
       ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(account))
-        .withSelection("${Events._ID}=?", arrayOf(id.toString())).build()
+        .withSelection("${Events._ID}=? AND ${Events.DIRTY}=0", arrayOf(id.toString())).build()
     }
     flush()
     return Result(ids.size, added, updated, removing.size + extra.size, unchanged, gone.size - removing.size)

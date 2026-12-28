@@ -30,6 +30,14 @@ class EventExtrasTest {
     assertEquals(EventExtras(alerts = emptyList(), repeat = "FREQ=WEEKLY", future = true), first.then(EventExtras(alerts = emptyList(), future = true)))
   }
 
+  /** "This Event Only" after an unsent "All Future Events": one event's delete took every later one. */
+  @Test fun whichEventsAChangeIsForIsTheLastOneSaid() {
+    val all = EventExtras(alerts = listOf(15), future = true)
+    assertEquals(false, EventExtras.parse(all.then(EventExtras(future = false)).json()).future)
+    assertEquals(true, EventExtras(future = false).then(EventExtras(future = true)).future)
+    assertEquals(true, all.then(EventExtras(url = "")).future)
+  }
+
   @Test fun anOccurrenceNamesItsSeries() {
     assertEquals("ABC", seriesOf("ABC__20261102T073300Z"))
     assertNull(seriesOf("ABC"))

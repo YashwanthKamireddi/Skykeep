@@ -1268,7 +1268,8 @@ mod sync_switch_tests {
     #[test]
     fn a_switch_from_0_4_0_moves_to_the_account() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        let before = crate::schema::MIGRATIONS.len() - 1;
+        // As 0.4.0 left it: before migration 74, whatever has come since.
+        let before = 73;
         crate::migrate_with(
             &mut conn,
             &crate::schema::MIGRATIONS[..before],

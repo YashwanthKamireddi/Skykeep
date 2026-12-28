@@ -124,7 +124,7 @@ fun DrivePage(engine: AccountInterface, key: Key, nav: Nav) {
   var problem by remember { mutableStateOf<String?>(null) }
   var naming by remember { mutableStateOf<DItem?>(null) }
   var moving by remember { mutableStateOf<DItem?>(null) }
-  var newFolder by remember { mutableStateOf(false) }
+  var newFolder by rememberSaveable { mutableStateOf(false) }
   var icons by remember { mutableStateOf(DriveView.icons(context)) }
   var sort by remember { mutableStateOf(DriveView.sort(context)) }
   // Deleted here, waiting out Undo before going to Apple: out of the list meanwhile.

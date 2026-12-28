@@ -268,11 +268,12 @@ fun RemindersPage(engine: AccountInterface, key: Key, nav: Nav) {
   var changes by rememberKept("reminders.changes") { 0 }
   val here = listKey?.let { placeOf(it, lists, stringResource(R.string.app_reminders)) }
   var showDone by rememberSaveable { mutableStateOf(false) }
-  var editing by remember { mutableStateOf<RItem?>(null) }
+  // Its sheet stays open, with what was changed in it, through a rotation; one on each page.
+  var editing by rememberKept<RItem?>("reminders.editing.$listKey") { null }
   // A reminder to open with the list (a widget's or an alert's tap), until it has been found.
   var pendingEditGuid by rememberSaveable { mutableStateOf(listKey?.open) }
-  var listInfo by remember { mutableStateOf<RList?>(null) }
-  var newList by remember { mutableStateOf(false) }
+  var listInfo by rememberKept<RList?>("reminders.info.$listKey") { null }
+  var newList by rememberSaveable { mutableStateOf(false) }
   var deleting by remember { mutableStateOf<RList?>(null) }
   // The library unreadable (cleared by the next read that works): shown apart from a refusal.
   var unreadable by remember { mutableStateOf<String?>(null) }
@@ -679,8 +680,8 @@ private val COLOUR_NAMES = mapOf(
  */
 @Composable
 private fun ListInfo(list: RList?, onDismiss: () -> Unit, onDone: (String, String?) -> Unit) {
-  var title by remember { mutableStateOf(list?.title ?: "") }
-  var colour by remember { mutableStateOf<String?>(null) }
+  var title by rememberSaveable { mutableStateOf(list?.title ?: "") }
+  var colour by rememberSaveable { mutableStateOf<String?>(null) }
   val current = list?.colour?.let { colourOf(it) }
   val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
   AlertDialog(
@@ -914,16 +915,16 @@ private fun ToggleRow(icon: Int, colour: Color, title: String, on: Boolean, onCh
 @Composable
 private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSave: (REdit) -> Unit, onDelete: () -> Unit) {
   val zone = ZoneId.systemDefault()
-  var title by remember { mutableStateOf(r.title) }
-  var notes by remember { mutableStateOf(r.notes ?: "") }
-  var hasDate by remember { mutableStateOf(r.dueAt != null) }
-  var allDay by remember { mutableStateOf(r.allDay || r.dueAt == null) }
+  var title by rememberSaveable(r.guid) { mutableStateOf(r.title) }
+  var notes by rememberSaveable(r.guid) { mutableStateOf(r.notes ?: "") }
+  var hasDate by rememberSaveable(r.guid) { mutableStateOf(r.dueAt != null) }
+  var allDay by rememberSaveable(r.guid) { mutableStateOf(r.allDay || r.dueAt == null) }
   val start = r.dueAt?.let { Instant.ofEpochSecond(it).atZone(zone) }
-  var day by remember { mutableStateOf(start?.toLocalDate() ?: LocalDate.now(zone)) }
-  var time by remember { mutableStateOf(start?.toLocalTime()?.takeUnless { r.allDay } ?: LocalTime.of(9, 0)) }
-  var flagged by remember { mutableStateOf(r.flagged) }
-  var priority by remember { mutableStateOf(r.priority) }
-  var listGuid by remember { mutableStateOf(r.listGuid) }
+  var day by rememberSaveable(r.guid) { mutableStateOf(start?.toLocalDate() ?: LocalDate.now(zone)) }
+  var time by rememberSaveable(r.guid) { mutableStateOf(start?.toLocalTime()?.takeUnless { r.allDay } ?: LocalTime.of(9, 0)) }
+  var flagged by rememberSaveable(r.guid) { mutableStateOf(r.flagged) }
+  var priority by rememberSaveable(r.guid) { mutableStateOf(r.priority) }
+  var listGuid by rememberSaveable(r.guid) { mutableStateOf(r.listGuid) }
   var pickDay by remember { mutableStateOf(false) }
   var pickTime by remember { mutableStateOf(false) }
 

@@ -386,7 +386,7 @@ static MAKING_READY: std::sync::Once = std::sync::Once::new();
 /// A turn to make a picture ([`MAKING`]). One made from more than a thumbnail counts for a
 /// quarter of the cores, so about four at once whatever the computer: each holds its whole
 /// picture unpacked (150 MB at 48 megapixels), and one a core took 3 GB on twelve.
-async fn making(whole: bool) -> Result<tokio::sync::SemaphorePermit<'static>, String> {
+pub(crate) async fn making(whole: bool) -> Result<tokio::sync::SemaphorePermit<'static>, String> {
     let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
     MAKING_READY.call_once(|| MAKING.add_permits(cores));
     let share = if whole { cores.div_ceil(4) } else { 1 };

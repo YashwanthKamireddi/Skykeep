@@ -1362,6 +1362,11 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     UPDATE app_state SET key = substr(key, 10) WHERE key LIKE 'settings.sync.%';
     "#,
+    // 75 — a photo's albums, found by the photo: Free Up Space asked for each one's, and read
+    // every album's every item each time, holding the library meanwhile.
+    r#"
+    CREATE INDEX photo_album_items_by_asset ON photo_album_items (asset);
+    "#,
 ];
 
 /// Migrations that need more than SQL, run in the same transaction as the one numbered.

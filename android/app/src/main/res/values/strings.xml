@@ -461,6 +461,10 @@
     <item quantity="one">%1$d item</item>
     <item quantity="other">%1$d items</item>
     </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="one">%1$d item couldn\'t be fetched from iCloud</item>
+    <item quantity="other">%1$d items couldn\'t be fetched from iCloud</item>
+    </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="one">%1$d item uploaded</item>
     <item quantity="other">%1$d items uploaded</item>

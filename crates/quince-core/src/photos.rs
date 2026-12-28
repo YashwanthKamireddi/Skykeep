@@ -3331,7 +3331,7 @@ mod scale_tests {
     #[test]
     fn media_type_counts_start_from_the_photos_already_kept() {
         let mut conn = rusqlite::Connection::open_in_memory().unwrap();
-        let before = crate::schema::MIGRATIONS.len() - 1;
+        let before = 63;
         crate::migrate_with(
             &mut conn,
             &crate::schema::MIGRATIONS[..before],

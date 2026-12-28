@@ -421,6 +421,11 @@
     <item quantity="many">%1$d elementos</item>
     <item quantity="other">%1$d elementos</item>
     </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="one">No se ha podido obtener %1$d elemento de iCloud</item>
+    <item quantity="many">No se han podido obtener %1$d elementos de iCloud</item>
+    <item quantity="other">No se han podido obtener %1$d elementos de iCloud</item>
+    </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="one">%1$d elemento subido</item>
     <item quantity="many">%1$d elementos subidos</item>

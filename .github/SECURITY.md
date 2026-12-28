@@ -24,7 +24,8 @@ and GitHub's release servers for Skykeep's own updates:
   installed from the AppImage, the Windows installer, the `.msi`, or a `.deb` or `.rpm` from the
   release page, to check for a new version of Skykeep. The first three download it when you
   choose **Update and Restart**; a `.deb` or `.rpm` copy only says there is one, and you install
-  it from the Releases page yourself.
+  it from the Releases page yourself. The Android app looks for one through
+  `api.github.com`, on opening and at most once a day.
 - `itunes.apple.com` and `*.mzstatic.com` — Apple's App Store lookup and image servers, on Linux
   and only while iPhone notifications are on (Settings ▸ iPhone, off until you turn it on): the
   icon of an app whose notification arrives, and the cover of what the iPhone plays. The app's
@@ -158,7 +159,8 @@ never handed to the account signing in.
   file, or a name that reverses itself to hide its type) in your private data folder, not
   executable, and handed to the app this computer uses for it. A program, script, launcher or
   installer — by its name or its first bytes — is shown in its folder instead of opened, since
-  opening it would run it, and a shared note can carry one from anyone.
+  opening it would run it, and a shared note can carry one from anyone. On Android, an app
+  (`.apk` and its bundles) in a note or in iCloud Drive is offered to save or share, never opened.
 - **The iCloud Drive and Photos folders** (FUSE) are mounted for you alone (no
   `allow_other`), with no set-user-id or device files, and nothing in them is executable.
 

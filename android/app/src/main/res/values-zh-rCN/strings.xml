@@ -397,6 +397,9 @@
     <plurals name="photos_items">
     <item quantity="other">%1$d 项</item>
     </plurals>
+    <plurals name="photos_not_fetched">
+    <item quantity="other">%1$d 项无法从 iCloud 获取</item>
+    </plurals>
     <plurals name="photos_items_uploaded">
     <item quantity="other">已上传 %1$d 项</item>
     </plurals>
