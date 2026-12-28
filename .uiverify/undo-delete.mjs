@@ -50,7 +50,6 @@ for (const how of ["toast", "key"]) {
     await page.keyboard.press("Control+z");
     await page.waitForTimeout(300);
     ok(!(await page.evaluate(() => window.__trashBatches?.length)), "drive (key): Ctrl+Z in the search field is the field's, not Undo");
-    await page.locator(".drive-rows").click({ position: { x: 5, y: 300 } }).catch(() => {});
     await page.evaluate(() => document.activeElement?.blur());
   }
   await undoBy(page, how, "Recently Deleted");

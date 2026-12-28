@@ -6,7 +6,7 @@
 // another app is in front, and the screen drawn at once on coming back.
 import { engine } from "./engine.mjs";
 import { SERVICES, installStub, openScreen } from "./stub.mjs";
-const b = await engine.launch();
+const b = await engine.launch({ realTime: true });
 const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
 await ctx.addInitScript(() => {

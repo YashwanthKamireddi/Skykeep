@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { engine, engineName } from "./engine.mjs";
-import { SERVICES, installStub, openPane, openSettings } from "./stub.mjs";
+import { choices, installStub, openPane, openSettings, SERVICES } from "./stub.mjs";
 import { seedConnections } from "./connections-fixture.mjs";
 
 // Settings › Connections (components/Connections.tsx): the apps on this computer that use iCloud
@@ -473,7 +473,7 @@ const chip = (l) => l.locator(".connect-chip").innerText();
 
   // Filters: one app (a removed one too, marked), one service.
   await pane(page).getByRole("button", { name: "App", exact: true }).click();
-  ok((await page.getByRole("option").allInnerTexts()).map((o) => o.replace("✓", "").trim()).join() === "All Apps,Claude,Cursor,LM Studio,Old Claude (removed)",
+  ok((await choices(page)).map((o) => o.replace("✓", "").trim()).join() === "All Apps,Claude,Cursor,LM Studio,Old Claude (removed)",
     "every app can be chosen, a removed one marked as removed");
   await page.getByRole("option", { name: "Cursor" }).click();
   await page.waitForFunction(() => document.querySelectorAll(".connect-line").length === 1);

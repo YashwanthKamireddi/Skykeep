@@ -3,7 +3,7 @@
 // Tuesday", a year's months — and ends never, after a number of times, or on a date. What is
 // saved is Apple's own Recurrence shape (docs/icloud-web/calendar.md §5, proven live).
 import { engine } from "./engine.mjs";
-import { SERVICES, installStub, openScreen } from "./stub.mjs";
+import { choices, installStub, openScreen, SERVICES } from "./stub.mjs";
 const b = await engine.launch();
 const ctx = await b.newContext({ viewport: { width: 1300, height: 900 } });
 await ctx.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null, calendarFixture: true });
@@ -45,7 +45,7 @@ const startCode = await page.evaluate(() => {
 await open("Dentist");
 const repeatOptions = await (async () => {
   await pop.getByRole("button", { name: "Repeat", exact: true }).click();
-  const all = (await page.getByRole("option").allInnerTexts()).map((s) => s.replace(/^✓\s*/, ""));
+  const all = (await choices(page)).map((s) => s.replace(/^✓\s*/, ""));
   await page.keyboard.press("Escape");
   return all;
 })();

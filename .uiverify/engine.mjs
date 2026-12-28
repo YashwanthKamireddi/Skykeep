@@ -26,7 +26,8 @@ const base = engineName === "webkit" || engineName === "gtk" ? webkit : chromium
  * change it. The suites that matter here measure from the elements themselves.
  */
 export const engine = {
-  launch: async (options = {}) => {
+  // `realTime`: for a suite that measures frames, or sets the clock itself.
+  launch: async ({ realTime = false, ...options } = {}) => {
     // A run of many suites (scripts/check.sh) shares one browser per engine (browsers.mjs): a
     // suite connects to it, makes its own contexts, and its close lets go of only those.
     const shared = { chromium: process.env.PW_WS_CHROMIUM, webkit: process.env.PW_WS_WEBKIT }[engineName];
@@ -38,6 +39,7 @@ export const engine = {
           ...(engineName === "msedge" ? { channel: "msedge" } : {}),
         });
     englishUnlessAsked(browser);
+    if (!realTime && !process.env.REAL_TIME && engineName !== "gtk") onTheTestsClock(browser);
     if (webview2) return asWebView2(browser);
     if (engineName !== "gtk") return browser;
     const newContext = browser.newContext.bind(browser);
@@ -64,6 +66,56 @@ export const engine = {
 function englishUnlessAsked(browser) {
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (opts = {}) => newContext({ locale: "en-US", ...opts });
+  browser.newPage = async (opts = {}) => (await browser.newContext(opts)).newPage();
+}
+
+/**
+ * Time in the page is the test's: `page.waitForTimeout(1400)` moves the page's clock on by 1.4
+ * seconds at once, running every timer due on the way in order, instead of sleeping. A pause the
+ * app takes (a save 900 ms after typing) is exactly over, on a slow machine as on a fast one, and
+ * suites that slept for most of their run no longer do. Motion is off, as for anyone who asks
+ * their system for less of it, so nothing on screen is halfway anywhere. A page is ready when it
+ * has loaded and drawn; "networkidle" was half a second of nothing on top, each time.
+ */
+function onTheTestsClock(browser) {
+  const breath = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ready = new WeakSet();
+  const prepare = (page) => {
+    if (ready.has(page)) return page;
+    ready.add(page);
+    page.waitForTimeout = async (ms) => {
+      // In steps, a real moment between them for what isn't a timer (a module, a promise).
+      for (let left = ms; left > 0; left -= 100) {
+        await page.clock.runFor(Math.min(left, 100));
+        await breath(4);
+      }
+      await breath(16);
+    };
+    for (const name of ["goto", "reload"]) {
+      const real = page[name].bind(page);
+      page[name] = async (...args) => {
+        const at = name === "goto" ? 1 : 0;
+        const quiet = args[at]?.waitUntil === "networkidle";
+        if (quiet) args[at] = { ...args[at], waitUntil: "load" };
+        const answer = await real(...args);
+        if (quiet) {
+          await page.waitForFunction(() => (document.getElementById("root")?.childElementCount ?? 1) > 0, null, { timeout: 20000 }).catch(() => {});
+          await page.waitForTimeout(500);
+        }
+        return answer;
+      };
+    }
+    return page;
+  };
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (opts = {}) => {
+    const ctx = await newContext({ reducedMotion: "reduce", ...opts });
+    await ctx.clock.install();
+    ctx.on("page", prepare);
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async () => prepare(await newPage());
+    return ctx;
+  };
   browser.newPage = async (opts = {}) => (await browser.newContext(opts)).newPage();
 }
 

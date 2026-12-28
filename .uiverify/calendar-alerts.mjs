@@ -1,7 +1,7 @@
 // An event's alerts and Show As are written only when changed: a save that did not touch them
 // sends none, so a slow read can never clear them.
 import { engine } from "./engine.mjs";
-import { SERVICES, installStub, openScreen } from "./stub.mjs";
+import { choices, installStub, openScreen, SERVICES } from "./stub.mjs";
 
 // An event's alerts: read from Apple when it opens, changed from icloud.com's presets, and
 // written only when changed — a save that did not touch them sends none, so a slow read can
@@ -62,7 +62,7 @@ await page.waitForTimeout(300);
 await page.getByText("Flight to Hyderabad").first().dblclick();
 await page.waitForTimeout(300);
 await page.getByRole("button", { name: "Alert", exact: true }).click();
-const offered = await page.getByRole("option").allInnerTexts();
+const offered = await choices(page);
 ok(offered.includes("On day of event (9 AM)") && offered.includes("1 week before (9 AM)"), `an all-day event offers Apple's 9 AM alerts  ${JSON.stringify(offered)}`);
 await page.getByRole("option", { name: "1 day before (9 AM)" }).click();
 await page.locator('input[placeholder="New Event"]').first().press("Enter");
@@ -99,7 +99,7 @@ await page.locator(".cx-block", { hasText: "Dentist" }).first().dblclick();
 await page.waitForTimeout(300);
 ok((await shownAs()) === "Free", `an event opens showing as Apple holds it  [${await shownAs()}]`);
 await showAs().click();
-const offered = await page.getByRole("option").allInnerTexts();
+const offered = await choices(page);
 ok(JSON.stringify(offered.map(words)) === '["Busy","Free"]', `Busy and Free are offered  ${JSON.stringify(offered)}`);
 await page.getByRole("option", { name: "Busy" }).click();
 await title().press("Enter");
