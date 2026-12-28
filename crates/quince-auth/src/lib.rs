@@ -180,7 +180,7 @@ pub enum Error {
     #[error("Apple’s sign-in service is unavailable. Try again later. If this continues, Apple may have changed how sign-in works: install the newest Skykeep.")]
     SignInUnavailable { stage: &'static str },
     #[error(
-        "Apple asked to wait before signing in again. Try again in a few minutes: trying \
+        "Apple asked to wait before signing in again. Try again in 10 minutes: trying \
              again right away can make Apple lock the account for a while."
     )]
     RateLimited,
@@ -257,12 +257,18 @@ impl Error {
     }
 }
 
+/// How long sign-in is held once Apple has asked to wait ([`Error::RateLimited`]), in seconds:
+/// said with it, so nobody is told "a few minutes" and then held for ten.
+pub const RATE_LIMIT_WAIT: u64 = 600;
+
 /// What a keyring that would not answer means to the person in front of it.
 #[cfg(windows)]
 pub const KEYRING_WORDS: &str = "Windows Credential Manager didn’t answer. Try again in a moment.";
+// Not "locked": a keyring that is open can still turn an app down (KWallet 6.30 does, once
+// another app has the wallet open), and the person was sent to unlock what was unlocked.
 #[cfg(not(windows))]
 pub const KEYRING_WORDS: &str =
-    "Your system keyring is locked or not running. Unlock or start GNOME Keyring or KWallet, then try again.";
+    "Your system keyring didn’t let Skykeep in. Make sure GNOME Keyring or KWallet is running and unlocked, allow Skykeep if it asks, then try again.";
 
 /// In the Snap, the keyring is reached through the password-manager-service interface, which
 /// snapd never connects by itself (its base declaration denies auto-connection). Unconnected,
@@ -1629,7 +1635,7 @@ impl Client {
                     self.session.consecutive_failures.saturating_add(1);
                 // Apple asking to slow down (a real 429, "too many") waits longest.
                 let wait = if matches!(e, Error::RateLimited) {
-                    backoff_seconds(u32::MAX)
+                    RATE_LIMIT_WAIT
                 } else {
                     backoff_seconds(self.session.consecutive_failures)
                 };

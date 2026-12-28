@@ -72,12 +72,13 @@ export function SignIn({
     setError(null);
     // The fields come back however the try ended, as it is told.
     await api.signIn(appleId.trim(), password).then(onResult).catch((err: unknown) => {
-      // A wait Apple's limits ask for is counted down on the button rather than said.
-      const seconds = isProblem(err) && err.kind === "cooling-down" ? Number(err.params?.seconds) : NaN;
-      if (Number.isFinite(seconds)) {
-        setWait(seconds);
-        setError(null);
-      } else {
+      // A wait is counted down on the button from the moment it begins. One Apple itself has
+      // just asked for is said too: with the button left open, the next press was how a person
+      // found out they were held.
+      const seconds = isProblem(err) ? Number(err.params?.seconds) : NaN;
+      if (Number.isFinite(seconds)) setWait(seconds);
+      if (isProblem(err) && err.kind === "cooling-down") setError(null);
+      else {
         // Said by its kind in the reader's language (messageOf): a wrong password as "Apple
         // Account or password is incorrect", since Apple's refusal names no field.
         setError(sentence(messageOf(err)));
