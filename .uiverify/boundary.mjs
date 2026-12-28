@@ -40,5 +40,26 @@ ok(Boolean(after.said?.includes("Contacts couldn’t be shown")), "and says so i
 await openScreen(page, "Notes");
 await page.waitForTimeout(400);
 ok((await page.locator(".note-row").count()) > 0, "and every other app still opens", "Notes did not open after");
+
+// A library that can't be read is said to be so, never to be empty.
+await Promise.all([
+  ["notes", /0 notes|No Notes/], ["reminders", /No lists yet|Make your first/i], ["contacts", /0 contacts|No Contacts/],
+  ["calendar", /no calendars on this account/i], ["drivews", /0 items/],
+].map(async ([app, untrue]) => {
+  const own = await b.newContext({ viewport: { width: 1200, height: 760 } });
+  await own.addInitScript(installStub, { screen: "library", services: SERVICES, twoFactor: null });
+  await own.addInitScript(() => {
+    const internals = window.__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    const reads = ["notes_in", "note_folders", "reminder_lists", "contacts_list", "calendar_list", "calendar_events", "drive_children"];
+    internals.invoke = (cmd, args) => (reads.includes(cmd) ? Promise.reject("The library could not be read.") : invoke(cmd, args));
+  });
+  const window_ = await own.newPage();
+  await window_.goto((process.env.URL ?? process.env.BASE ?? "http://localhost:4173") + `/?app=${app}`, { waitUntil: "networkidle" });
+  await window_.waitForTimeout(3000);
+  const said = await window_.locator("body").innerText();
+  ok(said.includes("The library could not be read.") && !untrue.test(said), `${app}: a failed read is said, and nothing is called empty`, `${app} said: ${JSON.stringify(said.slice(0, 300))}`);
+  await own.close();
+}));
 await b.close();
 process.exitCode = failures === 0 ? 0 : 1;

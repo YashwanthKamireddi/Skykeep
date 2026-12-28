@@ -34,6 +34,7 @@ import { Picker } from "../components/Picker";
 import { holdTyping } from "../lib/updates";
 import { useClock } from "../lib/when";
 import { onFlush } from "../lib/flush";
+import { ReturnFocus } from "../lib/focus";
 import { composing as imeComposing } from "../lib/keys";
 import { keepSame, same } from "../lib/same";
 import { useChosen, useIsChosen, type Chosen } from "../lib/chosen";
@@ -689,8 +690,8 @@ export function NotesView() {
     let cancelled = false;
     read().catch((e) => {
       if (!cancelled) {
+        // Not `loaded`: what could not be read is not said to be empty.
         setError(messageOf(e));
-        setLoaded(true);
       }
     });
     return () => {
@@ -2064,8 +2065,9 @@ export function NotesView() {
             const sharedAs = f.sharedBy == null ? null : f.sharedBy ? t("notes.sharedBy", { name: f.sharedBy }) : t("notes.sharedWithYou");
             if (renamingFolder === f.guid) {
               return (
+                <Fragment key={f.guid}>
+                <ReturnFocus to={() => document.querySelector<HTMLElement>(`.notes-folder[data-folder="${CSS.escape(f.guid)}"]`)} />
                 <input
-                  key={f.guid}
                   className="field notes-folder-rename"
                   defaultValue={f.title}
                   aria-label={t("notes.renameNamed", { name: f.title })}
@@ -2079,6 +2081,7 @@ export function NotesView() {
                   }}
                   style={{ "--depth": depth } as React.CSSProperties}
                 />
+                </Fragment>
               );
             }
             const openMenu = (x: number, y: number, alignRight: boolean) =>
@@ -2108,6 +2111,7 @@ export function NotesView() {
                 )}
                 <button
                   className="source-row notes-folder"
+                  data-folder={f.guid}
                   aria-current={folder === f.guid}
                   aria-expanded={parent ? !closedFolders.has(f.guid) : undefined}
                   onClick={() => setFolder(f.guid)}
@@ -2176,7 +2180,7 @@ export function NotesView() {
 
       <section className="notes-list" aria-label={t("sidebar.notes")}>
         <header className="pane-head notes-list-head">
-          <PaneTitle count={notes.length === 1 ? t("notes.countOne") : t("notes.countMany", { count: notes.length })}>{heading}</PaneTitle>
+          <PaneTitle count={!loaded ? "\u00a0" : notes.length === 1 ? t("notes.countOne") : t("notes.countMany", { count: notes.length })}>{heading}</PaneTitle>
           <button
             className="icon-button"
             aria-label={t("notes.viewOptions")}

@@ -65,5 +65,21 @@ async function open(app, fixture) {
   await page.context().close();
 }
 
+{
+  const page = await open("reminders", { remindersFixture: true });
+  const lists = page.locator(".rx-side .source-row.rx-list:not(.rx-smart-row)");
+  const field = page.locator("form.rx-add input").last();
+  await lists.nth(0).click();
+  await page.waitForTimeout(300);
+  await field.fill("half a rem");
+  await lists.nth(1).click();
+  await page.waitForTimeout(300);
+  ok((await field.inputValue()) === "", "half a reminder isn't carried into another list");
+  await lists.nth(0).click();
+  await page.waitForTimeout(300);
+  ok((await field.inputValue()) === "half a rem", "and is still in its own on coming back");
+  await page.context().close();
+}
+
 await b.close();
 process.exitCode = failures ? 1 : 0;
