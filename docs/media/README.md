@@ -25,6 +25,7 @@ Needs ImageMagick (and ffmpeg for the opt-in `hero-anim` scene). Each app still 
 | `contacts-light.webp`, `contacts-dark.webp` | Contacts with photos, lists, and a full card with related names | 200 KB |
 | `drive-light.webp`, `drive-dark.webp` | A folder in grid view with picture and document thumbnails | 200 KB |
 | `photos-light.webp`, `photos-dark.webp` | The library by month, with videos, favourites and albums | 200 KB |
+| `connections-light.webp`, `connections-dark.webp` | An AI app asking to add three reminders, on Skykeep's own card with Deny and Allow, in a 1000 × 640 window | 200 KB |
 | `icons/{notes,reminders,calendar,contacts,drive,photos}.png` | The six app icons the README's app grid shows at 24 px, written at 128 px from the `ICONS` set (scene `icons`) | 30 KB |
 | `icons/logo.png` | The README's header logo (shown at 96 px), written at 192 px from `LOGO` (scene `icons`) | 30 KB |
 | `social-preview.png` | GitHub's social preview, 1280 × 640: the name, the line, one Notes window and three app icons. Not shown in the README; set by hand in the repository's settings (Social preview) | under 1 MB |

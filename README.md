@@ -81,16 +81,28 @@ The whole library, every photo at full size.
 
 - **Real folders.** iCloud Drive and Photos appear in File Explorer and Linux file managers, and saves from Word, Excel, Obsidian or KeePass go into the same iCloud file.
 - **Always in sync.** Changes arrive over Apple's own push channel, your edits show at once, and they're sent in order when you're back online.
-- **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would.
+- **Your iCloud, backed up.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current. Then free up iCloud space: only what is safely in the backup goes.
 - **One search.** Find anything across every app at once.
-- **Back up iCloud.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current.
-- **Send to iPhone.** Right-click any file and send it to your phone.
-- **Connections.** AI apps that speak MCP, such as Claude, can read and change your Notes, Reminders and Calendar, with your approval for anything shared.
+- **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would.
+- **Send to iPhone.** Right-click a file: a photo lands in Photos on your phone, anything else in Files.
 - **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts.
+
+## Works with your AI app, if you want it to
+
+Ask Claude, Codex, Cursor, Gemini CLI, VS Code or LM Studio "what's on this week?", "add firewood to Cabin Weekend" or "find my note about the lake", and it works with your own Notes, Reminders, Calendar and Contacts.
+
+<p align="center"><a href="docs/media/connections-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/connections-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/connections-light.webp"><img src="docs/media/connections-light.webp" width="640" alt="Skykeep asking before a change: Claude wants to add 3 reminders to Cabin Weekend, with Deny and Allow"></picture></a></p>
+
+- **Off until you add an app.** Skykeep has no AI of its own.
+- **You decide.** Choose what each app can see, and Skykeep asks you before each change unless you tell it not to.
+- **Nothing hidden.** Activity lists what each app read and changed, with Undo for its changes.
+- **Private if you like.** With LM Studio the model can run on your own computer. Any other app may send what it reads to the company behind it, and locked notes are never shared.
+
+Set it up in Settings › Connections, on Windows and Linux. It speaks MCP, so other apps that do can connect too.
 
 ## On Android
 
-Notes, Reminders, Calendar, Photos and iCloud Drive as apps, with your contacts and calendars also in Android's own Contacts and Calendar.
+All six in one app, with search across everything, home screen widgets, and alerts that ring on your phone. Your contacts and calendars are in Android's own apps too.
 
 <p align="center">
   <a href="docs/media/android/notes-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/android/notes-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/android/notes-light.webp"><img src="docs/media/android/notes-light.webp" width="260" alt="Notes, pinned first"></picture></a>
@@ -110,7 +122,7 @@ A Rust engine with a light [Tauri](https://tauri.app) window on top. One codebas
 - Changes from your iPhone arrive over Apple's own push channel. Nothing polls, and the engine idles under 0.1% of one CPU core.
 - Your edits show at once and go out through an outbox: in order, held while offline, safe to send twice.
 - Notes merge with Apple's own CRDT, so typing on two devices at once keeps both edits.
-- Each release runs 1,700+ Rust tests and is installed and launched on Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and Windows before it ships.
+- Each release runs 2,000+ Rust tests and is installed and launched on Ubuntu, Debian, Mint, Fedora, openSUSE, Arch and Windows before it ships.
 
 | Crate | What it does |
 |---|---|
