@@ -202,7 +202,8 @@ export function DateField({
   const start = new Date(first);
   start.setDate(1 - ((first.getDay() - firstDay + 7) % 7));
   const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-  const today = iso(ymdOf(new Date(now)));
+  const { y: thisYear, m: thisMonth, d: thisDay } = ymdOf(new Date(now));
+  const today = iso({ y: thisYear, m: thisMonth, d: thisDay });
   const page = (by: number) => {
     const at = new Date(showing.y, showing.m - 1 + by, 1);
     setMonth({ y: at.getFullYear(), m: at.getMonth() + 1 });
@@ -247,7 +248,7 @@ export function DateField({
                 className="icon-button small day-pop-today"
                 aria-label={t("calendar.today")}
                 title={t("calendar.today")}
-                onClick={() => setMonth(null)}
+                onClick={() => setMonth({ y: thisYear, m: thisMonth })}
               />
               <button type="button" tabIndex={-1} className="icon-button small" aria-label={t("calendar.nextMonth")} onClick={() => page(1)}>
                 <ChevronRight {...icon("sm")} aria-hidden="true" />
