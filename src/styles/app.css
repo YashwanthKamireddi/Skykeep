@@ -430,7 +430,8 @@
   .contacts:not(.is-detail) .contact-detail { display: none; }
   .contacts .compact-back { margin-bottom: 8px; }
   /* Scoped, to outrank the card's own padding further down. */
-  .contacts .contact-detail { padding: 0 0 24px; }
+  /* Its left margin holds the ⊖ and Add Field while editing: they hang out over it. */
+  .contacts .contact-detail { padding: 0 0 24px 28px; }
 }
 
 .contacts-list {

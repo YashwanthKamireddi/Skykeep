@@ -1936,6 +1936,7 @@ export function ContactsView() {
                 <span className="contact-edit-label">{t("contacts.notes")}</span>
                 <textarea
                   className="contact-method-value contact-notes-value"
+                  dir="auto"
                   rows={1}
                   value={draft.notes ?? ""}
                   aria-label={t("contacts.notes")}
@@ -2084,7 +2085,7 @@ export function ContactsView() {
                 {(open.phoneticFirstName || open.phoneticLastName) && (
                   <p className="contact-phonetic">{[open.phoneticFirstName, open.phoneticLastName].filter(Boolean).join(" ")}</p>
                 )}
-                <h2>{fullName(open)}</h2>
+                <h2 dir="auto">{fullName(open)}</h2>
                 {open.nickname && <p className="contact-nickname">{`\u201c${open.nickname}\u201d`}</p>}
                 {(open.jobTitle || open.department) && (
                   <p className="contact-company">{[open.jobTitle, open.department].filter(Boolean).join(", ")}</p>
@@ -2321,7 +2322,7 @@ const ContactRow = memo(function ContactRow({ contact, line, place, of, chosen, 
         onClick={(e) => actions.click(contact, e)}
       >
         <Avatar contact={contact} />
-        <span className="contact-row-name"><RowName contact={contact} byFirst={byFirst} /></span>
+        <span className="contact-row-name" dir="auto"><RowName contact={contact} byFirst={byFirst} /></span>
         {mine && <span className="contact-me" title={t("contacts.myCard")}>{t("contacts.me")}</span>}
         <Waiting shown={waiting} />
       </button>
