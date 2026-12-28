@@ -15,6 +15,8 @@ pub fn service_name(service: &str) -> &'static str {
         "reminders" => "Reminders",
         "calendar" => "Calendar",
         "contacts" => "Contacts",
+        "drive" => "Drive",
+        "photos" => "Photos",
         _ => "Skykeep",
     }
 }
@@ -109,6 +111,9 @@ pub enum Noun {
     Reminder,
     Event,
     Contact,
+    /// A file or folder in Drive.
+    File,
+    Photo,
 }
 
 impl Noun {
@@ -118,6 +123,8 @@ impl Noun {
             Noun::Reminder => ("reminder", "reminders"),
             Noun::Event => ("event", "events"),
             Noun::Contact => ("contact", "contacts"),
+            Noun::File => ("file", "files"),
+            Noun::Photo => ("photo", "photos"),
         };
         if n == 1 {
             format!("1 {one}")
@@ -218,6 +225,12 @@ pub enum Source {
     EventTheirs,
     /// An event that may be an invitation from someone else.
     EventInvite,
+    /// A file in Drive: whoever wrote what is in it, nothing says.
+    File,
+    /// Something in Drive someone shared with this account; `owner` names them when Apple did.
+    FileShared,
+    /// A photo in the iCloud Shared Library, where others add and name photos.
+    Photo,
 }
 
 /// What the connection read that others may have written, in parts.
@@ -248,6 +261,16 @@ impl Others {
             (Source::EventInvite, _) => {
                 format!("{title}, an event that may be an invitation from someone else")
             }
+            (Source::File, _) => {
+                format!("{title}, a file that may hold text from someone else")
+            }
+            (Source::FileShared, Some(owner)) => {
+                format!("{title}, which {owner} shared with you in Drive")
+            }
+            (Source::FileShared, None) => {
+                format!("{title}, which someone shared with you in Drive")
+            }
+            (Source::Photo, _) => format!("{title}, a photo in your Shared Library"),
         }
     }
 

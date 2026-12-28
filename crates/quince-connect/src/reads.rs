@@ -1,10 +1,12 @@
-//! The read tools, answered from the library on this computer and nothing else: no read ever
-//! reaches Apple, so a connection adds no traffic to the account, and an answer takes
-//! milliseconds. Every text handed over has its hidden steering characters taken out, every
+//! The read tools, answered from the library on this computer and nothing else, so an answer
+//! takes milliseconds and a connection adds no traffic to the account. The one read that may
+//! reach Apple is a Drive file's text (`drive_read`, files.rs), when it isn't on this computer. Every text handed over has its hidden steering characters taken out, every
 //! item says where it came from, locked notes never appear, and every list is bounded.
 
 use crate::args::Args;
+use crate::files::{self, Here};
 use crate::guard::visible;
+use crate::photos;
 use crate::protocol::ToolError;
 use crate::times;
 use crate::words::{Noun, Others, Source};
@@ -40,6 +42,7 @@ pub fn answer(
     args: &Args,
     now: i64,
     zone: &TimeZone,
+    here: Here<'_>,
 ) -> Result<Read, ToolError> {
     match tool {
         "notes_search" => notes_search(library, args),
@@ -47,6 +50,8 @@ pub fn answer(
         "reminders_list" => reminders_list(library, args, now, zone),
         "calendar_events" => calendar_events(library, args, now, zone),
         "contacts_search" => contacts_search(library, args),
+        "drive_search" => files::drive_search(library, args, zone, here),
+        "photos_search" => photos::photos_search(library, args, zone),
         other => Err(ToolError::new(
             "unknown_tool",
             format!("There is no read tool called {other}."),
@@ -63,7 +68,7 @@ pub(crate) fn library_error(e: &quince_core::Error) -> ToolError {
     )
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")
     } else {
