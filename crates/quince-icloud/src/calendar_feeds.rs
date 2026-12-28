@@ -295,7 +295,7 @@ pub(crate) fn when_of(p: &Property, here: &Clock) -> Option<When> {
     when_value(&p.value, p, here)
 }
 
-fn when_value(value: &str, p: &Property, here: &Clock) -> Option<When> {
+pub(crate) fn when_value(value: &str, p: &Property, here: &Clock) -> Option<When> {
     let date_only = p
         .param("VALUE")
         .is_some_and(|v| v.eq_ignore_ascii_case("DATE"))
