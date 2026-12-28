@@ -731,7 +731,6 @@
     <string name="calendar_edit_event">編輯行程</string>
     <string name="calendar_from">從 %1$s</string>
     <string name="calendar_to">至 %1$s</string>
-    <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">沒有行程</string>
     <string name="calendar_none">沒有行事曆</string>
     <string name="calendar_busy">忙碌</string>

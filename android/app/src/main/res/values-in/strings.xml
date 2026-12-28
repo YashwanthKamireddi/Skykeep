@@ -731,7 +731,6 @@
     <string name="calendar_edit_event">Edit Acara</string>
     <string name="calendar_from">dari %1$s</string>
     <string name="calendar_to">sampai %1$s</string>
-    <string name="calendar_from_to">dari %1$s sampai %2$s</string>
     <string name="calendar_no_events">Tidak Ada Acara</string>
     <string name="calendar_none">Tidak Ada Kalender</string>
     <string name="calendar_busy">Sibuk</string>

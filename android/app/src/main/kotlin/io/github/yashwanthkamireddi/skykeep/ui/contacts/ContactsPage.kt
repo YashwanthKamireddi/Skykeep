@@ -147,22 +147,29 @@ internal fun named(c: ContactSummary, noName: String): Named {
   }
 }
 
+/** What was typed, made ready once for everyone it is looked for in. */
+internal class Query(text: String) {
+  val words = words(text)
+  val digits = text.filter { it.isDigit() }
+  val folded = fold(text.trim())
+}
+
 /**
- * Whether a search for [query] finds someone, and the line that says why where their name
+ * Whether a search for [q] finds someone, and the line that says why where their name
  * doesn't: the number, address or company it is in. Null for no match, empty for one by name.
  */
-internal fun match(c: ContactSummary, query: String): String? {
-  val w = words(query)
-  val digits = query.filter { it.isDigit() }
-  val folded = fold(query.trim())
+internal fun match(c: ContactSummary, q: Query): String? {
   val name = personName(c.first, c.middle, c.last)
   return when {
-    holdsAll(listOfNotNull(name, c.first, c.last, c.company.takeIf { name.isEmpty() }).joinToString(" "), w) -> ""
-    c.company != null && holdsAll("$name ${c.company}", w) -> c.company
-    else -> c.phones.firstOrNull { p -> digits.length >= 3 && p.filter { it.isDigit() }.contains(digits) }
-      ?: c.emails.firstOrNull { folded.length >= 2 && fold(it).contains(folded) }
+    holdsAll(listOfNotNull(name, c.first, c.last, c.company.takeIf { name.isEmpty() }).joinToString(" "), q.words) -> ""
+    c.company != null && holdsAll("$name ${c.company}", q.words) -> c.company
+    else -> c.phones.firstOrNull { p -> q.digits.length >= 3 && p.filter { it.isDigit() }.contains(q.digits) }
+      ?: c.emails.firstOrNull { q.folded.length >= 2 && fold(it).contains(q.folded) }
   }
 }
+
+/** What the list draws: its sections, why a search found whom, and how many are in the list shown. */
+private class Shown(val parts: List<Pair<String, List<Pair<ContactSummary, Named>>>>, val why: Map<Long, String>, val count: Int)
 
 /** The list in sections, a letter each, in the language's own alphabet (ICU's, as Android's Contacts). */
 internal fun sections(people: List<ContactSummary>, noName: String, locale: java.util.Locale): List<Pair<String, List<Pair<ContactSummary, Named>>>> {
@@ -199,11 +206,19 @@ private fun ContactsHome(source: ContactsSource, allowed: Boolean, nav: Nav) {
     if (groupId != null && g.none { it.id == groupId }) groupId = null
   }
   val noName = stringResource(R.string.contacts_no_name)
-  val inGroup = groupId?.let { id -> people.filter { id in it.groups } } ?: people
-  // Who the search finds, each with why where the name doesn't say it.
-  val why = remember(inGroup, query) { if (query.isBlank()) null else inGroup.mapNotNull { c -> match(c, query)?.let { c.rawId to it } }.toMap() }
-  val found = remember(inGroup, why) { if (why == null) inGroup else inGroup.filter { it.rawId in why } }
-  val parts = remember(found, locale, noName) { sections(found, noName, locale) }
+  // Sorted and searched off the screen's thread: thousands of people would hold up a scroll or a
+  // key typed. Kept, so coming back draws them in the first frame.
+  var shown by rememberKept<Shown?>("contacts.shown") { null }
+  LaunchedEffect(people, groupId, query, locale, noName) {
+    shown = withContext(Dispatchers.Default) {
+      val inGroup = groupId?.let { id -> people.filter { id in it.groups } } ?: people
+      // Who the search finds, each with why where the name doesn't say it.
+      val q = Query(query)
+      val why = if (query.isBlank()) null else inGroup.mapNotNull { c -> match(c, q)?.let { c.rawId to it } }.toMap()
+      Shown(sections(if (why == null) inGroup else inGroup.filter { it.rawId in why }, noName, locale), why.orEmpty(), inGroup.size)
+    }
+  }
+  val parts = shown?.parts.orEmpty()
   val list = rememberLazyListState()
   val opened = when (val k = LocalOpenBeside.current) { is Key.Contact -> k.rawId; is Key.ContactEdit -> k.rawId; else -> null }
   val offBar = LocalOffBarBack.current
@@ -219,7 +234,7 @@ private fun ContactsHome(source: ContactsSource, allowed: Boolean, nav: Nav) {
     PullToSync(ContactsContract.AUTHORITY) {
       TitledList(
         title = title,
-        status = if (people.isEmpty()) ambient?.first else pluralStringResource(R.plurals.contacts_count, inGroup.size, inGroup.size),
+        status = if (people.isEmpty()) ambient?.first else (shown?.count ?: people.size).let { pluralStringResource(R.plurals.contacts_count, it, it) },
         statusTone = if (people.isEmpty()) ambient?.second ?: Tone.Calm else Tone.Calm,
         onBack = offBar,
         state = list,
@@ -241,7 +256,7 @@ private fun ContactsHome(source: ContactsSource, allowed: Boolean, nav: Nav) {
         item(key = "search") {
           SearchField(query, { query = it }, Modifier.padding(horizontal = Space.page).padding(bottom = Space.x2))
         }
-        if (parts.isEmpty()) {
+        if (shown != null && parts.isEmpty()) {
           item(key = "empty") {
             EmptyState(R.drawable.ic_person, stringResource(if (query.isBlank()) R.string.contacts_none else R.string.contacts_no_results), tint = MaterialTheme.colorScheme.primary)
           }
@@ -255,7 +270,7 @@ private fun ContactsHome(source: ContactsSource, allowed: Boolean, nav: Nav) {
             )
           }
           itemsIndexed(rows, key = { _, r -> "c-${r.first.rawId}" }) { i, (c, n) ->
-            Person(source, c, n, why?.get(c.rawId).orEmpty(), opened == c.rawId) { nav.push(Key.Contact(c.rawId)) }
+            Person(source, c, n, shown?.why?.get(c.rawId).orEmpty(), opened == c.rawId) { nav.push(Key.Contact(c.rawId)) }
             if (i < rows.lastIndex) RowDivider(Space.inset + Marks.avatar + Space.x4)
           }
         }
