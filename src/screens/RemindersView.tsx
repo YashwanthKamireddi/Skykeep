@@ -1,4 +1,5 @@
 import { dayOf, pad2, useClock } from "../lib/when";
+import { monthsBefore } from "../lib/monthsBefore";
 import { Fragment, memo, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, wordsNow, type Key, type Words } from "../lib/i18n";
 import { AppFoot } from "../components/AppFoot";
@@ -1331,12 +1332,7 @@ export function RemindersView() {
    * Recently Deleted as its own delete does. Refused, the list is read back as it stands.
    */
   const clearCompleted = async (list: string, months: number | null) => {
-    let before: number | null = null;
-    if (months !== null) {
-      const d = new Date();
-      d.setMonth(d.getMonth() - months);
-      before = Math.floor(d.getTime() / 1000);
-    }
+    const before = months === null ? null : Math.floor(monthsBefore(new Date(), months).getTime() / 1000);
     // False when nothing was asked of the library (none to clear, or not confirmed).
     const asked = await (async () => {
       const count = await api.remindersCompletedCount(list, before);
