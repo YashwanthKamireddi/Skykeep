@@ -851,6 +851,15 @@
     <string name="calendar_from_to">from %1$s to %2$s</string>
     <string name="calendar_no_events">No Events</string>
     <string name="calendar_none">No Calendars</string>
+    <string name="calendar_busy">Busy</string>
+    <string name="calendar_add_calendar">Add Calendar</string>
+    <string name="calendar_edit_calendar">Edit Calendar</string>
+    <string name="calendar_edit_named">Edit %1$s</string>
+    <string name="calendar_name">Calendar Name</string>
+    <string name="calendar_delete_calendar">Delete Calendar</string>
+    <string name="calendar_delete_named">Delete “%1$s”?</string>
+    <string name="calendar_delete_all_events">Every event in it is deleted from all your devices.</string>
+    <string name="calendar_not_kept">This couldn\'t be saved to iCloud. Check your connection and try again.</string>
     <string name="calendar_not_saved">This event couldn\'t be saved.</string>
     <string name="contacts_add_phone">add phone</string>
     <string name="contacts_add_email">add email</string>

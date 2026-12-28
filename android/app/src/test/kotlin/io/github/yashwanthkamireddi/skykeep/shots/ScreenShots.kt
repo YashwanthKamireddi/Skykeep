@@ -196,6 +196,13 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("14-note")
   }
 
+  /** An Arabic note, read and typed in from the right (#818). */
+  @Test fun noteRightToLeft() {
+    app(Tab.Notes); tap(text(R.string.notes_all_icloud))
+    rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("رحلة الربيع", substring = true))
+    tap("رحلة الربيع"); waitFor("قبل السفر"); shot("14f-note-rtl")
+  }
+
   /** The note being typed in: its title, headings, checklist and bullets as they are while reading. */
   @Test fun noteTyping() {
     app(Tab.Notes)
@@ -282,6 +289,7 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun calendarSheet() {
     openCalendar(); tapLabel(text(R.string.calendar_view)); tap(text(R.string.calendar_calendars), exact = true); waitFor(text(R.string.calendar_birthdays)); shot("45b-calendar-calendars")
+    tap(text(R.string.calendar_add_calendar)); waitFor(text(R.string.action_done)); shot("45c-calendar-add")
   }
 
   @Test fun calendarNew() { openCalendar(); tapLabel(text(R.string.calendar_new_event)); waitFor(text(R.string.calendar_starts)); shot("45-calendar-new") }

@@ -2,8 +2,8 @@ package io.github.yashwanthkamireddi.skykeep.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,10 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -53,10 +57,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -67,9 +73,9 @@ import io.github.yashwanthkamireddi.skykeep.ui.notes.ATTACHMENT
 import io.github.yashwanthkamireddi.skykeep.ui.notes.Para
 import io.github.yashwanthkamireddi.skykeep.ui.notes.Room
 import io.github.yashwanthkamireddi.skykeep.ui.notes.editLines
+import kotlin.math.roundToInt
 import uniffi.quince_mobile.AccountInterface
 import uniffi.quince_mobile.NSpan
-import kotlin.math.roundToInt
 
 /** What the editor draws over its text where the text only makes room: a list's mark, a quote's bar, attachments. */
 private class Mark(
@@ -266,7 +272,8 @@ internal fun NoteEditor(
       val l = layout
       // Drawn only over the layout of the text it was made for (a frame after typing, the next).
       if (l != null && l.layoutInput.text.length == view.shown.length) {
-        for (m in view.marks) MarkView(m, l, styles, engine, onCheck = { onCheck(m.start, it) }) { id, h -> if (cards[id] != h) cards[id] = h }
+        // Placed by the text's own measures, left to right whatever the phone's language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { for (m in view.marks) MarkView(m, l, styles, engine, onCheck = { onCheck(m.start, it) }) { id, h -> if (cards[id] != h) cards[id] = h } }
       }
     }
     // Below the note, a tap puts the cursor at its end, as Notes does.
@@ -280,6 +287,12 @@ internal fun NoteEditor(
   }
 }
 
+/** Placed at [y] where [room] starts: its left, or its right in a line read from there. */
+private fun Modifier.startOf(room: Rect, y: Float, rtl: Boolean) = layout { m, c ->
+  val p = m.measure(c)
+  layout(p.width, p.height) { p.place(if (rtl) (room.right - p.width).roundToInt() else room.left.roundToInt(), y.roundToInt()) }
+}
+
 /** One line's marks drawn over the room its text made: the tick circle, bullet, dash or number, a quote's bar, cards. */
 @Composable
 private fun MarkView(m: Mark, l: TextLayoutResult, s: NoteStyles, engine: AccountInterface, onCheck: (Boolean) -> Unit, onCard: (String, Int) -> Unit) {
@@ -290,12 +303,14 @@ private fun MarkView(m: Mark, l: TextLayoutResult, s: NoteStyles, engine: Accoun
   val density = LocalDensity.current
   // Where the list's mark goes: past the indent and a quote's bar.
   val markAt = (m.shownStart + m.before).coerceIn(0, maxOf(0, end - 1))
-  val x = if (end == 0) 0f else l.getBoundingBox(markAt).left
+  val room = if (end == 0) Rect.Zero else l.getBoundingBox(markAt)
+  // An Arabic or Hebrew line starts at the right, its mark at the outer edge there.
+  val rtl = l.getParagraphDirection(markAt) == ResolvedTextDirection.Rtl
   if (m.quote) {
-    val barX = if (end == 0) 0f else l.getBoundingBox((m.shownStart + m.before - 1).coerceIn(0, maxOf(0, end - 1))).left
+    val bar = if (end == 0) Rect.Zero else l.getBoundingBox((m.shownStart + m.before - 1).coerceIn(0, maxOf(0, end - 1)))
     val last = l.getLineBottom(l.getLineForOffset(m.shownEnd.coerceIn(0, end)))
     Box(
-      Modifier.offset { IntOffset(barX.roundToInt(), top.roundToInt()) }
+      Modifier.startOf(bar, top, rtl)
         .size(3.dp, with(density) { (last - top).toDp() })
         .background(MaterialTheme.colorScheme.outline),
     )
@@ -314,7 +329,7 @@ private fun MarkView(m: Mark, l: TextLayoutResult, s: NoteStyles, engine: Accoun
       val accent = MaterialTheme.colorScheme.primaryContainer
       val y = top + ((bottom - top) - with(density) { size.toPx() }) / 2f
       Box(
-        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(size)
+        Modifier.startOf(room, y, rtl).size(size)
           .border(1.75.dp, if (ticked) accent else MaterialTheme.colorScheme.outline, CircleShape)
           .background(if (ticked) accent else Color.Transparent, CircleShape)
           .toggleable(ticked, role = Role.Checkbox, onValueChange = onCheck),
@@ -327,7 +342,7 @@ private fun MarkView(m: Mark, l: TextLayoutResult, s: NoteStyles, engine: Accoun
     }
     Para.BULLET, Para.DASH, Para.NUMBER -> {
       val glyph = when (m.style) { Para.BULLET -> "•"; Para.DASH -> "–"; else -> "${m.number}." }
-      Text(glyph, style = s.body, modifier = Modifier.offset { IntOffset(x.roundToInt(), top.roundToInt()) })
+      Text(glyph, style = s.body, modifier = Modifier.startOf(room, top, rtl))
     }
   }
 }

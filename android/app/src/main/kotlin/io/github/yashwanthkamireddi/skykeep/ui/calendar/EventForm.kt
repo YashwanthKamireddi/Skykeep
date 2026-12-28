@@ -27,6 +27,9 @@ data class EventForm(
   val repeat: String?,
   val alerts: List<Int>,
   val notes: String,
+  val url: String = "",
+  /** Show As: free rather than busy. */
+  val free: Boolean = false,
 ) : Serializable {
   /** An end before its start is moved to keep the event whole, as iOS moves it. */
   fun fixed(): EventForm = when {
