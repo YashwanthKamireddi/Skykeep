@@ -67,7 +67,7 @@ const ok = (pass, yes, no) => {
 };
 
 await page.getByRole("button", { name: "Upload", exact: true }).click();
-const items = await choices(page, "menuitem");
+const items = await choices(page, "menuitem", page.getByRole("menu"));
 ok(
   JSON.stringify(items) === JSON.stringify(["Files", "Folder"]),
   "Upload offers files or a whole folder",

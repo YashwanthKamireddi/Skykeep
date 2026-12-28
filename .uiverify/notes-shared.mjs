@@ -67,7 +67,7 @@ await page.locator(".note-row", { hasText: "Curtains" }).click({ button: "right"
 await page.locator(".row-menu").first().waitFor({ timeout: 3000 }).catch(() => {});
 await page.getByRole("menuitem", { name: /move to folder/i }).hover().catch(() => {});
 await page.waitForTimeout(300);
-const targets = await choices(page, "menuitem", page.locator(".row-menu").nth(1));
+const targets = await choices(page, "menuitemcheckbox", page.locator(".row-menu").nth(1));
 ok(targets.length > 0 && !targets.join("\n").includes("Trip plans"), "Move to Folder leaves the shared folder out");
 
 await b.close();
