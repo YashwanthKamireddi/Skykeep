@@ -385,6 +385,7 @@ pub(crate) fn sign_in_problem(e: &quince_auth::Error) -> Problem {
     let problem = Problem::new(kind, e.to_string());
     match e {
         E::CoolingDown { seconds } => problem.with("seconds", *seconds),
+        E::RateLimited => problem.with("seconds", quince_auth::RATE_LIMIT_WAIT),
         _ => problem,
     }
 }
@@ -689,6 +690,12 @@ mod tests {
         assert_eq!(kind(E::NoTrustToken), Kind::SignInAgain);
         assert_eq!(kind(E::Unavailable(503)), Kind::Busy);
         assert_eq!(kind(E::RateLimited), Kind::Unknown);
+        let asked = sign_in_problem(&E::RateLimited);
+        assert_eq!(
+            asked.params.get("seconds"),
+            Some(&quince_auth::RATE_LIMIT_WAIT.into()),
+            "the button is held from then, not from the next press"
+        );
         assert_eq!(kind(E::Moved), Kind::Unknown);
         let wait = sign_in_problem(&E::CoolingDown { seconds: 30 });
         assert_eq!(wait.kind, Kind::CoolingDown);

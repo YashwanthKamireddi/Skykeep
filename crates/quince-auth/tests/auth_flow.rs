@@ -445,7 +445,7 @@ async fn throttling_is_named_so_the_fix_is_to_wait() {
     );
     assert_eq!(
         err.to_string(),
-        "Apple asked to wait before signing in again. Try again in a few minutes: trying \
+        "Apple asked to wait before signing in again. Try again in 10 minutes: trying \
          again right away can make Apple lock the account for a while."
     );
 }
