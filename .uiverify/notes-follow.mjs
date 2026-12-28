@@ -220,10 +220,16 @@ ok(fTitle === "\u{1F3D5}\u{1F3D5}\u{1F3D5}", `an edit below the title keeps Appl
 await row("nA").click();
 await page.waitForTimeout(400);
 await page.locator(".notes .note-rich p").first().click();
+// The editor holds its own selection for 50 ms after a click or a key of its own, so that a
+// browser's late word can't move it: no hand is as quick, a test on a busy machine is.
+await page.waitForTimeout(100);
 await page.keyboard.press("Control+Home");
+await page.waitForTimeout(100);
 await page.keyboard.press("Enter");
 await page.keyboard.press("Enter");
+await page.waitForTimeout(100);
 await page.keyboard.press("ArrowUp");
+await page.waitForTimeout(100);
 await page.keyboard.type("Summit plan", { delay: 15 });
 // Until the save has landed in the library, however busy the machine: a fixed wait failed under load.
 await page.waitForFunction(() => window.__fx.find((n) => n.guid === "nA")?.title === "Summit plan", null, { timeout: 8000 }).catch(() => {});

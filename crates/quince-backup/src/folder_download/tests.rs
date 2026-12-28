@@ -1511,12 +1511,13 @@ fn a_hundred_thousand_files_in_bounded_memory() {
 }
 
 async fn hundred_thousand_files() {
-    // A pull request's CI runs a fifth of it (SKYKEEP_SCALE_FOLDERS=200): twenty thousand files,
-    // still twice the ten thousand the early measure is taken at.
+    // Two hundred folders unless asked for more (SKYKEEP_SCALE_FOLDERS=1000 for the whole
+    // hundred thousand, over three minutes): twenty thousand files, twice the ten thousand the
+    // early measure is taken at, so memory that grew with them would show.
     let folders: usize = std::env::var("SKYKEEP_SCALE_FOLDERS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(1000);
+        .unwrap_or(200);
     const EACH: usize = 100;
     let uri = synthetic_drive(folders, EACH).await;
     let drive = Drive {

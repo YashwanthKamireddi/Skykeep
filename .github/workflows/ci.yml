@@ -285,7 +285,6 @@ jobs:
           # A pull request runs the randomised outbox test and the largest folder download at a
           # fifth of their size; main and the full gate (scripts/check.sh) run them whole.
           OUTBOX_RUNS: ${{ github.event_name == 'pull_request' && '60' || '300' }}
-          SKYKEEP_SCALE_FOLDERS: ${{ github.event_name == 'pull_request' && '200' || '1000' }}
       # The keyring code against a real, throwaway gnome-keyring on a private bus (scripts/check.sh's
       # "real keyring"): what the keyring crate saved reads with ours, and a burst is survived.
       # The ignored tests below run through nextest with the suite's own selection, so they

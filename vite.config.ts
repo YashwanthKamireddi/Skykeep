@@ -8,7 +8,7 @@ export default defineConfig({
   // experimental. Every component compiles: one the compiler would skip (a ref read while
   // drawing, a mutated prop, syntax it can't lower yet) fails the build instead of quietly
   // drawing unmemoized.
-  plugins: [react(), babel({ presets: [reactCompilerPreset({ panicThreshold: "all_errors" })] })],
+  plugins: [react(), babel({ parallel: 3, presets: [reactCompilerPreset({ panicThreshold: "all_errors" })] })],
   clearScreen: false,
   server: {
     port: 5273,

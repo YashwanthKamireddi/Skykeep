@@ -10,7 +10,7 @@ import { SERVICES, installStub, openScreen } from "./stub.mjs";
 const N = 50_000;
 const PAGE = 240;
 const KEEP = 2400;
-const b = await engine.launch();
+const b = await engine.launch({ realTime: true });
 let failures = 0;
 const ok = (p, m) => { console.log(`${p ? "PASS" : "FAIL"} ${m}`); if (!p) failures++; };
 
