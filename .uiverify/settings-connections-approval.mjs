@@ -102,6 +102,8 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
 {
   const { ctx, page } = await open();
   await page.waitForTimeout(300);
+  // The page's time stands still from before the card: "the moment it appears" on any machine.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await ask(page, ADD);
   await card(page).waitFor();
   const text = await card(page).innerText();
@@ -116,6 +118,7 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
   ok((await decisions(page)).length === 0 && (await card(page).isVisible()), "a press the moment it appears is not taken");
+  await page.clock.resume();
   await shot(page, "card-add");
   await page.waitForTimeout(SETTLE);
   await page.keyboard.press("Enter");
