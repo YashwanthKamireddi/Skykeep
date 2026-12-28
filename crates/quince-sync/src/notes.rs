@@ -142,10 +142,35 @@ pub fn record_note_save(
                 )?;
             }
             None => {
+                // An earlier save Apple refused: this one holds its words too, and Apple still
+                // has the note from before it. Made from the refused text instead, the merge
+                // took what was refused for something removed elsewhere, and removed it here.
+                let refused: Vec<(i64, NoteSave)> = l
+                    .outbox_refused()?
+                    .into_iter()
+                    .map(|r| r.change)
+                    .filter(|c| c.service == NOTES && c.record == guid && c.kind == "save")
+                    .filter_map(|c| Some((c.id, serde_json::from_str(&c.payload).ok()?)))
+                    .collect();
                 // Nothing waiting: the library holds what Apple holds, the base when the
                 // editor did not say.
-                let base = base.or(stored);
-                let base_runs = base_runs.or(stored_runs);
+                let (base, base_runs) = match (refused.first(), refused.last()) {
+                    (Some((_, first)), Some((_, last))) => {
+                        if changes_nothing(
+                            body,
+                            runs.as_deref(),
+                            Some(&last.body),
+                            last.runs.as_deref(),
+                        ) {
+                            return Ok(());
+                        }
+                        for (id, _) in &refused {
+                            l.outbox_discard(*id)?;
+                        }
+                        (first.base.clone(), first.base_runs.clone())
+                    }
+                    _ => (base.or(stored), base_runs.or(stored_runs)),
+                };
                 if changes_nothing(body, runs.as_deref(), base.as_deref(), base_runs.as_deref()) {
                     return Ok(());
                 }

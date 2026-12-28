@@ -104,16 +104,13 @@ impl Host for AppHost {
             .get()
             .replace("{name}", &approval.client_name)
             .replace("{service}", service);
-        // What the AI app wrote is shown as text, never read as the server's markup (a
-        // dunst or KDE notification would draw `<b>` or follow `<a href>`).
         let body = approval
             .items
             .iter()
             .take(5)
-            .map(|i| crate::alerts::plain(&i.title))
+            .map(|i| i.title.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let title = crate::alerts::plain(&title);
         // One add or change: Allow and Deny. A delete or a bulk change: only Review, so
         // nothing irreversible is one click from a notification.
         let actions: Vec<(&'static str, &'static str)> = approval

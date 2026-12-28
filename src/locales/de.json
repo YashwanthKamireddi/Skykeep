@@ -2443,7 +2443,8 @@
     "pair": "iPhone koppeln …",
     "cancel": "Abbrechen",
     "unsupported": "Kommt bald auf dieses System.",
-    "code": "Prüfe, ob dein iPhone {code} zeigt, und tippe dann auf dem iPhone auf „Koppeln“.",
+    "code": "Prüfe, ob dein iPhone {code} zeigt, und wähle dann hier und auf dem iPhone „Koppeln“.",
+    "confirm": "Koppeln",
     "status": {
       "noBluetooth": "Bluetooth ist aus oder dieser Computer hat keines.",
       "notPaired": "Noch kein iPhone gekoppelt.",

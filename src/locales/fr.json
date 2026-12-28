@@ -2443,7 +2443,8 @@
     "pair": "Jumeler un iPhone…",
     "cancel": "Annuler",
     "unsupported": "Bientôt disponible sur ce système.",
-    "code": "Vérifiez que votre iPhone affiche {code}, puis touchez Jumeler sur l’iPhone.",
+    "code": "Vérifiez que votre iPhone affiche {code}, puis choisissez Jumeler ici et sur l’iPhone.",
+    "confirm": "Jumeler",
     "status": {
       "noBluetooth": "Le Bluetooth est désactivé ou cet ordinateur n’en a pas.",
       "notPaired": "Aucun iPhone jumelé.",

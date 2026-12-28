@@ -2443,7 +2443,8 @@
     "pair": "配對 iPhone…",
     "cancel": "取消",
     "unsupported": "即將支援此系統。",
-    "code": "確認你的 iPhone 顯示 {code}，然後在 iPhone 上點一下「配對」。",
+    "code": "確認你的 iPhone 顯示 {code}，然後在這裡和 iPhone 上選擇「配對」。",
+    "confirm": "配對",
     "status": {
       "noBluetooth": "藍牙已關閉，或這台電腦沒有藍牙。",
       "notPaired": "尚未配對 iPhone。",

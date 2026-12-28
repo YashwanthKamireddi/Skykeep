@@ -2443,7 +2443,8 @@
     "pair": "Pasangkan iPhone…",
     "cancel": "Batal",
     "unsupported": "Segera hadir di sistem ini.",
-    "code": "Pastikan iPhone Anda menampilkan {code}, lalu ketuk Pasangkan di iPhone.",
+    "code": "Pastikan iPhone Anda menampilkan {code}, lalu pilih Pasangkan di sini dan di iPhone.",
+    "confirm": "Pasangkan",
     "status": {
       "noBluetooth": "Bluetooth mati, atau komputer ini tidak memilikinya.",
       "notPaired": "Belum ada iPhone yang dipasangkan.",

@@ -788,6 +788,13 @@ pub fn phone_pair() {
     imp::send(quince_phone::Command::Pair);
 }
 
+/// The code on screen is the iPhone's: pair.
+#[tauri::command]
+pub fn phone_confirm_pair() {
+    #[cfg(target_os = "linux")]
+    imp::send(quince_phone::Command::ConfirmPair);
+}
+
 #[tauri::command]
 pub fn phone_cancel_pair() {
     #[cfg(target_os = "linux")]

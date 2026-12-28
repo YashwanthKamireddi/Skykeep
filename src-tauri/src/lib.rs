@@ -415,6 +415,7 @@ macro_rules! with_commands {
                 phone::phone_reply_close,
                 phone::phone_app_set_allowed,
                 phone::phone_pair,
+                phone::phone_confirm_pair,
                 phone::phone_cancel_pair,
                 commands::reminder_details::reminder_section_move,
                 commands::drive::drive_sync_folder,

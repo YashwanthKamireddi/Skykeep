@@ -132,6 +132,9 @@ struct Supervisor {
 /// the iPhone's and taps Pair there). Any other device that asks is refused.
 static PAIRING_WITH: Mutex<Option<bluer::Address>> = Mutex::new(None);
 
+/// Answered when the person says the code shown is their iPhone's; dropped, the pairing is refused.
+static CONFIRMED: Mutex<Option<tokio::sync::oneshot::Sender<()>>> = Mutex::new(None);
+
 impl Supervisor {
     async fn start(
         events: mpsc::UnboundedSender<Event>,
@@ -263,6 +266,11 @@ impl Supervisor {
                         }
                     }
                     Some(Command::Pair) => self.pair().await,
+                    Some(Command::ConfirmPair) => {
+                        if let Some(said) = CONFIRMED.lock().ok().and_then(|mut c| c.take()) {
+                            let _ = said.send(());
+                        }
+                    }
                     Some(Command::CancelPair) => self.end_pairing(),
                     Some(Command::Reply { from, said, text, done }) => {
                         let address = self.target.as_deref().and_then(address_of);
@@ -601,8 +609,17 @@ impl Supervisor {
                     if !ours {
                         return Err(ReqError::Rejected);
                     }
+                    let (said, answer) = tokio::sync::oneshot::channel();
+                    if let Ok(mut c) = CONFIRMED.lock() {
+                        *c = Some(said);
+                    }
                     let _ = events.send(Event::PairingCode(format!("{:06}", req.passkey)));
-                    Ok(())
+                    // The person's to say, code against code: accepted unasked, any device
+                    // nearby calling itself an iPhone could have been the one paired.
+                    match tokio::time::timeout(Duration::from_secs(60), answer).await {
+                        Ok(Ok(())) => Ok(()),
+                        _ => Err(ReqError::Rejected),
+                    }
                 })
             })),
             ..Default::default()
@@ -616,6 +633,9 @@ impl Supervisor {
     }
 
     fn end_pairing(&mut self) {
+        if let Ok(mut c) = CONFIRMED.lock() {
+            *c = None;
+        }
         if let Some((_, finder)) = self.pairing.take() {
             finder.abort();
         }

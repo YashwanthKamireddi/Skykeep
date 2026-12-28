@@ -102,14 +102,18 @@ pub struct ImportContact {
 /// capture, or files to import. Whether it asked for either; if not, the caller opens what
 /// it would have opened anyway.
 pub fn arrived(app: &AppHandle, args: &[String], cwd: &Path, this_launch: bool) -> bool {
-    // Started (or found running) by `skykeep mcp`: nothing to show (connections.rs).
-    if crate::connections::woken(app, args, this_launch) {
+    // Opened through the alerts' address (Windows), which any web page can link to: that
+    // address and nothing else on the line. A second launch's line reaches the copy running
+    // joined with `|` and split there again, so `skykeep-alert:x|--create-note|…` in a link
+    // made notes, and `|--send-to-iphone|C:\…` sent a file.
+    if let Some(address) = crate::alerts::opened_by_address(args) {
+        if let Some(asked) = crate::alerts::asked(address) {
+            crate::alerts::on_asked(app, asked, this_launch);
+        }
         return true;
     }
-    // A press on a reminder's or an event's toast (Windows): answered here, whether it started
-    // Skykeep or was handed to the copy running, with no window unless it was to open one.
-    if let Some(asked) = crate::alerts::asked(args) {
-        crate::alerts::on_asked(app, asked, this_launch);
+    // Started (or found running) by `skykeep mcp`: nothing to show (connections.rs).
+    if crate::connections::woken(app, args, this_launch) {
         return true;
     }
     // Send to iPhone, from a file manager: sent, and no window opened for it.
@@ -568,11 +572,15 @@ impl Component {
 
 /// The components of a file, nested as written.
 fn components(text: &str) -> Vec<Component> {
+    // A calendar holds an event, which holds an alarm: three deep. A file of nothing but BEGINs
+    // nested by the million overflowed the stack when it was let go of.
+    const DEEPEST: usize = 16;
     let mut stack: Vec<Component> = Vec::new();
     let mut top = Vec::new();
     for line in unfold(text) {
         let Some(p) = property(&line) else { continue };
         match p.name.as_str() {
+            "BEGIN" if stack.len() >= DEEPEST => return Vec::new(),
             "BEGIN" => stack.push(Component {
                 name: p.value.trim().to_ascii_uppercase(),
                 ..Default::default()
