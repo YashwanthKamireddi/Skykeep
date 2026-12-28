@@ -59,7 +59,6 @@
         android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:windowSoftInputMode="adjustResize"
         android:theme="@style/Theme.Skykeep">
         <!-- singleTop: a widget's, a notification's or a long-press shortcut's intent reaches the
              running screen (onNewIntent), which turns to what it asks for; with the standard mode
@@ -68,6 +67,7 @@
              permission prompt, the update installer); here they stay. -->
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Skykeep.Starting">
