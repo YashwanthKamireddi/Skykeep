@@ -37,10 +37,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Chromium and WebKit, with their system libraries
-        run: |
-          # The Microsoft package source fails apt-get update now and then (403s, 11-12 Dec 2026).
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
-          npx playwright install --with-deps chromium webkit
+        run: .github/scripts/browsers.sh chromium webkit
       - run: npx vite build
       - name: Each check alone, in both engines
         env:
