@@ -11,7 +11,7 @@ pub mod cloud;
 #[cfg(windows)]
 mod cloud_local;
 #[cfg(windows)]
-pub use cloud_local::held_by_programs;
+pub use cloud_local::{held_by_programs, unsent};
 #[cfg(windows)]
 pub mod room;
 // Used by the Windows folder; tested everywhere.

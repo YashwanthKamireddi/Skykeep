@@ -825,6 +825,26 @@ pub fn sync_root_id(account: &str) -> Result<String, String> {
     Ok(id.chars().take(174).collect())
 }
 
+/// Whether `root` holds files and is no cloud folder now: what an account signed out of, or the
+/// folder turned off, left as plain files. Taken up again as it is, every one of them would go
+/// up as new, into whichever account is signed in.
+#[must_use]
+pub fn left_over(root: &Path) -> bool {
+    let holds = std::fs::read_dir(root).is_ok_and(|mut d| d.next().is_some());
+    let mut info = CF_SYNC_ROOT_BASIC_INFO::default();
+    // SAFETY: the buffer is ours, and as long as said.
+    let ours = unsafe {
+        CfGetSyncRootInfoByPath(
+            &HSTRING::from(root.as_os_str()),
+            CF_SYNC_ROOT_INFO_BASIC,
+            std::ptr::from_mut(&mut info).cast(),
+            size_of::<CF_SYNC_ROOT_BASIC_INFO>() as u32,
+            None,
+        )
+    };
+    holds && ours.is_err()
+}
+
 /// Stop being the folder's provider for good: its placeholders go back to plain files the
 /// shell no longer fetches. Only at sign-out or when the person turns the folder off.
 pub fn unregister(root: &Path, id: &str) {

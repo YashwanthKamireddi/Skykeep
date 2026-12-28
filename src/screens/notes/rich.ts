@@ -75,6 +75,8 @@ export const schema = new Schema({
         "p",
         {
           class: "nf-p",
+          // Arabic and Hebrew from the right, line by line, as Notes sets them.
+          dir: "auto",
           "data-style": node.attrs.style === null ? "none" : String(node.attrs.style),
           ...(node.attrs.checked ? { "data-checked": "true" } : {}),
           ...(node.attrs.quote ? { "data-quote": "true" } : {}),

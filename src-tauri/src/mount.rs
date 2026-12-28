@@ -774,6 +774,9 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
             "iCloud Photos",
         ),
     };
+    if quince_vfs::cloud::left_over(at) {
+        set_aside(at)?;
+    }
     let folder = quince_vfs::cloud::start(
         at,
         &quince_vfs::cloud::Shown {
@@ -806,6 +809,29 @@ fn start(app: &AppHandle, which: Which, at: &std::path::Path) -> Result<(), Stri
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .push((which, at.to_path_buf(), folder));
     Ok(())
+}
+
+/// What an earlier account, or the folder before it was turned off, left at `at` moved beside it
+/// under a name of its own ("iCloud Drive (before 2026-12-28)"): nothing of it is sent, and
+/// nothing of it is lost.
+#[cfg(windows)]
+fn set_aside(at: &std::path::Path) -> Result<(), String> {
+    let name = at.file_name().map(|n| n.to_string_lossy().into_owned());
+    let name = name.unwrap_or_else(|| "iCloud".into());
+    let today = jiff::Zoned::now().date();
+    let free = (1..100)
+        .map(|n| match n {
+            1 => at.with_file_name(format!("{name} (before {today})")),
+            n => at.with_file_name(format!("{name} (before {today}) {n}")),
+        })
+        .find(|p| !p.exists());
+    free.and_then(|to| std::fs::rename(at, to).ok())
+        .ok_or_else(|| {
+            format!(
+                "{} already has files in it. Choose an empty folder.",
+                at.display()
+            )
+        })
 }
 
 /// Disconnected (quit, a library handed over): Explorer keeps the folder, and its files.
@@ -1159,6 +1185,15 @@ pub fn unsent_files(data_dir: &std::path::Path) -> usize {
     .iter()
     .map(|dir| quince_vfs::ops::Ops::count_in(&data_dir.join(dir)))
     .sum();
+    // Windows keeps a file not yet sent in the folder itself, marked so.
+    #[cfg(windows)]
+    let changes = changes
+        + CLOUD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(|(_, at, _)| quince_vfs::unsent(at))
+            .sum::<usize>();
     drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes") + changes
 }
 

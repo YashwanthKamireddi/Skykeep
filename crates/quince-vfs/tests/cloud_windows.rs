@@ -850,6 +850,10 @@ fn a_restart_takes_the_folder_back_up() {
         cloud::start(&place, &shown, provider()).expect("the first run takes the folder up");
     assert!(dir(&place).contains(&"first.bin".to_string()));
     drop(first);
+    assert!(
+        !cloud::left_over(&place),
+        "closed, it is still the account's folder"
+    );
     let second = cloud::start(&place, &shown, provider()).expect("the next run takes it up again");
     let listed = dir(&place.join("Later"));
     assert_eq!(
@@ -860,6 +864,11 @@ fn a_restart_takes_the_folder_back_up() {
     );
     drop(second);
     cloud::unregister(&place, &id);
+    std::fs::write(place.join("kept.txt"), b"mine").unwrap();
+    assert!(
+        cloud::left_over(&place),
+        "signed out, what is in it is no account's"
+    );
     let _ = std::fs::remove_dir_all(&place);
     let _ = std::fs::remove_dir_all(&out);
 }
@@ -1044,6 +1053,7 @@ fn a_renamed_folder_still_gets_changes_and_its_old_name_is_left_alone() {
     ]
     .into();
     let library = Arc::new(std::sync::Mutex::new(tree.clone()));
+    let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let rt = tokio::runtime::Runtime::new().unwrap();
     let base = PathBuf::from(std::env::var("USERPROFILE").unwrap());
     let place = base.join(format!("Skykeep renamed {}", std::process::id()));
@@ -1059,7 +1069,7 @@ fn a_renamed_folder_still_gets_changes_and_its_old_name_is_left_alone() {
         &place,
         &shown,
         Provider::new(
-            Arc::new(Apple(tree, Arc::new(std::sync::Mutex::new(Vec::new())))),
+            Arc::new(Apple(tree, Arc::clone(&log))),
             Arc::new(Known(Arc::clone(&library))),
             rt.handle().clone(),
             out.join("sending"),
@@ -1070,6 +1080,8 @@ fn a_renamed_folder_still_gets_changes_and_its_old_name_is_left_alone() {
     assert!(dir(&place.join("Work")).contains(&"one.txt".to_string()));
     assert!(dir(&place.join("Work").join("Deep")).contains(&"two.txt".to_string()));
 
+    // Saved a moment before its folder is renamed, so still to go when its path is gone.
+    std::fs::write(place.join("Work").join("draft.txt"), b"draft").unwrap();
     let status = Command::new("cmd")
         .args(["/c", "ren"])
         .arg(place.join("Work"))
@@ -1098,6 +1110,15 @@ fn a_renamed_folder_still_gets_changes_and_its_old_name_is_left_alone() {
     let inside = dir(&place.join("Office").join("Deep"));
     assert!(inside.contains(&"four.txt".to_string()), "{inside:?}");
     assert_eq!(dir(&place.join("Work")), ["mine.txt"]);
+    let sent = || {
+        let log = log.lock().unwrap();
+        log.iter().any(|l| l.starts_with("upload draft.txt "))
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    while !sent() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    assert!(sent(), "{:?}", log.lock().unwrap());
     drop(up);
     cloud::unregister(&place, &id);
     let _ = std::fs::remove_dir_all(&place);

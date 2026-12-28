@@ -178,6 +178,11 @@ export function IPhonePane() {
                     {t("phone.cancel")}
                   </button>
                 )}
+                {status === "pairing" && view.code && (
+                  <button className="primary" onClick={() => void phoneApi.confirmPair()}>
+                    {t("phone.confirm")}
+                  </button>
+                )}
               </div>
             )}
           </section>

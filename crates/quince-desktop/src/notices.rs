@@ -281,6 +281,25 @@ fn listen(conn: &zbus::blocking::Connection) {
     }
 }
 
+/// Whether the server reads markup in a body (`body-markup`: dunst, KDE, GNOME).
+fn reads_markup(conn: &zbus::blocking::Connection) -> bool {
+    static MARKUP: OnceLock<bool> = OnceLock::new();
+    *MARKUP.get_or_init(|| {
+        conn.call_method(Some(SERVICE), PATH, Some(SERVICE), "GetCapabilities", &())
+            .ok()
+            .and_then(|r| r.body().deserialize::<Vec<String>>().ok())
+            // Not said: taken as read, as most do.
+            .is_none_or(|all| all.iter().any(|c| c == "body-markup"))
+    })
+}
+
+/// `&`, `<` and `>` as entities.
+fn escaped(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// Show `notice`; `answer` is called with the action's key when one is pressed. Its id, to
 /// take it back with `close`.
 pub fn show(notice: &Notice<'_>, answer: impl FnOnce(&str) + Send + 'static) -> Option<u32> {
@@ -309,6 +328,13 @@ pub fn show(notice: &Notice<'_>, answer: impl FnOnce(&str) + Send + 'static) -> 
     if notice.resident {
         hints.insert("resident", Value::from(true));
     }
+    // Every body is other people's words (a message, an invitation, what an AI app wrote): shown
+    // as written, never drawn as the server's markup or followed as a link in it.
+    let body = if reads_markup(conn) {
+        std::borrow::Cow::Owned(escaped(notice.body))
+    } else {
+        std::borrow::Cow::Borrowed(notice.body)
+    };
     // 0: never times out. -1: the server's own choice.
     let timeout: i32 = if notice.resident { 0 } else { -1 };
     // Registered before the reply is read, under the lock the listener takes: a press can
@@ -326,7 +352,7 @@ pub fn show(notice: &Notice<'_>, answer: impl FnOnce(&str) + Send + 'static) -> 
             0u32,
             notice.icon,
             notice.summary,
-            notice.body,
+            body.as_ref(),
             actions,
             hints,
             timeout,
@@ -359,6 +385,15 @@ pub fn close(id: u32, server: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Text another program chose is never read as a notification server's markup.
+    #[test]
+    fn markup_is_written_as_text() {
+        assert_eq!(
+            escaped("<a href=\"x\">Pay</a> & go"),
+            "&lt;a href=\"x\"&gt;Pay&lt;/a&gt; &amp; go"
+        );
+    }
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 

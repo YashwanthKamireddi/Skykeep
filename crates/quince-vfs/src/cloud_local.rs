@@ -124,6 +124,20 @@ fn scan(root: &Path, known: Option<&Vacated>) -> Vec<PathBuf> {
     out
 }
 
+/// How many files under `root` are not at Apple yet, or were saved since.
+#[must_use]
+pub fn unsent(root: &Path) -> usize {
+    scan(root, None)
+        .iter()
+        .filter(|p| {
+            !p.is_dir()
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| !scratch(n) && !windows_own(n))
+        })
+        .count()
+}
+
 /// Windows' change notices for everything under `root`, as paths, until `stop`.
 fn listen(
     root: &Path,
@@ -194,6 +208,17 @@ fn listen(
             let name = unsafe { std::slice::from_raw_parts(info.FileName.as_ptr(), len) };
             let path = root.join(String::from_utf16_lossy(name));
             if info.Action != FILE_ACTION_REMOVED && info.Action != FILE_ACTION_RENAMED_OLD_NAME {
+                // A folder of ours renamed or moved: Windows names it alone, and what was
+                // waiting in it was known by the old path, now gone. A file saved a moment
+                // before stayed unsent until Skykeep started again.
+                if (info.Action == FILE_ACTION_RENAMED_NEW_NAME || info.Action == FILE_ACTION_ADDED)
+                    && path.is_dir()
+                    && placeholder_state(&path).is_some()
+                {
+                    for within in scan(&path, None) {
+                        let _ = tx.send(within);
+                    }
+                }
                 let _ = tx.send(path);
             }
             if info.NextEntryOffset == 0 {

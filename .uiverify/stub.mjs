@@ -1790,6 +1790,7 @@ export function installStub({ screen, services, twoFactor, calendarFixture, note
           window.__phone = { ...(window.__phone ?? { supported: true, enabled: false, status: "", name: null, battery: null, code: null, snap: false, inboxFolder: "To this computer" }), inbox: Boolean(args.on) };
           return window.__phone;
         case "phone_pair":
+        case "phone_confirm_pair":
         case "phone_cancel_pair":
           return null;
         case "connections_list":

@@ -98,7 +98,8 @@ function fileSize(bytes: number | null): string {
     value /= KB;
     unit += 1;
   }
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+  const places = value < 10 ? 1 : 0;
+  return `${value.toLocaleString(undefined, { minimumFractionDigits: places, maximumFractionDigits: places })} ${units[unit]}`;
 }
 
 /** As Finder writes Date Modified: "Today, 10:12", "Yesterday, 18:40", then the date. */

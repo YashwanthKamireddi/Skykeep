@@ -2443,7 +2443,8 @@
     "pair": "Enlazar iPhone…",
     "cancel": "Cancelar",
     "unsupported": "Llegará pronto a este sistema.",
-    "code": "Comprueba que tu iPhone muestra {code} y toca Enlazar en el iPhone.",
+    "code": "Comprueba que tu iPhone muestra {code} y elige Enlazar aquí y en el iPhone.",
+    "confirm": "Enlazar",
     "status": {
       "noBluetooth": "El Bluetooth está desactivado o este ordenador no tiene.",
       "notPaired": "Aún no hay ningún iPhone enlazado.",

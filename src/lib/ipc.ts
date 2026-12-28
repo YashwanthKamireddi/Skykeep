@@ -1893,6 +1893,7 @@ export const phoneApi = {
   view: () => invoke<PhoneView>("phone_view"),
   setEnabled: (on: boolean) => invoke<PhoneView>("phone_set_enabled", { on }),
   pair: () => invoke<void>("phone_pair"),
+  confirmPair: () => invoke<void>("phone_confirm_pair"),
   cancelPair: () => invoke<void>("phone_cancel_pair"),
   apps: () => invoke<PhoneApp[]>("phone_apps"),
   setPreviews: (on: boolean) => invoke<PhoneView>("phone_set_previews", { on }),
