@@ -2228,7 +2228,9 @@
       "off": "No puede ver ni cambiar nada aquí.",
       "read": "Puede ver tus {things}. No puede añadir, cambiar ni eliminar.",
       "add": "Puede ver tus {things} y añadir más. No puede cambiar ni eliminar.",
-      "full": "Puede ver, añadir y cambiar. Pregunta antes de eliminar."
+      "full": "Puede ver, añadir y cambiar. Pregunta antes de eliminar.",
+      "fullNotes": "Puede ver tus notas, añadir más y añadirles texto. No puede eliminar.",
+      "fullCalendar": "Puede ver, añadir y cambiar. Pregunta antes de eliminar. Nunca cambia un evento con invitados."
     },
     "things": {
       "notes": "notas",
@@ -2362,7 +2364,8 @@
       "sharedNoteWithMany": "La nota {title} está compartida con {count} personas: lo que se escriba ahí lo verán todas ellas.",
       "sharedNoteOthers": "La nota {title} está compartida con otras personas: lo que se escriba ahí lo verán todos con quienes se comparte.",
       "publishedNote": "La nota {title} está publicada: cualquiera que tenga su enlace puede ver lo que se escriba ahí.",
-      "noRecentlyDeleted": "Recordatorios no tiene Eliminados recientemente. Una vez sincronizado, no se puede recuperar.",
+      "undoInActivity": "Puedes deshacer esto en Actividad durante 30 días.",
+      "cantUndo": "Una vez sincronizado, no se puede deshacer.",
       "expired": "No hubo respuesta a tiempo, así que se denegó. No cambió nada."
     },
     "words": {
@@ -2378,7 +2381,17 @@
         "reminderUncompleteMany": "marcar {count} recordatorios como no completados",
         "noteAdd": "añadir una nota a {place}",
         "noteAppend": "añadir texto a la nota {title}",
-        "eventAdd": "añadir un evento a {place}"
+        "eventAdd": "añadir un evento a {place}",
+        "reminderUpdateOne": "cambiar el recordatorio {title}",
+        "reminderUpdateMany": "cambiar {count} recordatorios",
+        "reminderDeleteOne": "eliminar el recordatorio {title}",
+        "reminderDeleteMany": "eliminar {count} recordatorios",
+        "eventUpdate": "cambiar el evento {title}",
+        "eventUpdateFuture": "cambiar el evento {title} y todos los futuros",
+        "eventUpdateAll": "cambiar todos los eventos de la serie {title}",
+        "eventDelete": "eliminar el evento {title}",
+        "eventDeleteFuture": "eliminar el evento {title} y todos los futuros",
+        "eventDeleteAll": "eliminar todos los eventos de la serie {title}"
       },
       "did": {
         "reminderAddOne": "{name} añadió {title} a {place}",
@@ -2389,7 +2402,17 @@
         "reminderUncompleteMany": "{name} marcó {count} recordatorios como no completados",
         "noteAdd": "{name} añadió la nota {title} a {place}",
         "noteAppend": "{name} añadió texto a la nota {title}",
-        "eventAdd": "{name} añadió el evento {title} a {place}"
+        "eventAdd": "{name} añadió el evento {title} a {place}",
+        "reminderUpdateOne": "{name} cambió el recordatorio {title}",
+        "reminderUpdateMany": "{name} cambió {count} recordatorios",
+        "reminderDeleteOne": "{name} eliminó el recordatorio {title}",
+        "reminderDeleteMany": "{name} eliminó {count} recordatorios",
+        "eventUpdate": "{name} cambió el evento {title}",
+        "eventUpdateFuture": "{name} cambió el evento {title} y todos los futuros",
+        "eventUpdateAll": "{name} cambió todos los eventos de la serie {title}",
+        "eventDelete": "{name} eliminó el evento {title}",
+        "eventDeleteFuture": "{name} eliminó el evento {title} y todos los futuros",
+        "eventDeleteAll": "{name} eliminó todos los eventos de la serie {title}"
       },
       "read": {
         "noteOne": "{name} leyó {count} nota",
@@ -2409,6 +2432,31 @@
       "allDay": "{date}, todo el día",
       "addsOne": "Añade {count} carácter",
       "addsMany": "Añade {count} caracteres",
+      "goesOne": "{place}. Su subtarea se elimina con él.",
+      "goesMany": "{place}. Sus {count} subtareas se eliminan con él.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Título",
+        "notes": "Notas",
+        "due": "Vence",
+        "flag": "Indicador",
+        "priority": "Prioridad",
+        "list": "Lista",
+        "when": "Hora",
+        "location": "Lugar",
+        "calendar": "Calendario"
+      },
+      "fact": {
+        "none": "Nada",
+        "on": "Activado",
+        "off": "Desactivado"
+      },
+      "priority": {
+        "none": "Ninguna",
+        "low": "Baja",
+        "medium": "Media",
+        "high": "Alta"
+      },
       "others": {
         "note": "{title}, una nota que puede estar compartida con otras personas",
         "noteShared": "{title}, una nota que alguien compartió contigo",
@@ -2430,6 +2478,12 @@
       "changedSince": "Se cambió después de añadirse, así que Deshacer no lo eliminará: se llevaría también los cambios posteriores.",
       "repeatingMoved": "Este recordatorio periódico ya pasó a su siguiente fecha, y eso no se puede deshacer desde aquí.",
       "noteChanged": "La nota ha cambiado desde entonces y el texto añadido ya no está al final.",
+      "changedAgain": "Lo que se volvió a cambiar después se queda como está ahora.",
+      "sentForGood": "iCloud ya tiene este cambio y Skykeep no puede deshacerlo.",
+      "goneSince": "Esto ya no está, así que no hay nada que volver a cambiar.",
+      "alreadyBack": "Este recordatorio ya está de vuelta.",
+      "listGone": "La lista en la que estaba ya no existe, así que no se puede recuperar.",
+      "eventHeld": "Este evento no se puede volver a cambiar desde aquí: ahora tiene invitados o su calendario no se puede cambiar.",
       "notRunning": "Las conexiones aún no están en marcha. Vuelve a intentarlo en un momento.",
       "notWaiting": "Esta solicitud ya no está esperando: se respondió, caducó o la app la detuvo.",
       "nameLength": "Una conexión necesita un nombre de 1 a 60 caracteres.",

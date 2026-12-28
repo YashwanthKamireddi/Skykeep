@@ -18,6 +18,18 @@ export type Service = (typeof SERVICES)[number];
 export const LEVELS = ["off", "read", "add", "full"] as const;
 export type Level = (typeof LEVELS)[number];
 
+/** The levels a service has: Contacts can only be read (quince-core connections.rs `most`). */
+export const levelsFor = (service: Service): readonly Level[] => (service === "contacts" ? ["off", "read"] : LEVELS);
+
+/** What a level lets an app do with a service, said under it: Full Access is not the same in
+ *  each, as each service's tools are not. */
+export const meaningOf = (service: Service, level: Level) =>
+  level === "full" && service === "notes"
+    ? ("connections.meaning.fullNotes" as const)
+    : level === "full" && service === "calendar"
+      ? ("connections.meaning.fullCalendar" as const)
+      : (`connections.meaning.${level}` as const);
+
 /** One connected app, as `connections_list` gives it. */
 export type Connection = {
   id: string;
@@ -64,7 +76,21 @@ export type Setup = {
  * typed facts, said in the reader's language by connectionWords.ts. The English sentences
  * beside them are the AI app's.
  */
-export type Act = "reminderAdd" | "reminderComplete" | "reminderUncomplete" | "noteAdd" | "noteAppend" | "eventAdd";
+export type Act =
+  | "reminderAdd"
+  | "reminderComplete"
+  | "reminderUncomplete"
+  | "reminderUpdate"
+  | "reminderDelete"
+  | "noteAdd"
+  | "noteAppend"
+  | "eventAdd"
+  | "eventUpdate"
+  | "eventUpdateFuture"
+  | "eventUpdateAll"
+  | "eventDelete"
+  | "eventDeleteFuture"
+  | "eventDeleteAll";
 /** One change: what it does, to how many items, the one item's title, and where it goes. */
 export type Action = { act: Act; service: string; verb: string; count: number; title?: string; place?: string };
 /** A line of Activity in parts. */
@@ -78,7 +104,17 @@ export type About =
   | { key: "due"; at: number; allDay: boolean }
   | { key: "inList"; place: string }
   | { key: "adds"; characters: number }
-  | { key: "when"; start: number; end: number; allDay: boolean };
+  | { key: "when"; start: number; end: number; allDay: boolean }
+  | { key: "changes"; changes: { field: "title" | "notes" | "due" | "flag" | "priority" | "list" | "when" | "location" | "calendar"; from: Fact; to: Fact }[] }
+  | { key: "goes"; place: string; subtasks: number };
+/** What a field holds, before a change or after it. */
+export type Fact =
+  | { key: "none" }
+  | { key: "text"; text: string }
+  | { key: "day"; at: number; allDay: boolean }
+  | { key: "span"; start: number; end: number; allDay: boolean }
+  | { key: "flag"; on: boolean }
+  | { key: "priority"; level: "none" | "low" | "medium" | "high" };
 /** What a connection read lately that others may have written. */
 /** Whom one place reaches besides the person (quince-core sharing.rs): people, how many
  *  where Apple said, or anyone with its link. */
@@ -109,9 +145,9 @@ export type Approval = {
    *  place the library knows of, whom it reaches (`reach`). */
   shared: string | null;
   sharedIn?: { places: string[]; note?: boolean; reach?: Reach | null } | null;
-  /** What can't be undone, in English; `consequenceKey` names it for the screen. */
+  /** Whether it can be undone, in English; `consequenceKey` names it for the screen. */
   consequence: string | null;
-  consequenceKey?: "noRecentlyDeleted" | null;
+  consequenceKey?: "undoInActivity" | "cantUndo" | null;
   destructive: boolean;
   defaultButton: "allow" | "deny";
   /** "Allow adding to Groceries for the next 30 minutes", where that may be offered, in

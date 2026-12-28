@@ -172,9 +172,14 @@ const choose = async (page, label, option) => {
   const level = (await calls(page, "connections_set_level"))[0];
   ok(level?.id === "c1" && level.service === "notes" && level.level === "read", "a level chosen is asked of the backend");
   ok((await notesRow.innerText()).includes("Can see your notes. Can't add, change or delete."), "and the line under it says what it means now");
-  await choose(page, "Contacts access", "Full Access");
+  await pane(page).getByRole("button", { name: "Contacts access" }).click();
+  await page.getByRole("option").first().waitFor();
+  const offered = (await page.locator('[role="option"] .picker-label').allInnerTexts()).join();
+  ok(offered === "Off,Read Only", `Contacts can only be read, so nothing more is offered (${offered})`);
+  await page.keyboard.press("Escape");
+  await choose(page, "Contacts access", "Read Only");
   await page.waitForFunction(() => (window.__connCalls ?? []).filter(([c]) => c === "connections_set_level").length === 2);
-  ok((await value(pane(page).getByRole("button", { name: "Contacts access" }))) === "Full Access", "read back as the backend holds it");
+  ok((await value(pane(page).getByRole("button", { name: "Contacts access" }))) === "Read Only", "read back as the backend holds it");
   await shot(page, "detail");
 
   // Refused by the backend: back as it was, with the reason.

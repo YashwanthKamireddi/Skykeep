@@ -2228,7 +2228,9 @@
       "off": "无法查看或更改这里的任何内容。",
       "read": "可以查看你的{things}，不能添加、更改或删除。",
       "add": "可以查看你的{things}并添加新的，不能更改或删除。",
-      "full": "可以查看、添加和更改。删除前会询问。"
+      "full": "可以查看、添加和更改。删除前会询问。",
+      "fullNotes": "可以查看你的备忘录、添加新的，并在其中添加内容。不能删除。",
+      "fullCalendar": "可以查看、添加和更改。删除前会询问。绝不更改有受邀人的日程。"
     },
     "things": {
       "notes": "备忘录",
@@ -2362,7 +2364,8 @@
       "sharedNoteWithMany": "备忘录{title}已与 {count} 人共享：写在那里的内容，他们都能看到。",
       "sharedNoteOthers": "备忘录{title}已与他人共享：写在那里的内容，所有共享者都能看到。",
       "publishedNote": "备忘录{title}已公开发布：任何拥有其链接的人都能看到写在那里的内容。",
-      "noRecentlyDeleted": "提醒事项没有“最近删除”。同步后将无法恢复。",
+      "undoInActivity": "30 天内可以在“活动”中撤销。",
+      "cantUndo": "同步后将无法撤销。",
       "expired": "未及时回应，因此已拒绝。没有任何更改。"
     },
     "words": {
@@ -2378,7 +2381,17 @@
         "reminderUncompleteMany": "将 {count} 个提醒事项标记为未完成",
         "noteAdd": "向“{place}”添加一条备忘录",
         "noteAppend": "向备忘录{title}添加内容",
-        "eventAdd": "向“{place}”添加一个日程"
+        "eventAdd": "向“{place}”添加一个日程",
+        "reminderUpdateOne": "更改提醒事项{title}",
+        "reminderUpdateMany": "更改 {count} 个提醒事项",
+        "reminderDeleteOne": "删除提醒事项{title}",
+        "reminderDeleteMany": "删除 {count} 个提醒事项",
+        "eventUpdate": "更改日程{title}",
+        "eventUpdateFuture": "更改日程{title}及所有将来日程",
+        "eventUpdateAll": "更改系列{title}中的所有日程",
+        "eventDelete": "删除日程{title}",
+        "eventDeleteFuture": "删除日程{title}及所有将来日程",
+        "eventDeleteAll": "删除系列{title}中的所有日程"
       },
       "did": {
         "reminderAddOne": "{name} 已将{title}添加到“{place}”",
@@ -2389,7 +2402,17 @@
         "reminderUncompleteMany": "{name} 已将 {count} 个提醒事项标记为未完成",
         "noteAdd": "{name} 已将备忘录{title}添加到“{place}”",
         "noteAppend": "{name} 已向备忘录{title}添加内容",
-        "eventAdd": "{name} 已将日程{title}添加到“{place}”"
+        "eventAdd": "{name} 已将日程{title}添加到“{place}”",
+        "reminderUpdateOne": "{name} 已更改提醒事项{title}",
+        "reminderUpdateMany": "{name} 已更改 {count} 个提醒事项",
+        "reminderDeleteOne": "{name} 已删除提醒事项{title}",
+        "reminderDeleteMany": "{name} 已删除 {count} 个提醒事项",
+        "eventUpdate": "{name} 已更改日程{title}",
+        "eventUpdateFuture": "{name} 已更改日程{title}及所有将来日程",
+        "eventUpdateAll": "{name} 已更改系列{title}中的所有日程",
+        "eventDelete": "{name} 已删除日程{title}",
+        "eventDeleteFuture": "{name} 已删除日程{title}及所有将来日程",
+        "eventDeleteAll": "{name} 已删除系列{title}中的所有日程"
       },
       "read": {
         "noteOne": "{name} 读取了 {count} 条备忘录",
@@ -2409,6 +2432,31 @@
       "allDay": "{date}，全天",
       "addsOne": "添加 {count} 个字符",
       "addsMany": "添加 {count} 个字符",
+      "goesOne": "{place}。它的子任务会一并删除。",
+      "goesMany": "{place}。它的 {count} 个子任务会一并删除。",
+      "change": "{field}：{from} → {to}",
+      "field": {
+        "title": "标题",
+        "notes": "备注",
+        "due": "到期",
+        "flag": "旗标",
+        "priority": "优先级",
+        "list": "列表",
+        "when": "时间",
+        "location": "位置",
+        "calendar": "日历"
+      },
+      "fact": {
+        "none": "无",
+        "on": "开",
+        "off": "关"
+      },
+      "priority": {
+        "none": "无",
+        "low": "低",
+        "medium": "中",
+        "high": "高"
+      },
       "others": {
         "note": "{title}，一条可能已与他人共享的备忘录",
         "noteShared": "{title}，一条他人与你共享的备忘录",
@@ -2430,6 +2478,12 @@
       "changedSince": "此项目在添加后被更改过，因此“撤销”不会删除它：否则后来的更改也会一并丢失。",
       "repeatingMoved": "此重复提醒事项已进入下一个日期，无法在这里撤回。",
       "noteChanged": "此备忘录之后已被更改，添加的文字已不在末尾。",
+      "changedAgain": "之后又更改过的内容保持现状。",
+      "sentForGood": "iCloud 已经收到此更改，Skykeep 无法撤回。",
+      "goneSince": "此项目已不存在，没有可以改回的内容。",
+      "alreadyBack": "这个提醒事项已经恢复。",
+      "listGone": "它所在的列表已不存在，因此无法恢复。",
+      "eventHeld": "无法在这里改回此日程：它现在有受邀人，或其日历无法更改。",
       "notRunning": "连接尚未运行。请稍后再试。",
       "notWaiting": "此请求已不再等待：它已被回应、已超时，或已被应用停止。",
       "nameLength": "连接名称需要 1 到 60 个字符。",
