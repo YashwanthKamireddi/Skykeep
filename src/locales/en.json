@@ -243,8 +243,6 @@
     "whatSkykeepTalksTo": "What Skykeep Talks To",
     "apple": "Apple",
     "appleReachDesc": "and every address under them, for your iCloud. These connections can reach nothing else.",
-    "iphoneIcons": "iPhone App Icons and Covers",
-    "iphoneIconsReachDesc": "Apple’s App Store, for the icon of each iPhone app whose notifications arrive here, and the cover of what the iPhone plays. Only the app’s identifier and the song’s title, artist and album are sent, nothing about you.",
     "calendarAccounts": "Calendar Accounts",
     "calendarSubscriptions": "Calendar Subscriptions",
     "updates": "Updates",
@@ -293,7 +291,6 @@
     "appleAccount": "Apple Account",
     "reachIcloud": "iCloud",
     "reachGithub": "GitHub",
-    "reachAppStore": "App Store",
     "serverCountOne": "{count} server",
     "serverCountMany": "{count} servers",
     "yourData": "Your Data",
@@ -2436,49 +2433,6 @@
       "removed": "That connection was removed.",
       "partly": "Partly undone. {reason}"
     }
-  },
-  "phone": {
-    "title": "iPhone",
-    "show": "Show iPhone Notifications",
-    "pair": "Pair iPhone…",
-    "cancel": "Cancel",
-    "unsupported": "Coming to this system soon.",
-    "code": "Check that your iPhone shows {code}, then choose Pair here and on your iPhone.",
-    "confirm": "Pair",
-    "status": {
-      "noBluetooth": "Bluetooth is off, or this computer has none.",
-      "notPaired": "No iPhone paired yet.",
-      "pairing": "On your iPhone, open Settings › Bluetooth and keep it open.",
-      "away": "Not nearby. Notifications arrive again when it's back in range.",
-      "connecting": "Connecting…",
-      "needsSharing": "On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Share System Notifications.",
-      "live": "Notifications arriving",
-      "recovering": "Resetting Bluetooth…"
-    },
-    "snapConnect": "Skykeep from the Snap Store needs permission to use Bluetooth. Run this once in a terminal, then turn this on again:",
-    "apps": {
-      "title": "Allow notifications from",
-      "none": "Apps on your iPhone show here once they've sent a notification.",
-      "try": "Try it: ask Siri on your iPhone to set a timer for 5 seconds. Each app shows here once it has sent a notification."
-    },
-    "previews": "Show Previews",
-    "replyHint": "Reply to a message from its notification. The first time, on your iPhone open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications."
-  },
-  "reply": {
-    "to": "Reply to {name}",
-    "placeholder": "Message",
-    "send": "Send",
-    "sending": "Sending from your iPhone…",
-    "hint": "Sent from your iPhone. Enter to send, Shift-Enter for a new line.",
-    "notAllowed": "Your iPhone hasn't allowed this computer to send messages. On your iPhone, open Settings › Bluetooth, tap ⓘ next to this computer, and turn on Show Notifications.",
-    "unknownSender": "Couldn't tell for sure who this is from, so nothing was sent. Reply on your iPhone.",
-    "notPaired": "Your iPhone isn't paired with this computer.",
-    "off": "iPhone notifications are off in Skykeep.",
-    "gone": "This message is no longer here.",
-    "timeout": "Your iPhone didn't answer. Check it's nearby with Bluetooth on.",
-    "unsupported": "Replying isn't available on this system yet.",
-    "failed": "Couldn't send: {why}",
-    "maybeSent": "Your iPhone didn't confirm it, but it may have sent it. Check Messages on your iPhone before sending it again."
   },
   "empty": {
     "noResults": "No Results",
