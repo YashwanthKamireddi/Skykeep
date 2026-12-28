@@ -11,12 +11,8 @@ import { icon } from "../../components/icon";
 import { pictureSrc, type Photo } from "../../lib/ipc";
 import { DateField } from "../../components/DateField";
 import { TimeField } from "../../components/TimeField";
+import { clockOf, momentOf } from "./adjusted";
 
-/** A moment as the fields take it, in this computer's own time: its day and its clock. */
-const local = (seconds: number) => {
-  const d = new Date(seconds * 1000);
-  return { day: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`, h: d.getHours(), m: d.getMinutes(), s: d.getSeconds() };
-};
 /** "GMT+05:30", as icloud.com names the zone. */
 const zone = () => {
   const m = -new Date().getTimezoneOffset();
@@ -27,7 +23,7 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
   const { dateLocale, t, withHourCycle } = useI18n();
   const sheetRef = useRef<HTMLFormElement | null>(null);
   useModalFocus(sheetRef);
-  const [value, setValue] = useState(() => local(photo.takenAt));
+  const [value, setValue] = useState(() => clockOf(photo.takenAt));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // A date field's month open takes Escape first.
@@ -39,11 +35,7 @@ export function AdjustDate({ photo, onSave, onClose }: { photo: Photo; onSave: (
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [onClose]);
-  const [y, mo, d] = value.day.split("-").map(Number);
-  const at = new Date(2000, mo - 1, d, value.h, value.m, value.s);
-  at.setFullYear(y);
-  const ms = at.getTime();
-  const next = Number.isNaN(ms) ? null : Math.floor(ms / 1000);
+  const next = momentOf(value, photo.takenAt);
   const changed = next !== null && next !== photo.takenAt && next > -2_208_988_800 && next < 253_402_300_800;
   const shown = new Date(photo.takenAt * 1000).toLocaleString(dateLocale(), withHourCycle({ dateStyle: "medium", timeStyle: "medium" }));
   return (
