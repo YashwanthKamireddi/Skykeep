@@ -68,6 +68,10 @@ Apple's password reset page, open in your browser. On Windows and Linux:
 - **Calendar accounts:** only the Nextcloud or CalDAV servers you add, to keep those calendars
   in step. Their passwords stay in your system's secure store. Nothing of your iCloud is sent
   to them, except what you put there yourself: an event, a reminder or a contact.
+- **iPhone notifications** (Linux, off until you turn it on): Apple's App Store, for the icon of
+  each app whose notifications arrive and the cover of what the iPhone plays. Only the app's
+  identifier, or the song's title, artist and album, is sent, with this computer's region where
+  the U.S. store doesn't have it.
 - **Updates:** a copy installed with the Windows installer,
   the `.msi`, the AppImage, or a `.deb` or `.rpm` from the release page asks GitHub for the
   latest version about once a day, sending nothing about you. A `.deb` or `.rpm` copy only
@@ -131,4 +135,4 @@ Privacy questions: open an issue at https://github.com/YashwanthKamireddi/Skykee
 anything you would rather not post in public, use a private report:
 https://github.com/YashwanthKamireddi/Skykeep/security/advisories/new
 
-Last updated: 27 December 2026
+Last updated: 28 December 2026
