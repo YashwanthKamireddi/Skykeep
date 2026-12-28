@@ -215,6 +215,9 @@ private fun whenOf(context: android.content.Context, app: SearchApp, hit: Hit): 
 private fun HitRow(engine: AccountInterface, app: SearchApp, hit: Hit, onClick: () -> Unit) {
   val context = LocalContext.current
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  // At the largest text the date goes under the name, not over it.
+  val day = whenOf(context, app, hit)
+  val under = LocalDensity.current.fontScale > 1.5f
   Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).semantics(mergeDescendants = true) {}
       .heightIn(min = Space.row).padding(horizontal = Space.x4, vertical = 10.dp),
@@ -245,8 +248,9 @@ private fun HitRow(engine: AccountInterface, app: SearchApp, hit: Hit, onClick: 
       detail?.let {
         Text(marked(it, hit.detailMarks), style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = if (app == SearchApp.Notes) 2 else 1, overflow = TextOverflow.Ellipsis)
       }
+      if (under) day?.let { Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = quiet, maxLines = 1) }
     }
-    whenOf(context, app, hit)?.let {
+    day?.takeIf { !under }?.let {
       Spacer(Modifier.width(Space.x2))
       Text(it, style = MaterialTheme.typography.bodyMedium.tabular, color = quiet, maxLines = 1)
     }

@@ -292,7 +292,9 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       if (folder == null && query.isBlank()) {
         folderRows(folders, opened as? Key.NotesFolder) { nav.push(it) }
       } else {
-        noteRows(notes, grouped = query.isBlank(), res, timeFormat, acts, (opened as? Key.Note)?.guid) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
+        // Where every folder's notes are together, each says its own, as on iPhone.
+        val names = if (folder?.guid == null) folders.associate { it.guid to it.title } else emptyMap()
+        noteRows(notes, grouped = query.isBlank(), res, timeFormat, acts, (opened as? Key.Note)?.guid, names) { n -> nav.push(Key.Note(n.guid, folder?.guid)) }
       }
     }
   }
@@ -315,18 +317,7 @@ fun NotesPage(engine: AccountInterface, key: Key, nav: Nav) {
       if (to != n.folderGuid) noteChange { engine.noteMove(n.guid, to) }
     }
   }
-  // Deleting from Recently Deleted can't be undone, so it is asked first, as in Notes.
-  purging?.let { n ->
-    AlertDialog(
-      onDismissRequest = { purging = null },
-      title = { Text(stringResource(R.string.notes_delete_named, n.title.ifBlank { stringResource(R.string.notes_new_note) })) },
-      text = { Text(stringResource(R.string.notes_delete_now_body)) },
-      confirmButton = {
-        TextButton(onClick = { purging = null; noteChange { engine.noteDelete(n.guid, n.folderGuid) } }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
-      },
-      dismissButton = { TextButton(onClick = { purging = null }) { Text(stringResource(R.string.action_cancel)) } },
-    )
-  }
+  purging?.let { n -> PurgeDialog(n.title, onDismiss = { purging = null }) { purging = null; noteChange { engine.noteDelete(n.guid, n.folderGuid) } } }
   dropping?.let { f ->
     AlertDialog(
       onDismissRequest = { dropping = null },
@@ -408,7 +399,7 @@ private class NoteRowActions(val pin: (NItem) -> Unit, val move: (NItem) -> Unit
  * Search results are one group. The note [opened] beside the list is marked.
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
-  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, opened: String?, open: (NItem) -> Unit,
+  notes: List<NItem>, grouped: Boolean, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, opened: String?, names: Map<String, String>, open: (NItem) -> Unit,
 ) {
   val today = LocalDate.now()
   val sections = if (grouped) notes.groupBy { bucket(res, it, today) }.toList() else listOf("" to notes)
@@ -416,7 +407,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
   for ((name, list) in sections) {
     if (name.isNotEmpty()) item(key = "h-$name") { SectionHeader(name) }
     contentItems(list, key = { "n-${it.guid}" }, inset = Space.x4, modifier = Modifier.padding(horizontal = Space.page)) { n ->
-      NoteRow(n, res, timeFormat, acts, chosen = n.guid == opened) { open(n) }
+      NoteRow(n, res, timeFormat, acts, chosen = n.guid == opened, folder = names[n.folderGuid]) { open(n) }
     }
   }
 }
@@ -427,7 +418,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.noteRows(
  * Recently Deleted: delete for good (asked first) or Recover.
  */
 @Composable
-private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, chosen: Boolean, open: () -> Unit) {
+private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: DateTimeFormatter, acts: NoteRowActions, chosen: Boolean, folder: String?, open: () -> Unit) {
   var menu by remember { mutableStateOf(false) }
   val trash = n.folderGuid == TRASH
   val pinLabel = stringResource(if (n.pinned) R.string.notes_unpin else R.string.notes_pin)
@@ -452,6 +443,12 @@ private fun NoteRow(n: NItem, res: android.content.res.Resources, timeFormat: Da
             if (n.locked) stringResource(R.string.notes_locked) else n.snippet?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: stringResource(R.string.notes_no_additional_text),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
           )
+        }
+        folder?.let {
+          Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_folder), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 5.dp).size(14.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
         }
       }
       DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium) {
@@ -536,6 +533,7 @@ internal fun emphasisColour(e: UInt?): Color? = when (e?.toInt()) {
 @Composable
 private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: String?, folders: List<NFolder>, problem: String?, onBack: () -> Unit, onProblem: (String?) -> Unit, onSaved: () -> Unit) {
   var moving by remember { mutableStateOf(false) }
+  var purging by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val undo = LocalUndo.current
@@ -732,10 +730,16 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
           BarButton(R.drawable.ic_folder, stringResource(R.string.notes_move_to_folder), { moving = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trashed) {
-          TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }; syncNotes(context); onBack() } }) {
+          TextButton(onClick = { purging = true }) {
             Text(stringResource(R.string.notes_delete_now), color = MaterialTheme.colorScheme.error)
           }
         } else {
+          // Its words, as they are on screen, for any other app.
+          BarButton(R.drawable.ic_share, stringResource(R.string.action_share), {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+              .putExtra(android.content.Intent.EXTRA_TITLE, d.title).putExtra(android.content.Intent.EXTRA_TEXT, value.text.replace("\uFFFC", "").trim())
+            context.startActivity(android.content.Intent.createChooser(send, null))
+          }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
           // Deleted with Undo, offered on the folder the note goes back to.
           BarButton(R.drawable.ic_trash, stringResource(R.string.action_delete), {
             save { deleteNote(context, engine, undo, g, d.folderGuid, onChanged = onSaved, onProblem = onProblem); onBack() }
@@ -822,6 +826,13 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
       }
     }
   }
+  if (purging) PurgeDialog(d.title, onDismiss = { purging = false }) {
+    purging = false
+    val g = guid
+    if (g != null) scope.launch {
+      withContext(Dispatchers.IO) { runCatching { engine.noteDelete(g, d.folderGuid) } }.onSuccess { syncNotes(context); onBack() }.onFailure { onProblem(reason(it)) }
+    }
+  }
   if (moving) {
     val g = guid
     MoveDialog(folders, d.folderGuid, onDismiss = { moving = false }) { to ->
@@ -833,6 +844,16 @@ private fun NoteScreen(engine: AccountInterface, opened: String?, folderGuid: St
     }
   }
 }
+
+/** Deleting from Recently Deleted can't be undone, so it is asked first, in the list and in the note, as in Notes. */
+@Composable
+private fun PurgeDialog(title: String, onDismiss: () -> Unit, onDelete: () -> Unit) = AlertDialog(
+  onDismissRequest = onDismiss,
+  title = { Text(stringResource(R.string.notes_delete_named, title.ifBlank { stringResource(R.string.notes_new_note) })) },
+  text = { Text(stringResource(R.string.notes_delete_now_body)) },
+  confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) } },
+  dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+)
 
 /** Move to Folder, as Notes offers it: Notes' own folder first, then the person's, the current one ticked. */
 @Composable

@@ -69,7 +69,6 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
   )
   private val noteItems = listOf(
     NItem("n1", "f-travel", "Lisbon in spring", "Tram 28 early, before the crowds. Pastéis at Manteigaria.", epoch(0, 8, 12), true, false),
-    NItem("n-rtl", "f-trips-rtl", "رحلة الربيع", "حجز الفندق (3 ليال)", epoch(80), false, false),
     NItem("n2", "f-recipes", "Weeknight dal", "Red lentils, cumin, ginger, a squeeze of lime at the end", epoch(0, 7, 30), false, false),
     NItem("n3", "f-work", "Quarterly review", "Wins, misses, what we change next quarter", epoch(1), false, false),
     NItem("n4", "f-work", "Interview questions", "Tell me about a decision you reversed", epoch(3), false, false),
@@ -77,6 +76,7 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
     NItem("n6", "f-travel", "Packing list", "Passport, adapters, the good headphones", epoch(12), false, false),
     NItem("n7", null, "Gift ideas", null, epoch(20), false, true),
     NItem("n8", "f-work", "Reading list", "Designing Data-Intensive Applications; The Making of Prince of Persia", epoch(70), false, false),
+    NItem("n-rtl", "f-travel", "رحلة الربيع", "حجز الفندق (3 ليال)", epoch(80), false, false),
   )
   override fun noteFolders() = if (empty) emptyList() else folders
   override fun notes(folderGuid: String?) = if (empty) emptyList() else noteItems.filter { folderGuid == null || it.folderGuid == folderGuid }

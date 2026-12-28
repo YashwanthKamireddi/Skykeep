@@ -966,7 +966,8 @@ private fun EditSheet(r: RItem, lists: List<RList>, onDismiss: () -> Unit, onSav
         }
         if (hasDate) {
           row {
-            Row(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4), horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalAlignment = Alignment.CenterVertically) {
+            // The time under the day where larger text leaves no room beside it.
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().heightIn(min = Space.row).padding(start = 56.dp, end = Space.x4, top = Space.x2, bottom = Space.x2), horizontalArrangement = Arrangement.spacedBy(Space.x2), verticalArrangement = Arrangement.spacedBy(Space.x2), itemVerticalAlignment = Alignment.CenterVertically) {
               Chip(day.format(dayFormat)) { pickDay = true }
               if (!allDay) Chip(time.format(Clock.time(LocalContext.current))) { pickTime = true }
             }
