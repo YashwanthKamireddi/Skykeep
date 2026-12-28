@@ -1,5 +1,9 @@
 package io.github.yashwanthkamireddi.skykeep.ui.shell
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,11 +81,20 @@ internal fun SkyNavBar(selected: Tab?, modifier: Modifier, onSelect: (Tab) -> Un
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Row(
-      Modifier.weight(1f).height(BAR_HEIGHT).barSurface(CircleShape).padding(horizontal = 6.dp).selectableGroup(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      for (t in Tab.entries.filter { it.onBar }) {
+    val tabs = Tab.entries.filter { it.onBar }
+    BoxWithConstraints(Modifier.weight(1f).height(BAR_HEIGHT).barSurface(CircleShape).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+      // As iOS's tab bar: the names don't grow with the text size (up to 120% here), and are all
+      // one size, the one the longest fits at. A very long one ("Erinnerungen") steps down alone.
+      val scale = LocalDensity.current.fontScale
+      val base = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (scale.coerceAtMost(1.2f) / scale)) }
+      val room = with(LocalDensity.current) { (maxWidth / tabs.size - 4.dp).toPx() }
+      val measurer = rememberTextMeasurer()
+      val names = tabs.map { stringResource(it.label) }
+      val fit = remember(names, base, room) {
+        val widest = names.maxOf { measurer.measure(it, base.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false).size.width }
+        (room / widest).coerceIn(0.85f, 1f)
+      }
+      Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) { for (t in tabs) {
         val on = t == selected
         val tint by animateColorAsState(if (on) accent else quiet, fading(Motion.effectsFast()), label = "tab-tint")
         Column(
@@ -91,19 +104,14 @@ internal fun SkyNavBar(selected: Tab?, modifier: Modifier, onSelect: (Tab) -> Un
         ) {
           Icon(painterResource(if (on) t.selectedIcon else t.icon), contentDescription = null, tint = tint, modifier = Modifier.size(Marks.icon))
           Spacer(Modifier.height(2.dp))
-          // Five names in a phone's width: a long one ("Reminders", "Erinnerungen") steps down a
-          // little to fit whole rather than being cut.
-          // As iOS's tab bar, whose names don't grow with the text size: up to 120% here.
-          val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-          val base = MaterialTheme.typography.labelSmall
-          val label = base.copy(fontSize = base.fontSize * (scale.coerceAtMost(1.2f) / scale), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
+          val label = base.copy(fontSize = base.fontSize * fit, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
           androidx.compose.foundation.text.BasicText(
             stringResource(t.label), maxLines = 1, style = label,
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = label.fontSize * 0.7f, maxFontSize = label.fontSize),
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 2.dp),
           )
         }
-      }
+      } }
     }
     // Search is a place of its own: marked in the accent while it is the one shown.
     val searching = selected == null
