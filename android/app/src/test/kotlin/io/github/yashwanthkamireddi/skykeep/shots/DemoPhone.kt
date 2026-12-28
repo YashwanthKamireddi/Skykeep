@@ -107,7 +107,7 @@ class DemoContacts : ContactsSource {
     ContactSummary(9, "Lena", "Müller", "Studio", groups = setOf(2)),
     ContactSummary(10, "Rahul", "Nair", null),
     ContactSummary(11, "Sofia", "Rossi", null),
-    ContactSummary(12, "Wei", "Zhang", null),
+    ContactSummary(12, "小明", "王", null),
     ContactSummary(13, null, null, null, listOf("+91 90000 11111")),
   )
   private val groups = listOf(ContactGroup(1, "Family"), ContactGroup(2, "Work"))
@@ -121,10 +121,11 @@ class DemoContacts : ContactsSource {
       phones = listOf(CardField(10, Phone.TYPE_MOBILE, null, "+91 90000 00001"), CardField(11, Phone.TYPE_WORK, null, "080 4567 8901")),
       emails = listOf(CardField(12, Email.TYPE_HOME, null, "zoya@example.com")),
       addresses = listOf(CardAddress(13, StructuredPostal.TYPE_HOME, null, "12 MG Road", "Bengaluru", "Karnataka", "560001", "India")),
-      birthday = "1994-12-26", notes = "Loves filter coffee.", groups = listOf(groups[0]),
+      birthday = "1994-12-26", notes = "Loves filter coffee.", groups = listOf(groups[0]), jobTitle = "Designer", nickname = "Zo",
     )
   }
   override fun photo(rawId: Long): ByteArray? = null
+  override fun thumb(rawId: Long): ByteArray? = null
   override fun save(before: CardData?, after: CardData, photo: PhotoChange?): Long? = after.rawId
   override fun delete(rawId: Long) {}
   override fun watch(changed: () -> Unit): () -> Unit = {}

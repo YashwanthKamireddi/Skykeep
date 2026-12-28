@@ -2,6 +2,7 @@ package io.github.yashwanthkamireddi.skykeep.ui.contacts
 
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Event
+import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -64,6 +65,31 @@ class CardChangesTest {
       ),
       changes,
     )
+  }
+
+  @Test fun aMiddleNameAJobAndAListAreWrittenAlone() {
+    val family = ContactGroup(7, "Family")
+    val work = ContactGroup(8, "Work")
+    val before = card.copy(groups = listOf(family), memberships = mapOf(7L to 20L))
+    assertEquals(
+      listOf(
+        RowChange.Update(1, mapOf(StructuredName.GIVEN_NAME to "Ana", StructuredName.FAMILY_NAME to "Lima", StructuredName.DISPLAY_NAME to null, StructuredName.MIDDLE_NAME to "Rosa")),
+        RowChange.Update(2, mapOf(Organization.TITLE to "Editor")),
+        RowChange.Insert(GroupMembership.CONTENT_ITEM_TYPE, mapOf(GroupMembership.GROUP_ROW_ID to 8L)),
+        RowChange.Delete(20),
+      ),
+      cardChanges(before, before.copy(middle = "Rosa", jobTitle = "Editor", groups = listOf(work))),
+    )
+  }
+
+  /** A sync wrote the card again (new rows, a new note) while it was being edited: neither side is lost. */
+  @Test fun anEditIsPutOnTheCardAsItIsNow() {
+    val now = card.copy(notes = "Moved to Lisbon", noteId = 33, phones = listOf(card.phones[0].copy(id = 30), card.phones[1].copy(id = 31)))
+    val saved = rebase(card, card.copy(first = "Anna", phones = card.phones + CardField(null, Phone.TYPE_HOME, null, "080 9")), now)
+    assertEquals("Anna" to "Moved to Lisbon", saved.first to saved.notes)
+    assertEquals(listOf(null, null, null), saved.phones.map { it.id })
+    // Untouched numbers keep the rows they have now, so nothing is written for them.
+    assertEquals(now.phones, rebase(card, card.copy(first = "Anna"), now).phones)
   }
 
   @Test fun aNewCardIsWrittenWholeWithoutItsEmptyFields() {

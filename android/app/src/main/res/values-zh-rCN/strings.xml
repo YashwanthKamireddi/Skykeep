@@ -34,6 +34,7 @@
     <string name="action_ok">好</string>
     <string name="action_allow">允许</string>
     <string name="action_share">共享</string>
+    <string name="action_copy">拷贝</string>
     <string name="action_rename">重新命名</string>
     <string name="action_sync_now">立即同步</string>
     <string name="settings">设置</string>
@@ -746,6 +747,18 @@
     <string name="contacts_lists">列表</string>
     <string name="contacts_no_results">无结果</string>
     <string name="contacts_none">无联系人</string>
+    <string name="contacts_prefix">前缀</string>
+    <string name="contacts_middle">中间名</string>
+    <string name="contacts_suffix">后缀</string>
+    <string name="contacts_nickname">昵称</string>
+    <string name="contacts_job">职位</string>
+    <string name="contacts_department">部门</string>
+    <string name="contacts_add_field">添加栏位</string>
+    <string name="contacts_custom">自定</string>
+    <string name="contacts_label">标签</string>
+    <string name="contacts_edit">编辑联系人</string>
+    <string name="contacts_share">共享联系人</string>
+    <string name="contacts_not_saved">无法存储此联系人。</string>
     <string name="edit_discard">放弃更改</string>
     <string name="edit_keep">继续编辑</string>
     <string name="edit_discard_question">要放弃更改吗？</string>

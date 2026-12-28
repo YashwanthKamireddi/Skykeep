@@ -292,6 +292,8 @@ abstract class ScreenShots(private val scheme: String) {
 
   @Test fun contactEdit() { app(Tab.Contacts); tap("Ahuja"); waitFor("Loves filter coffee"); tap(text(R.string.action_edit), exact = true); waitFor(text(R.string.contacts_add_phone)); shot("48-contact-edit") }
 
+  @Test fun contactNew() { app(Tab.Contacts); waitFor("Ahuja"); tapLabel(text(R.string.contacts_new)); waitFor(text(R.string.contacts_add_phone)); shot("48b-contact-new") }
+
   @Config(qualifiers = "+w840dp-h1000dp")
   @Test fun calendarTablet() { calendarDayOpen(); shot("49-calendar-tablet"); tap("Design review"); waitFor("Bring the new"); shot("49b-calendar-tablet-event") }
 

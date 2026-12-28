@@ -34,6 +34,7 @@
     <string name="action_ok">OK</string>
     <string name="action_allow">Izinkan</string>
     <string name="action_share">Bagikan</string>
+    <string name="action_copy">Salin</string>
     <string name="action_rename">Ubah Nama</string>
     <string name="action_sync_now">Sinkronkan Sekarang</string>
     <string name="settings">Pengaturan</string>
@@ -746,6 +747,18 @@
     <string name="contacts_lists">Daftar</string>
     <string name="contacts_no_results">Tidak Ada Hasil</string>
     <string name="contacts_none">Tidak Ada Kontak</string>
+    <string name="contacts_prefix">Gelar depan</string>
+    <string name="contacts_middle">Nama tengah</string>
+    <string name="contacts_suffix">Gelar belakang</string>
+    <string name="contacts_nickname">nama panggilan</string>
+    <string name="contacts_job">Jabatan</string>
+    <string name="contacts_department">Departemen</string>
+    <string name="contacts_add_field">tambah bidang</string>
+    <string name="contacts_custom">Kustom</string>
+    <string name="contacts_label">Label</string>
+    <string name="contacts_edit">Edit Kontak</string>
+    <string name="contacts_share">Bagikan Kontak</string>
+    <string name="contacts_not_saved">Kontak ini tidak dapat disimpan.</string>
     <string name="edit_discard">Buang Perubahan</string>
     <string name="edit_keep">Lanjut Mengedit</string>
     <string name="edit_discard_question">Buang perubahan Anda?</string>

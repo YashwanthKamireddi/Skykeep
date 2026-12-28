@@ -34,6 +34,7 @@
     <string name="action_ok">OK</string>
     <string name="action_allow">Autoriser</string>
     <string name="action_share">Partager</string>
+    <string name="action_copy">Copier</string>
     <string name="action_rename">Renommer</string>
     <string name="action_sync_now">Synchroniser maintenant</string>
     <string name="settings">Réglages</string>
@@ -786,6 +787,18 @@
     <string name="contacts_lists">Listes</string>
     <string name="contacts_no_results">Aucun résultat</string>
     <string name="contacts_none">Aucun contact</string>
+    <string name="contacts_prefix">Préfixe</string>
+    <string name="contacts_middle">Deuxième prénom</string>
+    <string name="contacts_suffix">Suffixe</string>
+    <string name="contacts_nickname">surnom</string>
+    <string name="contacts_job">Intitulé du poste</string>
+    <string name="contacts_department">Service</string>
+    <string name="contacts_add_field">ajouter un champ</string>
+    <string name="contacts_custom">Personnalisé</string>
+    <string name="contacts_label">Étiquette</string>
+    <string name="contacts_edit">Modifier le contact</string>
+    <string name="contacts_share">Partager le contact</string>
+    <string name="contacts_not_saved">Ce contact n’a pas pu être enregistré.</string>
     <string name="edit_discard">Ignorer les modifications</string>
     <string name="edit_keep">Continuer les modifications</string>
     <string name="edit_discard_question">Ignorer vos modifications ?</string>
