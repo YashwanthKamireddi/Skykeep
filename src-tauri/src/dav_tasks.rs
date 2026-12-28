@@ -310,8 +310,8 @@ fn here() -> jiff::tz::TimeZone {
     jiff::tz::TimeZone::system()
 }
 
-/// A repeating task ticked: moved on to its next date once, from the date it had when it was
-/// ticked — never twice, however many times this is sent. Past the end of its repeat, done.
+/// A repeating task ticked ([`vtodo::tick`]): moved on once, from the date it had when it was
+/// ticked — never twice, however many times this is sent.
 fn advanced(ics: &str, a: &Advance) -> Result<Option<String>, Error> {
     let Some(t) = vtodo::read(ics, &here()) else {
         return Err(Error::Protocol(
@@ -321,29 +321,7 @@ fn advanced(ics: &str, a: &Advance) -> Result<Option<String>, Error> {
     if t.due_at != a.from_due {
         return Ok(None);
     }
-    let as_reminder = Reminder {
-        due_at: t.due_at,
-        all_day: t.all_day,
-        recur_frequency: t.repeat.map(|(f, _)| f),
-        recur_interval: t.repeat.map(|(_, i)| i),
-        timezone: t.timezone.clone(),
-        ..Default::default()
-    };
-    let change = match as_reminder.next_occurrence_on(&[], a.at) {
-        Some(next) => TaskChange {
-            due: Some(Some(Due {
-                at: next,
-                all_day: t.all_day,
-            })),
-            completed: Some(None),
-            ..Default::default()
-        },
-        None => TaskChange {
-            completed: Some(Some(a.at)),
-            ..Default::default()
-        },
-    };
-    Ok(Some(vtodo::change(ics, &change, now(), &here())?))
+    Ok(Some(vtodo::tick(ics, a.at, now(), &here())?))
 }
 
 /// A task's file changed by `make` and written over the version it was made from. Changed on

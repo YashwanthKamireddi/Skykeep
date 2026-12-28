@@ -1472,7 +1472,10 @@ export function RemindersView() {
             const moving = (x: Reminder) => x.guid === r.guid || x.parentGuid === r.guid;
             return selection.type === "list"
               ? rows.filter((x) => !moving(x))
-              : rows.map((x) => (moving(x) ? { ...x, listGuid } : x));
+              : // Moved on its own, a subtask leaves its parent behind in the old list.
+                rows.map((x) =>
+                  x.guid === r.guid ? { ...x, listGuid, parentGuid: null } : moving(x) ? { ...x, listGuid } : x,
+                );
           },
         );
 

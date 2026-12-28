@@ -466,7 +466,7 @@ pub(crate) struct Item {
     length: i64,
     pub(crate) rule: Option<Rule>,
     pub(crate) extra: Vec<When>,
-    except: Vec<When>,
+    pub(crate) except: Vec<When>,
     /// For a changed occurrence: the start of the one it replaces.
     pub(crate) replaces: Option<When>,
     cancelled: bool,
@@ -566,7 +566,7 @@ pub fn parse(text: &str, here: &TimeZone) -> Result<Feed> {
     Ok(feed)
 }
 
-fn item_of(props: &[Property], here: &Clock) -> Option<Item> {
+pub(crate) fn item_of(props: &[Property], here: &Clock) -> Option<Item> {
     let get = |name: &str| props.iter().find(|p| p.name == name);
     let text = |name: &str| {
         get(name)

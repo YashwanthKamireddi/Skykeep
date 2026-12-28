@@ -2171,6 +2171,41 @@ mod tests {
         assert!(w.library.lock().await.reminder(&guid).unwrap().is_some());
     }
 
+    /// A repeating task ticked twice before anything is sent shows each next date of its rule at
+    /// once, and the server ends on the same one, in the task's own zone; one whose rule can't
+    /// be followed is refused, and nothing is queued.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_repeating_task_ticked_offline_lands_where_its_rule_says() {
+        let w = with_tasks().await;
+        let file = format!("{TASKS}bins.ics");
+        w.server.put(&file, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:bins\r\nSUMMARY:Bins\r\nDUE;TZID=Europe/Berlin:20301202T090000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\r\nEND:VTODO\r\nEND:VCALENDAR\r\n");
+        let hourly = format!("{TASKS}water.ics");
+        w.server.put(&hourly, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:water\r\nSUMMARY:Water\r\nDUE:20301202T090000Z\r\nRRULE:FREQ=HOURLY\r\nEND:VTODO\r\nEND:VCALENDAR\r\n");
+        pass_with(&w.library, &w.remote, &w.account).await.unwrap();
+        let list = list_of(&w.uri);
+        {
+            let mut l = w.library.lock().await;
+            for next in ["2030-12-05T08:00:00Z", "2030-12-09T08:00:00Z"] {
+                let r = l.reminder(&format!("{list}:bins")).unwrap().unwrap();
+                outbox::record_reminder_tick(&mut l, &r, true, 1_900_000_000).unwrap();
+                let shown = l.reminder(&r.guid).unwrap().unwrap();
+                let next = next.parse::<jiff::Timestamp>().unwrap().as_second();
+                assert_eq!(shown.due_at, Some(next));
+            }
+            let water = l.reminder(&format!("{list}:water")).unwrap().unwrap();
+            assert!(outbox::record_reminder_tick(&mut l, &water, true, 1_900_000_000).is_err());
+            let still = l.reminder(&water.guid).unwrap().unwrap();
+            assert_eq!(still.completed_at, None);
+        }
+        send_tasks(&w).await;
+        let sent = w.server.text(&file).unwrap();
+        assert!(
+            sent.contains("DUE;TZID=Europe/Berlin:20301209T090000"),
+            "{sent}"
+        );
+        assert!(!w.server.text(&hourly).unwrap().contains("COMPLETED"));
+    }
+
     /// A task moved to another list with its subtask, cut short after any of its writes, and
     /// ticked meanwhile: both end in the new list, ticked, with nothing left or doubled.
     #[tokio::test(flavor = "multi_thread")]
