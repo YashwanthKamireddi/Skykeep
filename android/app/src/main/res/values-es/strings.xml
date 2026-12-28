@@ -815,6 +815,7 @@
     <string name="calendar_from_to">de %1$s a %2$s</string>
     <string name="calendar_no_events">No hay eventos</string>
     <string name="calendar_none">No hay calendarios</string>
+    <string name="calendar_not_saved">No se ha podido guardar este evento.</string>
     <string name="contacts_add_phone">añadir teléfono</string>
     <string name="contacts_add_email">añadir correo</string>
     <string name="contacts_add_url">añadir URL</string>

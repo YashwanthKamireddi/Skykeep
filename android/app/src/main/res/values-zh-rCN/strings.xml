@@ -734,6 +734,7 @@
     <string name="calendar_from_to">%1$s 至 %2$s</string>
     <string name="calendar_no_events">无日程</string>
     <string name="calendar_none">无日历</string>
+    <string name="calendar_not_saved">无法存储此日程。</string>
     <string name="contacts_add_phone">添加电话</string>
     <string name="contacts_add_email">添加电子邮件</string>
     <string name="contacts_add_url">添加 URL</string>

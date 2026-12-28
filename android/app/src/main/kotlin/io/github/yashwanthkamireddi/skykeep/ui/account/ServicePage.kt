@@ -157,9 +157,7 @@ private fun ContactsPage(shell: Shell, nav: Nav) {
     item {
       InsetGroup {
         if (allowed) row {
-          ListRow(stringResource(R.string.main_sync_contacts), detail = pluralStringResource(R.plurals.main_contacts_on_phone, count, count)) {
-            SyncSwitch(account, ContactsContract.AUTHORITY)
-          }
+          SyncSwitchRow(stringResource(R.string.main_sync_contacts), account, ContactsContract.AUTHORITY, detail = pluralStringResource(R.plurals.main_contacts_on_phone, count, count))
         }
         row { ListRow(stringResource(R.string.main_open_contacts), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { shell.show(Tab.Contacts) }) }
       }
@@ -191,7 +189,7 @@ private fun CalendarPage(shell: Shell, nav: Nav) {
     if (!allowed) allowNotice(shell)
     item {
       InsetGroup {
-        if (allowed) row { ListRow(stringResource(R.string.main_sync_calendars)) { SyncSwitch(account, CalendarContract.AUTHORITY) } }
+        if (allowed) row { SyncSwitchRow(stringResource(R.string.main_sync_calendars), account, CalendarContract.AUTHORITY) }
         row { ListRow(stringResource(R.string.main_open_calendar), titleColor = MaterialTheme.colorScheme.primary, chevron = true, onClick = { shell.show(Tab.Calendar) }) }
       }
     }

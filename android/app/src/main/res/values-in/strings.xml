@@ -734,6 +734,7 @@
     <string name="calendar_from_to">dari %1$s sampai %2$s</string>
     <string name="calendar_no_events">Tidak Ada Acara</string>
     <string name="calendar_none">Tidak Ada Kalender</string>
+    <string name="calendar_not_saved">Acara ini tidak dapat disimpan.</string>
     <string name="contacts_add_phone">tambah telepon</string>
     <string name="contacts_add_email">tambah email</string>
     <string name="contacts_add_url">tambah URL</string>

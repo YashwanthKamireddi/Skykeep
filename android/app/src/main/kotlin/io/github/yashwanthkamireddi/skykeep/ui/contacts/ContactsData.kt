@@ -27,6 +27,7 @@ import android.provider.ContactsContract.Groups
 import android.provider.ContactsContract.RawContacts
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.yashwanthkamireddi.skykeep.ui.sendChanges
 import java.io.ByteArrayOutputStream
 import java.io.Serializable
 
@@ -374,6 +375,7 @@ class PhoneContacts(private val context: Context, private val account: Account?)
     }
     if (ops.isEmpty()) return rawId
     val done = cr.applyBatch(ContactsContract.AUTHORITY, ops)
+    sendChanges(a, ContactsContract.AUTHORITY)
     return rawId ?: done.firstOrNull()?.uri?.lastPathSegment?.toLongOrNull()
   }
 
@@ -381,6 +383,7 @@ class PhoneContacts(private val context: Context, private val account: Account?)
     // Only the account's own card: the phone's own delete marks it, and the sync deletes it in iCloud.
     if (rawId !in rows()) return
     cr.delete(ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId), null, null)
+    account?.let { sendChanges(it, ContactsContract.AUTHORITY) }
   }
 
   override fun watch(changed: () -> Unit): () -> Unit {

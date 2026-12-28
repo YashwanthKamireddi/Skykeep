@@ -222,7 +222,9 @@ private suspend fun share(context: Context, source: ContactsSource, c: CardData)
       .apply { writeText(vCard(c, c.rawId?.let { runCatching { source.photo(it) }.getOrNull() }?.let(::cardPicture))) }
   }
   val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
-  val send = Intent(Intent.ACTION_SEND).setType("text/x-vcard").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  val send = Intent(Intent.ACTION_SEND).setType("text/x-vcard").putExtra(Intent.EXTRA_STREAM, uri)
+    // The share sheet itself may read it too, for its preview.
+    .apply { clipData = ClipData.newRawUri(name, uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   launch(context, Intent.createChooser(send, name))
 }
 
