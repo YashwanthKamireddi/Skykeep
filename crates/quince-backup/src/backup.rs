@@ -256,6 +256,9 @@ pub trait Host: Clone + Send + Sync + 'static {
     fn cloudkit(&self) -> BoxFuture<'_, Result<Service, String>>;
     /// iCloud Drive (`drivews`), and its download service's address (`docws`).
     fn drive(&self) -> BoxFuture<'_, Result<(Service, String), String>>;
+    /// The folders on this computer that are iCloud itself, Drive's and Photos', wherever the
+    /// person has them (`library` is the one held): never a place for a backup.
+    fn synced(&self, library: &quince_core::Library) -> Vec<PathBuf>;
     /// The Hidden album is unlocked this run (the Apple ID password or Windows Hello).
     fn hidden_open(&self) -> bool;
     /// How the backup is going, for the window: about once a second while it runs, and once
@@ -284,6 +287,13 @@ pub async fn set<H: Host>(
     let (moved, less);
     {
         let mut library = host.library().lock().await;
+        // A copy put in the iCloud Drive or Photos folder is only in iCloud again: no backup, and
+        // Free Up Space took it for one.
+        if let Some(f) = &folder {
+            if crate::export::in_icloud(Path::new(f), &host.synced(&library)) {
+                return Err("That folder is in iCloud, so a backup there would only be in iCloud again. Choose one outside it.".into());
+            }
+        }
         // Hidden copied into a plain folder would step around its lock: turned on only while
         // it is unlocked (the Apple ID password or Windows Hello, in Photos).
         let had_hidden = library.state(HIDDEN_KEY).ok().flatten().as_deref() == Some("1");
@@ -2163,6 +2173,7 @@ mod tests {
     struct Desk {
         library: Arc<LibraryLock>,
         apple: String,
+        synced: Vec<PathBuf>,
     }
 
     impl Host for Desk {
@@ -2174,6 +2185,9 @@ mod tests {
         }
         fn drive(&self) -> BoxFuture<'_, Result<(Service, String), String>> {
             Box::pin(async { Err("not asked for here".into()) })
+        }
+        fn synced(&self, _: &quince_core::Library) -> Vec<PathBuf> {
+            self.synced.clone()
         }
         fn hidden_open(&self) -> bool {
             true
@@ -2227,6 +2241,7 @@ mod tests {
         let desk = Desk {
             library: Arc::new(LibraryLock::new(library, None)),
             apple: server.uri(),
+            synced: Vec::new(),
         };
         (desk, server)
     }
@@ -2266,6 +2281,38 @@ mod tests {
         let files = desk.library.lock().await.backup_files().unwrap();
         assert_eq!(files.len(), 1);
         assert!(new.path().join(&files[0].path).is_file());
+    }
+
+    /// The iCloud Drive folder, or one in it, is refused as the backup's; one saved there before
+    /// never lets Free Up Space remove anything, and backup can still be turned off.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_backup_in_icloud_itself_is_refused_and_frees_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let bad = home.path().join("iCloud Drive/Backup");
+        std::fs::create_dir_all(&bad).unwrap();
+        std::fs::write(bad.join(MARKER), b"").unwrap();
+        // Saved there by an earlier version.
+        let (mut desk, server) = desk(&bad, false, Duration::ZERO).await;
+        desk.synced = vec![home.path().join("iCloud Drive")];
+        let ids = || vec!["A".to_string()];
+        assert!(crate::free_up::run(&desk, ids())
+            .await
+            .unwrap_err()
+            .contains("in iCloud"));
+        assert!(crate::free_up::run_drive(&desk, ids())
+            .await
+            .unwrap_err()
+            .contains("in iCloud"));
+        assert!(server.received_requests().await.unwrap().is_empty());
+
+        set(&desk, None, false, false).await.unwrap();
+        assert!(folder(&desk).await.is_none(), "off");
+        let chosen = Some(bad.display().to_string());
+        assert!(set(&desk, chosen, false, false)
+            .await
+            .unwrap_err()
+            .contains("in iCloud"));
+        assert!(folder(&desk).await.is_none(), "not saved");
     }
 
     /// A RAW and JPEG pair backed up when only one of the two was copied: the other is fetched

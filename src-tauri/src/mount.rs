@@ -429,10 +429,23 @@ impl Which {
 fn place(app: &AppHandle, which: Which) -> PathBuf {
     let data = app.state::<Data>();
     let library = data.0.blocking_lock();
+    place_by(app, &library, which)
+}
+
+/// The folders that are iCloud itself, on or off, by the `library` held: where each goes,
+/// its place in the home folder when none was chosen (nothing is written down then).
+pub fn synced(app: &AppHandle, library: &quince_core::Library) -> Vec<PathBuf> {
+    [Which::Drive, Which::Photos]
+        .map(|which| place_by(app, library, which))
+        .to_vec()
+}
+
+fn place_by(app: &AppHandle, library: &quince_core::Library, which: Which) -> PathBuf {
     library
         .state(which.path_key())
         .ok()
         .flatten()
+        .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .or_else(|| app.path().home_dir().ok().map(|h| h.join(which.folder())))
         .unwrap_or_else(|| PathBuf::from(which.folder()))
