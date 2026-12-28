@@ -297,15 +297,18 @@ pub(crate) async fn contacts_import(
     let mut cards = Vec::new();
     let mut unreadable = 0;
     for path in &paths {
-        let bytes = std::fs::read(path).map_err(|e| {
+        let name = || {
+            std::path::Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned())
+        };
+        let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read {}: {e}", name()))?;
+        let text = quince_icloud::contacts::file_text(bytes).ok_or_else(|| {
             format!(
-                "Couldn't read {}: {e}",
-                std::path::Path::new(path)
-                    .file_name()
-                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned())
+                "The letters in {} can't be read. Save it again as UTF-8 (in Excel, \u{201c}CSV UTF-8\u{201d}) and import it.",
+                name()
             )
         })?;
-        let text = quince_icloud::contacts::file_text(bytes);
         if path.to_ascii_lowercase().ends_with(".csv") {
             let (from_csv, skipped) = quince_icloud::contacts::csv_to_vcards(&text);
             cards.extend(from_csv);
