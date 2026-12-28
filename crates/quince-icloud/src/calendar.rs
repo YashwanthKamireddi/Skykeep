@@ -1307,6 +1307,18 @@ fn write_repeat(object: &mut Value, rule: &EventRepeat) {
     }
 }
 
+/// All Future Events of a series' first is the whole series, as icloud.com sends it. Sent as
+/// "future", Apple split the series after its first day and left that one where it was: moved, it
+/// stayed behind, and deleted, it came back.
+fn from_first(scope: Option<Scope>, held: Option<&Value>) -> Option<Scope> {
+    let first = held.is_some_and(|e| e.get("recurrenceMaster") == Some(&Value::Bool(true)));
+    if scope == Some(Scope::Future) && first {
+        Some(Scope::All)
+    } else {
+        scope
+    }
+}
+
 /// Apple's `Recurrence` object for a series whose start went from the day `was` to `now`,
 /// everything else in it as Apple holds it.
 fn moved_repeat(mut object: Value, was: civil::Date, now: civil::Date) -> Result<Value> {
@@ -1519,6 +1531,7 @@ impl<'a> CalendarClient<'a> {
             None => self.event_detail_body(event, &day).await?,
         };
         let existing = detail.as_ref().and_then(event_of);
+        let scope = from_first(scope, existing.as_ref());
         // For the whole series from one of its occurrences, the series keeps its own dates —
         // icloud.com sends the master's start and end — moved by however far this occurrence
         // was moved here, so dragging Tuesday's 10:00 to 11:00 moves every one to 11:00.
@@ -1735,6 +1748,11 @@ impl<'a> CalendarClient<'a> {
             ));
         }
         let day = day_of(event.starts_at, event_zone(event).as_deref());
+        let scope = if scope == Some(Scope::Future) && is_occurrence(&event.guid) {
+            from_first(scope, self.event_detail(event, &day).await?.as_ref())
+        } else {
+            scope
+        };
         let body = serde_json::json!({
             "Event": { "guid": event.guid, "pGuid": event.calendar_guid, "etag": event.etag },
             "ClientState": client_state(&event.calendar_guid, ctag),
@@ -3772,6 +3790,51 @@ mod write_tests {
         assert_eq!(rule["weekDays"], serde_json::json!(["MO"]));
         assert_eq!(rule["until"][0], 20260406, "the last one is not lost");
         assert_eq!(rule["weekStart"], "SU", "what isn't its days stays");
+    }
+
+    /// All Future Events from a series' first day, changed or deleted, is the whole series.
+    #[tokio::test]
+    async fn all_future_from_the_first_day_is_the_whole_series() {
+        let guid = "E-1__20260914T040000Z";
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex(r".*/ca/eventdetail/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "Event": [{ "guid": guid, "pGuid": "work", "title": "Run", "tz": "Asia/Kolkata",
+                    "startDate": [20260914, 2026, 9, 14, 9, 30, 570],
+                    "endDate": [20260914, 2026, 9, 14, 10, 30, 630],
+                    "recurrenceMaster": true, "etag": "v1" }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(r".*/ca/events/.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+        let http = reqwest::Client::new();
+        let client = CalendarClient::new(&http, &server.uri(), vec![]);
+        let mut first = event();
+        first.guid = guid.into();
+        let future = Some(Scope::Future);
+        client
+            .put_event_moved(&first, None, None, None, future, None, None)
+            .await
+            .unwrap();
+        client
+            .delete_event_scoped(&first, None, future)
+            .await
+            .unwrap();
+        let sent: Vec<String> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.method.as_str() == "POST")
+            .map(|r| r.url.path().to_string())
+            .collect();
+        let whole = format!("/ca/events/work/{guid}/all");
+        assert_eq!(sent, [whole.clone(), whole]);
     }
 
     /// Show As, set here, is written as icloud.com's inspector writes it — `transparent` on the
