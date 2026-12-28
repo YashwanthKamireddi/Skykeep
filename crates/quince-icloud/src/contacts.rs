@@ -1886,29 +1886,78 @@ fn csv_rows(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-/// A birthday as a spreadsheet writes it — `1990-03-14`, Outlook's `3/14/1990`, or `--03-14`
-/// with no year — as (year, month, day). Outlook's empty `0/0/00`, and anything that is not
-/// plainly a date, is left out rather than guessed at.
-fn csv_birthday(text: &str) -> Option<(Option<u16>, u8, u8)> {
+/// Which number a file writes first in `3/4/1990`: the day or the month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DateOrder {
+    DayFirst,
+    MonthFirst,
+}
+
+/// A birthday column's order, from its own dates: one of `14/3/1990` says the day comes first,
+/// one of `3/14/1990` the month. With none that says, a file parted by semicolons is from where
+/// the day comes first (Excel parts by them where the comma is the decimal sign), and any other
+/// is read as Outlook writes it, month first. `None` when its dates disagree: then only those
+/// that can be read one way are.
+fn csv_date_order<'a>(dates: impl Iterator<Item = &'a str>, separator: char) -> Option<DateOrder> {
+    let (mut day, mut month) = (false, false);
+    for (a, b) in dates.filter_map(|d| {
+        let (a, b, _) = date_parts(d)?;
+        (a.len() < 4 && !d.contains('.')).then_some((a, b))
+    }) {
+        let (Ok(a), Ok(b)) = (a.parse::<u8>(), b.parse::<u8>()) else {
+            continue;
+        };
+        day |= (13..=31).contains(&a) && (1..=12).contains(&b);
+        month |= (1..=12).contains(&a) && (13..=31).contains(&b);
+    }
+    match (day, month) {
+        (true, true) => None,
+        (true, false) => Some(DateOrder::DayFirst),
+        (false, true) => Some(DateOrder::MonthFirst),
+        (false, false) if separator == ';' => Some(DateOrder::DayFirst),
+        (false, false) => Some(DateOrder::MonthFirst),
+    }
+}
+
+/// A date's three numbers as written, a time after them left off.
+fn date_parts(text: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = text.trim().splitn(3, ['-', '/', '.']).map(str::trim);
+    let (a, b, c) = (parts.next()?, parts.next()?, parts.next()?);
+    let c = &c[..c.find(|x: char| !x.is_ascii_digit()).unwrap_or(c.len())];
+    Some((a, b, c))
+}
+
+/// A birthday as a spreadsheet writes it — `1990-03-14`, Excel's `1990/3/14` across East Asia,
+/// Outlook's `3/14/1990`, Europe's `14/03/1990` and `14.03.1990`, or `--03-14` with no year — as
+/// (year, month, day). `order` reads a date that could be either way round. Outlook's empty
+/// `0/0/00`, and anything that is not plainly a date, is left out rather than guessed at.
+fn csv_birthday(text: &str, order: Option<DateOrder>) -> Option<(Option<u16>, u8, u8)> {
     let t = text.trim();
     let num = |s: &str| s.trim().parse::<u16>().ok();
     let (year, month, day) = if let Some(rest) = t.strip_prefix("--") {
         let (m, d) = rest.split_once('-')?;
         (None, num(m)?, num(d)?)
-    } else if let Some((y, rest)) = t.split_once('-') {
-        let (m, d) = rest.split_once('-')?;
-        (Some(num(y)?), num(m)?, num(d.get(..2).unwrap_or(d))?)
     } else {
-        let mut parts = t.split('/');
-        let (m, d, y) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() {
+        let (a, b, c) = date_parts(t)?;
+        if a.len() == 4 {
+            (Some(num(a)?), num(b)?, num(c)?)
+        } else if c.len() == 4 {
+            let (first, second) = (num(a)?, num(b)?);
+            let day_first = match (first > 12, second > 12) {
+                (true, _) => true,
+                (_, true) => false,
+                // Only the day comes first where dates are written with dots.
+                _ => t.contains('.') || first == second || order? == DateOrder::DayFirst,
+            };
+            let (m, d) = if day_first {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            (Some(num(c)?), m, d)
+        } else {
             return None;
         }
-        let y = y.split_whitespace().next()?;
-        if y.len() != 4 {
-            return None;
-        }
-        (Some(num(y)?), num(m)?, num(d)?)
     };
     let (month, day) = (u8::try_from(month).ok()?, u8::try_from(day).ok()?);
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
@@ -1979,6 +2028,11 @@ pub fn csv_to_vcards(text: &str) -> (Vec<String>, usize) {
     if [given, family, full, company].iter().all(Option::is_none) {
         return (Vec::new(), body.len());
     }
+    let order = csv_date_order(
+        body.iter()
+            .filter_map(|row| row.get(birthday?).map(String::as_str)),
+        csv_separator(text),
+    );
     let (mut cards, mut skipped) = (Vec::new(), 0);
     for row in body {
         let get = |i: Option<usize>| {
@@ -2045,7 +2099,7 @@ pub fn csv_to_vcards(text: &str) -> (Vec<String>, usize) {
         for e in &emails {
             card.push_str(&format!("EMAIL;TYPE=INTERNET:{}\r\n", vcard_escape(e)));
         }
-        match get(birthday).and_then(csv_birthday) {
+        match get(birthday).and_then(|b| csv_birthday(b, order)) {
             Some((None, month, day)) => card.push_str(&format!(
                 "BDAY;X-APPLE-OMIT-YEAR=1604:1604-{month:02}-{day:02}\r\n"
             )),
@@ -2674,13 +2728,65 @@ mod tests {
 
     #[test]
     fn spreadsheet_birthdays_are_read_or_left_out() {
-        assert_eq!(csv_birthday("1990-03-14"), Some((Some(1990), 3, 14)));
-        assert_eq!(csv_birthday("3/14/1990"), Some((Some(1990), 3, 14)));
-        assert_eq!(csv_birthday("--03-14"), Some((None, 3, 14)));
-        assert_eq!(csv_birthday("0/0/00"), None);
-        assert_eq!(csv_birthday("3/14/90"), None);
-        assert_eq!(csv_birthday("someday"), None);
-        assert_eq!(csv_birthday("13/40/1990"), None);
+        let us = |t| csv_birthday(t, Some(DateOrder::MonthFirst));
+        assert_eq!(us("1990-03-14"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("1990-03-14T00:00:00"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("3/14/1990"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("3/14/1990 0:00:00"), Some((Some(1990), 3, 14)));
+        assert_eq!(us("--03-14"), Some((None, 3, 14)));
+        assert_eq!(us("0/0/00"), None);
+        assert_eq!(us("3/14/90"), None);
+        assert_eq!(us("someday"), None);
+        assert_eq!(us("13/40/1990"), None);
+        // Excel's short date in Chinese and Japanese.
+        assert_eq!(us("1990/3/14"), Some((Some(1990), 3, 14)));
+        // German: the day first, whatever the rest of the file does.
+        assert_eq!(us("04.03.1990"), Some((Some(1990), 3, 4)));
+        // Either way round: read as its file is, or not at all.
+        assert_eq!(us("3/4/1990"), Some((Some(1990), 3, 4)));
+        assert_eq!(
+            csv_birthday("3/4/1990", Some(DateOrder::DayFirst)),
+            Some((Some(1990), 4, 3))
+        );
+        assert_eq!(csv_birthday("3/4/1990", None), None);
+        assert_eq!(csv_birthday("4/4/1990", None), Some((Some(1990), 4, 4)));
+    }
+
+    /// 3 April from a spreadsheet that writes the day first came in as 4 March, on every
+    /// device, and 14 March was left out: the file's own dates say which way round they are.
+    #[test]
+    fn a_birthday_is_read_the_way_round_its_file_writes_it() {
+        let born = |csv: &str| -> Vec<Option<String>> {
+            csv_to_vcards(csv)
+                .0
+                .iter()
+                .map(|c| {
+                    c.lines()
+                        .find_map(|l| l.strip_prefix("BDAY:").map(ToString::to_string))
+                })
+                .collect()
+        };
+        let some = |d: &str| Some(d.to_string());
+        // French Excel: semicolons, and nothing else to say which.
+        assert_eq!(
+            born("First Name;Birthday\r\nAnn;03/04/1990\r\n"),
+            [some("1990-04-03")]
+        );
+        // British: commas, and one date that can only be day first.
+        assert_eq!(
+            born("First Name,Birthday\r\nAnn,03/04/1990\r\nBen,14/03/1990\r\n"),
+            [some("1990-04-03"), some("1990-03-14")]
+        );
+        // American, as before.
+        assert_eq!(
+            born("First Name,Birthday\r\nAnn,03/04/1990\r\nBen,3/14/1990\r\n"),
+            [some("1990-03-04"), some("1990-03-14")]
+        );
+        // Both ways in one file: what can be read one way is, the rest is left out.
+        assert_eq!(
+            born("First Name,Birthday\r\nA,3/4/1990\r\nB,14/3/1990\r\nC,3/14/1990\r\n"),
+            [None, some("1990-03-14"), some("1990-03-14")]
+        );
     }
 
     /// A note written over several lines in a spreadsheet (Windows line ends inside the quoted
