@@ -1,5 +1,6 @@
 package io.github.yashwanthkamireddi.skykeep.ui.calendar
 
+import androidx.compose.ui.platform.LocalFocusManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -354,14 +355,19 @@ internal fun FormField(value: String, onChange: (String) -> Unit, hint: String, 
 @Composable
 internal fun ChoiceRow(title: String, value: String, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null, choices: List<Pair<String, () -> Unit>>) {
   var open by remember { mutableStateOf(false) }
+  val typing = LocalFocusManager.current
   Box {
     ListRow(
       title, value = value, chevron = enabled, leading = leading,
       titleColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-      onClick = if (enabled) ({ open = true }) else null,
+      // Done typing: the keyboard would come back after the choice and move the page.
+      onClick = if (enabled) ({ typing.clearFocus(); open = true }) else null,
     )
-    DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.medium, modifier = Modifier.align(Alignment.TopEnd)) {
-      for ((label, pick) in choices) DropdownMenuItem(text = { Text(label) }, onClick = { open = false; pick() })
+    // From the value, at the row's end.
+    Box(Modifier.align(Alignment.BottomEnd).padding(end = Space.x4)) {
+      DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.medium) {
+        for ((label, pick) in choices) DropdownMenuItem(text = { Text(label) }, onClick = { open = false; pick() })
+      }
     }
   }
 }

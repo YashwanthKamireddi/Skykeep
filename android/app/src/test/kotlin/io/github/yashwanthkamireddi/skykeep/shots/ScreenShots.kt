@@ -196,6 +196,13 @@ abstract class ScreenShots(private val scheme: String) {
     tap(text(R.string.notes_all_icloud)); tap("Lisbon in spring"); waitFor("Things to do"); shot("14-note")
   }
 
+  /** An Arabic note, read and typed in from the right (#818). */
+  @Test fun noteRightToLeft() {
+    app(Tab.Notes); tap(text(R.string.notes_all_icloud))
+    rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("رحلة الربيع", substring = true))
+    tap("رحلة الربيع"); waitFor("قبل السفر"); shot("14f-note-rtl")
+  }
+
   /** The note being typed in: its title, headings, checklist and bullets as they are while reading. */
   @Test fun noteTyping() {
     app(Tab.Notes)

@@ -69,6 +69,7 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
   )
   private val noteItems = listOf(
     NItem("n1", "f-travel", "Lisbon in spring", "Tram 28 early, before the crowds. Pastéis at Manteigaria.", epoch(0, 8, 12), true, false),
+    NItem("n-rtl", "f-trips-rtl", "رحلة الربيع", "حجز الفندق (3 ليال)", epoch(80), false, false),
     NItem("n2", "f-recipes", "Weeknight dal", "Red lentils, cumin, ginger, a squeeze of lime at the end", epoch(0, 7, 30), false, false),
     NItem("n3", "f-work", "Quarterly review", "Wins, misses, what we change next quarter", epoch(1), false, false),
     NItem("n4", "f-work", "Interview questions", "Tell me about a decision you reversed", epoch(3), false, false),
@@ -97,7 +98,13 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
     // Gift ideas is locked: its words come only from noteUnlock, with the password "demo".
     if (guid == "n7") return NDoc(guid, null, "Gift ideas", "", emptyList(), pinned = false, locked = true, editable = false, modifiedAt = epoch(20))
     // Each line with its paragraph style: 0 title, 2 heading, 103 checklist (ticked or not), 100 bullet.
-    val lines = listOf(
+    // Read from the right (#818): each line's mark at the right, an English line still from the left.
+    val lines = if (guid == "n-rtl") listOf(
+      "رحلة الربيع" to (0u to null), "قبل السفر" to (2u to null),
+      "حجز الفندق (3 ليال)" to (103u to true), "شراء تذاكر القطار" to (103u to false),
+      "Check in online" to (103u to false), "قميص قطني" to (100u to null), "حذاء مريح للمشي" to (100u to null),
+      "نلتقي عند باب المتحف في الساعة 9:30، ثم نتناول الغداء قرب النهر." to (null to null),
+    ) else listOf(
       "Lisbon in spring" to (0u to null), "Things to do" to (2u to null),
       "Tram 28 early, before the crowds" to (103u to true), "Pastéis at Manteigaria" to (103u to true),
       "Sunset at Miradouro da Senhora do Monte" to (103u to false), "Book the LX Factory brunch" to (103u to false),
@@ -111,7 +118,7 @@ class DemoEngine(private val empty: Boolean = false) : AccountInterface by refus
       at += line.length.toUInt() + 1u
       span
     }
-    return NDoc(guid, "f-travel", "Lisbon in spring", lines.joinToString("\n") { it.first }, spans, pinned = true, locked = false, editable = true, modifiedAt = epoch(0, 8, 12))
+    return NDoc(guid, "f-travel", lines[0].first, lines.joinToString("\n") { it.first }, spans, pinned = true, locked = false, editable = true, modifiedAt = epoch(0, 8, 12))
   }
   override fun noteAttachment(id: String): NAttachment = throw UnsupportedOperationException()
   override fun noteUnlock(guid: String, password: String?): NUnlock = when (password) {

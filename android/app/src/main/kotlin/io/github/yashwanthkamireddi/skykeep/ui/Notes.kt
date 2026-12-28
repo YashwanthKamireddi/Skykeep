@@ -1,5 +1,8 @@
 package io.github.yashwanthkamireddi.skykeep.ui
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.yashwanthkamireddi.skykeep.ui.kit.*
 import io.github.yashwanthkamireddi.skykeep.ui.shell.Key
@@ -975,7 +978,9 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, sealed: Boolean,
     }
   }
   val indent = (para?.indent?.toInt() ?: 0) * 20
-  Row(Modifier.padding(start = indent.dp), verticalAlignment = Alignment.Top) {
+  // A line in Arabic or Hebrew starts at the right, its mark first, whatever the phone's language.
+  val way = if (android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(l.text, 0, l.text.length)) LayoutDirection.Rtl else LayoutDirection.Ltr
+  CompositionLocalProvider(LocalLayoutDirection provides way) { Row(Modifier.fillMaxWidth().padding(start = indent.dp), verticalAlignment = Alignment.Top) {
     when (para?.style?.toInt()) {
       103 -> {
         // Notes' checklist circle: hollow, or filled yellow with a check.
@@ -998,7 +1003,7 @@ private fun NoteLineView(l: NoteLine, engine: AccountInterface, sealed: Boolean,
     if (sealed || attachments.isEmpty() || l.text.any { it != '\uFFFC' && !it.isWhitespace() }) {
       Text(styled, style = style.copy(lineHeight = (style.fontSize.value * 1.35f).sp))
     }
-  }
+  } }
   if (!sealed) for (id in attachments) NoteAttachmentView(id, engine)
 }
 

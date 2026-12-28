@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.yashwanthkamireddi.skykeep.R
@@ -42,6 +43,9 @@ private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) 
   fontFamily = if (size >= 20) InterDisplay else InterText,
   fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
   letterSpacing = tracking(size.toFloat()).em,
+  // Each paragraph runs the way its own words do: Arabic or Hebrew from the right, whatever
+  // language the phone is in, as iOS sets it.
+  textDirection = TextDirection.Content,
 )
 
 /**
