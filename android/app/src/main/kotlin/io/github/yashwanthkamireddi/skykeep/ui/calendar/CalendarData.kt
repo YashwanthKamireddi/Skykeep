@@ -328,17 +328,19 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
         put(Events.DESCRIPTION, f.notes.trim().ifEmpty { null }); putNull(Events.SYNC_DATA1)
       }
       ops += ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(a))
-        .withSelection(laterOf(before), laterArgs(a, before)).withValues(later).build()
+        .withSelection(laterOf(before), laterArgs(before)).withValues(later).build()
     }
     write(a, ops)
   }
 
-  /** The later occurrences of [e]'s series on this phone, and none of anything else. */
+  /** The later occurrences of [e]'s series on this phone, and none of anything else. By their
+   * calendar, not their account: Android updates the bare table, which has no account in it, and
+   * refused every All Future Events. */
   private fun laterOf(e: EventDetail) =
-    "${Events.ACCOUNT_TYPE}=? AND ${Events.ACCOUNT_NAME}=? AND ${Events._SYNC_ID} LIKE ? ESCAPE '\\' AND ${Events.DTSTART}>? AND ${Events._ID}!=?"
+    "${Events.CALENDAR_ID}=? AND ${Events._SYNC_ID} LIKE ? ESCAPE '\\' AND ${Events.DTSTART}>? AND ${Events._ID}!=?"
 
-  private fun laterArgs(a: Account, e: EventDetail) = arrayOf(
-    a.type, a.name, seriesOf(e.syncId)!!.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_\\_%",
+  private fun laterArgs(e: EventDetail) = arrayOf(
+    e.calendarId.toString(), seriesOf(e.syncId)!!.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\\_\\_%",
     e.start.toString(), e.id.toString(),
   )
 
@@ -354,7 +356,7 @@ class PhoneCalendar(private val context: Context, private val account: Account?,
     ops += ContentProviderOperation.newDelete(ContentUris.withAppendedId(Events.CONTENT_URI, e.id)).build()
     // The later occurrences go from the phone at once, as the sync's own removal (iCloud's
     // delete of the series' rest covers them); should iCloud refuse, the next read brings them back.
-    if (future) ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(a)).withSelection(laterOf(e), laterArgs(a, e)).build()
+    if (future) ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(a)).withSelection(laterOf(e), laterArgs(e)).build()
     write(a, ops)
   }
 

@@ -52,6 +52,11 @@ object CalendarSync {
 
   /** The circuit breaker: more than this many events at once, and a tenth of them, waits. */
   private const val MASS = 25
+  /** No edit made here waits on the row. Android leaves the mark empty, not 0, on a row the sync
+   * itself put in: asked for 0, nothing iCloud changed later ever reached it. */
+  private const val UNEDITED = "${Events.DIRTY} IS NOT 1"
+  /** So few events going at once are the person's own doing, however many days each had. */
+  private const val FEW = 3
 
   /** An event made on this phone and not yet known to be in iCloud (SYNC_DATA5). */
   private const val MADE_HERE = "made-here"
@@ -442,19 +447,23 @@ object CalendarSync {
         updated++
         ContentProviderOperation.newUpdate(Events.CONTENT_URI.asAdapter(account))
           // Not over an edit made here since the rows were read: that goes to iCloud first.
-          .withSelection("${Events._ID}=? AND ${Events.DIRTY}=0", arrayOf(have.id.toString())).withValues(values).build()
+          .withSelection("${Events._ID}=? AND $UNEDITED", arrayOf(have.id.toString())).withValues(values).build()
       }
       if (alerts != null) ops += alertOps(account, have?.id, if (have == null) at else null, alerts)
     }
     // Gone from iCloud: those in the span that iCloud did not send (never one waiting to be
     // sent). Outside it, left alone. Far fewer than here at once is held until confirmed.
-    val gone = local.values.filter { !it.pending && inSpan(it) }.map { it.id }
-    val massive = gone.size > MASS && gone.size * 10 > (window.events.size + gone.size)
+    val going = local.filterValues { !it.pending && inSpan(it) }
+    val gone = going.values.map { it.id }
+    // One repeating event is a row for each of its days: a weekly one moved or deleted is fifty
+    // rows and one change, not an answer with most of the calendar missing.
+    val massive = gone.size > MASS && gone.size * 10 > (window.events.size + gone.size) &&
+      going.keys.distinctBy { it.substringBefore("__") }.size > FEW
     val removing = if (massive && !confirmed) emptyList() else gone
     for (id in removing + extra) {
       if (ops.size > 300) flush()
       ops += ContentProviderOperation.newDelete(Events.CONTENT_URI.asAdapter(account))
-        .withSelection("${Events._ID}=? AND ${Events.DIRTY}=0", arrayOf(id.toString())).build()
+        .withSelection("${Events._ID}=? AND $UNEDITED", arrayOf(id.toString())).build()
     }
     flush()
     return Result(ids.size, added, updated, removing.size + extra.size, unchanged, gone.size - removing.size)
