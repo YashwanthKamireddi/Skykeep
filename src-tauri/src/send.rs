@@ -524,11 +524,14 @@ async fn put(
             ended.failed.push((name, "It's no longer there.".into()));
             continue;
         };
-        if meta.is_file() {
+        // A link to a file goes as the file it leads to.
+        if meta.is_file() || (meta.is_symlink() && path.is_file()) {
             files.push((parent, path));
             continue;
         }
         if !meta.is_dir() {
+            let why = "It's a link to a folder, or not a file.";
+            ended.failed.push((name, why.into()));
             continue;
         }
         let made = match remote.mkdir(&parent, &name).await {

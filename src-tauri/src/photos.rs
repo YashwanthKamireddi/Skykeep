@@ -468,7 +468,7 @@ pub async fn fitted(app: &AppHandle, id: &str, long: u32) -> Result<Vec<u8>, Str
             if let Some(dir) = path.parent() {
                 let _ = tokio::fs::create_dir_all(dir).await;
             }
-            let part = path.with_extension("part");
+            let part = path.with_extension(format!("{}.part", uuid::Uuid::new_v4().simple()));
             if tokio::fs::write(&part, &bytes).await.is_ok()
                 && tokio::fs::rename(&part, &path).await.is_ok()
             {
@@ -610,6 +610,11 @@ async fn heic_full(app: &AppHandle, id: &str, path: &std::path::Path) -> Result<
     } else {
         Some(making(true).await?)
     };
+    // Made meanwhile by another asking for the same picture.
+    if tokio::fs::try_exists(path).await.unwrap_or(false) {
+        crate::photo_cache::hold(path);
+        return Ok(path.to_path_buf());
+    }
     let jpeg = crate::cpu::run(move || {
         if quince_media::is_heif(&bytes) {
             quince_media::heic_to_jpeg(&bytes)
@@ -626,7 +631,8 @@ async fn heic_full(app: &AppHandle, id: &str, path: &std::path::Path) -> Result<
             .await
             .map_err(|e| e.to_string())?;
     }
-    let part = path.with_extension("part");
+    // A name of its own: two making the same picture each wrote over the other's.
+    let part = path.with_extension(format!("{}.part", uuid::Uuid::new_v4().simple()));
     tokio::fs::write(&part, &jpeg)
         .await
         .map_err(|e| e.to_string())?;
@@ -1002,7 +1008,7 @@ pub fn keep_ahead(app: AppHandle) {
                         if budget.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                             return;
                         }
-                        if let Ok(path) = crate::cpu::ahead(cached(&app, &id, size)).await {
+                        if let Ok(path) = crate::cpu::ahead(fetch_ahead(&app, &id, size)).await {
                             let len = tokio::fs::metadata(&path).await.map_or(0, |m| m.len());
                             let mut b = budget.load(std::sync::atomic::Ordering::Relaxed);
                             while let Err(now) = budget.compare_exchange_weak(
@@ -1033,6 +1039,21 @@ pub fn keep_ahead(app: AppHandle) {
             RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
         },
     ));
+}
+
+/// One picture or film kept ahead. A film through [`film`], so one the person starts to play
+/// meanwhile is the same download, never a second.
+async fn fetch_ahead(app: &AppHandle, id: &str, size: Size) -> Result<PathBuf, String> {
+    if size != Size::Video {
+        return cached(app, id, size).await;
+    }
+    match film(app, id, size).await? {
+        Film::Whole(path) => Ok(path),
+        Film::Growing(growth) => {
+            growth.wait_for(growth.total).await;
+            cached(app, id, size).await
+        }
+    }
 }
 
 /// The most kept ahead, whatever the cache's limit.
@@ -3075,9 +3096,10 @@ pub async fn photos_upload(
                 };
                 while let Ok(Some(e)) = entries.next_entry().await {
                     let p = e.path();
-                    if p.is_dir() {
+                    // Never through a link to a folder, which can lead back into this one.
+                    if e.file_type().await.is_ok_and(|t| t.is_dir()) {
                         stack.push(p);
-                    } else {
+                    } else if !p.is_dir() {
                         files.push(p);
                     }
                 }

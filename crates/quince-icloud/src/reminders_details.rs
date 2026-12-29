@@ -1326,7 +1326,8 @@ pub async fn move_to_section_cloudkit(
 /// Delete a section and every reminder in it, completed ones too, as Reminders on the iPhone
 /// and the Mac delete one. Its reminders are the ones Apple's membership file places in it now
 /// (so one put there on another device since is not left behind), with `known` — what the
-/// library holds in it, and their subtasks. Each is marked deleted, then the section.
+/// library holds in it, and their subtasks: only those still in this list and not placed in
+/// another section since, on another device. Each is marked deleted, then the section.
 pub async fn delete_section_cloudkit(
     http: &reqwest::Client,
     root: &str,
@@ -1341,6 +1342,7 @@ pub async fn delete_section_cloudkit(
         return Err(Error::Refused("That list is no longer in iCloud.".into()));
     };
     let mut doomed: Vec<String> = known.to_vec();
+    let mut elsewhere: Vec<String> = Vec::new();
     if let Some(url) = list
         .pointer(&format!("/fields/{MEMBERSHIP_FILE}/value/downloadURL"))
         .and_then(Value::as_str)
@@ -1353,15 +1355,29 @@ pub async fn delete_section_cloudkit(
             )));
         }
         let bytes = got.bytes().await?;
-        doomed.extend(
-            crate::reminders::memberships_from(&bytes)
-                .into_iter()
-                .filter(|(_, section)| section.eq_ignore_ascii_case(section_guid))
-                .map(|(reminder, _)| reminder),
-        );
+        for (reminder, section) in crate::reminders::placements_from(&bytes) {
+            if section.is_some_and(|s| s.eq_ignore_ascii_case(section_guid)) {
+                doomed.push(reminder);
+            } else {
+                elsewhere.push(reminder);
+            }
+        }
     }
     doomed.sort();
     doomed.dedup();
+    let now = zc.lookup_records(ZONE, &doomed).await?;
+    let parent = |g: &str| {
+        now.get(g)
+            .and_then(|r| field::reference(r, "ParentReminder"))
+    };
+    let moved = |g: &str| elsewhere.iter().any(|e| e.eq_ignore_ascii_case(g));
+    doomed.retain(|g| {
+        now.get(g)
+            .is_some_and(|r| field::reference(r, "List").as_deref() == Some(list_guid))
+            && !moved(g)
+            // A subtask goes where its reminder went.
+            && !parent(g).is_some_and(|p| moved(&p))
+    });
     let deleted = json!({
         "Deleted": { "type": "NUMBER_INT64", "value": 1 },
         "LastModifiedDate": { "type": "TIMESTAMP", "value": now_millis() },

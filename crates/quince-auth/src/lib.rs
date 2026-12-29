@@ -287,6 +287,12 @@ pub fn keyring_words() -> &'static str {
     KEYRING_WORDS
 }
 
+/// Whether [`keyring_words`] are the ones for any system, which the window has in every language.
+#[must_use]
+pub fn keyring_words_are_general() -> bool {
+    std::ptr::eq(keyring_words(), KEYRING_WORDS)
+}
+
 /// A reply that says "not now" rather than "no": Apple's servers failing or overloaded.
 fn transient(status: reqwest::StatusCode) -> Option<Error> {
     (status.is_server_error() || status.as_u16() == 429)

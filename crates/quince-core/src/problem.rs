@@ -51,13 +51,21 @@ pub enum Kind {
     BadCode,
     /// Too many tries; another is taken after `seconds`.
     CoolingDown,
+    /// Apple's sign-in service isn't answering (`stage`: the step that met it, in English).
+    SignInDown,
+    /// Apple asked for a longer wait before another sign-in (`seconds`).
+    SignInWait,
+    /// The system keyring wouldn't open.
+    Keyring,
+    /// Apple wants something finished on the account first.
+    AccountStep,
     /// None of the above: the detail is all there is to say.
     Unknown,
 }
 
 impl Kind {
     /// Every kind, for the round trip through the library.
-    pub const ALL: [Kind; 17] = [
+    pub const ALL: [Kind; 21] = [
         Kind::Offline,
         Kind::Busy,
         Kind::SignInAgain,
@@ -74,6 +82,10 @@ impl Kind {
         Kind::AccountLocked,
         Kind::BadCode,
         Kind::CoolingDown,
+        Kind::SignInDown,
+        Kind::SignInWait,
+        Kind::Keyring,
+        Kind::AccountStep,
         Kind::Unknown,
     ];
 
@@ -97,6 +109,10 @@ impl Kind {
             Kind::AccountLocked => "account-locked",
             Kind::BadCode => "bad-code",
             Kind::CoolingDown => "cooling-down",
+            Kind::SignInDown => "sign-in-down",
+            Kind::SignInWait => "sign-in-wait",
+            Kind::Keyring => "keyring",
+            Kind::AccountStep => "account-step",
             Kind::Unknown => "unknown",
         }
     }

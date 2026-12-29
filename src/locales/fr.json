@@ -230,6 +230,7 @@
       "calendar": "Calendriers"
     },
     "noNotificationService": "Les alertes ne peuvent pas s’afficher : aucun service de notifications n’est actif sur ce bureau.",
+    "noTray": "Les alertes s’arrêtent quand Skykeep est fermé : ce bureau n’a pas de zone de notification.",
     "softwareUpdate": "Mise à jour du logiciel",
     "checkUpdatesAuto": "Rechercher automatiquement les mises à jour",
     "checkForUpdates": "Rechercher des mises à jour",
@@ -327,7 +328,8 @@
     "passwordAssurance": "Votre mot de passe ne quitte jamais cet ordinateur.",
     "independence": "Skykeep est indépendant et n’est pas développé par Apple.",
     "privacySummary": "Comment Skykeep protège votre vie privée",
-    "accountOrPasswordIncorrect": "Le compte Apple ou le mot de passe est incorrect. Vérifiez les deux et réessayez.",
+    "accountOrPasswordIncorrect": "Compte Apple ou mot de passe incorrect. Les mots de passe d’app ne fonctionnent pas ici.",
+    "forgotPassword": "Mot de passe oublié ?",
     "privacyDetail1Title": "La confidentialité dès la conception.",
     "privacyDetail1Text": "Votre mot de passe ne quitte jamais cet ordinateur. Skykeep prouve que vous le connaissez sans l’envoyer et conserve votre mot de passe et votre session dans le trousseau système. Aucun compte Skykeep et aucune analyse d’utilisation : votre iCloud circule uniquement entre cet ordinateur et Apple.",
     "privacyDetail2Title": "Le mot de passe principal de votre compte Apple.",
@@ -2572,6 +2574,11 @@
     "accountLocked": "Apple a verrouillé ce compte Apple par sécurité. Déverrouillez-le sur iforgot.apple.com, puis reconnectez-vous ici.",
     "badCode": "Ce code ne correspond pas. Vérifiez votre iPhone et réessayez.",
     "coolingDownOne": "Trop de tentatives. Réessayez dans {count} seconde.",
-    "coolingDownMany": "Trop de tentatives. Réessayez dans {count} secondes."
+    "coolingDownMany": "Trop de tentatives. Réessayez dans {count} secondes.",
+    "signInDown": "Le service de connexion d’Apple ne répond pas. Réessayez plus tard. Si cela continue, installez la dernière version de Skykeep (503, {stage}).",
+    "signInWait": "Apple demande d’attendre avant une nouvelle connexion. Réessayez dans 10 minutes : plus tôt, Apple pourrait verrouiller le compte.",
+    "keyring": "Le trousseau du système ne s’est pas ouvert. Déverrouillez-le ou démarrez-le, puis réessayez.",
+    "accountStep": "Apple demande encore une étape sur votre compte Apple. Connectez-vous sur account.apple.com, terminez-la, puis reconnectez-vous ici.",
+    "unexpected": "iCloud a répondu de façon inattendue. Réessayez dans un instant. Si cela continue, utilisez Signaler un problème dans Réglages."
   }
 }

@@ -235,6 +235,51 @@ fn parse_content_range(v: &str) -> Option<(u64, u64)> {
     Some((start.trim().parse().ok()?, total.trim().parse().ok()?))
 }
 
+/// A small file beside a record (a long note's text, a list's order), whole.
+pub(crate) enum Beside {
+    Here(Vec<u8>),
+    /// Apple has no such file: asking again changes nothing.
+    Gone,
+    /// Not this time (the network, Apple busy), asked a few times over.
+    Missed,
+}
+
+/// How many passes in a row go back for a file missed before going on without it: one Apple never
+/// gives must not keep a service's position still, with every change after it unread.
+const COME_BACK: u32 = 5;
+
+/// Whether a pass that `missed` a file is to be read again from where it began, `so_far` counting
+/// those in a row.
+pub(crate) fn come_back(missed: bool, so_far: &std::sync::atomic::AtomicU32) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if missed && so_far.fetch_add(1, Relaxed) < COME_BACK {
+        return true;
+    }
+    so_far.store(0, Relaxed);
+    false
+}
+
+/// Fetch a file kept beside a record. The records come once, as they change: a file missed with
+/// one is asked again here, and told apart from one that isn't there, so the pass can come back
+/// for it rather than leave a note without its text until it next changes.
+pub(crate) async fn beside(http: &reqwest::Client, url: &str) -> Beside {
+    for wait in [0u64, 1, 3] {
+        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        let Ok(response) = http.get(url).send().await else {
+            continue;
+        };
+        let status = response.status();
+        if status.is_success() {
+            if let Ok(bytes) = response.bytes().await {
+                return Beside::Here(bytes.to_vec());
+            }
+        } else if !status.is_server_error() && !matches!(status.as_u16(), 408 | 429) {
+            return Beside::Gone;
+        }
+    }
+    Beside::Missed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

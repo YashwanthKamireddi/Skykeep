@@ -202,6 +202,7 @@ macro_rules! with_commands {
                 settings::local_storage,
                 settings::local_storage_clear,
                 settings::alerts_shown,
+                settings::tray_shown,
                 mount::drive_kept,
                 mount::drive_keep,
                 mount::drive_keep_all,

@@ -639,13 +639,29 @@ async fn send_save(
     };
     let address = caldav::join(&account.home, &resource.href)?;
     let (mut ics, mut etag) = (resource.ics, resource.etag);
+    // A series moved by an earlier try whose answer was lost is not moved again.
+    let moves = ical_edit::moves_series(&change).then(|| {
+        use sha2::Digest;
+        let of = sha2::Sha256::digest(format!("{}:{}", p.id, p.payload));
+        format!("{of:x}")[..24].to_string()
+    });
     for attempt in 0..3 {
+        if moves
+            .as_deref()
+            .is_some_and(|m| ical_edit::moved_by(&ics, m, &here))
+        {
+            return settle(library, remote, &calendar, &address, p).await;
+        }
         if s.alone && ical_edit::names_people(&ics) {
             return Err(Error::Refused(quince_sync::calendar::HAS_GUESTS.into()));
         }
         let (kept, rest) = match ical_edit::change(&ics, &change, now, &here)? {
             Written::Whole(text) => (text, None),
             Written::Split { kept, rest, uid } => (kept, Some((rest, uid))),
+        };
+        let kept = match &moves {
+            Some(m) if rest.is_none() => ical_edit::mark_moved(&kept, m, &here)?,
+            _ => kept,
         };
         // "This and all after": the event from here on is made before the series is ended. Ended
         // first, a connection lost in between left no later occurrence on any device, and the

@@ -78,8 +78,13 @@ fn failed(e: quince_icloud::Error) -> quince_vfs::Failed {
     if matches!(e, quince_icloud::Error::NotFound) {
         return quince_vfs::Failed::gone(e.to_string());
     }
-    let settled =
-        matches!(e, quince_icloud::Error::Refused(_)) && !quince_icloud::drive::transient(&e);
+    // Not when the connection went as it was being filed: tried again once it is back, when a
+    // copy already there is found by its bytes.
+    let unsure =
+        matches!(&e, quince_icloud::Error::Refused(m) if m == quince_icloud::drive::FILED_UNSURE);
+    let settled = matches!(e, quince_icloud::Error::Refused(_))
+        && !unsure
+        && !quince_icloud::drive::transient(&e);
     let failed = if settled {
         quince_vfs::Failed::settled(e.to_string())
     } else {
@@ -835,9 +840,13 @@ fn stop(which: Which) {
         go
     };
     if which == Which::Drive {
-        *WRITES
+        let writes = WRITES
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(writes) = writes {
+            writes.let_closes_land();
+        }
         let keeper = KEEPER
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

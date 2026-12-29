@@ -265,7 +265,7 @@ pub async fn send(
         .collect();
     let (mut card, photo) = apple::union(&kept, &others);
     if let Some(photo) = photo {
-        if let Some(entry) = carry_photo(http, &params, &photo).await {
+        if let Some(entry) = carry_photo(http, &params, &photo).await? {
             if let Some(o) = card.as_object_mut() {
                 o.insert("photo".into(), entry);
             }
@@ -316,28 +316,37 @@ pub async fn send(
 
 /// Another card's picture, as an image of the kept card's own: fetched, and sent as a JPEG
 /// under Apple's size, its chosen square scaled with it — what icloud.com sends for a picture
-/// chosen there. `None` when it cannot be had; the merge goes ahead without it rather than
-/// not at all.
+/// chosen there. `None` when there is none to be had; the merge goes ahead without it rather than
+/// not at all. An error when it only can't be had now: the card it is on is deleted next.
 async fn carry_photo(
     http: &reqwest::Client,
     params: &[(String, String)],
     photo: &serde_json::Value,
-) -> Option<serde_json::Value> {
-    let url = photo.get("url")?.as_str()?;
-    let bytes = c::photo_bytes(http, params, url).await.ok()?;
+) -> Result<Option<serde_json::Value>, Error> {
+    let Some(url) = photo.get("url").and_then(|u| u.as_str()) else {
+        return Ok(None);
+    };
+    let bytes = match c::photo_bytes(http, params, url).await {
+        Ok(bytes) => bytes,
+        Err(e @ (Error::Network(_) | Error::Busy(_) | Error::Stalled | Error::ReauthRequired)) => {
+            return Err(e)
+        }
+        Err(_) => return Ok(None),
+    };
     let crop = photo.get("crop").and_then(|c| {
         let at = |k: &str| c.get(k).and_then(serde_json::Value::as_i64);
         Some((at("x")?, at("y")?, at("width")?, at("height")?))
     });
-    let (data_url, scale) = tokio::task::spawn_blocking(move || encode_photo(&bytes, PHOTO_LIMIT))
-        .await
-        .ok()??;
+    let made = tokio::task::spawn_blocking(move || encode_photo(&bytes, PHOTO_LIMIT)).await;
+    let Some((data_url, scale)) = made.ok().flatten() else {
+        return Ok(None);
+    };
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     let scaled = crop.map(|(x, y, w, h)| {
         let s = |v: i64| (v as f64 * scale).round() as i64;
         (s(x), s(y), s(w).max(1), s(h).max(1))
     });
-    Some(apple::photo_entry(&data_url, scaled))
+    Ok(Some(apple::photo_entry(&data_url, scaled)))
 }
 
 // --- Commands.

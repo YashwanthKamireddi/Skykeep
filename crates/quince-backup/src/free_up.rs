@@ -252,18 +252,23 @@ async fn run_inner<H: Host>(host: &H, ids: Vec<String>) -> Result<(), String> {
         })
         .await
         .map_err(|e| e.to_string())?;
-        let free: Vec<String> = judged
-            .iter()
-            .filter(|(_, v)| *v == Some(Verdict::Free))
-            .map(|(p, _)| p.id.clone())
-            .collect();
-        let free_bytes: i64 = judged
-            .iter()
-            .filter(|(_, v)| *v == Some(Verdict::Free))
-            .map(|(p, _)| p.size.unwrap_or(0) + p.live_size.unwrap_or(0))
-            .sum();
+        let mut library = host.library().lock().await;
+        // And once more now, with nothing able to change in between: reading a batch of films back
+        // from the drive takes minutes, in which one may be favourited or hidden.
+        let mut free: Vec<String> = Vec::new();
+        let mut free_bytes = 0i64;
+        for (p, _) in judged.iter().filter(|(_, v)| *v == Some(Verdict::Free)) {
+            let shared = library
+                .photo_zone(&p.id)
+                .map_err(|e| e.to_string())?
+                .is_some();
+            let now = library.photo(&p.id).map_err(|e| e.to_string())?;
+            if now.is_some_and(|now| still_may_leave(&now, shared)) {
+                free.push(p.id.clone());
+                free_bytes += p.size.unwrap_or(0) + p.live_size.unwrap_or(0);
+            }
+        }
         if !free.is_empty() {
-            let mut library = host.library().lock().await;
             library
                 .free_up_remember(&free, jiff::Timestamp::now().as_second())
                 .map_err(|e| e.to_string())?;
@@ -274,6 +279,7 @@ async fn run_inner<H: Host>(host: &H, ids: Vec<String>) -> Result<(), String> {
                 true,
             )?;
         }
+        drop(library);
         host.send_changes();
         if let Ok(mut p) = NOW.lock() {
             p.checked += batch.len() as u64;
@@ -288,7 +294,8 @@ async fn run_inner<H: Host>(host: &H, ids: Vec<String>) -> Result<(), String> {
                 }
             }
             // Asked for but no longer in the library, or no longer one that may leave.
-            p.gone += (batch.len() - judged.len()) as u64;
+            let judged_free = judged.iter().filter(|(_, v)| *v == Some(Verdict::Free));
+            p.gone += (batch.len() - judged.len() + judged_free.count() - free.len()) as u64;
         }
         host.tell(crate::backup::status(host).await);
     }

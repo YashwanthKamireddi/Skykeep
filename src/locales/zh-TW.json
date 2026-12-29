@@ -230,6 +230,7 @@
       "calendar": "行事曆"
     },
     "noNotificationService": "無法顯示提示：這個桌面環境沒有執行中的通知服務。",
+    "noTray": "關閉 Skykeep 後提醒會停止：此桌面沒有系統匣。",
     "softwareUpdate": "軟體更新",
     "checkUpdatesAuto": "自動檢查更新",
     "checkForUpdates": "檢查更新",
@@ -327,7 +328,8 @@
     "passwordAssurance": "你的密碼絕不會離開這台電腦。",
     "independence": "Skykeep 是獨立軟體，並非由 Apple 製作。",
     "privacySummary": "Skykeep 如何保護你的隱私",
-    "accountOrPasswordIncorrect": "Apple 帳號或密碼不正確。請檢查兩者後再試一次。",
+    "accountOrPasswordIncorrect": "Apple 帳號或密碼不正確。App 專用密碼在這裡無法使用。",
+    "forgotPassword": "忘記密碼？",
     "privacyDetail1Title": "從設計上保護隱私。",
     "privacyDetail1Text": "你的密碼絕不會離開這台電腦。Skykeep 能在不傳送密碼的情況下證明你知道密碼，並將你的密碼和工作階段保存在系統鑰匙圈中。沒有 Skykeep 帳號，也沒有分析功能：你的 iCloud 只會在這台電腦和 Apple 之間傳輸。",
     "privacyDetail2Title": "你完整的 Apple 帳號密碼。",
@@ -2572,6 +2574,11 @@
     "accountLocked": "基於安全考量，Apple 已鎖定此 Apple 帳號。請在 iforgot.apple.com 解鎖，然後在這裡重新登入。",
     "badCode": "驗證碼不符。請查看你的 iPhone 後再試一次。",
     "coolingDownOne": "嘗試次數過多。請在 {count} 秒後再試一次。",
-    "coolingDownMany": "嘗試次數過多。請在 {count} 秒後再試一次。"
+    "coolingDownMany": "嘗試次數過多。請在 {count} 秒後再試一次。",
+    "signInDown": "Apple 的登入服務沒有回應。請稍後再試。如果問題持續，請安裝最新版 Skykeep（503，{stage}）。",
+    "signInWait": "Apple 要求稍候再登入。請在 10 分鐘後重試：太早重試可能導致 Apple 鎖定帳號。",
+    "keyring": "系統鑰匙圈未能開啟。請將其解鎖或啟動，然後重試。",
+    "accountStep": "你的 Apple 帳號還需要完成一個步驟。請在 account.apple.com 登入並依要求完成，然後在此重新登入。",
+    "unexpected": "iCloud 的回應出乎預期。請稍後重試。如果問題持續，請使用「設定」中的「回報問題」。"
   }
 }

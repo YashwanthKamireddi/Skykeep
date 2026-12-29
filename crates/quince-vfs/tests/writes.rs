@@ -451,6 +451,8 @@ fn writes_reach_apple_safely() {
 
     // Written, then the folder gone before it was sent: sent when it comes back.
     std::fs::write(root.join("Late.txt"), b"late\n").unwrap();
+    // The close reaches the folder a moment after the program's own returns.
+    std::thread::sleep(Duration::from_millis(200));
     drop(session);
     assert!(
         world.bytes_of(ROOT, "Late.txt").is_none(),

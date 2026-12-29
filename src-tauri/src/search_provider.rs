@@ -518,6 +518,10 @@ fn search_library(app: &AppHandle, query: &str) -> Option<Everything> {
         }
         std::thread::sleep(Duration::from_millis(2));
     };
+    // A copy kept after signing out is its owner's: never shown to whoever searches next.
+    if library.signed_out() {
+        return None;
+    }
     library.search_everything(query, EACH).ok()
 }
 

@@ -344,6 +344,14 @@ impl Reminder {
                     .and_then(serde_json::Value::as_i64)
             })
             .map(|ms| ms.div_euclid(1000))
+            // With no zone of its own, Apple keeps the time on the clock as if it were UTC: read
+            // as it was, a 9:00 west of Greenwich stepped to the small hours.
+            .map(|at| match self.timezone {
+                None if !self.all_day => {
+                    crate::calendar::instant_of(at, &jiff::tz::TimeZone::system())
+                }
+                _ => at,
+            })
             .filter(|&apple| apple <= due)
             .unwrap_or(due)
     }

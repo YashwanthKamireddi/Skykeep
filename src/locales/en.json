@@ -230,6 +230,7 @@
       "calendar": "Calendars"
     },
     "noNotificationService": "Alerts can't appear: this desktop has no notification service running.",
+    "noTray": "Alerts stop when Skykeep is closed: this desktop has no tray.",
     "softwareUpdate": "Software Update",
     "checkUpdatesAuto": "Check for Updates Automatically",
     "checkForUpdates": "Check for Updates",
@@ -327,7 +328,8 @@
     "passwordAssurance": "Your password never leaves this computer.",
     "independence": "Skykeep is independent and not made by Apple.",
     "privacySummary": "How Skykeep keeps you private",
-    "accountOrPasswordIncorrect": "Apple Account or password is incorrect. Check both and try again.",
+    "accountOrPasswordIncorrect": "Apple Account or password is incorrect. App-specific passwords don’t work here.",
+    "forgotPassword": "Forgot password?",
     "privacyDetail1Title": "Private by design.",
     "privacyDetail1Text": "Your password never leaves this computer. Skykeep proves you know it without sending it, and keeps both your password and your session in your system keyring. No Skykeep account and no analytics: your iCloud travels only between this computer and Apple.",
     "privacyDetail2Title": "Your full Apple Account password.",
@@ -2572,6 +2574,11 @@
     "accountLocked": "Apple has locked this Apple Account for security. Unlock it at iforgot.apple.com, then sign in here again.",
     "badCode": "That code didn’t match. Check your iPhone and try again.",
     "coolingDownOne": "Too many attempts. Try again in {count} second.",
-    "coolingDownMany": "Too many attempts. Try again in {count} seconds."
+    "coolingDownMany": "Too many attempts. Try again in {count} seconds.",
+    "signInDown": "Apple’s sign-in service isn’t answering. Try again later. If this continues, install the newest Skykeep (503, {stage}).",
+    "signInWait": "Apple asked to wait before signing in again. Try again in 10 minutes: trying sooner can make Apple lock the account.",
+    "keyring": "Your system keyring didn’t open. Unlock or start it, then try again.",
+    "accountStep": "Apple needs one more step on your Apple Account. Sign in at account.apple.com, finish what it asks, then sign in here again.",
+    "unexpected": "iCloud answered in a way Skykeep didn’t expect. Try again in a moment. If this continues, use Report a Problem in Settings."
   }
 }
