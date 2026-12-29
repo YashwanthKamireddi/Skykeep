@@ -8,6 +8,7 @@ Everything that turns a build into something people install.
 | `aur/` | The AUR packages, each in its own folder with its `.SRCINFO`: `skykeep` builds the release's source tarball, `skykeep-bin` installs the release's `.deb`, and `skykeep-git` builds the latest commit. |
 | `flatpak/` | The Flatpak manifest for Flathub, with its own [README](flatpak/README.md). |
 | `copr/` | The Fedora COPR spec, built from source with `../.copr/Makefile`, with its own [README](copr/README.md). |
+| [`docker/`](docker/README.md) | Run the released Debian package in a local desktop container. |
 | `apps/` | The six per-app launcher entries (Notes, Reminders, Calendar, Contacts, Drive, Photos). |
 | `*.desktop.in`, `*.metainfo.xml` | The main launcher entry and the AppStream data software centres show. |
 | `*.search-provider.ini`, `*.SearchProvider.service`, `*.krunner.desktop` | Results in GNOME Shell and KRunner search. |
