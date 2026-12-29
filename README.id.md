@@ -6,7 +6,7 @@
 
 <p align="center"><strong>iCloud iPhone Anda di Windows, Linux dan Android.</strong><br>Catatan, Pengingat, Kalender, Kontak, iCloud Drive dan Foto iCloud sebagai aplikasi native, tersimpan di perangkat Anda dan tersinkron dua arah dengan iPhone, iPad dan Mac.</p>
 
-<p align="center"><strong>English</strong> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <strong>Bahasa Indonesia</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <strong>Bahasa Indonesia</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
 
 <p align="center">
   <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Dibuat dengan Rust"></a>

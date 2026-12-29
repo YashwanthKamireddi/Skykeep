@@ -6,7 +6,7 @@
 
 <p align="center"><strong>你 iPhone 上的 iCloud，現在也在 Windows、Linux 和 Android 上。</strong><br>備忘錄、提醒事項、行事曆、聯絡人、iCloud 雲碟和照片，都是原生 App，資料保存在你的裝置上，並與 iPhone、iPad 和 Mac 雙向同步。</p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong></p>
 
 <p align="center">
   <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="以 Rust 打造"></a>

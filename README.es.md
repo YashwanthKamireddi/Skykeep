@@ -6,7 +6,7 @@
 
 <p align="center"><strong>El iCloud de tu iPhone, en Windows, Linux y Android.</strong><br>Notas, Recordatorios, Calendario, Contactos, iCloud Drive y Fotos como apps nativas, guardadas en tu dispositivo y sincronizadas en ambos sentidos con tu iPhone, iPad y Mac.</p>
 
-<p align="center"><a href="README.md">English</a> · <strong>Español</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
+<p align="center"><a href="README.md">English</a> · <strong>Español</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
 
 <p align="center">
   <a href="ARCHITECTURE.md"><img src="https://img.shields.io/badge/built_with-Rust-2f9bff?style=flat-square&labelColor=1c1c1e&color=2f9bff&logo=rust&logoColor=white" alt="Hecho con Rust"></a>
