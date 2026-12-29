@@ -79,17 +79,17 @@ The whole library, every photo at full size.
 
 ## Around them
 
-- **Real folders.** iCloud Drive and Photos appear in File Explorer and Linux file managers, and saves from Word, Excel, Obsidian or KeePass go into the same iCloud file.
+- **Real folders.** iCloud Drive and Photos appear in File Explorer and Linux file managers, and saves from Word, Excel, Obsidian or KeePass go into the same iCloud file. Files come down as you open them, or keep all of Drive on your computer with one switch.
 - **Always in sync.** Changes arrive over Apple's own push channel, your edits show at once, and they're sent in order when you're back online.
 - **Your iCloud, backed up.** Every original photo and video, and all of iCloud Drive, copied to a folder or drive you choose and kept current. Then free up iCloud space: only what is safely in the backup goes.
 - **One search.** Find anything across every app at once.
 - **Alerts without a window open.** Reminder and event alerts ring from the tray, as your phone's would (on GNOME, with a tray extension).
 - **Send to iPhone.** Right-click a file: a photo lands in Photos on your phone, anything else in Files.
-- **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts.
+- **Scriptable.** A [`skykeep` command](docs/cli.md) for launchers, status bars and scripts, and your iCloud Reminders in Thunderbird and other CalDAV apps on the same computer.
 
 ## Works with your AI app, if you want it to
 
-Ask Claude, Codex, Cursor, Gemini CLI, VS Code or LM Studio "what's on this week?", "add firewood to Cabin Weekend" or "find my note about the lake", and it works with your own Notes, Reminders, Calendar and Contacts. It can also find files in your Drive, read the text ones, and find photos by date, name or album. There it only looks: it changes nothing, and never sees the pictures.
+Ask Claude, Codex, Cursor, Gemini CLI, VS Code or LM Studio "what's on this week?", "add firewood to Cabin Weekend", "move the dentist to Friday" or "find my note about the lake", and it works with your own Notes, Reminders, Calendar and Contacts. It can also find files in your Drive, read the text ones, and find photos by date, name or album. There it only looks: it changes nothing, and never sees the pictures.
 
 <p align="center"><a href="docs/media/connections-light.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/connections-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/connections-light.webp"><img src="docs/media/connections-light.webp" width="640" alt="Skykeep asking before a change: Claude wants to add 3 reminders to Cabin Weekend, with Deny and Allow"></picture></a></p>
 
@@ -112,7 +112,7 @@ All six in one app, with search across everything, home screen widgets, and aler
 
 ## Privacy and security
 
-Skykeep runs only on your devices and talks only to Apple, plus any calendar or contact servers you add and GitHub for its own updates. There are no Skykeep servers, accounts or analytics. You sign in exactly as on icloud.com, your session stays in your system keyring, and every release is built in the open by GitHub Actions. More in the [FAQ](docs/faq.md#is-skykeep-safe-to-use-with-my-apple-account), [PRIVACY.md](PRIVACY.md) and [SECURITY.md](.github/SECURITY.md).
+Skykeep runs only on your devices and talks only to Apple, plus any calendar or contact servers you add and GitHub for its own updates. There are no Skykeep servers, accounts or analytics. You sign in exactly as on icloud.com, your password is never sent, not even to Apple, and stays with your session in your system keyring, or isn't kept at all if you prefer. Every release is built in the open by GitHub Actions. More in the [FAQ](docs/faq.md#is-skykeep-safe-to-use-with-my-apple-account), [PRIVACY.md](PRIVACY.md) and [SECURITY.md](.github/SECURITY.md).
 
 ## How it's built
 
