@@ -560,6 +560,7 @@
     "linkPlaceholder": "Type or paste a link",
     "linkText": "Text",
     "linkTextPlaceholder": "Text to show (optional)",
+    "linkToSection": "Link to Section",
     "linkWrong": "That isn’t a link Notes can open. Try a web or email address.",
     "opening": "Opening",
     "openInDefaultApp": "Open in Default App",

@@ -1096,7 +1096,23 @@ fn rewrite_for_save(
         })?,
         _ => body.to_string(),
     };
-    let their_runs = crate::ckdocument::runs_from_base64(encoded);
+    // A section's id is no part of how the text is set: kept apart here, and laid on last.
+    let sections = runs.map_or_else(Vec::new, |runs| {
+        if target == body {
+            crate::ckdocument::sections_of(&target, runs)
+        } else {
+            crate::ckdocument::sections_of(
+                &target,
+                &crate::ckdocument::carry_runs(body, runs, &target),
+            )
+        }
+    });
+    let with_sections = |doc: String| crate::ckdocument::put_sections(&doc, &sections);
+    let runs = runs.map(crate::ckdocument::without_sections);
+    let base_runs = base_runs.map(crate::ckdocument::without_sections);
+    let (runs, base_runs) = (runs.as_deref(), base_runs.as_deref());
+    let their_runs =
+        crate::ckdocument::without_sections(&crate::ckdocument::runs_from_base64(encoded));
     let wanted = runs.map(|runs| {
         let laid = if target == body {
             runs.to_vec()
@@ -1120,6 +1136,7 @@ fn rewrite_for_save(
         && wanted
             .as_deref()
             .is_none_or(|w| same_formatting(theirs, w, &their_runs))
+        && with_sections(encoded.to_string()).is_none_or(|doc| doc == encoded)
     {
         return Ok(None);
     }
@@ -1139,6 +1156,7 @@ fn rewrite_for_save(
             _ => crate::ckdocument::replace_rich_in_base64(encoded, &target, wanted),
         },
     }
+    .and_then(with_sections)
     .ok_or_else(|| {
         Error::Refused(
             "Skykeep can’t safely save changes to this note yet, so nothing was changed. Editing it on an Apple device is safe."
@@ -1200,6 +1218,7 @@ pub fn canonical_runs(
             link: own.link.clone().filter(|l| !l.is_empty()),
             attachment: own.attachment.clone(),
             emphasis: own.emphasis,
+            section: None,
         };
         match out.last_mut() {
             Some(last)
@@ -2151,6 +2170,80 @@ mod tests {
                 || (0..before.len()).filter(|&i| before[i] != old[i]).count() > 1,
             "the old path rewrote only the edited run; this test would not catch the bug"
         );
+    }
+
+    /// A link to a section holds only while the heading keeps its id: read from Apple's
+    /// document, kept by an edit elsewhere in the note, and written when a heading linked to
+    /// for the first time is given one — with nothing else of the note changed by it.
+    #[test]
+    fn a_heading_keeps_the_id_a_link_names() {
+        use crate::ckdocument::{put_sections, runs_from_base64, sections_of, without_sections};
+        let text = "Plan\nintro\nBudget\nrent\n";
+        let head = |length, style| Run {
+            length,
+            style: Some(style),
+            ..Run::default()
+        };
+        let styled = [head(5, 0), plain(6), head(7, 1), plain(5)];
+        let doc =
+            crate::ckdocument::add_merge_records_for_test(&crate::ckdocument::text_to_base64(text));
+        let doc = crate::ckdocument::replace_rich_in_base64(&doc, text, &styled).expect("styled");
+        let budget = uuid::Uuid::from_u128(0x1111);
+        let apples = put_sections(&doc, &[(11, budget)]).expect("given an id");
+        let apple = runs_from_base64(&apples);
+        assert_eq!(sections_of(text, &apple), [(11, budget)]);
+        assert!(same_formatting(text, &apple, &styled));
+
+        // Typing under it, from an editor that knows the id and from one that does not.
+        let typed = "Plan\nintro\nBudget\nrent 40\n";
+        for section in [apple[2].section.clone(), None] {
+            let mut mine = apple.clone();
+            mine[2].section = section;
+            mine[3].length += 3;
+            let (_, written) =
+                rewrite_for_save(&apples, text, Some(text), typed, Some(&mine), Some(&apple))
+                    .unwrap()
+                    .expect("a change");
+            assert_eq!(
+                sections_of(typed, &runs_from_base64(&written)),
+                [(11, budget)]
+            );
+        }
+
+        // The title linked to for the first time, while a line above Budget grew elsewhere.
+        let theirs = "Plan\nintro more\nBudget\nrent\n";
+        let elsewhere = crate::ckdocument::replace_text_in_base64(&apples, theirs).unwrap();
+        let plan = uuid::Uuid::from_u128(0x2222);
+        let mut mine = apple.clone();
+        mine[0].section = Some(plan.to_string());
+        let (kept, written) = rewrite_for_save(
+            &elsewhere,
+            theirs,
+            Some(text),
+            text,
+            Some(&mine),
+            Some(&apple),
+        )
+        .unwrap()
+        .expect("a change");
+        assert_eq!(kept, theirs);
+        let after = runs_from_base64(&written);
+        assert_eq!(sections_of(theirs, &after), [(0, plan), (16, budget)]);
+        assert_eq!(
+            without_sections(&after),
+            without_sections(&runs_from_base64(&elsewhere))
+        );
+        // Again, with nothing left to change: nothing is written.
+        assert!(rewrite_for_save(
+            &written,
+            theirs,
+            Some(theirs),
+            theirs,
+            Some(&after),
+            Some(&after)
+        )
+        .unwrap()
+        .is_none());
     }
 
     /// A note with text pasted from Windows in it, as Apple holds one: a phone's document with

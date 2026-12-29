@@ -26,7 +26,7 @@ import { carryRuns, runsFit, sameFormatting } from "./notes/rich";
 import { NoteEditor, PICTURE_KEPT_EVENT, refreshTables, type EditorHandle, type EditorStatus } from "./notes/NoteEditor";
 import { FormatPanel } from "./notes/FormatPanel";
 import { NotePicture } from "./notes/NotePicture";
-import { OPEN_NOTE_EVENT } from "./notes/links";
+import { OPEN_NOTE_EVENT, type NoteLink } from "./notes/links";
 import { useReveal } from "../lib/reveal";
 import { Arriving } from "../components/EmptyState";
 import { useArriving, useRevision } from "../lib/sync";
@@ -812,7 +812,10 @@ export function NotesView() {
   // A link to another note, followed: that note opened — from All iCloud when the folder in
   // front does not hold it — or, when it is not in this account's notes, said so.
   const following = useRef<string | null>(null);
-  const follow = (guid: string) => {
+  // The section a link names, for the note it is in: a new one each time a link is followed.
+  const [section, setSection] = useState<{ note: string; id: string } | null>(null);
+  const follow = (guid: string, to: string | null = null) => {
+    setSection(to ? { note: guid, id: to } : null);
     if (notes.some((n) => n.guid === guid)) {
       setOpenGuid(guid);
       setDetail(true);
@@ -827,7 +830,10 @@ export function NotesView() {
     followRef.current = follow;
   });
   useEffect(() => {
-    const on = (e: Event) => followRef.current((e as CustomEvent<string>).detail);
+    const on = (e: Event) => {
+      const { note, section: to } = (e as CustomEvent<NoteLink>).detail;
+      followRef.current(note, to);
+    };
     window.addEventListener(OPEN_NOTE_EVENT, on);
     return () => window.removeEventListener(OPEN_NOTE_EVENT, on);
   }, []);
@@ -2522,6 +2528,7 @@ export function NotesView() {
               onPastePictures={pastePictures}
               found={composing ? undefined : foundWords}
               noteGuid={composing ? null : open?.guid}
+              section={!composing && section?.note === open?.guid ? section : null}
             />
           </div>
           {attaching && (

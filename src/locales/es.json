@@ -560,6 +560,7 @@
     "linkPlaceholder": "Escribe o pega un enlace",
     "linkText": "Texto",
     "linkTextPlaceholder": "Texto que se mostrará (opcional)",
+    "linkToSection": "Enlazar a una sección",
     "linkWrong": "Ese no es un enlace que Notas pueda abrir. Prueba con una dirección web o de correo electrónico.",
     "opening": "Abriendo",
     "openInDefaultApp": "Abrir en la app predeterminada",
