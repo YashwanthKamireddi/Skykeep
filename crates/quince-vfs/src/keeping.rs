@@ -9,8 +9,8 @@
 //! fetches ([`Holds`]): the Linux folder's cache (fuse.rs), File Explorer's files (cloud_keep.rs).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 const GIB: u64 = 1 << 30;
 
@@ -22,8 +22,28 @@ const AT_ONCE: usize = 3;
 /// left for the next try.
 const IN_A_ROW: u32 = 5;
 
-/// How long before what could not be done is tried again.
+/// How long before what could not be done is tried again, and the most that grows to: a file
+/// Apple never gives must not have everything listed every few minutes for good.
 const RETRY: Duration = Duration::from_secs(5 * 60);
+const RETRY_MOST: Duration = Duration::from_secs(40 * 60);
+
+/// A pass asked for by a look at a folder waits this many times as long as the last listing took
+/// (at most [`REST_MOST`]): browsing a very large Drive never keeps a core busy listing it.
+const REST: u32 = 20;
+const REST_MOST: Duration = Duration::from_secs(60);
+
+/// Whether the connection is one to fetch everything over: not a phone's hotspot. The app's to
+/// say; yes until it does.
+static UNMETERED: OnceLock<fn() -> bool> = OnceLock::new();
+
+/// Tell keeping how to ask whether the connection is unmetered.
+pub fn set_unmetered(ask: fn() -> bool) {
+    let _ = UNMETERED.set(ask);
+}
+
+fn unmetered() -> bool {
+    UNMETERED.get().is_none_or(|ask| ask())
+}
 
 /// The room always left on the disk: the smaller of a tenth of it and 10 GB.
 #[must_use]
@@ -35,7 +55,7 @@ pub fn floor(total: u64) -> u64 {
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
-    /// Still finding out what there is to keep.
+    /// Still finding out what there is to keep: `files` may not be all of them.
     pub listing: bool,
     pub files: u64,
     pub bytes: u64,
@@ -45,6 +65,8 @@ pub struct Progress {
     pub failed: u64,
     /// Stopped short of filling the disk: how many bytes more it needs.
     pub short: Option<u64>,
+    /// Held back until the connection is not a metered one.
+    pub metered: bool,
 }
 
 /// A file to keep: whether it is whole on this computer already.
@@ -69,12 +91,23 @@ pub trait Holds: Sync {
     fn fetch(&self, file: &Self::File) -> Result<(), String>;
     /// The disk's free and total bytes; `None` when it cannot be asked.
     fn space(&self) -> Option<(u64, u64)>;
+    /// Whether fetching waits for an unmetered connection: all of iCloud Drive does, a folder
+    /// the person picked does not.
+    fn waits_for_unmetered(&self) -> bool {
+        true
+    }
+    /// A pass has fetched what it could of `files`.
+    fn fetched(&self, _files: &[Held<Self::File>]) {}
 }
 
 #[derive(Default)]
 struct State {
     running: bool,
     again: bool,
+    /// Asked for by the person: not held back by the rest between passes.
+    now: bool,
+    /// The rest after the last pass ends then.
+    rested: Option<Instant>,
     stopped: bool,
 }
 
@@ -84,18 +117,36 @@ pub struct Runner {
     state: Mutex<State>,
     wake: Condvar,
     progress: Mutex<Progress>,
+    /// Where among the missing files the next pass starts: past ones that kept failing, so they
+    /// never hold up the files after them.
+    from: AtomicUsize,
+    /// How long the last listing took.
+    listing: Mutex<Duration>,
+    /// Passes in a row that left something to fetch.
+    tried: AtomicU32,
 }
 
 impl Runner {
-    /// A pass asked for: now, or once more after the one under way. `pass` answers whether
-    /// everything is kept; until it does, it is tried again every few minutes.
+    /// A pass asked for by the person: now, or once more after the one under way. `pass` answers
+    /// whether everything is kept; until it does, it is tried again later.
     pub fn ask(self: &Arc<Self>, pass: impl Fn(&Runner) -> bool + Send + 'static) {
+        self.run(true, pass);
+    }
+
+    /// A pass because something may have changed (a folder looked at, Apple's change feed): as
+    /// [`Self::ask`], after a rest in keeping with how long listing takes.
+    pub fn look_again(self: &Arc<Self>, pass: impl Fn(&Runner) -> bool + Send + 'static) {
+        self.run(false, pass);
+    }
+
+    fn run(self: &Arc<Self>, now: bool, pass: impl Fn(&Runner) -> bool + Send + 'static) {
         {
             let mut s = self.state();
             if s.stopped {
                 return;
             }
             s.again = true;
+            s.now |= now;
             if s.running {
                 self.wake.notify_all();
                 return;
@@ -105,23 +156,12 @@ impl Runner {
         let me = Arc::clone(self);
         let started = std::thread::Builder::new()
             .name("quince:keeping".into())
-            .spawn(move || loop {
-                me.state().again = false;
-                let whole = pass(&me);
-                let mut s = me.state();
-                if !s.again && !s.stopped && !whole {
-                    s = me
-                        .wake
-                        .wait_timeout_while(s, RETRY, |s| !s.again && !s.stopped)
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .0;
-                } else if !s.again {
-                    s.running = false;
-                    return;
-                }
-                if s.stopped {
-                    s.running = false;
-                    return;
+            .spawn(move || {
+                while me.rest() {
+                    let whole = pass(&me);
+                    if !me.more(whole) {
+                        break;
+                    }
                 }
             });
         if started.is_err() {
@@ -129,10 +169,82 @@ impl Runner {
         }
     }
 
+    /// The rest since the last pass waited out, unless the person asks. False when the folder
+    /// is gone.
+    fn rest(&self) -> bool {
+        let mut s = self.state();
+        while let Some(left) = s
+            .rested
+            .and_then(|until| until.checked_duration_since(Instant::now()))
+            .filter(|left| !s.now && !s.stopped && !left.is_zero())
+        {
+            s = self
+                .wake
+                .wait_timeout(s, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        s.again = false;
+        s.now = false;
+        if s.stopped {
+            s.running = false;
+        }
+        !s.stopped
+    }
+
+    /// Whether to go round again after a pass: at once when asked meanwhile, or, with something
+    /// still to fetch, later. False when the thread is to end.
+    fn more(&self, whole: bool) -> bool {
+        let listing = *self.listing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut s = self.state();
+        s.rested = Some(Instant::now() + (listing * REST).min(REST_MOST));
+        if !whole && !s.again {
+            let wait = RETRY
+                .saturating_mul(1 << self.tried.fetch_add(1, Ordering::SeqCst).min(3))
+                .min(RETRY_MOST);
+            s = self.pause(s, wait);
+            // Listed again only once there is a connection to fetch over.
+            while !s.again && !s.stopped && self.progress().metered && !unmetered() {
+                s = self.pause(s, RETRY);
+            }
+            if !s.again {
+                return !s.stopped || self.ended(s);
+            }
+        }
+        self.tried.store(0, Ordering::SeqCst);
+        if s.again && !s.stopped {
+            return true;
+        }
+        self.ended(s)
+    }
+
+    fn pause<'a>(
+        &self,
+        s: std::sync::MutexGuard<'a, State>,
+        wait: Duration,
+    ) -> std::sync::MutexGuard<'a, State> {
+        self.wake
+            .wait_timeout_while(s, wait, |s| !s.again && !s.stopped)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0
+    }
+
+    /// The thread is ending: always false, for [`Self::more`] to answer.
+    fn ended(&self, mut s: std::sync::MutexGuard<'_, State>) -> bool {
+        s.running = false;
+        false
+    }
+
     /// The folder is gone: a pass under way ends after the files it is fetching.
     pub fn stop(&self) {
         self.state().stopped = true;
         self.wake.notify_all();
+    }
+
+    /// Whether the folder is gone.
+    #[must_use]
+    pub fn stopped(&self) -> bool {
+        self.state().stopped
     }
 
     #[must_use]
@@ -154,8 +266,15 @@ impl Runner {
     /// One pass over what `holds` keeps. Answers whether all of it is here.
     pub fn pass<H: Holds>(&self, holds: &H) -> bool {
         self.say(|p| p.listing = true);
+        let began = Instant::now();
         let (files, listed) = holds.list();
-        let (mut done, mut missing) = (Progress::default(), Vec::new());
+        *self.listing.lock().unwrap_or_else(PoisonError::into_inner) = began.elapsed();
+        // Never said to be all here while a folder's files are not known.
+        let mut done = Progress {
+            listing: !listed,
+            ..Progress::default()
+        };
+        let mut missing = Vec::new();
         for f in &files {
             done.files += 1;
             done.bytes += f.size;
@@ -167,6 +286,8 @@ impl Runner {
             }
         }
         self.say(|p| *p = done);
+        let from = self.from.swap(0, Ordering::SeqCst) % missing.len().max(1);
+        missing.rotate_left(from);
 
         let (next, in_a_row, halt) = (
             AtomicUsize::new(0),
@@ -178,7 +299,12 @@ impl Runner {
         std::thread::scope(|s| {
             for _ in 0..AT_ONCE.min(missing.len()) {
                 s.spawn(|| loop {
-                    if halt.load(Ordering::SeqCst) || self.state().stopped {
+                    if halt.load(Ordering::SeqCst) || self.stopped() {
+                        return;
+                    }
+                    if holds.waits_for_unmetered() && !unmetered() {
+                        halt.store(true, Ordering::SeqCst);
+                        self.say(|p| p.metered = true);
                         return;
                     }
                     let Some(f) = missing.get(next.fetch_add(1, Ordering::SeqCst)) else {
@@ -220,11 +346,17 @@ impl Runner {
                                 p.done_bytes += f.size;
                             });
                         }
+                        // Let go of while it came down: no failure.
+                        Err(_) if self.stopped() || !holds.wanted(&f.file) => {}
                         Err(e) => {
                             crate::note(&format!("a file to keep on this computer: {e}"));
                             self.say(|p| p.failed += 1);
                             if in_a_row.fetch_add(1, Ordering::SeqCst) + 1 >= IN_A_ROW {
                                 halt.store(true, Ordering::SeqCst);
+                                // What came down is no longer among the missing next time.
+                                let failed = usize::try_from(self.progress().failed);
+                                self.from
+                                    .store(from + failed.unwrap_or(0), Ordering::SeqCst);
                             }
                         }
                     }
@@ -233,6 +365,7 @@ impl Runner {
                 });
             }
         });
+        holds.fetched(&files);
         let p = self.progress();
         listed && p.failed == 0 && !halt.load(Ordering::SeqCst)
     }
@@ -306,6 +439,19 @@ mod tests {
         let p = runner.progress();
         assert_eq!((p.done_files, p.short), (4, None));
         assert_eq!(disk.here.lock().unwrap().len(), 4, "none fetched twice");
+    }
+
+    /// Files Apple never gives, side by side, hold up none of those after them.
+    #[test]
+    fn files_that_always_fail_hold_up_none_after_them() {
+        let (runner, disk) = (Runner::default(), Disk::new(90, &[1; 12]));
+        disk.refuses.lock().unwrap().extend(0..6);
+        for _ in 0..4 {
+            assert!(!runner.pass(&disk));
+        }
+        let mut here = disk.here.lock().unwrap().clone();
+        here.sort_unstable();
+        assert_eq!(here, (6..12).collect::<Vec<_>>());
     }
 
     /// One file Apple will not give holds up no other, and is counted and tried again.

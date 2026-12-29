@@ -205,7 +205,9 @@ impl CloudFolder {
     /// ones here stay until the disk needs the room).
     pub fn keep_all(&self, on: bool) {
         self.keep_all.store(on, std::sync::atomic::Ordering::SeqCst);
-        self.settle();
+        if let Some(all) = self.all_here() {
+            self.keeping.ask(move |runner| runner.pass(&all));
+        }
     }
 
     #[must_use]
@@ -221,17 +223,23 @@ impl CloudFolder {
 
     /// What is kept looked over again: something changed at Apple.
     pub fn settle(&self) {
+        if let Some(all) = self.all_here() {
+            self.keeping.look_again(move |runner| runner.pass(&all));
+        }
+    }
+
+    /// All of the folder, for a pass of keeping; `None` while it is not kept.
+    fn all_here(&self) -> Option<crate::cloud_keep::AllHere> {
         if !self.keeps_all() {
-            return;
+            return None;
         }
         // SAFETY: the provider lives as long as this folder; what is taken from it is its own.
         let filler = Filler::of(unsafe { &*self.provider });
-        let all = crate::cloud_keep::AllHere {
+        Some(crate::cloud_keep::AllHere {
             filler,
             root: self.root.clone(),
             on: Arc::clone(&self.keep_all),
-        };
-        self.keeping.ask(move |runner| runner.pass(&all));
+        })
     }
 
     /// Every folder Explorer has listed brought up to date: for a tree made of views (Photos'
@@ -297,6 +305,9 @@ impl CloudFolder {
         }
         shown.insert(folder.to_string(), print);
         drop(shown);
+        // Something left as it was (a file open in Word, held by an antivirus, still settling):
+        // the same listing brings it up to date next time, rather than reading as shown.
+        let mut left = false;
         let mut here: HashMap<String, PathBuf> = HashMap::new();
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             if let Some(item) = identity_of(&entry.path()) {
@@ -328,13 +339,14 @@ impl CloudFolder {
                         CfCreatePlaceholders(&long_path(&dir), &mut one, CF_CREATE_FLAG_NONE, None)
                     };
                     if let Err(e) = created {
+                        left = true;
                         crate::note_about(
                             &format!("an item could not be added to a folder: {e}"),
                             &format!("{name} in {}", dir.display()),
                         );
                     }
                 }
-                None => {}
+                None => left |= settling,
                 Some(path) if in_sync(path) => {
                     let mut path = path.clone();
                     if path != want
@@ -350,7 +362,8 @@ impl CloudFolder {
                     let known = identity_of(&path);
                     if known.is_some_and(|k| k.etag != item.etag || k.size != item.size) {
                         if let Err(e) = renew(&path, item) {
-                            // Open in a program now: brought up to date on the next change.
+                            // Open in a program now: brought up to date the next time round.
+                            left = true;
                             crate::note_about(
                                 &format!("an item not yet updated: {e}"),
                                 &path.display().to_string(),
@@ -367,9 +380,9 @@ impl CloudFolder {
             // ago and the listing is behind (#593).
             if !at_apple.contains(id.as_str()) && in_sync(path) && !wrote.just_sent(id) {
                 if !path.is_dir() {
-                    let _ = std::fs::remove_file(path);
+                    left |= std::fs::remove_file(path).is_err();
                 } else if all_in_sync(path) {
-                    let _ = std::fs::remove_dir_all(path);
+                    left |= std::fs::remove_dir_all(path).is_err();
                 } else {
                     // A folder's own in-sync mark says nothing of what is in it: a file made in
                     // it and not sent yet is a plain file that exists nowhere else. The folder
@@ -380,6 +393,13 @@ impl CloudFolder {
                     );
                 }
             }
+        }
+        if left {
+            provider
+                .shown
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(folder);
         }
     }
 }
@@ -407,6 +427,18 @@ impl Filler {
             vacated: Arc::clone(&provider.vacated),
             ops: Arc::clone(&provider.ops),
         }
+    }
+
+    /// Whether `dir` is Apple's folder and has not been filled, by this or by a program opening
+    /// it, since Skykeep started.
+    pub(crate) fn unfilled(&self, dir: &Path) -> bool {
+        identity_of(dir).is_some_and(|item| {
+            !self
+                .listed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains_key(&item.drivewsid)
+        })
     }
 
     /// The items of the folder at `dir` that are not in it yet put there, and the folder then
@@ -1380,13 +1412,21 @@ unsafe extern "system" fn on_fetch_placeholders(
             .item
             .as_ref()
             .map_or(ROOT.to_string(), |i| i.drivewsid.clone());
-        provider
-            .listed
+        let listed = Arc::clone(&provider.listed);
+        let new = listed
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(folder, req.path.clone());
+            .insert(folder.clone(), req.path.clone())
+            .is_none();
         rt.spawn(async move {
-            fetch_placeholders(remote.as_ref(), store.as_ref(), &ops, req).await;
+            let filled = fetch_placeholders(remote.as_ref(), store.as_ref(), &ops, req).await;
+            // Not listed after all: never taken for a folder with all its files in it.
+            if !filled && new {
+                listed
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(&folder);
+            }
         });
     });
     if caught.is_err() {
@@ -1399,13 +1439,21 @@ unsafe extern "system" fn on_fetch_placeholders(
 const LIST_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// A folder's items as placeholders, from the library (from Apple first when the folder was
-/// never listed), one per call, the last marking the folder whole.
-async fn fetch_placeholders(remote: &dyn Remote, store: &dyn Store, ops: &Ops, req: Request) {
+/// never listed), one per call, the last marking the folder whole. Answers whether all of them
+/// were handed over.
+async fn fetch_placeholders(
+    remote: &dyn Remote,
+    store: &dyn Store,
+    ops: &Ops,
+    req: Request,
+) -> bool {
     let folder = req
         .item
         .as_ref()
         .map_or(ROOT.to_string(), |i| i.drivewsid.clone());
-    let items = match store.children(&folder) {
+    // The library may be busy: waited for off the runtime's own turn, where a wait panics.
+    let known = tokio::task::block_in_place(|| store.children(&folder));
+    let items = match known {
         Some(items) => items,
         // Bounded, as on Linux (fuse.rs): Windows gives up on a request after a minute, and an
         // answer that never comes left the folder failing with nothing said.
@@ -1430,7 +1478,7 @@ async fn fetch_placeholders(remote: &dyn Remote, store: &dyn Store, ops: &Ops, r
                         &folder,
                     );
                 }
-                return;
+                return false;
             }
         },
     };
@@ -1442,7 +1490,7 @@ async fn fetch_placeholders(remote: &dyn Remote, store: &dyn Store, ops: &Ops, r
     let named = named_on(&items, Names::Windows);
     if named.is_empty() {
         mark_whole(&req, 0, &folder);
-        return;
+        return true;
     }
     // What Windows has taken so far for this request: the count a folder is marked whole at.
     let mut done: i64 = 0;
@@ -1461,7 +1509,7 @@ async fn fetch_placeholders(remote: &dyn Remote, store: &dyn Store, ops: &Ops, r
             .map(|(name, item)| Placeholder::of(name, item, listed_size(item)))
             .collect();
         if send(&req, &made, &mut done, last_batch(b), &folder).is_err() {
-            return;
+            return false;
         }
     }
     let last = packages.len().saturating_sub(1);
@@ -1469,9 +1517,10 @@ async fn fetch_placeholders(remote: &dyn Remote, store: &dyn Store, ops: &Ops, r
         let size = placeholder_size(remote, &item).await;
         let one = [Placeholder::of(&name, &item, size)];
         if send(&req, &one, &mut done, i == last, &folder).is_err() {
-            return;
+            return false;
         }
     }
+    true
 }
 
 /// Windows took a request back: the program listing the folder went away, or the folder was

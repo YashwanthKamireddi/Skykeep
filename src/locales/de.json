@@ -165,6 +165,7 @@
     "keepAll": "Alle Dateien auf diesem Computer behalten",
     "keepAllChecking": "Wird geprüft …",
     "keepAllDownloading": "{done} von {total} geladen",
+    "keepAllMetered": "Bei getakteter Verbindung angehalten",
     "keepAllShort": "{size} mehr freier Speicher nötig",
     "keepAllFailedOne": "{count} Datei konnte noch nicht geladen werden",
     "keepAllFailedMany": "{count} Dateien konnten noch nicht geladen werden",

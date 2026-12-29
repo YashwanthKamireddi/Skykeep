@@ -165,6 +165,7 @@
     "keepAll": "Simpan Semua File di Komputer Ini",
     "keepAllChecking": "Memeriksa apa yang perlu diunduh…",
     "keepAllDownloading": "{done} dari {total} diunduh",
+    "keepAllMetered": "Dijeda pada koneksi berbayar per data",
     "keepAllShort": "Perlu {size} ruang kosong lagi",
     "keepAllFailedOne": "{count} file belum dapat diunduh",
     "keepAllFailedMany": "{count} file belum dapat diunduh",

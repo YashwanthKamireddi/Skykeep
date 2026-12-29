@@ -1451,6 +1451,11 @@ impl Client {
         if away(&validated) && away(&logged_in) {
             return Err(logged_in);
         }
+        // With no password kept there is no signing back in: the session ends only when Apple
+        // refuses it, never because the network went between the two questions.
+        if away(&logged_in) && self.kept_password().is_none() {
+            return Err(logged_in);
+        }
         self.sign_back_in().await
     }
 
@@ -1601,8 +1606,11 @@ impl Client {
     /// stays as it is either way.
     pub fn remember_password_choice(&mut self, remember: bool) -> Result<()> {
         if !remember {
-            if self.session.password_kept {
-                self.store.forget_password()?;
+            // Erased whether or not one is known of: a keyring locked at launch holds one this
+            // session was never told about. Only one known to be kept makes a refusal an error.
+            match self.store.forget_password() {
+                Err(e) if self.session.password_kept => return Err(e),
+                _ => {}
             }
             self.session.password = None;
             self.session.password_kept = false;

@@ -217,8 +217,8 @@ export function toDoc(text: string, runs: Run[] | null): PMNode {
       inline.push(schema.text(text.slice(i, j), fits ? marksOf(units[i]) : []));
       i = j;
     }
-    // Which section a line is, its first character says, as Notes has it.
-    const id = own && isSection(own.style) ? (units[start]?.section ?? null) : null;
+    // Which section a line is, its first character says, as Notes has it; a blank line is none.
+    const id = end > start && own && isSection(own.style) ? (units[start]?.section ?? null) : null;
     const section = id && !sections.has(id) ? id : null;
     if (section) sections.add(section);
     paragraphs.push(
@@ -259,7 +259,7 @@ export function fromDoc(doc: PMNode): { text: string; runs: Run[] } {
     else runs.push({ ...run, length: piece.length });
   };
   doc.forEach((para, _offset, index) => {
-    const id = isSection(para.attrs.style) ? (para.attrs.section as string | null) : null;
+    const id = para.content.size > 0 && isSection(para.attrs.style) ? (para.attrs.section as string | null) : null;
     const section = id && !sections.has(id) ? id : null;
     if (section) sections.add(section);
     const p = {

@@ -26,9 +26,9 @@ impl Holds for AllHere {
     type File = PathBuf;
 
     /// Every file in every folder. One no program has opened yet reads as empty to Skykeep, and
-    /// how Windows marks one differs with how it was made: so a folder that reads as empty is
-    /// filled from what Apple has in it before it is believed. Believed at once, all of it was
-    /// "kept" with nothing there.
+    /// how Windows marks one differs with how it was made; one Skykeep was stopped while filling
+    /// holds only part of its files. So each folder is filled from what Apple has in it, once a
+    /// run, before it is believed: believed at once, all of it was "kept" with nothing there.
     fn list(&self) -> (Vec<Held<PathBuf>>, bool) {
         let (mut files, mut whole) = (Vec::new(), true);
         let mut folders = vec![self.root.clone()];
@@ -37,8 +37,7 @@ impl Holds for AllHere {
                 return (Vec::new(), true);
             }
             let is_root = folder == self.root;
-            let mut found = entries_of(&folder);
-            if is_root || found.as_ref().is_ok_and(Vec::is_empty) {
+            if is_root || self.filler.unfilled(&folder) {
                 if let Err(e) = self.filler.fill(&folder, is_root) {
                     crate::note_about(
                         &format!("a folder to keep on this PC: {e}"),
@@ -46,9 +45,8 @@ impl Holds for AllHere {
                     );
                     whole = false;
                 }
-                found = entries_of(&folder);
             }
-            let Ok(found) = found else {
+            let Ok(found) = entries_of(&folder) else {
                 whole = false;
                 continue;
             };

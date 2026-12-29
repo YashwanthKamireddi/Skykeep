@@ -983,6 +983,9 @@ pub fn run(context: fn() -> tauri::Context<tauri::Wry>) {
                 updates::this_install(app.handle()),
                 &updates::load_prefs(app.handle()),
             ));
+            quince_vfs::keeping::set_unmetered(updates::unmetered);
+            #[cfg(target_os = "linux")]
+            updates::watch_metered();
             updates::spawn(app.handle().clone());
             // A photo cache past what this computer can spare now — the disk filled since —
             // is brought back under its budget first thing.

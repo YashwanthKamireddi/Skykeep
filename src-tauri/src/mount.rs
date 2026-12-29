@@ -1310,7 +1310,12 @@ fn try_up(app: &AppHandle, which: Which) -> bool {
 /// made in the folders and not yet at Apple (quince_vfs::ops), read from what they wrote down,
 /// which is current whether or not a folder is up: Linux keeps them beside the files written,
 /// Windows in the folder's sending place.
-pub fn unsent_files(data_dir: &std::path::Path) -> usize {
+///
+/// `on_the_way`: only those that will go, what an update waits for. On Windows a file that never
+/// will (put in a Photos view, refused for good) is counted only for leaving the account.
+pub fn unsent_files(data_dir: &std::path::Path, on_the_way: bool) -> usize {
+    #[cfg(not(windows))]
+    let _ = on_the_way;
     let journal = |name: &str| {
         let dir = data_dir.join(name);
         if !dir.exists() {
@@ -1348,7 +1353,7 @@ pub fn unsent_files(data_dir: &std::path::Path) -> usize {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .map(|(_, at, _)| quince_vfs::unsent(at))
+            .map(|(_, at, _)| quince_vfs::unsent(at, on_the_way))
             .sum::<usize>();
     drive.unwrap_or_else(|| journal("drive-writes")) + journal("photos-folder-writes") + changes
 }

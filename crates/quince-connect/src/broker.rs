@@ -351,15 +351,15 @@ impl<H: Host> Drop for Reserved<'_, H> {
 
 /// Changes counted toward a connection's limit before they are made, so requests made at once
 /// can't each find room under it: given back unless the change was made.
-struct Counted<'a, H: Host> {
-    broker: &'a Broker<H>,
+struct Counted<H: Host> {
+    broker: Arc<Broker<H>>,
     client: String,
     at: i64,
     n: usize,
     made: bool,
 }
 
-impl<H: Host> Drop for Counted<'_, H> {
+impl<H: Host> Drop for Counted<H> {
     fn drop(&mut self) {
         if !self.made {
             if let Some(s) = lock(&self.broker.state).get_mut(&self.client) {
@@ -513,7 +513,24 @@ impl<H: Host> Broker<H> {
         let (tx, mut rx) = mpsc::channel::<Response>(32);
         let writer = tokio::spawn(async move {
             while let Some(r) = rx.recv().await {
-                if protocol::write_frame(&mut wr, &r).await.is_err() {
+                let sent = match protocol::write_frame(&mut wr, &r).await {
+                    // Too large for the channel, and nothing of it written: said, so the app
+                    // is never left waiting and the channel goes on.
+                    Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                        let error = ToolError::new(
+                            "too_large",
+                            "The answer is too large to send at once.",
+                            "Ask for less, with a lower limit or a narrower search.",
+                        );
+                        let short = Response {
+                            answer: Answer::Failed { error },
+                            ..r
+                        };
+                        protocol::write_frame(&mut wr, &short).await
+                    }
+                    sent => sent,
+                };
+                if sent.is_err() {
                     break;
                 }
             }
@@ -1170,8 +1187,8 @@ impl<H: Host> Broker<H> {
                 .changes
                 .add(at, changes);
         }
-        let mut counted = Counted {
-            broker: self,
+        let counted = Counted {
+            broker: Arc::clone(self),
             client: client.id.clone(),
             at,
             n: changes,
@@ -1245,13 +1262,20 @@ impl<H: Host> Broker<H> {
                 }
             }
         }
-        let value = self
-            .make(client.id.clone(), spec, arguments.clone(), plan, key, at)
-            .await?;
-        counted.made = true;
-        self.host.changed(&[spec.service]);
-        self.host.activity();
-        Ok(value)
+        // On its own task: the app cancelling or closing its channel from here on ends the
+        // request, not the change, which is made, counted and sent as any other.
+        let (me, id, arguments) = (Arc::clone(self), client.id.clone(), arguments.clone());
+        tokio::spawn(async move {
+            // The whole of it here: a move of its flag alone would leave the count behind.
+            let mut counted: Counted<H> = counted;
+            let value = me.make(id, spec, arguments, plan, key, at).await?;
+            counted.made = true;
+            me.host.changed(&[spec.service]);
+            me.host.activity();
+            Ok(value)
+        })
+        .await
+        .map_err(|_| worker_error())?
     }
 
     /// Plan a write on a blocking thread.

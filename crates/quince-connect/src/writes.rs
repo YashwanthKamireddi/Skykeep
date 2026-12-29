@@ -465,14 +465,23 @@ fn changed(changes: &mut Vec<Changed>, field: Field, differs: bool, from: Fact, 
     }
 }
 
-/// An item as the card lists an update: each field from what it is to what it will be, and the
-/// new notes whole.
-fn updated(title: &str, changes: Vec<Changed>, notes: Option<&str>, zone: &TimeZone) -> Item {
-    let full = changes
+/// An item as the card lists an update: each field from what it is to what it will be, and
+/// under it, whole, the new notes and any other new text the card cuts. Nothing is written that
+/// the person can't see before allowing it.
+fn updated(
+    title: &str,
+    changes: Vec<Changed>,
+    texts: &[(Field, Option<&str>)],
+    zone: &TimeZone,
+) -> Item {
+    let whole: Vec<&str> = texts
         .iter()
-        .any(|c| c.field == Field::Notes)
-        .then(|| notes.map(str::to_string))
-        .flatten();
+        .filter(|(field, _)| changes.iter().any(|c| c.field == *field))
+        .filter_map(|(field, text)| text.map(|t| (*field, t)))
+        .filter(|(field, text)| *field == Field::Notes || on_card(text) != *text)
+        .map(|(_, text)| text)
+        .collect();
+    let full = (!whole.is_empty()).then(|| whole.join("\n\n"));
     let detail = changes
         .iter()
         .map(|c| c.english(zone))
@@ -768,7 +777,15 @@ fn reminders_update(library: &Library, args: &Args, zone: &TimeZone) -> Result<P
                 edit: Box::new(was.edit_to(&to)),
             }
         });
-        items.push(updated(&r.title, c, to.notes.as_deref(), zone));
+        items.push(updated(
+            &r.title,
+            c,
+            &[
+                (Field::Title, Some(&to.title)),
+                (Field::Notes, to.notes.as_deref()),
+            ],
+            zone,
+        ));
         before.push(was);
         seen.push(id);
     }
@@ -934,6 +951,9 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
     })?;
     let mut steps = Vec::new();
     let mut items = Vec::new();
+    // Which day of a repeating one it is for: ticked by the person while this waited, it has
+    // moved on, and its next day is not what they are allowing.
+    let mut before = Vec::new();
     // Each list a reminder is in, once, by id and name.
     let mut lists: Vec<(String, String)> = Vec::new();
     // Lists in use only: a reminder in a list turned off is not there for a connection, as
@@ -978,6 +998,7 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
             detail: Some(list),
             full: None,
         });
+        before.push((r.due_at, r.completed_at));
         steps.push(Step::Tick { guid: id, done });
     }
     let action = Action {
@@ -1004,7 +1025,7 @@ fn reminders_complete(library: &Library, args: &Args) -> Result<Plan, ToolError>
         action,
         items,
         consequence: None,
-        before: None,
+        before: serde_json::to_string(&before).ok(),
         steps,
     })
 }
@@ -1242,7 +1263,13 @@ fn calendar_create_event(
         (starts_at, ends_at, times::instant_in(starts_at, zone))
     };
     let calendar_title = visible(&calendar.title);
-    let more: Vec<String> = [&location, &notes].into_iter().flatten().cloned().collect();
+    // The card's own line holds the start of a title only: a longer one is under it, whole.
+    let long = (short(&title) != title).then(|| title.clone());
+    let more: Vec<String> = [&long, &location, &notes]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
     let event = Event {
         guid: new_event_id(&calendar.guid),
         calendar_guid: calendar.guid.clone(),
@@ -1650,13 +1677,23 @@ fn calendar_update_event(
     ];
     let places = calendars_reach(library, &[&was.calendar_guid, &to.calendar_guid])?;
     let same = c.is_empty();
+    let item = updated(
+        &was.title,
+        c,
+        &[
+            (Field::Title, Some(&to.title)),
+            (Field::Location, to.location.as_deref()),
+            (Field::Notes, to.notes.as_deref()),
+        ],
+        zone,
+    );
     Ok(Plan {
         service: CALENDAR,
         verb: Verb::Edit,
         shared: Shared::of(places, false),
         into: None,
         action: event_action(acts, Verb::Edit, scope, &was.title),
-        items: vec![updated(&was.title, c, to.notes.as_deref(), zone)],
+        items: vec![item],
         consequence: one_way(scope, &was, &to).then_some(Consequence::CantUndo),
         before: event_before(&was),
         steps: vec![if same {
@@ -2226,6 +2263,10 @@ fn droppable(l: &Library, op: &Undo, record: &str) -> quince_core::Result<bool> 
     Ok(match op {
         // A reminder's own restore takes a waiting delete back (`reverse`).
         Undo::NoteAppend { .. } | Undo::ReminderDelete { .. } => false,
+        // A tick took the place of one of the person's own still waiting: taken off the outbox,
+        // it would leave neither, and iCloud never told. Only a repeating reminder moved on to
+        // its next day has no opposite to send.
+        Undo::Tick { due_at, .. } => l.reminder(record)?.is_some_and(|r| r.due_at != *due_at),
         Undo::ReminderEdit { was, now } => match l.reminder(record)? {
             Some(r) => {
                 let (to, whole) = ReminderFields::of(&r).put_back(was, now);
@@ -2273,12 +2314,17 @@ fn unchanged_since_made(
     Ok(match op {
         Undo::ReminderCreate { made } => {
             !others
+                && l.subtasks_of(record)?.is_empty()
                 && l.reminder(record)?
                     .is_none_or(|r| ReminderMade::of(&r) == *made)
         }
         Undo::NoteCreate { body } => !others && l.note_body(record)?.is_none_or(|b| b == *body),
         Undo::EventCreate { made } => {
-            !others && l.event(record)?.is_none_or(|e| EventMade::of(&e) == *made)
+            // Guests invited since would be emailed that it is cancelled.
+            !others
+                && !l.series_has_guests(quince_icloud::calendar::series_of(record))?
+                && l.event_guests(record)? != Some(true)
+                && l.event(record)?.is_none_or(|e| EventMade::of(&e) == *made)
         }
         // A tick is put back, and added text taken off, only as made: each checks its own.
         // An update puts back only the fields that are as it left them, and a delete is only
@@ -2406,7 +2452,7 @@ fn reverse(
         }
         Undo::EventCreate { .. } => {
             if let Some(e) = l.event(record)? {
-                quince_sync::calendar::record_event_delete(l, &e, None)?;
+                quince_sync::calendar::record_event_delete_alone(l, &e, None)?;
             }
         }
         Undo::ReminderEdit { was, now } => {

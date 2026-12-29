@@ -931,7 +931,7 @@ async fn unsent(app: &AppHandle) -> (usize, usize, usize) {
             library.unfinished_uploads().map_or(1, |u| u.len()),
         )
     };
-    let files = crate::mount::unsent_files(&crate::state::state_dir(app));
+    let files = crate::mount::unsent_files(&crate::state::state_dir(app), true);
     (changes, uploads, files)
 }
 
@@ -1176,9 +1176,48 @@ pub fn after_update() {
     let _ = pid;
 }
 
+/// The connection is a metered one (a phone's hotspot), as the desktop's network monitor last
+/// said. Set by [`watch_metered`]; off until then.
+#[cfg(target_os = "linux")]
+static METERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Follow whether the connection is metered, told by the desktop (nothing is asked again and
+/// again). On the main thread, where its network monitor lives.
+#[cfg(target_os = "linux")]
+pub fn watch_metered() {
+    use gtk::gio::prelude::NetworkMonitorExt;
+    let monitor = gtk::gio::NetworkMonitor::default();
+    let look = |m: &gtk::gio::NetworkMonitor| {
+        METERED.store(m.is_network_metered(), std::sync::atomic::Ordering::Relaxed);
+    };
+    look(&monitor);
+    monitor.connect_network_metered_notify(look);
+}
+
+/// Whether the connection is one to fetch a great deal over: not a metered one, as this system
+/// says. Yes where it can't say.
+pub fn unmetered() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        !METERED.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(windows)]
+    {
+        use windows::Networking::Connectivity::{NetworkCostType, NetworkInformation};
+        NetworkInformation::GetInternetConnectionProfile()
+            .and_then(|profile| profile.GetConnectionCost())
+            .and_then(|cost| cost.NetworkCostType())
+            .map_or(true, |cost| {
+                cost != NetworkCostType::Fixed && cost != NetworkCostType::Variable
+            })
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    true
+}
+
 /// Whether something fetched on its own should go ahead: not offline, and not on a metered
-/// connection (a phone's hotspot), as this desktop's network monitor says. Elsewhere, yes:
-/// a check that fails offline is kept quiet anyway.
+/// connection (a phone's hotspot), as this system says. Where it can't say, yes: a check that
+/// fails offline is kept quiet anyway.
 pub(crate) async fn network_allows(app: &AppHandle) -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -1200,7 +1239,9 @@ pub(crate) async fn network_allows(app: &AppHandle) -> bool {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = app;
-        true
+        tauri::async_runtime::spawn_blocking(unmetered)
+            .await
+            .unwrap_or(true)
     }
 }
 

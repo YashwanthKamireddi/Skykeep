@@ -243,18 +243,25 @@ impl Library {
 
     /// The changes queued after `id` for the same record, held with it: sent ahead of it, they
     /// went to a record iCloud never took (a note's edits after its refused making), each turned
-    /// down on its own, and its Try Again then went behind them. Answers how many were held.
-    pub fn outbox_hold_after(&mut self, id: i64, why: impl Into<Problem>) -> Result<usize> {
+    /// down on its own, and its Try Again then went behind them. Of one `kind` only, when given.
+    /// Answers how many were held.
+    pub fn outbox_hold_after(
+        &mut self,
+        id: i64,
+        kind: Option<&str>,
+        why: impl Into<Problem>,
+    ) -> Result<usize> {
         let why = why.into();
         Ok(self.conn.execute(
             "UPDATE outbox SET error = ?2, error_kind = ?3, refused_at = ?4
-             WHERE refused_at IS NULL AND id > ?1
+             WHERE refused_at IS NULL AND id > ?1 AND (?5 IS NULL OR kind = ?5)
                AND (service, record) = (SELECT service, record FROM outbox WHERE id = ?1)",
             params![
                 id,
                 why.detail,
                 why.kind.code(),
-                jiff::Timestamp::now().as_second()
+                jiff::Timestamp::now().as_second(),
+                kind
             ],
         )?)
     }
@@ -314,6 +321,16 @@ impl Library {
         let Some((service, record)) = row else {
             return Ok(false);
         };
+        // One held with an earlier change goes with that one: sent without it, the words the
+        // earlier one added would read as taken out elsewhere.
+        let id: i64 = tx.query_row(
+            "SELECT coalesce((SELECT max(e.id) FROM outbox e JOIN outbox me ON me.id = ?1
+                 WHERE me.error_kind = ?2 AND e.refused_at IS NOT NULL AND e.id < me.id
+                   AND e.service = me.service AND e.record = me.record
+                   AND coalesce(e.error_kind, '') != ?2), ?1)",
+            params![id, Kind::Held.code()],
+            |r| r.get(0),
+        )?;
         // It, and the refused changes to the same record queued after it (held with it,
         // `outbox_hold_after`), go to the back of the queue in their own order: its later edits
         // never go ahead of it.
@@ -531,7 +548,7 @@ mod tests {
         lib.outbox_append("notes", "N2", "save", "other").unwrap();
         lib.outbox_append("notes", "N1", "move", "folder").unwrap();
         lib.outbox_refuse(make, "no").unwrap();
-        assert_eq!(lib.outbox_hold_after(make, "waits").unwrap(), 2);
+        assert_eq!(lib.outbox_hold_after(make, None, "waits").unwrap(), 2);
         let waiting: Vec<_> = lib.outbox_pending("notes").unwrap();
         assert_eq!(
             waiting
@@ -547,6 +564,19 @@ mod tests {
         assert_eq!(
             after.iter().map(|p| p.payload.as_str()).collect::<Vec<_>>(),
             vec!["other", "make", "words", "folder"]
+        );
+
+        // One that was held, tried again, takes the one it waited for along, first.
+        let make = lib.outbox_pending("notes").unwrap()[1].id;
+        lib.outbox_refuse(make, "no").unwrap();
+        let why = || Problem::new(Kind::Held, "waits");
+        assert_eq!(lib.outbox_hold_after(make, Some("save"), why()).unwrap(), 1);
+        let held = lib.outbox_refused().unwrap()[1].change.id;
+        assert!(lib.outbox_resend(held).unwrap());
+        let after: Vec<_> = lib.outbox_pending("notes").unwrap();
+        assert_eq!(
+            after.iter().map(|p| p.payload.as_str()).collect::<Vec<_>>(),
+            vec!["other", "folder", "make", "words"]
         );
     }
 
