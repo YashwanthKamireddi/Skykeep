@@ -114,7 +114,7 @@ const choose = async (page, label, option) => {
   ok(await pane(page).getByRole("heading", { name: "Recent Activity" }).isVisible(), "recent activity beside the apps");
   const recent = pane(page).locator(".connect-line");
   ok((await recent.count()) === 5 && (await recent.first().innerText()).includes("Claude added 2 reminders to Groceries"), "the five newest lines, newest first");
-  ok(await pane(page).getByText("Skykeep opens in the background when a connected app needs it.").isVisible(), "how connections reach Skykeep, at the foot");
+  ok(await pane(page).getByText("Skykeep opens in the background when a connected AI app needs it.").isVisible(), "how connections reach Skykeep, at the foot");
   await shot(page, "list");
 
   // In use now: the row says what it is using, and so does the sidebar's foot.
