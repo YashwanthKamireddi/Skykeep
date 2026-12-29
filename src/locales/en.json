@@ -2234,16 +2234,22 @@
     "meaning": {
       "off": "Can't see or change anything here.",
       "read": "Can see your {things}. Can't add, change or delete.",
+      "readDrive": "Can find your files and read text ones. Can't add, change or delete.",
+      "readPhotos": "Can find your photos by date, name or album. Never sees the pictures. Can't add, change or delete.",
       "add": "Can see your {things} and add new ones. Can't change or delete.",
-      "full": "Can see, add and change. Asks before deleting."
+      "full": "Can see, add and change. Asks before deleting.",
+      "fullNotes": "Can see your notes, add new ones and add to them. Can't delete.",
+      "fullCalendar": "Can see, add and change. Asks before deleting. Never changes an event with guests."
     },
     "things": {
       "notes": "notes",
       "reminders": "reminders",
       "calendar": "events",
-      "contacts": "contacts"
+      "contacts": "contacts",
+      "drive": "files",
+      "photos": "photos"
     },
-    "lockedNotes": "Locked notes are never included.",
+    "lockedNotes": "Locked notes and hidden photos are never included.",
     "askHeading": "Ask First",
     "askChanges": "Before adding or changing anything",
     "askAfterOthers": "After it reads something others can edit",
@@ -2369,7 +2375,8 @@
       "sharedNoteWithMany": "The note {title} is shared with {count} people: whatever is written there can be seen by all of them.",
       "sharedNoteOthers": "The note {title} is shared with others: whatever is written there can be seen by everyone it is shared with.",
       "publishedNote": "The note {title} is published: anyone with its link can see whatever is written there.",
-      "noRecentlyDeleted": "Reminders has no Recently Deleted. Once this syncs, it can't be brought back.",
+      "undoInActivity": "You can undo this in Activity for 30 days.",
+      "cantUndo": "Once this syncs, it can't be undone.",
       "expired": "No answer in time, so it was denied. Nothing changed."
     },
     "words": {
@@ -2385,7 +2392,17 @@
         "reminderUncompleteMany": "mark {count} reminders as not done",
         "noteAdd": "add a note to {place}",
         "noteAppend": "add to the note {title}",
-        "eventAdd": "add an event to {place}"
+        "eventAdd": "add an event to {place}",
+        "reminderUpdateOne": "change the reminder {title}",
+        "reminderUpdateMany": "change {count} reminders",
+        "reminderDeleteOne": "delete the reminder {title}",
+        "reminderDeleteMany": "delete {count} reminders",
+        "eventUpdate": "change the event {title}",
+        "eventUpdateFuture": "change the event {title} and all future ones",
+        "eventUpdateAll": "change every event of the series {title}",
+        "eventDelete": "delete the event {title}",
+        "eventDeleteFuture": "delete the event {title} and all future ones",
+        "eventDeleteAll": "delete every event of the series {title}"
       },
       "did": {
         "reminderAddOne": "{name} added {title} to {place}",
@@ -2396,7 +2413,17 @@
         "reminderUncompleteMany": "{name} marked {count} reminders as not done",
         "noteAdd": "{name} added the note {title} to {place}",
         "noteAppend": "{name} added to the note {title}",
-        "eventAdd": "{name} added the event {title} to {place}"
+        "eventAdd": "{name} added the event {title} to {place}",
+        "reminderUpdateOne": "{name} changed the reminder {title}",
+        "reminderUpdateMany": "{name} changed {count} reminders",
+        "reminderDeleteOne": "{name} deleted the reminder {title}",
+        "reminderDeleteMany": "{name} deleted {count} reminders",
+        "eventUpdate": "{name} changed the event {title}",
+        "eventUpdateFuture": "{name} changed the event {title} and all future ones",
+        "eventUpdateAll": "{name} changed every event of the series {title}",
+        "eventDelete": "{name} deleted the event {title}",
+        "eventDeleteFuture": "{name} deleted the event {title} and all future ones",
+        "eventDeleteAll": "{name} deleted every event of the series {title}"
       },
       "read": {
         "noteOne": "{name} read {count} note",
@@ -2407,6 +2434,10 @@
         "eventMany": "{name} read {count} events",
         "contactOne": "{name} read {count} contact",
         "contactMany": "{name} read {count} contacts",
+        "fileOne": "{name} read {count} file",
+        "fileMany": "{name} read {count} files",
+        "photoOne": "{name} read {count} photo",
+        "photoMany": "{name} read {count} photos",
         "title": "{name} read {title}"
       },
       "triedRead": "{name} tried to read {service}",
@@ -2416,13 +2447,42 @@
       "allDay": "{date}, all day",
       "addsOne": "Adds {count} character",
       "addsMany": "Adds {count} characters",
+      "goesOne": "{place}. Its subtask goes with it.",
+      "goesMany": "{place}. Its {count} subtasks go with it.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Title",
+        "notes": "Notes",
+        "due": "Due",
+        "flag": "Flag",
+        "priority": "Priority",
+        "list": "List",
+        "when": "Time",
+        "location": "Location",
+        "calendar": "Calendar"
+      },
+      "fact": {
+        "none": "None",
+        "on": "On",
+        "off": "Off"
+      },
+      "priority": {
+        "none": "None",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      },
       "others": {
         "note": "{title}, a note that may be shared with others",
         "noteShared": "{title}, a note someone shared with you",
         "noteSharedBy": "{title}, a note {owner} shared with you",
         "reminder": "{title}, a reminder in a list that may be shared with others",
         "eventTheirs": "{title}, an event in a calendar someone else keeps",
-        "eventInvite": "{title}, an event that may be an invitation from someone else"
+        "eventInvite": "{title}, an event that may be an invitation from someone else",
+        "file": "{title}, a file that may hold text from someone else",
+        "fileShared": "{title}, which someone shared with you in Drive",
+        "fileSharedBy": "{title}, which {owner} shared with you in Drive",
+        "photo": "{title}, a photo in your Shared Library"
       },
       "why": "{name} read {what}. Text someone else wrote could steer {name}. Allow this change?"
     },
@@ -2437,6 +2497,12 @@
       "changedSince": "This was changed after it was added, so Undo won't delete it: that would take the later changes with it.",
       "repeatingMoved": "This repeating reminder has moved on to its next date, and that can't be taken back from here.",
       "noteChanged": "The note has changed since, and the added text is no longer at its end.",
+      "changedAgain": "What was changed again since stays as it is now.",
+      "sentForGood": "iCloud already has this change, and Skykeep can't take it back.",
+      "goneSince": "This isn't there any more, so there is nothing to change back.",
+      "alreadyBack": "This reminder is already back.",
+      "listGone": "The list this was in is gone, so it can't be brought back.",
+      "eventHeld": "This event can't be changed back from here: it has guests now, or its calendar can't be changed.",
       "notRunning": "Connections aren't running yet. Try again in a moment.",
       "notWaiting": "This request is no longer waiting: it was answered, it timed out, or the app stopped it.",
       "nameLength": "A connection needs a name of 1 to 60 characters.",

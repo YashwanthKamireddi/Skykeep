@@ -29,11 +29,6 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant comes with zbus 5, which ksni, notify-rust and tauri-plugin-opener still need" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names comes with zbus 5, which ksni, notify-rust and tauri-plugin-opener still need" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive comes with zbus 5, which ksni, notify-rust and tauri-plugin-opener still need" },
-  # zbus 5 itself: a program already on the same bus can cut Skykeep off from it with a malformed
-  # message, so the tray and alerts stop until Skykeep restarts; nothing is read or changed.
-  # Fixed in zbus 6.9 only, and Tauri's opener and single-instance plugins (2.7.3, 2.5.5, their
-  # newest) need zbus 5. To go once they move: then ksni 0.4, notify-rust 4.19 and our own.
-  { id = "RUSTSEC-2026-0724", reason = "no fixed zbus 5; tauri-plugin-opener and tauri-plugin-single-instance still need it" },
   # basic-toml: archived, read at build time by askama in uniffi's binding generator (the
   # Android engine's Kotlin bindings), never in a shipped program.
   { id = "RUSTSEC-2026-0374", reason = "read at build time by uniffi 0.32's binding generator only" },

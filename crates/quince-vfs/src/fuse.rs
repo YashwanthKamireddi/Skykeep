@@ -216,6 +216,55 @@ impl Keeper {
     pub fn stop(&self) {
         self.0.keeping.stop();
     }
+
+    /// Whether every byte of a file is on this computer: read here before, kept, or saved here
+    /// and on its way to Apple.
+    #[must_use]
+    pub fn here(&self, item: &DriveItem) -> bool {
+        self.saved(item).is_some() || self.0.cache.whole(item)
+    }
+
+    /// The first `most` bytes of a file, as a program reading it in the folder gets them: what
+    /// was saved here and not yet sent, else the cache, what is missing fetched and kept.
+    ///
+    /// # Errors
+    /// When Apple cannot be reached for what is missing, or the disk refuses.
+    pub async fn read(&self, item: &DriveItem, most: u64) -> Result<Vec<u8>, String> {
+        if let Some(path) = self.saved(item) {
+            return tokio::task::spawn_blocking(move || {
+                use std::io::Read as _;
+                let mut bytes = Vec::new();
+                std::fs::File::open(path)?
+                    .take(most)
+                    .read_to_end(&mut bytes)?;
+                Ok::<_, std::io::Error>(bytes)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string());
+        }
+        self.0
+            .cache
+            .read(self.0.remote.as_ref(), item, 0, most)
+            .await
+    }
+
+    /// Where the bytes saved here over `item` wait for Apple, when some do; never a save cut
+    /// off part way, which is only part of a file.
+    fn saved(&self, item: &DriveItem) -> Option<std::path::PathBuf> {
+        let writes = self.0.writes.as_ref()?;
+        let items = writes
+            .items
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let found = items.iter().find(|(_, p)| {
+            !p.writing
+                && p.replaces
+                    .as_ref()
+                    .is_some_and(|r| r.drivewsid == item.drivewsid)
+        });
+        found.map(|(ino, p)| writes.staging(*ino, &p.name))
+    }
 }
 
 impl crate::keeping::Holds for Inner {

@@ -640,6 +640,9 @@ async fn send_save(
     let address = caldav::join(&account.home, &resource.href)?;
     let (mut ics, mut etag) = (resource.ics, resource.etag);
     for attempt in 0..3 {
+        if s.alone && ical_edit::names_people(&ics) {
+            return Err(Error::Refused(quince_sync::calendar::HAS_GUESTS.into()));
+        }
         let (kept, rest) = match ical_edit::change(&ics, &change, now, &here)? {
             Written::Whole(text) => (text, None),
             Written::Split { kept, rest, uid } => (kept, Some((rest, uid))),
@@ -743,6 +746,9 @@ async fn send_delete(
     let calendar = resource.calendar.clone();
     let (mut ics, mut etag) = (resource.ics, resource.etag);
     for attempt in 0..3 {
+        if d.alone && ical_edit::names_people(&ics) {
+            return Err(Error::Refused(quince_sync::calendar::HAS_GUESTS.into()));
+        }
         let result = match ical_edit::remove(&ics, &d.event, d.scope, unix_now(), &here)? {
             Removal::Whole => match remote.delete(&address, etag.as_deref()).await {
                 Ok(()) => return forget_sent(library, &series, p).await,
@@ -1670,6 +1676,7 @@ mod tests {
             repeat: None,
             scope: None,
             free: None,
+            alone: false,
         }
     }
 
@@ -2045,6 +2052,8 @@ mod tests {
                     due_at: None,
                     all_day: None,
                     flagged: Some(true),
+                    notes: None,
+                    priority: None,
                 },
             )
             .unwrap()

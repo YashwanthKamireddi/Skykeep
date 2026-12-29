@@ -431,6 +431,28 @@ pub struct Snapshot {
     /// event's from its day's midnight, negative after it), where the answer said them all. An
     /// event missing here is one whose alerts the answer didn't carry; an empty list is none.
     pub alerts: std::collections::HashMap<String, Vec<i64>>,
+    /// Whether each event has guests, by its id. A day's list says it with the event's
+    /// `organizer`, which one without guests has none of (docs/icloud-web/calendar.md).
+    pub guests: std::collections::HashMap<String, bool>,
+}
+
+/// Whether each event of a body has guests: it names an organizer, or someone invited.
+fn guests_said(body: &Value) -> std::collections::HashMap<String, bool> {
+    let some = |v: Option<&Value>| match v {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(_) => true,
+    };
+    body.get("Event")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let has = some(e.get("organizer")) || some(e.get("invitees"));
+            Some((string(e, "guid")?, has))
+        })
+        .collect()
 }
 
 /// Each event's alerts in a `/ca/startup` or `/ca/events` body: the event names its alerts by id
@@ -517,6 +539,7 @@ pub fn parse_snapshot(body: &Value) -> Snapshot {
         covers: None,
         sharing,
         alerts: alerts_from(body),
+        guests: guests_said(body),
     }
 }
 

@@ -323,6 +323,8 @@ impl Account {
                     due_at,
                     all_day: due_at.map(|_| all_day),
                     flagged: None,
+                    notes: None,
+                    priority: None,
                 },
             )
         })

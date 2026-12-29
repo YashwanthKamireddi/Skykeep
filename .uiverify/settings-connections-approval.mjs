@@ -44,12 +44,23 @@ const adding = (place, title, extra = {}) => ({
   ...extra,
 });
 const ADD = { id: 41, clientId: "c1", clientName: "Claude", service: "reminders", verb: "create", ...adding("Groceries", "Buy milk") };
-// No tool deletes yet: a card with no parts for its change, said as the broker said it.
+// A card with no parts for its change (one kept by an older Skykeep), said as it was said.
 const DELETE = {
   id: 42, clientId: "c1", clientName: "Claude", service: "reminders", verb: "delete",
   title: "Claude wants to delete a reminder", action: null,
   items: [{ title: "Pay rent", detail: "Home · Due 1 January", about: null, full: null }],
-  consequence: "Reminders has no Recently Deleted. Once this syncs, it can't be brought back.", consequenceKey: "noRecentlyDeleted",
+  consequence: "This can be undone in Activity for 30 days.", consequenceKey: "undoInActivity",
+};
+// An update: each field from what it is to what it will be.
+const UPDATE = {
+  id: 51, clientId: "c1", clientName: "Claude", service: "reminders", verb: "edit",
+  title: "Claude wants to change the reminder “Buy milk”",
+  action: { act: "reminderUpdate", service: "reminders", verb: "edit", count: 1, title: "Buy milk" },
+  items: [{ title: "Buy milk", detail: "title: “Buy milk” → “Buy oat milk”; due: 2026-12-15 → none", full: null, about: { key: "changes", changes: [
+    { field: "title", from: { key: "text", text: "Buy milk" }, to: { key: "text", text: "Buy oat milk" } },
+    { field: "due", from: { key: "day", at: Date.UTC(2026, 11, 15) / 1000, allDay: true }, to: { key: "none" } },
+    { field: "priority", from: { key: "priority", level: "none" }, to: { key: "priority", level: "high" } },
+  ] } }],
 };
 const NOTE = {
   id: 43, clientId: "c1", clientName: "Claude", service: "notes", verb: "create",
@@ -158,13 +169,25 @@ const focusedText = (page) => page.evaluate(() => document.activeElement?.textCo
   ok((await focusedText(page)) === "Deny", "a delete: Deny is the default");
   const del = card(page).getByRole("button", { name: "Delete", exact: true });
   ok((await del.getAttribute("class")).includes("danger") && !(await del.getAttribute("class")).includes("primary"), "Delete is red and never the default");
-  ok((await card(page).innerText()).includes("Reminders has no Recently Deleted. Once this syncs, it can't be brought back."), "what can't be brought back is said");
+  ok((await card(page).innerText()).includes("You can undo this in Activity for 30 days."), "whether it can be brought back is said");
   ok((await card(page).getByRole("checkbox").count()) === 0, "a delete offers nothing for a while");
   await shot(page, "card-delete");
   await page.waitForTimeout(SETTLE);
   await page.keyboard.press("Enter");
   await card(page).waitFor({ state: "detached" });
   ok((await decisions(page))[0]?.allow === false, "Return denies a delete");
+  await ctx.close();
+}
+
+// An update: every field it changes, from what it is to what it will be.
+{
+  const { ctx, page } = await open();
+  await page.waitForTimeout(300);
+  await ask(page, UPDATE);
+  await card(page).waitFor();
+  const lines = await card(page).locator(".connect-card-detail").allInnerTexts();
+  ok(lines.join("|") === "Title: “Buy milk” → “Buy oat milk”|Due: Dec 15, 2026 → None|Priority: None → High", `an update says each field, old and new (${lines.join("|")})`);
+  await shot(page, "card-update");
   await ctx.close();
 }
 

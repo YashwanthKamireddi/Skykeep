@@ -1035,7 +1035,7 @@ export function SettingsView({
                   />
                 )}
                 {showDrive && folder?.on && folder.keepAll && (
-                  <div className="settings-row">
+                  <div className="settings-row settings-row-under">
                     <span className="settings-label settings-stack">
                       {t("settings.keepAll")}
                       {folder.keepAll.on && (

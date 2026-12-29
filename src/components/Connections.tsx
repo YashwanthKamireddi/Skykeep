@@ -23,11 +23,12 @@ import { api, SYNCED } from "../lib/ipc";
 import { useInUse, useTick } from "../lib/inUse";
 import {
   CHANGED,
-  LEVELS,
   SERVICES,
   coalesced,
   connectionsApi,
   levelOf,
+  levelsFor,
+  meaningOf,
   showApproval,
   useWaiting,
   type ActivityLine,
@@ -544,13 +545,13 @@ function DetailPage({
                 <img className="prefs-app-icon" src={SERVICE_ICONS[s]} alt="" draggable={false} />
                 <span className="settings-label settings-stack">
                   {service}
-                  <span className="settings-hint">{t(`connections.meaning.${level}`, { things: t(`connections.things.${s}`) })}</span>
+                  <span className="settings-hint">{t(meaningOf(s, level), { things: t(`connections.things.${s}`) })}</span>
                 </span>
                 <Picker
                   className="connect-level"
                   label={t("connections.accessFor", { service })}
                   value={level}
-                  options={LEVELS.map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
+                  options={levelsFor(s).map((l) => ({ value: l, label: t(`connections.level.${l}`) }))}
                   onChange={(v) => v !== level && setLevel(s, v as Level)}
                 />
               </div>

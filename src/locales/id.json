@@ -2234,16 +2234,22 @@
     "meaning": {
       "off": "Tidak dapat melihat atau mengubah apa pun di sini.",
       "read": "Dapat melihat {things} Anda. Tidak dapat menambah, mengubah, atau menghapus.",
+      "readDrive": "Dapat menemukan file Anda dan membaca file teks. Tidak dapat menambah, mengubah, atau menghapus.",
+      "readPhotos": "Dapat menemukan foto Anda menurut tanggal, nama, atau album. Tidak pernah melihat gambarnya. Tidak dapat menambah, mengubah, atau menghapus.",
       "add": "Dapat melihat {things} Anda dan menambahkan yang baru. Tidak dapat mengubah atau menghapus.",
-      "full": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus."
+      "full": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus.",
+      "fullNotes": "Dapat melihat catatan Anda, menambahkan yang baru, dan menambahkan teks ke dalamnya. Tidak dapat menghapus.",
+      "fullCalendar": "Dapat melihat, menambah, dan mengubah. Bertanya sebelum menghapus. Tidak pernah mengubah acara yang memiliki tamu."
     },
     "things": {
       "notes": "catatan",
       "reminders": "pengingat",
       "calendar": "acara",
-      "contacts": "kontak"
+      "contacts": "kontak",
+      "drive": "file",
+      "photos": "foto"
     },
-    "lockedNotes": "Catatan terkunci tidak pernah disertakan.",
+    "lockedNotes": "Catatan terkunci dan foto tersembunyi tidak pernah disertakan.",
     "askHeading": "Tanya Dulu",
     "askChanges": "Sebelum menambah atau mengubah apa pun",
     "askAfterOthers": "Setelah membaca sesuatu yang dapat diedit orang lain",
@@ -2369,7 +2375,8 @@
       "sharedNoteWithMany": "Catatan {title} dibagikan dengan {count} orang: apa pun yang ditulis di sana dapat dilihat mereka semua.",
       "sharedNoteOthers": "Catatan {title} dibagikan dengan orang lain: apa pun yang ditulis di sana dapat dilihat semua orang yang ikut berbagi.",
       "publishedNote": "Catatan {title} dipublikasikan: siapa pun yang punya tautannya dapat melihat apa pun yang ditulis di sana.",
-      "noRecentlyDeleted": "Pengingat tidak memiliki Baru Saja Dihapus. Setelah ini tersinkron, tidak dapat dikembalikan.",
+      "undoInActivity": "Anda dapat mengurungkan ini di Aktivitas selama 30 hari.",
+      "cantUndo": "Setelah ini tersinkron, tidak dapat diurungkan.",
       "expired": "Tidak ada jawaban tepat waktu, jadi ditolak. Tidak ada yang berubah."
     },
     "words": {
@@ -2385,7 +2392,17 @@
         "reminderUncompleteMany": "menandai {count} pengingat sebagai belum selesai",
         "noteAdd": "menambahkan catatan ke {place}",
         "noteAppend": "menambahkan teks ke catatan {title}",
-        "eventAdd": "menambahkan acara ke {place}"
+        "eventAdd": "menambahkan acara ke {place}",
+        "reminderUpdateOne": "mengubah pengingat {title}",
+        "reminderUpdateMany": "mengubah {count} pengingat",
+        "reminderDeleteOne": "menghapus pengingat {title}",
+        "reminderDeleteMany": "menghapus {count} pengingat",
+        "eventUpdate": "mengubah acara {title}",
+        "eventUpdateFuture": "mengubah acara {title} dan semua acara mendatang",
+        "eventUpdateAll": "mengubah semua acara dalam seri {title}",
+        "eventDelete": "menghapus acara {title}",
+        "eventDeleteFuture": "menghapus acara {title} dan semua acara mendatang",
+        "eventDeleteAll": "menghapus semua acara dalam seri {title}"
       },
       "did": {
         "reminderAddOne": "{name} menambahkan {title} ke {place}",
@@ -2396,7 +2413,17 @@
         "reminderUncompleteMany": "{name} menandai {count} pengingat sebagai belum selesai",
         "noteAdd": "{name} menambahkan catatan {title} ke {place}",
         "noteAppend": "{name} menambahkan teks ke catatan {title}",
-        "eventAdd": "{name} menambahkan acara {title} ke {place}"
+        "eventAdd": "{name} menambahkan acara {title} ke {place}",
+        "reminderUpdateOne": "{name} mengubah pengingat {title}",
+        "reminderUpdateMany": "{name} mengubah {count} pengingat",
+        "reminderDeleteOne": "{name} menghapus pengingat {title}",
+        "reminderDeleteMany": "{name} menghapus {count} pengingat",
+        "eventUpdate": "{name} mengubah acara {title}",
+        "eventUpdateFuture": "{name} mengubah acara {title} dan semua acara mendatang",
+        "eventUpdateAll": "{name} mengubah semua acara dalam seri {title}",
+        "eventDelete": "{name} menghapus acara {title}",
+        "eventDeleteFuture": "{name} menghapus acara {title} dan semua acara mendatang",
+        "eventDeleteAll": "{name} menghapus semua acara dalam seri {title}"
       },
       "read": {
         "noteOne": "{name} membaca {count} catatan",
@@ -2407,6 +2434,10 @@
         "eventMany": "{name} membaca {count} acara",
         "contactOne": "{name} membaca {count} kontak",
         "contactMany": "{name} membaca {count} kontak",
+        "fileOne": "{name} membaca {count} file",
+        "fileMany": "{name} membaca {count} file",
+        "photoOne": "{name} membaca {count} foto",
+        "photoMany": "{name} membaca {count} foto",
         "title": "{name} membaca {title}"
       },
       "triedRead": "{name} mencoba membaca {service}",
@@ -2416,13 +2447,42 @@
       "allDay": "{date}, sepanjang hari",
       "addsOne": "Menambahkan {count} karakter",
       "addsMany": "Menambahkan {count} karakter",
+      "goesOne": "{place}. Subtugasnya ikut dihapus.",
+      "goesMany": "{place}. {count} subtugasnya ikut dihapus.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Judul",
+        "notes": "Catatan",
+        "due": "Jatuh tempo",
+        "flag": "Tanda",
+        "priority": "Prioritas",
+        "list": "Daftar",
+        "when": "Waktu",
+        "location": "Lokasi",
+        "calendar": "Kalender"
+      },
+      "fact": {
+        "none": "Tidak ada",
+        "on": "Aktif",
+        "off": "Nonaktif"
+      },
+      "priority": {
+        "none": "Tidak ada",
+        "low": "Rendah",
+        "medium": "Sedang",
+        "high": "Tinggi"
+      },
       "others": {
         "note": "{title}, catatan yang mungkin dibagikan dengan orang lain",
         "noteShared": "{title}, catatan yang dibagikan seseorang kepada Anda",
         "noteSharedBy": "{title}, catatan yang dibagikan {owner} kepada Anda",
         "reminder": "{title}, pengingat dalam daftar yang mungkin dibagikan dengan orang lain",
         "eventTheirs": "{title}, acara di kalender yang dikelola orang lain",
-        "eventInvite": "{title}, acara yang mungkin merupakan undangan dari orang lain"
+        "eventInvite": "{title}, acara yang mungkin merupakan undangan dari orang lain",
+        "file": "{title}, file yang mungkin berisi teks dari orang lain",
+        "fileShared": "{title}, yang dibagikan seseorang kepada Anda di Drive",
+        "fileSharedBy": "{title}, yang dibagikan {owner} kepada Anda di Drive",
+        "photo": "{title}, foto di Pustaka Bersama Anda"
       },
       "why": "{name} membaca {what}. Teks yang ditulis orang lain bisa mengarahkan {name}. Izinkan perubahan ini?"
     },
@@ -2437,6 +2497,12 @@
       "changedSince": "Ini diubah setelah ditambahkan, jadi Urungkan tidak akan menghapusnya: perubahan berikutnya akan ikut terhapus.",
       "repeatingMoved": "Pengingat berulang ini sudah berpindah ke tanggal berikutnya, dan itu tidak dapat dibatalkan dari sini.",
       "noteChanged": "Catatan telah berubah sejak itu, dan teks yang ditambahkan tidak lagi berada di akhir.",
+      "changedAgain": "Yang diubah lagi setelahnya tetap seperti sekarang.",
+      "sentForGood": "iCloud sudah memiliki perubahan ini, dan Skykeep tidak dapat membatalkannya.",
+      "goneSince": "Ini sudah tidak ada, jadi tidak ada yang perlu dikembalikan.",
+      "alreadyBack": "Pengingat ini sudah kembali.",
+      "listGone": "Daftar tempat ini berada sudah tidak ada, jadi tidak dapat dikembalikan.",
+      "eventHeld": "Acara ini tidak dapat dikembalikan dari sini: kini ada tamunya, atau kalendernya tidak dapat diubah.",
       "notRunning": "Koneksi belum berjalan. Coba lagi sebentar lagi.",
       "notWaiting": "Permintaan ini tidak lagi menunggu: sudah dijawab, waktunya habis, atau app menghentikannya.",
       "nameLength": "Koneksi memerlukan nama sepanjang 1 hingga 60 karakter.",

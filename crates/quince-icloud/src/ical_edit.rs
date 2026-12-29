@@ -1257,6 +1257,19 @@ pub fn free_of(ics: &str, guid: &str, here: &TimeZone) -> bool {
         .is_some_and(|t| t.value.trim().eq_ignore_ascii_case("TRANSPARENT"))
 }
 
+/// Whether any event of the file names a guest or an organizer: whom a server may email about
+/// a change.
+#[must_use]
+pub fn names_people(ics: &str) -> bool {
+    ics.lines().any(|line| {
+        ["ATTENDEE", "ORGANIZER"].iter().any(|name| {
+            line.get(..name.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(name))
+                && matches!(line.as_bytes().get(name.len()), Some(b':' | b';'))
+        })
+    })
+}
+
 /// Its guests and their answers, the organizer first, then by name.
 #[must_use]
 pub fn guests_of(ics: &str, guid: &str, me: &str, here: &TimeZone) -> Vec<Guest> {
