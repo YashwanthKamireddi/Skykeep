@@ -18,7 +18,7 @@
 
 <p align="center"><a href="https://apps.microsoft.com/detail/9P6B042JNK54"><img src="docs/media/badges/windows.svg" alt="Unduh untuk Windows (Microsoft Store)" height="52"></a>&nbsp;<a href="#linux"><img src="docs/media/badges/linux.svg" alt="Unduh untuk Linux" height="52"></a>&nbsp;<a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest/download/Skykeep-android.apk"><img src="docs/media/badges/android.svg" alt="Unduh untuk Android" height="52"></a></p>
 
-<p align="center"><a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest">Unduh</a> · <a href="#instalasi">Instalasi</a> · <a href="docs/faq.md">FAQ</a> · <a href="#cara-dibangun">Cara ia dibangun</a> · <a href="#bangun-dari-sumber">Bangun dari sumber</a></p>
+<p align="center"><a href="https://github.com/YashwanthKamireddi/Skykeep/releases/latest">Unduh</a> · <a href="#instalasi">Instalasi</a> · <a href="docs/faq.md">FAQ</a> · <a href="#cara-ia-dibangun">Cara ia dibangun</a> · <a href="#bangun-dari-sumber">Bangun dari sumber</a></p>
 
 <p align="center">
   <picture>
