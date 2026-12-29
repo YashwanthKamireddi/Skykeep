@@ -71,6 +71,7 @@
     <string name="signin_title">Inicia sesión con tu cuenta de Apple</string>
     <string name="signin_apple_id">Correo electrónico o número de teléfono</string>
     <string name="signin_password">Contraseña</string>
+    <string name="signin_remember_password">Recordar contraseña</string>
     <string name="signin_hide">Ocultar</string>
     <string name="signin_show">Mostrar</string>
     <string name="signin_sign_in">Iniciar sesión</string>

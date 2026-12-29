@@ -297,6 +297,8 @@
     "onThisComputer": "Auf diesem Computer",
     "applePassword": "Passwort des Apple Accounts",
     "neverSent": "Wird nie gesendet",
+    "rememberPassword": "Passwort merken",
+    "passwordDetailNotKept": "Skykeep weist Apple nach, dass du es kennst, ohne es zu senden. Es wird nicht auf diesem Computer aufbewahrt.",
     "passwordDetail": "Skykeep weist Apple nach, dass du es kennst, ohne es zu senden, und bewahrt es mit deiner Sitzung im Schlüsselbund deines Systems auf.",
     "analytics": "Analysedaten",
     "skykeepServers": "Skykeep-Server",
@@ -313,12 +315,13 @@
     "signingIn": "Wird angemeldet",
     "notNow": "Nicht jetzt",
     "tryAgainIn": "Erneut versuchen in {wait} s",
+    "rememberPassword": "Passwort merken",
     "passwordAssurance": "Dein Passwort verlässt diesen Computer nie.",
     "independence": "Skykeep ist unabhängig und nicht von Apple.",
     "privacySummary": "Wie Skykeep deine Privatsphäre schützt",
     "accountOrPasswordIncorrect": "Apple Account oder Passwort ist falsch. Prüfe beides und versuch es noch einmal.",
     "privacyDetail1Title": "Privat von Grund auf.",
-    "privacyDetail1Text": "Dein Passwort verlässt diesen Computer nie. Skykeep beweist, dass du es kennst, ohne es zu senden, und bewahrt deine Sitzung im Schlüsselbund deines Systems auf. Kein Skykeep-Account und keine Analysen: Dein iCloud wandert nur zwischen diesem Computer und Apple.",
+    "privacyDetail1Text": "Dein Passwort verlässt diesen Computer nie. Skykeep beweist, dass du es kennst, ohne es zu senden, und bewahrt dein Passwort und deine Sitzung im Schlüsselbund deines Systems auf. Kein Skykeep-Account und keine Analysen: Dein iCloud wandert nur zwischen diesem Computer und Apple.",
     "privacyDetail2Title": "Das volle Passwort deines Apple Accounts.",
     "privacyDetail2Text": "Ein app-spezifisches Passwort öffnet anderen Apps nur Mail, Kontakte und Kalender. Notizen, Erinnerungen, Drive und Fotos öffnen sich erst bei einer vollständigen Anmeldung mit deinem Zwei-Faktor-Code, wie bei icloud.com.",
     "privacyDetail3Title": "Persönliche Apple Accounts.",
@@ -2225,16 +2228,22 @@
     "meaning": {
       "off": "Kann hier nichts sehen oder ändern.",
       "read": "Kann deine {things} sehen. Kann nichts hinzufügen, ändern oder löschen.",
+      "readDrive": "Kann deine Dateien finden und Textdateien lesen. Kann nichts hinzufügen, ändern oder löschen.",
+      "readPhotos": "Kann deine Fotos nach Datum, Name oder Album finden. Sieht nie die Bilder selbst. Kann nichts hinzufügen, ändern oder löschen.",
       "add": "Kann deine {things} sehen und neue hinzufügen. Kann nichts ändern oder löschen.",
-      "full": "Kann sehen, hinzufügen und ändern. Fragt vor dem Löschen."
+      "full": "Kann sehen, hinzufügen und ändern. Fragt vor dem Löschen.",
+      "fullNotes": "Kann deine Notizen sehen, neue hinzufügen und sie ergänzen. Kann nichts löschen.",
+      "fullCalendar": "Kann sehen, hinzufügen und ändern. Fragt vor dem Löschen. Ändert nie ein Ereignis mit Gästen."
     },
     "things": {
       "notes": "Notizen",
       "reminders": "Erinnerungen",
       "calendar": "Ereignisse",
-      "contacts": "Kontakte"
+      "contacts": "Kontakte",
+      "drive": "Dateien",
+      "photos": "Fotos"
     },
-    "lockedNotes": "Gesperrte Notizen sind nie dabei.",
+    "lockedNotes": "Gesperrte Notizen und ausgeblendete Fotos sind nie dabei.",
     "askHeading": "Zuerst fragen",
     "askChanges": "Bevor etwas hinzugefügt oder geändert wird",
     "askAfterOthers": "Nachdem sie etwas gelesen hat, das andere bearbeiten können",
@@ -2360,7 +2369,8 @@
       "sharedNoteWithMany": "Die Notiz {title} ist mit {count} Personen geteilt: Was dort steht, sehen sie alle.",
       "sharedNoteOthers": "Die Notiz {title} ist mit anderen geteilt: Was dort steht, sehen alle, mit denen sie geteilt ist.",
       "publishedNote": "Die Notiz {title} ist veröffentlicht: Wer den Link hat, sieht, was dort steht.",
-      "noRecentlyDeleted": "Erinnerungen hat keinen Ordner „Zuletzt gelöscht“. Sobald dies synchronisiert ist, lässt es sich nicht zurückholen.",
+      "undoInActivity": "Du kannst dies 30 Tage lang unter „Aktivität“ widerrufen.",
+      "cantUndo": "Sobald dies synchronisiert ist, lässt es sich nicht widerrufen.",
       "expired": "Keine Antwort rechtzeitig, daher abgelehnt. Nichts wurde geändert."
     },
     "words": {
@@ -2376,7 +2386,17 @@
         "reminderUncompleteMany": "{count} Erinnerungen als nicht erledigt markieren",
         "noteAdd": "eine Notiz zu {place} hinzufügen",
         "noteAppend": "etwas zur Notiz {title} hinzufügen",
-        "eventAdd": "ein Ereignis zu {place} hinzufügen"
+        "eventAdd": "ein Ereignis zu {place} hinzufügen",
+        "reminderUpdateOne": "die Erinnerung {title} ändern",
+        "reminderUpdateMany": "{count} Erinnerungen ändern",
+        "reminderDeleteOne": "die Erinnerung {title} löschen",
+        "reminderDeleteMany": "{count} Erinnerungen löschen",
+        "eventUpdate": "das Ereignis {title} ändern",
+        "eventUpdateFuture": "das Ereignis {title} und alle zukünftigen ändern",
+        "eventUpdateAll": "alle Ereignisse der Serie {title} ändern",
+        "eventDelete": "das Ereignis {title} löschen",
+        "eventDeleteFuture": "das Ereignis {title} und alle zukünftigen löschen",
+        "eventDeleteAll": "alle Ereignisse der Serie {title} löschen"
       },
       "did": {
         "reminderAddOne": "{name} hat {title} zu {place} hinzugefügt",
@@ -2387,7 +2407,17 @@
         "reminderUncompleteMany": "{name} hat {count} Erinnerungen als nicht erledigt markiert",
         "noteAdd": "{name} hat die Notiz {title} zu {place} hinzugefügt",
         "noteAppend": "{name} hat etwas zur Notiz {title} hinzugefügt",
-        "eventAdd": "{name} hat das Ereignis {title} zu {place} hinzugefügt"
+        "eventAdd": "{name} hat das Ereignis {title} zu {place} hinzugefügt",
+        "reminderUpdateOne": "{name} hat die Erinnerung {title} geändert",
+        "reminderUpdateMany": "{name} hat {count} Erinnerungen geändert",
+        "reminderDeleteOne": "{name} hat die Erinnerung {title} gelöscht",
+        "reminderDeleteMany": "{name} hat {count} Erinnerungen gelöscht",
+        "eventUpdate": "{name} hat das Ereignis {title} geändert",
+        "eventUpdateFuture": "{name} hat das Ereignis {title} und alle zukünftigen geändert",
+        "eventUpdateAll": "{name} hat alle Ereignisse der Serie {title} geändert",
+        "eventDelete": "{name} hat das Ereignis {title} gelöscht",
+        "eventDeleteFuture": "{name} hat das Ereignis {title} und alle zukünftigen gelöscht",
+        "eventDeleteAll": "{name} hat alle Ereignisse der Serie {title} gelöscht"
       },
       "read": {
         "noteOne": "{name} hat {count} Notiz gelesen",
@@ -2398,6 +2428,10 @@
         "eventMany": "{name} hat {count} Ereignisse gelesen",
         "contactOne": "{name} hat {count} Kontakt gelesen",
         "contactMany": "{name} hat {count} Kontakte gelesen",
+        "fileOne": "{name} hat {count} Datei gelesen",
+        "fileMany": "{name} hat {count} Dateien gelesen",
+        "photoOne": "{name} hat {count} Foto gelesen",
+        "photoMany": "{name} hat {count} Fotos gelesen",
         "title": "{name} hat {title} gelesen"
       },
       "triedRead": "{name} hat versucht, {service} zu lesen",
@@ -2407,13 +2441,42 @@
       "allDay": "{date}, ganztägig",
       "addsOne": "Fügt {count} Zeichen hinzu",
       "addsMany": "Fügt {count} Zeichen hinzu",
+      "goesOne": "{place}. Die Unteraufgabe wird mitgelöscht.",
+      "goesMany": "{place}. {count} Unteraufgaben werden mitgelöscht.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Titel",
+        "notes": "Notizen",
+        "due": "Fällig",
+        "flag": "Markierung",
+        "priority": "Priorität",
+        "list": "Liste",
+        "when": "Zeit",
+        "location": "Ort",
+        "calendar": "Kalender"
+      },
+      "fact": {
+        "none": "Keine Angabe",
+        "on": "Ein",
+        "off": "Aus"
+      },
+      "priority": {
+        "none": "Keine",
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch"
+      },
       "others": {
         "note": "{title}, eine Notiz, die vielleicht mit anderen geteilt ist",
         "noteShared": "{title}, eine Notiz, die jemand mit dir geteilt hat",
         "noteSharedBy": "{title}, eine Notiz, die {owner} mit dir geteilt hat",
         "reminder": "{title}, eine Erinnerung in einer Liste, die vielleicht mit anderen geteilt ist",
         "eventTheirs": "{title}, ein Ereignis in einem Kalender, den jemand anderes führt",
-        "eventInvite": "{title}, ein Ereignis, das vielleicht eine Einladung von jemand anderem ist"
+        "eventInvite": "{title}, ein Ereignis, das vielleicht eine Einladung von jemand anderem ist",
+        "file": "{title}, eine Datei, die vielleicht Text von jemand anderem enthält",
+        "fileShared": "{title}, von jemandem in Drive mit dir geteilt",
+        "fileSharedBy": "{title}, von {owner} in Drive mit dir geteilt",
+        "photo": "{title}, ein Foto in deiner geteilten Mediathek"
       },
       "why": "{name} hat Folgendes gelesen: {what}. Text, den jemand anderes geschrieben hat, könnte {name} lenken. Diese Änderung erlauben?"
     },
@@ -2428,6 +2491,12 @@
       "changedSince": "Dies wurde nach dem Hinzufügen geändert, daher löscht Widerrufen es nicht: Die späteren Änderungen gingen sonst mit verloren.",
       "repeatingMoved": "Diese wiederholte Erinnerung ist schon zum nächsten Datum weitergerückt, und das lässt sich hier nicht zurücknehmen.",
       "noteChanged": "Die Notiz wurde inzwischen geändert, und der hinzugefügte Text steht nicht mehr am Ende.",
+      "changedAgain": "Was seitdem erneut geändert wurde, bleibt, wie es jetzt ist.",
+      "sentForGood": "iCloud hat diese Änderung bereits, und Skykeep kann sie nicht zurücknehmen.",
+      "goneSince": "Dies ist nicht mehr vorhanden, daher gibt es nichts zurückzuändern.",
+      "alreadyBack": "Diese Erinnerung ist bereits wieder da.",
+      "listGone": "Die Liste, in der dies war, gibt es nicht mehr, daher lässt es sich nicht zurückholen.",
+      "eventHeld": "Dieses Ereignis lässt sich von hier nicht zurückändern: Es hat jetzt Gäste, oder sein Kalender kann nicht geändert werden.",
       "notRunning": "Verbindungen laufen noch nicht. Versuche es gleich noch einmal.",
       "notWaiting": "Diese Anfrage wartet nicht mehr: Sie wurde beantwortet, ist abgelaufen oder wurde von der App abgebrochen.",
       "nameLength": "Eine Verbindung braucht einen Namen mit 1 bis 60 Zeichen.",

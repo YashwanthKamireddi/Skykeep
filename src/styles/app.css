@@ -161,6 +161,22 @@
 /* The line under the sheet's main control. Its height is kept whether it is empty, says
    "Checking", or holds a two-line error, so nothing under it moves when it changes. On the
    sign-in, the independence line sits under it, room kept for both. */
+/* A box to tick, drawn as Calendar's are (WebKitGTK paints its toolkit's white box). */
+.check-box {
+  flex: none; width: 14px; height: 14px; margin: 2px 0 0; border: 1px solid var(--field-edge); border-radius: var(--r-tiny);
+  background: var(--field) center / 10px no-repeat; appearance: none; -webkit-appearance: none;
+  transition: background-color 120ms var(--ease);
+}
+.check-box:checked {
+  border-color: var(--control-accent-fill); background-color: var(--control-accent-fill);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2 4.1 7.3 8 2.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.check-box:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+@media (forced-colors: active) {
+  .check-box { appearance: auto; -webkit-appearance: auto; }
+}
+.signin-remember { display: flex; margin-top: 10px; align-items: center; justify-content: center; gap: 8px; font-size: var(--t-13); }
+.signin-remember .check-box { margin: 0; }
 .sheet-status {
   min-height: 38px;
   margin-top: 12px;

@@ -420,6 +420,8 @@ pub(crate) async fn reminder_create(
             due_at,
             all_day,
             flagged,
+            notes: None,
+            priority: None,
         },
     )
     .await
@@ -491,6 +493,8 @@ pub async fn create_reminder_asked(
             due_at: new.due_at,
             all_day: new.due_at.map(|_| new.all_day),
             flagged: Some(new.flagged),
+            notes: None,
+            priority: None,
         },
     )
     .await?;

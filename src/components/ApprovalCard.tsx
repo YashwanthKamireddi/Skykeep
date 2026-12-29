@@ -184,11 +184,15 @@ function ApprovalCard({
             {a.items.length > 0 && (
               <ul className={`connect-card-items${all ? " is-all" : ""}`}>
                 {items.map((item, i) => {
-                  const detail = aboutSaid(words, item);
+                  const lines = aboutSaid(words, item);
                   return (
                     <li key={i}>
                       <span className="connect-card-item">{item.title}</span>
-                      {detail && <span className="connect-card-detail">{detail}</span>}
+                      {lines.map((line, n) => (
+                        <span key={n} className="connect-card-detail">
+                          {line}
+                        </span>
+                      ))}
                       {item.full && (
                         <>
                           <button
@@ -228,7 +232,7 @@ function ApprovalCard({
           </div>
           {w.forAWhile && !ended && (
             <label className="connect-card-while">
-              <input type="checkbox" className="connect-check-box" checked={forAWhile} onChange={(e) => setForAWhile(e.target.checked)} />
+              <input type="checkbox" className="check-box" checked={forAWhile} onChange={(e) => setForAWhile(e.target.checked)} />
               <span>{w.forAWhile}</span>
             </label>
           )}

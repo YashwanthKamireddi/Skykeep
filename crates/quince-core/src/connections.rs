@@ -13,7 +13,17 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 /// The services a connection can be given, in the order Settings lists them.
-pub const SERVICES: [&str; 4] = ["notes", "reminders", "calendar", "contacts"];
+pub const SERVICES: [&str; 6] = [
+    "notes",
+    "reminders",
+    "calendar",
+    "contacts",
+    "drive",
+    "photos",
+];
+
+/// The services a connection can only read: Off or Read Only is all Settings offers.
+pub const READ_ONLY: [&str; 3] = ["contacts", "drive", "photos"];
 
 /// How long the activity of a connection is kept, in seconds: 30 days.
 pub const ACTIVITY_KEPT: i64 = 30 * 86_400;
@@ -459,7 +469,19 @@ impl Library {
         let mut access: Vec<(String, Level)> = rows
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
-            .filter_map(|(s, l)| Some((s, Level::parse(&l)?)))
+            .filter_map(|(s, l)| {
+                // Whatever is stored, one that can only be read is only read.
+                let level = Level::parse(&l)?;
+                let read_only = READ_ONLY.contains(&s.as_str());
+                Some((
+                    s,
+                    if read_only {
+                        level.min(Level::Read)
+                    } else {
+                        level
+                    },
+                ))
+            })
             .collect();
         access.sort_by_key(|(s, _)| SERVICES.iter().position(|x| x == s));
         Ok(access)
@@ -473,10 +495,14 @@ impl Library {
         )? == 1)
     }
 
-    /// What a connection may do with `service`. Off takes the service away altogether.
+    /// What a connection may do with `service`. Off takes the service away altogether; more
+    /// than reading one of [`READ_ONLY`] is refused.
     pub fn connection_set_level(&mut self, id: &str, service: &str, level: Level) -> Result<()> {
         if !SERVICES.contains(&service) {
             return Err(unknown(&format!("no service is called {service}")));
+        }
+        if level > Level::Read && READ_ONLY.contains(&service) {
+            return Err(unknown(&format!("{service} can only be Off or Read Only")));
         }
         if level == Level::Off {
             self.conn.execute(
@@ -743,8 +769,8 @@ impl Library {
         Ok(id)
     }
 
-    /// A read recorded: folded into the line before it when that is the same connection's
-    /// read with the same tool in the same minute (a model reading page after page makes one
+    /// A read recorded: folded into the service's line before it when that is the same
+    /// connection's read with the same tool in the same minute (a model reading page after page makes one
     /// line, not hundreds), else a new line. `said` says the read for a total count — its
     /// sentence, and the same in parts (JSON); the items kept are the first 50. Answers the
     /// line's id.
@@ -762,8 +788,9 @@ impl Library {
             .query_row(
                 "SELECT id, count, items FROM connection_activity
                  WHERE client_id = ?1 AND tool = ?2 AND what = 'read' AND at / 60 = ?3 / 60
-                   AND id = (SELECT max(id) FROM connection_activity WHERE client_id = ?1)",
-                params![client_id, tool, at],
+                   AND id = (SELECT max(id) FROM connection_activity
+                             WHERE client_id = ?1 AND service = ?4)",
+                params![client_id, tool, at, service],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
@@ -1016,9 +1043,7 @@ mod tests {
             lib.connection("c1").unwrap().unwrap().level("notes"),
             Level::Off
         );
-        assert!(lib
-            .connection_set_level("c1", "photos", Level::Read)
-            .is_err());
+        assert!(lib.connection_set_level("c1", "mail", Level::Read).is_err());
         assert!(lib.connection_remove("c1", 200).unwrap());
         let c = lib.connection("c1").unwrap().unwrap();
         assert_eq!(c.removed_at, Some(200));
@@ -1105,6 +1130,101 @@ mod tests {
             lib.approval(c).unwrap().unwrap().decision.as_deref(),
             Some("deny")
         );
+    }
+
+    /// Contacts, Drive and Photos can be Off or Read Only and nothing more, whoever asks; and a
+    /// library from before keeps every app's access and its activity, but for Contacts, taken
+    /// back to Read Only where more had been chosen.
+    #[test]
+    fn what_can_only_be_read_is_and_older_access_is_kept() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        let before = 75;
+        crate::migrate_with(
+            &mut conn,
+            &crate::schema::MIGRATIONS[..before],
+            crate::schema::FIXUPS,
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO connection_clients (id, name, kind, key_hash, created_at)
+                 VALUES ('c1', 'Claude', 'mcp', 'hash', 1), ('c2', 'Cursor', 'mcp', 'hash2', 2);
+             INSERT INTO connection_access (client_id, service, level)
+                 VALUES ('c1', 'notes', 'full'), ('c1', 'calendar', 'read'),
+                        ('c1', 'contacts', 'full'), ('c1', 'reminders', 'full'),
+                        ('c2', 'contacts', 'add');
+             INSERT INTO connection_activity (id, client_id, at, service, tool, what, sentence)
+                 VALUES (7, 'c1', 5, 'notes', 'notes_search', 'read', 'read 3 notes');
+             INSERT INTO connection_changes
+                    (activity_id, service, record, kind, payload, own_entry, undo, state)
+                 VALUES (7, 'notes', 'N1', 'create', '{}', 1, '{}', 'synced');",
+        )
+        .unwrap();
+        crate::migrate_with(&mut conn, crate::schema::MIGRATIONS, crate::schema::FIXUPS).unwrap();
+        let access: Vec<(String, String, String)> = conn
+            .prepare("SELECT client_id, service, level FROM connection_access ORDER BY 1, 2")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        let row = |c: &str, s: &str, l: &str| (c.to_string(), s.to_string(), l.to_string());
+        assert_eq!(
+            access,
+            [
+                row("c1", "calendar", "read"),
+                row("c1", "contacts", "read"),
+                row("c1", "notes", "full"),
+                row("c1", "reminders", "full"),
+                row("c2", "contacts", "read")
+            ]
+        );
+        let lines: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM connection_activity a JOIN connection_changes c
+                 ON c.activity_id = a.id WHERE a.id = 7",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(lines, 1, "activity and its changes kept");
+        // Still the connection's: gone with it.
+        conn.execute("DELETE FROM connection_clients WHERE id = 'c2'", [])
+            .unwrap();
+        let left: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM connection_access WHERE client_id = 'c2'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+
+        let mut lib = library_with("c1");
+        for service in READ_ONLY {
+            assert_eq!(
+                lib.connection("c1").unwrap().unwrap().level(service),
+                Level::Off
+            );
+            lib.connection_set_level("c1", service, Level::Read)
+                .unwrap();
+            for level in [Level::Add, Level::Full] {
+                assert!(lib.connection_set_level("c1", service, level).is_err());
+                assert!(
+                    lib.conn
+                        .execute(
+                            "UPDATE connection_access SET level = ?1 WHERE service = ?2",
+                            params![level.as_str(), service],
+                        )
+                        .is_err(),
+                    "nor by the table itself"
+                );
+            }
+            assert_eq!(
+                lib.connection("c1").unwrap().unwrap().level(service),
+                Level::Read
+            );
+        }
     }
 
     fn write(lib: &mut Library, outbox: i64, request: Option<&str>) -> i64 {

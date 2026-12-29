@@ -170,6 +170,7 @@ macro_rules! with_commands {
                 commands::auth::auth_status,
                 commands::auth::auth_resume,
                 commands::auth::auth_sign_in,
+                commands::auth::auth_remember_password,
                 commands::auth::auth_submit_code,
                 commands::auth::auth_two_factor_options,
                 commands::auth::auth_use_security_key,

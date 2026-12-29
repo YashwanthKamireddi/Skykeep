@@ -248,6 +248,51 @@ fn settled(world: &World, name: &str, want: &[u8]) -> bool {
     false
 }
 
+/// A connection reads a file as the folder shows it: from Apple once, then from here; and once
+/// saved here, the save, though Apple doesn't have it yet.
+#[test]
+fn the_keeper_reads_a_file_as_the_folder_has_it() {
+    if !Path::new("/dev/fuse").exists() {
+        eprintln!("no FUSE here; skipped");
+        return;
+    }
+    let world = Arc::new(World::default());
+    world
+        .folders
+        .lock()
+        .unwrap()
+        .insert(ROOT.into(), Vec::new());
+    let notes = world.file(ROOT, "Notes.txt", b"first line\n");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (cache, staging, at) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let fs = fuse::DriveFs::new(
+        Arc::new(Apple(Arc::clone(&world))),
+        Arc::new(Library(Arc::clone(&world))),
+        Arc::new(Cache::new(cache.path()).unwrap()),
+        rt.handle().clone(),
+    )
+    .with_writes(staging.path())
+    .unwrap();
+    let keeper = fs.keeper();
+    let _session = fuse::mount(fs, at.path()).expect("mounted");
+    assert!(!keeper.here(&notes));
+    let read = |most| rt.block_on(keeper.read(&notes, most)).unwrap();
+    assert_eq!(read(100), b"first line\n");
+    assert!(keeper.here(&notes), "kept once read");
+    assert_eq!(read(5), b"first");
+    std::fs::write(at.path().join("Notes.txt"), b"saved here\n").unwrap();
+    // Closed, as the folder hears of it: a moment after the program's own close.
+    let saved = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        read(100) == b"saved here\n"
+    });
+    assert!(saved, "the save, before Apple has it");
+}
+
 #[test]
 fn writes_reach_apple_safely() {
     if !Path::new("/dev/fuse").exists() {

@@ -297,6 +297,8 @@
     "onThisComputer": "En este ordenador",
     "applePassword": "Contraseña de la cuenta de Apple",
     "neverSent": "Nunca se envía",
+    "rememberPassword": "Recordar contraseña",
+    "passwordDetailNotKept": "Skykeep demuestra a Apple que la conoces sin enviarla. No se guarda en este ordenador.",
     "passwordDetail": "Skykeep demuestra a Apple que la conoces sin enviarla, y la guarda con tu sesión en el llavero del sistema.",
     "analytics": "Análisis",
     "skykeepServers": "Servidores de Skykeep",
@@ -313,12 +315,13 @@
     "signingIn": "Iniciando sesión",
     "notNow": "Ahora no",
     "tryAgainIn": "Inténtalo de nuevo en {wait}s",
+    "rememberPassword": "Recordar contraseña",
     "passwordAssurance": "Tu contraseña nunca sale de este ordenador.",
     "independence": "Skykeep es independiente y no está hecho por Apple.",
     "privacySummary": "Cómo protege Skykeep tu privacidad",
     "accountOrPasswordIncorrect": "La cuenta de Apple o la contraseña no son correctas. Revisa ambas y vuelve a intentarlo.",
     "privacyDetail1Title": "Privado por diseño.",
-    "privacyDetail1Text": "Tu contraseña nunca sale de este ordenador. Skykeep demuestra que la conoces sin enviarla y guarda tu sesión en el llavero del sistema. Sin cuenta de Skykeep y sin analíticas: tu iCloud solo viaja entre este ordenador y Apple.",
+    "privacyDetail1Text": "Tu contraseña nunca sale de este ordenador. Skykeep demuestra que la conoces sin enviarla y guarda tu contraseña y tu sesión en el llavero del sistema. Sin cuenta de Skykeep y sin analíticas: tu iCloud solo viaja entre este ordenador y Apple.",
     "privacyDetail2Title": "La contraseña completa de tu cuenta de Apple.",
     "privacyDetail2Text": "Una contraseña específica para apps solo abre el correo, los contactos y los calendarios a otras apps. Notas, Recordatorios, Drive y Fotos solo se abren con un inicio de sesión completo con tu código de verificación en dos pasos, el mismo que usa icloud.com.",
     "privacyDetail3Title": "Cuentas personales de Apple.",
@@ -2225,16 +2228,22 @@
     "meaning": {
       "off": "No puede ver ni cambiar nada aquí.",
       "read": "Puede ver tus {things}. No puede añadir, cambiar ni eliminar.",
+      "readDrive": "Puede encontrar tus archivos y leer los de texto. No puede añadir, cambiar ni eliminar.",
+      "readPhotos": "Puede encontrar tus fotos por fecha, nombre o álbum. Nunca ve las imágenes. No puede añadir, cambiar ni eliminar.",
       "add": "Puede ver tus {things} y añadir más. No puede cambiar ni eliminar.",
-      "full": "Puede ver, añadir y cambiar. Pregunta antes de eliminar."
+      "full": "Puede ver, añadir y cambiar. Pregunta antes de eliminar.",
+      "fullNotes": "Puede ver tus notas, añadir más y añadirles texto. No puede eliminar.",
+      "fullCalendar": "Puede ver, añadir y cambiar. Pregunta antes de eliminar. Nunca cambia un evento con invitados."
     },
     "things": {
       "notes": "notas",
       "reminders": "recordatorios",
       "calendar": "eventos",
-      "contacts": "contactos"
+      "contacts": "contactos",
+      "drive": "archivos",
+      "photos": "fotos"
     },
-    "lockedNotes": "Las notas bloqueadas nunca se incluyen.",
+    "lockedNotes": "Las notas bloqueadas y las fotos ocultas nunca se incluyen.",
     "askHeading": "Preguntar antes",
     "askChanges": "Antes de añadir o cambiar algo",
     "askAfterOthers": "Después de leer algo que otros pueden editar",
@@ -2360,7 +2369,8 @@
       "sharedNoteWithMany": "La nota {title} está compartida con {count} personas: lo que se escriba ahí lo verán todas ellas.",
       "sharedNoteOthers": "La nota {title} está compartida con otras personas: lo que se escriba ahí lo verán todos con quienes se comparte.",
       "publishedNote": "La nota {title} está publicada: cualquiera que tenga su enlace puede ver lo que se escriba ahí.",
-      "noRecentlyDeleted": "Recordatorios no tiene Eliminados recientemente. Una vez sincronizado, no se puede recuperar.",
+      "undoInActivity": "Puedes deshacer esto en Actividad durante 30 días.",
+      "cantUndo": "Una vez sincronizado, no se puede deshacer.",
       "expired": "No hubo respuesta a tiempo, así que se denegó. No cambió nada."
     },
     "words": {
@@ -2376,7 +2386,17 @@
         "reminderUncompleteMany": "marcar {count} recordatorios como no completados",
         "noteAdd": "añadir una nota a {place}",
         "noteAppend": "añadir texto a la nota {title}",
-        "eventAdd": "añadir un evento a {place}"
+        "eventAdd": "añadir un evento a {place}",
+        "reminderUpdateOne": "cambiar el recordatorio {title}",
+        "reminderUpdateMany": "cambiar {count} recordatorios",
+        "reminderDeleteOne": "eliminar el recordatorio {title}",
+        "reminderDeleteMany": "eliminar {count} recordatorios",
+        "eventUpdate": "cambiar el evento {title}",
+        "eventUpdateFuture": "cambiar el evento {title} y todos los futuros",
+        "eventUpdateAll": "cambiar todos los eventos de la serie {title}",
+        "eventDelete": "eliminar el evento {title}",
+        "eventDeleteFuture": "eliminar el evento {title} y todos los futuros",
+        "eventDeleteAll": "eliminar todos los eventos de la serie {title}"
       },
       "did": {
         "reminderAddOne": "{name} añadió {title} a {place}",
@@ -2387,7 +2407,17 @@
         "reminderUncompleteMany": "{name} marcó {count} recordatorios como no completados",
         "noteAdd": "{name} añadió la nota {title} a {place}",
         "noteAppend": "{name} añadió texto a la nota {title}",
-        "eventAdd": "{name} añadió el evento {title} a {place}"
+        "eventAdd": "{name} añadió el evento {title} a {place}",
+        "reminderUpdateOne": "{name} cambió el recordatorio {title}",
+        "reminderUpdateMany": "{name} cambió {count} recordatorios",
+        "reminderDeleteOne": "{name} eliminó el recordatorio {title}",
+        "reminderDeleteMany": "{name} eliminó {count} recordatorios",
+        "eventUpdate": "{name} cambió el evento {title}",
+        "eventUpdateFuture": "{name} cambió el evento {title} y todos los futuros",
+        "eventUpdateAll": "{name} cambió todos los eventos de la serie {title}",
+        "eventDelete": "{name} eliminó el evento {title}",
+        "eventDeleteFuture": "{name} eliminó el evento {title} y todos los futuros",
+        "eventDeleteAll": "{name} eliminó todos los eventos de la serie {title}"
       },
       "read": {
         "noteOne": "{name} leyó {count} nota",
@@ -2398,6 +2428,10 @@
         "eventMany": "{name} leyó {count} eventos",
         "contactOne": "{name} leyó {count} contacto",
         "contactMany": "{name} leyó {count} contactos",
+        "fileOne": "{name} leyó {count} archivo",
+        "fileMany": "{name} leyó {count} archivos",
+        "photoOne": "{name} leyó {count} foto",
+        "photoMany": "{name} leyó {count} fotos",
         "title": "{name} leyó {title}"
       },
       "triedRead": "{name} intentó leer {service}",
@@ -2407,13 +2441,42 @@
       "allDay": "{date}, todo el día",
       "addsOne": "Añade {count} carácter",
       "addsMany": "Añade {count} caracteres",
+      "goesOne": "{place}. Su subtarea se elimina con él.",
+      "goesMany": "{place}. Sus {count} subtareas se eliminan con él.",
+      "change": "{field}: {from} → {to}",
+      "field": {
+        "title": "Título",
+        "notes": "Notas",
+        "due": "Vence",
+        "flag": "Indicador",
+        "priority": "Prioridad",
+        "list": "Lista",
+        "when": "Hora",
+        "location": "Lugar",
+        "calendar": "Calendario"
+      },
+      "fact": {
+        "none": "Nada",
+        "on": "Activado",
+        "off": "Desactivado"
+      },
+      "priority": {
+        "none": "Ninguna",
+        "low": "Baja",
+        "medium": "Media",
+        "high": "Alta"
+      },
       "others": {
         "note": "{title}, una nota que puede estar compartida con otras personas",
         "noteShared": "{title}, una nota que alguien compartió contigo",
         "noteSharedBy": "{title}, una nota que {owner} compartió contigo",
         "reminder": "{title}, un recordatorio de una lista que puede estar compartida con otras personas",
         "eventTheirs": "{title}, un evento de un calendario que lleva otra persona",
-        "eventInvite": "{title}, un evento que puede ser una invitación de otra persona"
+        "eventInvite": "{title}, un evento que puede ser una invitación de otra persona",
+        "file": "{title}, un archivo que puede contener texto de otra persona",
+        "fileShared": "{title}, que alguien compartió contigo en Drive",
+        "fileSharedBy": "{title}, que {owner} compartió contigo en Drive",
+        "photo": "{title}, una foto de tu fototeca compartida"
       },
       "why": "{name} leyó {what}. Un texto escrito por otra persona podría dirigir a {name}. ¿Permitir este cambio?"
     },
@@ -2428,6 +2491,12 @@
       "changedSince": "Se cambió después de añadirse, así que Deshacer no lo eliminará: se llevaría también los cambios posteriores.",
       "repeatingMoved": "Este recordatorio periódico ya pasó a su siguiente fecha, y eso no se puede deshacer desde aquí.",
       "noteChanged": "La nota ha cambiado desde entonces y el texto añadido ya no está al final.",
+      "changedAgain": "Lo que se volvió a cambiar después se queda como está ahora.",
+      "sentForGood": "iCloud ya tiene este cambio y Skykeep no puede deshacerlo.",
+      "goneSince": "Esto ya no está, así que no hay nada que volver a cambiar.",
+      "alreadyBack": "Este recordatorio ya está de vuelta.",
+      "listGone": "La lista en la que estaba ya no existe, así que no se puede recuperar.",
+      "eventHeld": "Este evento no se puede volver a cambiar desde aquí: ahora tiene invitados o su calendario no se puede cambiar.",
       "notRunning": "Las conexiones aún no están en marcha. Vuelve a intentarlo en un momento.",
       "notWaiting": "Esta solicitud ya no está esperando: se respondió, caducó o la app la detuvo.",
       "nameLength": "Una conexión necesita un nombre de 1 a 60 caracteres.",

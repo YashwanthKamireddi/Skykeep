@@ -1576,6 +1576,44 @@ impl Client {
         self.sign_in_as(apple_id, password, Code::Send).await
     }
 
+    /// [`Self::sign_in`] with the person's choice, made beside the password, of whether this
+    /// computer remembers it.
+    pub async fn sign_in_remembering(
+        &mut self,
+        apple_id: &str,
+        password: &str,
+        remember: bool,
+    ) -> Result<SignInOutcome> {
+        // Before the choice: another account's sign-out takes the last one's with it.
+        self.forget_other_account(apple_id)?;
+        self.remember_password_choice(remember)?;
+        self.sign_in(apple_id, password).await
+    }
+
+    /// Whether this computer remembers the password, once a sign-in has proved it.
+    #[must_use]
+    pub fn remembers_password(&self) -> bool {
+        !self.session.password_unkept_by_choice
+    }
+
+    /// Remember the password from the next sign-in on, or stop: one kept now is erased, and
+    /// `Err` says the keyring would not erase it, with nothing changed. The session itself
+    /// stays as it is either way.
+    pub fn remember_password_choice(&mut self, remember: bool) -> Result<()> {
+        if !remember {
+            if self.session.password_kept {
+                self.store.forget_password()?;
+            }
+            self.session.password = None;
+            self.session.password_kept = false;
+        }
+        if self.session.password_unkept_by_choice == remember {
+            self.session.password_unkept_by_choice = !remember;
+            self.save();
+        }
+        Ok(())
+    }
+
     /// [`Self::sign_in`], saying whether a code Apple wants is asked for now.
     async fn sign_in_as(
         &mut self,
@@ -2342,7 +2380,11 @@ impl Client {
 
     /// A password that proved itself at sign-in, kept in its own keyring entry; where the keyring
     /// will not keep it there, in the session as before, so signing back in still works.
+    /// Not at all where the person chose that it isn't.
     fn remember_password(&mut self, password: &str) {
+        if self.session.password_unkept_by_choice {
+            return;
+        }
         match self.store.keep_password(password) {
             Ok(()) => {
                 self.session.password = None;

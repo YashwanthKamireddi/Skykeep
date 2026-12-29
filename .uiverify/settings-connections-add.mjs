@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { engine, engineName } from "./engine.mjs";
-import { SERVICES, installStub, openPane, openSettings } from "./stub.mjs";
+import { SERVICES, choices, installStub, openPane, openSettings } from "./stub.mjs";
 import { seedConnections } from "./connections-fixture.mjs";
 
 const BASE = process.env.URL ?? process.env.BASE ?? "http://localhost:4173";
@@ -64,10 +64,13 @@ const nameField = (page) => sheet(page).getByLabel("Name", { exact: true });
   // What it can use: every service Off, what a level means said under it.
   await sheet(page).getByRole("heading", { name: "What can Cursor use?" }).waitFor();
   const levels = sheet(page).locator(".picker-value");
-  ok((await levels.allInnerTexts()).every((v) => v === "Off") && (await levels.count()) === 4, "four services, every one Off to start");
+  ok((await levels.allInnerTexts()).every((v) => v === "Off") && (await levels.count()) === 6, "six services, every one Off to start");
   ok((await sheet(page).innerText()).includes("What Cursor reads goes to Cursor's servers, under its privacy policy. Skykeep can't see what Cursor does with it."),
     "where what it reads goes, plainly");
-  ok((await sheet(page).innerText()).includes("Locked notes are never included."), "locked notes never");
+  ok((await sheet(page).innerText()).includes("Locked notes and hidden photos are never included."), "locked notes and hidden photos never");
+  await sheet(page).getByRole("button", { name: "Drive access" }).click();
+  ok((await choices(page)).map((c) => c.replace("✓", "").trim()).join() === "Off,Read Only", "Drive can be read and nothing more");
+  await page.keyboard.press("Escape");
   await sheet(page).getByRole("button", { name: "Notes access" }).click();
   await page.getByRole("option", { name: "Read and Add" }).click();
   ok((await sheet(page).innerText()).includes("Can see your notes and add new ones. Can't change or delete."), "a level chosen says what it lets the app do");

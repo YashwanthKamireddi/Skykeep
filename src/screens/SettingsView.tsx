@@ -1222,7 +1222,7 @@ export function SettingsView({
         {/* What Skykeep talks to and what stays here, a fact to a row in plain sight; the hosts and
             the rest of each open in place, never behind a link to somewhere else. */}
         <Pane id="privacy" shown={pane === "privacy"} title={t("settings.privacy")}>
-            <ReachGroup onConnections={() => choose("connections")} />
+            <ReachGroup onConnections={() => choose("connections")} onError={setError} />
           </Pane>
         <Pane id="updates" shown={pane === "updates"} title={t("settings.softwareUpdate")}>
             <UpdatesGroup />
@@ -1669,9 +1669,14 @@ function Hosts({ hosts }: { hosts: string[] }) {
  * (`quince_auth::releases::RELEASE_HOSTS`) for a copy that updates itself. Each is reached by a
  * client of its own that can reach nothing else.
  */
-function ReachGroup({ onConnections }: { onConnections: () => void }) {
+function ReachGroup({ onConnections, onError }: { onConnections: () => void; onError: (message: string) => void }) {
   const { t, plural } = useI18n();
   const reach = useReach();
+  const [password, setPassword] = useState<{ rememberPassword: boolean; passwordKept: boolean } | null>(null);
+  const readPassword = () => api.status().then(setPassword, () => {});
+  useEffect(() => void readPassword(), []);
+  // Shown as the engine then has it: a keyring that won't erase it leaves the switch on, and says so.
+  const remember = (on: boolean) => void api.rememberPassword(on).catch((e: unknown) => onError(messageOf(e))).then(readPassword);
   if (!reach) return null;
   const apple = reach.apple.filter((d) => !d.endsWith(".cn"));
   // A count of the servers a list of hosts names, or None: the hosts themselves behind the row.
@@ -1702,8 +1707,16 @@ function ReachGroup({ onConnections }: { onConnections: () => void }) {
       <section className="settings-group settings-facts" aria-label={t("settings.yourData")}>
         <Fact label={t("settings.yourCopy")} value={t("settings.onThisComputer")} />
         <Fact label={t("settings.applePassword")} value={t("settings.neverSent")}>
-          {t("settings.passwordDetail")}
+          {t(password && !password.passwordKept ? "settings.passwordDetailNotKept" : "settings.passwordDetail")}
         </Fact>
+        {password && (
+          <div className="settings-row">
+            <span className="settings-label">{t("settings.rememberPassword")}</span>
+            <button className="switch" role="switch" aria-checked={password.rememberPassword} aria-label={t("settings.rememberPassword")} onClick={() => remember(!password.rememberPassword)}>
+              <span className="switch-knob" />
+            </button>
+          </div>
+        )}
         <Fact label={t("settings.analytics")} value={t("common.none")} />
         <Fact label={t("settings.skykeepServers")} value={t("common.none")} />
       </section>
